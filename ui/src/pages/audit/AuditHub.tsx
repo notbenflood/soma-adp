@@ -1,3 +1,5 @@
+import { useCompanyNavigationSlot } from "@/plugins/slots";
+import { Dashboard } from "@/pages/Dashboard";
 import { useCallback, useEffect } from "react";
 import { History } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
@@ -22,6 +24,8 @@ import {
 export function AuditHub({ section }: { section: AuditSection }) {
   const navigate = useNavigate();
   const { selectedCompanyId } = useCompany();
+  const navigationSlot = useCompanyNavigationSlot(selectedCompanyId);
+  const sections = navigationSlot ? AUDIT_SECTIONS : AUDIT_SECTIONS.filter(item => item.value !== "dashboard");
   const { setBreadcrumbs } = useBreadcrumbs();
   const [searchParams, setSearchParams] = useSearchParams();
   const scope = auditScopeFromSearchParams(searchParams);
@@ -122,13 +126,14 @@ export function AuditHub({ section }: { section: AuditSection }) {
         value={section}
         onValueChange={(value) => {
           const next = value as AuditSection;
-          navigate(auditSectionHref(next, scope));
+          const href = auditSectionHref(next, scope);
+          navigate(navigationSlot ? `/work/audit${next === "dashboard" ? "" : `/${next}`}${href.includes("?") ? href.slice(href.indexOf("?")) : ""}` : href);
         }}
       >
-        <PageTabBar items={AUDIT_SECTIONS} value={section} align="start" />
+        <PageTabBar items={sections} value={section} align="start" />
       </Tabs>
 
-      {section === "commentary" ? (
+      {section === "dashboard" ? <Dashboard /> : section === "commentary" ? (
         <AgentCommentary key={selectedCompanyId} companyId={selectedCompanyId} />
       ) : section === "activity" && routineId ? (
         <RoutineAuditActivity companyId={selectedCompanyId} routineId={routineId} />

@@ -8,7 +8,7 @@ import request from "supertest";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { agents, agentWakeupRequests, authUsers, companies, companyMemberships, createDb, closeRegisteredClients, applyPendingMigrations, externalAgentHolds, heartbeatRuns, issueAccessGrants, issueComments, issues, projects, principalPermissionGrants, mcpOauthGrants, mcpOauthRequests, mcpOauthTokens, dotAgentBindings, dotRunnerAssignments, dotRunnerOperations, museIdleReceipts, museAgentBindings as bindings, museCredentials, museInputDeliveries, museReceiverContactBuckets, museMailboxItems as mailbox, museRunnerAssignments as assignments, museRunnerOperations as operations, nativeRunFinalizations } from "@paperclipai/db";
+import { agents, agentWakeupRequests, authUsers, companies, companyMemberships, createDb, closeRegisteredClients, applyPendingMigrations, externalAgentHolds, heartbeatRuns, issueComments, issues, projects, principalPermissionGrants, mcpOauthGrants, mcpOauthRequests, mcpOauthTokens, dotAgentBindings, dotRunnerAssignments, dotRunnerOperations, museIdleReceipts, museAgentBindings as bindings, museCredentials, museInputDeliveries, museReceiverContactBuckets, museMailboxItems as mailbox, museRunnerAssignments as assignments, museRunnerOperations as operations, nativeRunFinalizations } from "@paperclipai/db";
 import { heartbeatService } from "../services/heartbeat.js";
 import { startAgentLifecycle } from "../services/agent-lifecycle.js";
 import { agentHarnessVerificationService } from "../services/agent-harness-verification.js";
@@ -55,7 +55,7 @@ describe("personal Muse control plane",()=>{
   afterAll(async()=>{vi.unstubAllEnvs();await museReceiver(db).stop();if(externalDatabaseUrl)await closeRegisteredClients(externalDatabaseUrl);await temporary?.cleanup();});
   async function fixture(ready=true) {
     const operatorId=randomUUID();await db.insert(authUsers).values({id:operatorId,name:"Muse authorizer",email:operatorId+"@example.test",createdAt:new Date(),updatedAt:new Date()});
-    const [company]=await db.insert(companies).values({name:"Muse control",issuePrefix:"MU"+operatorId.replaceAll("-","")}).returning();
+    const [company]=await db.insert(companies).values({name:"Muse control",issuePrefix:"MU"+randomBytes(3).toString("hex")}).returning();
     const [agent]=await db.insert(agents).values({companyId:company.id,name:"Muse",role:"engineer",status:"active",adapterType:"paperclip_runner",adapterConfig:{provider:"muse",allowUnmeteredProvider:true,lifecycle:"per_turn"},permissions:{canCreateTasks:true}}).returning();
     await db.insert(companyMemberships).values([{companyId:company.id,principalType:"user",principalId:operatorId,membershipRole:"owner",status:"active"},{companyId:company.id,principalType:"agent",principalId:agent.id,membershipRole:"member",status:"active"}]);
     const ticket=randomBytes(32).toString("base64url");const [binding]=await db.insert(bindings).values({companyId:company.id,agentId:agent.id,operatorId,ticketHash:museCredentialHash(ticket),ticketExpiresAt:new Date(Date.now()+600000)}).returning();
@@ -409,14 +409,11 @@ describe("personal Muse control plane",()=>{
           {id:promotedId,companyId:f.company.id,issueId:f.issue.id,authorUserId:f.operatorId,authorType:"user",body:"Reviewed progress summary",sourceTrust:promotedTrust,createdAt:new Date(at+1000)},
           {id:standardId,companyId:f.company.id,issueId:f.issue.id,authorUserId:f.operatorId,authorType:"user",body:"Ordinary coordination",createdAt:new Date(at+2000)},
         ]);
-        // Construct a distinct, genuinely standard read context. This is a DB
-        // read fixture, not scheduler admission, a handoff, or worker release.
-        const [reader]=await db.insert(agents).values({companyId:f.company.id,name:"Standard history reader",role:"engineer",status:"active",adapterType:"paperclip_runner",adapterConfig:{provider:"codex"}}).returning();
-        await db.insert(companyMemberships).values({companyId:f.company.id,principalType:"agent",principalId:reader.id,membershipRole:"member",status:"active"});
+        // A new standard run can read the same task without changing its permanent owner.
         const readerRunId=randomUUID();
-        await db.insert(heartbeatRuns).values({id:readerRunId,companyId:f.company.id,agentId:reader.id,status:"running",runtimeMode:"native",nativeIssueId:f.issue.id,responsibleUserId:f.operatorId,contextSnapshot:{issueId:f.issue.id}});
-        await db.update(issues).set({assigneeAgentId:reader.id,executionRunId:readerRunId,checkoutRunId:readerRunId}).where(eq(issues.id,f.issue.id));
-        const readerAuthority=new PaperclipRunnerToolAuthority(db,{companyId:f.company.id,agentId:reader.id,issueId:f.issue.id,runId:readerRunId});
+        await db.insert(heartbeatRuns).values({id:readerRunId,companyId:f.company.id,agentId:f.agent.id,status:"running",runtimeMode:"native",nativeIssueId:f.issue.id,responsibleUserId:f.operatorId,contextSnapshot:{issueId:f.issue.id}});
+        await db.update(issues).set({executionRunId:readerRunId,checkoutRunId:readerRunId}).where(eq(issues.id,f.issue.id));
+        const readerAuthority=new PaperclipRunnerToolAuthority(db,{companyId:f.company.id,agentId:f.agent.id,issueId:f.issue.id,runId:readerRunId});
         const stored=await db.select().from(issueComments).where(eq(issueComments.issueId,f.issue.id)).orderBy(issueComments.id);
         const read=await readerAuthority.execute({tool:"get_task_history",callId:randomUUID(),arguments:{limit:50}}) as {comments:Array<{id:string,body:string,sourceTrust:unknown}>};
         expect(read.comments.find(row=>row.id===comment.id)).toMatchObject({body:LOW_TRUST_QUARANTINED_BODY,sourceTrust:expectedTrust});
@@ -578,134 +575,66 @@ describe("personal Muse control plane",()=>{
       expect(await documentService(db).listIssueDocumentRevisions(f.issue.id,"report")).toHaveLength(1);expect(assertBridgeAuthority).not.toHaveBeenCalled();
     }finally{await f.detach();}
   });
-  it.each(["prepare","commit","replay"] as const)("rejects contended Muse reassignment targets without an idle-comment deadlock (%s)",async phase=>{
+  it("rejects retired Muse reassignment while an idle comment waits on the same task",async()=>{
     const f=await active(await oauthFixture(true));
     await ensureHumanRoleDefaultGrants(db,{companyId:f.company.id,principalId:f.operatorId,membershipRole:"owner",grantedByUserId:f.operatorId});
-    let release=()=>{},native:Promise<{result?:unknown;error?:unknown}>|undefined,idle:Promise<{result?:Record<string,unknown>;error?:unknown}>|undefined;
+    let release=()=>{},holder:Promise<void>|undefined,idle:Promise<Record<string,unknown>>|undefined;
     try {
       expect((await f.broker.act(f.subject,{version:1,command:"accept",assignmentId:f.assignment.id,requestId:randomUUID()})).status).toBe("accepted");
-      const [target]=await db.insert(issues).values({companyId:f.company.id,title:"Reassignment target",status:phase==="commit"?"in_progress":"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
-      const oldRun=phase==="commit"?randomUUID():null;
-      if(oldRun){
-        await db.insert(heartbeatRuns).values({id:oldRun,companyId:f.company.id,agentId:f.agent.id,nativeIssueId:target.id,status:"running",runtimeMode:"native",invocationSource:"assignment",triggerDetail:"system"});
-        await db.update(issues).set({executionRunId:oldRun,checkoutRunId:oldRun}).where(eq(issues.id,target.id));
-      }
-      const stopTaskForReassignment=vi.fn(async()=>{
-        // Existing stop callback boundary: persist a cancellation acknowledgment
-        // outside row locks, so the production compensation path is exercised.
-        if(oldRun)await db.update(heartbeatRuns).set({status:"cancelled",errorCode:"issue_reassigned"}).where(eq(heartbeatRuns.id,oldRun));
-      });
-      const enqueueWakeup=vi.fn(async()=>({id:randomUUID()}));
-      const execution={binding:{companyId:f.company.id,agentId:f.agent.id,runId:f.runId},provider:{binding:f.ref}};
-      let armed=false,txChecks=0,nativePid=0,idlePid=0,ready=()=>{};
-      const entered=new Promise<void>(resolve=>{ready=resolve;}),gate=new Promise<void>(resolve=>{release=resolve;});
+      const [target]=await db.insert(issues).values({companyId:f.company.id,title:"Idle coordination",status:"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
+      const assertBridgeAuthority=vi.fn(),enqueueWakeup=vi.fn();
       const authority=new PaperclipRunnerToolAuthority(db,{companyId:f.company.id,agentId:f.agent.id,issueId:f.issue.id,runId:f.runId,
-        museRuntime:true,externalAuthorizingUserId:f.operatorId,stopTaskForReassignment,enqueueWakeup,
-        assertBridgeAuthority:async(database=db)=>{
-          await f.broker.assertRunAuthority(execution,database);
-          if(database!==db&&armed&&++txChecks===(phase==="prepare"?1:2)){
-            nativePid=(await database.execute<{pid:number}>(sql`select pg_backend_pid() as pid`))[0].pid;
-            ready();await gate;
-          }
-        }});
-      const call={tool:"reassign_task",callId:randomUUID(),arguments:{taskId:target.id,assigneeActorId:null,assigneeUserId:f.operatorId,expectedAssigneeActorId:f.agent.id,expectedStatusVersion:0,reason:"Retain target context while handing work to its operator",idempotencyKey:randomUUID()}};
-      let priorReceipt:unknown;
-      if(phase==="replay"){
-        priorReceipt=await authority.execute(call);
-        expect(await authority.execute({...call,callId:randomUUID()})).toEqual(priorReceipt);
-        expect((await db.select().from(issues).where(eq(issues.id,target.id)))[0]).toMatchObject({assigneeAgentId:null,assigneeUserId:f.operatorId,statusVersion:1});
-      }
-      const readTarget=async()=>{
-        const [row]=await db.select({assigneeAgentId:issues.assigneeAgentId,assigneeUserId:issues.assigneeUserId,status:issues.status,statusVersion:issues.statusVersion,executionRunId:issues.executionRunId,checkoutRunId:issues.checkoutRunId}).from(issues).where(eq(issues.id,target.id));return row;
-      };
-      const readReassignments=()=>db.select().from(activityLog).where(and(eq(activityLog.companyId,f.company.id),eq(activityLog.entityId,target.id),eq(activityLog.action,"issue.reassigned")));
-      const beforeTarget=await readTarget(),beforeReassignments=await readReassignments();
-      const beforeRun=(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id,f.runId)))[0];
-      const beforeHolds=await db.select().from(externalAgentHolds).where(eq(externalAgentHolds.assignmentId,f.assignment.id));
-      const beforeAssignment=(await db.select().from(assignments).where(eq(assignments.id,f.assignment.id)))[0];
-      const beforeStops=stopTaskForReassignment.mock.calls.length,beforeWakes=enqueueWakeup.mock.calls.length;
+        museRuntime:true,externalAuthorizingUserId:f.operatorId,assertBridgeAuthority,enqueueWakeup});
+      const call={tool:"reassign_task",callId:randomUUID(),arguments:{taskId:target.id,assigneeActorId:null,assigneeUserId:f.operatorId,
+        expectedAssigneeActorId:f.agent.id,expectedStatusVersion:0,reason:"Transfer work",idempotencyKey:randomUUID()}};
       const command={version:1 as const,command:"task.comment" as const,requestId:randomUUID(),issueId:target.id,body:"Concurrent idle coordination"};
-      armed=true;native=authority.execute({...call,callId:randomUUID()}).then(result=>({result}),error=>({error}));
-      await expect.poll(()=>nativePid,{timeout:5000,interval:25}).toBeGreaterThan(0);
-      await entered;
-      const admissionKey=`paperclip:external-admission:${f.company.id}:${f.agent.id}`;
-      const nativeAdmission=await db.execute<{pid:number}>(sql`select pid from pg_locks where pid=${nativePid} and locktype='advisory' and granted and objsubid=1
-        and classid=((hashtextextended(${admissionKey},0)>>32)&4294967295)::oid and objid=(hashtextextended(${admissionKey},0)&4294967295)::oid`);
-      expect(nativeAdmission).toHaveLength(1);
-      idle=f.broker.act(f.subject,command).then(result=>({result}),error=>({error}));
-      await expect.poll(async()=>{
-        const [waiter]=await db.execute<{pid:number}>(sql`select waiting.pid from pg_locks waiting
-          inner join pg_locks held on held.pid=${nativePid} and held.locktype='advisory' and held.granted
-            and held.classid=waiting.classid and held.objid=waiting.objid and held.objsubid=waiting.objsubid
-          where waiting.locktype='advisory' and not waiting.granted and ${nativePid}=any(pg_blocking_pids(waiting.pid))
-            and waiting.objsubid=1 and waiting.classid=((hashtextextended(${admissionKey},0)>>32)&4294967295)::oid
-            and waiting.objid=(hashtextextended(${admissionKey},0)&4294967295)::oid`);
-        idlePid=waiter?.pid??0;return idlePid;
-      },{timeout:5000,interval:25}).toBeGreaterThan(0);
-      // The real idle path acquired target before requesting this admission key.
-      // Releasing the native callback now permits the original B <-> admission cycle.
-      release();
-      const [nativeOutcome,idleOutcome]=await Promise.all([native,idle]);
-      const observed=JSON.stringify({phase,nativePid,idlePid,nativeCode:(nativeOutcome.error as {cause?:{code?:string};code?:string}|undefined)?.cause?.code??(nativeOutcome.error as {code?:string}|undefined)?.code,idleCode:(idleOutcome.error as {cause?:{code?:string};code?:string}|undefined)?.cause?.code??(idleOutcome.error as {code?:string}|undefined)?.code});
-      expect(nativeOutcome.error,observed).toMatchObject({status:409,message:"paperclip_runner_reassignment_conflict: target is busy; retry after current work settles"});
-      expect(idleOutcome.error,observed).toBeUndefined();expect(idleOutcome.result).toMatchObject({status:"commented",issueId:target.id});
-      expect(await readTarget()).toEqual(beforeTarget);expect(await readReassignments()).toEqual(beforeReassignments);
-      const [afterRun]=await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id,f.runId));
-      expect(afterRun.resultJson).toEqual(beforeRun.resultJson);expect(afterRun.status).toBe(beforeRun.status);
-      expect(await db.select().from(externalAgentHolds).where(eq(externalAgentHolds.assignmentId,f.assignment.id))).toEqual(beforeHolds);
-      expect((await db.select().from(assignments).where(eq(assignments.id,f.assignment.id)))[0]).toEqual(beforeAssignment);
-      expect(stopTaskForReassignment).toHaveBeenCalledTimes(beforeStops+(phase==="commit"?1:0));
-      expect(enqueueWakeup).toHaveBeenCalledTimes(beforeWakes+(phase==="commit"?1:0));
-      if(oldRun){
-        expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id,oldRun)))[0]).toMatchObject({status:"cancelled",errorCode:"issue_reassigned"});
-        expect(enqueueWakeup).toHaveBeenLastCalledWith(f.agent.id,expect.objectContaining({payload:{issueId:target.id,mutation:"reassign_task_rollback",interruptedRunId:oldRun},issueStateGuard:{statuses:["todo","in_progress"],assigneeAgentId:f.agent.id,statusVersion:0}}));
-      }
-      const idleReceipts=await db.select().from(museIdleReceipts).where(and(eq(museIdleReceipts.bindingId,f.binding.id),eq(museIdleReceipts.bindingGeneration,f.binding.generation),eq(museIdleReceipts.requestId,command.requestId)));
-      expect(idleReceipts).toHaveLength(1);expect(idleReceipts[0].outcome).toEqual(idleOutcome.result);
-      expect(await db.select().from(issueComments).where(and(eq(issueComments.issueId,target.id),eq(issueComments.body,command.body)))).toHaveLength(1);
-      armed=false;
-      const result=await authority.execute({...call,callId:randomUUID()});
-      if(phase==="replay")expect(result).toEqual(priorReceipt);
-      expect(await authority.execute({...call,callId:randomUUID()})).toEqual(result);
-      expect(await f.broker.act(f.subject,command)).toEqual(idleOutcome.result);
-      expect(await readTarget()).toMatchObject({assigneeAgentId:null,assigneeUserId:f.operatorId,status:"todo",statusVersion:1,executionRunId:null,checkoutRunId:null});
-      expect(await readReassignments()).toHaveLength(1);
-      expect(await db.select().from(issueComments).where(eq(issueComments.issueId,target.id))).toHaveLength(2);
-      const [settledRun]=await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id,f.runId));
-      expect((settledRun.resultJson as {semanticToolReceipts:Record<string,unknown>}).semanticToolReceipts[call.arguments.idempotencyKey]).toMatchObject({operationId:"reassign_task",input:call.arguments,result});
-      expect(await db.select().from(externalAgentHolds).where(eq(externalAgentHolds.assignmentId,f.assignment.id))).toEqual(beforeHolds);
-      expect((await db.select().from(assignments).where(eq(assignments.id,f.assignment.id)))[0]).toEqual(beforeAssignment);
-    }finally{release();await Promise.allSettled([native,idle]);await f.detach();}
-  });
-  it("preserves ordinary native reassignment waiting on a held target",async()=>{
-    const f=await active(await oauthFixture(true));
-    await ensureHumanRoleDefaultGrants(db,{companyId:f.company.id,principalId:f.operatorId,membershipRole:"owner",grantedByUserId:f.operatorId});
-    let release=()=>{},holder:Promise<void>|undefined,native:Promise<{result?:unknown;error?:unknown}>|undefined;
-    try {
-      await db.update(heartbeatRuns).set({driverKind:"codex_app_server"}).where(eq(heartbeatRuns.id,f.runId));
-      const [target]=await db.insert(issues).values({companyId:f.company.id,title:"Ordinary reassignment target",status:"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
-      let ready=()=>{},holderPid=0;const locked=new Promise<void>(resolve=>{ready=resolve;}),gate=new Promise<void>(resolve=>{release=resolve;});
+      const readState=async()=>({
+        target:(await db.select().from(issues).where(eq(issues.id,target.id)))[0],
+        run:(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id,f.runId)))[0],
+        holds:await db.select().from(externalAgentHolds).where(eq(externalAgentHolds.assignmentId,f.assignment.id)),
+        assignment:(await db.select().from(assignments).where(eq(assignments.id,f.assignment.id)))[0],
+        reassignments:await db.select().from(activityLog).where(and(eq(activityLog.entityId,target.id),eq(activityLog.action,"issue.reassigned"))),
+      });
+      const before=await readState();
+      let holderPid=0,ready=()=>{};
+      const locked=new Promise<void>(resolve=>{ready=resolve;}),gate=new Promise<void>(resolve=>{release=resolve;});
       holder=db.transaction(async tx=>{
         holderPid=(await tx.execute<{pid:number}>(sql`select pg_backend_pid() as pid`))[0].pid;
-        await tx.select({id:issues.id}).from(issues).where(and(eq(issues.id,target.id),eq(issues.companyId,f.company.id))).for("update");ready();await gate;
+        await tx.select({id:issues.id}).from(issues).where(eq(issues.id,target.id)).for("update");
+        ready();await gate;
       });
       await locked;
-      const assertBridgeAuthority=vi.fn(async()=>{throw new Error("Muse authority must not guard ordinary reassignment");});
-      const authority=new PaperclipRunnerToolAuthority(db,{companyId:f.company.id,agentId:f.agent.id,issueId:f.issue.id,runId:f.runId,assertBridgeAuthority,stopTaskForReassignment:vi.fn(async()=>{})});
-      const call={tool:"reassign_task",callId:randomUUID(),arguments:{taskId:target.id,assigneeActorId:null,assigneeUserId:f.operatorId,expectedAssigneeActorId:f.agent.id,expectedStatusVersion:0,reason:"Ordinary handoff",idempotencyKey:randomUUID()}};
-      native=authority.execute(call).then(result=>({result}),error=>({error}));
+      idle=f.broker.act(f.subject,command);
+      void idle.catch(()=>{});
       await expect.poll(async()=>{
-        const [observed]=await db.execute<{waiting:boolean}>(sql`select exists(select 1 from pg_locks waiting
-          inner join pg_locks held on held.pid=${holderPid} and held.locktype='transactionid' and held.granted and held.transactionid=waiting.transactionid
-          where waiting.locktype='transactionid' and not waiting.granted and ${holderPid}=any(pg_blocking_pids(waiting.pid))) as waiting`);
-        return observed.waiting;
+        const [result]=await db.execute<{waiting:boolean}>(sql`select exists (
+          select 1 from pg_stat_activity where datname=current_database() and ${holderPid}=any(pg_blocking_pids(pid))
+        ) as waiting`);
+        return result.waiting;
       },{timeout:5000,interval:25}).toBe(true);
+      const rejection={status:409,message:"task_owner_permanent: delegate with create_task"};
+      let retiredCall:unknown;
+      const attempt=authority.execute(call).catch(error=>{retiredCall=error;});
+      await expect.poll(()=>retiredCall,{timeout:1000,interval:20}).toMatchObject(rejection);
+      await attempt;
+      expect(await readState()).toEqual(before);
       release();await holder;
-      const result=await native;expect(result.error).toBeUndefined();expect(result.result).toMatchObject({disposition:"applied",stateRevision:1});
-      expect(await authority.execute({...call,callId:randomUUID()})).toEqual(result.result);
-      expect((await db.select().from(issues).where(eq(issues.id,target.id)))[0]).toMatchObject({assigneeAgentId:null,assigneeUserId:f.operatorId,statusVersion:1});
+      const commented=await idle;
+      expect(commented).toMatchObject({status:"commented",issueId:target.id});
+      const afterComment=await readState();
+      expect(afterComment).toEqual({...before,target:{...before.target,updatedAt:afterComment.target.updatedAt}});
+      await expect(authority.execute({...call,callId:randomUUID()})).rejects.toMatchObject(rejection);
+      expect(await f.broker.act(f.subject,command)).toEqual(commented);
+      expect(await readState()).toEqual(afterComment);
       expect(assertBridgeAuthority).not.toHaveBeenCalled();
-    }finally{release();await Promise.allSettled([holder,native]);await f.detach();}
+      expect(enqueueWakeup).not.toHaveBeenCalled();
+      const receipts=await db.select().from(museIdleReceipts).where(and(eq(museIdleReceipts.bindingId,f.binding.id),eq(museIdleReceipts.bindingGeneration,f.binding.generation),eq(museIdleReceipts.requestId,command.requestId)));
+      expect(receipts).toHaveLength(1);
+      expect(receipts[0].outcome).toEqual(commented);
+      const comments=await db.select().from(issueComments).where(eq(issueComments.issueId,target.id));
+      expect(comments).toHaveLength(1);
+      expect(comments[0]).toMatchObject({body:command.body,authorAgentId:f.agent.id});
+    }finally{release();await Promise.allSettled([holder,idle]);await f.detach();}
   });
   it("serializes native and idle child creation without a privacy-tree deadlock",async()=>{
     const f=await active(await oauthFixture(true));
@@ -964,10 +893,10 @@ describe("personal Muse control plane",()=>{
     await expect(f.identity.authenticateOAuthAccess(f.tokens!.access_token,oauthOrigin)).rejects.toThrow();
   });
   it("does not clear claimed-worker or unknown-native-effect holds when recording detector removal",async()=>{
-    const oauth=await oauthFixture(true),activeRun=await active(oauth);
+    const activeRun=await active(await oauthFixture(true));
     try {
       expect((await activeRun.broker.act(activeRun.subject,{version:1,command:"accept",assignmentId:activeRun.assignment.id,requestId:randomUUID()})).status).toBe("accepted");
-      const f=await detectorCleanupFixture({...oauth,...activeRun});
+      const f=await detectorCleanupFixture(activeRun);
       await db.update(externalAgentHolds).set({nativeEffectsUnknown:true}).where(eq(externalAgentHolds.assignmentId,activeRun.assignment.id));
       const before=await db.select().from(externalAgentHolds).where(eq(externalAgentHolds.assignmentId,activeRun.assignment.id));expect(before).toHaveLength(1);expect(before[0]).toMatchObject({workerUnknown:true,nativeEffectsUnknown:true,releasedAt:null});
       expect((await request(f.app).post(f.path).send(f.input)).status).toBe(200);
@@ -1122,7 +1051,7 @@ describe("personal Muse control plane",()=>{
       expect(logs[0]).toMatchObject({actorType:"user",actorId:operatorId,agentId:f.agent.id,responsibleUserId:operatorId,entityType:"agent",entityId:f.agent.id,details:{bindingId:f.binding.id,generation:1,revision:first.revision,authorizingUserId:f.operatorId,qualificationId,startedAt:first.startedAt,expiresAt:first.expiresAt}});
       expect(events.filter(event=>event.action==="muse.qualification_started")).toHaveLength(1);
       const serialized=JSON.stringify({logs,events});
-      for(const secret of [f.ticket,f.credentials.accessToken,f.credentials.refreshToken,f.credentials.cleanupToken,f.credentials.detectorCleanupToken])expect(serialized).not.toContain(secret);
+      for(const secret of [f.ticket,f.credentials.accessToken,f.credentials.refreshToken,f.credentials.signalToken,f.credentials.cleanupToken,f.credentials.detectorCleanupToken])expect(serialized).not.toContain(secret);
     } finally {unsubscribe();}
   });
   it("retains a mailbox batch until its prior durable cursor is acknowledged",async()=>{
@@ -1132,15 +1061,17 @@ describe("personal Muse control plane",()=>{
     await f.broker.inspect(f.subject,{version:1,query:"mailbox",after:batch.nextCursor});
     expect((await db.select().from(bindings).where(eq(bindings.id,f.binding.id)))[0].workerCursor).toBe(batch.nextCursor);
   });
-  it("filters current idle task visibility even with global privacy disabled",async()=>{
-    vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE","off");const f=await fixture();
-    const other=randomUUID();await db.insert(authUsers).values({id:other,name:"other",email:other+"@example.test",createdAt:new Date(),updatedAt:new Date()});
-    const [issue]=await db.insert(issues).values({companyId:f.company.id,title:"secret",visibility:"private",responsibleUserId:other,assigneeAgentId:f.agent.id}).returning();
-    expect((await f.broker.inspect(f.subject,{version:1,query:"task.list"}) as {tasks:unknown[]}).tasks).toEqual([]);
-    await db.insert(issueAccessGrants).values({issueId:issue.id,subjectType:"user",subjectId:f.operatorId,source:"explicit"});
-    expect((await f.broker.inspect(f.subject,{version:1,query:"task.list"}) as {tasks:unknown[]}).tasks).toHaveLength(1);
-    await db.update(companyMemberships).set({status:"inactive"}).where(and(eq(companyMemberships.companyId,f.company.id),eq(companyMemberships.principalId,f.operatorId)));
-    await expect(f.broker.inspect(f.subject,{version:1,query:"task.read",issueId:issue.id})).rejects.toThrow();vi.unstubAllEnvs();
+  it("lists legacy private tasks in the current company and excludes foreign tasks",async()=>{
+    const f=await fixture();
+    const other=randomUUID();
+    await db.insert(authUsers).values({id:other,name:"Other member",email:other+"@example.test",createdAt:new Date(),updatedAt:new Date()});
+    const [issue]=await db.insert(issues).values({companyId:f.company.id,title:"Internal task",visibility:"private",responsibleUserId:other,assigneeAgentId:f.agent.id}).returning();
+    const [foreign]=await db.insert(companies).values({name:"Foreign tasks",issuePrefix:"FT"+randomBytes(3).toString("hex")}).returning();
+    const [foreignIssue]=await db.insert(issues).values({companyId:foreign.id,title:"Foreign task"}).returning();
+    const {tasks}=await f.broker.inspect(f.subject,{version:1,query:"task.list"}) as {tasks:Array<{id:string}>};
+    expect(tasks.map(task=>task.id)).toEqual([issue.id]);
+    await expect(f.broker.inspect(f.subject,{version:1,query:"task.read",issueId:foreignIssue.id})).rejects.toThrow("unavailable");
+    expect(await f.broker.inspect(f.subject,{version:1,query:"task.read",issueId:issue.id})).toMatchObject({task:{id:issue.id}});
   });
   async function idleReadFixture() {
     const f=await oauthFixture(true);
@@ -1212,17 +1143,18 @@ describe("personal Muse control plane",()=>{
       await expect(f.broker.inspect(f.subject,{version:1,query:"assignment.read",assignmentId:f.assignment.id})).rejects.toThrow("unavailable");
     }finally{await f.detach();}
   });
-  it("rechecks current authorizer grants for every idle task read surface",async()=>{
-    const f=await idleReadFixture(),other=randomUUID();
-    await db.insert(authUsers).values({id:other,name:"Other author",email:other+"@example.test",createdAt:new Date(),updatedAt:new Date()});
-    await db.update(issues).set({visibility:"private",responsibleUserId:other,assigneeAgentId:f.agent.id}).where(eq(issues.id,f.allowed.id));
+  it("rechecks current authorizer membership for every idle task read surface",async()=>{
+    const f=await idleReadFixture();
+    const list={version:1 as const,query:"task.list" as const};
+    const search={version:1 as const,query:"task.search" as const,text:"idle-scope"};
     const reads=[{version:1 as const,query:"task.read" as const,issueId:f.allowed.id},{version:1 as const,query:"task.history" as const,issueId:f.allowed.id},{version:1 as const,query:"task.document.read" as const,issueId:f.allowed.id,key:"plan"}];
-    for(const request of reads)await expect(f.broker.inspect(f.subject,request)).rejects.toThrow();
-    const [grant]=await db.insert(issueAccessGrants).values({issueId:f.allowed.id,subjectType:"user",subjectId:f.operatorId,source:"explicit"}).returning();
     for(const request of reads)expect(JSON.stringify(await f.broker.inspect(f.subject,request))).toContain("idle-scope allowed");
-    await db.delete(issueAccessGrants).where(eq(issueAccessGrants.id,grant.id));
-    for(const request of reads)await expect(f.broker.inspect(f.subject,request)).rejects.toThrow();
-    expect((await f.broker.inspect(f.subject,{version:1,query:"task.list"}) as {tasks:unknown[]}).tasks).toEqual([]);
+    for(const request of [list,search]){
+      const {tasks}=await f.broker.inspect(f.subject,request) as {tasks:Array<{id:string}>};
+      expect(tasks.map(task=>task.id)).toEqual([f.allowed.id]);
+    }
+    await db.update(companyMemberships).set({status:"inactive"}).where(and(eq(companyMemberships.companyId,f.company.id),eq(companyMemberships.principalId,f.operatorId)));
+    for(const request of [...reads,list,search])await expect(f.broker.inspect(f.subject,request)).rejects.toThrow();
   });
   it("creates visible idle tasks with supported creation authority and a stable mutation receipt",async()=>{
     const f=await fixture(),command={version:1 as const,command:"task.create" as const,requestId:randomUUID(),title:"Idle intake",description:"Ordinary task intake"};
@@ -1314,7 +1246,7 @@ describe("personal Muse control plane",()=>{
     expect(JSON.stringify(after)).not.toContain("QUARANTINED idle");
     expect(await db.select().from(issueComments).where(eq(issueComments.issueId,issue.id)).orderBy(issueComments.id)).toEqual(saved);
   });
-  it("idle history quarantines another restricted author and retains private and current-authorizer checks",async()=>{
+  it("idle history quarantines another restricted author and rechecks current authorizer membership",async()=>{
     const f=await fixture(),owner=randomUUID();
     await db.insert(authUsers).values({id:owner,name:"Private owner",email:owner+"@example.test",createdAt:new Date(),updatedAt:new Date()});
     const [project]=await db.insert(projects).values({companyId:f.company.id,name:"Shared history"}).returning();
@@ -1322,16 +1254,11 @@ describe("personal Muse control plane",()=>{
     const [issue]=await db.insert(issues).values({companyId:f.company.id,projectId:project.id,title:"Private mixed history",status:"todo",visibility:"private",assigneeAgentId:f.agent.id,responsibleUserId:owner}).returning();
     const [comment]=await db.insert(issueComments).values({companyId:f.company.id,issueId:issue.id,authorAgentId:restricted.id,authorType:"agent",body:"Other restricted author canary",sourceTrust:buildLowTrustSourceTrust({issueId:issue.id,agentId:restricted.id})}).returning();
     const request={version:1 as const,query:"task.history" as const,issueId:issue.id};
-    await expect(f.broker.inspect(f.subject,request)).rejects.toThrow("unavailable");
-    const [grant]=await db.insert(issueAccessGrants).values({issueId:issue.id,subjectType:"user",subjectId:f.operatorId,source:"explicit"}).returning();
     const history=await f.broker.inspect(f.subject,request) as {comments:Array<typeof issueComments.$inferSelect>};
     expect(history.comments).toHaveLength(1);
     expect(history.comments[0]).toMatchObject({id:comment.id,authorAgentId:restricted.id,sourceTrust:comment.sourceTrust,body:LOW_TRUST_QUARANTINED_BODY});
     expect(JSON.stringify(history)).not.toContain(comment.body);
     expect((await db.select().from(issueComments).where(eq(issueComments.id,comment.id)))[0]).toEqual(comment);
-    await db.delete(issueAccessGrants).where(eq(issueAccessGrants.id,grant.id));
-    await expect(f.broker.inspect(f.subject,request)).rejects.toThrow("unavailable");
-    await db.insert(issueAccessGrants).values({issueId:issue.id,subjectType:"user",subjectId:f.operatorId,source:"explicit"});
     expect((await f.broker.inspect(f.subject,request) as {comments:unknown[]}).comments).toHaveLength(1);
     await db.update(companyMemberships).set({status:"inactive"}).where(and(eq(companyMemberships.companyId,f.company.id),eq(companyMemberships.principalId,f.operatorId)));
     await expect(f.broker.inspect(f.subject,request)).rejects.toThrow();
@@ -1360,7 +1287,7 @@ describe("personal Muse control plane",()=>{
     expect((await read("ordinary")).document).toMatchObject({body:standard.latestBody,sourceTrust:null});
     expect(await db.select().from(documents).where(eq(documents.companyId,f.company.id)).orderBy(documents.id)).toEqual(saved);
   });
-  it("idle documents retain private, company and current-authorizer checks",async()=>{
+  it("idle documents quarantine restricted output and retain company and current-authorizer checks",async()=>{
     const f=await fixture(),owner=randomUUID();
     await db.insert(authUsers).values({id:owner,name:"Private document owner",email:owner+"@example.test",createdAt:new Date(),updatedAt:new Date()});
     const [restricted]=await db.insert(agents).values({companyId:f.company.id,name:"Restricted document author",role:"engineer",status:"active",adapterType:"process"}).returning();
@@ -1368,8 +1295,6 @@ describe("personal Muse control plane",()=>{
     const [document]=await db.insert(documents).values({companyId:f.company.id,title:"Private plan",latestBody:"OTHER restricted document canary",createdByAgentId:restricted.id,sourceTrust:buildLowTrustSourceTrust({issueId:issue.id,agentId:restricted.id})}).returning();
     await db.insert(issueDocuments).values({companyId:f.company.id,issueId:issue.id,documentId:document.id,key:"plan"});
     const request={version:1 as const,query:"task.document.read" as const,issueId:issue.id,key:"plan"};
-    await expect(f.broker.inspect(f.subject,request)).rejects.toThrow("unavailable");
-    const [grant]=await db.insert(issueAccessGrants).values({issueId:issue.id,subjectType:"user",subjectId:f.operatorId,source:"explicit"}).returning();
     const result=await f.broker.inspect(f.subject,request) as {document:{body:string,sourceTrust:typeof document.sourceTrust}};
     expect(result.document.body).toBe(LOW_TRUST_QUARANTINED_BODY);
     expect(result.document.sourceTrust).toEqual(document.sourceTrust);
@@ -1380,9 +1305,6 @@ describe("personal Muse control plane",()=>{
     await db.insert(issueDocuments).values({companyId:f.company.id,issueId:issue.id,documentId:foreignDocument.id,key:"foreign"});
     await expect(f.broker.inspect(f.subject,{...request,issueId:foreignIssue.id})).rejects.toThrow("unavailable");
     await expect(f.broker.inspect(f.subject,{...request,key:"foreign"})).rejects.toThrow("Document not found");
-    await db.delete(issueAccessGrants).where(eq(issueAccessGrants.id,grant.id));
-    await expect(f.broker.inspect(f.subject,request)).rejects.toThrow("unavailable");
-    await db.insert(issueAccessGrants).values({issueId:issue.id,subjectType:"user",subjectId:f.operatorId,source:"explicit"});
     await db.update(companyMemberships).set({status:"inactive"}).where(and(eq(companyMemberships.companyId,f.company.id),eq(companyMemberships.principalId,f.operatorId)));
     await expect(f.broker.inspect(f.subject,request)).rejects.toThrow();
   });
@@ -1587,7 +1509,7 @@ describe("personal Muse control plane",()=>{
       expect(response.status).toBe(200);expect(response.body).toMatchObject({status:"worker_reported",externalStopConfirmed:false,nativeEffectsUnknown:true});
       const [after]=await db.select().from(externalAgentHolds).where(eq(externalAgentHolds.id,before.id));
       expect(after.workerReportedAt).toBeInstanceOf(Date);expect(after).toMatchObject({workerUnknown:true,nativeEffectsUnknown:true,releasedAt:null});
-      await oauth.oauth.revokeToken(oauth.tokens!.refresh_token!,oauth.client.client_id);
+      await oauth.oauth.revokeToken(oauth.tokens!.refresh_token,oauth.client.client_id);
       expect((await request(transport()).post("/api/muse/v1/cleanup").set("Authorization","Bearer "+oauth.tokens!.access_token).send(report)).status).toBe(401);
       await expect(f.broker.cleanup(f.subject,{command:"worker.quiescent",boundary:before.stopBoundary!,requestId:report.requestId})).rejects.toThrow();
     }finally{await f.detach();}
@@ -2052,13 +1974,13 @@ describe("personal Muse control plane",()=>{
     }
     if(failure)throw failure;
   });
-  it("rejects a claim when reassignment commits while its exact issue lock is held",async()=>{
+  it("rejects a claim when checkout and execution ownership are released under the exact issue lock",async()=>{
     const f=await active();let unlock!:()=>void,held!:()=>void,holderPid!:number;
     const gate=new Promise<void>(resolve=>{unlock=resolve;}),locked=new Promise<void>(resolve=>{held=resolve;});
-    const reassignment=db.transaction(async tx=>{
+    const releaseExecution=db.transaction(async tx=>{
       holderPid=(await tx.execute<{pid:number}>(sql`select pg_backend_pid() as pid`))[0].pid;
       await tx.select({id:issues.id}).from(issues).where(eq(issues.id,f.issue.id)).for("update");held();await gate;
-      await tx.update(issues).set({assigneeAgentId:null,checkoutRunId:null,executionRunId:null}).where(eq(issues.id,f.issue.id));
+      await tx.update(issues).set({checkoutRunId:null,executionRunId:null}).where(eq(issues.id,f.issue.id));
     });
     await locked;let settled=false;
     const claim=f.broker.act(f.subject,{version:1,command:"accept",assignmentId:f.assignment.id,requestId:randomUUID()}).finally(()=>{settled=true;});
@@ -2081,11 +2003,12 @@ describe("personal Muse control plane",()=>{
         await new Promise(resolve=>setTimeout(resolve,25));
       }
       expect(waiting).toBe(true);expect(settled).toBe(false);
-      unlock();await reassignment;
+      unlock();await releaseExecution;
       await expect(claim).rejects.toThrow("current task");
       expect(f.sent).toEqual([]);
+      expect((await db.select().from(issues).where(eq(issues.id,f.issue.id)))[0]).toMatchObject({assigneeAgentId:f.agent.id,checkoutRunId:null,executionRunId:null});
       expect((await db.select().from(assignments).where(eq(assignments.id,f.assignment.id)))[0].claimedAt).toBeNull();
-    } finally {unlock();await reassignment;await claim.catch(()=>{});await f.detach();}
+    } finally {unlock();await releaseExecution;await claim.catch(()=>{});await f.detach();}
   });
   it("reconciles pending sends to an independent unknown barrier on controller recovery",async()=>{
     const f=await active();await f.broker.act(f.subject,{version:1,command:"accept",assignmentId:f.assignment.id,requestId:randomUUID()});await f.detach();
@@ -2132,37 +2055,6 @@ describe("personal Muse control plane",()=>{
       await f.port.settle({sourceEventId:randomUUID(),payload:{binding:f.ref,requestId,outcome:{status:"accepted"}}});
       const [resolved]=await db.select().from(externalAgentHolds).where(eq(externalAgentHolds.id,held.id));expect(resolved.workerUnknown).toBe(true);expect(resolved.nativeEffectsUnknown).toBe(false);expect(resolved.releasedAt).toBeNull();
     }finally{await detach();}
-  });
-
-  it("notifies maintenance when a real Muse finish receipt commits", async () => {
-    const f = await active();
-    const events: string[] = [];
-    let unsubscribe = () => {};
-    try {
-      await f.broker.act(f.subject, { version: 1, command: "accept", assignmentId: f.assignment.id, requestId: randomUUID() });
-      unsubscribe = subscribeDatabaseWork(db, DELIVERY_QUEUES.museMaintenance, event => events.push(event));
-      await f.broker.act(f.subject, { version: 1, command: "finish", assignmentId: f.assignment.id, requestId: randomUUID(), result: {} });
-      expect(events).toContain("intent");
-      expect(events.at(-1)).toBe("settled");
-      expect((await db.select().from(assignments).where(eq(assignments.id, f.assignment.id)))[0].acceptedResultAt).not.toBeNull();
-    } finally { unsubscribe(); await f.detach(); }
-  });
-
-  it("does not rewrite settled Muse terminal history", async () => {
-    const f = await active();
-    try {
-      await f.broker.act(f.subject, { version: 1, command: "accept", assignmentId: f.assignment.id, requestId: randomUUID() });
-      await f.broker.act(f.subject, { version: 1, command: "finish", assignmentId: f.assignment.id, requestId: randomUUID(), result: {} });
-      await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() }).where(eq(heartbeatRuns.id, f.runId));
-      await f.broker.reconcileTerminalAssignments(f.company.id, f.agent.id, f.binding.id);
-      const version = async () => (await db.select({ version: sql<string>`${assignments}.xmin::text` })
-        .from(assignments).where(eq(assignments.id, f.assignment.id)))[0].version;
-      const settled = await version();
-      await f.broker.reconcileTerminalAssignments(f.company.id, f.agent.id, f.binding.id);
-      expect(await version()).toBe(settled);
-      const [hold] = await db.select().from(externalAgentHolds).where(eq(externalAgentHolds.assignmentId, f.assignment.id));
-      expect(hold).toMatchObject({ workerUnknown: false, nativeEffectsUnknown: false, releasedAt: expect.any(Date) });
-    } finally { await f.detach(); }
   });
 
   it("makes identical native result replay idempotent after finish and finalization",async()=>{

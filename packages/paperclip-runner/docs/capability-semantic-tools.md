@@ -49,7 +49,7 @@ by src/catalog/catalog-docs.test.ts; update the catalog, not the numbers. -->
 | cases | `list_cases`, `upsert_case` |
 | workspace_runtime | `get_workspace_runtime`, `control_workspace_service` |
 | routines | `list_routines`, `manage_routine` |
-| company_skills | `create_skill`, `update_skill`, `list_company_skills`, `sync_company_skills` |
+| company_skills | `update_skill`, `list_company_skills`, `sync_company_skills` |
 | secrets | `list_secret_metadata`, `read_secret_value` |
 | portability_admin | `export_company`, `administer_company` |
 | test_escape_hatch | `generic_api_request` |

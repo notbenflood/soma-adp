@@ -6,6 +6,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Layout } from "./Layout";
 
+const mockOpenNewIssue = vi.hoisted(() => vi.fn());
+const mockCloseNewIssue = vi.hoisted(() => vi.fn());
+
 const mockDesignSandbox = vi.hoisted(() => ({ enabled: false }));
 vi.mock("@/context/DesignSandboxContext", () => ({ useDesignSandbox: () => mockDesignSandbox.enabled }));
 vi.mock("./DesignSandboxSidebar", () => ({ DesignSandboxSidebar: () => <div>Proposed sidebar</div> }));
@@ -27,6 +30,7 @@ const mockCompanyState = vi.hoisted(() => ({
   selectedCompany: { id: "company-1", issuePrefix: "PAP", name: "Paperclip" },
   selectedCompanyId: "company-1",
 }));
+const mockNavigationEnabled = vi.hoisted(() => ({ enabled: false }));
 const mockPluginSlots = vi.hoisted(() => ({
   slots: [] as Array<Record<string, unknown>>,
 }));
@@ -67,6 +71,7 @@ vi.mock("@/lib/router", () => ({
   },
 }));
 
+vi.mock("./SidebarCompanyMenu", () => ({ SidebarCompanyMenu: () => <button type="button">Organization switcher</button> }));
 vi.mock("./Sidebar", () => ({
   Sidebar: ({ contentHeaderControls }: { contentHeaderControls?: boolean }) => (
     <div data-content-header-controls={String(contentHeaderControls ?? false)}>
@@ -160,7 +165,7 @@ vi.mock("./AnnouncementWell", () => ({
 }));
 
 vi.mock("./MobileBottomNav", () => ({
-  MobileBottomNav: () => null,
+  MobileBottomNav: () => <nav aria-label="Mobile navigation" />,
 }));
 
 vi.mock("./WorktreeBanner", () => ({
@@ -182,6 +187,7 @@ vi.mock("../plugins/slots", async () => {
     );
   return {
     resolveRouteSidebarSlot: actual.resolveRouteSidebarSlot,
+    useCompanyNavigationSlot: () => mockNavigationEnabled.enabled ? { id: "tree" } : null,
     usePluginSlots: (params: Record<string, unknown>) => {
       mockUsePluginSlots(params);
       return {
@@ -210,13 +216,14 @@ vi.mock("../plugins/slots", async () => {
 });
 
 vi.mock("../context/DialogContext", () => ({
-  useDialogState: () => ({ newIssueOpen: false, newProjectOpen: false, newGoalOpen: false, newAgentOpen: false }),
+  useDialogState: () => ({ newIssueOpen: false, newIssueDefaults: {}, newProjectOpen: false, newGoalOpen: false, newAgentOpen: false }),
   useDialog: () => ({
     openNewIssue: vi.fn(),
     openOnboarding: vi.fn(),
   }),
   useDialogActions: () => ({
-    openNewIssue: vi.fn(),
+    openNewIssue: mockOpenNewIssue,
+    closeNewIssue: mockCloseNewIssue,
     openOnboarding: vi.fn(),
   }),
 }));
@@ -312,6 +319,8 @@ describe("Layout", () => {
   let container: HTMLDivElement;
 
   beforeEach(() => {
+    mockNavigationEnabled.enabled = false;
+    mockOpenNewIssue.mockClear();
     mockDesignSandbox.enabled = false;
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -384,7 +393,7 @@ describe("Layout", () => {
     currentPathname = "/PAP/issues/PAP-1";
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({
       enableApps: true,
-      enableStreamlinedUi: true,
+
     });
     const root = createRoot(container);
     const queryClient = new QueryClient({
@@ -585,36 +594,11 @@ describe("Layout", () => {
     });
   });
 
-  it("keeps the global sidebar beside legacy settings navigation when Streamlined UI is off", async () => {
-    currentPathname = "/PAP/company/settings/access";
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableApps: true,
-      enableStreamlinedUi: false,
-    });
-    const root = createRoot(container);
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
 
-    await act(async () => {
-      renderLayoutView(root, queryClient);
-    });
-    await flushReact();
-    await flushReact();
-
-    expect(container.textContent).toContain("Main company nav");
-    expect(container.textContent).toContain("Company settings sidebar");
-    expect(mockSetForceCollapsed).toHaveBeenCalledWith(true);
-
-    await act(async () => {
-      root.unmount();
-    });
-  });
-
-  it("renders a mobile company settings selector on company settings routes", async () => {
+  it("uses only the sidebar for mobile company settings navigation", async () => {
     currentPathname = "/PAP/company/settings/secrets";
     mockSidebarState.isMobile = true;
-    mockSidebarState.sidebarOpen = false;
+    mockSidebarState.sidebarOpen = true;
     const root = createRoot(container);
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -626,28 +610,33 @@ describe("Layout", () => {
     await flushReact();
     await flushReact();
 
-    const selector = container.querySelector("select");
-    expect(selector).not.toBeNull();
-    expect(selector?.value).toBe("secrets");
-    const selectorText = selector?.textContent?.toLowerCase() ?? "";
-    expect(selectorText).toContain("general");
-    expect(selectorText).toContain("export");
-    expect(selectorText).toContain("import");
-    expect(selectorText).toContain("members");
-    // Invites live on a tab of the Members page now, so the selector no
-    // longer carries a standalone entry for them.
-    expect(selectorText).not.toContain("invites");
-    expect(selectorText).toContain("secrets");
-    expect(selectorText).toContain("profile");
-    expect(selectorText).toContain("environments");
-    expect(selectorText).toContain("plugins");
-    expect(selectorText).not.toContain("instance general");
+    expect(container.querySelector("select")).toBeNull();
+    const drawer = container.querySelector('[role="dialog"]');
+    expect(drawer?.textContent).toContain("Company settings sidebar");
+    expect(drawer?.querySelector('[data-slot="mobile-thread-header"]')?.textContent).toContain("Organization switcher");
 
     await act(async () => {
       root.unmount();
     });
   });
 
+  it.each([false, true])("replaces enabled tree navigation on Settings and restores it after exit (mobile=%s)", async (mobile) => {
+    mockNavigationEnabled.enabled = true;
+    mockSidebarState.isMobile = mobile;
+    currentPathname = "/PAP/company/settings/projects";
+    const root = createRoot(container);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => renderLayoutView(root, client));
+    await flushReact(); await flushReact();
+    expect(container.textContent).toContain("Company settings sidebar");
+    expect(container.textContent).not.toContain("Main company nav");
+    currentPathname = "/PAP/issues";
+    await act(async () => renderLayoutView(root, client));
+    await flushReact();
+    expect(container.textContent).toContain("Main company nav");
+    expect(container.textContent).not.toContain("Company settings sidebar");
+    await act(async () => root.unmount());
+  });
   it("replaces the company nav on instance settings routes", async () => {
     currentPathname = "/PAP/company/settings/instance/general";
     const root = createRoot(container);
@@ -935,39 +924,6 @@ describe("Layout", () => {
     }
   });
 
-  it("keeps global navigation with agent configuration navigation in the legacy shell", async () => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableApps: true,
-      enableStreamlinedUi: false,
-    });
-
-    for (const pathname of [
-      "/PAP/agents/briefing-analyst/skills",
-      "/PAP/routines/routine-1/overview",
-    ]) {
-      currentPathname = pathname;
-      const root = createRoot(container);
-      const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-      });
-
-      await act(async () => {
-        renderLayoutView(root, queryClient);
-      });
-      await flushReact();
-      await flushReact();
-
-      expect(container.textContent).toContain("Main company nav");
-      if (pathname.includes("/agents/")) expect(container.textContent).toContain("Agent sidebar");
-      else expect(container.textContent).not.toContain("Agent sidebar");
-      expect(container.textContent).not.toContain("Routine sidebar");
-
-      await act(async () => {
-        root.unmount();
-      });
-      container.innerHTML = "";
-    }
-  });
 
   it("uses the global rail without secondary Skills navigation in the streamlined shell", async () => {
     for (const path of ["/PAP/skills", "/PAP/skills?tab=discover", "/PAP/skills/studio", "/PAP/skills/sources"]) {
@@ -984,31 +940,6 @@ describe("Layout", () => {
     }
   });
 
-  it("keeps the global rail beside Skills navigation in the legacy shell", async () => {
-    currentPathname = "/PAP/skills/studio";
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableApps: true,
-      enableStreamlinedUi: false,
-    });
-    const root = createRoot(container);
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-
-    await act(async () => {
-      renderLayoutView(root, queryClient);
-    });
-    await flushReact();
-    await flushReact();
-
-    expect(container.textContent).toContain("Main company nav");
-    expect(container.textContent).toContain("Skills sidebar");
-    expect(mockSetForceCollapsed).toHaveBeenCalledWith(true);
-
-    await act(async () => {
-      root.unmount();
-    });
-  });
 
   it("keeps Agent and Routine collection routes in global navigation", async () => {
     for (const pathname of [
@@ -1282,6 +1213,52 @@ describe("Layout", () => {
     const rootEl = container.firstElementChild as HTMLElement;
     return { root, rootEl };
   }
+
+  it("closes mobile navigation from the explicit close button", async () => {
+    mockSidebarState.isMobile = true;
+    mockSidebarState.sidebarOpen = true;
+    const { root, rootEl } = await renderLayoutRoot();
+    const drawer = rootEl.querySelector<HTMLElement>('[data-sidebar-surface="primary"]')!;
+    expect(drawer.classList.contains("inset-0")).toBe(true);
+    const close = drawer.querySelector<HTMLButtonElement>('[aria-label="Close sidebar"]')!;
+    await act(async () => close.click());
+    expect(mockSetSidebarOpen).toHaveBeenCalledWith(false);
+    await act(async () => root.unmount());
+  });
+
+  it("opens the composer when entering the mobile New Thread route", async () => {
+    mockSidebarState.isMobile = true;
+    currentPathname = "/PAP/new-thread";
+    const { root } = await renderLayoutRoot();
+    expect(mockOpenNewIssue).toHaveBeenCalledTimes(1);
+    expect(mockOpenNewIssue).toHaveBeenCalledWith({ navigateOnCreate: true, mobileThreadLaunch: true });
+    await act(async () => root.unmount());
+    currentPathname = "/PAP/issues/PAP-1";
+    const remounted = await renderLayoutRoot();
+    expect(mockOpenNewIssue).toHaveBeenCalledTimes(1);
+    await act(async () => remounted.root.unmount());
+  });
+
+  it("keeps Search and New task available in contextual mobile drawers", async () => {
+    currentPathname = "/PAP/company/settings/secrets";
+    mockSidebarState.isMobile = true;
+    mockSidebarState.sidebarOpen = true;
+    const { root, rootEl } = await renderLayoutRoot();
+    const drawer = rootEl.querySelector('[role="dialog"]')!;
+    expect(drawer.querySelector('[aria-label="Search"]')).not.toBeNull();
+    const create = drawer.querySelector<HTMLButtonElement>('[aria-label="New task"]')!;
+    await act(async () => create.click());
+    expect(mockNavigate).toHaveBeenCalledWith("/new-thread");
+    await act(async () => root.unmount());
+  });
+
+  it("does not render a mobile bottom bar or reserve its space", async () => {
+    mockSidebarState.isMobile = true;
+    const { root, rootEl } = await renderLayoutRoot();
+    expect(rootEl.querySelector('[aria-label="Mobile navigation"]')).toBeNull();
+    expect(rootEl.querySelector("main")?.className).toContain("pb-(--tc-composer-hidden-nav-offset)");
+    await act(async () => root.unmount());
+  });
 
   it("clips horizontal overflow on the mobile layout root so the viewport can't scroll sideways", async () => {
     mockSidebarState.isMobile = true;

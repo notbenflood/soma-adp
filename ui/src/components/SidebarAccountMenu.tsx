@@ -1,8 +1,10 @@
+import { useCompany } from "@/context/CompanyContext";
 import { useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  BarChart3,
   BookOpen,
-  Flag,
+  CircleHelp,
   LogOut,
   Settings,
   type LucideIcon,
@@ -20,7 +22,7 @@ import { useSignOut } from "@/hooks/useSignOut";
 import { useStagingCommit } from "@/hooks/useStagingCommit";
 import { userProfilePath } from "@/lib/userProfileLinks";
 import { useSidebar } from "../context/SidebarContext";
-import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverTrigger } from "@/components/ui/popover";
 import { FlyoutContent, FlyoutHeader, FlyoutOptions } from "@/components/ui/flyout";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -31,7 +33,7 @@ import { TruncatedText } from "./TruncatedText";
 
 const INVITES_PATH = "/company/settings/members?tab=invites";
 const DOCS_URL = "https://docs.paperclip.ing/";
-const FEEDBACK_URL = "https://paperclip.ing/feedback";
+const mobileFooterControl = "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 
 interface SidebarAccountMenuProps {
   deploymentMode?: DeploymentMode;
@@ -124,6 +126,7 @@ export function SidebarAccountMenu({
   forceExpanded = false,
   shadow,
 }: SidebarAccountMenuProps) {
+  const { selectedCompanyId } = useCompany();
   const cloud = useCloudInstance();
   const isCloud = Boolean(cloud);
   // Invites live on the Members page (or in Cloud's People settings). Hide the
@@ -153,6 +156,7 @@ export function SidebarAccountMenu({
   const { data: session } = useQuery({
     queryKey: queryKeys.auth.session,
     queryFn: () => authApi.getSession(),
+    retry: false,
   });
 
   const signOutMutation = useSignOut({ onSignedOut: closeNavigationChrome });
@@ -173,32 +177,66 @@ export function SidebarAccountMenu({
   }
 
   return (
-    <div data-sidebar-account="" className="bg-border/50 px-3 py-2 dark:bg-muted">
-      <div className={cn("flex items-center gap-0.5", !rail && "px-2")}>
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className={cn(
-                "flex min-w-0 items-center gap-2.5 rounded-lg text-left text-(length:--text-compact) font-medium text-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                rail ? "w-full px-3 py-2" : "flex-1 px-2 py-1.5",
-              )}
-              aria-label="Open account menu"
-            >
-              <Avatar size="sm">
-                {session?.user.image ? <AvatarImage src={session.user.image} alt={displayName} /> : null}
-                <AvatarFallback>{initials}</AvatarFallback>
-              </Avatar>
-              <TruncatedText className={cn("min-w-0 flex-1 truncate", rail && SIDEBAR_RAIL_HIDDEN_LABEL)}>{displayName}</TruncatedText>
-            </button>
-          </PopoverTrigger>
+    <div data-sidebar-layer="base" data-slot="sidebar-account-footer" className={cn("bg-border/50 py-2 dark:bg-muted", rail ? "px-3" : "px-2")}>
+      <Popover open={open} onOpenChange={setOpen}>
+        {/* Anchor the full native footer row, including the Settings gear. */}
+        <PopoverAnchor asChild>
+          <div className={cn("flex items-center gap-0.5", rail && "flex-col")}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className={cn(
+                  "flex min-w-0 items-center gap-2.5 rounded-lg text-left text-(length:--text-compact) font-medium text-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                  isMobile ? mobileFooterControl : rail ? "w-full px-3 py-2" : "flex-1 px-2 py-1.5",
+                )}
+                aria-label="Open account menu"
+              >
+                <Avatar size="sm">
+                  {session?.user.image ? <AvatarImage src={session.user.image} alt={displayName} /> : null}
+                  <AvatarFallback>{initials}</AvatarFallback>
+                </Avatar>
+                {!isMobile ? <TruncatedText className={cn("min-w-0 flex-1 truncate", rail && SIDEBAR_RAIL_HIDDEN_LABEL)}>{displayName}</TruncatedText> : null}
+              </button>
+            </PopoverTrigger>
+            {isMobile ? (
+              <>
+                {selectedCompanyId ? (
+                  <Link to="/costs" onClick={closeNavigationChrome} aria-label="Usage" className={mobileFooterControl}>
+                    <BarChart3 className="size-5" aria-hidden="true" />
+                  </Link>
+                ) : null}
+                <a href={DOCS_URL} target="_blank" rel="noreferrer" aria-label="Help" className={cn(mobileFooterControl, "ml-auto")}>
+                  <CircleHelp className="size-5" aria-hidden="true" />
+                </a>
+              </>
+            ) : null}
+            {selectedCompanyId && hiddenSettingsLoaded ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Link
+                    to="/company/settings"
+                    onClick={closeNavigationChrome}
+                    aria-label="Settings"
+                    className={cn(
+                      isMobile ? mobileFooterControl : "flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground/50 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    )}
+                  >
+                    <Settings className={isMobile ? "size-5" : "size-4"} aria-hidden="true" />
+                  </Link>
+                </TooltipTrigger>
+                <TooltipContent side="top">Settings</TooltipContent>
+              </Tooltip>
+            ) : null}
+          </div>
+        </PopoverAnchor>
           <FlyoutContent
             shadow={shadow}
             aria-label="Account"
             side="top"
-            align="start"
+            align={rail ? "start" : "center"}
             sideOffset={10}
-            className="w-(--profile-popover-width) max-w-(--sz-calc-24) overflow-hidden rounded-xl border-border bg-popover p-0 shadow-(--shadow-profile-popover)"
+            className={cn("min-h-(--profile-popover-min-height) max-w-(--sz-calc-24) overflow-hidden rounded-xl border-border bg-popover p-0 shadow-(--shadow-profile-popover)", rail ? "w-(--profile-popover-width)" : "w-(--radix-popover-trigger-width)")}
           >
             {/* The profile link is a stretched overlay so the staging SHA anchor can sit beside the email without nesting anchors. */}
             <FlyoutHeader data-flyout-profile data-marquee-surface className="relative flex h-(--profile-popover-header-height) shrink-0 items-center gap-2.5 px-3.5">
@@ -234,13 +272,7 @@ export function SidebarAccountMenu({
               </div>
             </FlyoutHeader>
 
-            <FlyoutOptions className="flex flex-col gap-0.5 border-t border-border p-2.5">
-              <MenuAction
-                label="Settings"
-                icon={Settings}
-                href="/company/settings"
-                onClick={closeNavigationChrome}
-              />
+            <FlyoutOptions className="flex flex-1 flex-col gap-0.5 border-t border-border px-2.5 pb-2.5 pt-2">
               {showInvite && inviteHref ? (
                 <MenuAction
                   label="Invite"
@@ -279,24 +311,7 @@ export function SidebarAccountMenu({
               <SidebarServerInfo />
             </FlyoutOptions>
           </FlyoutContent>
-        </Popover>
-        {!rail && !isCloud ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <a
-                href={FEEDBACK_URL}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Share feedback"
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground/50 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Flag className="h-4 w-4" aria-hidden="true" />
-              </a>
-            </TooltipTrigger>
-            <TooltipContent side="top">Share feedback</TooltipContent>
-          </Tooltip>
-        ) : null}
-      </div>
+      </Popover>
     </div>
   );
 }

@@ -39,7 +39,6 @@ import {
   tokenStatus,
 } from "./gateway-helpers";
 import { gatewaysQueryKey } from "./NewGatewayDialog";
-import { describeError } from "@/api/errors";
 
 type PanelKey = string;
 type ClientIcon = ComponentType<{ className?: string }>;
@@ -138,7 +137,7 @@ export function ConnectClientDialog({
     },
     onError: (error) => pushToast({
       title: "Token was not issued",
-      body: describeError(error).body,
+      body: error instanceof Error ? error.message : String(error),
       tone: "error",
     }),
   });
@@ -150,7 +149,7 @@ export function ConnectClientDialog({
     } catch (error) {
       pushToast({
         title: "Copy failed",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Clipboard access is unavailable.",
         tone: "error",
       });
     }

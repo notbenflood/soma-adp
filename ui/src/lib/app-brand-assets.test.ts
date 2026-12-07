@@ -15,7 +15,7 @@ type BrandManifest = {
 };
 
 const uiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const manifestPath = path.join(uiRoot, "public", "brands", "apps", "manifest.json");
+const manifestPath = path.resolve(uiRoot, "../scripts/connection-brand-assets.json");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as BrandManifest;
 
 function publicAssetPath(asset: string): string {
@@ -49,7 +49,7 @@ describe("local app brand assets", () => {
   });
 });
 
-import { resolveLocalAppBrandAssets } from "./app-brand-assets";
+import { resolveLocalAppBrandAssets, loadLocalAppBrandAssets } from "./app-brand-assets";
 
 describe("brand lookup", () => {
   const registry = { schemaVersion: 1, providers: [{
@@ -70,4 +70,17 @@ describe("brand lookup", () => {
     expect(resolveLocalAppBrandAssets({ schemaVersion: 1, providers: [{ slug: "custom", provider: "Custom", localAsset: "https://remote.example/logo.svg" }] }, "custom")).toBeNull();
     expect(resolveLocalAppBrandAssets(registry, "Alice's Google People")).toBeNull();
   });
+});
+
+describe("exact saved-account branding",()=>{
+ it.each(["GitHub","github"," GOOGLE CONTACTS ","gcal","teams","Grok"])("resolves %s without a public catalog",async(name)=>{
+  const result=await loadLocalAppBrandAssets(name);expect(result?.light).toMatch(/^\/brands\/apps\/[a-z0-9-]+\.(svg|png)$/);
+ });
+ it("does not publish its offline brand identities",()=>{
+  expect(existsSync(path.join(uiRoot,"public/brands/apps/manifest.json"))).toBe(false);
+ });
+ it("rejects unknown and owner-qualified names without discovering providers",async()=>{
+  expect(await loadLocalAppBrandAssets("Alice's GitHub")).toBeNull();
+  expect(await loadLocalAppBrandAssets("https://remote.example/logo.svg")).toBeNull();
+ });
 });

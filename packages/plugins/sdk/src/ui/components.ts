@@ -73,6 +73,17 @@ export interface DataTableColumn<T = Record<string, unknown>> {
   width?: string;
 }
 
+/** Props for the host's styled single-choice select. */
+export interface PluginSelectProps {
+  options: readonly { value: string; label: string }[];
+  "aria-label": string;
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+  className?: string;
+  style?: React.CSSProperties;
+}
+
 /** Props for `DataTable`. */
 export interface DataTableProps<T = Record<string, unknown>> {
   /** Column definitions. */
@@ -595,3 +606,6 @@ export const ProjectPicker = createSdkUiComponent<ProjectPickerProps>("ProjectPi
  * Renders Paperclip's native managed routines list for plugin settings pages.
  */
 export const ManagedRoutinesList = createSdkUiComponent<ManagedRoutinesListProps>("ManagedRoutinesList");
+
+/** Host-styled single-choice select for plugin UIs. */
+export const PluginSelect = createSdkUiComponent<PluginSelectProps>("PluginSelect");

@@ -64,10 +64,17 @@ export function useRunnerGoalControl(issueId: string | null, agentId: string | n
     enabled: Boolean(issueId),
     refetchOnReconnect: true,
     refetchOnWindowFocus: true,
-    refetchInterval: (state) => state.state.data?.goal?.status === "active" ? 30_000 : false,
+    refetchInterval: (state) => {
+      const current = state.state.data;
+      if (current?.goal?.status === "active") return 30_000;
+      return current?.initialGoalRetryable === false ? 10_000 : false;
+    },
   });
   const mutation = useMutation({
-    mutationFn: (request: RunnerGoalActionRequest) => issuesApi.actOnRunnerGoal(issueId!, request),
+    mutationFn: async (request: RunnerGoalActionRequest | "retry-initial") =>
+      request === "retry-initial"
+        ? { projection: await issuesApi.retryInitialRunnerGoal(issueId!) }
+        : issuesApi.actOnRunnerGoal(issueId!, request),
     onSuccess: (accepted) => {
       queryClient.setQueryData(key, accepted.projection);
       setExpanded(accepted.projection.goal != null);
@@ -172,6 +179,14 @@ export function useRunnerGoalControl(issueId: string | null, agentId: string | n
     submitDialog,
     actionError,
     mutation,
+    retryInitialGoal: async () => {
+      setActionError(null);
+      try {
+        await mutation.mutateAsync("retry-initial");
+      } finally {
+        void query.refetch();
+      }
+    },
     executeAction,
     edit,
     executeComposerCommand,
@@ -218,7 +233,9 @@ export function RunnerGoalWidget({ control }: { control: RunnerGoalControl }) {
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /> Working now
               </span>
             ) : null}
-            {pendingLabel ? (
+            {projection?.initialGoalRetryable ? (
+              <span className="text-xs text-muted-foreground" role="status">Waiting to start</span>
+            ) : pendingLabel ? (
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" role="status">
                 <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> {pendingLabel}
               </span>
@@ -246,6 +263,12 @@ export function RunnerGoalWidget({ control }: { control: RunnerGoalControl }) {
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {projection?.initialGoalRetryable ? (
+            <Button size="sm" variant="ghost" disabled={control.mutation.isPending}
+              onClick={() => void control.retryInitialGoal().catch(() => {})}>
+              Retry start
+            </Button>
+          ) : null}
           {goal && can("set") ? (
             <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => void control.edit().catch(() => {})} aria-label="Edit goal">
               <Pencil className="h-3.5 w-3.5" aria-hidden />

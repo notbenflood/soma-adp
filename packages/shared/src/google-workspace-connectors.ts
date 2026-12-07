@@ -1,25 +1,32 @@
 export const GOOGLE_WORKSPACE_CONNECTOR_PROFILE_IDS = [
   "gmail.read", "gmail.draft", "gmail.archive", "drive.read", "drive.write", "docs.read", "docs.write",
   "sheets.read", "sheets.write", "slides.read", "slides.write", "calendar.read",
-  "calendar.write", "chat.read", "chat.write", "people.read", "workspace-search.read",
+  "calendar.write", "chat.read", "chat.write", "people.read", "workspace-search.read", "tasks.read", "tasks.write", "contacts.write",
   "workspace.all",
 ] as const;
 
 export type GoogleWorkspaceConnectorProfileId = (typeof GOOGLE_WORKSPACE_CONNECTOR_PROFILE_IDS)[number];
 
-export type GoogleWorkspaceServiceSelection = Partial<Record<"gmail" | "drive" | "calendar", "read" | "write">>;
+export type GoogleWorkspaceServiceSelection = Partial<Record<"gmail" | "drive" | "calendar" | "tasks" | "contacts", "read" | "write">>;
 export const GOOGLE_WORKSPACE_DEFAULT_SELECTION: GoogleWorkspaceServiceSelection = { gmail: "write", drive: "write", calendar: "write" };
 export const GOOGLE_WORKSPACE_SERVICE_GROUPS = [
   { id: "gmail", name: "Gmail", brandKey: "gmail", read: ["gmail.read"], write: ["gmail.draft"] },
   { id: "drive", name: "Drive", brandKey: "google-drive", description: "Docs, Sheets, and Slides", read: ["drive.read", "docs.read", "sheets.read", "slides.read"], write: ["drive.write", "docs.write", "sheets.write", "slides.write"] },
   { id: "calendar", name: "Calendar", brandKey: "google-calendar", read: ["calendar.read"], write: ["calendar.write"] },
+  { id: "tasks", name: "Tasks", brandKey: "google-tasks", read: ["tasks.read"], write: ["tasks.write"], customerOnly: true },
+  { id: "contacts", name: "Contacts", brandKey: "google-people", read: ["people.read"], write: ["contacts.write"], customerOnly: true },
 ] as const;
+
+function selectedGroupScopes(group: (typeof GOOGLE_WORKSPACE_SERVICE_GROUPS)[number], access: "read" | "write") {
+  const scopes = group[access].flatMap(profile => GOOGLE_WORKSPACE_CONNECTOR_PROFILES[profile].scopes);
+  return group.id === "contacts" && access === "read" ? scopes.filter(scope => scope === auth("contacts.readonly")) : scopes;
+}
 
 /** Derive resource permissions from closed service groups, never client-supplied scope strings. */
 export function googleWorkspaceSelectedScopes(selection: GoogleWorkspaceServiceSelection): string[] {
   return [...new Set(GOOGLE_WORKSPACE_SERVICE_GROUPS.flatMap(group => {
     const access = selection[group.id];
-    return access ? group[access].flatMap(profile => GOOGLE_WORKSPACE_CONNECTOR_PROFILES[profile].scopes) : [];
+    return access ? selectedGroupScopes(group, access) : [];
   }))].sort();
 }
 
@@ -28,6 +35,7 @@ export function googleWorkspaceEffectiveScopes(requested: readonly string[], gra
   const implies: Record<string, string[]> = {
     documents: ["documents.readonly"], spreadsheets: ["spreadsheets.readonly"],
     presentations: ["presentations.readonly"],
+    tasks: ["tasks.readonly"], contacts: ["contacts.readonly"],
     "calendar.events": ["calendar.events.readonly", "calendar.events.freebusy"],
     "calendar.readonly": ["calendar.calendarlist.readonly", "calendar.events.readonly", "calendar.events.freebusy"],
   };
@@ -40,37 +48,12 @@ export function googleWorkspaceEffectiveScopes(requested: readonly string[], gra
 export function googleWorkspaceSelectionForScopes(scopes: readonly string[]): GoogleWorkspaceServiceSelection {
   const selection: GoogleWorkspaceServiceSelection = {};
   for (const group of GOOGLE_WORKSPACE_SERVICE_GROUPS) {
-    const writes = group.write.flatMap(profile => GOOGLE_WORKSPACE_CONNECTOR_PROFILES[profile].scopes);
-    const reads = group.read.flatMap(profile => GOOGLE_WORKSPACE_CONNECTOR_PROFILES[profile].scopes);
+    const writes = selectedGroupScopes(group, "write");
+    const reads = selectedGroupScopes(group, "read");
     if (writes.every(scope => scopes.includes(scope))) selection[group.id] = "write";
     else if (reads.some(scope => scopes.includes(scope))) selection[group.id] = "read";
   }
   return selection;
-}
-
-export interface GoogleWorkspaceDraftBinding {
-  companyId: string;
-  connectionId: string;
-  actorType: string | null;
-  actorId: string | null;
-  grantKind: "user" | "agent" | "organization";
-  subjectId: string | null;
-}
-
-export function googleWorkspaceDraftRequestedScopes(
-  value: unknown,
-  binding: GoogleWorkspaceDraftBinding,
-): string[] | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const draft = value as Record<string, unknown>;
-  if (!binding.actorType || !binding.actorId || draft.version !== 1
-    || Object.entries(binding).some(([key, expected]) => draft[key] !== expected)) return null;
-  const scopes = draft.requestedScopes;
-  const allowed = new Set(GOOGLE_WORKSPACE_SERVICE_GROUPS.flatMap(group =>
-    [...group.read, ...group.write].flatMap(profile => GOOGLE_WORKSPACE_CONNECTOR_PROFILES[profile].scopes)));
-  if (!Array.isArray(scopes) || scopes.length === 0 || scopes.length > allowed.size
-    || scopes.some(scope => typeof scope !== "string" || !allowed.has(scope))) return null;
-  return [...new Set(scopes)].sort();
 }
 
 const auth = (scope: string) => `https://www.googleapis.com/auth/${scope}`;
@@ -98,6 +81,9 @@ const SERVICE_PROFILES: Readonly<Record<Exclude<GoogleWorkspaceConnectorProfileI
   "chat.write": def("google-chat", "https://chatmcp.googleapis.com/mcp/v1", [auth("chat.spaces.readonly"), auth("chat.messages.readonly"), auth("chat.messages.create")], ["send_message"]),
   "people.read": def("google-people", "https://people.googleapis.com/mcp/v1", [auth("directory.readonly"), auth("userinfo.profile"), auth("contacts.readonly")]),
   "workspace-search.read": def("google-workspace-search", "https://workspacemcp.googleapis.com/mcp/v1", [auth("gmail.readonly"), auth("drive.readonly"), auth("calendar.readonly"), auth("chat.messages.readonly")]),
+  "tasks.read": def("google-tasks", "https://tasksmcp.googleapis.com/mcp/v1self", [auth("tasks.readonly")]),
+  "tasks.write": def("google-tasks", "https://tasksmcp.googleapis.com/mcp/v1self", [auth("tasks")], ["create_task", "update_task", "complete_task", "uncomplete_task"]),
+  "contacts.write": def("google-people", "https://people.googleapis.com/mcp/v1", [auth("contacts")], ["create_contact", "update_contact"]),
 };
 
 /** One consent request, containing only scopes already reviewed for our services. */
@@ -105,13 +91,13 @@ export const GOOGLE_WORKSPACE_CONNECTOR_PROFILES = {
   ...SERVICE_PROFILES,
   "workspace.all": def("google-workspace", "https://workspacemcp.googleapis.com/mcp/v1",
     // Keep the original broker/envelope contract stable as legacy profiles evolve.
-    [...new Set(Object.entries(SERVICE_PROFILES).filter(([id]) => id !== "gmail.archive").flatMap(([, profile]) => profile.scopes))]),
+    [...new Set(Object.entries(SERVICE_PROFILES).filter(([id]) => !["gmail.archive", "tasks.read", "tasks.write", "contacts.write"].includes(id)).flatMap(([, profile]) => profile.scopes))]),
 };
 
 export const GOOGLE_WORKSPACE_SERVICES = {
   gmail: "gmail.draft", drive: "drive.write", docs: "docs.write", sheets: "sheets.write",
   slides: "slides.write", calendar: "calendar.write", chat: "chat.write",
-  people: "people.read", search: "workspace-search.read",
+  people: "contacts.write", search: "workspace-search.read", tasks: "tasks.write",
 } as const;
 export type GoogleWorkspaceService = keyof typeof GOOGLE_WORKSPACE_SERVICES;
 
@@ -149,7 +135,12 @@ const toolScopes: Record<GoogleWorkspaceService, Record<string, string[][]>> = {
   people: {
     search_directory_people: one("directory.readonly"), search_contacts: one("contacts.readonly"),
     get_user_profile: one("userinfo.profile"),
+    find_contacts: one("contacts"), create_contact: one("contacts"), update_contact: one("contacts"),
   },
+  tasks: Object.fromEntries([
+    ...["list_task_lists", "list_tasks", "get_task"].map(name => [name, one("tasks.readonly", "tasks")]),
+    ...SERVICE_PROFILES["tasks.write"].writeTools.map(name => [name, one("tasks")]),
+  ]),
   search: { search_corpus: SERVICE_PROFILES["workspace-search.read"].scopes.map((scope) => [scope]) },
 };
 
@@ -177,7 +168,8 @@ export function isGoogleWorkspaceToolGranted(name: string, scopes: readonly stri
 }
 
 export function isGoogleWorkspaceScopeGrant(scopes: readonly string[]): boolean {
-  const allowed = GOOGLE_WORKSPACE_CONNECTOR_PROFILES["workspace.all"].scopes;
+  const allowed = [...GOOGLE_WORKSPACE_CONNECTOR_PROFILES["workspace.all"].scopes,
+    ...SERVICE_PROFILES["tasks.read"].scopes, ...SERVICE_PROFILES["tasks.write"].scopes, ...SERVICE_PROFILES["contacts.write"].scopes];
   return scopes.length > 0 && scopes.every((scope) => allowed.includes(scope));
 }
 

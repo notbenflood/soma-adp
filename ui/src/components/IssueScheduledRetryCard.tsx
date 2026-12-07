@@ -8,7 +8,6 @@ import type { IssueScheduledRetry } from "@paperclipai/shared";
 import { useRetryNowMutation, type RetryNowError } from "../hooks/useRetryNowMutation";
 import { Badge } from "@/components/ui/badge";
 import { InlineBanner } from "@/components/InlineBanner";
-import { describeError } from "@/api/errors";
 
 const MAX_TURN_CONTINUATION = "max_turns_continuation";
 
@@ -119,8 +118,7 @@ export function IssueScheduledRetryCard({
               Last attempt failed: {scheduledRetry.error}{/[.!?]$/.test(scheduledRetry.error.trim()) ? "" : "."} Paperclip will retry automatically.
             </div>
           ) : null}
-          {isError ? ( // query-error-ok: mutation result
-
+          {isError ? (
             <RetryErrorBand
               error={retryNow.lastError}
               onRetry={() => {
@@ -194,7 +192,7 @@ export function RetryErrorBand({ error, onRetry, className }: RetryErrorBandProp
       <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="font-medium">Couldn't retry now</div>
-        <div className="mt-0.5 text-muted-foreground">{describeError({ status: error.status, body: { message: error.message } }).body}</div>
+        <div className="mt-0.5 text-muted-foreground">{error.message}</div>
       </div>
       <button
         type="button"

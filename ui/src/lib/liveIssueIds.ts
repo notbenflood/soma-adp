@@ -70,6 +70,23 @@ export function collectLiveIssueIds(
   return ids;
 }
 
+type TaskRunActivity = Pick<LiveRunForIssue, "status" | "execution">
+  & { startedAt: Date | string | null; finishedAt: Date | string | null };
+
+/** A started run may be waiting or recovering even while its run row says running. */
+export function isTaskRunWorking(run: TaskRunActivity | null | undefined): boolean {
+  return run?.status === "running" && !!run.startedAt && !run.finishedAt
+    && (!run.execution || run.execution.phase === "working" || run.execution.phase === "finishing");
+}
+
+export function collectWorkingIssueIds(liveRuns: readonly LiveRunForIssue[] | null | undefined): Set<string> {
+  const ids = new Set<string>();
+  for (const run of liveRuns ?? []) {
+    if (run.issueId && isTaskRunWorking(run)) ids.add(run.issueId);
+  }
+  return ids;
+}
+
 /**
  * Minimal tree node shape needed to roll live descendants up to their ancestors.
  * Both list and inbox issue objects satisfy this.
@@ -113,4 +130,22 @@ export function collectSubtreeLiveCounts(
     }
   }
   return counts;
+}
+
+/** Roll observed work up the visible task tree without changing task status. */
+export function collectWorkingTaskTreeIds(tasks: readonly (SubtreeLiveNode & {
+  status: string;
+  activeRun?: TaskRunActivity | null;
+  navigationPaused?: boolean;
+  archivedAt?: Date | string | null;
+  hiddenAt?: Date | string | null;
+})[]): Set<string> {
+  const visible = tasks.filter(task => !task.navigationPaused && !task.archivedAt
+    && !task.hiddenAt && !isTerminalIssueStatus(task.status));
+  const workingIds = new Set(visible.filter(task => isTaskRunWorking(task.activeRun)).map(task => task.id));
+  const descendantCounts = collectSubtreeLiveCounts(visible, workingIds);
+  for (const task of visible) {
+    if (descendantCounts.has(task.id)) workingIds.add(task.id);
+  }
+  return workingIds;
 }

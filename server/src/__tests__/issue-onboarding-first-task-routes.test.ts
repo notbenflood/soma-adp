@@ -175,6 +175,24 @@ describeEmbeddedPostgres("issue create onboarding first-task routes", () => {
     expect(comments[0]).toMatchObject({ authorType: "agent", authorAgentId: agentId });
   });
 
+  it("keeps a first task ordinary when the SSD skill library is configured", async () => {
+    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", "/skills");
+    try {
+      const companyId = await seedCompany();
+      const description = "A regular first task.";
+      const created = await request(createApp())
+        .post(`/api/companies/${companyId}/issues`)
+        .send({ title: "Get started", description, onboardingFirstTask: true })
+        .expect(201);
+
+      expect(created.body.originKind).not.toBe(ONBOARDING_FIRST_TASK_ORIGIN_KIND);
+      expect(created.body.description).toBe(description);
+      expect(await listOnboardingIssues(companyId)).toHaveLength(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("seeds the two-option opening question card as the assignee on the first task", async () => {
     const companyId = await seedCompany();
     const agentId = await seedAgent(companyId);

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  activityLog, agents, agentWakeupRequests, approvals, companies, completionContracts, createDb, heartbeatRuns, issueApprovals,
+  activityLog, agents, agentWakeupRequests, approvals, authUsers, companies, companyMemberships, completionContracts, createDb, heartbeatRuns, issueApprovals,
   issueComments, issueQuestionResponseDeliveries, issueThreadInteractions, issueWorkProducts, issues, statusDecisions,
 } from "@paperclipai/db";
 import { startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
@@ -30,6 +30,7 @@ describe("historical task questions", () => {
   beforeAll(async () => {
     temporary = await startEmbeddedPostgresTestDatabase("historical-task-questions-");
     db = createDb(temporary.connectionString);
+    await db.insert(authUsers).values({ id: "board-user", name: "Board user", email: "questions-board@example.test", createdAt: new Date(), updatedAt: new Date() });
   }, 90_000);
   afterAll(async () => { await temporary?.cleanup(); });
 
@@ -37,8 +38,11 @@ describe("historical task questions", () => {
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Question history", issuePrefix: `Q${companyId.slice(0, 8)}` });
     await db.insert(agents).values({ id: agentId, companyId, name: "Worker", adapterType: "paperclip_runner", status: "active" });
+    await db.insert(companyMemberships).values({
+      companyId, principalType: "user", principalId: "board-user", membershipRole: "owner", status: "active",
+    });
     await db.insert(issues).values({ id: issueId, companyId, title: "Verify configuration", status: "in_progress",
-      assigneeAgentId: agentId, ...(conversationMode ? { conversationAgentId: agentId,
+      assigneeAgentId: agentId, responsibleUserId: "board-user", ...(conversationMode ? { conversationAgentId: agentId,
         conversationUserId: "board-user", conversationState: "active" as const } : {}) });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, nativeIssueId: issueId, status: "running",
       runtimeMode: "native", contextSnapshot: { issueId } });
@@ -189,11 +193,14 @@ describe("historical task questions", () => {
     await port.openRun({ identity: { ...f, sessionId }, backendKind: "mock", sourceInstanceId: runnerId });
     await port.completeRun({ result: verifiedResult, terminal: CONTROL_PLANE_CONFORMANCE_TERMINAL,
       callerResultId: randomUUID() });
-    await finalizeNativeRun({ db, runId: f.runId, workspaceFinalizeStatus: "succeeded" });
-    expect(await db.select().from(issues).where(eq(issues.id, f.issueId)))
-      .toEqual([expect.objectContaining({ status: historical ? "done" : "in_review" })]);
+    await finalizeNativeRun({ db, runId: f.runId, workspaceFinalizeStatus: "succeeded", projectRunStatus: true });
+    const [waiting] = await db.select().from(issues).where(eq(issues.id, f.issueId));
+    expect(waiting).toMatchObject({ status: historical ? "done" : "in_review", assigneeAgentId: f.agentId });
     expect(await db.select().from(statusDecisions).where(eq(statusDecisions.issueId, f.issueId)))
       .toEqual([expect.objectContaining({ reasonCode: historical ? "completion_contract_satisfied" : "governed_gate_pending" })]);
+    const cards = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, f.issueId));
+    const acceptanceCards = cards.filter(card => card.idempotencyKey?.startsWith("task-acceptance:"));
+    expect(acceptanceCards).toHaveLength(0);
     if (mode === "dismissed-review") {
       expect((await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, f.question.id)))[0]).toMatchObject({ status: "expired", dismissedByUserId: "board-user" });
     } else if (historical) {

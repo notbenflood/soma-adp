@@ -1,12 +1,8 @@
-import { useCoordinatorWorkspaceEnabled } from "@/hooks/useCoordinatorWorkspaceEnabled";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePanel } from "../context/PanelContext";
-import { useClassicTaskInterfaceEnabled } from "../hooks/useClassicTaskInterfaceEnabled";
-import { useStreamlinedUiEnabled } from "../hooks/useStreamlinedUiEnabled";
 import { cn } from "../lib/utils";
-import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@/components/ui/button";
 import { SidePanelFrame, SidePanelWindowControls } from "@/components/side-panel";
 import { useDesignSandbox } from "@/context/DesignSandboxContext";
 
@@ -19,44 +15,20 @@ export function PropertiesPanel({ taskDetailLayout = false }: { taskDetailLayout
     panelMaximizeRequested,
     clearPanelMaximizeRequest,
   } = usePanel();
-  const { enabled: classicTaskInterfaceEnabled } = useClassicTaskInterfaceEnabled();
-  const { enabled: streamlinedUiEnabled } = useStreamlinedUiEnabled();
-  const designSandbox = useDesignSandbox();
-  const { enabled: coordinatorWorkspaceEnabled } = useCoordinatorWorkspaceEnabled();
-  const streamlinedTaskDetailLayout = (streamlinedUiEnabled || coordinatorWorkspaceEnabled) && taskDetailLayout;
-  // Keep the zero-width host mounted while route data loads. Inserting an
-  // already-open pane skips its width transition and snaps the thread sideways.
-  const visible = panelVisible && panelContent != null;
 
-  if (classicTaskInterfaceEnabled && !coordinatorWorkspaceEnabled) {
-    return (
-      <aside
-        inert={!visible}
-        aria-hidden={!visible}
-        className={cn("hidden md:flex border-border bg-card flex-col shrink-0 overflow-hidden h-full", panelContent != null && "properties-panel-docked", visible && "border-l")}
-        style={{ width: visible ? 320 : 0, opacity: visible ? 1 : 0 }}
-      >
-        <div className="w-80 flex-1 flex flex-col min-w-(--sz-320px) min-h-0">
-          <div className="flex items-center justify-between px-4 py-2 border-b border-border">
-            <span className="text-sm font-medium">Properties</span>
-            <Button variant="ghost" size="icon-xs" onClick={() => setPanelVisible(false)}>
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-          <ScrollArea className="flex-1">
-            <div className="p-4">{panelContent}</div>
-          </ScrollArea>
-        </div>
-      </aside>
-    );
-  }
+  const designSandbox = useDesignSandbox();
+  const streamlinedTaskDetailLayout = taskDetailLayout;
+
+  if (!panelContent) return null;
+
+
 
   return (
     <ResizablePropertiesPanel
       key={`${streamlinedTaskDetailLayout ? "task-detail" : "default"}-${designSandbox ? "proposal" : "production"}`}
       panelContent={panelContent}
       panelContentMode={panelContentMode}
-      panelVisible={visible}
+      panelVisible={panelVisible}
       setPanelVisible={setPanelVisible}
       taskDetailLayout={streamlinedTaskDetailLayout}
       designSandbox={designSandbox}
@@ -75,8 +47,7 @@ export function PropertiesPanel({ taskDetailLayout = false }: { taskDetailLayout
 /**
  * Portal target in the redesigned pane's header bar: hosted content (the
  * Properties | Plan | Artifacts tab strip, including the single active
- * Properties tab) renders here, left of the window controls. See
- * IssueProperties' flag-ON shell.
+ * Properties tab) renders here.
  */
 export const PROPERTIES_PANE_HEADER_SLOT_ID = "properties-pane-header-slot";
 /**
@@ -163,7 +134,7 @@ interface FixedPane {
 }
 
 interface ResizablePropertiesPanelProps {
-  panelContent: ReactNode | null;
+  panelContent: ReactNode;
   panelContentMode: "padded" | "prose" | "full-bleed";
   panelVisible: boolean;
   setPanelVisible: (visible: boolean) => void;
@@ -199,12 +170,6 @@ function ResizablePropertiesPanel({
   const [dragging, setDragging] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [fixedPane, setFixedPane] = useState<FixedPane | null>(null);
-
-  // The host can outlive a viewport change while its content is loading.
-  // Clamp before revealing it, without overwriting the user's saved width.
-  useLayoutEffect(() => {
-    if (panelVisible) setWidth(clampPaneWidth);
-  }, [panelVisible]);
 
   const asideRef = useRef<HTMLElement | null>(null);
   const widthRef = useRef(width);
@@ -360,9 +325,7 @@ function ResizablePropertiesPanel({
     [maximized, finishRestore],
   );
 
-  // Route cleanup removes content before the maximize reset effect runs.
-  // Release fixed geometry immediately so an empty pane cannot cover the next page.
-  const isFixed = panelContent != null && fixedPane !== null;
+  const isFixed = fixedPane !== null;
 
   return (
     <>
@@ -377,10 +340,9 @@ function ResizablePropertiesPanel({
       ) : null}
       <aside
         ref={asideRef}
-        inert={!panelVisible}
-        aria-hidden={!panelVisible}
         className={cn(
           "hidden md:flex bg-card flex-col",
+          !maximized && "border-l border-border",
           isFixed
             ? "tc-pane-glide fixed z-40 overflow-hidden"
             : cn(
@@ -388,7 +350,7 @@ function ResizablePropertiesPanel({
                 panelVisible ? "overflow-visible" : "overflow-hidden",
                 // The width/opacity transition would fight pointer-driven
                 // resizing, so it is suspended while dragging.
-                !dragging && panelContent != null && "properties-panel-docked",
+                !dragging && "transition-(--tp-width-opacity) duration-(--motion-pane-width-reset) ease-(--motion-ease-pane-width-reset)",
               ),
         )}
         style={
@@ -409,7 +371,7 @@ function ResizablePropertiesPanel({
             aria-orientation="vertical"
             aria-label="Resize panel"
             data-dragging={dragging ? "" : undefined}
-            className="pane-resize-handle group absolute inset-y-0 z-10 max-w-full cursor-col-resize touch-none"
+            className="pane-resize-handle group absolute inset-y-0 z-10 cursor-col-resize touch-none"
             style={{ left: -4, width: 8 }}
             onPointerDown={handleGripPointerDown}
             onPointerMove={handleGripPointerMove}
@@ -426,48 +388,49 @@ function ResizablePropertiesPanel({
             />
           </div>
         ) : null}
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div
-            className={cn("flex shrink-0 flex-col min-h-0", !maximized && "border-l border-border", isFixed && "w-full")}
-            style={isFixed ? undefined : { width, minWidth: width }}
+        <div
+          className={cn("flex-1 flex flex-col min-h-0", isFixed && "w-full")}
+          style={isFixed ? undefined : { width, minWidth: width }}
+        >
+          <SidePanelFrame
+            presentation="docked"
+            maximized={maximized}
+            contentMode="full-bleed"
+            headerSize={taskDetailLayout ? "task-detail" : "default"}
+            className="flex-1 border-l-0"
+            header={(
+              <div
+                id={PROPERTIES_PANE_HEADER_SLOT_ID}
+                className="flex min-w-0 flex-1 items-center self-stretch"
+              />
+            )}
+            trailingControls={taskDetailLayout ? (maximized ? (
+              <Button variant="ghost" size="sm" onClick={handleRestore} className="shrink-0 text-muted-foreground">
+                Restore sidebar
+              </Button>
+            ) : null) : (
+              <SidePanelWindowControls
+                maximized={maximized}
+                onMaximizedChange={(next) => {
+                  if (next) handleMaximize();
+                  else handleRestore();
+                }}
+                onToggle={() => setPanelVisible(false)}
+              />
+            )}
+            footer={<div id={PROPERTIES_PANE_FOOTER_SLOT_ID} />}
           >
-            <SidePanelFrame
-              presentation="docked"
-              maximized={maximized}
-              contentMode="full-bleed"
-              headerSize={taskDetailLayout ? "task-detail" : "default"}
-              className="flex-1 border-l-0"
-              header={(
+            {panelContentMode === "full-bleed" ? panelContent : (
+              <ScrollArea className="h-full">
                 <div
-                  id={PROPERTIES_PANE_HEADER_SLOT_ID}
-                  className="flex min-w-0 flex-1 items-center self-stretch"
-                />
-              )}
-              trailingControls={(
-                <SidePanelWindowControls
-                  maximized={maximized}
-                  closeControl={taskDetailLayout ? "close" : "toggle"}
-                  onMaximizedChange={(next) => {
-                    if (next) handleMaximize();
-                    else handleRestore();
-                  }}
-                  onToggle={() => setPanelVisible(false)}
-                />
-              )}
-              footer={<div id={PROPERTIES_PANE_FOOTER_SLOT_ID} />}
-            >
-              {panelContentMode === "full-bleed" ? panelContent : (
-                <ScrollArea className="h-full">
-                  <div
-                    className={cn("p-4", maximized && "mx-auto w-full px-9")}
-                    style={maximized ? { maxWidth: MAXIMIZED_CONTENT_MAX_WIDTH } : undefined}
-                  >
-                    {panelContent}
-                  </div>
-                </ScrollArea>
-              )}
-            </SidePanelFrame>
-          </div>
+                  className={cn("p-4", maximized && "mx-auto w-full px-9")}
+                  style={maximized ? { maxWidth: MAXIMIZED_CONTENT_MAX_WIDTH } : undefined}
+                >
+                  {panelContent}
+                </div>
+              </ScrollArea>
+            )}
+          </SidePanelFrame>
         </div>
       </aside>
     </>

@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+import { syncThemeColor } from "@/context/ThemeContext";
 import { useAccountIdentity } from "@/api/companies-query";
 import { useCompany } from "@/context/CompanyContext";
 import { useDialogState } from "@/context/DialogContext";
@@ -11,10 +13,35 @@ function AppShellEntries({ context }: { context: PluginSlotContext }) {
     slotTypes: ["appShellOverlay"],
     companyId: context.companyId,
   });
+  const host = useRef<HTMLElement>(null);
+  const hasEntries = !errorMessage && slots.length > 0;
+
+  useEffect(() => {
+    const container = host.current;
+    if (!container) return;
+    // Appearance styles can arrive after the route and theme have settled.
+    // Watch just the overlay tree so unrelated app updates do not read styles.
+    const containsStyle = (node: Node) =>
+      node instanceof Element && (node.matches("style") || node.querySelector("style"));
+    const observer = new MutationObserver((entries) => {
+      if (entries.some(({ target, addedNodes, removedNodes }) =>
+        (target instanceof Element ? target : target.parentElement)?.closest("style")
+        || [...addedNodes, ...removedNodes].some(containsStyle))) {
+        syncThemeColor();
+      }
+    });
+    observer.observe(container, { childList: true, characterData: true, subtree: true });
+    syncThemeColor();
+    return () => {
+      observer.disconnect();
+      syncThemeColor();
+    };
+  }, [hasEntries]);
+
   // Optional extensions must not replace the application's normal error UI.
-  if (errorMessage || slots.length === 0) return null;
+  if (!hasEntries) return null;
   return (
-    <aside className="plugin-app-shell-overlays" aria-label="Application extensions">
+    <aside ref={host} className="plugin-app-shell-overlays" aria-label="Application extensions">
       {slots.map((slot) => (
         <PluginSlotMount
           key={`${slot.pluginId}:${slot.pluginVersion}:${slot.id}`}

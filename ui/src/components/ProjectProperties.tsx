@@ -1,13 +1,12 @@
+import { NativeSelect } from "./ui/select";
 import { authApi } from "@/api/auth";
 import { accessApi } from "@/api/access";
-import { canManageProjectPrivacy } from "@/lib/issuePrivacy";
 import { useWorkspaceIsolationControls } from "@/hooks/useWorkspaceIsolationControls";
 import { useState, type ReactNode } from "react";
 import { environmentDisplayLabel, filterManagedSandboxSelectableEnvironments } from "@/lib/managed-sandbox-environment";
 import { Link } from "@/lib/router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Project, SharedWorkspaceConcurrency } from "@paperclipai/shared";
-import { ProjectGitAuthorization } from "./ProjectGitAuthorization";
 import { ProjectRepositories } from "./ProjectRepositories";
 import { cn, formatDate } from "../lib/utils";
 import { environmentsApi } from "../api/environments";
@@ -26,7 +25,6 @@ import { DraftInput } from "./agent-config-primitives";
 import { InlineEditor } from "./InlineEditor";
 import { EnvironmentVariablesEditor } from "./environment-variables-editor";
 import { Badge } from "@/components/ui/badge";
-import { ProjectAccessMembers } from "./ProjectAccessMembers";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "./ui/alert-dialog";
 
@@ -45,7 +43,6 @@ export type ProjectConfigFieldKey =
   | "name"
   | "description"
   | "status"
-  | "visibility"
   | "goals"
   | "env"
   | "workspace_storage_provider"
@@ -217,11 +214,7 @@ function ArchiveDangerZone({
 export function ProjectProperties({ project, repositories, onUpdate, onFieldUpdate, getFieldSaveState, onArchive, archivePending }: ProjectPropertiesProps) {
   const { visible: workspaceIsolationControlsVisible } = useWorkspaceIsolationControls();
   const { selectedCompanyId } = useCompany();
-  const { data: privacySession } = useQuery({ queryKey: queryKeys.auth.session, queryFn: () => authApi.getSession() });
-  const { data: privacyAccess } = useQuery({ queryKey: queryKeys.access.currentBoardAccess, queryFn: () => accessApi.getCurrentBoardAccess() });
-  const canManagePrivacy = canManageProjectPrivacy(project, privacySession?.user?.id ?? privacySession?.session?.userId ?? null, privacyAccess);
   const queryClient = useQueryClient();
-  const [openProjectConfirmation, setOpenProjectConfirmation] = useState(false);
   const [executionWorkspaceAdvancedOpen, setExecutionWorkspaceAdvancedOpen] = useState(false);
   const [workspaceMode, setWorkspaceMode] = useState<"local" | null>(null);
   const [workspaceCwd, setWorkspaceCwd] = useState("");
@@ -239,6 +232,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
   const { data: experimentalSettings } = useQuery({
     queryKey: queryKeys.instance.experimentalSettings,
     queryFn: () => instanceSettingsApi.getExperimental(),
+    retry: false,
   });
   const environmentsEnabled = experimentalSettings?.enableEnvironments === true;
   const { data: availableSecrets = [] } = useQuery({
@@ -252,6 +246,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
       : ["user-secret-definitions", "none"],
     queryFn: () => secretsApi.listUserSecretDefinitions(selectedCompanyId!),
     enabled: Boolean(selectedCompanyId),
+    retry: false,
   });
   const createSecret = useMutation({
     mutationFn: (input: { name: string; value: string }) => {
@@ -430,24 +425,6 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
 
   return (
     <div>
-      <AlertDialog open={openProjectConfirmation} onOpenChange={setOpenProjectConfirmation}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Open this project to the company?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Everyone in the company will be able to discover this project. Its private tasks stay private.
-              Members who only have access through this project will lose access to those tasks.
-              Share tasks directly first if you want them to keep access.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep private</AlertDialogCancel>
-            <AlertDialogAction onClick={() => commitField("visibility", { visibility: "open" })}>
-              Open to company
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       <div className="space-y-1 pb-4">
         <PropertyRow label={<FieldLabel label="Name" state={fieldState("name")} />}>
           {onUpdate || onFieldUpdate ? (
@@ -483,33 +460,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
             </p>
           )}
         </PropertyRow>
-        <PropertyRow label={<FieldLabel label="Visibility" state={fieldState("visibility")} />} alignStart>
-          <div className="space-y-2">
-            <label className="flex items-center gap-2 text-sm">
-              <ToggleSwitch
-                aria-label="Private project"
-                checked={project.visibility === "private"}
-                onCheckedChange={(checked) => {
-                  if (!checked) {
-                    setOpenProjectConfirmation(true);
-                    return;
-                  }
-                  commitField("visibility", { visibility: "private" });
-                }}
-                disabled={!canManagePrivacy || (!onUpdate && !onFieldUpdate)}
-              />
-              <span>{project.visibility === "private" ? "Private" : "Open to company"}</span>
-            </label>
-            <p className="text-(length:--text-micro) text-muted-foreground">
-              {project.visibility === "private"
-                ? "Only access members can discover this project. Tasks shared directly remain readable on their own."
-                : "Everyone in the company can discover this project. Individually private tasks keep their own access rules."}
-            </p>
-            {project.visibility === "private" ? <ProjectAccessMembers project={project} canManage={canManagePrivacy} /> : null}
-          </div>
-        </PropertyRow>
         {repositories ?? <ProjectRepositories key={project.id} project={project} />}
-        <ProjectGitAuthorization key={`git-${project.id}`} project={project} />
         <PropertyRow
           label={<FieldLabel label="Env" state={fieldState("env")} />}
           alignStart
@@ -719,16 +670,13 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
           {workspaceError && (
             <p className="text-xs text-destructive">{workspaceError}</p>
           )}
-          {createWorkspace.isError && ( // query-error-ok: mutation result
-
+          {createWorkspace.isError && (
             <p className="text-xs text-destructive">Failed to save workspace.</p>
           )}
-          {removeWorkspace.isError && ( // query-error-ok: mutation result
-
+          {removeWorkspace.isError && (
             <p className="text-xs text-destructive">Failed to delete workspace.</p>
           )}
-          {updateWorkspace.isError && ( // query-error-ok: mutation result
-
+          {updateWorkspace.isError && (
             <p className="text-xs text-destructive">Failed to update workspace.</p>
           )}
         </div>}
@@ -739,30 +687,30 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
               Workspace storage
               <SaveIndicator state={fieldState("workspace_storage_provider")} />
             </label>
-            <select
+            <NativeSelect
               id="workspace-storage-provider"
               aria-label="Workspace storage provider"
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-              disabled={Boolean(storedExecutionWorkspacePolicy?.storageProviderPluginId) || (!onUpdate && !onFieldUpdate)}
-              value={storedExecutionWorkspacePolicy?.storageProviderPluginId ?? "core"}
+              disabled={!onUpdate && !onFieldUpdate}
+              value={storedExecutionWorkspacePolicy?.storageProviderPluginId === null ? "core" : storedExecutionWorkspacePolicy?.storageProviderPluginId ?? "inherit"}
               onChange={(event) => {
                 const policy = { enabled: true, ...storedExecutionWorkspacePolicy };
-                policy.storageProviderPluginId = event.target.value === "core" ? null : event.target.value;
+                if (event.target.value === "inherit") delete policy.storageProviderPluginId;
+                else policy.storageProviderPluginId = event.target.value === "core" ? null : event.target.value;
                 commitField("workspace_storage_provider", { executionWorkspacePolicy: policy });
               }}
             >
+              <option value="inherit">Inherit installed default</option>
               <option value="core">Core / local</option>
               {providerConfiguration.providers.map(provider => (
-                <option key={provider.id} value={provider.id}>{provider.displayName}</option>
+                <option key={provider.id} value={provider.id}>{provider.displayName}{provider.isDefault ? " (default)" : ""}</option>
               ))}
               {storedExecutionWorkspacePolicy?.storageProviderPluginId && !providerConfiguration.providers.some(provider => provider.id === storedExecutionWorkspacePolicy.storageProviderPluginId) ? (
                 <option value={storedExecutionWorkspacePolicy.storageProviderPluginId}>Unavailable provider</option>
               ) : null}
-            </select>
+            </NativeSelect>
             <p className="text-xs text-muted-foreground">
-              {storedExecutionWorkspacePolicy?.storageProviderPluginId
-                ? `This project stays on ${providerConfiguration.displayName}.`
-                : "A project moved to a storage plugin stays on that plugin."}
+              {providerConfiguration.source === "default" ? `Inherited default: ${providerConfiguration.displayName}` : `Selected: ${providerConfiguration.displayName}`}
             </p>
             {providerConfiguration.error ? <p role="alert" className="text-xs text-destructive">{providerConfiguration.error}</p> : null}
           </div>
@@ -852,7 +800,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
                         </label>
                       </div>
                       {onUpdate || onFieldUpdate ? (
-                        <select
+                        <NativeSelect
                           className="w-full rounded border border-border bg-transparent px-2 py-1 text-xs outline-none"
                           aria-label="Shared workspace concurrency"
                           value={executionWorkspaceSharedConcurrency}
@@ -869,7 +817,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
                               {option.label}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       ) : (
                         <div className="text-xs">
                           {SHARED_WORKSPACE_CONCURRENCY_OPTIONS.find(
@@ -909,7 +857,8 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
                                 <SaveIndicator state={fieldState("execution_workspace_environment")} />
                               </label>
                             </div>
-                            <select
+                            <NativeSelect
+                              aria-label="Environment"
                               className="w-full rounded border border-border bg-transparent px-2 py-1 text-xs outline-none"
                               value={executionWorkspaceEnvironmentId}
                               onChange={(e) =>
@@ -926,7 +875,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
                                   {environmentDisplayLabel(environment)}
                                 </option>
                               ))}
-                            </select>
+                            </NativeSelect>
                           </div>
                         ) : null}
                         <div>

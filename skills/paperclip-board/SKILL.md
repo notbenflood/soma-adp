@@ -119,7 +119,7 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/agent-h
       "model": "sonnet"
     },
     "runtimeConfig": {
-      "heartbeat": {"enabled": true, "intervalSec": 300, "wakeOnDemand": true}
+      "heartbeat": {"enabled": false, "wakeOnDemand": true}
     },
     "permissions": {"canCreateAgents": true},
     "budgetMonthlyCents": 10000
@@ -278,7 +278,7 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/agent-h
       "systemPrompt": "... the full system prompt from the template ..."
     },
     "runtimeConfig": {
-      "heartbeat": {"enabled": true, "intervalSec": 300, "wakeOnDemand": true}
+      "heartbeat": {"enabled": false, "wakeOnDemand": true}
     },
     "budgetMonthlyCents": 5000
   }'
@@ -388,7 +388,7 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/issues"
     "parentId": "{parent-issue-id}"
   }'
 
-# Update a task
+# Mark completed work Done (board action)
 curl -sS -X PATCH "$PAPERCLIP_API_URL/api/issues/{issueId}" \
   -H "Content-Type: application/json" \
   -d '{"status": "done", "comment": "Completed"}'

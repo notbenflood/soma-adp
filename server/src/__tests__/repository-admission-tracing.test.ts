@@ -7,8 +7,8 @@ import { context, trace } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider, type ReadableSpan, type SpanProcessor } from "@opentelemetry/sdk-trace";
 import { withDirectoryPublicationLock } from "@paperclipai/adapter-utils/workspace-restore-merge";
-import { createDb, executionWorkspaceRepositories, executionWorkspaces, issues, projects, projectWorkspaces, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@paperclipai/db";
-import { eq } from "drizzle-orm";
+import { companyMemberships, createDb, executionWorkspaceRepositories, executionWorkspaces, issues, projects, projectWorkspaces, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@paperclipai/db";
+import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRunPreparationTiming, withRunExecutionTiming } from "../services/execution-preparation-timing.js";
 import { executionWorkspaceRepositoryService } from "../services/execution-workspace-repositories.js";
@@ -191,7 +191,7 @@ const support = await getEmbeddedPostgresTestSupport();
         expectChild(only(spans, `workspace.access.${name}`, execution), execution);
       }
       const taskAuthorization = only(spans, "workspace.access.task_authorization", execution);
-      for (const name of ["base", "responsible_user", "authorizing_user", "task_privacy"]) {
+      for (const name of ["base", "responsible_user", "authorizing_user"]) {
         expectChild(only(spans, `authorization.${name}`, taskAuthorization), taskAuthorization);
       }
       for (const name of ["issue", "workspace", "run"]) expectChild(only(spans, `workspace.repository.db.${name}`, binding), binding);
@@ -258,14 +258,17 @@ const support = await getEmbeddedPostgresTestSupport();
   });
 
   it("exports the current task authorization denial before any repository or filesystem work", async () => {
-    await db.update(issues).set({ visibility: "private", privacyRootIssueId: fixture.issueId,
-      responsibleUserId: fixture.principals[1].userId }).where(eq(issues.id, fixture.issueId));
+    await db.update(companyMemberships).set({ status: "inactive" }).where(and(
+      eq(companyMemberships.companyId, fixture.companyId),
+      eq(companyMemberships.principalType, "user"),
+      eq(companyMemberships.principalId, fixture.userId),
+    ));
     await expect(admit()).rejects.toMatchObject({ status: 403 });
     expect(catalog.list).not.toHaveBeenCalled();
     const spans = exporter.getFinishedSpans();
     const execution = only(spans, "workspace.access.execution");
     const authorization = only(spans, "workspace.access.task_authorization", execution);
-    expectChild(only(spans, "authorization.task_privacy", authorization), authorization);
+    expectChild(only(spans, "authorization.responsible_user", authorization), authorization);
     expect(execution.status.code).toBe(2);
     expect(only(spans, "workspace.repository.binding").status.code).toBe(2);
     expect(spans.some(span => ["workspace.repository.receipts", "workspace.repository.paths", "workspace.repository.publication"].includes(span.name))).toBe(false);

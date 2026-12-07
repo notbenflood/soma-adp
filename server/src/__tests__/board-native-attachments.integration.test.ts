@@ -162,7 +162,6 @@ describe("Board upload receipt to native wake staging", () => {
                 comment:
                   "Inspect only this new file; keep this internal and open.",
                 attachmentIds: [attachment.id],
-                assigneeAgentId: otherAgentId,
               });
       expect(response.status, JSON.stringify(response.body)).toBe(
         method === "post" ? 201 : 200,
@@ -180,9 +179,7 @@ describe("Board upload receipt to native wake staging", () => {
         .select()
         .from(issues)
         .where(eq(issues.id, issueId));
-      expect(issue!.assigneeAgentId).toBe(
-        method === "post" ? agentId : otherAgentId,
-      );
+      expect(issue!.assigneeAgentId).toBe(agentId);
       expect(issue!.status).toBe("todo");
       await vi.waitFor(() => expect(wakeup).toHaveBeenCalled());
 
@@ -289,7 +286,7 @@ describe("Board upload receipt to native wake staging", () => {
     "already_bound",
     "failed_reassignment",
   ] as const)(
-    "rolls back comment, binding and reassignment for %s",
+    "preserves ownership and rolls back the comment and attachment binding for %s",
     async (mode) => {
       const { attachment } = await upload();
       let originalCommentId: string | null = null;
@@ -355,10 +352,10 @@ describe("Board upload receipt to native wake staging", () => {
         .send({
           comment: "Must not persist",
           attachmentIds: [selected],
-          assigneeAgentId:
-            mode === "failed_reassignment" ? randomUUID() : otherAgentId,
+          ...(mode === "failed_reassignment" ? { assigneeAgentId: otherAgentId } : {}),
         });
-      expect([404, 409, 422]).toContain(response.status);
+      if (mode === "failed_reassignment") expect(response.status).toBe(400);
+      else expect([404, 409, 422]).toContain(response.status);
       const [current] = await db
         .select()
         .from(issues)

@@ -20,7 +20,7 @@ console.error("[benchmark] imports complete");
 
 const migration = await fs.readFile(new URL("../packages/db/src/migrations/0345_luxuriant_carmella_unuscione.sql", import.meta.url), "utf8");
 const indexes = migration.split("--> statement-breakpoint").map((statement) => statement.trim()).filter(Boolean);
-const baselineRef = process.argv.find((arg) => arg.startsWith("--baseline-ref="))?.slice("--baseline-ref=".length) ?? "origin/master";
+const baselineRef = process.argv.find((arg) => arg.startsWith("--baseline-ref="))?.slice("--baseline-ref=".length) ?? "origin/main";
 const baselineRevision = execFileSync("git", ["rev-parse", "--verify", `${baselineRef}^{commit}`], { encoding: "utf8" }).trim();
 // The database helper uses unreferenced retry/cleanup timers. A standalone
 // benchmark must stay alive until startup succeeds or reports its real error.

@@ -35,7 +35,11 @@ describePostgres("saved Slack invitation command in heartbeat prompts", () => {
       supportsLocalAgentJwt: false,
       execute: async (input) => {
         captured.set(input.runId, input);
-        return { exitCode: 0, signal: null, timedOut: false, sessionId: "invitation-session", resultJson: {} };
+        await input.onEvent?.({ eventType: "item.completed", payload: { prpEvent: {
+          sourceEventId: `invitation-final-${input.runId}`,
+          payload: { kind: "agentMessage", channel: "final", text: "Use the saved Slack account-linking command to connect your account." },
+        } } });
+        return { exitCode: 0, signal: null, timedOut: false, sessionId: "invitation-session", summary: "Use the saved Slack account-linking command to connect your account.", resultJson: { summary: "Use the saved Slack account-linking command to connect your account." } };
       },
       testEnvironment: async () => ({
         adapterType, status: "pass", checks: [], testedAt: new Date().toISOString(),
@@ -79,7 +83,7 @@ describePostgres("saved Slack invitation command in heartbeat prompts", () => {
     return { companyId, agentId, issueId, endpointId, conversationId, principalId, userId };
   }
 
-  async function turn(f: Awaited<ReturnType<typeof seed>>) {
+  async function wakeTurn(f: Awaited<ReturnType<typeof seed>>) {
     const commentId = randomUUID(), deliveryId = randomUUID();
     await db.insert(issueComments).values({ id: commentId, companyId: f.companyId, issueId: f.issueId, authorType: "user", authorUserId: f.userId, body: "How can a teammate talk to you?" });
     await db.insert(chatDeliveries).values({ id: deliveryId, companyId: f.companyId, endpointId: f.endpointId, conversationId: f.conversationId, principalId: f.principalId, providerEventId: commentId, deduplicationKey: commentId, eventKind: "message", normalizedEvent: {}, state: "processed", attempts: 1, processedAt: new Date() });
@@ -97,7 +101,12 @@ describePostgres("saved Slack invitation command in heartbeat prompts", () => {
     });
     expect(run).not.toBeNull();
     await heartbeat.drainActiveRunExecutions();
-    const input = captured.get(run!.id);
+    return run!;
+  }
+
+  async function turn(f: Awaited<ReturnType<typeof seed>>) {
+    const run = await wakeTurn(f);
+    const input = captured.get(run.id);
     expect(input).toBeDefined();
     return input!;
   }
@@ -137,8 +146,13 @@ describePostgres("saved Slack invitation command in heartbeat prompts", () => {
       await db.insert(agents).values({ id: otherId, companyId: f.companyId, name: "Other agent", adapterType, status: "idle" });
       await db.update(chatEndpoints).set({ assignedAgentId: otherId }).where(eq(chatEndpoints.id, f.endpointId));
     }
-    const { context } = await turn(f);
-    expect(context.paperclipTaskMarkdown).not.toContain("/research_ops");
-    expect(context.paperclipTaskMarkdown).not.toContain("/forged");
+    const run = await wakeTurn(f);
+    const completed = await heartbeat.getRun(run.id);
+    expect(completed).toMatchObject({
+      status: "failed",
+      errorCode: "setup_failed",
+      error: "reviewed_chat_execution_binding_not_authorized",
+    });
+    expect(captured.has(run.id)).toBe(false);
   }, 30_000);
 });

@@ -2,7 +2,6 @@ import { MAX_ACPX_RUNTIME_EXECUTABLE_BYTES, ACPX_PRIVATE_SNAPSHOT_ENV, createAcp
 import { createNativeAcpxDistributionSnapshot, NATIVE_ACPX_BOOTSTRAP_NAME, readNativeAcpxDistributionEntries, type NativeAcpxDistributionInput } from "./native-distribution-integrity.js";
 export type { NativeAcpxDistributionInput } from "./native-distribution-integrity.js";
 import { createHash } from "node:crypto";
-import { executableDigestCache, type ExecutableFileIdentity } from "../../executable-digest-cache.js";
 import {
   spawn as spawnChildProcess,
   type ChildProcess,
@@ -30,7 +29,7 @@ import {
 } from "node:path";
 import type { Readable, Writable } from "node:stream";
 
-import { assertAcpxProfileReleased, resolveQualifiedAcpxProfile, type QualifiedAcpxProfile } from "./qualified-profiles.js";
+import { resolveQualifiedAcpxProfile, type QualifiedAcpxProfile } from "./qualified-profiles.js";
 import { resolveInstalledProviderAuthority } from "./installed-provider-authority.js";
 import {
   VERIFIED_RUNTIME_EXECUTABLE_ENV,
@@ -607,7 +606,13 @@ export async function awaitVerifiedAcpxProviderExit(
   await exitProof;
 }
 
-type VerifiedAcpxCommandIdentity = ExecutableFileIdentity;
+interface VerifiedAcpxCommandIdentity {
+  device: string;
+  inode: string;
+  size: string;
+  modifiedNanoseconds: string;
+  changedNanoseconds: string;
+}
 
 interface VerifiedAcpxRuntimeExecutable {
   path: string;
@@ -646,7 +651,6 @@ export async function verifyQualifiedAcpxInstallation(
   profile: QualifiedAcpxProfile,
   resolvePackageJson: AcpxPackageJsonResolver = defaultPackageJsonResolver,
 ): Promise<VerifiedAcpxInstallation> {
-  assertAcpxProfileReleased(profile.agent);
   // Keep the selected package authority available when its bundled provider
   // wrapper delegates platform installation to the published server manifest.
   if ((profile.agent === "codex" || profile.agent === "claude") && resolvePackageJson === defaultPackageJsonResolver) {
@@ -1199,7 +1203,7 @@ async function inspectCommand(
   }
 }
 
-export async function openVerifiedRuntimeExecutable(
+async function openVerifiedRuntimeExecutable(
   executablePath: string,
   expectedDigest: string,
   agent: string,
@@ -1241,31 +1245,23 @@ export async function openVerifiedRuntimeExecutable(
         `ACPX ${agent} runtime executable must be a bounded executable file`,
       );
     }
-    const cachedDigest = await executableDigestCache.read(fileIdentity(before));
-    let digest = cachedDigest;
+    const hash = createHash("sha256");
+    const buffer = Buffer.alloc(1024 * 1024);
     let position = 0;
-    if (digest === null) {
-      const hash = createHash("sha256");
-      const buffer = Buffer.alloc(1024 * 1024);
-      try {
-        while (position < Number(before.size)) {
-          const { bytesRead } = await handle.read(
-            buffer,
-            0,
-            Math.min(buffer.length, Number(before.size) - position),
-            position,
-          );
-          if (bytesRead === 0) break;
-          hash.update(buffer.subarray(0, bytesRead));
-          position += bytesRead;
-        }
-      } finally {
-        buffer.fill(0);
+    try {
+      while (position < Number(before.size)) {
+        const { bytesRead } = await handle.read(
+          buffer,
+          0,
+          Math.min(buffer.length, Number(before.size) - position),
+          position,
+        );
+        if (bytesRead === 0) break;
+        hash.update(buffer.subarray(0, bytesRead));
+        position += bytesRead;
       }
-      digest = `sha256:${hash.digest("hex")}`;
-    }
-    if (cachedDigest === null && position === Number(before.size) && digest === expectedDigest) {
-      await executableDigestCache.write(fileIdentity(before), digest);
+    } finally {
+      buffer.fill(0);
     }
     const after = await handle.stat({ bigint: true });
     const lexicalAfter = await lstat(executablePath, { bigint: true }).catch(
@@ -1274,7 +1270,7 @@ export async function openVerifiedRuntimeExecutable(
     const beforeIdentity = fileIdentity(before);
     const afterIdentity = fileIdentity(after);
     if (
-      (cachedDigest === null && position !== Number(before.size)) ||
+      position !== Number(before.size) ||
       lexicalAfter === null ||
       lexicalAfter.isSymbolicLink() ||
       !lexicalAfter.isFile() ||
@@ -1286,6 +1282,7 @@ export async function openVerifiedRuntimeExecutable(
         `ACPX ${agent} runtime executable changed while it was verified`,
       );
     }
+    const digest = `sha256:${hash.digest("hex")}`;
     if (digest !== expectedDigest) {
       throw new Error(`ACPX ${agent} runtime executable digest mismatch`);
     }

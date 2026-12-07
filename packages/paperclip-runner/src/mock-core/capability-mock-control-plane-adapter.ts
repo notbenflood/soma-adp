@@ -709,31 +709,6 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
         entityRefs.push(`comment:${comment.id}`);
         break;
       }
-      case "create_skill": {
-        requireText(command.name, "skill name");
-        requireText(command.markdown, "skill markdown");
-        const document = parseFrontmatterMarkdown(command.markdown);
-        const validMetadata = validateSkillFrontmatter(document.frontmatter);
-        if (!document.hasFrontmatter || !validMetadata || !document.body.trim()
-          || document.frontmatter.name !== command.name
-          || document.frontmatter.description !== command.description.trim()
-          || (command.slug !== undefined && command.slug !== command.name)) {
-          throw new CapabilityMockControlPlaneError(
-            "invalid_skill_document",
-            "Provide a complete SKILL.md with name and description matching the command inputs, a nonempty body, and slug equal to name when supplied",
-          );
-        }
-        const slug = command.slug ?? command.name;
-        const skills = this.#state.skills ??= [];
-        if (skills.some(skill => skill.companyId === run.companyId && skill.slug === slug)) {
-          throw new CapabilityMockControlPlaneError("fixture_state_invalid", "A skill with that name already exists");
-        }
-        const skill = { id: this.#id("skill"), companyId: run.companyId, name: command.name,
-          slug, description: command.description.trim(), markdown: command.markdown, versionId: this.#id("skill-version") };
-        skills.push(skill);
-        entityRefs.push(`skill:${skill.id}`);
-        break;
-      }
       case "update_skill": {
         const skill = this.#state.skills?.find(candidate => candidate.id === command.skillId && candidate.companyId === run.companyId);
         if (!skill) throw new CapabilityMockControlPlaneError("fixture_state_invalid", "Skill not found");
@@ -824,7 +799,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
           );
         }
         this.#state.interactions.push(interaction);
-        this.#transitionTask(run, task, "in_review", command.kind);
+        this.#transitionTask(run, task, "blocked", command.kind);
         entityRefs.push(`interaction:${interaction.id}`);
         break;
       }
@@ -984,7 +959,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
           decidedAt: null,
         };
         this.#state.approvals.push(approval);
-        this.#transitionTask(run, task, "in_review", command.kind);
+        this.#transitionTask(run, task, "blocked", command.kind);
         entityRefs.push(`approval:${approval.id}`);
         break;
       }
@@ -1624,11 +1599,11 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
       cancelled: [],
     };
     const releaseToTodo = operation === "release_task" && task.status === "in_progress" && next === "todo";
-    const preserveReview =
+    const preserveHumanWait =
       (operation === "request_human_input" || operation === "request_approval") &&
-      task.status === "in_review" &&
-      next === "in_review";
-    if (!releaseToTodo && !preserveReview && !allowed[task.status].includes(next)) {
+      task.status === "blocked" &&
+      next === "blocked";
+    if (!releaseToTodo && !preserveHumanWait && !allowed[task.status].includes(next)) {
       this.#deny(run.id, operation, "task_transition_illegal", [`task:${task.id}`]);
       throw new CapabilityMockControlPlaneError(
         "task_transition_illegal",

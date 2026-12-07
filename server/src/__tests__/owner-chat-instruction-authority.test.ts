@@ -202,13 +202,17 @@ describe("owner-chat instruction authority", () => {
     await expectDenied(f);
   });
 
-  it.each(["cancelled", "queued", "reset", "deleted message", "reassigned", "different owner"])("revokes the exception after %s", async (change) => {
+  it.each(["cancelled", "queued", "reset", "deleted message", "removed conversation identity", "different owner"])("revokes the exception after %s", async (change) => {
     const f = await seed();
     if (change === "cancelled" || change === "queued") await db.update(heartbeatRuns).set({ status: change }).where(eq(heartbeatRuns.id, f.run.id));
     if (change === "reset") await db.update(issues).set({ conversationSessionGeneration: 1 }).where(eq(issues.id, f.chat.id));
     if (change === "deleted message") await db.update(issueComments).set({ deletedAt: new Date() }).where(eq(issueComments.id, f.message.id));
-    if (change === "reassigned") await db.update(issues).set({ assigneeAgentId: null, conversationAgentId: null,
-      conversationUserId: null, conversationState: null }).where(eq(issues.id, f.chat.id));
+    if (change === "removed conversation identity") {
+      await expect(db.update(issues).set({ assigneeAgentId: null }).where(eq(issues.id, f.chat.id)))
+        .rejects.toMatchObject({ cause: { code: "23514", constraint_name: "issues_owner_permanent" } });
+      await db.update(issues).set({ conversationAgentId: null, conversationUserId: null, conversationState: null })
+        .where(eq(issues.id, f.chat.id));
+    }
     if (change === "different owner") await db.update(issues).set({ conversationUserId: randomUUID() }).where(eq(issues.id, f.chat.id));
     await expectDenied(f);
   });

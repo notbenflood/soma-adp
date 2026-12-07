@@ -1,7 +1,6 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { describeError } from "@/api/errors";
 
 export function ChatCommunicationInstructions({ value, onSave }: {
   value: string;
@@ -26,7 +25,7 @@ export function ChatCommunicationInstructions({ value, onSave }: {
         setDraft(null);
         setSaved(true);
       } catch (cause) {
-        setError(describeError(cause).body);
+        setError(cause instanceof Error ? cause.message : "Couldn’t save instructions. Try again.");
       } finally {
         setPending(false);
       }

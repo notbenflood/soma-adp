@@ -76,7 +76,7 @@ describe("deriveIssueUserContext", () => {
     }
   });
 
-  it("uses stable creation time for assignees instead of treating task recency as a read", () => {
+  it("uses issue updated time as fallback touch point for assignee", () => {
     const context = deriveIssueUserContext(
       makeIssue({ assigneeUserId: "user-1", updatedAt: new Date("2026-03-06T15:00:00.000Z") }),
       "user-1",
@@ -87,8 +87,8 @@ describe("deriveIssueUserContext", () => {
       },
     );
 
-    expect(context.myLastTouchAt?.toISOString()).toBe("2026-03-06T10:00:00.000Z");
-    expect(context.isUnreadForMe).toBe(true);
+    expect(context.myLastTouchAt?.toISOString()).toBe("2026-03-06T15:00:00.000Z");
+    expect(context.isUnreadForMe).toBe(false);
   });
 
   it("uses latest read timestamp to clear unread without requiring a comment", () => {
@@ -123,5 +123,33 @@ describe("deriveIssueUserContext", () => {
     expect(context.myLastTouchAt?.toISOString()).toBe("2026-03-06T10:00:00.000Z");
     expect(context.lastExternalCommentAt?.toISOString()).toBe("2026-03-06T11:00:00.000Z");
     expect(context.isUnreadForMe).toBe(true);
+  });
+});
+
+ describe("conversational unread reply context", () => {
+  it("does not treat an external system notice as a reply", () => {
+    const context = deriveIssueUserContext(makeIssue({createdByUserId: "user-1"}), "user-1", {
+      myLastCommentAt: null, myLastReadAt: null,
+      lastExternalCommentAt: new Date("2026-03-07T12:00:00Z"), lastExternalReplyAt: null,
+    });
+    expect(context.isUnreadForMe).toBe(true);
+    expect(context.isUnreadReplyForMe).toBe(false);
+  });
+  it("clears a reply on reading without changing later notice unread state", () => {
+    const context = deriveIssueUserContext(makeIssue({createdByUserId: "user-1"}), "user-1", {
+      myLastCommentAt: null, myLastReadAt: new Date("2026-03-07T12:00:00Z"),
+      lastExternalCommentAt: new Date("2026-03-08T12:00:00Z"),
+      lastExternalReplyAt: new Date("2026-03-07T11:00:00Z"),
+    });
+    expect(context.isUnreadForMe).toBe(true);
+    expect(context.isUnreadReplyForMe).toBe(false);
+  });
+  it("counts an actual reply after read", () => {
+    const context = deriveIssueUserContext(makeIssue({createdByUserId: "user-1"}), "user-1", {
+      myLastCommentAt: null, myLastReadAt: new Date("2026-03-07T12:00:00Z"),
+      lastExternalCommentAt: new Date("2026-03-08T12:00:00Z"),
+      lastExternalReplyAt: new Date("2026-03-08T12:00:00Z"),
+    });
+    expect(context.isUnreadReplyForMe).toBe(true);
   });
 });

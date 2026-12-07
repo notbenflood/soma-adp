@@ -53,14 +53,14 @@ it("dispatch retains raw trust before workspace and broker setup", () => {
     "utf8",
   );
   const start = heartbeat.indexOf(
-    "resolveAndRetainRunTrustPreset(db, {",
+    "const retainedTrust = await resolveAndRetainRunTrustPreset",
   );
   const end = heartbeat.indexOf(
-    "resolveExecutionWorkspaceMode({",
+    "const config = parseObject(agent.adapterConfig);",
+    start,
   );
-  expect(start).toBeGreaterThan(0);
-  expect(end).toBeGreaterThan(start);
   const dispatch = heartbeat.slice(start, end);
+  expect(start).toBeGreaterThan(0);
   expect(dispatch).toContain(
     "executionWorkspacePolicy: taskProjectContext.executionWorkspacePolicy",
   );
@@ -71,7 +71,10 @@ it("dispatch retains raw trust before workspace and broker setup", () => {
     "context.executionPolicy = retainedTrust.executionPolicy",
   );
   expect(start).toBeLessThan(
-    heartbeat.indexOf('scope: "github_credentials"'),
+    heartbeat.indexOf("const resolvedExecutionWorkspaceMode =", start),
+  );
+  expect(start).toBeLessThan(
+    heartbeat.indexOf('scope: "github_credentials"', start),
   );
 });
 

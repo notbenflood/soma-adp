@@ -552,7 +552,7 @@ describe("AgentProviderConnection reuse", () => {
     click("Connect");
     await vi.waitFor(() => expect(test).toHaveBeenCalledWith({ env: {} }));
   });
-  it.each(["claude_local", "codex_local"] as const)("uses a managed subscription through the upstream chooser for %s", async (adapterType) => {
+  it.each(["claude_local", "codex_local"] as const)("uses the expected subscription default for %s", async (adapterType) => {
     const provider = adapterType === "claude_local" ? "anthropic" : "openai";
     managedApi.list.mockResolvedValue({ currentUserId: "user-1", connections: [{
       id: "account", grantId: "grant", companyId: "c1", provider,
@@ -561,7 +561,14 @@ describe("AgentProviderConnection reuse", () => {
     }] } as never);
     const { connected } = await mount(adapterType, false, true, false, false);
     openProvider();
-    expect(host.querySelector('select[aria-label="Saved subscription"]')?.textContent).toContain("My subscription (Your default)");
+    if (adapterType === "claude_local") {
+      expect(host.querySelector('button[aria-label="Saved subscription"] + select')).toBeNull();
+      click("Connect");
+      await vi.waitFor(() => expect(connected).toHaveBeenCalledWith({ env: {} }));
+      expect(managedApi.create).not.toHaveBeenCalled();
+      return;
+    }
+    expect(host.querySelector('button[aria-label="Saved subscription"] + select')?.textContent).toContain("My subscription (Your default)");
     click("Use saved subscription");
     await vi.waitFor(() => expect(connected).toHaveBeenCalledWith({ env: {}, aiConnection: { provider, method: "subscription", mode: "responsible_user" } }));
     expect(managedApi.create).not.toHaveBeenCalled();
@@ -580,7 +587,7 @@ describe("AgentProviderConnection reuse", () => {
     await mount("claude_local", false, true, true);
     click("Use subscription instead");
     openProvider();
-    expect(host.querySelector('select[aria-label="Saved subscription"]')).toBeNull();
+    expect(host.querySelector('button[aria-label="Saved subscription"] + select')).toBeNull();
     expect(host.textContent).not.toContain("ChatGPT account");
   });
 

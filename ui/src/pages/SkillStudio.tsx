@@ -3,7 +3,6 @@ import { interactionReadinessRefetchInterval } from "@/lib/issue-thread-interact
 import { SkillBinaryFile } from "../components/SkillBinaryFile";
 import { SkillSourceProvenance } from "../components/SkillSourceProvenance";
 import { AgentIdentity } from "@/components/AgentIdentity";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,7 +20,7 @@ import {
   FlaskConical,
   GitFork,
   History,
-  MoreHorizontal,
+  MoreVertical,
   Pencil,
   Play,
   Plus,
@@ -39,12 +38,13 @@ import type {
   CompanySkillTestRunTemplate,
   CompanySkillTestRunTemplateCreateRequest,
   CompanySkillTestRunTemplateUpdateRequest,
+  CompanySkillVersion,
   IssueDocument,
   IssueThreadInteraction,
   AskUserQuestionsInteraction,
   AskUserQuestionsAnswer,
 } from "@paperclipai/shared";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "@/lib/router";
+import { Link, useNavigate, useParams, useSearchParams } from "@/lib/router";
 import {
   SearchableSelect,
   type SearchableSelectGroup,
@@ -56,26 +56,14 @@ import { useOptionalToastActions } from "../context/ToastContext";
 import { classifySkillDenial } from "@/lib/skill-policy-denial";
 import { agentsApi } from "@/api/agents";
 import { companySkillsApi } from "@/api/companySkills";
-import { ApiError } from "@/api/client";
 import { issuesApi } from "@/api/issues";
 import { queryKeys } from "@/lib/queryKeys";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { useCopyToast } from "@/lib/use-copy-action";
-import { skillStudioNewRoute, skillStudioRoute } from "@/lib/company-skill-routes";
-import {
-  buildBlankSkillDraft,
-  buildForkSkillDraft,
-  defaultSkillMarkdown,
-  normalizeSkillDraftSlug,
-  SKILL_CREATE_ACCENTS,
-  skillAccentColor,
-  skillCreateDraftToPayload,
-  splitCategoryDraft,
-  type SkillCreateDraft,
-} from "@/lib/skill-create";
+import { skillAccentColor } from "@/lib/skill-accent";
+import { skillStudioRoute } from "@/lib/company-skill-routes";
 import { getRecentStudioSkillIds, trackRecentStudioSkill } from "@/lib/recent-skills";
 import { AgentsUsingSkillBadge } from "@/components/skill-studio/AgentsUsingSkillDialog";
-import { ForkSkillDialog } from "@/components/skill-studio/ForkSkillDialog";
 import {
   ProjectScanNotice,
   SkillLineageChip,
@@ -276,19 +264,10 @@ function useIsMobile() {
 
 export function SkillStudio() {
   const { skillId = "" } = useParams<{ skillId: string }>();
-  const location = useLocation();
-  const [searchParams] = useSearchParams();
   const { selectedCompanyId } = useCompany();
   const { setBreadcrumbs } = useBreadcrumbs();
   const navigate = useNavigate();
   const companyId = selectedCompanyId ?? "";
-  const isCreateMode = location.pathname.replace(/\/+$/, "").endsWith("/skills/studio/new");
-  const forkFromSkillId = isCreateMode ? searchParams.get("forkFrom")?.trim() || null : null;
-  // New skills created from a folder context (e.g. My Skills) carry their
-  // destination folder through this query param; without it the created skill
-  // silently lands in Unfiled (PAP-14086).
-  const newSkillFolderId = isCreateMode ? searchParams.get("folderId")?.trim() || null : null;
-
   const skillsQuery = useQuery({
     queryKey: queryKeys.companySkills.list(companyId),
     queryFn: () => companySkillsApi.list(companyId, { sort: "alphabetical" }),
@@ -298,25 +277,13 @@ export function SkillStudio() {
   const detailQuery = useQuery({
     queryKey: queryKeys.companySkills.detail(companyId, skillId),
     queryFn: () => companySkillsApi.detail(companyId, skillId),
-    enabled: Boolean(companyId && skillId && !isCreateMode),
-  });
-  const detailView = useQueryView(detailQuery);
-  const forkDetailQuery = useQuery({
-    queryKey: queryKeys.companySkills.detail(companyId, forkFromSkillId ?? ""),
-    queryFn: () => companySkillsApi.detail(companyId, forkFromSkillId!),
-    enabled: Boolean(companyId && forkFromSkillId),
+    enabled: Boolean(companyId && skillId),
   });
   const skill = detailQuery.data ?? null;
 
   useEffect(() => {
     setBreadcrumbs(
-      isCreateMode
-        ? [
-            { label: "Skills", href: "/skills" },
-            { label: "Studio", href: "/skills/studio" },
-            { label: "New skill" },
-          ]
-        : skill
+      skill
         ? [
             { label: "Skills", href: "/skills" },
             { label: "Studio", href: "/skills/studio" },
@@ -327,7 +294,7 @@ export function SkillStudio() {
             { label: "Studio" },
           ],
     );
-  }, [isCreateMode, setBreadcrumbs, skill]);
+  }, [setBreadcrumbs, skill]);
 
   // Record a per-browser visit whenever a skill successfully opens, powering the
   // landing's "Recently visited" section (PAP-13150).
@@ -338,21 +305,6 @@ export function SkillStudio() {
   if (!companyId) {
     return <StudioMessage message="Select an organization to open Skill Studio." />;
   }
-  if (isCreateMode) {
-    return (
-      <StudioCreateMode
-        companyId={companyId}
-        skills={skillsQuery.data ?? []}
-        skillsLoading={skillsQuery.isLoading}
-        forkFromSkillId={forkFromSkillId}
-        folderId={newSkillFolderId}
-        forkSkill={forkDetailQuery.data ?? null}
-        forkLoading={forkDetailQuery.isLoading}
-        forkError={forkDetailQuery.isError}
-        onSelectSkill={(nextSkillId) => navigate(skillStudioRoute(nextSkillId))}
-      />
-    );
-  }
   if (!skillId) {
     return (
       <StudioLanding
@@ -360,26 +312,13 @@ export function SkillStudio() {
         skills={skillsQuery.data ?? []}
         skillsLoading={skillsQuery.isLoading}
         onSelectSkill={(nextSkillId) => navigate(skillStudioRoute(nextSkillId))}
-        onCreateNew={() => navigate(skillStudioNewRoute())}
       />
     );
   }
-  if (detailQuery.isLoading || detailView.kind === "reconnecting") {
+  if (detailQuery.isLoading) {
     return <StudioMessage message="Loading skill…" />;
   }
-  // "Not found" only for a real 404; an outage never looks like a missing skill.
-  if (detailView.kind === "error" && detailView.errorKind !== "not_found") {
-    return (
-      <QueryErrorState
-        size="page"
-        error={detailQuery.error}
-        action="load this skill"
-        onRetry={detailView.retry}
-        retrying={detailView.isFetching}
-      />
-    );
-  }
-  if (detailView.kind === "error" || !detailQuery.data) {
+  if (detailQuery.isError || !detailQuery.data) {
     return <StudioMessage message="Skill not found." />;
   }
 
@@ -390,330 +329,6 @@ export function SkillStudio() {
       skills={skillsQuery.data ?? []}
       skillsLoading={skillsQuery.isLoading}
     />
-  );
-}
-
-function StudioCreateMode({
-  companyId,
-  skills,
-  skillsLoading,
-  forkFromSkillId,
-  folderId,
-  forkSkill,
-  forkLoading,
-  forkError,
-  onSelectSkill,
-}: {
-  companyId: string;
-  skills: CompanySkillListItem[];
-  skillsLoading: boolean;
-  forkFromSkillId: string | null;
-  folderId: string | null;
-  forkSkill: CompanySkillDetail | null;
-  forkLoading: boolean;
-  forkError: boolean;
-  onSelectSkill: (skillId: string) => void;
-}) {
-  return (
-    <TooltipProvider delayDuration={200}>
-      <div className="flex h-full min-h-0 flex-col">
-        <header className="flex items-center gap-3 border-b border-border px-3 py-2">
-          <SkillSwitcher
-            skill={null}
-            skills={skills}
-            loading={skillsLoading}
-            onSelectSkill={onSelectSkill}
-            emptyLabel="New skill"
-          />
-        </header>
-        <SkillsPageNavigation activeView="authored" />
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <StudioNewSkillPanel
-            companyId={companyId}
-            forkFromSkillId={forkFromSkillId}
-            folderId={folderId}
-            forkSkill={forkSkill}
-            forkLoading={forkLoading}
-            forkError={forkError}
-          />
-        </div>
-      </div>
-    </TooltipProvider>
-  );
-}
-
-function StudioNewSkillPanel({
-  companyId,
-  forkFromSkillId,
-  folderId,
-  forkSkill,
-  forkLoading,
-  forkError,
-}: {
-  companyId: string;
-  forkFromSkillId: string | null;
-  folderId: string | null;
-  forkSkill: CompanySkillDetail | null;
-  forkLoading: boolean;
-  forkError: boolean;
-}) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const toast = useOptionalToastActions();
-  const initialDraft = useMemo(() => {
-    const base = forkSkill ? buildForkSkillDraft(forkSkill) : buildBlankSkillDraft();
-    // An explicit folder context from the URL wins over a fork source's folder
-    // so the new skill is filed where the user launched creation (PAP-14086).
-    return folderId ? { ...base, folderId } : base;
-  }, [forkSkill, folderId]);
-  const [draft, setDraft] = useState<SkillCreateDraft>(initialDraft);
-  const [slugDirty, setSlugDirty] = useState(initialDraft.slug.trim().length > 0);
-  const [categoryDraft, setCategoryDraft] = useState(initialDraft.categories.join(", "));
-  const parsedCategories = splitCategoryDraft(categoryDraft);
-  const effectiveSlug = draft.slug.trim() || normalizeSkillDraftSlug(draft.name);
-  const nameValid = draft.name.trim().length > 0;
-
-  useEffect(() => {
-    setDraft(initialDraft);
-    setSlugDirty(initialDraft.slug.trim().length > 0);
-    setCategoryDraft(initialDraft.categories.join(", "));
-  }, [initialDraft]);
-
-  function patchDraft(patch: Partial<SkillCreateDraft>) {
-    setDraft((current) => ({ ...current, ...patch }));
-  }
-
-  const createSkill = useMutation({
-    mutationFn: () => companySkillsApi.create(companyId, skillCreateDraftToPayload({
-      ...draft,
-      categories: parsedCategories,
-    })),
-    onSuccess: async (skill) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.companySkills.list(companyId) });
-      toast?.pushToast({
-        tone: "success",
-        title: skill.forkedFromSkillId ? "Skill fork created" : "Skill created",
-        body: `${skill.name} is now editable in the Paperclip workspace.`,
-      });
-      navigate(skillStudioRoute(skill.id));
-    },
-    onError: (error) => {
-      toast?.pushToast({
-        tone: "error",
-        title: "Skill creation failed",
-        body: error instanceof Error ? error.message : "Failed to create skill.",
-      });
-    },
-  });
-
-  if (forkFromSkillId && forkLoading) {
-    return <StudioMessage message="Loading fork source..." />;
-  }
-
-  const previewCard: DiscoveryCard = {
-    key: effectiveSlug || draft.name || "new-skill",
-    skillId: null,
-    catalogRef: null,
-    name: draft.name || "New Skill",
-    slug: effectiveSlug || "skill",
-    author: "you",
-    version: null,
-    tagline: draft.tagline || null,
-    description: draft.tagline,
-    categories: parsedCategories,
-    iconUrl: null,
-    color: draft.color,
-    starCount: 0,
-    agentCount: 0,
-    forkCount: 0,
-    installed: false,
-    required: false,
-    forkedFrom: Boolean(draft.forkedFromSkillId),
-    updatedAt: Date.now(),
-  };
-
-  return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6">
-      <div className="space-y-1">
-        <h1 className="text-lg font-semibold text-foreground">
-          {draft.forkedFromSkillId ? "Fork skill" : "Create a new skill"}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Create an editable organization skill and open it directly in Studio.
-        </p>
-      </div>
-
-      {draft.forkedFromName ? (
-        <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
-          <GitFork className="h-4 w-4" />
-          Forking {draft.forkedFromName}
-        </div>
-      ) : forkError ? (
-        <div className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          <AlertTriangle className="h-4 w-4" />
-          Fork source not found. You can still create a blank skill.
-        </div>
-      ) : null}
-
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-sm font-medium text-foreground">Basics</h2>
-          <p className="text-xs text-muted-foreground">Name the skill and set the route-safe slug.</p>
-        </div>
-        <div className="grid gap-3 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="skill-name">Name</Label>
-            <Input
-              id="skill-name"
-              value={draft.name}
-              onChange={(event) => {
-                const nextName = event.target.value;
-                patchDraft({
-                  name: nextName,
-                  slug: slugDirty ? draft.slug : normalizeSkillDraftSlug(nextName),
-                  markdown: draft.markdown === defaultSkillMarkdown(draft.name, draft.tagline)
-                    ? defaultSkillMarkdown(nextName, draft.tagline)
-                    : draft.markdown,
-                });
-              }}
-              placeholder="Code review"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="skill-slug">Slug</Label>
-            <Input
-              id="skill-slug"
-              value={draft.slug}
-              onChange={(event) => {
-                const nextSlug = normalizeSkillDraftSlug(event.target.value);
-                setSlugDirty(nextSlug.length > 0);
-                patchDraft({ slug: nextSlug });
-              }}
-              placeholder="code-review"
-              className="font-mono"
-            />
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="skill-tagline">Tagline</Label>
-          <Textarea
-            id="skill-tagline"
-            value={draft.tagline}
-            onChange={(event) => {
-              const nextTagline = event.target.value;
-              patchDraft({
-                tagline: nextTagline,
-                description: draft.description ? draft.description : nextTagline,
-                markdown: draft.markdown === defaultSkillMarkdown(draft.name, draft.tagline)
-                  ? defaultSkillMarkdown(draft.name, nextTagline)
-                  : draft.markdown,
-              });
-            }}
-            placeholder="Review repository changes for correctness, tests, and maintainability."
-            className="min-h-20"
-          />
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-sm font-medium text-foreground">Appearance</h2>
-          <p className="text-xs text-muted-foreground">Tune how the skill appears in the store and Studio switcher.</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <SkillCardIcon card={previewCard} size={48} />
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium">{previewCard.name}</div>
-            <div className="truncate text-xs text-muted-foreground">{draft.tagline || "No tagline yet."}</div>
-          </div>
-        </div>
-        <div className="space-y-2">
-          <Label>Color</Label>
-          <div className="flex flex-wrap items-center gap-2">
-            {SKILL_CREATE_ACCENTS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                onClick={() => patchDraft({ color })}
-                className={cn(
-                  "h-7 w-7 rounded-md border",
-                  draft.color === color ? "border-foreground" : "border-border",
-                )}
-                style={{ backgroundColor: color }}
-                aria-label={`Use ${color}`}
-              />
-            ))}
-            <Input
-              aria-label="Hex color"
-              value={draft.color}
-              onChange={(event) => patchDraft({ color: event.target.value })}
-              className="h-7 w-28 font-mono text-xs"
-            />
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="skill-categories">Categories</Label>
-          <Input
-            id="skill-categories"
-            value={categoryDraft}
-            onChange={(event) => setCategoryDraft(event.target.value)}
-            placeholder="engineering, review, memory"
-          />
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-sm font-medium text-foreground">Sharing</h2>
-          <p className="text-xs text-muted-foreground">Choose who can discover this skill inside Paperclip.</p>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {(["company", "private"] as const).map((scope) => (
-            <button
-              key={scope}
-              type="button"
-              onClick={() => patchDraft({ sharingScope: scope })}
-              className={cn(
-                "rounded-md border px-3 py-2 text-left text-sm",
-                draft.sharingScope === scope ? "border-foreground bg-accent/50" : "border-border",
-              )}
-            >
-              <span className="block font-medium">{scope === "company" ? "Organization" : "Private"}</span>
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {scope === "company" ? "Visible inside this organization." : "Only visible in your library."}
-              </span>
-            </button>
-          ))}
-          <button
-            type="button"
-            disabled
-            className="rounded-md border border-dashed border-border px-3 py-2 text-left text-sm text-muted-foreground"
-          >
-            <span className="block font-medium">Public</span>
-            <span className="mt-1 block text-xs">Coming later.</span>
-          </button>
-        </div>
-      </section>
-
-      <details className="rounded-md border border-border px-3 py-2">
-        <summary className="cursor-pointer text-sm font-medium text-foreground">Starter content</summary>
-        <Textarea
-          value={draft.markdown}
-          onChange={(event) => patchDraft({ markdown: event.target.value })}
-          className="mt-3 min-h-(--sz-22rem) resize-y font-mono text-xs"
-        />
-      </details>
-
-      <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-        <Button variant="ghost" onClick={() => navigate("/skills/studio")} disabled={createSkill.isPending}>
-          Cancel
-        </Button>
-        <Button onClick={() => createSkill.mutate()} disabled={createSkill.isPending || !nameValid}>
-          <FilePlus className="h-4 w-4" />
-          {createSkill.isPending ? "Creating..." : draft.forkedFromSkillId ? "Create fork" : "Create skill"}
-        </Button>
-      </div>
-    </div>
   );
 }
 
@@ -729,12 +344,10 @@ function StudioEmptyState({
   skills,
   skillsLoading,
   onSelectSkill,
-  onCreateNew,
 }: {
   skills: CompanySkillListItem[];
   skillsLoading: boolean;
   onSelectSkill: (skillId: string) => void;
-  onCreateNew: () => void;
 }) {
   return (
     <TooltipProvider delayDuration={200}>
@@ -753,8 +366,6 @@ function StudioEmptyState({
           <EmptyState
             icon={FileCode}
             message={skillsLoading ? "Loading skills..." : "Select a skill to open Studio."}
-            action="Create a new skill"
-            onAction={onCreateNew}
           />
         </div>
       </div>
@@ -771,13 +382,11 @@ function StudioLanding({
   skills,
   skillsLoading,
   onSelectSkill,
-  onCreateNew,
 }: {
   companyId: string;
   skills: CompanySkillListItem[];
   skillsLoading: boolean;
   onSelectSkill: (skillId: string) => void;
-  onCreateNew: () => void;
 }) {
   // Recency-sorted list, enriched with the last human editor (PAP-13149) — the
   // source for both landing sections. Kept separate from the alphabetical
@@ -805,7 +414,6 @@ function StudioLanding({
         skills={skills}
         skillsLoading={skillsLoading || recentQuery.isLoading}
         onSelectSkill={onSelectSkill}
-        onCreateNew={onCreateNew}
       />
     );
   }
@@ -821,10 +429,7 @@ function StudioLanding({
             onSelectSkill={onSelectSkill}
             emptyLabel="Select skill"
           />
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={onCreateNew}>
-            <Plus className="mr-1.5 h-3.5 w-3.5" />
-            New skill
-          </Button>
+          <Button variant="ghost" size="sm" className="ml-auto" asChild><Link to="/skills?import=local">Import</Link></Button>
         </header>
         <SkillsPageNavigation activeView="authored" />
         <div className="min-h-0 flex-1 overflow-auto">
@@ -973,7 +578,6 @@ function StudioShell({
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [skillDirty, setSkillDirty] = useState(false);
   const [versionSheetOpen, setVersionSheetOpen] = useState(false);
-  const [forkDialogOpen, setForkDialogOpen] = useState(false);
 
   const layoutRef = useRef<PaneLayout>(loadPaneLayout());
 
@@ -1018,7 +622,6 @@ function StudioShell({
       companyId={companyId}
       skill={skill}
       onDirtyChange={setSkillDirty}
-      onEditACopy={() => setForkDialogOpen(true)}
     />
   );
   const projectScan = isProjectScanSkill(skill.metadata);
@@ -1075,7 +678,7 @@ function StudioShell({
         />
         <SkillsPageNavigation activeView="authored" />
         {projectScan ? (
-          <ProjectScanNotice skill={skill} onEditACopy={() => setForkDialogOpen(true)} />
+          <ProjectScanNotice skill={skill} />
         ) : null}
         {isMobile ? (
           <MobileTabs skill={leftPane} input={middlePane} runs={rightPane} />
@@ -1122,12 +725,6 @@ function StudioShell({
         }}
         onFilterRuns={(inputId) => setSelectedInputId(inputId)}
       />
-      <ForkSkillDialog
-        companyId={companyId}
-        skill={skill}
-        open={forkDialogOpen}
-        onOpenChange={setForkDialogOpen}
-      />
     </TooltipProvider>
   );
 }
@@ -1167,7 +764,7 @@ function StudioHeader({
   }, [toast]);
 
   return (
-    <header className="flex items-center gap-3 border-b border-border px-3 py-2">
+    <header data-item-actions className="flex items-center gap-3 border-b border-border px-3 py-2">
       <SkillSwitcher
         skill={skill}
         skills={skills}
@@ -1196,9 +793,9 @@ function StudioHeader({
           Version history
         </Button>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+          <DropdownMenuTrigger itemActions asChild>
             <Button variant="ghost" size="icon-sm" aria-label="Studio menu">
-              <MoreHorizontal className="h-4 w-4" />
+              <MoreVertical className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
@@ -1285,12 +882,10 @@ function SkillPane({
   companyId,
   skill,
   onDirtyChange,
-  onEditACopy,
 }: {
   companyId: string;
   skill: CompanySkillDetail;
   onDirtyChange: (dirty: boolean) => void;
-  onEditACopy: () => void;
 }) {
   const skillId = skill.id;
   const queryClient = useQueryClient();
@@ -1305,7 +900,6 @@ function SkillPane({
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<string>("");
   const [savedContent, setSavedContent] = useState<string>("");
-  const [versionConflict, setVersionConflict] = useState(false);
   const [createDialog, setCreateDialog] = useState<"file" | "folder" | null>(null);
   const [deleteFolderOpen, setDeleteFolderOpen] = useState(false);
   // Gate rich-editor onChange until the user actually interacts with the body.
@@ -1321,10 +915,6 @@ function SkillPane({
     [paths],
   );
 
-  const [baseVersionId, setBaseVersionId] = useState<string | null | undefined>();
-  const draftFileRef = useRef<string | null>(null);
-  const currentDraftRef = useRef({ skillId, selectedFile, draft });
-  currentDraftRef.current = { skillId, selectedFile, draft };
   const fileQuery = useQuery({
     queryKey: queryKeys.companySkills.file(companyId, skillId, selectedFile),
     queryFn: () => companySkillsApi.file(companyId, skillId, selectedFile),
@@ -1333,10 +923,6 @@ function SkillPane({
 
   useEffect(() => {
     if (fileQuery.data) {
-      if (draftFileRef.current === selectedFile && draft !== savedContent) return;
-      draftFileRef.current = selectedFile;
-      setBaseVersionId(fileQuery.data.versionId);
-      setVersionConflict(false);
       bodyInteractedRef.current = false;
       setDraft(fileQuery.data.content);
       setSavedContent(fileQuery.data.content);
@@ -1364,15 +950,9 @@ function SkillPane({
   }, [dirty, selectedFile]);
 
   const saveMutation = useMutation({
-    mutationFn: ({ path, content, versionId }: { path: string; content: string; versionId: string | null | undefined }) =>
-      companySkillsApi.updateFile(companyId, skillId, path, content, { expectedVersionId: versionId }),
+    mutationFn: () => companySkillsApi.updateFile(companyId, skillId, selectedFile, draft),
     onSuccess: (updated) => {
-      queryClient.setQueryData(queryKeys.companySkills.file(companyId, skillId, updated.path), updated);
-      if (draftFileRef.current === updated.path) {
-        setBaseVersionId(updated.versionId);
-        setSavedContent(updated.content);
-        setVersionConflict(false);
-      }
+      setSavedContent(updated.content);
       queryClient.invalidateQueries({
         queryKey: queryKeys.companySkills.detail(companyId, skillId),
       });
@@ -1383,33 +963,13 @@ function SkillPane({
         queryKey: queryKeys.companySkills.versions(companyId, skillId),
       });
     },
-    onError: (error) => {
-      if (error instanceof ApiError && error.status === 409) setVersionConflict(true);
-      onError("Couldn't save file")(error);
-    },
+    onError: onError("Couldn't save file"),
   });
-
-  async function loadLatestSavedFile() {
-    if (dirty && !window.confirm("Discard unsaved edits and load the latest saved file?")) return;
-    const result = await fileQuery.refetch();
-    if (result.error) { onError("Couldn't load latest file")(result.error); return; }
-    if (!result.data) return;
-    // Discard confirmation covers only the draft that started this request.
-    const current = currentDraftRef.current;
-    if (current.skillId !== skillId || current.selectedFile !== selectedFile || current.draft !== draft) return;
-    draftFileRef.current = selectedFile;
-    setDraft(result.data.content);
-    setSavedContent(result.data.content);
-    setBaseVersionId(result.data.versionId);
-    setVersionConflict(false);
-  }
 
   const createMutation = useMutation({
     mutationFn: ({ path, content }: { path: string; content: string }) =>
-      companySkillsApi.updateFile(companyId, skillId, path, content, { expectedVersionId: baseVersionId ?? skill.currentVersionId }),
+      companySkillsApi.updateFile(companyId, skillId, path, content),
     onSuccess: (created) => {
-      setBaseVersionId(created.versionId);
-      queryClient.setQueryData(queryKeys.companySkills.file(companyId, skillId, created.path), created);
       setSelectedFile(created.path);
       setDraft(created.content);
       setSavedContent(created.content);
@@ -1429,10 +989,8 @@ function SkillPane({
 
   const deleteMutation = useMutation({
     mutationFn: (input: { path: string; target: "file" | "folder" }) =>
-      companySkillsApi.deleteFile(companyId, skillId, { ...input, expectedVersionId: baseVersionId ?? skill.currentVersionId }),
+      companySkillsApi.deleteFile(companyId, skillId, input),
     onSuccess: (result) => {
-      setBaseVersionId(result.versionId);
-      queryClient.invalidateQueries({ queryKey: queryKeys.companySkills.file(companyId, skillId, selectedFile) });
       const deleted = new Set(result.deletedPaths);
       const remaining = paths.filter((path) => !deleted.has(path));
       setSelectedFile(remaining.find((path) => /skill\.md$/i.test(path)) ?? remaining[0] ?? "SKILL.md");
@@ -1510,14 +1068,6 @@ function SkillPane({
       }
     >
       <div className="flex min-h-0 flex-1 flex-col">
-        {versionConflict ? (
-          <div role="alert" className="flex items-center gap-2 border-b border-border bg-muted px-3 py-2 text-xs">
-            <span>This skill changed since you opened it. Your unsaved edits are still here. Copy them before loading the latest file to reconcile the changes.</span>
-            <Button size="sm" variant="outline" disabled={fileQuery.isFetching} onClick={() => void loadLatestSavedFile()}>
-              Load latest saved file
-            </Button>
-          </div>
-        ) : null}
         {dirty && !readOnly ? (
           <div className="flex items-start gap-2 border-b border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
@@ -1549,17 +1099,7 @@ function SkillPane({
             <div className="min-w-0 flex-1">
               <p>
                 {skill.metadata?.skillSourceId ? "This skill is synced from GitHub and is read-only." : skill.editableReason ?? "This skill is read-only because it comes from an external source."}
-                {" "}Make an editable copy to change it — the original stays untouched.
               </p>
-              <Button
-                type="button"
-                size="sm"
-                className="mt-2"
-                onClick={onEditACopy}
-              >
-                <GitFork className="mr-1.5 h-3.5 w-3.5" />
-                Make a copy
-              </Button>
             </div>
           </div>
         )}
@@ -1577,7 +1117,7 @@ function SkillPane({
                 <Button
                   size="sm"
                   disabled={!dirty || saveMutation.isPending}
-                  onClick={() => saveMutation.mutate({ path: selectedFile, content: draft, versionId: baseVersionId })}
+                  onClick={() => saveMutation.mutate()}
                 >
                   {saveMutation.isPending ? "Saving…" : "Save"}
                 </Button>
@@ -2156,13 +1696,13 @@ function InputPane({
                       if (!id) return null;
                       return (
                         <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
+                          <DropdownMenuTrigger itemActions asChild>
                             <button
                               className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                               aria-label={`Input actions for ${node.name}`}
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <MoreHorizontal className="h-3.5 w-3.5" />
+                              <MoreVertical className="h-3.5 w-3.5" />
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-44">
@@ -2417,7 +1957,6 @@ function RunsPane({
     queryFn: () => companySkillsApi.testRunTemplates(companyId),
     enabled: Boolean(companyId),
   });
-  const templatesQueryView = useQueryView(templatesQuery);
   const templates = templatesQuery.data ?? EMPTY_RUN_TEMPLATES;
 
   useEffect(() => {
@@ -2462,7 +2001,7 @@ function RunsPane({
   });
   const templateGateReason = templatesQuery.isLoading
     ? "Loading run templates"
-    : (templatesQueryView.kind === "error")
+    : templatesQuery.isError
       ? "Run templates couldn't load"
       : null;
 
@@ -2604,7 +2143,7 @@ function RunsPane({
           onOpenChange={setAdvancedOpen}
           templates={templates}
           templatesLoading={templatesQuery.isLoading}
-          templatesError={(templatesQueryView.kind === "error")}
+          templatesError={templatesQuery.isError}
           selectedTemplateId={selectedTemplateId}
           selectedTemplate={selectedTemplate}
           selectedTemplateName={selectedTemplateName}
@@ -3509,23 +3048,14 @@ function VersionHistorySheet({
   const [rightId, setRightId] = useState<string | null>(null);
 
   const restore = useMutation({
-    mutationFn: async (selection: { id: string }) => {
-      if (skill.sourceType === "local_path") {
-        const version = await companySkillsApi.version(companyId, skillId, selection.id);
-        let expectedVersionId = skill.currentVersionId;
-        for (const file of version.fileInventory) {
-          const saved = await companySkillsApi.updateFile(companyId, skillId, file.path, file.content, {
-            encoding: file.encoding, executable: file.executable ?? false, expectedVersionId,
-          });
-          expectedVersionId = saved.versionId ?? expectedVersionId;
-        }
-        return companySkillsApi.createVersion(companyId, skillId, {
-          label: `Restore of v${version.revisionNumber}`, expectedVersionId,
-        });
+    mutationFn: async (version: CompanySkillVersion) => {
+      // Restore = write each file from the chosen version back, then cut a new
+      // head version (immutability: never rewrites history).
+      for (const file of version.fileInventory) {
+        await companySkillsApi.updateFile(companyId, skillId, file.path, file.content, { encoding: file.encoding, executable: file.executable ?? false });
       }
       return companySkillsApi.createVersion(companyId, skillId, {
-        sourceVersionId: selection.id, expectedVersionId: skill.currentVersionId,
-        label: "Restored saved version",
+        label: `Restore of v${version.revisionNumber}`,
       });
     },
     onSuccess: () => {
@@ -3534,18 +3064,8 @@ function VersionHistorySheet({
     },
   });
 
-  const leftQuery = useQuery({
-    queryKey: [...queryKeys.companySkills.versions(companyId, skillId), leftId],
-    queryFn: () => companySkillsApi.version(companyId, skillId, leftId!),
-    enabled: open && Boolean(leftId && rightId),
-  });
-  const rightQuery = useQuery({
-    queryKey: [...queryKeys.companySkills.versions(companyId, skillId), rightId],
-    queryFn: () => companySkillsApi.version(companyId, skillId, rightId!),
-    enabled: open && Boolean(leftId && rightId),
-  });
-  const left = leftQuery.data ?? null;
-  const right = rightQuery.data ?? null;
+  const left = versions.find((v) => v.id === leftId) ?? null;
+  const right = versions.find((v) => v.id === rightId) ?? null;
   const diff = left && right ? buildLineDiff(
     left.fileInventory.map((f) => `# ${f.path}${f.executable ? " (executable)" : ""}\n${f.encoding === "base64" ? "[Binary asset]" : f.content}`).join("\n\n"),
     right.fileInventory.map((f) => `# ${f.path}${f.executable ? " (executable)" : ""}\n${f.encoding === "base64" ? "[Binary asset]" : f.content}`).join("\n\n"),
@@ -3596,14 +3116,6 @@ function VersionHistorySheet({
                 />
               ))}
             </div>
-          )}
-          {(versionsQuery.error || leftQuery.error || rightQuery.error || restore.error) && (
-            <p role="alert" className="text-sm text-destructive">
-              {(versionsQuery.error ?? leftQuery.error ?? rightQuery.error ?? restore.error)?.message}
-            </p>
-          )}
-          {leftId && rightId && (leftQuery.isLoading || rightQuery.isLoading) && (
-            <p className="text-sm text-muted-foreground">Loading selected versions…</p>
           )}
           {diff && (
             <div className="rounded-md border border-border">

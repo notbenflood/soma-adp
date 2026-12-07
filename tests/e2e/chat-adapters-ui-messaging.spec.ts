@@ -208,142 +208,119 @@ test.describe("chat destination partial updates", () => {
 });
 
 test.describe("Board send delivery refresh", () => {
-  for (const classic of [false, true]) {
-    for (const entry of [
-      "uuid",
-      "uppercase-uuid",
-      "wrong-prefix-identifier",
-    ] as const) {
-      test(`opens external task links in their own organization and uploads safely (${entry}, classic=${classic})`, async ({
-        page,
-        request,
-      }) => {
-        await page.addLocatorHandler(
-          page.getByRole("complementary", { name: "Paperclip announcements", exact: true })
-            .getByRole("button", { name: "Dismiss announcement", exact: true }),
-          async (dismiss) => {
-            const menuOpen = await page.getByRole("menu", { name: "Add to composer", exact: true }).isVisible();
-            if (menuOpen) await page.keyboard.press("Escape");
-            await dismiss.click();
-            if (menuOpen) await page.getByRole("button", { name: "Add to composer", exact: true }).click();
-          },
-        );
-        const selected = await seedCompanyAndAgent(request);
-        const target = await seedCompanyAndAgent(request);
-        const issue = await json<{ id: string; identifier: string }>(
-          await request.post(`/api/companies/${target.companyId}/issues`, {
-            data: { title: "Organization-bound task link", status: "backlog" },
-          }),
-          "create linked task in another organization",
-        );
-        await page.route("**/api/instance/settings/experimental", (route) =>
-          fulfill(route, {
-            enableChatConnectors: true,
-            enableClassicTaskInterface: classic,
-          }),
-        );
-        await page.goto(`/${selected.prefix}/issues`);
-        await expect
-          .poll(() =>
-            page.evaluate(() =>
-              localStorage.getItem("paperclip.selectedCompanyId"),
-            ),
-          )
-          .toBe(selected.companyId);
-        await page.goto(
-          entry === "uuid"
-            ? `/issues/${issue.id}`
-            : entry === "uppercase-uuid"
-              ? `/issues/${issue.id.toUpperCase()}`
-              : `/${selected.prefix}/issues/${issue.identifier}?external=chat#files`,
-        );
-        if (!classic) {
-          await expect(page.getByTestId("task-chat-history-content")).toBeVisible({ timeout: 30_000 });
-        }
-        await expect(
-          page.getByRole("heading", {
-            name: "Organization-bound task link",
-            exact: true,
-          }),
-        ).toBeVisible();
-        await expect
-          .soft(page)
-          .toHaveURL(
-            new RegExp(
-              `/${target.prefix}/issues/${issue.identifier}${
-                entry === "wrong-prefix-identifier"
-                  ? "\\?external=chat#files"
-                  : ""
-              }$`,
-            ),
-            { timeout: 4_000 },
-          );
-        const file = {
-          name: classic ? "task-link-report.txt" : "task-link-image.png",
-          mimeType: classic ? "text/plain" : "image/png",
-          buffer: classic
-            ? Buffer.from("Synthetic cross-organization upload proof.\n")
-            : Buffer.from(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfFoAAAAASUVORK5CYII=",
-                "base64",
-              ),
-        };
-        if (!classic) {
-          await page.getByRole("button", { name: "Add to composer" }).click();
-        }
-        const chooserPromise = page.waitForEvent("filechooser");
-        await (classic
-          ? page.getByRole("button", { name: "Upload attachment", exact: true })
-          : page.getByRole("menuitem", { name: "Files and images", exact: true })
-        ).click();
-        const responsePromise = page.waitForResponse(
-          (response) =>
-            response.request().method() === "POST" &&
-            /\/api\/companies\/[^/]+\/issues\/[^/]+\/attachments$/.test(
-              new URL(response.url()).pathname,
-            ),
-        );
-        await (await chooserPromise).setFiles(file);
-        const response = await responsePromise;
-        expect.soft(response.status(), await response.text()).toBe(201);
-        expect
-          .soft(new URL(response.url()).pathname)
-          .toBe(
-            `/api/companies/${target.companyId}/issues/${issue.id}/attachments`,
-          );
-        const attachments = await json<
-          {
-            originalFilename: string;
-            contentPath: string;
-            issueCommentId: string | null;
-          }[]
-        >(
-          await request.get(`/api/issues/${issue.id}/attachments`),
-          "read linked task attachments",
-        );
-        expect(attachments).toHaveLength(1);
-        expect(attachments[0]).toMatchObject({
-          originalFilename: file.name,
-          issueCommentId: null,
-        });
-        expect(
-          await (await request.get(attachments[0].contentPath)).body(),
-        ).toEqual(file.buffer);
-        expect(
-          await json<unknown[]>(
-            await request.get(`/api/issues/${issue.id}/comments`),
-            "read linked task comments",
+  for (const entry of [
+    "uuid",
+    "uppercase-uuid",
+    "wrong-prefix-identifier",
+  ] as const) {
+    test(`opens external task links in their own organization and uploads safely (${entry})`, async ({
+      page,
+      request,
+    }) => {
+      const selected = await seedCompanyAndAgent(request);
+      const target = await seedCompanyAndAgent(request);
+      const issue = await json<{ id: string; identifier: string }>(
+        await request.post(`/api/companies/${target.companyId}/issues`, {
+          data: { title: "Organization-bound task link", status: "backlog" },
+        }),
+        "create linked task in another organization",
+      );
+      await page.route("**/api/instance/settings/experimental", (route) =>
+        fulfill(route, {
+          enableChatConnectors: true,
+        }),
+      );
+      await page.goto(`/${selected.prefix}/issues`);
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            localStorage.getItem("paperclip.selectedCompanyId"),
           ),
-        ).toHaveLength(0);
-        await expect
-          .poll(() =>
-            page.evaluate(() =>
-              localStorage.getItem("paperclip.selectedCompanyId"),
+        )
+        .toBe(selected.companyId);
+      await page.goto(
+        entry === "uuid"
+          ? `/issues/${issue.id}`
+          : entry === "uppercase-uuid"
+            ? `/issues/${issue.id.toUpperCase()}`
+            : `/${selected.prefix}/issues/${issue.identifier}?external=chat#files`,
+      );
+      await expect(
+        page.getByRole("heading", {
+          name: "Organization-bound task link",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect
+        .soft(page)
+        .toHaveURL(
+          new RegExp(
+            `/${target.prefix}/issues/${issue.identifier}${
+              entry === "wrong-prefix-identifier"
+                ? "\\?external=chat#files"
+                : ""
+            }$`,
+          ),
+          { timeout: 4_000 },
+        );
+      const file = {
+        name: "task-link-image.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfFoAAAAASUVORK5CYII=",
+              "base64",
             ),
-          )
-          .toBe(target.companyId);
+      };
+      await page.getByRole("button", { name: "Add to composer" }).click();
+      const chooserPromise = page.waitForEvent("filechooser");
+      await page.getByRole("menuitem", { name: "Files and images", exact: true }).click();
+      const responsePromise = page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          /\/api\/companies\/[^/]+\/issues\/[^/]+\/attachments$/.test(
+            new URL(response.url()).pathname,
+          ),
+      );
+      await (await chooserPromise).setFiles(file);
+      const response = await responsePromise;
+      expect.soft(response.status(), await response.text()).toBe(201);
+      expect
+        .soft(new URL(response.url()).pathname)
+        .toBe(
+          `/api/companies/${target.companyId}/issues/${issue.id}/attachments`,
+        );
+      const attachments = await json<
+        {
+          originalFilename: string;
+          contentPath: string;
+          issueCommentId: string | null;
+        }[]
+      >(
+        await request.get(`/api/issues/${issue.id}/attachments`),
+        "read linked task attachments",
+      );
+      expect(attachments).toHaveLength(1);
+      expect(attachments[0]).toMatchObject({
+        originalFilename: file.name,
+        issueCommentId: null,
       });
-    }
+      expect(
+        await (await request.get(attachments[0].contentPath)).body(),
+      ).toEqual(file.buffer);
+      expect(
+        await json<unknown[]>(
+          await request.get(`/api/issues/${issue.id}/comments`),
+          "read linked task comments",
+        ),
+      ).toHaveLength(0);
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            localStorage.getItem("paperclip.selectedCompanyId"),
+          ),
+        )
+        .toBe(target.companyId);
+    });
   }
 
   test("keeps the connected-task banner readable in narrow task panes", async ({
@@ -593,12 +570,6 @@ test.describe("Board send delivery refresh", () => {
     const sends: Record<string, unknown>[] = [];
     let attachmentId = "";
     let privateComment: { id: string } | undefined;
-    // The lost send resends on its own; hold that resend until the waiting
-    // state has been checked.
-    let releaseResend!: () => void;
-    const resendReleased = new Promise<void>((resolve) => {
-      releaseResend = resolve;
-    });
     await page.route(
       `**/api/chat-endpoints/${endpointId}/conversations/${conversationId}/publications`,
       async (route) => {
@@ -617,8 +588,7 @@ test.describe("Board send delivery refresh", () => {
           );
           return route.abort("connectionreset");
         }
-        if (sends.length === 2) {
-          await resendReleased;
+        if (sends.length === 2)
           return fulfill(
             route,
             {
@@ -633,7 +603,6 @@ test.describe("Board send delivery refresh", () => {
             },
             409,
           );
-        }
         return fulfill(
           route,
           {
@@ -674,15 +643,15 @@ test.describe("Board send delivery refresh", () => {
       .getByRole("button", { name: "Send to channel", exact: true })
       .last()
       .click();
-    // A lost response waits and resends on its own with the same identity.
     await expect(
-      banner.getByText("Sending when reconnected…", { exact: true }),
+      banner.getByText("Delivery result not confirmed", { exact: true }),
     ).toBeVisible();
     await expect(
       banner.getByRole("textbox", { name: "Board update" }),
     ).toBeDisabled();
-    await expect.poll(() => sends.length).toBe(2);
-    releaseResend();
+    await banner
+      .getByRole("button", { name: "Retry safely", exact: true })
+      .click();
     await expect(
       banner.getByText("Update was not sent", { exact: true }),
     ).toBeVisible();
@@ -756,11 +725,7 @@ test.describe("Board send delivery refresh", () => {
       const statusReads: string[] = [];
       let terminal = false;
       const publicationsPath = `/api/chat-endpoints/${endpointId}/conversations/${conversationId}/publications`;
-      const session = await json<{ user: { id: string } }>(
-        await request.get("/api/auth/get-session"),
-        "read receipt owner",
-      );
-      const storageKey = `paperclip:board-send:v2:${JSON.stringify([session.user.id, seed.companyId, issue.id, endpointId, conversationId])}`;
+      const storageKey = `paperclip:board-send:v1:${JSON.stringify([seed.companyId, issue.id, endpointId, conversationId])}`;
       await page.route("**/api/instance/settings/experimental", (route) =>
         fulfill(route, { enableChatConnectors: true }),
       );
@@ -1053,10 +1018,6 @@ test.describe("Board send delivery refresh", () => {
       let canonicalAttachmentReadsAfterSend = 0;
       let canonicalCommentReadsAfterSend = 0;
       let status = "streaming";
-      let releaseResend!: () => void;
-      const resendReleased = new Promise<void>((resolve) => {
-        releaseResend = resolve;
-      });
       await page.route("**/api/instance/settings/experimental", (route) =>
         fulfill(route, { enableChatConnectors: true }),
       );
@@ -1071,7 +1032,7 @@ test.describe("Board send delivery refresh", () => {
       );
       await page.route(
         new RegExp(
-          `/api/issues/(${issue.id}|${issue.identifier})/(?:recent-comments|comments)(?:\\?|$)`,
+          `/api/issues/(${issue.id}|${issue.identifier})/comments(?:\\?|$)`,
         ),
         async (route) => {
           if (
@@ -1079,7 +1040,9 @@ test.describe("Board send delivery refresh", () => {
             route.request().url().includes(`/issues/${issue.identifier}/`)
           )
             canonicalCommentReadsAfterSend += 1;
-          const comments = sends
+          await fulfill(
+            route,
+            sends
               ? [
                   {
                     id: publicationId,
@@ -1093,10 +1056,8 @@ test.describe("Board send delivery refresh", () => {
                     updatedAt: new Date().toISOString(),
                   },
                 ]
-              : [];
-          await fulfill(route, route.request().url().includes("/recent-comments")
-            ? { comments, latestCommentId: comments.at(-1)?.id ?? null, hasMore: false }
-            : comments);
+              : [],
+          );
         },
       );
       await page.route(
@@ -1161,13 +1122,6 @@ test.describe("Board send delivery refresh", () => {
             await route.abort("failed");
             return;
           }
-          if (outcome === "response_lost" && sends === 2) {
-            // The automatic resend is still in flight when the page reloads;
-            // the browser drops it.
-            await resendReleased;
-            await route.abort("failed").catch(() => {});
-            return;
-          }
           await fulfill(
             route,
             { id: publicationId, state: "streaming", attempts: 1 },
@@ -1218,30 +1172,21 @@ test.describe("Board send delivery refresh", () => {
         ).toHaveCount(0);
       };
       if (outcome === "response_lost") {
-        // The lost send resends on its own with the same identity.
-        await expect(
-          page.getByText("Sending when reconnected…", { exact: true }),
-        ).toBeVisible();
-        await expect.poll(() => submittedPayloads.length).toBe(2);
-        expect(submittedPayloads[1]).toEqual(submittedPayloads[0]);
-        // A send restored after reload has an unknown outcome and waits for
-        // an explicit, same-identity retry.
-        await page.reload();
-        releaseResend();
         await expect(
           page.getByText("Delivery result not confirmed", { exact: true }),
         ).toBeVisible();
+        await page.reload();
         await expect(
           page.getByRole("textbox", { name: "Board update", exact: true }),
         ).toBeDisabled();
         await expectRetainedFiles();
-        expect(sends).toBe(2);
+        expect(sends).toBe(1);
         expect(reads).toBe(0);
         await page
           .getByRole("button", { name: "Retry safely", exact: true })
           .click();
-        await expect.poll(() => submittedPayloads.length).toBe(3);
-        expect(submittedPayloads[2]).toEqual(submittedPayloads[0]);
+        await expect.poll(() => submittedPayloads.length).toBe(2);
+        expect(submittedPayloads[1]).toEqual(submittedPayloads[0]);
       } else {
         await expect(
           page.getByText("Publishing to channel", { exact: true }).first(),
@@ -1303,10 +1248,7 @@ test.describe("Board send delivery refresh", () => {
           page.getByRole("textbox", { name: "Board update", exact: true }),
         ).toHaveCount(0, { timeout: 8_000 });
       }
-      // response_lost: the lost send, its automatic resend, and the explicit
-      // retry after reload, all with one identity.
-      const expectedSends = outcome === "response_lost" ? 3 : 1;
-      expect(sends).toBe(expectedSends);
+      expect(sends).toBe(outcome === "response_lost" ? 2 : 1);
       expect(canonicalCommentReadsAfterSend).toBeGreaterThan(0);
       expect(canonicalAttachmentReadsAfterSend).toBeGreaterThan(0);
       await expect(
@@ -1328,7 +1270,7 @@ test.describe("Board send delivery refresh", () => {
       await expect(
         newFiles.getByRole("checkbox", { name: "internal-only.txt" }),
       ).toBeEnabled();
-      expect(sends).toBe(expectedSends);
+      expect(sends).toBe(outcome === "response_lost" ? 2 : 1);
     });
   }
 });
@@ -1352,7 +1294,7 @@ test.describe("Failed chat task and exact run retry", () => {
     );
   });
 
-  for (const surface of ["agent run", "Inbox", "Legacy Inbox"] as const) {
+  for (const surface of ["agent run", "Inbox"] as const) {
     for (const outcome of ["queued", "deferred", "denied"] as const) {
       test(`${surface}: selected run ${outcome} preserves exact retry authority and truthful feedback`, async ({
         page,
@@ -1412,7 +1354,6 @@ test.describe("Failed chat task and exact run retry", () => {
           if (pathname === "/api/instance/settings/experimental") {
             await fulfill(route, {
               enableChatConnectors: true,
-              enableStreamlinedUi: surface !== "Legacy Inbox",
             });
             return;
           }

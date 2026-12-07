@@ -2,7 +2,7 @@ import { createContext, useContext, useId, type CSSProperties, type ReactNode } 
 import { DndContext, PointerSensor, closestCenter, pointerWithin, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowDown, ArrowUp, Ellipsis } from "lucide-react";
+import { ArrowDown, ArrowUp, EllipsisVertical } from "lucide-react";
 import { Button } from "./ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { allTaskListColumns, defaultTaskListColumns, reorderTaskListColumns, taskListColumnStart, taskListColumns, type TaskListColumnId, type TaskListSort } from "../lib/task-list";
@@ -47,7 +47,7 @@ export function TaskListViewport({ children, visibleColumns = defaultTaskListCol
         <div ref={scrollRef} role="region" aria-label="Task list columns" tabIndex={0} className="task-list-columns-scroll">
           <div ref={contentRef} className="task-list-columns-content">{children}</div>
         </div>
-        {controls ? <div className="task-list-header-controls">{controls}</div> : null}
+        {controls ? <div data-item-actions className="task-list-header-controls">{controls}</div> : null}
       </div>
     </ColumnContext.Provider>
   );
@@ -152,8 +152,8 @@ export function TaskListColumnSettings({ visibleColumns, onVisibleColumnsChange,
   const { order } = useContext(ColumnContext);
   return (
     <FlyoutAppearanceProvider><DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-xs" className="task-list-settings-trigger" aria-label="Columns"><Ellipsis aria-hidden /></Button>
+      <DropdownMenuTrigger itemActions asChild>
+        <Button type="button" variant="ghost" size="icon-xs" className="task-list-settings-trigger" aria-label="Columns"><EllipsisVertical aria-hidden /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="task-list-options" aria-label="Columns">
         <DropdownMenuLabel asChild><FlyoutHeader className="task-list-options-heading">Columns</FlyoutHeader></DropdownMenuLabel>

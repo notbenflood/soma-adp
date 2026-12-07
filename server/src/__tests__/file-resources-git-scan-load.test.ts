@@ -45,7 +45,6 @@ function availableList(input: { mode?: "all" | "recent" | "changed" | null } = {
       mode: input.mode ?? "changed",
       q: null,
       limit: 25,
-      offset: 0,
     },
     items: [],
     scannedCount: 0,
@@ -119,7 +118,6 @@ describe("workspace Git scan route load regression", () => {
     });
     const roots = [path.join(tempRoot, "repository-a"), path.join(tempRoot, "repository-b")];
     const service: WorkspaceFileResourceService = {
-      resolveIssueId: vi.fn(async (issueId: string) => issueId),
       getIssue: vi.fn(async () => ({ companyId })),
       list: vi.fn(async (issueId, input, opts) => {
         const numericId = Number(issueId.slice("issue-".length));
@@ -140,14 +138,23 @@ describe("workspace Git scan route load regression", () => {
     // accept/close races can reset clients before they reach the scheduler.
     const server = app.listen(0, "127.0.0.1");
     await new Promise<void>(resolve => server.once("listening", resolve));
-    const pendingResponses = Array.from({ length: 500 }, (_, index) => request(server)
-      .get(`/api/issues/issue-${index}/file-resources/list`)
-      .set("x-test-actor", `actor-${index % 73}`)
-      .query({ mode: "changed" })
-      .then((response) => response));
-    // Observe every client rejection immediately, including on assertion failure.
-    const settledResponses = Promise.allSettled(pendingResponses);
+    // Keep all 500 requests pending at once, but stagger TCP admission so the
+    // host listener backlog does not reset clients before they reach Express.
+    const pendingResponses: Array<Promise<PromiseSettledResult<request.Response>>> = [];
+    let settledResponses: Promise<PromiseSettledResult<request.Response>[]>;
     try {
+      for (let start = 0; start < 500; start += 64) {
+        const end = Math.min(start + 64, 500);
+        for (let index = start; index < end; index++) {
+          const pending = request(server).get(`/api/issues/issue-${index}/file-resources/list`)
+            .set("x-test-actor", `actor-${index % 73}`).query({ mode: "changed" })
+            .then(response => ({ status: "fulfilled" as const, value: response }),
+              reason => ({ status: "rejected" as const, reason }));
+          pendingResponses.push(pending);
+        }
+        await vi.waitFor(() => expect(vi.mocked(service.list).mock.calls.length).toBe(end), { timeout: 15_000, interval: 20 });
+      }
+      settledResponses = Promise.all(pendingResponses);
       await vi.waitFor(
         () => expect(scheduler.snapshot().totals.singleFlightJoins).toBe(498),
         { timeout: 15_000, interval: 20 },
@@ -192,7 +199,7 @@ describe("workspace Git scan route load regression", () => {
     } finally {
       releaseScans();
       server.closeAllConnections();
-      await settledResponses;
+      await Promise.all(pendingResponses);
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     }
   }, 60_000);
@@ -202,7 +209,6 @@ describe("workspace Git scan route load regression", () => {
     [WORKSPACE_GIT_SCAN_ERROR_CODES.timeout, 504],
   ] as const)("returns stable retryable %s responses", async (code, status) => {
     const service: WorkspaceFileResourceService = {
-      resolveIssueId: vi.fn(async (issueId: string) => issueId),
       getIssue: vi.fn(async () => ({ companyId })),
       list: vi.fn(async () => {
         throw new WorkspaceGitScanError(code, "Changed files temporarily unavailable");
@@ -238,7 +244,6 @@ describe("workspace Git scan route load regression", () => {
       }),
     });
     const service: WorkspaceFileResourceService = {
-      resolveIssueId: vi.fn(async (issueId: string) => issueId),
       getIssue: vi.fn(async () => ({ companyId })),
       list: vi.fn(async (_issueId, input, opts) => {
         await scheduler.run({

@@ -1,4 +1,3 @@
-import { FILE_DROP_TARGET_ATTRIBUTE } from "../lib/file-drop-target";
 import { AgentAvatar } from "./AgentAvatar";
 import {
   Component,
@@ -98,8 +97,10 @@ interface MarkdownEditorProps {
   mentions?: MentionOption[];
   /** Capability-aware action commands supplied by the owning composer. */
   actionCommands?: SlashCommandOption[];
-  /** Called on Cmd/Ctrl+Enter */
+  /** Called on Cmd/Ctrl+Enter, and plain Enter when submitOnEnter is enabled. */
   onSubmit?: () => void;
+  /** Message composers opt in; document editors keep ordinary multiline Enter. */
+  submitOnEnter?: boolean;
   /** Render the rich editor without allowing edits. */
   readOnly?: boolean;
 }
@@ -743,6 +744,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
   mentions,
   actionCommands = [],
   onSubmit,
+  submitOnEnter = false,
   readOnly = false,
 }: MarkdownEditorProps, forwardedRef) {
   const editorValue = useMemo(() => prepareMarkdownForEditor(value), [value]);
@@ -946,6 +948,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
     };
   }, [editorValue, placeholder, richEditorError]);
 
+  // Whether the image plugin should be included (boolean is stable across renders
+  // as long as the handler presence doesn't toggle)
   const hasImageUpload = Boolean(imageUploadHandler);
 
   const plugins = useMemo<RealmPlugin[]>(() => {
@@ -1002,7 +1006,11 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
       codeMirrorPlugin({ codeBlockLanguages: CODE_BLOCK_LANGUAGES }),
       markdownShortcutPlugin(),
     ];
-    all.push(imagePlugin({ imageUploadHandler: imageHandler, disableImageSettingsButton: true }));
+    if (imageHandler) {
+      // The inline image chip keeps only its remove affordance — no settings
+      // dialog, and the X glyph instead of MDXEditor's default trash can.
+      all.push(imagePlugin({ imageUploadHandler: imageHandler, disableImageSettingsButton: true }));
+    }
     return all;
   }, [hasImageUpload]);
 
@@ -1368,9 +1376,12 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
           }}
           onBlur={() => onBlur?.()}
           onKeyDown={(event) => {
-            if (onSubmit && event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            if (readOnly || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            if (onSubmit && event.key === "Enter" && !event.shiftKey && !event.altKey
+              && (submitOnEnter || event.metaKey || event.ctrlKey)) {
               event.preventDefault();
-              onSubmit();
+              event.stopPropagation();
+              if (!event.repeat) onSubmit();
             }
           }}
           className={cn(
@@ -1385,7 +1396,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
   return (
     <div
       ref={containerRef}
-      {...(canDropFile && !readOnly ? { [FILE_DROP_TARGET_ATTRIBUTE]: "" } : {})}
       className={cn(
         "relative paperclip-mdxeditor-scope",
         bordered ? "rounded-md border border-border bg-transparent" : "bg-transparent",
@@ -1404,7 +1414,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
         }
       }}
       onKeyDownCapture={(e) => {
-        if (readOnly) return;
+        if (readOnly || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
         if (
           (e.key === "Backspace" || e.key === "Delete")
           && e.target instanceof HTMLElement
@@ -1414,10 +1424,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
           initialChildOnChangeRef.current = false;
         }
         // Cmd/Ctrl+Enter to submit
-        if (onSubmit && e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        if (onSubmit && e.key === "Enter" && !e.shiftKey && !e.altKey && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
           e.stopPropagation();
-          onSubmit();
+          if (!e.repeat) onSubmit();
           return;
         }
 
@@ -1455,7 +1465,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
               return;
             }
             if (
-              shouldAcceptAutocompleteKey(
+              !e.shiftKey && !e.altKey && shouldAcceptAutocompleteKey(
                 e.key,
                 mentionStateRef.current?.trigger ?? null,
                 skillEnterArmedRef.current,
@@ -1467,6 +1477,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
               return;
             }
           }
+        }
+        // Autocomplete consumes Enter first; Shift+Enter remains a line break.
+        if (onSubmit && submitOnEnter && e.key === "Enter" && !e.shiftKey && !e.altKey
+          && e.target instanceof HTMLElement && e.target.closest('[contenteditable="true"]')) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) onSubmit();
         }
       }}
       onDragEnter={(evt) => {

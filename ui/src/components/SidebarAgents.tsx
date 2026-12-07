@@ -1,10 +1,11 @@
+import { useSidebarSectionOpen } from "../hooks/useSidebarSectionOpen";
 import { usePrimaryAgentPresentation } from "@/components/primary-agent/PrimaryAgentPresentation";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "@/lib/router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  MoreHorizontal,
+  MoreVertical,
   Loader2,
   LogOut,
   PauseCircle,
@@ -200,7 +201,7 @@ function SidebarAgentItem({
   if (rail) return navItem;
 
   return (
-    <div className="group/agent relative flex items-center">
+    <div data-item-actions className="group/agent relative flex items-center">
       {navItem}
 
       {starred && !isMobile && onToggleStar ? (
@@ -219,7 +220,7 @@ function SidebarAgentItem({
       ) : null}
 
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger itemActions asChild>
           <Button
             variant="ghost"
             size="icon-xs"
@@ -231,7 +232,7 @@ function SidebarAgentItem({
             )}
             aria-label={`Open actions for ${agent.name}`}
           >
-            <MoreHorizontal className="h-3.5 w-3.5" />
+            <MoreVertical className="h-3.5 w-3.5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
@@ -295,12 +296,13 @@ function SidebarAgentItem({
 }
 
 export function SidebarAgents({ streamlined = false }: { streamlined?: boolean } = {}) {
-  const [open, setOpen] = useState(true);
   const [pendingAgentIds, setPendingAgentIds] = useState<Set<string>>(() => new Set());
   const [liveLingerVersion, setLiveLingerVersion] = useState(0);
   const lastSeenLiveAtRef = useRef<Map<string, number>>(new Map());
   const queryClient = useQueryClient();
   const { selectedCompanyId } = useCompany();
+  const [open, setOpen] = useSidebarSectionOpen("agents", selectedCompanyId);
+  const [visible] = useSidebarSectionOpen("agents-visible", selectedCompanyId);
   const primary = usePrimaryAgentPresentation(selectedCompanyId);
   const { openNewAgent } = useDialogActions();
   const { isMobile, setSidebarOpen, collapsed, peeking } = useSidebar();
@@ -434,12 +436,17 @@ export function SidebarAgents({ streamlined = false }: { streamlined?: boolean }
       return lastSeenLiveAt !== undefined && nowForLiveLinger - lastSeenLiveAt <= LIVE_AGENT_LINGER_MS;
     });
   }, [liveCountByAgent, liveLingerVersion, sortedAgents]);
-  const hasActiveAgents = runningAgents.length > 0;
+  // Keep the reporting contact visible while their specialists execute. Explicit
+  // stars still pin any chosen specialist below; the full team stays browsable.
+  const managerIds = new Set(visibleAgents.map((agent) => agent.reportsTo).filter(Boolean));
+  const isManager = (agent: Agent) => !agent.reportsTo || managerIds.has(agent.id);
+  const managerAgents = sortedAgents.filter(isManager);
+  const activeManagers = runningAgents.filter(isManager);
   const displayedAgents = !streamlined
     ? sortedAgents
-    : hasActiveAgents
-      ? runningAgents
-      : sortedAgents.slice(0, RECENT_AGENT_LIMIT);
+    : activeManagers.length > 0
+      ? activeManagers
+      : managerAgents.slice(0, RECENT_AGENT_LIMIT);
   // Always expose "See all agents" whenever the displayed list is a subset of all
   // agents, so users never lose the entry point to the full list. In classic mode
   // every agent is already shown, so the link is unnecessary.
@@ -634,6 +641,8 @@ export function SidebarAgents({ streamlined = false }: { streamlined?: boolean }
       starPending={agentStarPending(agent)}
     />
   );
+
+  if (!visible) return null;
 
   return (
     <SidebarSection

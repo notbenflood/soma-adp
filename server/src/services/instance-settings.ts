@@ -1,23 +1,3 @@
-import { notifyLiveRunRecovery, notifyLiveResourceRecovery } from "./live-run-recovery-notifications.js";
-import { notifyDeferredExecutionEligibility } from "./deferred-execution-notifications.js";
-import { notifyRunDispatch } from "./run-dispatch-notifications.js";
-import { notifyStatusCardEvaluation } from "./status-card-notifications.js";
-import { notifySkillVersionRetentionReconstruction } from "./skill-version-retention-notifications.js";
-import { notifyNativeEnvironmentSettlement } from "./native-environment-settlement-notifications.js";
-import { notifyExternalAgentSettlement } from "../modules/external-agents/index.js";
-import { notifyExternalConversationSettlement } from "./external-conversation-settlement-notifications.js";
-import { notifyNativeRecoveryNotices } from "./native-recovery-notice-notifications.js";
-import { notifyNativeRunProjection } from "./native-run-projection-notifications.js";
-import { notifyNativeResultCommit } from "./native-result-commit-notifications.js";
-import { notifyNativeWorkspaceFinalization } from "./native-workspace-finalization-notifications.js";
-import { notifyCancelledWorkspacePreservation } from "./cancelled-workspace-preservation-notifications.js";
-import { notifyInstructionCollection } from "./instruction-collection-notifications.js";
-import { notifyDirectoryCleanup } from "./directory-cleanup-notifications.js";
-import { notifyInstructionCommit } from "./instruction-commit-notifications.js";
-import { notifyScheduledRetryCancellation } from "./scheduled-retry-cancellation-notifications.js";
-import { notifyVoiceChange } from "./voice/voice-recovery-notifications.js";
-import { notifyToolConnectionHealth } from "./tool-connection-health-notifications.js";
-import { notifyExternalObjectRefresh } from "./external-object-refresh-notifications.js";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "./delivery-work-notifications.js";
 import type { Db } from "@paperclipai/db";
 import { companies, instanceSettings } from "@paperclipai/db";
@@ -229,6 +209,8 @@ function normalizeGeneralSettings(raw: unknown): InstanceGeneralSettings {
       feedbackDataSharingPreference:
         parsed.data.feedbackDataSharingPreference ?? DEFAULT_FEEDBACK_DATA_SHARING_PREFERENCE,
       backupRetention: parsed.data.backupRetention ?? DEFAULT_BACKUP_RETENTION,
+      ...(parsed.data.includeLinkedProjectWorkspaces !== undefined
+        ? { includeLinkedProjectWorkspaces: parsed.data.includeLinkedProjectWorkspaces } : {}),
       // Absent => unrestricted; only carry through an explicit policy.
       ...(parsed.data.executionMode ? { executionMode: parsed.data.executionMode } : {}),
     };
@@ -249,10 +231,8 @@ export function normalizeExperimentalSettings(raw: unknown): InstanceExperimenta
       enableAiConnectionRouters: parsed.data.enableAiConnectionRouters ?? false,
       enableManagedSandboxOnly: parsed.data.enableManagedSandboxOnly ?? false,
       enableIsolatedWorkspaces: parsed.data.enableIsolatedWorkspaces ?? false,
-      remoteWorkspaceStorageEnabled: parsed.data.remoteWorkspaceStorageEnabled ?? true,
       enableIsolatedWorkspacesByDefault: parsed.data.enableIsolatedWorkspacesByDefault ?? false,
       enableStreamlinedLeftNavigation: parsed.data.enableStreamlinedLeftNavigation ?? true,
-      enableStreamlinedUi: parsed.data.enableStreamlinedUi ?? true,
       // Apps graduated from Experimental. Ignore historical off values while
       // continuing to accept the compatibility key in stored settings.
       enableApps: true,
@@ -267,10 +247,8 @@ export function normalizeExperimentalSettings(raw: unknown): InstanceExperimenta
       enablePaperclipNotebook: parsed.data.enablePaperclipNotebook ?? false,
       enableCases: parsed.data.enableCases ?? false,
       enableAgentChat: parsed.data.enableAgentChat ?? false,
-      enableCombinedInboxTasks: parsed.data.enableCombinedInboxTasks ?? false,
       enableArtifactsV1: parsed.data.enableArtifactsV1 ?? false,
       enableConferenceRoomChat: parsed.data.enableConferenceRoomChat ?? false,
-      enableClassicTaskInterface: parsed.data.enableClassicTaskInterface ?? false,
       enableIssuePlanDecompositions: parsed.data.enableIssuePlanDecompositions ?? false,
       enableExperimentalFileViewer: parsed.data.enableExperimentalFileViewer ?? false,
       enableExternalObjects: parsed.data.enableExternalObjects ?? false,
@@ -304,14 +282,8 @@ export function normalizeExperimentalSettings(raw: unknown): InstanceExperimenta
     enableAiConnectionRouters: false,
     enableManagedSandboxOnly: false,
     enableIsolatedWorkspaces: false,
-    // An unrelated malformed field must not erase an explicit enrollment opt-out.
-    remoteWorkspaceStorageEnabled: !(
-      raw !== null && typeof raw === "object" && !Array.isArray(raw)
-      && "remoteWorkspaceStorageEnabled" in raw && raw.remoteWorkspaceStorageEnabled === false
-    ),
     enableIsolatedWorkspacesByDefault: false,
     enableStreamlinedLeftNavigation: true,
-    enableStreamlinedUi: true,
     enableApps: true,
     enableMcpAggregators: true,
     enablePublicMcp: false,
@@ -324,10 +296,8 @@ export function normalizeExperimentalSettings(raw: unknown): InstanceExperimenta
     enablePaperclipNotebook: false,
     enableCases: false,
     enableAgentChat: false,
-    enableCombinedInboxTasks: false,
     enableArtifactsV1: false,
     enableConferenceRoomChat: false,
-    enableClassicTaskInterface: false,
     enableIssuePlanDecompositions: false,
     enableExperimentalFileViewer: false,
     enableExternalObjects: false,
@@ -634,39 +604,10 @@ export function instanceSettingsService(db: Db, options: InstanceSettingsService
           }
         }
       }
-      const chatBecameEnabled = !toExperimentalView(current.experimental).enableAgentChat
-        && toExperimentalView(nextExperimental).enableAgentChat;
       const now = new Date();
       const [updated] = await db.transaction(async tx => {
-        if (patch.enableStatusCards !== undefined) await notifyStatusCardEvaluation(tx);
-        if (chatBecameEnabled) await notifyDeferredExecutionEligibility(tx);
         await notifyDeliveryWork(tx, DELIVERY_QUEUES.mcpEvents, "*");
         await notifyDeliveryWork(tx, DELIVERY_QUEUES.dotEvents, "*");
-        await notifyDeliveryWork(tx, DELIVERY_QUEUES.grokDispatch);
-        if (patch.enableExternalObjects !== undefined) await notifyExternalObjectRefresh(tx);
-        if (chatBecameEnabled) await notifyDeliveryWork(tx, DELIVERY_QUEUES.strandedAssignments, "*");
-        if (patch.enableWorktreeRunExecution !== undefined) await notifyScheduledRetryCancellation(tx);
-        if (patch.enableWorktreeRunExecution !== undefined) {
-          await notifyRunDispatch(tx);
-          await notifyDeferredExecutionEligibility(tx);
-          await notifyLiveRunRecovery(tx);
-          await notifyLiveResourceRecovery(tx);
-          await notifyDeliveryWork(tx, DELIVERY_QUEUES.agentTimers);
-          await notifyExternalAgentSettlement(tx);
-          await notifyInstructionCommit(tx);
-          await notifyDirectoryCleanup(tx);
-          await notifySkillVersionRetentionReconstruction(tx);
-          await notifyInstructionCollection(tx);
-          await notifyCancelledWorkspacePreservation(tx);
-          await notifyExternalConversationSettlement(tx);
-          await notifyNativeRecoveryNotices(tx);
-          await notifyNativeRunProjection(tx);
-          await notifyNativeEnvironmentSettlement(tx);
-          await notifyNativeResultCommit(tx);
-          await notifyNativeWorkspaceFinalization(tx);
-        }
-        if (patch.enableChatConnectors !== undefined) await notifyVoiceChange(tx);
-        await notifyToolConnectionHealth(tx, "*");
         return tx
           .update(instanceSettings)
           .set({

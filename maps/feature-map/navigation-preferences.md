@@ -14,8 +14,8 @@ Agent access: [companion](../agent-access-map/navigation-preferences.md).
 
 ## Sub-features
 
-- `navigation`: `navigation-preferences/navigation` — use current sidebar links, favorites, recents, and available layout controls.
-- `preferences`: `navigation-preferences/preferences` — persist supported ordering/collapse choices for the intended user/company, and the personal experimental workspace choice.
+- `navigation`: `navigation-preferences/navigation` — use current sidebar links, favorites, recents in the stock shell, and available layout controls. The optional project/task tree plugin replaces recents with project/task/subtask navigation.
+- `preferences`: `navigation-preferences/preferences` — persist supported ordering/collapse choices for the intended user/company.
 - `profile`: `navigation-preferences/profile` — edit personal identity and inspect public profile links.
 - `announcements`: `navigation-preferences/announcements` — inspect and dismiss an announcement with its intended instance-wide user scope.
 - `fallbacks`: `navigation-preferences/fallbacks` — handle missing resources and old deep links without presenting another resource as the target.
@@ -100,37 +100,10 @@ Successful omissions remove unavailable entries; failed reads preserve history.
 Verify rename, inbox archive, pause/restart, reload, cross-tab updates and account
 switches. Inbox archive does not remove the task from recent history.
 
-### Personal Coordinator workspace
+### Optional project/task navigation
 
-Settings → Experimental → Coordinator workspace opts the current person into the
-experimental shell; off restores classic. The server saves the choice by user across
-companies, separate from instance feature flags. The local-trusted identity is shared
-Local Board, not evidence of multi-user isolation.
-Agent Chat remains an independent instance prerequisite. When it is off, the
-personal card explains the dependency and links eligible instance administrators
-to the existing Agent Chat control. Hidden or Cloud-managed controls are not
-presented as editable. Disabled Chat routes link back to Experimental settings.
-Enabling the personal workspace never changes the instance capability.
+The `companyNavigation` plugin slot replaces primary navigation across native task/project routes. The bundled project/task tree uses company/user-scoped preferences, stored project order and native task menus. With it enabled, Projects and organization management are Settings tabs; Work → Audit opens Dashboard first. The accordion + launches the native Create Project dialog. Disable, missing module, ambiguity or render failure restores stock navigation.
 
-Automated: [preference hook](../../ui/src/hooks/useCoordinatorWorkspaceEnabled.test.tsx),
-[prerequisite settings card](../../ui/src/components/CoordinatorWorkspaceSetting.test.tsx),
-[authorization](../../server/src/__tests__/workspace-preferences-routes.test.ts), and
-[database persistence](../../server/src/__tests__/workspace-preferences.test.ts).
-Manual: toggle on/off, reload, switch companies/accounts, and simulate failed reads
-and saves. Confirm existing work is unchanged and a failed save keeps the current
-choice. The [Settings card story](../../ui/storybook/stories/navigation-preferences/coordinator-workspace-setting.stories.tsx)
-uses the production component with simulated API responses; it does not establish
-real persistence or permission behavior.
+Verify loading totals remain unknown until the full access-checked paginated feed completes and that archived tasks do not contribute to project or sidebar totals. Check independent lifecycle, execution, and attention signals, collapsed projects, company switches with dialogs open, stale connections, and native action errors. Drag projects in the desktop sidebar and verify the new order survives reload and rename. Verify task menus offer Archive for active inbox tasks and Restore to inbox for archived ones. Open Status, Move to project, and Move under task by pointer and keyboard and verify each flyout extends outside the menu. Task actions omit manual hiding, and the tree excludes internal hidden rows. Verify a 10,000-task fixture with bounded mounted rows.
 
-Coordinator More exposes a pin/unpin button beside every destination.
-Pinned pages appear above More in pinning order and retain the
-existing company-aware routes.
-Unpin from either the flyout or the pinned row. The list is personal to the current
-user in this browser, shared across companies; it does not sync across devices.
-Only known route names are rendered. Storage failures show a save error.
-The [pin hook](../../ui/src/hooks/usePinnedNavigation.ts) owns browser persistence;
-[sidebar tests](../../ui/src/components/CoordinatorSidebar.test.tsx) cover pin/unpin,
-remount persistence, account separation, unknown routes and cross-tab updates.
-Manual: pin with mouse and keyboard, reload, follow a pinned link, unpin from both
-locations, and check the mobile drawer. Local-trusted checks do not prove two-user
-authenticated browser isolation.
+Sources: [plugin tree](../../packages/plugins/plugin-superclip/src/ui/project-task-navigation.tsx), [host bridge](../../ui/src/plugins/task-navigation.tsx), [native action owner](../../ui/src/lib/task-tree-actions.ts), [tree regression fixtures](../../ui/src/lib/project-task-tree.test.ts).

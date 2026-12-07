@@ -1,6 +1,13 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import { caseHandoffs, heartbeatRuns, type Db } from "@paperclipai/db";
 import { forbidden } from "./errors.js";
+
+/** Pre-upgrade transfers that never applied cannot revoke the current owner's writes. */
+export const applicableCaseHandoff = or(
+  ne(caseHandoffs.state, "awaiting_release"),
+  isNull(caseHandoffs.fromAgentId),
+  eq(caseHandoffs.fromAgentId, caseHandoffs.toAgentId),
+);
 
 /** Stop revokes write authority before waiting for the executor to settle. */
 export function agentRunWritesRevoked(run: {
@@ -32,7 +39,7 @@ export async function assertAgentRunWriteAllowed(tx: Db, companyId: string, acto
   }
   const [handoff] = await tx.select({ id: caseHandoffs.id }).from(caseHandoffs).where(and(
     eq(caseHandoffs.companyId, companyId), eq(caseHandoffs.sourceRunId, actor.runId),
-    inArray(caseHandoffs.state, ["awaiting_release", "pending_dispatch", "delivered"]),
+    applicableCaseHandoff, inArray(caseHandoffs.state, ["awaiting_release", "pending_dispatch", "delivered"]),
   )).limit(1);
   if (handoff) throw forbidden("This run handed off its task. End the turn.", { code: "case_handoff_run_yielded", handoffId: handoff.id });
   return run;

@@ -26,7 +26,6 @@ import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
 } from "./helpers/embedded-postgres.js";
-import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
 import { issueThreadInteractionService } from "../services/issue-thread-interactions.js";
 import {
   buildQuestionResponseDeliveryEnvelope,
@@ -34,8 +33,7 @@ import {
   questionResponseDeliveryService,
 } from "../services/question-response-delivery.js";
 
-const externalDatabaseUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_QUESTION_DELIVERY_TEST_DATABASE_URL");
-const embeddedPostgresSupport = externalDatabaseUrl ? { supported: true } : await getEmbeddedPostgresTestSupport();
+const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported
   ? describe
   : describe.skip;
@@ -66,10 +64,10 @@ describeEmbeddedPostgres("question response delivery", () => {
   > | null = null;
 
   beforeAll(async () => {
-    if (!externalDatabaseUrl) {
-      tempDb = await startEmbeddedPostgresTestDatabase("paperclip-question-delivery-");
-    }
-    db = createDb(externalDatabaseUrl ?? tempDb!.connectionString);
+    tempDb = await startEmbeddedPostgresTestDatabase(
+      "paperclip-question-delivery-",
+    );
+    db = createDb(tempDb.connectionString);
   }, 20_000);
 
   afterEach(async () => {
@@ -86,7 +84,6 @@ describeEmbeddedPostgres("question response delivery", () => {
   });
 
   afterAll(async () => {
-    await db?.$client.end();
     await tempDb?.cleanup();
   });
 
@@ -97,6 +94,7 @@ describeEmbeddedPostgres("question response delivery", () => {
       sourceStatus?: string;
       successorStatus?: "queued" | "running";
       sourceCommentBody?: string;
+      historicalSourceOwner?: boolean;
       attachSourceCommentToInteraction?: boolean;
     } = {},
   ) {
@@ -123,6 +121,11 @@ describeEmbeddedPostgres("question response delivery", () => {
       runtimeConfig: {},
       permissions: {},
     });
+    const assigneeAgentId = args.historicalSourceOwner
+      ? (await db.insert(agents).values({
+        companyId, name: "Current owner", role: "engineer", status: "active", adapterType: "codex_local",
+      }).returning({ id: agents.id }))[0]!.id
+      : agentId;
     await db.insert(goals).values({
       id: goalId,
       companyId,
@@ -137,7 +140,7 @@ describeEmbeddedPostgres("question response delivery", () => {
       title: "Deliver answers",
       status: "in_progress",
       priority: "medium",
-      assigneeAgentId: agentId,
+      assigneeAgentId,
     });
     await db.insert(heartbeatRuns).values({
       id: sourceRunId,
@@ -280,7 +283,6 @@ describeEmbeddedPostgres("question response delivery", () => {
       },
       { userId: "board-user" },
     );
-    if (answered.kind !== "ask_user_questions") throw new Error("Expected an ask_user_questions interaction");
     return {
       companyId,
       agentId,
@@ -833,24 +835,8 @@ describeEmbeddedPostgres("question response delivery", () => {
     });
   });
 
-  it("settles against a canonical wake from the previous assignee without retrying forever", async () => {
-    const seeded = await seed({ sourceStatus: "running" });
-    const replacementAgentId = randomUUID();
-    await db.insert(agents).values({
-      id: replacementAgentId,
-      companyId: seeded.companyId,
-      name: "Replacement runner",
-      role: "engineer",
-      status: "active",
-      adapterType: "codex_local",
-      adapterConfig: {},
-      runtimeConfig: {},
-      permissions: {},
-    });
-    await db
-      .update(issues)
-      .set({ assigneeAgentId: replacementAgentId })
-      .where(eq(issues.id, seeded.issueId));
+  it("settles a saved canonical wake from a historical owner without retrying forever", async () => {
+    const seeded = await seed({ sourceStatus: "running", historicalSourceOwner: true });
     await db.insert(agentWakeupRequests).values({
       companyId: seeded.companyId,
       agentId: seeded.agentId,

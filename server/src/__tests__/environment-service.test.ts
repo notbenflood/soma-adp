@@ -11,7 +11,6 @@ import {
   companySecretBindings,
   companySecrets,
   createDb,
-  closeRegisteredClients,
   environmentCustomImageSetupSessions,
   environmentLeases,
   environments,
@@ -27,11 +26,7 @@ import {
 } from "./helpers/embedded-postgres.js";
 import { environmentService } from "../services/environments.ts";
 
-const externalTestDatabaseUrl = process.env.PAPERCLIP_TEST_DATABASE_URL;
-if (externalTestDatabaseUrl && !new URL(externalTestDatabaseUrl).pathname.endsWith("_test")) {
-  throw new Error("Environment service tests require an isolated database ending in _test");
-}
-const embeddedPostgresSupport = externalTestDatabaseUrl ? { supported: true } : await getEmbeddedPostgresTestSupport();
+const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : describe.skip;
 
 if (!embeddedPostgresSupport.supported) {
@@ -46,14 +41,9 @@ describeEmbeddedPostgres("environmentService leases", () => {
   let svc!: ReturnType<typeof environmentService>;
 
   beforeAll(async () => {
-    if (externalTestDatabaseUrl) {
-      db = createDb(externalTestDatabaseUrl);
-      stopDb = () => closeRegisteredClients(externalTestDatabaseUrl);
-    } else {
-      const started = await startEmbeddedPostgresTestDatabase("environment-service");
-      stopDb = started.cleanup;
-      db = createDb(started.connectionString);
-    }
+    const started = await startEmbeddedPostgresTestDatabase("environment-service");
+    stopDb = started.stop;
+    db = createDb(started.connectionString);
     svc = environmentService(db);
   });
 
@@ -143,7 +133,7 @@ describeEmbeddedPostgres("environmentService leases", () => {
   }
 
   it("clears user metadata to null when no private platform proof exists", async () => {
-    const created = await svc.create({ name: "User metadata clear", driver: "sandbox", status: "active", envVars: {}, config: { provider: "daytona" }, metadata: { userNote: "remove" } });
+    const created = await svc.create({ name: "User metadata clear", driver: "sandbox", config: { provider: "daytona" }, metadata: { userNote: "remove" } });
     expect((await svc.update(created.id, { metadata: null }))?.metadata).toBeNull();
   });
 
@@ -153,7 +143,7 @@ describeEmbeddedPostgres("environmentService leases", () => {
       const config = { provider: "daytona", image: `registry.example.test/runtime@sha256:${"a".repeat(64)}` };
       const staleProof = { v: 1, marker: "old" };
       const freshProof = { v: 1, marker: "new" };
-      const created = await svc.create({ name: "Concurrent metadata", driver: "sandbox", status: "active", envVars: {}, config,
+      const created = await svc.create({ name: "Concurrent metadata", driver: "sandbox", config,
         metadata: { userNote: "old", _paperclipManagedArchiveToken: "old-archive-token",
           [SANDBOX_PLATFORM_PROBE_METADATA_KEY]: { [companyId]: staleProof } } });
       const patches: Record<typeof operation, UpdateEnvironment> = {
@@ -1740,7 +1730,6 @@ describeEmbeddedPostgres("environmentService leases", () => {
       name: "Daytona",
       driver: "sandbox",
       status: "active",
-      envVars: {},
       config: { provider: "daytona", target: "us" },
     });
     expect(handMade.metadata?.managedByPaperclip).toBeUndefined();
@@ -1778,7 +1767,6 @@ describeEmbeddedPostgres("environmentService leases", () => {
       name: "Daytona",
       driver: "sandbox",
       status: "active",
-      envVars: {},
       config: { provider: "daytona", target: "us" },
     });
     expect(handMade.metadata?.managedByPaperclip).toBeUndefined();
@@ -1812,7 +1800,6 @@ describeEmbeddedPostgres("environmentService leases", () => {
       name: "Daytona",
       driver: "ssh",
       status: "active",
-      envVars: {},
       config: {
         host: "fixture.example.test",
         port: 22,
@@ -1842,7 +1829,6 @@ describeEmbeddedPostgres("environmentService leases", () => {
       name: "Shared Fixture",
       driver: "ssh",
       status: "active",
-      envVars: {},
       config: {
         host: "fixture.example.test",
         port: 22,
@@ -1855,7 +1841,6 @@ describeEmbeddedPostgres("environmentService leases", () => {
       name: "Shared Fixture",
       driver: "sandbox",
       status: "active",
-      envVars: {},
       config: {
         provider: "fake-plugin",
         image: "fake:test",
@@ -1974,8 +1959,6 @@ describeEmbeddedPostgres("environmentService leases", () => {
     await svc.create(companyId, {
       name: "Fake Sandbox",
       driver: "sandbox",
-      status: "active",
-      envVars: {},
       config: { provider: "fake", image: "busybox", reuseLease: false },
     });
 
@@ -1998,8 +1981,6 @@ describeEmbeddedPostgres("environmentService leases", () => {
     await svc.create(companyId, {
       name: "Tenant K8s Sandbox",
       driver: "sandbox",
-      status: "active",
-      envVars: {},
       config: { provider: "kubernetes", reuseLease: false },
     });
 
@@ -2029,15 +2010,11 @@ describeEmbeddedPostgres("environmentService leases", () => {
     const first = await svc.create(companyId, {
       name: "Production SSH",
       driver: "ssh",
-      status: "active",
-      envVars: {},
       config: { host: "prod.example.com", username: "deploy" },
     });
     const second = await svc.create(companyId, {
       name: "Staging SSH",
       driver: "ssh",
-      status: "active",
-      envVars: {},
       config: { host: "staging.example.com", username: "deploy" },
     });
 

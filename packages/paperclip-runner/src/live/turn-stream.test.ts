@@ -275,6 +275,19 @@ describe("Capability turn stream framing", () => {
     expect(capabilityUtf8ByteLength("\uD83D")).toBe(3);
   });
 
+  it("reports the Codex text limit for an oversized live message", async () => {
+    const { session, close } = await openGatedSession(new Gate());
+    try {
+      await expect(session.sendMessage("x".repeat(1_048_577)))
+        .rejects.toMatchObject({
+          code: "codex_input_too_large",
+          message: expect.stringContaining("1,048,577 characters. Codex allows 1,048,576"),
+        });
+    } finally {
+      await close();
+    }
+  });
+
   it("streams three gated deltas into growing client states that match the final text", async () => {
     const gate = new Gate();
     const { session, close } = await openGatedSession(gate);

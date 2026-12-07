@@ -2,7 +2,13 @@
 
 import { act as reactAct } from "react";
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
+import { createRoot as createReactRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+function createRoot(container: Element) {
+  const root = createReactRoot(container);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return { render: (element: React.ReactNode) => root.render(<QueryClientProvider client={client}>{element}</QueryClientProvider>), unmount: () => { root.unmount(); client.clear(); } };
+}
 import type { Issue } from "@paperclipai/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IssueRow } from "./IssueRow";
@@ -10,6 +16,7 @@ import { StatusIcon } from "./StatusIcon";
 import { TooltipProvider } from "./ui/tooltip";
 
 vi.mock("@/lib/router", () => ({
+  useActiveCompanyPrefix: () => "PAP",
   Link: ({
     children,
     className,
@@ -113,7 +120,7 @@ describe("IssueRow", () => {
     // nothing. Select the glyph SVGs by attribute presence, then compare the
     // viewBox value with getAttribute to keep the exact-value assertion.
     const glyphs = Array.from(container.querySelectorAll("svg[viewBox]")).filter(
-      (svg) => svg.getAttribute("viewBox") === "0 0 24 24",
+      (svg) => svg.getAttribute("viewBox") === "0 0 24 24" && !svg.closest('[data-slot="task-row-menu"]'),
     );
     expect(glyphs.length).toBeGreaterThan(0);
     glyphs.forEach((glyph) => {
@@ -168,24 +175,13 @@ describe("IssueRow", () => {
     act(() => root.unmount());
   });
 
-  it("keeps the canonical archive action within the shared task-row height", () => {
+  it.each(["task", "legacy"] as const)("moves Archive behind the far-right menu (%s)", presentation => {
     const root = createRoot(container);
-
-    act(() => {
-      root.render(
-        <IssueRow
-          issue={createIssue()}
-          presentation="task"
-          onArchive={() => undefined}
-        />,
-      );
-    });
-
-    const archiveButton = container.querySelector<HTMLButtonElement>('button[aria-label="Archive"]');
-    expect(archiveButton?.className).toContain("h-5");
-    expect(archiveButton?.className).toContain("py-0");
-    expect(archiveButton?.className).not.toContain("py-1");
-
+    act(() => root.render(<IssueRow issue={createIssue()} presentation={presentation} onArchive={() => undefined} />));
+    expect(container.querySelector('button[aria-label="Archive"]')).toBeNull();
+    const menu = container.querySelector('[data-slot="task-row-menu"]');
+    expect(menu?.querySelector('button[aria-label^="Actions for"]')).not.toBeNull();
+    expect(menu?.nextElementSibling).toBeNull();
     act(() => root.unmount());
   });
 
@@ -203,7 +199,6 @@ describe("IssueRow", () => {
     const root = createRoot(container);
     const title = "Define connector health states, failure recovery, and escalation ownership across teams";
     const onExpand = vi.fn();
-    const onArchive = vi.fn();
     const onMarkRead = vi.fn();
 
     act(() => {
@@ -216,7 +211,6 @@ describe("IssueRow", () => {
             unreadState="visible"
             onMarkRead={onMarkRead}
             leadingControl={<button type="button" onClick={onExpand}>Expand subtasks</button>}
-            onArchive={onArchive}
           />
         </TooltipProvider>,
       );
@@ -224,10 +218,8 @@ describe("IssueRow", () => {
 
     const link = container.querySelector<HTMLAnchorElement>("[data-inbox-issue-link]");
     const expand = container.querySelector<HTMLButtonElement>('button:not([aria-label])');
-    const archive = container.querySelector<HTMLButtonElement>('button[aria-label="Archive"]');
     expect(link?.href).toContain("/issues/PAP-1");
     expect(link?.contains(expand)).toBe(false);
-    expect(link?.contains(archive)).toBe(false);
     // An inbox callback must not restore the old unread dot or its reserved slot.
     expect(container.querySelector('button[aria-label="Mark as read"]')).toBeNull();
     expect(container.querySelector('[data-testid="issue-row-unread-slot"]')).toBeNull();
@@ -246,30 +238,14 @@ describe("IssueRow", () => {
     act(() => {
       link?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       expand?.click();
-      archive?.click();
     });
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
     expect(container.querySelector('[data-slot="task-row-title"]')?.getAttribute("data-revealing")).toBeNull();
     expect(onExpand).toHaveBeenCalledTimes(1);
-    expect(onArchive).toHaveBeenCalledTimes(1);
 
     act(() => root.unmount());
     bounds.mockRestore();
     rangeBounds.mockRestore();
-  });
-
-  it("preserves the legacy archive action density", () => {
-    const root = createRoot(container);
-
-    act(() => {
-      root.render(<IssueRow issue={createIssue()} onArchive={() => undefined} />);
-    });
-
-    const archiveButton = container.querySelector<HTMLButtonElement>('button[aria-label="Archive"]');
-    expect(archiveButton?.className).toContain("py-1");
-    expect(archiveButton?.className).not.toContain("h-5");
-
-    act(() => root.unmount());
   });
 
   it("emphasizes unread canonical titles and overlays the accessible mark-read control", () => {
@@ -364,7 +340,7 @@ describe("IssueRow", () => {
 
     const link = container.querySelector<HTMLAnchorElement>("[data-inbox-issue-link]");
     const statusButton = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Change status (current: Todo)"]',
+      'button[aria-label="Change status (current: Up Next)"]',
     );
 
     expect(link).not.toBeNull();
@@ -401,7 +377,7 @@ describe("IssueRow", () => {
     });
   });
 
-  it("neutralizes selected status and unread dot accents", () => {
+  it("applies selected styling to the status glyph and unread dot", () => {
     const root = createRoot(container);
 
     act(() => {
@@ -410,10 +386,7 @@ describe("IssueRow", () => {
 
     const markReadButton = container.querySelector('button[aria-label="Mark as read"]');
     const unreadDot = markReadButton?.querySelector("span");
-    // Selected rows neutralize the status glyph to muted via `!`-important
-    // utilities, which override the glyph's inline colour var. The glyph is an
-    // <svg> (SVGAnimatedString className), so match on the class attribute.
-    const statusGlyph = container.querySelector('svg[class*="text-muted-foreground"]');
+    const statusGlyph = container.querySelector('[data-slot="task-status-glyph"]');
 
     expect(markReadButton).not.toBeNull();
     expect(markReadButton?.className).toContain("hover:bg-muted/80");
@@ -843,31 +816,6 @@ describe("IssueRow", () => {
       });
       return snapshot;
     }
-
-    it.each(["working", "retry_scheduled", "failed"] as const)(
-      "omits %s system interruption feedback without exposing legacy recovery in list rows",
-      (state) => {
-        const root = createRoot(container);
-        const issue = recoveryIssue(at(3 * 60_000));
-        issue.interruption = {
-          intentId: "saved-input", responsibility: "system", state,
-          nextRetryAt: state === "retry_scheduled" ? at(3 * 60_000) : null,
-          canRetry: state === "failed", userAction: null,
-          sourceRunIds: ["run-1"], observedRunId: "run-1",
-        };
-        try {
-          for (const presentation of ["task", "legacy"] as const) {
-            act(() => root.render(<IssueRow issue={issue} presentation={presentation} />));
-            expect(container.textContent).toContain(issue.title);
-            expect(container.querySelector("[data-inbox-issue-link]")?.getAttribute("href")).toBe("/issues/PAP-1");
-            expect(container.textContent).not.toMatch(/Retry available|Thinking|Trying again soon|Recovery in progress/);
-            expect(container.querySelector("[data-testid='issue-row-recovery-indicator']")).toBeNull();
-          }
-        } finally {
-          act(() => root.unmount());
-        }
-      },
-    );
 
     it("shows native export activity from the action even without a scheduled retry", () => {
       const issue = recoveryIssue(at(-5 * 60_000));

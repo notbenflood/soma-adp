@@ -1,7 +1,7 @@
+import { NativeSelect } from "@/components/ui/select";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import {
   GITHUB_REVIEW_EVENTS,
   type GitHubChatConfiguration,
@@ -18,7 +18,7 @@ import {
   Check,
   Copy,
   HelpCircle,
-  MoreHorizontal,
+  MoreVertical,
   Plus,
 } from "lucide-react";
 import {
@@ -48,7 +48,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { describeError } from "@/api/errors";
 
 export const githubSelectClass =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm";
@@ -304,7 +303,7 @@ export function GitHubPolicyEditor({
             <Label htmlFor={`${id}-github-prompt-event`} className="sr-only">
               Event
             </Label>
-            <select
+            <NativeSelect
               id={`${id}-github-prompt-event`}
               className={githubSelectClass}
               value={prompt}
@@ -316,7 +315,7 @@ export function GitHubPolicyEditor({
                 </option>
               ))}
               <option value="issue_opened">New issue</option>
-            </select>
+            </NativeSelect>
             <MarkdownEditor
               key={prompt}
               readOnly={readOnly}
@@ -526,7 +525,7 @@ export function GitHubPolicyEditor({
               <Label htmlFor={`${id}-github-severity`}>
                 Minimum inline severity
               </Label>
-              <select
+              <NativeSelect
                 id={`${id}-github-severity`}
                 className={githubSelectClass}
                 value={policy.minimumCommentSeverity}
@@ -541,7 +540,7 @@ export function GitHubPolicyEditor({
                 <option value="info">Info</option>
                 <option value="warning">Warning</option>
                 <option value="error">Error</option>
-              </select>
+              </NativeSelect>
               <p className="text-xs text-muted-foreground">
                 Hidden findings still count in the assessment.
               </p>
@@ -596,9 +595,6 @@ export function GitHubAccessEditor({
     queryKey: ["github-linked-members", endpointId],
     queryFn: () => chatEndpointsApi.listPrincipals(endpointId),
   });
-  const membersView = useQueryView(members);
-  const linksView = useQueryView(links);
-  const linksLoaded = linksView.kind === "ready" || linksView.kind === "stale";
   const [login, setLogin] = useState("");
   const [sponsor, setSponsor] = useState(configuration.responsibleUserId);
   const [candidate, setCandidate] = useState<{
@@ -672,7 +668,7 @@ export function GitHubAccessEditor({
       await links.refetch();
     } catch (e) {
       setError(
-        describeError(e).body,
+        e instanceof Error ? e.message : "Could not unlink this account.",
       );
     } finally {
       setBusy(false);
@@ -694,7 +690,7 @@ export function GitHubAccessEditor({
           explicit;
         const removable = explicit && (person.kind === "guest" || configuration.memberAccess === "selected");
         return (
-          <div
+          <div data-item-actions
             key={person.githubUserId}
             className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4"
           >
@@ -737,13 +733,13 @@ export function GitHubAccessEditor({
                 )}
               </div>
               {(identity || removable) && <DropdownMenu>
-                <DropdownMenuTrigger asChild>
+                <DropdownMenuTrigger itemActions asChild>
                   <Button
                     size="icon"
                     variant="ghost"
                     aria-label={`Manage @${person.login}`}
                   >
-                    <MoreHorizontal className="size-4" />
+                    <MoreVertical className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
@@ -809,12 +805,12 @@ export function GitHubAccessEditor({
           }
         />
         {peopleRows(memberRows)}
-        {(links.isPending || linksView.kind === "reconnecting") && (
+        {links.isPending && (
           <p role="status" className="py-4 text-sm text-muted-foreground">
             Loading linked accounts…
           </p>
         )}
-        {linksLoaded && memberRows.length === 0 && (
+        {!links.isPending && !links.isError && memberRows.length === 0 && (
           <p className="py-4 text-sm text-muted-foreground">
             No members linked yet. Link an account to get started.
           </p>
@@ -900,7 +896,7 @@ export function GitHubAccessEditor({
           ) : (
             <>
               <Label htmlFor="github-responsible">Responsible member</Label>
-              <select
+              <NativeSelect
                 id="github-responsible"
                 className={githubSelectClass}
                 value={configuration.responsibleUserId}
@@ -923,7 +919,7 @@ export function GitHubAccessEditor({
                       member.principalId}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </>
           )}
           <p className="text-xs text-muted-foreground">
@@ -938,16 +934,22 @@ export function GitHubAccessEditor({
           {error}
         </p>
       )}
-      {(membersView.kind === "error" || linksView.kind === "error") && (
-        <QueryErrorState
-          error={membersView.kind === "error" ? members.error : links.error}
-          action="load members and linked accounts"
-          onRetry={() => {
-            membersView.retry();
-            linksView.retry();
-          }}
-          retrying={members.isFetching || links.isFetching}
-        />
+      {(members.error || links.error) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-destructive">
+            Could not load members or linked accounts.
+          </p>
+          <Button
+            variant="link"
+            size="sm"
+            onClick={() => {
+              void members.refetch();
+              void links.refetch();
+            }}
+          >
+            Try again
+          </Button>
+        </div>
       )}
       <Dialog
         open={dialog !== null}
@@ -1029,7 +1031,7 @@ export function GitHubAccessEditor({
                         );
                       } catch (e) {
                         setLookupError(
-                          describeError(e).body,
+                          e instanceof Error ? e.message : "Lookup failed",
                         );
                       } finally {
                         setBusy(false);
@@ -1042,7 +1044,7 @@ export function GitHubAccessEditor({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="github-guest-sponsor">Sponsor</Label>
-                <select
+                <NativeSelect
                   id="github-guest-sponsor"
                   className={githubSelectClass}
                   value={sponsor}
@@ -1056,7 +1058,7 @@ export function GitHubAccessEditor({
                       {member.user?.name ?? member.principalId}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               {candidate && (
                 <p role="status" className="text-sm">

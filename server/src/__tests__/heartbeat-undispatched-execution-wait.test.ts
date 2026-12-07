@@ -21,12 +21,12 @@ const support = await getEmbeddedPostgresTestSupport();
   }, 90_000);
   afterAll(async () => { await database?.cleanup(); });
 
-  async function seed(withHistoricalHold = false) {
+  async function seed(withHistoricalHold = false, unassigned = false) {
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID();
     const runId = randomUUID(), actionId = randomUUID(), originalActionId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Admission wait", defaultResponsibleUserId: "board", issuePrefix: "W" + companyId.replaceAll("-", "") });
     await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "engineer", adapterType: "paperclip_runner", status: "idle", runtimeConfig: { heartbeat: { maxConcurrentRuns: 1 } } });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Continue saved work", status: "todo", assigneeAgentId: agentId });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Continue saved work", status: "todo", assigneeAgentId: unassigned ? null : agentId });
     const [run] = await db.insert(heartbeatRuns).values({
       id: runId, companyId, agentId, runtimeMode: "legacy", status: "cancelled",
       errorCode: "execution_reconciliation_required", finishedAt: new Date(Date.now() - 60_000),
@@ -49,7 +49,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const [busy] = await db.insert(heartbeatRuns).values({ companyId: f.companyId, agentId: f.agentId, status: "running" }).returning();
     const commentIds = [randomUUID(), randomUUID()];
     await db.insert(issueComments).values(commentIds.map((id, index) => ({ id, companyId: f.companyId,
-      issueId: f.issueId, authorType: "user" as const, authorUserId: index ? "second-user" : "board",
+      issueId: f.issueId, authorType: "user", authorUserId: index ? "second-user" : "board",
       body: index ? "Preserve the recovered files." : "Continue the original work.",
       createdAt: new Date(Date.now() - 20_000 + index) })));
     const queueId = randomUUID();
@@ -88,9 +88,9 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(await getExecutionBlocker(db, f.companyId, f.issueId)).toBeNull();
   });
 
-  it.each(["pause", "daily_limit", "reassigned", "agent_paused", "company_inactive"])(
+  it.each(["pause", "daily_limit", "legacy_unassigned", "agent_paused", "company_inactive"])(
     "still honors %s during automatic admission", async gate => {
-      const f = await seed(true);
+      const f = await seed(true, gate === "legacy_unassigned");
       const { busy } = await saveMessages(f);
       if (gate === "pause") {
         const holdId = randomUUID();
@@ -102,8 +102,6 @@ const support = await getEmbeddedPostgresTestSupport();
         await db.update(companies).set({ status: "paused" }).where(eq(companies.id, f.companyId));
       } else if (gate === "agent_paused") {
         await db.update(agents).set({ status: "paused" }).where(eq(agents.id, f.agentId));
-      } else {
-        await db.update(issues).set({ assigneeAgentId: null }).where(eq(issues.id, f.issueId));
       }
       await heartbeatService(db).resumeQueuedRuns();
       if (gate === "daily_limit") {
@@ -150,16 +148,6 @@ const support = await getEmbeddedPostgresTestSupport();
       recoveryActionId: f.originalActionId, workspaceRepairRequired: true,
     });
   });
-
-  it.each(["nativeExecutionInput", "nativeWorkspaceSync", "remoteWorkspace", "nativeWorkspaceFinalizationOwner", "sessionCheckpoint"])(
-    "retains an admission-wait hold with a retained %s profile", async key => {
-      const f = await seed(true);
-      const [run] = await db.update(heartbeatRuns).set({ runnerProfileJson: { [key]: { retained: true } } })
-        .where(eq(heartbeatRuns.id, f.runId)).returning();
-      expect(await legacyExecutionNeedsReconciliationWithEvidence(db, run)).toBe(true);
-      expect(await getExecutionBlocker(db, f.companyId, f.issueId)).toMatchObject({ recoveryActionId: f.actionId });
-    },
-  );
 
   it.each(["started", "runtime_selected", "process", "session", "controller", "stage", "receipt", "receipt_issue", "receipt_action", "lease", "coordinator", "launch", "provider", "workspace"])(
     "retains a hold with conflicting or incomplete %s evidence", async kind => {

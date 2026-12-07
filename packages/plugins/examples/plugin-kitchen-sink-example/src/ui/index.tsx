@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type 
 import {
   AssigneePicker,
   ProjectPicker,
+  PluginSelect,
   useHostContext,
   useHostNavigation,
   usePluginAction,
@@ -894,23 +895,16 @@ function KitchenSinkIssueCrudDemo({ context }: { context: PluginPageProps["conte
                           [issue.id]: { ...draft, title: event.target.value },
                         }))}
                     />
-                    <select
-                      style={inputStyle}
+                    <PluginSelect
+                      aria-label="Issue status"
                       value={draft.status}
-                      onChange={(event) =>
+                      onValueChange={(status) =>
                         setDrafts((current) => ({
                           ...current,
-                          [issue.id]: { ...draft, status: event.target.value },
+                          [issue.id]: { ...draft, status },
                         }))}
-                    >
-                      <option value="backlog">backlog</option>
-                      <option value="todo">todo</option>
-                      <option value="in_progress">in_progress</option>
-                      <option value="in_review">in_review</option>
-                      <option value="done">done</option>
-                      <option value="blocked">blocked</option>
-                      <option value="cancelled">cancelled</option>
-                    </select>
+                      options={["backlog", "todo", "in_progress", "in_review", "done", "blocked", "cancelled"].map((value) => ({ value, label: value }))}
+                    />
                     <button type="button" style={buttonStyle} onClick={() => void handleSave(issue.id)}>
                       Save
                     </button>
@@ -1051,19 +1045,16 @@ function KitchenSinkCompanyCrudDemo({ context }: { context: PluginPageProps["con
                       [company.id]: { ...draft, name: event.target.value },
                     }))}
                 />
-                <select
-                  style={inputStyle}
+                <PluginSelect
+                  aria-label="Company status"
                   value={draft.status}
-                  onChange={(event) =>
+                  onValueChange={(status) =>
                     setDrafts((current) => ({
                       ...current,
-                      [company.id]: { ...draft, status: event.target.value },
+                      [company.id]: { ...draft, status },
                     }))}
-                >
-                  <option value="active">active</option>
-                  <option value="paused">paused</option>
-                  <option value="archived">archived</option>
-                </select>
+                  options={["active", "paused", "archived"].map((value) => ({ value, label: value }))}
+                />
                 <button type="button" style={buttonStyle} onClick={() => void handleSave(company.id)}>
                   Save
                 </button>
@@ -1681,11 +1672,12 @@ function KitchenSinkConsole({ context }: { context: { companyId: string | null; 
             }}
           >
             <strong>Advance selected issue</strong>
-            <select style={inputStyle} value={selectedIssueId} onChange={(event) => setSelectedIssueId(event.target.value)}>
-              {(issues.data ?? []).map((issue) => (
-                <option key={issue.id} value={issue.id}>{issue.title}</option>
-              ))}
-            </select>
+            <PluginSelect
+              aria-label="Issue"
+              value={selectedIssueId}
+              onValueChange={setSelectedIssueId}
+              options={(issues.data ?? []).map((issue) => ({ value: issue.id, label: issue.title }))}
+            />
             <button type="submit" style={buttonStyle} disabled={!companyId || !selectedIssueId}>Move to in_review</button>
           </form>
           <form
@@ -1719,11 +1711,12 @@ function KitchenSinkConsole({ context }: { context: { companyId: string | null; 
             }}
           >
             <strong>Advance selected goal</strong>
-            <select style={inputStyle} value={selectedGoalId} onChange={(event) => setSelectedGoalId(event.target.value)}>
-              {(goals.data ?? []).map((goal) => (
-                <option key={goal.id} value={goal.id}>{goal.title}</option>
-              ))}
-            </select>
+            <PluginSelect
+              aria-label="Goal"
+              value={selectedGoalId}
+              onValueChange={setSelectedGoalId}
+              options={(goals.data ?? []).map((goal) => ({ value: goal.id, label: goal.title }))}
+            />
             <button type="submit" style={buttonStyle} disabled={!companyId || !selectedGoalId}>Move to active</button>
           </form>
         </div>
@@ -1915,18 +1908,18 @@ function KitchenSinkConsole({ context }: { context: { companyId: string | null; 
         <div style={{ display: "grid", gap: "10px", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
           <div style={layoutStack}>
             <strong>Select project/workspace</strong>
-            <select style={inputStyle} value={selectedProjectId} onChange={(event) => setSelectedProjectId(event.target.value)}>
-              <option value="">Select project</option>
-              {(projects.data ?? []).map((project) => (
-                <option key={project.id} value={project.id}>{project.name}</option>
-              ))}
-            </select>
-            <select style={inputStyle} value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}>
-              <option value="">Select workspace</option>
-              {(workspaceQuery.data ?? []).map((workspace) => (
-                <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
-              ))}
-            </select>
+            <PluginSelect
+              aria-label="Project"
+              value={selectedProjectId}
+              onValueChange={setSelectedProjectId}
+              options={[{ value: "", label: "Select project" }, ...(projects.data ?? []).map((project) => ({ value: project.id, label: project.name }))]}
+            />
+            <PluginSelect
+              aria-label="Workspace"
+              value={workspaceId}
+              onValueChange={setWorkspaceId}
+              options={[{ value: "", label: "Select workspace" }, ...(workspaceQuery.data ?? []).map((workspace) => ({ value: workspace.id, label: workspace.name }))]}
+            />
             <JsonBlock value={workspaceQuery.data ?? []} />
           </div>
           <form
@@ -1988,11 +1981,12 @@ function KitchenSinkConsole({ context }: { context: { companyId: string | null; 
             }}
           >
             <strong>Curated process demo</strong>
-            <select style={inputStyle} value={commandKey} onChange={(event) => setCommandKey(event.target.value)}>
-              {SAFE_COMMANDS.map((command) => (
-                <option key={command.key} value={command.key}>{command.label}</option>
-              ))}
-            </select>
+            <PluginSelect
+              aria-label="Curated command"
+              value={commandKey}
+              onValueChange={setCommandKey}
+              options={SAFE_COMMANDS.map((command) => ({ value: command.key, label: command.label }))}
+            />
             <button type="submit" style={buttonStyle} disabled={!companyId || !selectedProjectId}>Run command</button>
             <JsonBlock value={overview.data?.lastProcessResult ?? { note: "No process run yet." }} />
           </form>
@@ -2012,11 +2006,12 @@ function KitchenSinkConsole({ context }: { context: { companyId: string | null; 
             }}
           >
             <strong>Agent controls</strong>
-            <select style={inputStyle} value={selectedAgentId} onChange={(event) => setSelectedAgentId(event.target.value)}>
-              {(agents.data ?? []).map((agent) => (
-                <option key={agent.id} value={agent.id}>{agent.name}</option>
-              ))}
-            </select>
+            <PluginSelect
+              aria-label="Agent"
+              value={selectedAgentId}
+              onValueChange={setSelectedAgentId}
+              options={(agents.data ?? []).map((agent) => ({ value: agent.id, label: agent.name }))}
+            />
             <div style={rowStyle}>
               <button type="submit" style={primaryButtonStyle} disabled={!companyId || !selectedAgentId}>Invoke</button>
               <button

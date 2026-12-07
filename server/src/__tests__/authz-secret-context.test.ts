@@ -1,9 +1,8 @@
-import type { Request } from "express";
 import { describe, expect, it } from "vitest";
 import { buildActorSecretContext } from "../routes/authz.js";
 
 function makeReq(actor: Express.Request["actor"]) {
-  return { method: "POST", actor } as unknown as Request;
+  return { method: "POST", actor } as Express.Request;
 }
 
 describe("buildActorSecretContext", () => {

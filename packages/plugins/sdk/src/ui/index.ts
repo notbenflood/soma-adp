@@ -76,6 +76,7 @@ export {
   IssuesList,
   AssigneePicker,
   ProjectPicker,
+  PluginSelect,
   ManagedRoutinesList,
 } from "./components.js";
 
@@ -112,6 +113,7 @@ export type {
   AssigneePickerSelection,
   AssigneePickerProps,
   ProjectPickerProps,
+  PluginSelectProps,
   ManagedRoutineMissingRef,
   ManagedRoutinesListAgent,
   ManagedRoutinesListItem,
@@ -159,3 +161,5 @@ export type {
   PluginCommentContextMenuItemProps,
   PluginSettingsPageProps,
 } from "./types.js";
+
+export { useTaskNavigation, type TaskNavigationModel, type NavigationMenuItem } from "./task-navigation.js";

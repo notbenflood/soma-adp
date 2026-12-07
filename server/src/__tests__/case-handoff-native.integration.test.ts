@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { agents, agentTaskSessions, agentWakeupRequests, authUsers, caseDocuments, caseEvents, caseHandoffs, cases, companies, companyMemberships, createDb, documents, heartbeatRuns, issueDocuments, issues } from "@paperclipai/db";
 import { actorMiddleware } from "../middleware/auth.js";
@@ -81,15 +81,14 @@ suite("case handoff through the assembled native runner", () => {
     for (const [key, value] of restore) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
   });
 
-  it("yields through A→B→A, resumes each agent's own session, then closes only after accepted task completion", async () => {
-    const companyId = randomUUID(), triage = randomUUID(), engineer = randomUUID(), userId = randomUUID();
+  it("yields across triage, implementation, verification and finalization phases while staying with the same owner, resumes its own session each time, then closes only after accepted task completion", async () => {
+    const companyId = randomUUID(), triage = randomUUID(), userId = randomUUID();
     const sourceHome = join(root, "provider-home"), workspace = join(root, "workspace"), bin = join(root, "bin");
     await Promise.all([sourceHome, workspace, bin].map(path => mkdir(path, { recursive: true })));
     await db.insert(authUsers).values({ id: userId, name: "Factory operator", email: `${userId}@example.test`, createdAt: new Date(), updatedAt: new Date() });
     await db.insert(companies).values({ id: companyId, name: "Native factory proof", issuePrefix: `N${companyId.slice(0, 6)}`, defaultResponsibleUserId: userId });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: userId, membershipRole: "operator", status: "active" });
-    for (const [id, role] of [[triage, "ceo"], [engineer, "engineer"]] as const) await db.insert(agents).values({ id, companyId, name: role,
-      role, ...(id === engineer ? { reportsTo: triage } : {}), status: "idle", adapterType: "paperclip_runner",
+    await db.insert(agents).values({ id: triage, companyId, name: "ceo", role: "ceo", status: "idle", adapterType: "paperclip_runner",
       adapterConfig: { provider: "codex", model: "gpt-5.6-sol", cwd: workspace, lifecycleMode: "per_turn", codexPermissionMode: "never", timeoutSec: 30,
         env: { CODEX_HOME: sourceHome, OPENAI_API_KEY: "", CODEX_API_KEY: "" } }, runtimeConfig: { heartbeat: { enabled: false } } });
     const initial = await caseHandoffService(db).handoff(companyId, { type: "board", source: "local_implicit", userId }, {
@@ -99,7 +98,7 @@ suite("case handoff through the assembled native runner", () => {
       initialDocuments: [{ key: "brief", title: "Factory brief", body: "Seeded native task brief canary" }],
     });
     const provider = join(root, "scripted-codex.mjs"), command = join(bin, "codex");
-    const config = { caseId: initial.caseId, taskId: initial.taskId, triage, engineer,
+    const config = { caseId: initial.caseId, taskId: initial.taskId, triage,
       errors: join(root, "provider-error.json"), exposed: join(root, "exposed.json"), accepted: join(root, "accepted.json"),
       observed: join(root, "observed.json"), returned: join(root, "returned.json"), finalTurn: join(root, "final-turn.json"), terminal: join(root, "terminal.json") };
     await writeFile(provider, `
@@ -108,7 +107,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, writeFileSync } from 'node:fs';
 const config=${JSON.stringify(config)};
 const send=value=>process.stdout.write(JSON.stringify(value)+'\\n');
-let turn='native-case-turn-'+randomUUID(), thread='native-case-thread-'+randomUUID(), step=0, context, prompt='', active=false, contract, returning=false, finishing=false, threadMethod;
+let turn='native-case-turn-'+randomUUID(), thread='native-case-thread-'+randomUUID(), step=0, context, prompt='', active=false, contract, phase, threadMethod;
 process.on('uncaughtException', error=>{writeFileSync(config.errors,JSON.stringify({message:error.message}));process.exit(1);});
 const call=(tool,args)=>{step++;send({id:'call-'+step,method:'item/tool/call',params:{threadId:thread,turnId:turn,callId:'tool-'+step,tool,arguments:args}});};
 for await (const line of createInterface({input:process.stdin})) {
@@ -118,48 +117,55 @@ for await (const line of createInterface({input:process.stdin})) {
     if(m.error||m.result?.success!==true) throw new Error('fixture native tool rejected');
     const content=m.result.contentItems??m.result.content??[];
     const value=JSON.parse(content.find(item=>typeof item.text==='string')?.text??'{}');
+    // The same agent owns this task through every phase; the fixture persists
+    // step markers on disk to pick up where the previous (separately spawned) run left off.
     if(step===1) {
       context=value.result?.activeTask?value.result:value;
       if(context.activeTask?.id!==config.taskId) throw new Error('fixture task identity mismatch');
-      if(context.actor.id===config.triage&&existsSync(config.accepted)) {
-        returning=true;
-        finishing=existsSync(config.returned);
-        writeFileSync(finishing?config.finalTurn:config.returned,JSON.stringify({actorId:context.actor.id,taskId:context.activeTask.id,prompt,threadMethod,pid:process.pid}));
-        if(finishing) call('handoff_case',{idempotencyKey:'native-case-done',case:{id:config.caseId},to:'done',instructions:'The native handoff observation document is persisted; finish the task normally.',expectedHandoffVersion:4,expectedIssueStatusVersion:context.activeTask.statusVersion});
-        else call('handoff_case',{idempotencyKey:'native-verification-handoff',case:{id:config.caseId},toAgentId:config.triage,phase:'finalization',instructions:'Finish the verified native handoff case',expectedHandoffVersion:3,expectedIssueStatusVersion:context.activeTask.statusVersion});
-      } else if(context.actor.id===config.triage) {
+      if(!existsSync(config.accepted)) {
+        phase='triage';
         if(prompt.includes('Workflow routing canary:')) throw new Error('workflow body was duplicated into bootstrap prompt');
         call('read_document',{key:'workflow'});
+      } else if(!existsSync(config.observed)) {
+        phase='implementation';
+        call('read_case',{});
+      } else if(!existsSync(config.returned)) {
+        phase='verification';
+        writeFileSync(config.returned,JSON.stringify({actorId:context.actor.id,taskId:context.activeTask.id,prompt,threadMethod,pid:process.pid}));
+        call('handoff_case',{idempotencyKey:'native-verification-handoff',case:{id:config.caseId},toAgentId:config.triage,phase:'finalization',instructions:'Finish the verified native handoff case',expectedHandoffVersion:3,expectedIssueStatusVersion:context.activeTask.statusVersion});
+      } else {
+        phase='finalization';
+        writeFileSync(config.finalTurn,JSON.stringify({actorId:context.actor.id,taskId:context.activeTask.id,prompt,threadMethod,pid:process.pid}));
+        call('handoff_case',{idempotencyKey:'native-case-done',case:{id:config.caseId},to:'done',instructions:'The native handoff observation document is persisted; finish the task normally.',expectedHandoffVersion:4,expectedIssueStatusVersion:context.activeTask.statusVersion});
       }
-      else call('read_case',{});
-    } else if(context.actor.id===config.triage&&!returning&&step===2) {
+    } else if(phase==='triage'&&step===2) {
       const document=(value.result??value).document;
       if(document?.issueId!==config.taskId||!document.body?.startsWith('Workflow routing canary:')) throw new Error('required workflow document not readable before handoff');
       call('read_document',{key:'brief'});
-    } else if(context.actor.id===config.triage&&!returning&&step===3) {
+    } else if(phase==='triage'&&step===3) {
       const document=(value.result??value).document;
       if(document?.issueId!==config.taskId||(document.body??document.latestBody)!=='Seeded native task brief canary') throw new Error('initial task brief not readable before handoff');
-      call('handoff_case',{idempotencyKey:'native-triage-handoff',case:{id:config.caseId},toAgentId:config.engineer,phase:'implementation',instructions:'Implement the persisted native specification canary',expectedHandoffVersion:1,expectedIssueStatusVersion:context.activeTask.statusVersion});
-    } else if(context.actor.id===config.triage&&!returning) writeFileSync(config.accepted,JSON.stringify({value,pid:process.pid}));
-    else if(returning&&!finishing) {}
-    else if(finishing&&step===2) {
+      call('handoff_case',{idempotencyKey:'native-triage-handoff',case:{id:config.caseId},toAgentId:config.triage,phase:'implementation',instructions:'Implement the persisted native specification canary',expectedHandoffVersion:1,expectedIssueStatusVersion:context.activeTask.statusVersion});
+    } else if(phase==='triage'&&step===4) writeFileSync(config.accepted,JSON.stringify({value,pid:process.pid}));
+    else if(phase==='verification'&&step===2) {}
+    else if(phase==='finalization'&&step===2) {
       writeFileSync(config.terminal,JSON.stringify(value));
       if(!contract) throw new Error('fixture did not receive the current completion contract');
       call('paperclip_finish',{reportedWorkDisposition:'done',summary:'Saved the native handoff observation document and completed this same task.',completionClaim:{contractRevision:contract.revision,objectiveSatisfied:true,criteria:contract.criteria.map(c=>({criterionId:c.id,status:'satisfied',evidenceRefs:[]})),remainingWork:[]},evidence:[],verification:[],attentionRequests:[],artifacts:[]});
-    } else if(returning) {active=false;send({method:'turn/completed',params:{threadId:thread,turn:{id:turn,status:'completed'}}});}
-    else if(step===2) {
+    } else if(phase==='finalization'&&step===3) {active=false;send({method:'turn/completed',params:{threadId:thread,turn:{id:turn,status:'completed'}}});}
+    else if(phase==='implementation'&&step===2) {
       const response=value.result??value;
       if(response.ok!==true||response.data?.id!==config.caseId) throw new Error('native read_case did not resolve the primary case');
       call('update_case',{idempotencyKey:'successor-case-facts',fields:{...response.data.fields,verified:true}});
-    } else if(step===3) {
+    } else if(phase==='implementation'&&step===3) {
       const response=value.result??value;
       if(response.ok!==true||response.data?.fields?.verified!==true) throw new Error('native update_case did not persist facts');
       call('write_document',{idempotencyKey:'successor-observation',key:'native-handoff-observed',title:'Native handoff observation',baseRevisionId:null,body:JSON.stringify({taskId:config.taskId,caseId:config.caseId,freshPrompt:prompt.includes('persisted native specification canary')&&prompt.includes('implementation')&&prompt.includes('handoffVersion')})});
-    } else if(step===4) {
+    } else if(phase==='implementation'&&step===4) {
       const response=value.result??value;
       if(response.document?.latestRevisionNumber!==1) throw new Error('native write_document did not save revision 1');
       call('read_document',{key:'native-handoff-observed'});
-    } else if(step===5) {
+    } else if(phase==='implementation'&&step===5) {
       const response=value.result??value;
       if(JSON.parse(response.document?.body??response.document?.latestBody??'{}').taskId!==config.taskId) throw new Error('native read_document did not load the saved body');
       writeFileSync(config.observed,JSON.stringify({actorId:context.actor.id,taskId:context.activeTask.id,pid:process.pid}));
@@ -230,13 +236,13 @@ for await (const line of createInterface({input:process.stdin})) {
     } });
     expect(sourceSession!.sessionDisplayId).toBeTruthy();
     expect(() => process.kill(accepted.pid, 0)).toThrow();
-    expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.agentId, engineer))).toHaveLength(0);
+    expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.companyId, companyId))).toHaveLength(1);
     expect((await db.select().from(issues).where(eq(issues.id, initial.taskId)))[0]!.status).not.toBe("done");
     await caseHandoffDeliveryService(db, { heartbeat }).sweepPending();
     await wait(async () => existsSync(config.observed), "native successor did not read and save its admitted context");
     const observed = JSON.parse(await readFile(config.observed, "utf8"));
-    expect(observed).toMatchObject({ actorId: engineer, taskId: initial.taskId });
-    const [successor] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.agentId, engineer));
+    expect(observed).toMatchObject({ actorId: triage, taskId: initial.taskId });
+    const [successor] = await db.select().from(heartbeatRuns).where(and(eq(heartbeatRuns.agentId, triage), ne(heartbeatRuns.id, source!.id)));
     expect(successor).toMatchObject({ runtimeMode: "native", nativeIssueId: initial.taskId });
     expect(successor!.contextSnapshot?.paperclipCase).toMatchObject({ phase: "implementation", handoffVersion: 2, taskId: initial.taskId,
       incomingHandoff: { instructions: expect.stringContaining("Implement the persisted native specification canary") } });

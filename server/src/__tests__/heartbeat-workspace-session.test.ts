@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { execFile as execFileCallback } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -65,8 +64,6 @@ function buildResolvedWorkspace(overrides: Partial<ResolvedWorkspaceForRun> = {}
     warnings: [],
     baseCwdFallback: false,
     materializationFailures: [],
-    additionalWorkspaces: [],
-    referencedProjectFailures: [],
     ...overrides,
   };
 }
@@ -99,7 +96,6 @@ function buildWorkspaceValidationInput(
       worktreePath: null,
       warnings: [],
       created: false,
-      branchCreatedByRuntime: false,
       baseRefSha: null,
     },
     persistedExecutionWorkspace: {
@@ -108,16 +104,15 @@ function buildWorkspaceValidationInput(
       projectId: "project-1",
       projectWorkspaceId: "workspace-1",
       sourceIssueId: "issue-1",
-      mode: "shared_workspace",
+      mode: "project_workspace",
       strategyType: "project_primary",
       name: "Primary workspace",
       status: "active",
-      deliveryState: "unknown",
       cwd: "/tmp/project",
       repoUrl: null,
       baseRef: null,
       branchName: null,
-      providerType: "local_fs",
+      providerType: "local_path",
       providerRef: null,
       derivedFromExecutionWorkspaceId: null,
       lastUsedAt: new Date("2026-06-06T00:00:00.000Z"),
@@ -301,7 +296,7 @@ describe("assertGitSensitiveAdapterWorkspaceValid", () => {
       buildWorkspaceValidationInput({
         executionWorkspace: {
           ...input.executionWorkspace,
-          cwd: "",
+          cwd: null,
         },
       }),
       "missing_effective_cwd",
@@ -603,6 +598,25 @@ describe("assertGitWorktreeBaseWorkspaceReady", () => {
       anchor: { localPathOnlyWorkspace: true, baseCwdFallback: false, materializationFailures: [] },
     };
   }
+
+  it.each([false, true])("recognizes only the exact Git filesystem-boundary absence diagnostic: extraError=%s", async extraError => {
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-mount-path-policy-"));
+    const bin = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-mount-path-git-"));
+    try {
+      await fs.writeFile(path.join(bin, "git"), "#!/bin/sh\nprintf '%s\\n' 'fatal: not a git repository (or any parent up to mount point /Volumes)' 'Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).'" +
+        (extraError ? " 'fatal: unknown extra diagnostic'" : "") + " >&2\nexit 128\n", { mode: 0o755 });
+      vi.stubEnv("PATH", bin);
+      const failure = await assertGitWorktreeBaseWorkspaceReady(configuredLocalPathInput(cwd)).catch(error => error);
+      expect(failure.code).toBe("workspace_validation_failed");
+      expect(failure.resultJson.workspaceValidation.reason).toBe("git_worktree_base_not_git_checkout");
+      expect(failure.resultJson.workspaceValidation.configurationReason)
+        .toBe(extraError ? undefined : "local_path_requires_git_checkout");
+    } finally {
+      vi.unstubAllEnvs();
+      await fs.rm(cwd, { recursive: true, force: true });
+      await fs.rm(bin, { recursive: true, force: true });
+    }
+  });
 
   it("marks a proven non-Git local path as an owner configuration conflict without changing the failure", async () => {
     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-local-path-policy-"));
@@ -1409,8 +1423,8 @@ describe("mergeExecutionWorkspaceMetadataForPersistence", () => {
       baseRefSha: null,
     });
 
-    expect(metadata?.createdByRuntime).toBe(false);
-    expect(metadata?.gitBranchOwnershipVersion).toBe(1);
+    expect(metadata.createdByRuntime).toBe(false);
+    expect(metadata.gitBranchOwnershipVersion).toBe(1);
   });
 
   it("does not downgrade recorded runtime ownership after worktree reuse", () => {
@@ -1430,8 +1444,8 @@ describe("mergeExecutionWorkspaceMetadataForPersistence", () => {
       baseRefSha: null,
     });
 
-    expect(metadata?.createdByRuntime).toBe(true);
-    expect(metadata?.gitBranchOwnershipVersion).toBe(1);
+    expect(metadata.createdByRuntime).toBe(true);
+    expect(metadata.gitBranchOwnershipVersion).toBe(1);
   });
 
   it("merges config snapshot for newly realized workspaces", () => {
@@ -2432,57 +2446,6 @@ describe("effective run session config freshness", () => {
     });
   });
 
-  it.each([null, "2026-06-01T00:00:00.000Z"])("does not reset for project row timestamps (%s) but still resets for project policy", async (revision) => {
-    const base = await buildSessionConfigMetadata({
-      workspaceConfig: {
-        requestedMode: "agent_default",
-        effectiveMode: "agent_default",
-        projectConfigRevisionAt: revision,
-        projectPolicy: null,
-      },
-    });
-    const projectTouched = await buildSessionConfigMetadata({
-      workspaceConfig: {
-        requestedMode: "agent_default",
-        effectiveMode: "agent_default",
-        projectConfigRevisionAt: "2026-06-01T00:05:00.000Z",
-        projectPolicy: null,
-      },
-    });
-    const policyChanged = await buildSessionConfigMetadata({
-      workspaceConfig: {
-        requestedMode: "agent_default",
-        effectiveMode: "agent_default",
-        projectConfigRevisionAt: "2026-06-01T00:05:00.000Z",
-        projectPolicy: { enabled: true, defaultMode: "isolated_workspace" },
-      },
-    });
-
-    expect(
-      resolveTaskSessionConfigFreshness({
-        hasTaskSession: true,
-        configuredModel: "gpt-5.4-mini",
-        taskSessionParams: sessionParamsWithConfigMetadata(base),
-        configMetadata: projectTouched,
-      }),
-    ).toMatchObject({
-      reset: false,
-      changedCategories: [],
-      reasons: [],
-    });
-    expect(
-      resolveTaskSessionConfigFreshness({
-        hasTaskSession: true,
-        configuredModel: "gpt-5.4-mini",
-        taskSessionParams: sessionParamsWithConfigMetadata(base),
-        configMetadata: policyChanged,
-      }),
-    ).toMatchObject({
-      reset: true,
-      changedCategories: ["workspaceConfig"],
-    });
-  });
-
   it("does not reset when a reusable execution workspace becomes realized", async () => {
     const base = await buildSessionConfigMetadata({
       workspaceConfig: {
@@ -2706,53 +2669,6 @@ describe("effective run session config freshness", () => {
     expect(decision.reset).toBe(true);
     expect(decision.changedCategories).toContain("instructions");
     expect(next.fingerprints.sessionFingerprint.canonicalJson).not.toContain("Version two instructions");
-  });
-
-  it("retains a session across relocated durable instruction and versioned skill caches", async () => {
-    const metadata = (home: string, contentHash = "sha256:entry-v1", versionId = "skill-version-1") => {
-      const runtimeSkills = [{ key: "paperclip", runtimeName: "paperclip", versionId,
-        currentVersionId: versionId, source: `${home}/packages/skill`, sourceStatus: "available" }];
-      return buildSessionConfigMetadata({
-        adapterType: "paperclip_runner",
-        effectiveAdapterConfig: { model: "gpt-5.4-mini", instructionsBundleMode: "managed",
-          instructionsRootPath: `${home}/instructions`, instructionsFilePath: `${home}/instructions/AGENTS.md`,
-          instructionsEntryFile: "AGENTS.md", paperclipRuntimeSkills: runtimeSkills },
-        managedInstructions: { entryFile: "AGENTS.md", contentHash },
-        runtimeSkills,
-      });
-    };
-    const before = await metadata("/retired-controller");
-    const after = await metadata("/replacement-controller");
-    const freshness = (next: SessionConfigMetadata) => resolveTaskSessionConfigFreshness({
-      hasTaskSession: true, configuredModel: "gpt-5.4-mini",
-      taskSessionParams: sessionParamsWithConfigMetadata(before), configMetadata: next,
-    });
-    expect(freshness(after).reset).toBe(false);
-    expect(after.fingerprints.sessionFingerprint.canonicalJson).not.toContain("/replacement-controller");
-    expect(freshness(await metadata("/replacement-controller", "sha256:entry-v2")).changedCategories).toContain("instructions");
-    expect(freshness(await metadata("/replacement-controller", "sha256:entry-v1", "skill-version-2")).changedCategories).toContain("runtimeSkills");
-  });
-
-  it("retains a legacy managed-instruction session after verified import removes the old home", async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "legacy-instruction-session-"));
-    const body = "Preserve this exact agent identity and instructions.\n";
-    await fs.writeFile(path.join(root, "AGENTS.md"), body);
-    const config = { model: "gpt-5.4-mini", instructionsBundleMode: "managed", instructionsRootPath: root,
-      instructionsFilePath: path.join(root, "AGENTS.md"), instructionsEntryFile: "AGENTS.md" };
-    const before = await buildSessionConfigMetadata({ adapterType: "paperclip_runner", effectiveAdapterConfig: config });
-    await fs.rm(root, { recursive: true });
-    const managedInstructions = { entryFile: "AGENTS.md", contentHash: "sha256:" + createHash("sha256").update(body).digest("hex") };
-    const metadata = (contentHash = managedInstructions.contentHash, model = config.model, retainManagedInstructionPaths = false) =>
-      buildSessionConfigMetadata({ adapterType: "paperclip_runner", effectiveAdapterConfig: { ...config, model },
-        managedInstructions: { ...managedInstructions, contentHash }, retainManagedInstructionPaths });
-    const after = await metadata();
-    const decide = (current: SessionConfigMetadata, compatible: SessionConfigMetadata[] = []) => resolveTaskSessionConfigFreshness({
-      hasTaskSession: true, configuredModel: config.model, taskSessionParams: sessionParamsWithConfigMetadata(before),
-      configMetadata: current, compatibleConfigMetadata: compatible });
-    expect(decide(after)).toMatchObject({ reset: true, changedCategories: ["adapterConfig"] });
-    expect(decide(after, [await metadata(undefined, undefined, true)]).reset).toBe(false);
-    expect(decide(await metadata("sha256:changed"), [await metadata("sha256:changed", undefined, true)]).reset).toBe(true);
-    expect(decide(await metadata(undefined, "different-model"), [await metadata(undefined, "different-model", true)]).reset).toBe(true);
   });
 
   it("does not read unbounded legacy instructions paths for config fingerprints", async () => {

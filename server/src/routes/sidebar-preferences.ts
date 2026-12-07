@@ -1,6 +1,7 @@
+import { taskFilterPresetService } from "../services/task-filter-presets.js";
 import { Router, type Request, type Response } from "express";
 import type { Db } from "@paperclipai/db";
-import { upsertSidebarOrderPreferenceSchema } from "@paperclipai/shared";
+import { mutateTaskFilterPresetSchema, taskFilterCollectionKeySchema, upsertSidebarOrderPreferenceSchema } from "@paperclipai/shared";
 import { validate } from "../middleware/validate.js";
 import { logActivity, sidebarPreferenceService } from "../services/index.js";
 import { assertBoard, assertCompanyAccess, getActorInfo } from "./authz.js";
@@ -62,6 +63,42 @@ export function sidebarPreferenceRoutes(db: Db) {
         details: {
           userId,
           orderedIds: result.orderedIds,
+        },
+      });
+      res.json(result);
+    },
+  );
+
+  router.get("/companies/:companyId/task-filter-presets/me", async (req, res) => {
+    const companyId = req.params.companyId as string;
+    assertCompanyAccess(req, companyId);
+    const userId = requireBoardUserId(req, res);
+    if (!userId) return;
+    const collectionKey = taskFilterCollectionKeySchema.parse(req.query.collectionKey);
+    res.json(await taskFilterPresetService(db).get(companyId, userId, collectionKey));
+  });
+
+  router.post(
+    "/companies/:companyId/task-filter-presets/me",
+    validate(mutateTaskFilterPresetSchema),
+    async (req, res) => {
+      const companyId = req.params.companyId as string;
+      assertCompanyAccess(req, companyId);
+      const userId = requireBoardUserId(req, res);
+      if (!userId) return;
+      const result = await taskFilterPresetService(db).mutate(companyId, userId, req.body);
+      const actor = getActorInfo(req);
+      await logActivity(db, {
+        companyId,
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        action: "task_filter_presets.updated",
+        entityType: "company",
+        entityId: companyId,
+        details: {
+          operation: req.body.operation,
+          collectionKey: req.body.collectionKey,
+          presetId: req.body.id,
         },
       });
       res.json(result);

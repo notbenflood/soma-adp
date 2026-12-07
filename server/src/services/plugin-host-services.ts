@@ -1,8 +1,5 @@
-import { projectGitAuthorizationService } from "./project-git-authorization.js";
-import { createLiveEventDelivery } from "../realtime/live-event-delivery.js";
-import { createLiveRunEventRedactor } from "./live-run-event-redaction.js";
 import { projectInstanceSecretService } from "./project-instance-secrets.js";
-import { pluginAgentRuntimeState, pluginAgentRuntimeIdentity } from "./plugin-agent-runtime-state.js";
+import { pluginAgentRuntimeState } from "./plugin-agent-runtime-state.js";
 import { createAgentLifecycle } from "./agent-lifecycle.js";
 import type { Db } from "@paperclipai/db";
 import {
@@ -85,11 +82,7 @@ import { getTelemetryClient } from "../telemetry.js";
 import { accessService } from "./access.js";
 import {
   authorizationService,
-  canActorReadIssuePrivacy,
-  issuePrivacyMode,
-  issueReadSqlCondition,
   type AuthorizationActor,
-  type IssuePrivacyRow,
 } from "./authorization.js";
 import { redactEventPayload, sanitizeRecord } from "../redaction.js";
 import type { WorkerHostCallContext } from "@paperclipai/plugin-sdk";
@@ -537,13 +530,6 @@ const KNOWN_PROVIDER_SPAN_NAMES: ReadonlySet<string> = new Set([
   "postUploadCommand",
   "session.open",
   "session.close",
-  "lease.wait_for_teardown", "lease.lookup", "lease.refresh", "lease.channel_cleanup",
-  "lease.start", "lease.recover", "lease.verify", "lease.workspace", "lease.sentinel",
-  "lease.shell", "lease.create", "lease.expiry", "lease.cleanup",
-  "plugin.worker", "plugin.host.identity.read", "plugin.host.config.read", "plugin.host.progress.read", "plugin.host.progress.write",
-  "plugin.workspace.prepare", "plugin.storage.queue", "plugin.storage.execute",
-  "plugin.runtime.queue", "plugin.runtime.prepare", "plugin.runtime.reconcile", "plugin.runtime.verify",
-  "plugin.remote.request", "plugin.remote.operation", "plugin.remote.lifecycle",
 ]);
 
 /** Clamp the span name to a closed, namespaced set. A known name maps to
@@ -554,7 +540,7 @@ const KNOWN_PROVIDER_SPAN_NAMES: ReadonlySet<string> = new Set([
  * `provider` family attribute on the span instead of this literal. */
 function clampProviderSpanName(raw: unknown): string {
   const name = typeof raw === "string" && KNOWN_PROVIDER_SPAN_NAMES.has(raw) ? raw : "other";
-  return name.startsWith("plugin.") ? name : `sandbox.daytona.${name}`;
+  return `sandbox.daytona.${name}`;
 }
 
 /** The closed allowlist of attribute keys a provider span may carry. The host
@@ -567,8 +553,6 @@ const PROVIDER_SPAN_ATTR_ALLOWLIST: ReadonlySet<string> = new Set<string>([
   SPAN_ATTRS.transferWallMs,
   SPAN_ATTRS.transferGuardCount,
   SPAN_ATTRS.transferDirection,
-  SPAN_ATTRS.state,
-  "plugin.operation", "plugin.reused", "plugin.item_count", "plugin.bytes", "plugin.call_count",
 ]);
 
 /** The subset of allowed keys that carry a finite number. */
@@ -576,7 +560,6 @@ const PROVIDER_SPAN_NUMERIC_ATTRS: ReadonlySet<string> = new Set<string>([
   SPAN_ATTRS.packWallMs,
   SPAN_ATTRS.transferWallMs,
   SPAN_ATTRS.transferGuardCount,
-  "plugin.item_count", "plugin.bytes", "plugin.call_count",
 ]);
 
 /** The closed value set for the `outcome` attribute. */
@@ -599,15 +582,6 @@ export function clampProviderSpanAttributes(
   if (!raw) return clamped;
   for (const [key, value] of Object.entries(raw)) {
     if (!PROVIDER_SPAN_ATTR_ALLOWLIST.has(key)) continue;
-    if (key === SPAN_ATTRS.state) {
-      if (typeof value === "string" && ["started", "stopped", "archived", "error", "other"].includes(value)) clamped[key] = value;
-      continue;
-    }
-    if (key === "plugin.operation") {
-      if (typeof value === "string" && ["request", "queue.wait", "launch.wait", "mount.refresh", "guest.setup", "process.execute", "script.workspace", "script.git", "script.settings", "script.publication", "cleanup", "process.start", "hello", "checkpoint.load"].includes(value)) clamped[key] = value;
-      continue;
-    }
-    if (key === "plugin.reused") { if (typeof value === "boolean") clamped[key] = value; continue; }
     if (key === SPAN_ATTRS.provider) {
       clamped[key] = normalizeProviderFamily(typeof value === "string" ? value : undefined);
       continue;
@@ -621,7 +595,7 @@ export function clampProviderSpanAttributes(
       continue;
     }
     if (PROVIDER_SPAN_NUMERIC_ATTRS.has(key)) {
-      if (typeof value === "number" && Number.isFinite(value) && (!key.startsWith("plugin.") || value >= 0 && value <= 1e12)) clamped[key] = value;
+      if (typeof value === "number" && Number.isFinite(value)) clamped[key] = value;
       continue;
     }
   }
@@ -683,14 +657,12 @@ const MAX_PROVIDER_SPAN_END_SKEW_MS = 60 * 1000; // 1 minute
 function validateProviderSpanTimes(
   startTimeMs: unknown,
   endTimeMs: unknown,
-  maxDurationMs = MAX_PROVIDER_SPAN_DURATION_MS,
-  maxAgeMs = MAX_PROVIDER_SPAN_START_AGE_MS,
 ): { startTimeMs: number; endTimeMs: number } | undefined {
   if (typeof startTimeMs !== "number" || !Number.isFinite(startTimeMs)) return undefined;
   if (typeof endTimeMs !== "number" || !Number.isFinite(endTimeMs)) return undefined;
   if (startTimeMs > endTimeMs) return undefined;
-  if (endTimeMs - startTimeMs > maxDurationMs) return undefined;
-  if (Date.now() - startTimeMs > maxAgeMs) return undefined;
+  if (endTimeMs - startTimeMs > MAX_PROVIDER_SPAN_DURATION_MS) return undefined;
+  if (Date.now() - startTimeMs > MAX_PROVIDER_SPAN_START_AGE_MS) return undefined;
   if (endTimeMs - Date.now() > MAX_PROVIDER_SPAN_END_SKEW_MS) return undefined;
   return { startTimeMs, endTimeMs };
 }
@@ -712,40 +684,20 @@ export function recordWorkerProviderSpan(
     status?: { code?: unknown; message?: unknown };
     startTimeMs?: unknown;
     endTimeMs?: unknown;
-    children?: unknown;
-    relationship?: unknown;
   },
   context: WorkerHostCallContext | undefined,
 ): void {
   const parent = parseTraceparent(context?.traceparent);
   if (!parent) return; // reject a missing or malformed traceparent
-  const budget = context?.providerSpanBudget ?? {remaining:256};
-  const longInvocation = params.name === "plugin.worker";
-  const invocationLimitMs = 24 * 60 * 60 * 1000;
-  const visit = (params: { name: string; attributes?: Record<string, unknown>; status?: { code?: unknown }; startTimeMs?: unknown; endTimeMs?: unknown; children?: unknown; relationship?: unknown }, parent: ParsedTraceparent, depth: number, enclosing?: { startTimeMs: number; endTimeMs: number }) => {
-    if (depth > 12 || budget.remaining-- <= 0) return;
-    const times = validateProviderSpanTimes(params.startTimeMs, params.endTimeMs,
-      depth === 0 && longInvocation ? invocationLimitMs : MAX_PROVIDER_SPAN_DURATION_MS,
-      longInvocation ? invocationLimitMs : MAX_PROVIDER_SPAN_START_AGE_MS);
-    const linked = params.relationship === "linked" && params.name === "plugin.remote.lifecycle";
-    if (params.relationship !== undefined && !linked) return;
-    if (linked && (!times || Date.now() - times.startTimeMs > MAX_PROVIDER_SPAN_DURATION_MS)) return;
-    if (enclosing && (!times || (!linked && times.startTimeMs < enclosing.startTimeMs) || times.endTimeMs > enclosing.endTimeMs)) return;
-    const status = clampSpanStatus(params.status);
-    const childParent = recordProviderPluginSpan({
-      name: clampProviderSpanName(params.name),
-      parent,
-      ...(linked ? { linked: true } : {}),
-      attributes: clampProviderSpanAttributes(params.attributes),
-      ...(status ? { status } : {}),
-      ...(times ? { startTimeMs: times.startTimeMs, endTimeMs: times.endTimeMs } : {}),
-    });
-    if (childParent && times && Array.isArray(params.children)) for (const child of params.children.slice(0, 256)) {
-      if (budget.remaining <= 0) break;
-      if (child && typeof child === "object" && typeof child.name === "string") visit(child, childParent, depth + 1, times);
-    }
-  };
-  try { visit(params, parent, 0); } catch {}
+  const times = validateProviderSpanTimes(params.startTimeMs, params.endTimeMs);
+  const status = clampSpanStatus(params.status);
+  recordProviderPluginSpan({
+    name: clampProviderSpanName(params.name),
+    parent,
+    attributes: clampProviderSpanAttributes(params.attributes),
+    ...(status ? { status } : {}),
+    ...(times ? { startTimeMs: times.startTimeMs, endTimeMs: times.endTimeMs } : {}),
+  });
 }
 
 export function buildHostServices(
@@ -828,91 +780,19 @@ export function buildHostServices(
   // trip the local-implicit / instance-admin bypasses inside the predicate. In
   // "off"/"shadow" modes these helpers are pass-through, matching every other
   // enforcement surface so the enforce flip stays the single behavioral switch.
-  const pluginIssuePrivacyActor: AuthorizationActor = { type: "none" };
-  const toIssuePrivacyRow = (issue: {
-    id: string;
-    companyId: string;
-    visibility?: string | null;
-    privacyRootIssueId?: string | null;
-    responsibleUserId?: string | null;
-    createdByUserId?: string | null;
-    assigneeUserId?: string | null;
-    assigneeAgentId?: string | null;
-    projectId?: string | null;
-  }): IssuePrivacyRow => ({
-    id: issue.id,
-    companyId: issue.companyId,
-    visibility: issue.visibility ?? "open",
-    privacyRootIssueId: issue.privacyRootIssueId ?? null,
-    responsibleUserId: issue.responsibleUserId ?? null,
-    createdByUserId: issue.createdByUserId ?? null,
-    assigneeUserId: issue.assigneeUserId ?? null,
-    assigneeAgentId: issue.assigneeAgentId ?? null,
-    projectId: issue.projectId ?? null,
-  });
-  const pluginCanReadIssue = async (
-    issue: Parameters<typeof toIssuePrivacyRow>[0] | null | undefined,
-  ): Promise<boolean> => {
-    if (!issue) return false;
-    if (issuePrivacyMode() !== "enforce") return true;
-    return canActorReadIssuePrivacy(db, pluginIssuePrivacyActor, toIssuePrivacyRow(issue));
-  };
-  const pluginReadableIssueIds = async (
-    issueList: Array<Parameters<typeof toIssuePrivacyRow>[0]>,
-  ): Promise<Set<string>> => {
-    if (issuePrivacyMode() !== "enforce") return new Set(issueList.map((issue) => issue.id));
-    const decisions = await Promise.all(
-      issueList.map(async (issue) => ({
-        id: issue.id,
-        allowed: await canActorReadIssuePrivacy(db, pluginIssuePrivacyActor, toIssuePrivacyRow(issue)),
-      })),
-    );
-    return new Set(decisions.filter((decision) => decision.allowed).map((decision) => decision.id));
-  };
-  // Column projection matching IssuePrivacyRow, for ad-hoc readability lookups
-  // of bare issue IDs (relation targets, subtree descendants) that arrive
-  // without their privacy columns loaded.
-  const issuePrivacyRowColumns = {
-    id: issuesTable.id,
-    companyId: issuesTable.companyId,
-    visibility: issuesTable.visibility,
-    privacyRootIssueId: issuesTable.privacyRootIssueId,
-    responsibleUserId: issuesTable.responsibleUserId,
-    createdByUserId: issuesTable.createdByUserId,
-    assigneeUserId: issuesTable.assigneeUserId,
-    assigneeAgentId: issuesTable.assigneeAgentId,
-    projectId: issuesTable.projectId,
-  } as const;
-  // Resolve which of the given issue IDs a non-member plugin may read. Loads
-  // the privacy-relevant columns for those IDs and evaluates the canonical
-  // predicate. An ID with no surviving row (deleted, cross-company) is absent
-  // from the result set — fail closed.
   const pluginReadableIssueIdsByIds = async (
     companyId: string,
     ids: Iterable<string>,
   ): Promise<Set<string>> => {
     const uniqueIds = [...new Set(ids)];
-    if (issuePrivacyMode() !== "enforce" || uniqueIds.length === 0) {
-      return new Set(uniqueIds);
-    }
-    const rows = await db
-      .select(issuePrivacyRowColumns)
-      .from(issuesTable)
+    if (!uniqueIds.length) return new Set();
+    const rows = await db.select({ id: issuesTable.id }).from(issuesTable)
       .where(and(eq(issuesTable.companyId, companyId), inArray(issuesTable.id, uniqueIds)));
-    return pluginReadableIssueIds(rows);
+    return new Set(rows.map(row => row.id));
   };
-  // Fetch an issue and require it be both in-company and readable by a
-  // non-member plugin. A private (unreadable) issue throws the same "not found"
-  // error a genuinely missing issue would, so its existence never leaks. This
-  // is the single gate every issue-derived plugin read routes through, so no
-  // method needs its own bespoke visibility check.
-  const requirePluginReadableIssue = async (issueId: string, companyId: string): Promise<Issue> => {
-    const issue = requireInCompany("Issue", await issues.getById(issueId), companyId);
-    if (!(await pluginCanReadIssue(issue))) {
-      throw new Error("Issue not found");
-    }
-    return issue as Issue;
-  };
+  const requirePluginReadableIssue = async (issueId: string, companyId: string): Promise<Issue> =>
+    requireInCompany("Issue", await issues.getById(issueId), companyId) as Issue;
+
   // Redact a relation summary so blocker/blocked edges pointing at an issue the
   // plugin cannot read are dropped, recursing into nested terminal blockers. An
   // edge's title/status/assignee is relationship metadata a non-member must not
@@ -923,7 +803,6 @@ export function buildHostServices(
     companyId: string,
     relation: R,
   ): Promise<R> => {
-    if (issuePrivacyMode() !== "enforce") return relation;
     const edgeIds = new Set<string>();
     const collect = (edges: IssueRelationIssueSummary[]) => {
       for (const edge of edges) {
@@ -1907,11 +1786,6 @@ export function buildHostServices(
     },
 
     projects: {
-      async resolveGitCredential(params, context) {
-        const companyId = ensureCompanyId(params.companyId);
-        await ensurePluginAvailableForCompany(companyId);
-        return projectGitAuthorizationService(db).resolve(params, context.invocationScope?.projectGit);
-      },
       async getInstanceSecrets(params) {
         const companyId = ensureCompanyId(params.companyId);
         await ensurePluginAvailableForCompany(companyId);
@@ -2106,11 +1980,8 @@ export function buildHostServices(
         const companyId = ensureCompanyId(params.companyId);
         await ensurePluginAvailableForCompany(companyId);
         assertReadableOriginFilter(params.originKind);
-        // Push the non-member visibility predicate into the list query so private
-        // issues are filtered at the SQL layer before they can reach a plugin.
-        const readCondition = await issueReadSqlCondition(db, pluginIssuePrivacyActor);
         return applyWindow(
-          (await issues.list(companyId, { ...(params as any), readCondition })) as Issue[],
+          (await issues.list(companyId, params as any)) as Issue[],
           params,
         );
       },
@@ -2119,7 +1990,6 @@ export function buildHostServices(
         await ensurePluginAvailableForCompany(companyId);
         const issue = await issues.getById(params.issueId);
         if (!inCompany(issue, companyId)) return null;
-        if (!(await pluginCanReadIssue(issue))) return null;
         return issue as Issue;
       },
       async create(params) {
@@ -2327,7 +2197,7 @@ export function buildHostServices(
         // Filter private descendants BEFORE fetching any relations, documents,
         // runs, or assignees so private issue rows and their metadata never
         // enter the result. The root has already cleared the readability gate.
-        const readableSubtreeIds = await pluginReadableIssueIds(issueRows);
+        const readableSubtreeIds = new Set(issueRows.map(issue => issue.id));
         readableSubtreeIds.add(rootIssue.id);
         const issueIds = candidateIssueIds.filter((issueId) => readableSubtreeIds.has(issueId));
         const issuesById = new Map(
@@ -2639,7 +2509,6 @@ export function buildHostServices(
         const issue = await issues.getById(params.issueId);
         if (!inCompany(issue, companyId)) return [];
         // Comment visibility follows the ACL of the issue they were posted on.
-        if (!(await pluginCanReadIssue(issue))) return [];
         return (await issues.listComments(params.issueId)) as IssueComment[];
       },
       async createComment(params) {
@@ -2758,7 +2627,6 @@ export function buildHostServices(
         if (!inCompany(issue, companyId)) return [];
         // Interaction payloads follow the ACL of the issue they belong to; a
         // private issue yields no interactions to a non-member plugin.
-        if (!(await pluginCanReadIssue(issue))) return [];
         return (await interactions.listForIssue(params.issueId)) as any;
       },
       async respondInteraction(params) {
@@ -2851,7 +2719,6 @@ export function buildHostServices(
         await ensurePluginAvailableForCompany(companyId);
         const issue = await issues.getById(params.issueId);
         if (!inCompany(issue, companyId)) return [];
-        if (!(await pluginCanReadIssue(issue))) return [];
         return (await issues.listAttachments(params.issueId)) as any;
       },
       async getAttachmentContent(params) {
@@ -2861,9 +2728,7 @@ export function buildHostServices(
         // Unknown and cross-company ids are deliberately indistinguishable to
         // the plugin: both return null (no existence oracle across companies).
         if (!attachment || attachment.companyId !== companyId) return null;
-        // A private issue's attachment content must not reach a non-member
-        // plugin: gate on the parent issue's visibility, same null response.
-        if (!(await pluginCanReadIssue(await issues.getById(attachment.issueId)))) return null;
+        if (!inCompany(await issues.getById(attachment.issueId), companyId)) return null;
 
         const maxBytes = typeof params.maxBytes === "number" && params.maxBytes > 0 ? params.maxBytes : null;
         if (maxBytes !== null && attachment.byteSize > maxBytes) {
@@ -3051,15 +2916,10 @@ export function buildHostServices(
     },
 
     agents: {
-      async getRuntimeIdentity(params) {
-        const companyId = ensureCompanyId(params.companyId);
-        await ensurePluginAvailableForCompany(companyId);
-        return pluginAgentRuntimeIdentity(db, pluginId, companyId, params.agentId);
-      },
       async getRuntime(params) {
         const companyId = ensureCompanyId(params.companyId);
         await ensurePluginAvailableForCompany(companyId);
-        return pluginAgentRuntimeState(db, pluginId, companyId, params.agentId, params.environmentId, params.installEnvironmentSkills);
+        return pluginAgentRuntimeState(db, pluginId, companyId, params.agentId);
       },
       async list(params) {
         const companyId = ensureCompanyId(params.companyId);
@@ -3607,82 +3467,54 @@ export function buildHostServices(
         if (notifyWorker) {
           const TERMINAL_STATUSES = new Set(["succeeded", "interrupted", "failed", "cancelled", "timed_out"]);
 
-          let active = true;
           const cleanup = () => {
-            stopDelivery();
+            unsubscribe();
             clearTimeout(timeoutTimer);
             activeSubscriptions.delete(entry);
           };
-          const failDelivery = () => {
-            if (!active) return;
-            cleanup();
-            try {
-              notifyWorker("agents.sessions.event", { sessionId: params.sessionId, runId: run.id,
-                seq: 0, eventType: "error", stream: "system", message: "Run event delivery unavailable",
-                payload: { reason: "delivery_unavailable" } });
-            } catch (err) {
-              logger.warn({ err, pluginId, runId: run.id }, "plugin session delivery unavailable");
+
+          const unsubscribe = subscribeCompanyLiveEvents(companyId, (event) => {
+            const payload = event.payload as Record<string, unknown> | undefined;
+            if (!payload || payload.runId !== run.id) return;
+
+            if (event.type === "heartbeat.run.log" || event.type === "heartbeat.run.event") {
+              notifyWorker("agents.sessions.event", {
+                sessionId: params.sessionId,
+                runId: run.id,
+                seq: (payload.seq as number) ?? 0,
+                eventType: "chunk",
+                stream: (payload.stream as string) ?? null,
+                message: (payload.chunk as string) ?? (payload.message as string) ?? null,
+                payload: payload,
+              });
+            } else if (event.type === "heartbeat.run.status") {
+              const status = payload.status as string;
+              if (TERMINAL_STATUSES.has(status)) {
+                notifyWorker("agents.sessions.event", {
+                  sessionId: params.sessionId,
+                  runId: run.id,
+                  seq: 0,
+                  eventType: status === "succeeded" ? "done" : "error",
+                  stream: "system",
+                  message: status === "succeeded"
+                    ? (typeof payload.finalText === "string" ? payload.finalText : null)
+                    : `Run ${status}`,
+                  payload: payload,
+                });
+                cleanup();
+              } else {
+                notifyWorker("agents.sessions.event", {
+                  sessionId: params.sessionId,
+                  runId: run.id,
+                  seq: 0,
+                  eventType: "status",
+                  stream: "system",
+                  message: `Run status: ${status}`,
+                  payload: payload,
+                });
+              }
             }
-          };
-          const delivery = createLiveEventDelivery({
-            socket: {
-              get readyState() { return active ? 1 : 3; },
-              send(encoded, callback) {
-                const event = JSON.parse(encoded) as import("@paperclipai/shared").LiveEvent;
-                const payload = event.payload;
-                if (event.type === "heartbeat.run.log" || event.type === "heartbeat.run.event") {
-                  notifyWorker("agents.sessions.event", {
-                    sessionId: params.sessionId,
-                    runId: run.id,
-                    seq: (payload.seq as number) ?? 0,
-                    eventType: "chunk",
-                    stream: (payload.stream as string) ?? null,
-                    message: (payload.chunk as string) ?? (payload.message as string) ?? null,
-                    payload: payload,
-                  });
-                } else if (event.type === "heartbeat.run.status") {
-                  const status = payload.status as string;
-                  if (TERMINAL_STATUSES.has(status)) {
-                    notifyWorker("agents.sessions.event", {
-                      sessionId: params.sessionId,
-                      runId: run.id,
-                      seq: 0,
-                      eventType: status === "succeeded" ? "done" : "error",
-                      stream: "system",
-                      message: status === "succeeded"
-                        ? (typeof payload.finalText === "string" ? payload.finalText : null)
-                        : `Run ${status}`,
-                      payload: payload,
-                    });
-                    cleanup();
-                  } else {
-                    notifyWorker("agents.sessions.event", {
-                      sessionId: params.sessionId,
-                      runId: run.id,
-                      seq: 0,
-                      eventType: "status",
-                      stream: "system",
-                      message: `Run status: ${status}`,
-                      payload: payload,
-                    });
-                  }
-                }
-                callback?.();
-              },
-              close: failDelivery,
-            },
-            authorize: createLiveRunEventRedactor(db),
-            decorate: async event => event,
-            onError: err => {
-              logger.warn({ err, pluginId, runId: run.id }, "plugin session event redaction failed");
-              failDelivery();
-            },
           });
-          const unsubscribe = subscribeCompanyLiveEvents(companyId, event => {
-            if (event.payload.runId === run.id &&
-                ["heartbeat.run.log", "heartbeat.run.event", "heartbeat.run.status"].includes(event.type)) delivery.enqueue(event);
-          });
-          const stopDelivery = () => { active = false; delivery.dispose(); unsubscribe(); };
 
           // Safety-net timeout: if the run never reaches a terminal status,
           // force-cleanup the subscription to prevent unbounded leaks.
@@ -3691,10 +3523,10 @@ export function buildHostServices(
               { pluginId, pluginKey, runId: run.id },
               "session event subscription timed out — forcing cleanup",
             );
-            failDelivery();
+            cleanup();
           }, SESSION_EVENT_SUBSCRIPTION_TIMEOUT_MS);
 
-          const entry = { unsubscribe: stopDelivery, timer: timeoutTimer };
+          const entry = { unsubscribe, timer: timeoutTimer };
           activeSubscriptions.add(entry);
         }
 

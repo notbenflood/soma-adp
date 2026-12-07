@@ -15,7 +15,6 @@ import { cloudPortfolioManageUrl } from "../lib/cloudLinks";
 import { navigateTopLevel } from "@/lib/browserNavigation";
 import { companiesApi } from "../api/companies";
 import { assetsApi } from "../api/assets";
-import { describeError } from "@/api/errors";
 import { queryKeys } from "../lib/queryKeys";
 import { Button } from "@/components/ui/button";
 import { SlidersHorizontal } from "lucide-react";
@@ -28,7 +27,6 @@ import {
 import { CompanyPatternIcon } from "../components/CompanyPatternIcon";
 import {
   Field,
-  ToggleField,
 } from "../components/agent-config-primitives";
 import { InstanceGeneralSettings } from "./InstanceGeneralSettings";
 
@@ -73,16 +71,6 @@ export function CompanySettings() {
       name: string;
       description: string | null;
     }) => companiesApi.update(selectedCompanyId!, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.companies.all });
-    }
-  });
-
-  const settingsMutation = useMutation({
-    mutationFn: (requireApproval: boolean) =>
-      companiesApi.update(selectedCompanyId!, {
-        requireBoardApprovalForNewAgents: requireApproval
-      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.companies.all });
     }
@@ -294,14 +282,17 @@ export function CompanySettings() {
                       </Button>
                     </div>
                   )}
-                  {(logoUploadMutation.error || logoUploadError) && (
+                  {(logoUploadMutation.isError || logoUploadError) && (
                     <span className="text-xs text-destructive">
-                      {logoUploadError ?? describeError(logoUploadMutation.error).body}
+                      {logoUploadError ??
+                        (logoUploadMutation.error instanceof Error
+                          ? logoUploadMutation.error.message
+                          : "Logo upload failed")}
                     </span>
                   )}
-                  {clearLogoMutation.error && (
+                  {clearLogoMutation.isError && (
                     <span className="text-xs text-destructive">
-                      {describeError(clearLogoMutation.error).body}
+                      {clearLogoMutation.error.message}
                     </span>
                   )}
                   {logoUploadMutation.isPending && (
@@ -327,36 +318,28 @@ export function CompanySettings() {
           {generalMutation.isSuccess && (
             <span className="text-xs text-muted-foreground">Saved</span>
           )}
-          {generalMutation.error && (
+          {generalMutation.isError && (
             <span className="text-xs text-destructive">
-              {describeError(generalMutation.error).body}
+              {generalMutation.error instanceof Error
+                  ? generalMutation.error.message
+                  : "Failed to save"}
             </span>
           )}
         </div>
       )}
-
-      {/* Hiring */}
-      <div className="max-w-2xl space-y-4" data-testid="company-settings-team-section">
-        <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-          Hiring
-        </div>
-        <div>
-          <ToggleField
-            label="Require board approval for new hires"
-            hint="New agent hires stay pending until approved by board."
-            checked={!!selectedCompany.requireBoardApprovalForNewAgents}
-            onChange={(v) => settingsMutation.mutate(v)}
-            toggleTestId="company-settings-team-approval-toggle"
-          />
-        </div>
-      </div>
 
       {/* Interaction governance */}
       <InteractionGovernancePanel
         governance={governance}
         onChange={handleGovernanceChange}
         isPending={governanceMutation.isPending}
-        errorMessage={governanceMutation.error ? describeError(governanceMutation.error).body : null}
+        errorMessage={
+          governanceMutation.isError
+            ? governanceMutation.error instanceof Error
+              ? governanceMutation.error.message
+              : "Failed to save interaction governance"
+            : null
+        }
       />
 
       <AgentObservabilitySettingsSection companyId={selectedCompanyId!} />
@@ -396,9 +379,11 @@ export function CompanySettings() {
                 ? "Already archived"
                 : "Archive organization"}
             </Button>
-            {archiveMutation.error && (
+            {archiveMutation.isError && (
               <span className="text-xs text-destructive">
-                {describeError(archiveMutation.error).body}
+                {archiveMutation.error instanceof Error
+                  ? archiveMutation.error.message
+                  : "Failed to archive organization"}
               </span>
             )}
           </div>

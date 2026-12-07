@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import {
   agents,
@@ -32,7 +32,7 @@ const support = await getEmbeddedPostgresTestSupport();
     afterAll(async () => {
       await database?.cleanup();
     });
-    async function setup() {
+    async function setup(options: { unassigned?: boolean } = {}) {
       const companyId = randomUUID(),
         agentId = randomUUID(),
         issueId = randomUUID(),
@@ -60,7 +60,7 @@ const support = await getEmbeddedPostgresTestSupport();
           companyId,
           title: "Read Notion",
           status: "in_progress",
-          assigneeAgentId: agentId,
+          assigneeAgentId: options.unassigned ? null : agentId,
         })
         .returning();
       const previous = await ensureNativeCompletionContract({
@@ -195,14 +195,11 @@ const support = await getEmbeddedPostgresTestSupport();
       await expect(
         rebindContinuationContract(db, s.oldInput, s.nextInput),
       ).rejects.toThrow("requires_fenced_uncompleted_run");
-      await db
-        .update(issues)
-        .set({ assigneeAgentId: null })
-        .where(
-          and(eq(issues.companyId, s.companyId), eq(issues.id, s.issueId)),
-        );
+      // Ownership is permanent once set; a changed-ownership task is a
+      // separate fixture that was never assigned, not a mutation of s's issue.
+      const unowned = await setup({ unassigned: true });
       await expect(
-        rebindContinuationContract(db, s.oldInput, s.nextInput),
+        rebindContinuationContract(db, unowned.oldInput, unowned.nextInput),
       ).rejects.toThrow("ownership_changed");
     });
   },

@@ -1,4 +1,3 @@
-import { receiverLeaseKey as leaseKeyForProvider } from "./receiver-policy.js";
 import type { EndpointRow, DbTransaction, RuntimeContext, InboundRuntimeContext } from "../runtime-types.js";
 import { randomUUID } from "node:crypto";
 import { and, eq, lte } from "drizzle-orm";
@@ -18,13 +17,12 @@ type OwnershipOptions = {
   discordGatewayOwnerships: Map<string, DiscordGatewayOwnership>;
   discordGatewayStopTasks: Set<Promise<void>>;
   isShuttingDown: () => boolean;
-  isRuntimeInitializing: (endpointId: string, context: RuntimeContext) => boolean;
-  onStopped?: (endpointId: string) => void;
   readonly discordGatewayLeaseTtlMs?: number;
   readonly discordGatewayLeaseRenewalIntervalMs?: number;
   readonly discordGatewayLeaseWaitMs?: number;
   readonly renewDiscordGatewayLease?: (input: { companyId: string; credentialFingerprint: string; endpointId: string; expiresAt: Date; generation: number; leaseKey: string; token: string }) => Promise<boolean>;
 };
+const DISCORD_GATEWAY_LEASE_KEY = "discord_gateway_runtime";
 const DISCORD_GATEWAY_LEASE_TTL_MS = 15_000;
 const DISCORD_GATEWAY_LEASE_WAIT_MS = 20_000;
 const DISCORD_GATEWAY_LEASE_POLL_MS = 100;
@@ -75,7 +73,7 @@ export function createChatReceiverOwnership(db: Db, options: OwnershipOptions) {
 
   async function stopDiscordGatewayOwnership(
     ownership: DiscordGatewayOwnership,
-    stopOptions: { removeRuntime?: boolean; notifyStopped?: boolean } = {},
+    removeRuntime = true,
   ): Promise<void> {
     if (ownership.stopPromise) return ownership.stopPromise;
     ownership.stopping = true;
@@ -83,9 +81,12 @@ export function createChatReceiverOwnership(db: Db, options: OwnershipOptions) {
       clearInterval(ownership.renewTimer);
       ownership.renewTimer = null;
     }
+    if (discordGatewayOwnerships.get(ownership.endpointId) === ownership) {
+      discordGatewayOwnerships.delete(ownership.endpointId);
+    }
     ownership.stopPromise = (async () => {
       if (
-        stopOptions.removeRuntime !== false &&
+        removeRuntime &&
         ownership.context.endpointRuntime &&
         runtime.get(ownership.endpointId) === ownership.context.endpointRuntime
       ) {
@@ -103,10 +104,6 @@ export function createChatReceiverOwnership(db: Db, options: OwnershipOptions) {
       // The listener is stopped before the lease is released. A standby can
       // therefore acquire immediately without overlapping Gateway sessions.
       await releaseDiscordGatewayLeaseRow(ownership);
-      if (discordGatewayOwnerships.get(ownership.endpointId) === ownership) {
-        discordGatewayOwnerships.delete(ownership.endpointId);
-      }
-      if (!options.isShuttingDown() && stopOptions.notifyStopped !== false) options.onStopped?.(ownership.endpointId);
     })();
     discordGatewayStopTasks.add(ownership.stopPromise);
     void ownership.stopPromise.finally(() => {
@@ -117,24 +114,19 @@ export function createChatReceiverOwnership(db: Db, options: OwnershipOptions) {
     return ownership.stopPromise;
   }
 
-  function canRenewLocalOwnership(ownership: DiscordGatewayOwnership): boolean {
+  async function renewDiscordGatewayOwnership(
+    ownership: DiscordGatewayOwnership,
+  ): Promise<boolean> {
     if (
       options.isShuttingDown() ||
       ownership.stopping ||
       discordGatewayOwnerships.get(ownership.endpointId) !== ownership ||
-      ownership.context.discordGatewayOwned !== true
+      ownership.context.discordGatewayOwned !== true ||
+      ownership.context.endpointRuntime === undefined ||
+      runtime.get(ownership.endpointId) !== ownership.context.endpointRuntime
     ) {
       return false;
     }
-    return ownership.context.endpointRuntime === undefined
-      ? options.isRuntimeInitializing(ownership.endpointId, ownership.context)
-      : runtime.get(ownership.endpointId) === ownership.context.endpointRuntime;
-  }
-
-  async function renewDiscordGatewayOwnership(
-    ownership: DiscordGatewayOwnership,
-  ): Promise<boolean> {
-    if (!canRenewLocalOwnership(ownership)) return false;
     const proposedExpiresAt = new Date(
       Date.now() +
       (options.discordGatewayLeaseTtlMs ?? DISCORD_GATEWAY_LEASE_TTL_MS),
@@ -164,8 +156,7 @@ export function createChatReceiverOwnership(db: Db, options: OwnershipOptions) {
         },
         ["verifying", "active", "attention"],
       );
-      if (!current || current.companyId !== ownership.companyId || !leasedChatProvider(current.provider)
-          || !canRenewLocalOwnership(ownership)) return false;
+      if (!current || !leasedChatProvider(current.provider)) return false;
       const expiresAt = new Date(
         now.getTime() +
         (options.discordGatewayLeaseTtlMs ?? DISCORD_GATEWAY_LEASE_TTL_MS),
@@ -272,7 +263,6 @@ export function createChatReceiverOwnership(db: Db, options: OwnershipOptions) {
   async function ensureDiscordGatewayRuntimeIsCurrent(
     endpointId: string,
     context: RuntimeContext,
-    verification?: { renewLease: true },
   ): Promise<boolean> {
     const ownership = discordGatewayOwnerships.get(endpointId);
     if (
@@ -285,12 +275,7 @@ export function createChatReceiverOwnership(db: Db, options: OwnershipOptions) {
     ) {
       return false;
     }
-    if (verification?.renewLease) {
-      if (ownership.renewal) await ownership.renewal;
-      if (!canRenewLocalOwnership(ownership)) return false;
-      await refreshDiscordGatewayOwnership(ownership);
-      if (!canRenewLocalOwnership(ownership)) return false;
-    } else if (ownership.expiresAt.getTime() <= Date.now()) {
+    if (ownership.expiresAt.getTime() <= Date.now()) {
       // A host can resume after the local TTL while its durable token is still
       // authoritative. Reclaim that exact token before accepting buffered
       // callbacks. A standby takeover changes the token, so the CAS fails and
@@ -319,7 +304,7 @@ export function createChatReceiverOwnership(db: Db, options: OwnershipOptions) {
     context: RuntimeContext,
     waitForOwnership: boolean,
   ): Promise<DiscordGatewayOwnership | null> {
-    const receiverLeaseKey = leaseKeyForProvider(endpoint.provider)!;
+    const receiverLeaseKey = endpoint.provider === "imessage-photon" ? "photon_receiver_runtime" : DISCORD_GATEWAY_LEASE_KEY;
     const local = discordGatewayOwnerships.get(endpoint.id);
     if (
       local &&

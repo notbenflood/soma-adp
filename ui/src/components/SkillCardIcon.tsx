@@ -1,4 +1,4 @@
-import { skillAccentColor } from "@/lib/skill-create";
+import { skillAccentColor } from "@/lib/skill-accent";
 
 /**
  * Minimal shape needed to render a skill's square icon. `DiscoveryCard`

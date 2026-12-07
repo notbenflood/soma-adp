@@ -321,7 +321,7 @@ describe("WikiRouteSidebar", () => {
     });
   });
 
-  it("refreshes and leaves an archived active space after sidebar archive", async () => {
+  it.each(["ellipsis", "right click"])("archives the same sidebar space from %s", async (method) => {
     hostLocation = {
       pathname: "/PAP/wiki/spaces/engineering",
       search: "",
@@ -334,9 +334,16 @@ describe("WikiRouteSidebar", () => {
       } as never));
     });
 
-    act(() => {
-      (container.querySelector("[aria-label='Engineering space menu']") as HTMLButtonElement).click();
-    });
+    const trigger = container.querySelector<HTMLButtonElement>("[aria-label='Engineering space menu']")!;
+    if (method === "ellipsis") {
+      act(() => trigger.click());
+    } else {
+      const row = trigger.closest("[role=button]")!;
+      const event = new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true });
+      act(() => row.dispatchEvent(event));
+      expect(event.defaultPrevented).toBe(true);
+      expect(navigatedTo).toBeNull();
+    }
     const archiveButton = Array.from(container.querySelectorAll("button"))
       .find((button) => button.textContent?.includes("Archive space"));
 

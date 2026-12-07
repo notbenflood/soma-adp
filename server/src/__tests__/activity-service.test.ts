@@ -19,6 +19,7 @@ import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
 } from "./helpers/embedded-postgres.js";
+import { EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON } from "../services/run-liveness.ts";
 import { activityService } from "../services/activity.ts";
 import { issueReadSqlCondition } from "../services/authorization.ts";
 import { issueService } from "../services/issues.ts";
@@ -153,7 +154,7 @@ describeEmbeddedPostgres("activity service", () => {
     expect(result.map((event) => event.action)).toEqual(["test.newest", "test.middle"]);
   });
 
-  it("filters company activity rows whose entity is a private issue", async () => {
+  it("includes activity on legacy private issues for company viewers", async () => {
     const companyId = randomUUID();
     const privateIssueId = randomUUID();
     const openIssueId = randomUUID();
@@ -198,10 +199,17 @@ describeEmbeddedPostgres("activity service", () => {
       readCondition: await issueReadSqlCondition(db, actor),
     });
     expect(rows.map((row) => row.action)).toContain("open.changed");
-    expect(rows.map((row) => row.action)).not.toContain("private.changed");
+    expect(rows.map((row) => row.action)).toContain("private.changed");
   });
 
-  it.each([null, "native_provider_model_rejected", "adapter_failed"])("returns compact issue runs with bounded model rejection details: %s", async (errorCode) => {
+  it.each([
+    { errorCode: null },
+    { errorCode: "native_provider_model_rejected" },
+    { errorCode: "adapter_failed" },
+    { errorCode: "codex_history_unavailable", diagnostic: 'Error: turn/start failed: Too long. data: {"input_error_code":"input_too_large","max_chars":1048576,"actual_chars":1278633}', expectedCode: "codex_input_too_large" },
+    { errorCode: "codex_history_unavailable", resultDiagnostic: 'Error: turn/start: turn/start failed: Too long. data: {"input_error_code":"input_too_large","max_chars":1048576,"actual_chars":1278633}', phase: "read_threads", expectedCode: "codex_input_too_large" },
+    { errorCode: "codex_history_unavailable", diagnostic: 'history validation failed: {"input_error_code":"input_too_large"}', phase: "prepare_or_restore" },
+  ])("returns compact issue runs with bounded model rejection details: $errorCode ($expectedCode)", async ({ errorCode, diagnostic, resultDiagnostic, phase, expectedCode }) => {
     const companyId = randomUUID();
     const agentId = randomUUID();
     const issueId = randomUUID();
@@ -222,7 +230,7 @@ describeEmbeddedPostgres("activity service", () => {
       role: "engineer",
       status: "running",
       adapterType: "codex_local",
-      adapterConfig: {},
+      adapterConfig: { engine: "cli" },
       runtimeConfig: {},
       permissions: {},
     });
@@ -247,8 +255,10 @@ describeEmbeddedPostgres("activity service", () => {
       scopeKind: "issue",
       issueId,
       invocationSource: "assignment",
+      runtimeMode: "legacy",
       status: errorCode ? "failed" : "succeeded",
       errorCode,
+      stderrExcerpt: diagnostic,
       error: "provider-error".repeat(200),
       contextSnapshot: { issueId, queuedCommentSourceWakeIds: ["coalesced-queue"] },
       usageJson: {
@@ -260,6 +270,8 @@ describeEmbeddedPostgres("activity service", () => {
         enormousBlob: "x".repeat(256_000),
       },
       resultJson: {
+        stderr: resultDiagnostic,
+        codexHistoryFailure: phase ? { phase } : undefined,
         conversationReset: true,
         configurationIncomplete: { reason: "workspace_base_ref_unresolved", requestedRef: "main", fetchError: "private diagnostic" },
         billing_type: "metered",
@@ -287,6 +299,9 @@ describeEmbeddedPostgres("activity service", () => {
       queuedCommentSourceWakeIds: ["coalesced-queue"],
       invocationSource: "assignment",
       contextIssueId: issueId,
+      taskBound: true,
+      codexHistoryRepairCandidate: false,
+      errorCode: expectedCode ?? errorCode,
       error: errorCode === "native_provider_model_rejected" ? "provider-error".repeat(200).slice(0, 2000) : null,
     });
     expect(runs[0]?.usageJson).toEqual({
@@ -325,45 +340,35 @@ describeEmbeddedPostgres("activity service", () => {
     expect(runs[0]).not.toHaveProperty("contextSnapshot");
   });
 
-  it.each(["requested", "acknowledged", "pending_native", "missing_native", "wrong_run", "wrong_company",
-    "malformed_execution", "null_execution", "malformed_native"] as const)(
-    "projects only bounded, owner-matched Stop evidence in issue history: %s", async proof => {
-      const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
-      await db.insert(companies).values({ id: companyId, name: "Stop history", issuePrefix: `S${companyId.slice(0, 6)}` });
-      await db.insert(agents).values({ id: agentId, companyId, name: "Stopped runner", adapterType: "process" });
-      await db.insert(issues).values({ id: issueId, companyId, title: "Stop the current run", assigneeAgentId: agentId });
-      const native = { schema: "paperclip.native-cancellation.v1", runId, companyId,
-        dispatchState: proof === "pending_native" ? "pending" : "acknowledged",
-        intentAuditId: "private-stop-proof", effects: ["private-stop-proof"], secret: "private-stop-proof" };
-      const result: Record<string, unknown> = {
-        executionCancellation: { state: proof === "requested" ? "requested" : "acknowledged",
-          proof: "private-stop-proof", secret: "private-stop-proof" },
-        nativeCancellation: native, unrelated: "private-stop-proof",
-      };
-      if (proof === "missing_native") delete result.nativeCancellation;
-      if (proof === "wrong_run") native.runId = randomUUID();
-      if (proof === "wrong_company") native.companyId = randomUUID();
-      if (proof === "malformed_native") result.nativeCancellation = { ...native, dispatchState: { secret: "private-stop-proof" } };
-      if (proof === "malformed_execution") result.executionCancellation = { state: { secret: "private-stop-proof" } };
-      if (proof === "null_execution") result.executionCancellation = null;
-      await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, issueId, scopeKind: "issue",
-        nativeIssueId: issueId, runtimeMode: "native", status: "cancelled", finishedAt: new Date(),
-        contextSnapshot: { issueId }, livenessState: "advanced", resultJson: result });
-
-      const rows = await activityService(db).runsForIssue(companyId, issueId);
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ runId, runtimeMode: "native", status: "cancelled" });
-      expect(rows[0]!.resultJson).toEqual({
-        executionCancellation: { state: proof === "requested" ? "requested"
-          : proof === "malformed_execution" || proof === "null_execution" ? "unknown" : "acknowledged" },
-        ...(["missing_native", "wrong_run", "wrong_company", "malformed_native"].includes(proof) ? {} : {
-          nativeCancellation: { schema: "paperclip.native-cancellation.v1", runId, companyId,
-            dispatchState: proof === "pending_native" ? "pending" : "acknowledged" },
-        }),
-      });
-      expect(JSON.stringify(rows)).not.toContain("private-stop-proof");
-    },
-  );
+  it("does not repeatedly backfill an intentional operator-stop null, while other nulls still classify", async () => {
+    const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID();
+    await db.insert(companies).values({ id: companyId, name: "Stop classification", issuePrefix: "STP" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Stopped agent" });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Unfinished task", status: "in_progress" });
+    const old = new Date("2026-01-01T00:00:00Z");
+    const cancellation = { source: "operator", expected: true, initiator: { type: "user" }, reason: "Stopped", recordedAt: old.toISOString() };
+    const [settled, pending, unexpected, historical, malformed, mixed] = await db.insert(heartbeatRuns).values([
+      { status: "cancelled", livenessReason: EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON, resultJson: { cancellation } },
+      { status: "cancelled", livenessReason: null, resultJson: { cancellation } },
+      { status: "failed", livenessReason: EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON, resultJson: { cancellation } },
+      { status: "cancelled", livenessState: "failed", livenessReason: "Run ended with cancelled", resultJson: { cancellation } },
+      { status: "cancelled", livenessReason: EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON, resultJson: { cancellation: { ...cancellation, expected: "true" } } },
+      { status: "cancelled", livenessState: "failed", livenessReason: EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON, resultJson: { cancellation } },
+    ].map(value => ({ ...value, id: randomUUID(), companyId, agentId, issueId, scopeKind: "issue", invocationSource: "assignment", contextSnapshot: { issueId },
+      livenessState: value.livenessState ?? null, startedAt: old, finishedAt: old, updatedAt: old }))).returning();
+    const service = activityService(db);
+    await waitForIssueRun(service, companyId, issueId, entry => entry.runId === unexpected!.id && entry.livenessState === "failed");
+    await waitForIssueRun(service, companyId, issueId, entry => entry.runId === pending!.id && entry.livenessReason === EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON);
+    await waitForIssueRun(service, companyId, issueId, entry => entry.runId === historical!.id && entry.livenessState === null);
+    await waitForIssueRun(service, companyId, issueId, entry => entry.runId === malformed!.id && entry.livenessState === "failed");
+    await waitForIssueRun(service, companyId, issueId, entry => entry.runId === mixed!.id && entry.livenessState === null);
+    const rows = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.companyId, companyId));
+    expect(rows.find(row => row.id === settled!.id)?.updatedAt).toEqual(old);
+    expect(rows.find(row => row.id === pending!.id)).toMatchObject({ livenessState: null, livenessReason: EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON });
+    expect(rows.find(row => row.id === historical!.id)).toMatchObject({ livenessState: null, livenessReason: EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON });
+    expect(rows.find(row => row.id === mixed!.id)).toMatchObject({ livenessState: null, livenessReason: EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON });
+    expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]!.status).toBe("in_progress");
+  });
 
   it("backfills missing liveness for completed issue runs before returning the ledger", async () => {
     const companyId = randomUUID();

@@ -1,4 +1,4 @@
-import { getConnectableAppDefinition } from "./app-definitions.js";
+import { getConnectableAppDefinition } from "./connection-metadata.js";
 import type { AppDefinition } from "./types/app-definition.js";
 
 export function getAppDefinitionForApplicationKey(key: unknown): AppDefinition | null {

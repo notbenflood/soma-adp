@@ -42,6 +42,8 @@ no Cloud user identity is synthesized for the CLI's unauthenticated requests.
 
 ## Security: safe invocation for content-bearing arguments
 
+For this private source deployment, use the installed `paperclipai` binary on `PATH`. It runs the location-preserving CLI bundle from the same checkout as the server. Do not use `npx paperclipai`: outside an npm-installed project it can fetch a different published version. If the binary is unavailable, use the instance HTTP API. The npm installation examples below describe upstream distribution, not this deployment.
+
 Use `npx paperclipai` for any command whose argument can hold untrusted or
 semi-trusted content. Untrusted content includes issue text, comment bodies,
 Markdown, pasted snippets, and model output. `npx` runs the CLI binary directly.

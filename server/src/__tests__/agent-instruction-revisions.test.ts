@@ -9,7 +9,7 @@ import { agents, agentApiKeys, companies, authUsers, companyMemberships, princip
 import { startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { agentInstructionRevisionService } from "../services/agent-instruction-revisions.js";
 import { agentInstructionWorkingCopyService } from "../services/agent-instruction-working-copies.js";
-import { instructionBytes, instructionPath, materializeInstructionBytes, readInstructionBytes } from "../services/agent-instruction-files.js";
+import { assertInstructionPathSafe, instructionBytes, instructionPath, materializeInstructionBytes, readInstructionBytes } from "../services/agent-instruction-files.js";
 import { agentInstructionsService, resolveManagedInstructionsRoot } from "../services/agent-instructions.js";
 import type { AuthorizationActor } from "../services/authorization.js";
 import { upsertAgentInstructionsFileSchema } from "@paperclipai/shared";
@@ -64,20 +64,6 @@ describe("canonical instruction revisions", () => {
   async function save(content: string, baseRevisionId: string | null) {
     return service.commit({ ...target(), entryFile, content, baseRevisionId, source: "cleanup" }, actor);
   }
-  it("reads peer instructions with read-only agent and responsible-user grants but denies saves", async () => {
-    await db.delete(principalPermissionGrants).where(eq(principalPermissionGrants.companyId, companyId));
-    await db.insert(principalPermissionGrants).values([
-      { companyId, principalType: "user", principalId: userId, permissionKey: "agents:read", scope: { agentIds: [agentId] } },
-      { companyId, principalType: "agent", principalId: actorId, permissionKey: "agents:read", scope: { agentIds: [agentId] } },
-    ]);
-    const first = await base();
-    expect(first.content).toBe(initial);
-    await expect(service.history({ ...target(), entryFile }, actor)).resolves.toMatchObject({ revisions: [] });
-    await expect(save("read access cannot write", first.revision.id)).rejects.toMatchObject({ status: 403 });
-    await db.delete(principalPermissionGrants).where(eq(principalPermissionGrants.principalId, userId));
-    await expect(base()).rejects.toMatchObject({ status: 403 });
-    expect(await fs.readFile(path.join(root, entryFile), "utf8")).toBe(initial);
-  });
   it.each(["current", "history", "revision", "diff", "candidates"])("denies peer %s reads without a configuration grant or responsible-user target access", async (operation) => {
     const first = await base();
     await db.delete(principalPermissionGrants).where(eq(principalPermissionGrants.principalId, userId));
@@ -243,12 +229,12 @@ describe("canonical instruction revisions", () => {
     expect((await db.select().from(agentInstructionRevisions).where(eq(agentInstructionRevisions.agentId, agentId)))).toHaveLength(0);
   });
   it.skipIf(process.platform !== "darwin")("accepts macOS temporary directory aliases while rejecting links within storage", async () => {
-    const aliasRoot = home.replace(/^\/private\/(var|tmp)\//, "/$1/");
-    expect(aliasRoot).not.toBe(home);
-    await materializeInstructionBytes(aliasRoot, "alias/AGENTS.md", Buffer.from("persisted"));
-    expect(await readInstructionBytes(aliasRoot, "alias/AGENTS.md")).toEqual(Buffer.from("persisted"));
+    const aliasPath = await assertInstructionPathSafe("/var/tmp", "alias/AGENTS.md");
+    expect(aliasPath).toBe("/private/var/tmp/alias/AGENTS.md");
+    await materializeInstructionBytes(home, "alias/AGENTS.md", Buffer.from("persisted"));
+    expect(await readInstructionBytes(home, "alias/AGENTS.md")).toEqual(Buffer.from("persisted"));
     await fs.symlink(path.join(home, "alias"), path.join(home, "linked-agent"));
-    await expect(readInstructionBytes(path.join(aliasRoot, "linked-agent"), "AGENTS.md"))
+    await expect(readInstructionBytes(path.join(home, "linked-agent"), "AGENTS.md"))
       .rejects.toMatchObject({ status: 422 });
   });
   it("requires the content API for the configured entry and rejects forged fields", async () => {

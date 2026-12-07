@@ -37,6 +37,7 @@ export function createCodexJsonlParser() {
   let errorMessage: string | null = null;
   let sawProtocolEvent = false;
   let sawProtocolTerminalEvent = false;
+  let sawProviderWork = false;
   let usageReported = false;
   let usageComplete = false;
   const usage = {
@@ -55,6 +56,14 @@ export function createCodexJsonlParser() {
 
       const type = asString(event.type, "");
       if (type) sawProtocolEvent = true;
+      const item = parseObject(event.item);
+      // Codex emits these advisories before it asks the provider to run a turn.
+      const modelAdvisory = type === "item.completed" && item.type === "error" &&
+        /^(?:Model metadata for `[^`]+` not found\.|This session was recorded with model `[^`]+` but is resuming with `[^`]+`\.)/
+          .test(asString(item.message, ""));
+      if ((type.startsWith("item.") && !modelAdvisory) || type === "turn.completed") {
+        sawProviderWork = true;
+      }
       if (type === "error" || type === "turn.completed" || type === "turn.failed") {
         sawProtocolTerminalEvent = true;
         const reported = parseObject(event.usage);
@@ -82,7 +91,6 @@ export function createCodexJsonlParser() {
       }
 
       if (type === "item.completed") {
-        const item = parseObject(event.item);
         if (asString(item.type, "") === "agent_message") {
           const text = asString(item.text, "");
           if (text) finalMessage = text;
@@ -106,6 +114,7 @@ export function createCodexJsonlParser() {
       errorMessage,
       sawProtocolEvent,
       sawProtocolTerminalEvent,
+      sawProviderWork,
       usageReported,
       usageComplete,
     };

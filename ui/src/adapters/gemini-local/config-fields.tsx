@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/select";
 import { configFieldsForSection } from "../config-sections";
 import type { AdapterConfigFieldsProps } from "../types";
 import {
@@ -37,7 +38,8 @@ export function GeminiLocalConfigFields({
         environment owns both, so the managed-sandbox-only policy hides them.
       */}
       {!managedSandboxOnly && <Field label="Execution engine" hint="Default uses ACP. If ACP is unavailable, the run fails with a setup error. Choose CLI explicitly to use it.">
-        <select
+        <NativeSelect
+          aria-label="Execution engine"
           className={inputClass}
           value={engine}
           onChange={(e) => {
@@ -50,7 +52,7 @@ export function GeminiLocalConfigFields({
           <option value="auto">Default (ACP)</option>
           <option value="cli">Gemini CLI</option>
           <option value="acp">ACP</option>
-        </select>
+        </NativeSelect>
       </Field>}
       {acpSelected && (
         <>
@@ -77,7 +79,8 @@ export function GeminiLocalConfigFields({
             </Field>
           )}
           <Field configSection="runPolicy" label="ACP session mode" hint="Persistent keeps ACP session state between runs. One-shot starts fresh each run.">
-            <select
+            <NativeSelect
+              aria-label="ACP session mode"
               className={inputClass}
               value={
                 isCreate
@@ -93,13 +96,14 @@ export function GeminiLocalConfigFields({
             >
               <option value="persistent">Persistent</option>
               <option value="oneshot">One-shot</option>
-            </select>
+            </NativeSelect>
           </Field>
           <Field
             label="ACP non-interactive permissions"
             hint="Fallback if the ACP agent asks for input outside an interactive session."
           >
-            <select
+            <NativeSelect
+              aria-label="ACP non-interactive permissions"
               className={inputClass}
               value={
                 isCreate
@@ -115,7 +119,7 @@ export function GeminiLocalConfigFields({
             >
               <option value="deny">Deny</option>
               <option value="fail">Fail</option>
-            </select>
+            </NativeSelect>
           </Field>
           {!managedSandboxOnly && (
             <Field

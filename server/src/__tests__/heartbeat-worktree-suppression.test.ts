@@ -303,7 +303,7 @@ describeEmbeddedPostgres("heartbeat worktree suppression", () => {
 
     const userRun = await heartbeat.wakeup(agentId, {
       source: "on_demand",
-      triggerDetail: "manual",
+      triggerDetail: "user",
       payload: { issueId },
       contextSnapshot: { issueId, skipIssueComment: true },
       requestedByActorType: "user",
@@ -343,7 +343,6 @@ describeEmbeddedPostgres("heartbeat worktree suppression", () => {
       .orderBy(heartbeatRuns.createdAt);
     expect(runs.map((entry) => entry.contextSnapshot?.wakeReason)).toEqual([
       "issue_assigned",
-      "issue_review_path_lost",
     ]);
   }, 10_000);
 

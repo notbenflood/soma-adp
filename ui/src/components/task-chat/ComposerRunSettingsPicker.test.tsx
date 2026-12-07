@@ -36,7 +36,7 @@ async function click(label: string) {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 
-function render(onAssigneeChange: (value: string) => void, onSettingsChange: () => void, useCatalog = false, props: Partial<ComponentProps<typeof ComposerRunSettingsPicker>> = {}, insideDialog = false) {
+function render(onAssigneeChange: (value: string) => void, onSettingsChange: (settings: ComposerRunSettings | null) => void, useCatalog = false, props: Partial<ComponentProps<typeof ComposerRunSettingsPicker>> = {}, insideDialog = false) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -61,22 +61,51 @@ afterEach(() => {
 });
 
 describe("composer assignee picker", () => {
-  it.each([false, true])("allows model and effort changes with a fixed conversation agent (mobile: %s)", async (mobile) => {
-    const onAssigneeChange = vi.fn();
-    const onSettingsChange = vi.fn();
-    render(onAssigneeChange, onSettingsChange, false, { allowAssigneeChange: false, mobile,
-      modelOptionsOverride: [{ id: "gpt-6-astra", label: "GPT-6 Astra" }] });
-    expect(container!.querySelector('[aria-label="Select assignee"]')).toBeNull();
+  it("shows the supported model controls on mobile with a fixed assignee", async () => {
+    const change = vi.fn();
+    const sol = { ...agent, adapterConfig: { model: "gpt-6.2-sol" } };
+    render(vi.fn(), change, false, {
+      mobile: true, onAssigneeChange: undefined, agents: new Map([[sol.id, sol]]),
+      settings: { model: null, effort: "high", fast: false },
+    });
     await click("Select model and effort");
     expect(document.querySelector('[aria-label="Choose assignee"]')).toBeNull();
-    expect(document.querySelector('input[aria-label="Effort"]')).not.toBeNull();
-    await click("Choose exact model");
-    await click("GPT-6 Astra");
-    expect(onSettingsChange).toHaveBeenLastCalledWith({ model: "gpt-6-astra", effort: "high", fast: false });
-    expect(onAssigneeChange).not.toHaveBeenCalled();
+    const thinking = document.querySelector('[role="group"][aria-label="Thinking"]')!;
+    const choices = [...thinking.querySelectorAll("button")];
+    expect(choices.map((button) => button.textContent)).toEqual(
+      ["Default", "Low", "Medium", "High", "Extra High", "Max", "Ultra"],
+    );
+    expect(choices.find((button) => button.textContent === "High")?.getAttribute("aria-pressed")).toBe("true");
+    flushSync(() => choices.find((button) => button.textContent === "Ultra")!.click());
+    expect(change).toHaveBeenLastCalledWith({ model: null, effort: "ultra", fast: false });
+    await click("Fast mode");
+    expect(change).toHaveBeenLastCalledWith({ model: null, effort: "high", fast: true });
   });
 
-  it.each([false, true])("keeps the trigger stable until the picker closes (mobile: %s)", async (mobile) => {
+  it("changes Thinking, Speed and Plan from a desktop composer with a fixed assignee", async () => {
+    const change = vi.fn();
+    const togglePlan = vi.fn();
+    const sol = { ...agent, adapterConfig: { model: "gpt-6.2-sol" } };
+    render(vi.fn(), change, false, {
+      mobile: false, onAssigneeChange: undefined, agents: new Map([[sol.id, sol]]),
+      settings: { model: null, effort: "high", fast: false },
+      planning: { active: false, toggle: togglePlan },
+    });
+    await click("Fast speed");
+    expect(change).toHaveBeenLastCalledWith({ model: null, effort: "high", fast: true });
+    await click("Plan mode");
+    expect(togglePlan).toHaveBeenCalledOnce();
+    const thinking = container!.querySelector('[aria-label="Thinking: High"]')!;
+    await act(async () => thinking.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    const levels = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+    expect(levels.map((level) => level.textContent)).toEqual(["Default", "Low", "Medium", "High", "Extra High", "Max", "Ultra"]);
+    expect(levels.find((level) => level.textContent === "High")?.getAttribute("aria-checked")).toBe("true");
+    await act(async () => levels.find((level) => level.textContent === "Ultra")!.click());
+    expect(change).toHaveBeenLastCalledWith({ model: null, effort: "ultra", fast: false });
+    expect(container!.querySelector('[aria-label="Select assignee"]')).toBeNull();
+  });
+
+  it.each([false, true])("shows the selected model and effort around picker changes (mobile: %s)", async (mobile) => {
     function ControlledPicker() {
       const [settings, setSettings] = useState({ model: "gpt-6-sol", effort: "high", fast: false });
       return <ComposerRunSettingsPicker companyId="company-1" assigneeValue="agent:a1" currentAssigneeValue="agent:a1"
@@ -91,24 +120,19 @@ describe("composer assignee picker", () => {
     const label = () => container!.querySelector('[data-testid="task-chat-composer-model-label"]')!.textContent;
     expect(label()).toBe("GPT-6 Sol");
     await click("Select model and effort");
-    expect(label()).toBe("Select model");
-    const range = document.querySelector<HTMLInputElement>('input[aria-label="Effort"]')!;
-    flushSync(() => {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(range, "1");
-      range.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    expect(range.getAttribute("aria-valuetext")).toBe("Low");
-    expect(label()).toBe("Select model");
-    expect(container!.querySelector('[aria-label="Select model and effort"]')!.textContent).not.toContain("Low");
+    expect(label()).toBe(mobile ? "Select model" : "GPT-6 Sol");
+    const low = [...document.querySelectorAll('[aria-label="Thinking"] button')].find((button) => button.textContent === "Low") as HTMLButtonElement;
+    flushSync(() => low.click());
+    expect(low.getAttribute("aria-pressed")).toBe("true");
+    expect(label()).toBe(mobile ? "Select model" : "GPT-6 Sol");
     await click("Choose assignee");
-    expect(label()).toBe("Select model");
     await click("Clippy");
     expect(label()).toBe("GPT-6 Sol");
-    expect(container!.querySelector('[aria-label="Select model and effort"]')!.textContent).toContain("Low");
+    expect(container!.querySelector(mobile ? '[aria-label="Select model and effort"]' : '[aria-label="Thinking: Low"]')?.textContent).toContain("Low");
     await click("Select model and effort");
     await click("Choose exact model");
     await click("GPT-6 Astra");
-    expect(label()).toBe("Select model");
+    expect(label()).toBe(mobile ? "Select model" : "GPT-6 Astra");
     if (mobile) await click("Close picker");
     else {
       await act(async () => {
@@ -117,7 +141,7 @@ describe("composer assignee picker", () => {
       });
     }
     expect(label()).toBe("GPT-6 Astra");
-    expect(container!.querySelector('[aria-label="Select model and effort"]')!.textContent).toContain("Low");
+    expect(container!.querySelector(mobile ? '[aria-label="Select model and effort"]' : '[aria-label="Thinking: Low"]')?.textContent).toContain("Low");
   });
 
   it.each([
@@ -176,7 +200,7 @@ describe("composer assignee picker", () => {
     render(vi.fn(), vi.fn(), false, { settings: null, agents: new Map([[agent.id, defaultAgent]]),
       modelOptionsOverride: [{ id: "claude-opus-5", label: "Claude Opus 5" }] });
     await click("Select model and effort");
-    expect(document.querySelector('[aria-label="Effort"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Thinking"], button[aria-label^="Thinking:"]')).toBeNull();
   });
 
   it.each([
@@ -196,12 +220,8 @@ describe("composer assignee picker", () => {
     const onSettingsChange = vi.fn();
     render(vi.fn(), onSettingsChange, false, { modelOptionsOverride: [{ id: "gpt-6-astra", label: "GPT-6 Astra" }] });
     await click("Select model and effort");
-    const range = document.querySelector<HTMLInputElement>('input[aria-label="Effort"]')!;
-    flushSync(() => {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(range, "1");
-      range.dispatchEvent(new Event("change", { bubbles: true }));
-      range.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    const low = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Thinking"] button')].find((button) => button.textContent === "Low")!;
+    flushSync(() => low.click());
     expect(getLastComposerEffort("company-1")).toBe("low");
     await click("Choose exact model");
     await click("GPT-6 Astra");
@@ -276,9 +296,9 @@ describe("composer assignee picker", () => {
     expect(choices.some((item) => item.includes("GPT-6 Sol"))).toBe(false);
   });
 
-  it.each(["copilot", "antigravity"])("keeps %s discovery passive during reconnect reconciliation and refreshes on opening", async acpxAgent => {
+  it("keeps Copilot discovery passive during reconnect reconciliation and refreshes on opening", async () => {
     const copilot = { ...agent, adapterType: "paperclip_runner", defaultEnvironmentId: "daytona-1",
-      adapterConfig: { provider: "acpx", acpxAgent, model: "gpt-5.6-luna" } } as Agent;
+      adapterConfig: { provider: "acpx", acpxAgent: "copilot", model: "gpt-5.6-luna" } } as Agent;
     const loadModels = vi.spyOn(agentsApi, "adapterModels")
       .mockResolvedValueOnce([{ id: "gpt-5.6-luna", label: "Copilot Luna" }])
       .mockResolvedValue([{ id: "gpt-5.6-luna", label: "Updated Copilot Luna" }]);
@@ -301,40 +321,25 @@ describe("composer assignee picker", () => {
     expect(document.body.textContent).toContain("Updated Copilot Luna");
   });
 
-  it.each([
-    { name: "Copilot", acpxAgent: "copilot", provider: "github", method: "api_key", model: "gpt-5.6-luna", label: "Copilot Luna" },
-    { name: "Antigravity", acpxAgent: "antigravity", provider: "google", method: "subscription", model: "gemini-exact", label: "Personal Gemini" },
-  ] as const)("discovers $name task models with the assignee connection and environment", async ({ acpxAgent, provider, method, model, label }) => {
-    const binding = { provider, method, mode: "shared", connectionId: "11111111-1111-4111-8111-111111111111", grantId: "33333333-3333-4333-8333-333333333333" } as const;
-    const selectedAgent = { ...agent, adapterType: "paperclip_runner", defaultEnvironmentId: "daytona-1",
-      adapterConfig: { provider: "acpx", acpxAgent, model }, runtimeConfig: { aiConnection: binding } } as Agent;
-    const loadModels = vi.spyOn(agentsApi, "adapterModels").mockResolvedValueOnce([{ id: model, label }]);
-    render(vi.fn(), vi.fn(), true, { agents: new Map([[agent.id, selectedAgent]]), settings: null });
+  it("discovers Copilot task models with the assignee connection and environment", async () => {
+    const binding = { provider: "github", method: "api_key", mode: "shared", connectionId: "11111111-1111-4111-8111-111111111111", grantId: "33333333-3333-4333-8333-333333333333" } as const;
+    const copilot = { ...agent, adapterType: "paperclip_runner", defaultEnvironmentId: "daytona-1",
+      adapterConfig: { provider: "acpx", acpxAgent: "copilot", model: "gpt-5.6-luna" },
+      runtimeConfig: { aiConnection: binding } } as Agent;
+    const loadModels = vi.spyOn(agentsApi, "adapterModels").mockResolvedValueOnce([
+      { id: "gpt-5.6-luna", label: "Copilot Luna" },
+    ]);
+    render(vi.fn(), vi.fn(), true, { agents: new Map([[agent.id, copilot]]), settings: null });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(loadModels).not.toHaveBeenCalled();
     await click("Select model and effort");
     expect(loadModels).toHaveBeenCalledWith("company-1", "paperclip_runner", {
       environmentId: "daytona-1", provider: "acpx", poolId: undefined,
-      acpxAgent, agentId: agent.id, aiConnection: binding,
+      acpxAgent: "copilot", agentId: agent.id, aiConnection: binding,
     });
     await click("Choose exact model");
-    expect(document.body.textContent).toContain(label);
+    expect(document.body.textContent).toContain("Copilot Luna");
     expect(document.body.textContent).not.toContain("Claude Sonnet");
-  });
-
-  it.each(["subscription", "api_key"] as const)("allows an exact Antigravity model absent from its %s catalog", async method => {
-    const selectedAgent = { ...agent, adapterType: "paperclip_runner",
-      adapterConfig: { provider: "acpx", acpxAgent: "antigravity", model: "gemini-default" },
-      runtimeConfig: { aiConnection: { provider: "google", method, mode: "responsible_user" } } } as Agent;
-    vi.spyOn(agentsApi, "adapterModels").mockResolvedValue([{ id: "gemini-listed", label: "Listed native model" }]);
-    const onSettingsChange = vi.fn();
-    render(vi.fn(), onSettingsChange, true, { agents: new Map([[agent.id, selectedAgent]]), settings: null,
-      initialOpen: true, initialView: "models", initialModelSearch: "gemini-custom-exact" });
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-    const manual = [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("Use exact ID"));
-    expect(manual?.disabled).toBe(false);
-    await act(async () => manual!.click());
-    expect(onSettingsChange).toHaveBeenLastCalledWith(expect.objectContaining({ model: "gemini-custom-exact" }));
   });
 
   it("preserves settings when the selected assignee is chosen again", async () => {
@@ -372,7 +377,7 @@ describe("composer assignee picker", () => {
     expect(container!.textContent).not.toContain("High");
     await click("Select assignee");
     expect(document.querySelector('[aria-label="Search assignees"]')).not.toBeNull();
-    expect(document.querySelector('[aria-label="Effort"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Thinking"], button[aria-label^="Thinking:"]')).toBeNull();
     expect(document.querySelector('[aria-label="Choose exact model"]')).toBeNull();
     expect(document.body.textContent).not.toContain("Choose an agent");
     expect(loadModels).not.toHaveBeenCalled();
@@ -389,7 +394,7 @@ describe("composer assignee picker", () => {
     await click("Select assignee");
     expect(document.querySelector('[aria-label="Search assignees"]')).not.toBeNull();
     expect(document.querySelector('[aria-label="Choose exact model"]')).toBeNull();
-    expect(document.querySelector('[aria-label="Effort"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Thinking"], button[aria-label^="Thinking:"]')).toBeNull();
     expect(loadModels).not.toHaveBeenCalled();
     expect(onSettingsChange).not.toHaveBeenCalled();
   });
@@ -421,7 +426,7 @@ describe("composer assignee picker", () => {
     expect(container!.querySelector('[aria-label="Select model and effort"]')).toBeNull();
     expect(document.querySelector('[aria-label="Search or paste a model ID"]')).toBeNull();
     expect(document.querySelector('[aria-label="Choose exact model"]')).toBeNull();
-    expect(document.querySelector('[aria-label="Effort"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Thinking"], button[aria-label^="Thinking:"]')).toBeNull();
     expect(document.querySelector('[data-testid="model-unavailable"]')?.textContent).toContain("Muse chooses its model and effort");
     expect(onSettingsChange).toHaveBeenCalledOnce();
     expect(onSettingsChange).toHaveBeenCalledWith(null);

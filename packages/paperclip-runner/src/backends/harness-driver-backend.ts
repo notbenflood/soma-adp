@@ -34,7 +34,7 @@ const MAX_RECOVERY_SEMANTIC_RESULT_DEPTH = 128;
 export class HarnessDriverBackend implements NativeSessionBackend {
   readonly #driver: HarnessDriver;
 
-  constructor(driver: HarnessDriver, readonly preparedTaskConstraints?: readonly string[], private readonly terminalDrainTimeoutMs?: number) {
+  constructor(driver: HarnessDriver, readonly preparedTaskConstraints?: readonly string[]) {
     this.#driver = driver;
   }
 
@@ -74,7 +74,7 @@ export class HarnessDriverBackend implements NativeSessionBackend {
         .catch(() => undefined);
       throw error;
     }
-    return new HarnessNativeSession(input, session, undefined, (await this.#driver.descriptor()).capabilities.steering, this.terminalDrainTimeoutMs);
+    return new HarnessNativeSession(input, session, undefined, (await this.#driver.descriptor()).capabilities.steering);
   }
 
   async recoverSession(
@@ -162,11 +162,7 @@ export class HarnessDriverBackend implements NativeSessionBackend {
       recoveryOptions,
     );
     if (!recovered.recovered || recovered.session === undefined) {
-      return {
-        recovered: false,
-        reason: recovered.reason,
-        ...(recovered.failureClass ? { failureClass: recovered.failureClass } : {}),
-      };
+      return { recovered: false, reason: recovered.reason };
     }
     try {
       assertProviderSessionIdentity(
@@ -190,7 +186,6 @@ export class HarnessDriverBackend implements NativeSessionBackend {
         recovered.session,
         recoveredTerminal,
         (await this.#driver.descriptor()).capabilities.steering,
-        this.terminalDrainTimeoutMs,
       ),
     };
   }
@@ -446,7 +441,6 @@ class HarnessNativeSession implements NativeSession {
     session: HarnessSession,
     terminal?: PrpTerminalState | null,
     steeringSupported = false,
-    private readonly terminalDrainTimeoutMs?: number,
   ) {
     this.#steeringSupported = steeringSupported;
     this.#input = structuredClone(input);
@@ -772,7 +766,6 @@ class HarnessNativeSession implements NativeSession {
     this.revokeTurnPublication();
     const interrupt = this.#session.interrupt;
     return {
-      ...(this.terminalDrainTimeoutMs === undefined ? {} : { terminalDrainTimeoutMs: this.terminalDrainTimeoutMs }),
       cleanup:
         interrupt === undefined
           ? Promise.resolve()

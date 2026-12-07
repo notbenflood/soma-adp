@@ -39,7 +39,6 @@ export const externalObjectCategoryIcon: Record<string, LucideIcon> = {
   closed: Circle,
   archived: Archive,
   auth_required: KeyRound,
-  rate_limited: AlertCircle,
   unreachable: CloudOff,
 };
 
@@ -71,7 +70,6 @@ export function externalObjectIconForKey(iconKey: string | null | undefined): Lu
 
 export function externalObjectIconForLiveness(liveness: string): LucideIcon | null {
   if (liveness === "auth_required") return KeyRound;
-  if (liveness === "rate_limited") return AlertCircle;
   if (liveness === "unreachable") return CloudOff;
   return null;
 }
@@ -87,7 +85,6 @@ const CATEGORY_LABELS: Record<string, string> = {
   closed: "Closed",
   archived: "Archived",
   auth_required: "Authorization required",
-  rate_limited: "Rate limited",
   unreachable: "Unreachable",
 };
 
@@ -100,7 +97,6 @@ const LIVENESS_LABELS: Record<string, string> = {
   fresh: "Fresh",
   stale: "Stale",
   auth_required: "Requires auth",
-  rate_limited: "Rate limited",
   unreachable: "Unreachable",
 };
 
@@ -155,7 +151,6 @@ const CATEGORY_TONE_FALLBACK: Record<string, ExternalObjectStatusTone> = {
   closed: "muted",
   archived: "muted",
   auth_required: "warning",
-  rate_limited: "warning",
   unreachable: "danger",
 };
 

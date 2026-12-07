@@ -1,5 +1,7 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "../../lib/utils";
 
 export function PropertySection({
@@ -8,6 +10,8 @@ export function PropertySection({
   title,
   first,
   streamlined,
+  collapsible,
+  defaultOpen = false,
 }: {
   children: ReactNode;
   className?: string;
@@ -16,19 +20,46 @@ export function PropertySection({
   /** First section drops the top padding on its header. */
   first?: boolean;
   streamlined?: boolean;
+  collapsible?: boolean;
+  defaultOpen?: boolean;
 }) {
+  // Follow the default as section data arrives until the user chooses a state.
+  const [userOpen, setUserOpen] = useState<boolean>();
+  const labelClassName = cn(
+    streamlined
+      ? "pb-1 font-mono text-(length:--text-nano) font-normal uppercase tracking-wide text-muted-foreground/70"
+      : "text-xs font-semibold uppercase tracking-wide text-muted-foreground pb-1",
+    first ? "pt-0" : "pt-3",
+  );
+
+  if (title && collapsible) {
+    return (
+      <Collapsible asChild open={userOpen ?? defaultOpen} onOpenChange={setUserOpen}>
+        <div className={className} data-property-section="true">
+          <CollapsibleTrigger
+            data-slot="property-section-label"
+            data-streamlined={streamlined || undefined}
+            className={cn(
+              labelClassName,
+              "group flex w-full items-center gap-1.5 rounded-sm text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            )}
+          >
+            <ChevronRight aria-hidden className="size-3 shrink-0 group-data-[state=open]:rotate-90" />
+            {title}
+          </CollapsibleTrigger>
+          <CollapsibleContent className="space-y-0.5">{children}</CollapsibleContent>
+        </div>
+      </Collapsible>
+    );
+  }
+
   return (
     <div className={className} data-property-section="true">
       {title ? (
         <div
           data-slot="property-section-label"
           data-streamlined={streamlined || undefined}
-          className={cn(
-            streamlined
-              ? "pb-1 font-mono text-(length:--text-nano) font-normal uppercase tracking-wide text-muted-foreground/70"
-              : "text-xs font-semibold uppercase tracking-wide text-muted-foreground pb-1",
-            first ? "pt-0" : "pt-3",
-          )}
+          className={labelClassName}
         >
           {title}
         </div>

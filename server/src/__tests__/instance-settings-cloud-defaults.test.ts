@@ -43,7 +43,7 @@ describe("applyCloudCatalogDefaults", () => {
     );
     expect(experimental.enableNativeRunner).toBe(false);
     // Flags with matching defaults are untouched.
-    expect(experimental.enableStreamlinedUi).toBe(true);
+    expect(experimental.enableStreamlinedLeftNavigation).toBe(true);
   });
 
   it("keeps an explicit tenant value", () => {

@@ -1,30 +1,23 @@
-import { agents, applyPendingMigrations, companies, createDb, issues, routines, routineTriggers } from "@paperclipai/db";
+import { agents, companies, createDb, issues, routines, routineTriggers } from "@paperclipai/db";
 import { sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import type { createDeliveryWorkCoordinator } from "../services/delivery-work-coordinator.js";
 import { DELIVERY_QUEUES, type DeliveryQueue } from "../services/delivery-work-notifications.js";
-import { heartbeatService } from "../services/heartbeat.js";
-import { routineService } from "../services/routines.js";
-import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
 import { registerScheduledWork } from "../services/scheduled-work.js";
 
-const external = resolveExternalTestDatabaseUrl("PAPERCLIP_SCHEDULED_WORK_TEST_DATABASE_URL");
-const support = external ? { supported: true } : await getEmbeddedPostgresTestSupport();
+const support = await getEmbeddedPostgresTestSupport();
 describe.skipIf(!support.supported)("scheduled deadline database queries", () => {
   let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
   let db: Db;
   beforeAll(async () => {
-    if (external) await applyPendingMigrations(external);
-    else database = await startEmbeddedPostgresTestDatabase("paperclip-scheduled-deadlines");
-    db = createDb(external ?? database.connectionString);
+    database = await startEmbeddedPostgresTestDatabase("paperclip-scheduled-deadlines");
+    db = createDb(database.connectionString);
   }, 30_000);
-  afterEach(() => vi.useRealTimers());
   afterAll(async () => { await db?.$client.end(); await database?.cleanup(); });
 
-  it("retains eligible overdue routines while excluding inactive and mismatched work", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
+  it("selects future eligible deadlines and excludes inactive, mismatched and past work", async () => {
     const now = Date.now();
     const at = (minutes: number) => new Date(now + minutes * 60_000);
     const [company, pausedCompany] = await db.insert(companies).values([
@@ -37,7 +30,7 @@ describe.skipIf(!support.supported)("scheduled deadline database queries", () =>
       { companyId: company!.id, title: "Paused routine", status: "paused" },
       { companyId: pausedCompany!.id, title: "Paused company routine" },
     ]).returning();
-    const trigger = { companyId: company!.id, routineId: active!.id, kind: "schedule", cronExpression: "0 * * * *", timezone: "UTC" };
+    const trigger = { companyId: company!.id, routineId: active!.id, kind: "schedule" };
     await db.insert(routineTriggers).values([
       { ...trigger, nextRunAt: at(10) },
       { ...trigger, enabled: false, nextRunAt: at(1) },
@@ -60,17 +53,12 @@ describe.skipIf(!support.supported)("scheduled deadline database queries", () =>
     const tasks = new Map<DeliveryQueue, Task>();
     registerScheduledWork({ register: (queue, task) => {
       tasks.set(queue, task);
-      return { ready: Promise.resolve(), wake: () => {}, stop: async () => {} };
-    } }, { retryMs: 60_000, tickAgentTimers: async () => {}, nextAgentTimerAt: async () => null, tickIssueMonitors: async () => {},
-      nextIssueMonitorAt: () => heartbeatService(db).nextIssueMonitorAt(), tickRoutines: async () => {}, canRun: () => true,
-      nextRoutineRunAt: () => routineService(db).nextScheduledTriggerAt() });
+      return { ready: Promise.resolve(), wake: () => {} };
+    } }, db, { retryMs: 60_000, tickTimers: async () => {}, tickRoutines: async () => {} });
     for (const task of tasks.values()) await task.run(new AbortController().signal);
-    expect(await routineService(db).nextScheduledTriggerAt()).toBe(at(-1).getTime());
-    expect(tasks.get(DELIVERY_QUEUES.routineSchedules)!.nextRunAt!()).toBeGreaterThan(now);
-    expect(await heartbeatService(db).nextIssueMonitorAt()).toBe(at(-1).getTime());
-    expect(tasks.get(DELIVERY_QUEUES.issueMonitors)!.nextRunAt!()).toBe(now + 60_000);
+    expect(tasks.get(DELIVERY_QUEUES.routineSchedules)!.nextRunAt!()).toBe(at(10).getTime());
+    expect(tasks.get(DELIVERY_QUEUES.issueMonitors)!.nextRunAt!()).toBe(at(15).getTime());
     await db.execute(sql`truncate table companies restart identity cascade`);
-    vi.setSystemTime(at(2));
     for (const task of tasks.values()) await task.run(new AbortController().signal);
     for (const task of tasks.values()) expect(task.nextRunAt!()).toBeNull();
   });

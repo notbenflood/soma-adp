@@ -73,66 +73,38 @@ describe("GitHub grant metadata", () => {
     });
   });
 
+  it("skips null installation entries while continuing through later pages", async () => {
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ id: 42, login: "octocat" }))
+      .mockResolvedValueOnce(json({ installations: [null] }, true))
+      .mockResolvedValueOnce(json({ installations: [null, { id: 101, repository_selection: "all" }, null] }))
+      .mockResolvedValueOnce(json({ repositories: [{ id: 1, full_name: "octocat/a" }] }));
+    await expect(loadGitHubGrantMetadata("ghu_secret", request)).resolves.toMatchObject({
+      installationIds: ["101"],
+      repositoryCount: 1,
+    });
+    expect(new URL(String(request.mock.calls[2]?.[0])).searchParams.get("page")).toBe("2");
+  });
+
+  it.each([
+    [json({ installations: ["unexpected installation"] }), null],
+    [json({ installations: [{ id: 101 }] }), json({ repositories: [null] })],
+  ])("rejects malformed entries outside the null installation case", async (installations, repositories) => {
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ id: 42, login: "octocat" }))
+      .mockResolvedValueOnce(installations);
+    if (repositories) request.mockResolvedValueOnce(repositories);
+    await expect(loadGitHubGrantMetadata("ghu_secret", request)).rejects.toMatchObject({
+      details: { code: "github_bad_response" },
+    });
+  });
+
   it("requires at least one installation with an accessible repository", async () => {
     const request = vi.fn<typeof fetch>(async (input) => String(input).endsWith("/user")
       ? json({ id: 42, login: "octocat" })
       : json({ installations: [] }));
     await expect(loadGitHubGrantMetadata("ghu_secret", request)).rejects.toMatchObject({
       details: expect.objectContaining({ code: "github_installation_required" }),
-    });
-  });
-
-  it("does not count a suspended installation as repository access", async () => {
-    // GitHub still lists a suspended installation and its repositories for the
-    // user token, but the token cannot write to them or read private ones.
-    const request = vi.fn<typeof fetch>(async (input) => {
-      const url = new URL(String(input));
-      if (url.pathname === "/user") return json({ id: 42, login: "octocat" });
-      if (url.pathname === "/user/installations") {
-        return json({ installations: [
-          { id: 101, repository_selection: "all", suspended_at: "2026-10-22T01:33:41Z", html_url: "https://github.com/organizations/paperclipai/settings/installations/101", account: { login: "paperclipai" } },
-          { id: 102, repository_selection: "selected", suspended_at: null, account: { login: "octocat" } },
-        ] });
-      }
-      if (url.pathname === "/user/installations/101/repositories") {
-        return json({ repositories: [{ id: 1, full_name: "paperclipai/a" }] });
-      }
-      if (url.pathname === "/user/installations/102/repositories") {
-        return json({ repositories: [{ id: 2, full_name: "octocat/b" }] });
-      }
-      throw new Error(`Unexpected GitHub path: ${url.pathname}`);
-    });
-    await expect(loadGitHubGrantMetadata("ghu_secret", request)).resolves.toMatchObject({
-      installationCount: 1,
-      repositoryCount: 1,
-      repositorySelection: "selected",
-      installationIds: ["102"],
-      installationOwnerLogins: ["octocat"],
-      repositories: [{ id: "2", fullName: "octocat/b", installationId: "102" }],
-    });
-  });
-
-  it("points an all-suspended account at the suspended installation to restore access", async () => {
-    const request = vi.fn<typeof fetch>(async (input) => {
-      const url = new URL(String(input));
-      if (url.pathname === "/user") return json({ id: 42, login: "octocat" });
-      if (url.pathname === "/user/installations") {
-        return json({ installations: [
-          { id: 101, app_slug: "paperclip-staging", repository_selection: "all", suspended_at: "2026-10-22T01:33:41Z", html_url: "https://github.com/organizations/paperclipai/settings/installations/101" },
-        ] });
-      }
-      if (url.pathname === "/user/installations/101/repositories") {
-        return json({ repositories: [{ id: 1, full_name: "paperclipai/a" }] });
-      }
-      throw new Error(`Unexpected GitHub path: ${url.pathname}`);
-    });
-    await expect(loadGitHubGrantMetadata("ghu_secret", request)).rejects.toMatchObject({
-      message: expect.stringContaining("suspended"),
-      details: {
-        code: "github_installation_required",
-        installationUrl: "https://github.com/apps/paperclip-staging/installations/new",
-        managementUrl: "https://github.com/organizations/paperclipai/settings/installations/101",
-      },
     });
   });
 

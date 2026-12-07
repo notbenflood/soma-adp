@@ -13,7 +13,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { StatusBadge } from "@/components/StatusBadge";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { cn } from "@/lib/utils";
 import { queryKeys } from "@/lib/queryKeys";
 import {
@@ -24,7 +23,7 @@ import {
 } from "@/api/tools";
 import { agentsApi } from "@/api/agents";
 import { AgentSelect } from "@/components/AgentMultiSelect";
-import { ToolsPageHeader, LoadingState, RelativeTime } from "./shared";
+import { ToolsPageHeader, LoadingState, ErrorState, RelativeTime } from "./shared";
 
 const PAGE_SIZE = 50;
 const ALL = "__all";
@@ -380,8 +379,6 @@ export function AuditTab({ companyId }: { companyId: string }) {
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
 
-  const activityView = useQueryView(activity);
-
   const events = useMemo(
     () => activity.data?.pages.flatMap((page) => page.events) ?? [],
     [activity.data],
@@ -460,15 +457,10 @@ export function AuditTab({ companyId }: { companyId: string }) {
         ) : null}
       </div>
 
-      {activity.isLoading || activityView.kind === "reconnecting" ? (
+      {activity.isLoading ? (
         <LoadingState />
-      ) : activityView.kind === "error" ? (
-        <QueryErrorState
-          error={activity.error}
-          action="load activity"
-          onRetry={activityView.retry}
-          retrying={activityView.isFetching}
-        />
+      ) : activity.error ? (
+        <ErrorState error={activity.error} onRetry={() => activity.refetch()} />
       ) : events.length === 0 ? (
         hasActiveFilters ? (
           <Card>

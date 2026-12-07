@@ -1,16 +1,18 @@
-import { notifyExternalConversationSettlement } from "./external-conversation-settlement-notifications.js";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import {
   agents,
   agentSessionGoalActions,
   agentTaskSessions,
+  agentWakeupRequests,
   heartbeatRuns,
   issues,
 } from "@paperclipai/db";
+import { runnerGoalActionRequestSchema } from "@paperclipai/shared";
 import type {
+  InitialRunnerGoal,
   RunnerGoalActionAccepted,
   RunnerGoalActionRequest,
   RunnerGoalCapability,
@@ -24,6 +26,7 @@ import { publishLiveEvent } from "./live-events.js";
 
 const ACTIVE_RUN_STATUSES = ["queued", "scheduled_retry", "running"] as const;
 const OPEN_ACTION_STATUSES = ["pending", "delivering", "delivered"] as const;
+const INITIAL_GOAL_LEASE_MS = 60_000;
 
 type AgentBinding = Pick<typeof agents.$inferSelect, "id" | "companyId" | "adapterType" | "adapterConfig">;
 type TaskSession = typeof agentTaskSessions.$inferSelect;
@@ -49,7 +52,7 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-function capabilityForAgent(agent: AgentBinding): RunnerGoalCapability {
+export function capabilityForAgent(agent: AgentBinding): RunnerGoalCapability {
   const config = asRecord(agent.adapterConfig) ?? {};
   const engine = typeof config.engine === "string" ? config.engine : null;
   const sessionMode = typeof config.mode === "string" ? config.mode : "persistent";
@@ -235,6 +238,49 @@ function commandSequence(request: RunnerGoalActionRequest) {
     : [{ type: "session.goal.set", payload: setPayload }];
 }
 
+/** The promoter relinks the original receipt and its run in one transaction. */
+export async function hasAdmittedGoalWake(db: Db, companyId: string, issueId: string, agentId: string, requestId: string) {
+  const [wake] = await db.select({ id: agentWakeupRequests.id }).from(agentWakeupRequests)
+    .leftJoin(heartbeatRuns, and(eq(heartbeatRuns.id, agentWakeupRequests.runId),
+      eq(heartbeatRuns.wakeupRequestId, agentWakeupRequests.id), eq(heartbeatRuns.companyId, companyId),
+      eq(heartbeatRuns.agentId, agentId), eq(heartbeatRuns.issueId, issueId),
+      sql`${heartbeatRuns.contextSnapshot}->>'goalControlRequestId' = ${requestId}`))
+    .where(and(eq(agentWakeupRequests.companyId, companyId), eq(agentWakeupRequests.agentId, agentId),
+      eq(agentWakeupRequests.idempotencyKey, `goal_control:${requestId}`),
+      sql`${agentWakeupRequests.payload}->'_paperclipWakeContext'->>'issueId' = ${issueId}`,
+      sql`${agentWakeupRequests.payload}->'_paperclipWakeContext'->>'goalControlRequestId' = ${requestId}`,
+      or(eq(agentWakeupRequests.status, "deferred_issue_execution"), isNotNull(heartbeatRuns.id)),
+    )).limit(1);
+  return Boolean(wake);
+}
+
+export interface InitialGoalClaim {
+  id: string;
+  claimedAt: Date;
+}
+
+/** Called inside the transaction that writes the wake receipt. */
+export async function lockInitialGoalWakeClaim(db: Db, input: InitialGoalClaim & {
+  companyId: string;
+  issueId: string;
+  agentId: string;
+  requestId: string;
+}) {
+  const [claim] = await db.select({ id: agentSessionGoalActions.id }).from(agentSessionGoalActions)
+    .innerJoin(agentTaskSessions, eq(agentTaskSessions.id, agentSessionGoalActions.sessionId))
+    .where(and(
+      eq(agentSessionGoalActions.id, input.id),
+      eq(agentSessionGoalActions.companyId, input.companyId),
+      eq(agentSessionGoalActions.requestId, input.requestId),
+      eq(agentSessionGoalActions.status, "delivering"),
+      eq(agentSessionGoalActions.updatedAt, input.claimedAt),
+      eq(agentTaskSessions.companyId, input.companyId),
+      eq(agentTaskSessions.agentId, input.agentId),
+      eq(agentTaskSessions.taskKey, input.issueId),
+    )).limit(1).for("update", { of: agentSessionGoalActions });
+  return Boolean(claim);
+}
+
 export function runnerGoalService(
   db: Db,
   options: {
@@ -246,6 +292,7 @@ export function runnerGoalService(
       agentId: string;
       requestId: string;
       control: RunnerGoalActionRequest;
+      initialGoalClaim?: InitialGoalClaim;
     }) => Promise<void>;
   } = {},
 ) {
@@ -254,7 +301,7 @@ export function runnerGoalService(
 
   async function readBinding(companyId: string, issueId: string, requestedAgentId?: string | null) {
     const [issue] = await db
-      .select({ id: issues.id, companyId: issues.companyId, assigneeAgentId: issues.assigneeAgentId })
+      .select({ id: issues.id, companyId: issues.companyId, assigneeAgentId: issues.assigneeAgentId, status: issues.status })
       .from(issues)
       .where(and(eq(issues.id, issueId), eq(issues.companyId, companyId)))
       .limit(1);
@@ -318,7 +365,12 @@ export function runnerGoalService(
       )).orderBy(desc(heartbeatRuns.createdAt)).limit(1).then((rows) => rows[0] ?? null),
     ]);
     const pending = session
-      ? await db.select({ action: agentSessionGoalActions.action })
+      ? await db.select({
+          action: agentSessionGoalActions.action,
+          requestId: agentSessionGoalActions.requestId,
+          status: agentSessionGoalActions.status,
+          updatedAt: agentSessionGoalActions.updatedAt,
+        })
           .from(agentSessionGoalActions)
           .where(and(
             eq(agentSessionGoalActions.sessionId, session.id),
@@ -334,9 +386,15 @@ export function runnerGoalService(
         ? "continuing"
         : null
     );
+    const initialGoalRetryable = binding.agent.id === binding.issue.assigneeAgentId &&
+      !["done", "cancelled"].includes(binding.issue.status) &&
+      pending?.requestId === `initial_goal:${issueId}` && pending.status !== "delivered"
+      ? pending.status === "pending" || pending.updatedAt.getTime() < Date.now() - INITIAL_GOAL_LEASE_MS
+      : undefined;
     return {
       issueId,
       agentId: binding.agent.id,
+      initialGoalRetryable,
       adapterType: binding.agent.adapterType,
       sessionId: session?.id ?? null,
       capability: storedCapability(session, capabilityForAgent(binding.agent)),
@@ -349,10 +407,11 @@ export function runnerGoalService(
     };
   }
 
-  async function act(
+  async function applyAction(
     companyId: string,
     issueId: string,
     request: RunnerGoalActionRequest,
+    stageOnly = false,
   ): Promise<RunnerGoalActionAccepted> {
     const binding = await readBinding(companyId, issueId, request.agentId);
     if (!binding) throw new RunnerGoalActionError("issue_not_found", "Issue not found.");
@@ -489,6 +548,10 @@ export function runnerGoalService(
       };
     }
 
+    if (stageOnly) {
+      return { requestId: request.requestId, status: "pending", projection: originalProjection! };
+    }
+
     const commands = commandSequence(request);
     let live = false;
     const liveCompletions: Array<Promise<unknown>> = [];
@@ -578,7 +641,92 @@ export function runnerGoalService(
     return { requestId: request.requestId, status: "accepted", projection: current };
   }
 
-  return { projection, act };
+  function act(companyId: string, issueId: string, request: RunnerGoalActionRequest) {
+    if (request.requestId.startsWith("initial_goal:")) {
+      throw new RunnerGoalActionError("reserved_goal_request_id", "This Goal request ID is reserved for task creation.");
+    }
+    return applyAction(companyId, issueId, request);
+  }
+
+  async function stageInitialGoal(
+    companyId: string, issueId: string, agentId: string, goal: InitialRunnerGoal, replay: boolean,
+  ) {
+    const request: RunnerGoalActionRequest = {
+      requestId: `initial_goal:${issueId}`, agentId, expectedRevision: 0, action: "create", ...goal,
+    };
+    if (replay) {
+      const [saved] = await db.select({ payload: agentSessionGoalActions.payloadJson })
+        .from(agentSessionGoalActions)
+        .innerJoin(agentTaskSessions, eq(agentTaskSessions.id, agentSessionGoalActions.sessionId))
+        .where(and(
+          eq(agentTaskSessions.companyId, companyId), eq(agentTaskSessions.taskKey, issueId),
+          eq(agentSessionGoalActions.requestId, request.requestId),
+        )).limit(1);
+      if (!isSameGoalActionRequest(saved?.payload, request)) {
+        throw new RunnerGoalActionError("initial_goal_request_conflict", "This creation key belongs to a different task or Goal request.");
+      }
+    } else {
+      await applyAction(companyId, issueId, request, true);
+    }
+  }
+
+  const admittingInitialGoals = new Map<string, Promise<boolean>>();
+  function dispatchInitialGoal(companyId: string, issueId: string) {
+    const key = `${companyId}:${issueId}`;
+    const current = admittingInitialGoals.get(key);
+    if (current) return current;
+    const admission = admitInitialGoal(companyId, issueId).finally(() => admittingInitialGoals.delete(key));
+    admittingInitialGoals.set(key, admission);
+    return admission;
+  }
+
+  async function admitInitialGoal(companyId: string, issueId: string) {
+    const requestId = `initial_goal:${issueId}`;
+    if (!options.enqueueOfflineControl) throw new Error("Initial Goal dispatch requires a wake queue.");
+    const sessions = db.select({ id: agentTaskSessions.id }).from(agentTaskSessions).where(and(
+      eq(agentTaskSessions.companyId, companyId), eq(agentTaskSessions.taskKey, issueId),
+    ));
+    const [claimed] = await db.update(agentSessionGoalActions).set({ status: "delivering", updatedAt: new Date() })
+      .where(and(eq(agentSessionGoalActions.companyId, companyId), inArray(agentSessionGoalActions.sessionId, sessions),
+        eq(agentSessionGoalActions.requestId, requestId), or(
+          eq(agentSessionGoalActions.status, "pending"),
+          and(eq(agentSessionGoalActions.status, "delivering"), lt(agentSessionGoalActions.updatedAt, new Date(Date.now() - INITIAL_GOAL_LEASE_MS))),
+        )))
+      .returning({ id: agentSessionGoalActions.id, claimedAt: agentSessionGoalActions.updatedAt, payload: agentSessionGoalActions.payloadJson });
+    if (!claimed) {
+      const [action] = await db.select({ status: agentSessionGoalActions.status, error: agentSessionGoalActions.error })
+        .from(agentSessionGoalActions).where(and(inArray(agentSessionGoalActions.sessionId, sessions),
+          eq(agentSessionGoalActions.requestId, requestId))).limit(1);
+      if (action?.status === "completed" || action?.status === "delivered") return false;
+      if (action?.status === "failed") {
+        throw new RunnerGoalActionError(
+          action.error ?? "initial_goal_failed",
+          "Goal execution did not start. Open the task to review the Goal controls.",
+        );
+      }
+      throw new RunnerGoalActionError("initial_goal_admission_pending", "Goal admission is still pending. Retry this creation key.");
+    }
+    const ownsClaim = and(eq(agentSessionGoalActions.id, claimed.id), eq(agentSessionGoalActions.status, "delivering"),
+      eq(agentSessionGoalActions.updatedAt, claimed.claimedAt));
+    try {
+      const control = runnerGoalActionRequestSchema.parse(claimed.payload);
+      const alreadyAdmitted = await hasAdmittedGoalWake(db, companyId, issueId, control.agentId, requestId);
+      if (!alreadyAdmitted) {
+        await options.enqueueOfflineControl({
+          companyId, issueId, agentId: control.agentId, requestId, control,
+          initialGoalClaim: { id: claimed.id, claimedAt: claimed.claimedAt },
+        });
+      }
+      await db.update(agentSessionGoalActions).set({ status: "delivered", deliveredAt: new Date(), updatedAt: new Date() }).where(ownsClaim);
+      return !alreadyAdmitted;
+    } catch (error) {
+      await db.update(agentSessionGoalActions).set({ status: "pending", updatedAt: new Date() })
+        .where(ownsClaim);
+      throw error;
+    }
+  }
+
+  return { projection, act, stageInitialGoal, dispatchInitialGoal };
 }
 
 function normalizedPrpGoal(value: unknown, workingNow: boolean): RunnerGoalSnapshot | null {
@@ -687,6 +835,10 @@ export async function applyRunnerGoalPrpEvent(
       : undefined;
     const sameSource = !sourceId || session?.goalSourceId === sourceId;
     if (session?.goalSourceId && sourceId !== session.goalSourceId) {
+      // goalSourceId is the persisted run epoch, not just a sequence namespace.
+      // Only a running, authenticated successor of the same native session may
+      // replace it. A delayed terminal predecessor must never reclaim the epoch
+      // or resurrect a clear tombstone, even with a higher source sequence.
       const priorRunId = session.goalSourceId.split(":").at(-1);
       const nextRunId = event.sourceRunId;
       const isUuid = (value: string | undefined): value is string =>
@@ -697,7 +849,6 @@ export async function applyRunnerGoalPrpEvent(
         status: heartbeatRuns.status,
         nativeSessionId: heartbeatRuns.nativeSessionId,
         runnerInstanceId: heartbeatRuns.runnerInstanceId,
-        runtimeMode: heartbeatRuns.runtimeMode,
       }).from(heartbeatRuns).where(and(
         inArray(heartbeatRuns.id, [priorRunId, nextRunId]),
         eq(heartbeatRuns.companyId, binding.companyId),
@@ -706,15 +857,10 @@ export async function applyRunnerGoalPrpEvent(
       ));
       const prior = owners.find((run) => run.id === priorRunId);
       const next = owners.find((run) => run.id === nextRunId);
-      const priorGoal = storedGoal(session);
-      const currentFreshSession = issue?.executionRunId === nextRunId &&
-        issue.assigneeAgentId === binding.agentId && issue.status === "in_progress" &&
-        next?.runtimeMode === "native" && prior?.runtimeMode === "native" &&
-        !!prior.nativeSessionId && (session.goalJson === null || priorGoal?.status === "complete");
       if (
         !prior || !next || next.status !== "running" ||
         next.runnerInstanceId !== event.sourceInstanceId ||
-        !next.nativeSessionId || (next.nativeSessionId !== prior.nativeSessionId && !currentFreshSession) ||
+        !next.nativeSessionId || next.nativeSessionId !== prior.nativeSessionId ||
         (prior.id !== next.id && !["succeeded", "failed", "cancelled", "timed_out"].includes(prior.status))
       ) return false;
     }
@@ -819,7 +965,6 @@ export async function applyRunnerGoalPrpEvent(
     }
     if (writesGoal) {
       update.goalJson = goal as unknown as Record<string, unknown> | null;
-      if (session.goalStatus !== (goal?.status ?? null)) await notifyExternalConversationSettlement(tx, binding);
       update.goalStatus = goal?.status ?? null;
       // Blocked and limited goals remain resumable, but must not be picked up
       // by the automatic active-goal recovery sweep until a user resumes.

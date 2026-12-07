@@ -53,6 +53,13 @@ export function AppDetailSidebar(props: AppDetailSidebarProps) {
     queryFn: () => toolsApi.listGallery(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
+  const attentionQuery = useQuery({
+    queryKey: queryKeys.apps.attention(selectedCompanyId ?? "__none__"),
+    queryFn: () => toolsApi.listAppsAttention(selectedCompanyId!),
+    enabled: !!selectedCompanyId,
+    refetchInterval: 30_000,
+  });
+
   const connection = connectionQuery.data;
   const poolPluginKey = connection && aiConnectionRouterPluginKey(connection);
   const applicationId = props.kind === "application" ? props.applicationId : connection?.applicationId;
@@ -71,15 +78,12 @@ export function AppDetailSidebar(props: AppDetailSidebarProps) {
     ?? appConnectionSourceSlug(connection)
     ?? (logoEntry ? appDefinitionSlug(logoEntry) : null);
   const reviewConnectionId = connection?.id ?? previousConnection?.id ?? null;
-  const reviewCountsQuery = useQuery({
-    queryKey: queryKeys.apps.connectionReviewCounts(selectedCompanyId ?? "__none__", reviewConnectionId ?? "__none__"),
-    queryFn: () => toolsApi.getConnectionReviewCounts(reviewConnectionId!),
-    enabled: !!selectedCompanyId && !!reviewConnectionId,
-    refetchInterval: 30_000,
-  });
+  const attentionItem = reviewConnectionId
+    ? attentionQuery.data?.apps.find((app) => app.connection.id === reviewConnectionId)
+    : null;
   const reviewCount =
-    (reviewCountsQuery.data?.pendingActionRequestCount ?? 0) +
-    ((reviewCountsQuery.data?.quarantinedCatalogEntryCount ?? 0) > 0 ? 1 : 0);
+    (attentionItem?.pendingActionRequestCount ?? 0) +
+    ((attentionItem?.quarantinedCatalogEntryCount ?? 0) > 0 ? 1 : 0);
 
   return (
     <aside className="flex h-full min-h-0 w-full flex-col border-r border-border bg-background">

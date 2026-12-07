@@ -91,12 +91,50 @@ export const secretsLocalEncryptedConfigSchema = z.object({
   keyFilePath: z.string().default("~/.paperclip/instances/default/secrets/master.key"),
 }).passthrough();
 
+const onePasswordId = z.string().regex(/^[a-z0-9]{26}$/);
+const onePasswordFieldId = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+const projectBindingId = z.string().uuid().refine((value) => value === value.toLowerCase(), "Use the canonical lowercase ID");
+const toolSecretEnvKey = z.string().regex(/^[A-Z][A-Z0-9_]{0,127}$/).refine((key) =>
+  !/^(?:PAPERCLIP_|OP_SERVICE_ACCOUNT_TOKEN$|PATH$|SYSTEMROOT$|WINDIR$|COMSPEC$|PATHEXT$|NODE_OPTIONS$|LD_|DYLD_)/.test(key));
+const onePasswordLabel = z.string().trim().min(1).max(100).regex(/^[\p{L}\p{N}][\p{L}\p{N} ._/-]*$/u);
+const onePasswordVaultBinding = z.object({
+  name: onePasswordLabel,
+  vaultId: onePasswordId,
+  fields: z.record(toolSecretEnvKey, z.array(z.object({
+    name: onePasswordLabel,
+    itemId: onePasswordId,
+    fieldId: onePasswordFieldId,
+    sectionId: onePasswordFieldId.optional(),
+  }).strict()).min(1).max(16).refine(
+    (fields) => new Set(fields.map(({ name }) => name.toLowerCase())).size === fields.length,
+    "Credential names must be unique within a vault and variable",
+  )),
+}).strict();
+const onePasswordCompanyBinding = z.object({
+  companyId: projectBindingId,
+  grantId: projectBindingId,
+  shared: onePasswordVaultBinding,
+  projects: z.record(projectBindingId, onePasswordVaultBinding).default({}),
+  toolTemplates: z.array(z.string().trim().min(1).max(240)).min(1),
+}).strict().refine(({ shared, projects }) => {
+  const privateVaults = Object.values(projects);
+  return new Set([shared.vaultId, ...privateVaults.map(({ vaultId }) => vaultId)]).size === privateVaults.length + 1
+    && privateVaults.every(({ name }) => name.toLowerCase() !== shared.name.toLowerCase());
+}, "Each project must have a distinct private vault and a name different from the shared vault");
+
 export const secretsConfigSchema = z.object({
   provider: z.enum(SECRET_PROVIDERS).default("local_encrypted"),
   strictMode: z.boolean().default(false),
   localEncrypted: secretsLocalEncryptedConfigSchema.default({
     keyFilePath: "~/.paperclip/instances/default/secrets/master.key",
   }),
+  onePassword: z.array(onePasswordCompanyBinding).refine(
+    (bindings) => new Set(bindings.map(({ companyId }) => companyId)).size === bindings.length,
+    "Each company must have a single 1Password configuration",
+  ).optional(),
+  localStdioProjectScopes: z.record(projectBindingId, z.record(
+    z.string().trim().min(1).max(240), projectBindingId,
+  )).optional(),
 }).passthrough();
 
 export const telemetryConfigSchema = z.object({

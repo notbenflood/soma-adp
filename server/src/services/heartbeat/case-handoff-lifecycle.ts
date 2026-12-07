@@ -4,6 +4,7 @@ import path from "node:path";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { caseEvents, caseHandoffs, cases, environmentLeases, heartbeatRunEvents, heartbeatRuns, issues, type Db } from "@paperclipai/db";
 import { persistActivity, type ActivityPublication } from "../activity-log.js";
+import { applicableCaseHandoff } from "../../agent-run-cancellation.js";
 import { conflict } from "../../errors.js";
 import { getExecutionBlocker, hasPendingRunCleanup } from "../execution-blocker.js";
 import { isNativeRunnerOwnershipHeld } from "../native-runtime/native-runner-ownership.js";
@@ -120,7 +121,7 @@ export async function pendingCaseHandoffForRun(db: Db, runId: string, companyId?
   if (!scope) return null;
   return db.select().from(caseHandoffs).where(and(eq(caseHandoffs.companyId, scope), eq(caseHandoffs.sourceRunId, runId),
     eq(caseHandoffs.destinationKind, "agent"),
-    inArray(caseHandoffs.state, ["awaiting_release", "pending_dispatch", "delivered"])))
+    applicableCaseHandoff, inArray(caseHandoffs.state, ["awaiting_release", "pending_dispatch", "delivered"])))
     .orderBy(caseHandoffs.createdAt).limit(1).then(rows => rows[0] ?? null);
 }
 

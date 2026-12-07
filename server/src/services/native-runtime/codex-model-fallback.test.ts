@@ -1,24 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AdapterExecutionTarget } from "@paperclipai/adapter-utils/execution-target";
+import { codexModelFallbackCandidates } from "@paperclipai/adapter-codex-local";
 import {
-  codexModelFallbackCandidates,
   compatibleCodexModel,
   readRemoteCodexModelCliVersion,
   selectCodexModelFallback,
 } from "./codex-model-fallback.js";
 
 describe("bounded Codex model fallback", () => {
-  it("keeps capability classes separate and appends the stable default once", () => {
+  it("lists only older models in the requested family", () => {
+    expect(codexModelFallbackCandidates("gpt-6.2-sol")).toEqual(["gpt-6.1-sol", "gpt-6-sol", "gpt-5.6-sol"]);
+    expect(codexModelFallbackCandidates("gpt-6.2-astra")).toEqual(["gpt-6-astra"]);
     expect(codexModelFallbackCandidates("gpt-6.1-sol")).toEqual(["gpt-6-sol", "gpt-5.6-sol"]);
-    expect(codexModelFallbackCandidates("gpt-6-luna")).toEqual(["gpt-5.6-luna", "gpt-5.6-sol"]);
-    expect(codexModelFallbackCandidates("gpt-6-astra")).toEqual(["gpt-5.6-sol"]);
+    expect(codexModelFallbackCandidates("gpt-6-luna")).toEqual(["gpt-5.6-luna"]);
+    expect(codexModelFallbackCandidates("gpt-6-astra")).toEqual([]);
     expect(codexModelFallbackCandidates("gpt-5.6-sol")).toEqual([]);
   });
 
-  it("uses the default after same-class candidates are unavailable, then stops", () => {
+  it("stops when the same family is unavailable", () => {
     const compatible = vi.fn((model: string) => model === "gpt-5.6-sol");
-    expect(selectCodexModelFallback("gpt-6-luna", compatible)).toBe("gpt-5.6-sol");
-    expect(compatible.mock.calls).toEqual([["gpt-5.6-luna"], ["gpt-5.6-sol"]]);
+    expect(selectCodexModelFallback("gpt-6-luna", compatible)).toBeNull();
+    expect(compatible.mock.calls).toEqual([["gpt-5.6-luna"]]);
     const unavailable = vi.fn(() => false);
     expect(selectCodexModelFallback("gpt-6.1-sol", unavailable)).toBeNull();
     expect(unavailable.mock.calls).toEqual([["gpt-6-sol"], ["gpt-5.6-sol"]]);

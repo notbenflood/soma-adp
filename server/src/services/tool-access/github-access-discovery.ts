@@ -1,4 +1,3 @@
-import { providerRetryAt } from "../provider-retry-after.js";
 import { randomUUID } from "node:crypto";
 import { unprocessable } from "../../errors.js";
 
@@ -107,7 +106,6 @@ export async function loadGitHubGrantMetadata(
       throw unprocessable(
         "GitHub could not verify this account's installation access",
         {
-          retryAt: providerRetryAt(response.headers.get("retry-after")),
           code:
             response.status === 401
               ? "oauth_reauthorization_required"
@@ -127,7 +125,7 @@ export async function loadGitHubGrantMetadata(
   };
   const list = async (
     path: string,
-    key: string,
+    key: "installations" | "repositories",
   ): Promise<Record<string, unknown>[]> => {
     const items: Record<string, unknown>[] = [];
     for (let page = 1; ; page += 1) {
@@ -137,14 +135,15 @@ export async function loadGitHubGrantMetadata(
       const batch = data[key];
       if (
         !Array.isArray(batch) ||
-        !batch.every(recordValue) ||
+        !batch.every((item) => recordValue(item) || (key === "installations" && item === null)) ||
         (hasNext && batch.length === 0)
       ) {
         throw unprocessable("GitHub returned invalid access metadata", {
           code: "github_bad_response",
         });
       }
-      items.push(...batch);
+      // GitHub can include null placeholders in the installation list.
+      items.push(...batch.filter(recordValue));
       if (!hasNext) return items;
     }
   };
@@ -160,8 +159,6 @@ export async function loadGitHubGrantMetadata(
   const owners = new Set<string>();
   const selections = new Set<"all" | "selected">();
   const managementUrls = new Set<string>();
-  const suspendedManagementUrls = new Set<string>();
-  let suspendedCount = 0;
   const repositories = new Map<
     string,
     { id: string; fullName: string; installationId: string; ownerType?: "personal" | "organization"; private?: boolean }
@@ -169,6 +166,7 @@ export async function loadGitHubGrantMetadata(
   for (const installation of installations) {
     const installationId = githubId(installation.id);
     if (!installationId) continue;
+    installationIds.push(installationId);
     // Older grants predate the broker's appSlug field. GitHub's installation
     // response identifies this token's app without choosing an environment.
     if (
@@ -178,16 +176,6 @@ export async function loadGitHubGrantMetadata(
     ) {
       resolvedAppSlug = installation.app_slug;
     }
-    // GitHub keeps listing a suspended installation and its repositories, but
-    // user tokens lose write access and private-repository reads until an
-    // owner unsuspends it, so it grants no usable access.
-    if (installation.suspended_at) {
-      const suspendedUrl = githubInstallationManagementUrl(installation.html_url);
-      if (suspendedUrl) suspendedManagementUrls.add(suspendedUrl);
-      suspendedCount += 1;
-      continue;
-    }
-    installationIds.push(installationId);
     if (
       installation.repository_selection === "all" ||
       installation.repository_selection === "selected"
@@ -235,19 +223,6 @@ export async function loadGitHubGrantMetadata(
     const installationUrl = resolvedAppSlug
       ? `https://github.com/apps/${resolvedAppSlug}/installations/new`
       : "https://github.com/settings/installations";
-    if (installationIds.length === 0 && suspendedCount > 0) {
-      throw unprocessable(
-        "The Paperclip GitHub installation is suspended. Unsuspend it on GitHub before refreshing access.",
-        {
-          code: "github_installation_required",
-          installationUrl,
-          managementUrl:
-            suspendedManagementUrls.size === 1
-              ? suspendedManagementUrls.values().next().value!
-              : "https://github.com/settings/installations",
-        },
-      );
-    }
     throw unprocessable(
       "GitHub access is required. Install Paperclip and grant at least one repository before refreshing access.",
       {

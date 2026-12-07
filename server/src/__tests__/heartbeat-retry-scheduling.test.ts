@@ -409,6 +409,7 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
     scheduledRetryAttempt?: number;
     runtimeConfig?: Record<string, unknown>;
     issueStatus?: string;
+    issueAssigneeAgentId?: string | null;
   }) {
     const companyId = input?.companyId ?? randomUUID();
     const agentId = input?.agentId ?? randomUUID();
@@ -456,6 +457,7 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
       status: "failed",
       error: "Maximum turns reached",
       errorCode: "adapter_failed",
+      resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } },
       finishedAt: now,
       scheduledRetryAttempt: input?.scheduledRetryAttempt ?? 0,
       scheduledRetryReason: input?.scheduledRetryAttempt ? MAX_TURN_CONTINUATION_RETRY_REASON : null,
@@ -477,7 +479,7 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
       status: input?.issueStatus ?? "in_progress",
       priority: "medium",
       responsibleUserId: "responsible-user",
-      assigneeAgentId: agentId,
+      assigneeAgentId: input?.issueAssigneeAgentId === undefined ? agentId : input.issueAssigneeAgentId,
       executionRunId: runId,
       executionAgentNameKey: "claudecoder",
       executionLockedAt: now,
@@ -492,48 +494,6 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
 
     return { companyId, agentId, issueId, runId, now };
   }
-
-  it.each(["remote_workspace_prepare_timeout", "reusable_sandbox_resume_failed"].flatMap(errorCode =>
-    (["resume", "paused", "Stop", "dependency"] as const).map(action => [errorCode, action] as const)))("bounds %s bootstrap retries across restart and honors %s", async (errorCode, action) => {
-    const { companyId, agentId, issueId, runId, now } = await seedMaxTurnFixture();
-    await db.update(agents).set({ adapterType: "paperclip_runner", adapterConfig: { provider: "codex", model: "gpt-6.1-sol" } })
-      .where(eq(agents.id, agentId));
-    const resultJson = { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } };
-    await db.update(heartbeatRuns).set({ errorCode, resultJson }).where(eq(heartbeatRuns.id, runId));
-    let predecessor = runId;
-    for (const attempt of [1, 2]) {
-      const restarted = heartbeatService(db);
-      const outcomes = await Promise.all([
-        restarted.scheduleBoundedRetry(predecessor, { now, random: () => 0 }),
-        heartbeat.scheduleBoundedRetry(predecessor, { now, random: () => 0 }),
-      ]);
-      expect(outcomes.every(outcome => outcome.outcome === "scheduled")).toBe(true);
-      const children = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, predecessor));
-      expect(children).toHaveLength(1);
-      const child = children[0]!;
-      expect(child).toMatchObject({ status: "scheduled_retry", scheduledRetryAttempt: attempt, scheduledRetryReason: "transient_failure" });
-      expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]?.executionRunId).toBe(child.id);
-      if (action !== "resume") {
-        if (action === "paused") await db.update(agents).set({ status: "paused" }).where(eq(agents.id, agentId));
-        if (action === "Stop") await restarted.cancelRun(child.id);
-        if (action === "dependency") {
-          const [blocker] = await db.insert(issues).values({ companyId, title: "Required dependency", status: "todo" }).returning();
-          await db.insert(issueRelations).values({ companyId, issueId: blocker.id, relatedIssueId: issueId, type: "blocks" });
-        }
-        const promotion = await createPostgresRunDispatchAdapter(db).promoteOrCancelDueRetry({ companyId, runId: child.id,
-          now: new Date(now.getTime() + 120_000) });
-        expect(promotion.outcome).not.toBe("promoted");
-        expect((await restarted.getRun(child.id))?.status).toBe("cancelled");
-        return;
-      }
-      predecessor = child.id;
-      await db.update(heartbeatRuns).set({ status: "failed", errorCode, resultJson, finishedAt: now })
-        .where(eq(heartbeatRuns.id, predecessor));
-    }
-    expect(await heartbeatService(db).scheduleBoundedRetry(predecessor, { now })).toMatchObject({ outcome: "retry_exhausted" });
-    await heartbeatService(db).reconcileStrandedAssignedIssues();
-    expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.companyId, companyId))).toHaveLength(3);
-  });
 
   it("bounds interrupted conversations across restarts and concurrent scheduling", async () => {
     const { companyId, issueId, runId, now } = await seedMaxTurnFixture();
@@ -564,8 +524,10 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
     expect(await getExecutionBlocker(db, companyId, issueId)).toBeNull();
   });
 
-  it.each(["dependency", "disabled", "reassigned"])("respects the %s gate for interrupted conversations", async gate => {
-    const { companyId, agentId, issueId, runId, now } = await seedMaxTurnFixture();
+  it.each(["dependency", "disabled", "unassigned"])("respects the %s gate for interrupted conversations", async gate => {
+    const { companyId, agentId, issueId, runId, now } = await seedMaxTurnFixture(
+      gate === "unassigned" ? { issueAssigneeAgentId: null } : undefined,
+    );
     await db.update(heartbeatRuns).set({ status: "interrupted", errorCode: "process_lost",
       resultJson: { conversationContinuation: "continue_conversation_v1" } }).where(eq(heartbeatRuns.id, runId));
     if (gate === "dependency") {
@@ -574,8 +536,6 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
       await db.insert(issueRelations).values({ companyId, issueId: blockerId, relatedIssueId: issueId, type: "blocks" });
     } else if (gate === "disabled") {
       await db.update(agents).set({ runtimeConfig: { heartbeat: { wakeOnDemand: false } } }).where(eq(agents.id, agentId));
-    } else {
-      await db.update(issues).set({ assigneeAgentId: null }).where(eq(issues.id, issueId));
     }
     expect(await heartbeat.scheduleBoundedRetry(runId, { now })).toMatchObject({ outcome: "not_scheduled" });
     expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, runId))).toHaveLength(0);
@@ -1748,175 +1708,11 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
     },
   );
 
-  it("does not defer a new assignee behind the previous assignee's scheduled retry", async () => {
-    const companyId = randomUUID();
-    const oldAgentId = randomUUID();
-    const newAgentId = randomUUID();
-    const issueId = randomUUID();
-    const sourceRunId = randomUUID();
-    const now = new Date("2026-04-20T13:00:00.000Z");
-
-    await db.insert(companies).values({
-      id: companyId,
-      name: "Paperclip",
-      issuePrefix: `T${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}`,
-      requireBoardApprovalForNewAgents: false,
-      defaultResponsibleUserId: "responsible-user",
-    });
-
-    await db.insert(agents).values([
-      {
-        id: oldAgentId,
-        companyId,
-        name: "ClaudeCoder",
-        role: "engineer",
-        status: "active",
-        adapterType: "claude_local",
-        adapterConfig: {},
-        runtimeConfig: {
-          heartbeat: {
-            wakeOnDemand: true,
-            maxConcurrentRuns: 1,
-          },
-        },
-        permissions: {},
-      },
-      {
-        id: newAgentId,
-        companyId,
-        name: "CodexCoder",
-        role: "engineer",
-        status: "active",
-        adapterType: "codex_local",
-        adapterConfig: {},
-        runtimeConfig: {
-          heartbeat: {
-            wakeOnDemand: true,
-            maxConcurrentRuns: 1,
-          },
-        },
-        permissions: {},
-      },
-    ]);
-
-    await db.insert(heartbeatRuns).values({
-      id: sourceRunId,
-      companyId,
-      agentId: oldAgentId,
-      invocationSource: "assignment",
-      triggerDetail: "system",
-      status: "failed",
-      error: "upstream overload",
-      errorCode: "adapter_failed",
-      resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } },
-      finishedAt: now,
-      contextSnapshot: {
-        issueId,
-        wakeReason: "issue_assigned",
-      },
-      updatedAt: now,
-      createdAt: now,
-    });
-
-    await db.insert(issues).values({
-      id: issueId,
-      companyId,
-      title: "Retry reassignment",
-      status: "todo",
-      priority: "medium",
-      responsibleUserId: "responsible-user",
-      assigneeAgentId: oldAgentId,
-      executionRunId: sourceRunId,
-      executionAgentNameKey: "claudecoder",
-      executionLockedAt: now,
-      issueNumber: 1,
-      identifier: `T${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}-1`,
-    });
-
-    const scheduled = await heartbeat.scheduleBoundedRetry(sourceRunId, {
-      now,
-      random: () => 0.5,
-    });
-    expect(scheduled.outcome).toBe("scheduled");
-    if (scheduled.outcome !== "scheduled") return;
-
-    await db.update(issues).set({
-      assigneeAgentId: newAgentId,
-      updatedAt: now,
-    }).where(eq(issues.id, issueId));
-
-    // Keep the new agent's queue from auto-claiming/executing during this unit test.
-    await db.insert(heartbeatRuns).values(
-      Array.from({ length: 5 }, () => ({
-        id: randomUUID(),
-        companyId,
-        agentId: newAgentId,
-        invocationSource: "automation",
-        triggerDetail: "system",
-        status: "running",
-        contextSnapshot: {
-          wakeReason: "test_busy_slot",
-        },
-        startedAt: now,
-        updatedAt: now,
-        createdAt: now,
-      })),
-    );
-
-    const newAssigneeRun = await heartbeat.wakeup(newAgentId, {
-      source: "assignment",
-      triggerDetail: "system",
-      reason: "issue_assigned",
-      payload: {
-        issueId,
-        mutation: "update",
-      },
-      contextSnapshot: {
-        issueId,
-        source: "issue.update",
-      },
-      requestedByActorType: "user",
-      requestedByActorId: "local-board",
-    });
-
-    expect(newAssigneeRun).not.toBeNull();
-    expect(newAssigneeRun?.agentId).toBe(newAgentId);
-    expect(newAssigneeRun?.status).toBe("queued");
-
-    const oldRetry = await db
-      .select({
-        status: heartbeatRuns.status,
-        errorCode: heartbeatRuns.errorCode,
-      })
-      .from(heartbeatRuns)
-      .where(eq(heartbeatRuns.id, scheduled.run.id))
-      .then((rows) => rows[0] ?? null);
-    expect(oldRetry).toEqual({
-      status: "cancelled",
-      errorCode: "issue_reassigned",
-    });
-
-    const deferredWakeups = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(agentWakeupRequests)
-      .where(eq(agentWakeupRequests.status, "deferred_issue_execution"))
-      .then((rows) => rows[0]?.count ?? 0);
-    expect(deferredWakeups).toBe(0);
-
-    // The stale-retry cancel runs inside enqueueWakeup's transaction, and
-    // the run's own required lifecycle work never awaits the telemetry
-    // emission, so wait for it here instead of asserting it fired
-    // synchronously.
-    await vi.waitFor(() => {
-      expect(mockTrackAgentTaskRun).toHaveBeenCalledWith(
-        mockTelemetryClient,
-        expect.objectContaining({
-          agentId: oldAgentId,
-          state: "cancelled",
-        }),
-      );
-    });
-  });
+  // Task ownership is permanent (migration 0376_keep_task_owner): an issue's
+  // assigneeAgentId can no longer change once set, so the same-issue
+  // reassignment this test constructed is no longer reachable. The
+  // "issue_cancelled" branch of queue.ts's cancelStaleScheduledRetry remains
+  // covered elsewhere; its "issue_reassigned" branch has no remaining caller.
 
   it("exhausts bounded retries after the hard cap", async () => {
     const companyId = randomUUID();

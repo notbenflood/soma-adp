@@ -1,5 +1,9 @@
+import { useAgentRosterFilters } from "../hooks/useAgentRosterFilters";
+import { matchesLeadershipTier, type AgentLeadershipTier } from "../lib/agent-leadership";
+import { useSidebarSectionOpen } from "../hooks/useSidebarSectionOpen";
 import { PrimaryAgentIndicator } from "@/components/primary-agent/PrimaryAgentPresentation";
 import { AgentBulkRoster } from "@/components/agents/AgentBulkRoster";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useAgentChatEnabled } from "../hooks/useAgentChatEnabled";
 import { useState, useEffect, useMemo, lazy, Suspense } from "react";
@@ -14,15 +18,13 @@ import { useCompany } from "../context/CompanyContext";
 import { useDialogActions } from "../context/DialogContext";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { useSidebar } from "../context/SidebarContext";
-import { useStreamlinedUiEnabled } from "../hooks/useStreamlinedUiEnabled";
 import { queryKeys } from "../lib/queryKeys";
 import { isPlatformManagedEnvironment } from "../lib/managed-sandbox-environment";
-import { AgentStatusBadge, AgentStatusCapsule } from "../components/StatusBadge";
+import { AgentStatusBadge } from "../components/StatusBadge";
 import { EntityRow } from "../components/EntityRow";
 import { BuiltInLifecycleChip } from "../components/BuiltInAgentBadges";
 import { EmptyState } from "../components/EmptyState";
 import { PageSkeleton } from "../components/PageSkeleton";
-import { QueryErrorState, useQueryView } from "../components/QueryView";
 import { OrgChart } from "./OrgChart";
 import { relativeTime, cn, agentRouteRef, agentUrl } from "../lib/utils";
 import { AgentsToolbar } from "../components/AgentsToolbar";
@@ -33,7 +35,7 @@ import { usePublishSharedQueryData, useSharedPollingQuery } from "../hooks/useSh
 
 import { agentDisplayAdapterType, getAdapterLabel } from "../adapters/adapter-display-registry";
 
-const roleLabels = AGENT_ROLE_LABELS as Record<string, string>;
+const roleLabels: Record<string, string> = { ...AGENT_ROLE_LABELS, agent: "Agent" };
 
 // Lazy-loaded so the roster page doesn't statically pull in the full
 // AgentConfigForm module graph (the modal reuses its adapter/model pickers).
@@ -69,10 +71,8 @@ const loadingEnvironmentDescriptor: EnvironmentDescriptor = {
   title: "Loading environment",
 };
 
-// Agents in these states never appear in the agents list — `terminated` is
-// hidden like an archived company, and `pending_approval` is a hiring gate that
-// lives in the task thread, not an agent run state (PAP-75).
-const HIDDEN_AGENT_STATUSES = new Set(["terminated", "pending_approval"]);
+// Keep pending hires visible so the board can open their approval controls.
+const HIDDEN_AGENT_STATUSES = new Set(["terminated"]);
 
 function matchesFilter(status: string, tab: FilterTab): boolean {
   if (tab === "all") return true;
@@ -82,9 +82,9 @@ function matchesFilter(status: string, tab: FilterTab): boolean {
   return true;
 }
 
-function matchesSearch(agent: Pick<Agent, "name" | "role" | "title">, query: string): boolean {
+function matchesSearch(agent: Pick<Agent, "name" | "role" | "title" | "capabilities">, query: string): boolean {
   const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const text = [agent.name, agent.role, roleLabels[agent.role], agent.title].filter(Boolean).join(" ").toLocaleLowerCase();
+  const text = [agent.name, agent.role, roleLabels[agent.role], agent.title, agent.capabilities].filter(Boolean).join(" ").toLocaleLowerCase();
   return words.every(word => text.includes(word));
 }
 
@@ -104,6 +104,19 @@ function getConfiguredModel(agent: Agent): string | null {
   if (typeof value !== "string") return null;
   const model = value.trim();
   return model.length > 0 ? model : null;
+}
+
+function getConfiguredReasoningEffort(agent: Agent): string {
+  const supported = ["claude_local", "codex_local", "opencode_local", "grok_local", "pi_local"];
+  if (!supported.includes(agent.adapterType)) return "—";
+  const config = agent.adapterConfig ?? {};
+  const key = agent.adapterType === "codex_local" ? "modelReasoningEffort"
+    : agent.adapterType === "opencode_local" ? "variant"
+      : agent.adapterType === "grok_local" ? "reasoningEffort"
+        : agent.adapterType === "pi_local" ? "thinking"
+          : "effort";
+  const value = config[key];
+  return typeof value === "string" && value.trim() ? value.trim() : "Auto";
 }
 
 function formatEnvironmentDriver(driver: Environment["driver"]): string {
@@ -163,13 +176,13 @@ function resolveAgentEnvironment(
     : describeMissingEnvironment(environmentId);
 }
 
-export function filterOrgTree(nodes: OrgNode[], tab: FilterTab, builtInAgentIds: Set<string>, matchingIds?: Set<string>): OrgNode[] {
+export function filterOrgTree(nodes: OrgNode[], tab: FilterTab, builtInAgentIds: Set<string>, matchingIds?: Set<string>, branchIds?: Set<string>): OrgNode[] {
   return nodes
     .reduce<OrgNode[]>((acc, node) => {
-      const filteredReports = filterOrgTree(node.reports, tab, builtInAgentIds, matchingIds);
-      // Hidden agents (terminated / pending_approval) never render as a row, but
+      const filteredReports = filterOrgTree(node.reports, tab, builtInAgentIds, matchingIds, branchIds);
+      // Hidden agents never render as a row, but
       // any visible reports are promoted so the tree doesn't lose live agents.
-      if (HIDDEN_AGENT_STATUSES.has(node.status)) {
+      if (HIDDEN_AGENT_STATUSES.has(node.status) || (branchIds && !branchIds.has(node.id))) {
         acc.push(...filteredReports);
         return acc;
       }
@@ -184,27 +197,36 @@ export function filterOrgTree(nodes: OrgNode[], tab: FilterTab, builtInAgentIds:
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+const tierLabels: Record<AgentLeadershipTier, string> = {
+  all: "All agents",
+  leadership: "CEO + team leads",
+  ceo: "CEO",
+  team_leads: "Team leads (CEO’s direct reports)",
+  other: "Other agents",
+};
+
 export type AgentsView = "list" | "org";
 
 export function Agents({ initialView = "list" }: { initialView?: AgentsView } = {}) {
-  const [query, setQuery] = useState("");
   const agentChat = useAgentChatEnabled();
   const { selectedCompanyId } = useCompany();
+  const { search, setSearch, tier, setTier, view: storedView, setView, setStatusTab, resolved, groupBy, setGroupBy, sort, setSort } = useAgentRosterFilters(selectedCompanyId);
+  const [showSidebarAgents, setShowSidebarAgents] = useSidebarSectionOpen("agents-visible", selectedCompanyId);
   const { openNewAgent } = useDialogActions();
   const { setBreadcrumbs } = useBreadcrumbs();
   const navigate = useNavigate();
   const location = useLocation();
   const { isMobile } = useSidebar();
-  const { enabled: streamlinedUiEnabled } = useStreamlinedUiEnabled();
+
   const pathSegment = location.pathname.split("/").pop() ?? "all";
   const requestedTab: FilterTab = isFilterTab(pathSegment) ? pathSegment : "all";
-  const [view, setView] = useState<AgentsView>(() => streamlinedUiEnabled ? initialView : "org");
-  const forceListView = !streamlinedUiEnabled && isMobile;
+  const view = storedView ?? (initialView);
+  const forceListView = false;
   const effectiveView: AgentsView = forceListView ? "list" : view;
 
   useEffect(() => {
-    setView(streamlinedUiEnabled ? initialView : "org");
-  }, [initialView, streamlinedUiEnabled]);
+    if (resolved) setStatusTab(requestedTab);
+  }, [requestedTab, resolved, setStatusTab]);
 
   const { data: instanceSettings } = useQuery({
     queryKey: queryKeys.instance.settings,
@@ -228,15 +250,13 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
   }, [builtInAgents, builtInAgentsEnabled]);
   const builtInAgentIds = useMemo(() => new Set(builtInByAgentId.keys()), [builtInByAgentId]);
   const [configureState, setConfigureState] = useState<BuiltInAgentState | null>(null);
+  const [selectedAgentIds, setSelectedAgentIds] = useState<Set<string>>(() => new Set());
 
-  const agentsQuery = useQuery({
+  const { data: agents, isLoading, error } = useQuery({
     queryKey: queryKeys.agents.list(selectedCompanyId!),
     queryFn: () => agentsApi.list(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
-  const { data: agents, isLoading } = agentsQuery;
-  const agentsView = useQueryView(agentsQuery);
-
   const { data: orgTree } = useQuery({
     queryKey: queryKeys.org(selectedCompanyId!),
     queryFn: () => agentsApi.org(selectedCompanyId!),
@@ -325,25 +345,16 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
     return <EmptyState icon={Bot} message="Select an organization to view agents." />;
   }
 
-  // Keep a loaded list on screen through a failed refetch; only a real
-  // failure, or an outage before the first load, replaces the page.
-  if (isLoading || agentsView.kind === "reconnecting") {
+  if (isLoading) {
     return <PageSkeleton variant="list" />;
   }
-  if (agentsView.kind === "error") {
-    return (
-      <QueryErrorState
-        size="page"
-        error={agentsView.error}
-        action="load agents"
-        onRetry={agentsView.retry}
-        retrying={agentsView.isFetching}
-      />
-    );
-  }
 
-  const filtered = filterAgents(agents ?? [], tab, builtInAgentIds, query);
-  const filteredOrg = filterOrgTree(orgTree ?? [], tab, builtInAgentIds, query.trim() ? new Set(filtered.map(agent => agent.id)) : undefined);
+  const tierMembers = (agents ?? []).filter(agent => matchesLeadershipTier(agent, agents ?? [], tier));
+  const filtered = filterAgents(tierMembers, tab, builtInAgentIds, search);
+  const filteredOrg = filterOrgTree(orgTree ?? [], tab, builtInAgentIds,
+    search.trim() ? new Set(filtered.map(agent => agent.id)) : undefined,
+    tier !== "all" ? new Set(tierMembers.map(agent => agent.id)) : undefined);
+
   const environmentDataLoading = environmentsEnabled && environments === undefined;
   const showEnvironmentColumn = environmentsEnabled && (environments === undefined || environments.length > 1);
   const resolveRenderedEnvironment = (agentId: string) => (
@@ -396,9 +407,9 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
           <AgentAvatar agent={agent} size={32} />
         )}
         secondaryRowClassName={cn("pl-11", !builtInCluster && !showEnvironmentColumn && !agent.lastHeartbeatAt && "sm:hidden")}
-        secondaryRow={(agent.status === "paused" || builtInCluster || showEnvironmentColumn || agent.lastHeartbeatAt) && (
+        secondaryRow={(agent.status === "paused" || agent.status === "pending_approval" || builtInCluster || showEnvironmentColumn || agent.lastHeartbeatAt) && (
           <div className="flex flex-wrap items-center gap-2">
-            {agent.status === "paused" && <span className="sm:hidden"><AgentStatusBadge status={agent.status} /></span>}
+            {(agent.status === "paused" || agent.status === "pending_approval") && <span className="sm:hidden"><AgentStatusBadge status={agent.status} /></span>}
             {builtInCluster}
             {showEnvironmentColumn && <span className="text-xs text-muted-foreground" title={resolveRenderedEnvironment(agent.id).title}>
               {resolveRenderedEnvironment(agent.id).label} · {resolveRenderedEnvironment(agent.id).detail}
@@ -432,10 +443,30 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
       "flex flex-col gap-4 @container",
       effectiveView === "org" && "h-full min-h-0",
     )}>
-      <AgentsToolbar query={query} onQueryChange={setQuery} view={effectiveView} onViewChange={setView}
+      <AgentsToolbar query={search} onQueryChange={setSearch} view={effectiveView} onViewChange={setView}
         hideViewToggle={forceListView} onNewAgent={openNewAgent} />
+      <div className="flex flex-wrap items-center gap-3">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="outline" aria-label="Agent tier">{tierLabels[tier]}</Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-h-80 w-64 overflow-y-auto">
+            <DropdownMenuLabel>Agent tier</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={tier} onValueChange={value => setTier(value as AgentLeadershipTier)}>
+              {Object.entries(tierLabels).map(([value, label]) => <DropdownMenuRadioItem key={value} value={value}>{label}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+          <input type="checkbox" checked={showSidebarAgents} onChange={event => setShowSidebarAgents(event.target.checked)} />
+          Show agents in sidebar
+        </label>
+      </div>
+
+      {effectiveView === "org" && filtered.length > 0 && (
+        <p className="text-xs text-muted-foreground">{filtered.length} agent{filtered.length !== 1 ? "s" : ""}</p>
+      )}
 
       <div className={cn("min-h-0 space-y-4", effectiveView === "org" && "flex flex-1 flex-col")}>
+      {error && <p className="text-sm text-destructive">{error.message}</p>}
 
       {agents && agents.length === 0 && (
         <EmptyState
@@ -450,7 +481,8 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
       {effectiveView === "list" && agents && agents.length > 0 && (
         <AgentBulkRoster key={selectedCompanyId} companyId={selectedCompanyId}
           agents={agents.filter(agent => !HIDDEN_AGENT_STATUSES.has(agent.status))}
-          visibleAgents={filtered} renderAgent={renderAgentRow} />
+          visibleAgents={filtered} renderAgent={renderAgentRow}
+          groupBy={groupBy} onGroupByChange={setGroupBy} sort={sort} onSortChange={setSort} />
       )}
 
 
@@ -462,7 +494,7 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
 
       {effectiveView === "org" && orgTree && orgTree.length > 0 && filteredOrg.length === 0 && (
         <p className="text-sm text-muted-foreground text-center py-8">
-          No agents match your search and selected status.
+          No agents match these filters.
         </p>
       )}
 
@@ -513,6 +545,7 @@ function OrgTreeNode({
   const builtInState = builtInByAgentId.get(node.id);
   const showBuiltInLifecycle = builtInState?.status === "needs_setup" || builtInState?.status === "pending_approval";
   const hasInvalidOrgChain = Boolean(agent && agent.orgChainHealth?.status === "invalid_org_chain");
+  const managerName = agent?.reportsTo ? agentMap.get(agent.reportsTo)?.name : undefined;
 
   return (
     <div style={{ paddingLeft: depth * 24 }}>
@@ -578,6 +611,7 @@ function OrgTreeNode({
               <div className="hidden xl:flex items-center gap-3">
                 <AgentMetaColumns
                   agent={agent}
+                  managerName={managerName}
                   environment={
                     environmentDataLoading
                       ? loadingEnvironmentDescriptor
@@ -624,14 +658,17 @@ function OrgTreeNode({
  */
 function AgentMetaColumns({
   agent,
+  managerName,
   environment,
   showEnvironment,
 }: {
   agent: Agent;
+  managerName?: string;
   environment: EnvironmentDescriptor;
   showEnvironment: boolean;
 }) {
   const model = getConfiguredModel(agent);
+  const reasoningEffort = getConfiguredReasoningEffort(agent);
   const adapterLabel = getAdapterLabel(agentDisplayAdapterType(agent));
   return (
     <>
@@ -645,6 +682,12 @@ function AgentMetaColumns({
         <div className="truncate font-mono text-(length:--text-micro) text-muted-foreground/70" title={adapterLabel}>
           {adapterLabel}
         </div>
+      </div>
+      <div className="w-24 min-w-0 truncate text-xs text-muted-foreground" title={`Reasoning effort: ${reasoningEffort}`} aria-label={`Reasoning effort: ${reasoningEffort}`}>
+        {reasoningEffort}
+      </div>
+      <div className="w-32 min-w-0 truncate text-xs text-muted-foreground" title={managerName ?? "No manager"} aria-label={`Reports to: ${managerName ?? "None"}`}>
+        {managerName ?? "—"}
       </div>
       {showEnvironment && (
         <div className="w-44 min-w-0 leading-tight">

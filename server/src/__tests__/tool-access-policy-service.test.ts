@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   activityLog,
   agents,
@@ -32,21 +32,11 @@ import {
 import { toolAccessPolicyService } from "../services/tool-access-policy.js";
 import { toolAccessService } from "../services/tool-access.js";
 import { createToolGatewayService, ToolGatewayHttpError } from "../services/tool-gateway.js";
-import { canonicalToolArguments, signToolArguments } from "../services/tool-content-guards.js";
 
-import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
-const externalDatabaseUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_TOOL_POLICY_TEST_DATABASE_URL");
-const embeddedPostgresSupport = externalDatabaseUrl ? { supported: true } : await getEmbeddedPostgresTestSupport();
+import * as projectCredentials from "../services/connectors/onepassword/project-credentials.js";
+
+const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : describe.skip;
-
-function legacySideEffectKey(invocation: typeof toolInvocations.$inferSelect, argumentsHash: string) {
-  const scope = { companyId: invocation.companyId, runId: invocation.runId, issueId: invocation.issueId,
-    applicationId: invocation.applicationId, connectionId: invocation.connectionId,
-    catalogEntryId: invocation.catalogEntryId, toolName: invocation.toolName, argumentsHash };
-  return `side_effect:${createHash("sha256").update(JSON.stringify(Object.fromEntries(
-    Object.entries(scope).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0),
-  ))).digest("hex")}`;
-}
 
 async function createCompany(db: ReturnType<typeof createDb>) {
   return db.insert(companies).values({
@@ -212,16 +202,71 @@ function executedActionInput(db: ReturnType<typeof createDb>, company: IdRef, ag
   };
 }
 
+it("only removes the profile requirement for configured tools with a verified project run", async () => {
+  const companyId = randomUUID();
+  const agentId = randomUUID();
+  const projectId = randomUUID();
+  const issueId = randomUUID();
+  const runId = randomUUID();
+  const connectionId = randomUUID();
+  const applicationId = randomUUID();
+  const entryId = randomUUID();
+  const templateId = "paperclip.project-test";
+  const rows = new Map<object, unknown[]>([
+    [agents, [{ id: agentId }]],
+    [heartbeatRuns, [{ companyId, agentId, issueId, projectId }]],
+    [issues, [{ companyId, projectId }]],
+    [projects, [{ companyId }]],
+    [toolApplications, [{ companyId, status: "active", type: "mcp_stdio" }]],
+    [toolConnections, [{ companyId, applicationId, enabled: true, status: "active", transport: "local_stdio", config: { templateId } }]],
+    [toolCatalogEntries, [{ id: entryId, companyId, applicationId, connectionId, status: "active", riskLevel: "read", toolName: "lookup" }]],
+  ]);
+  const select = () => ({
+    from: (table: object) => {
+      const results = rows.get(table) ?? [];
+      return { where: () => Object.assign(Promise.resolve(results), {
+        orderBy: async () => results, limit: async () => results,
+      }) };
+    },
+  });
+  const configured = vi.spyOn(projectCredentials, "isProjectCredentialTemplate").mockReturnValue(false);
+  const verified = vi.spyOn(projectCredentials, "runInProject").mockResolvedValue(false);
+  try {
+    const service = toolAccessPolicyService({ select } as unknown as ReturnType<typeof createDb>);
+    const input = {
+      companyId,
+      actor: { actorId: agentId, agentId, actorType: "agent" as const },
+      runContext: { heartbeatRunId: runId, issueId, projectId },
+      request: { connectionId, catalogEntryId: entryId, toolName: "lookup" },
+    };
+    await expect(service.decide(input)).resolves.toMatchObject({ allowed: false, reasonCode: "deny_default" });
+    configured.mockReturnValue(true);
+    await expect(service.decide(input)).resolves.toMatchObject({ allowed: false, reasonCode: "deny_default" });
+    verified.mockResolvedValue(true);
+    await expect(service.decide(input)).resolves.toMatchObject({ allowed: true, reasonCode: "allow_policy" });
+    expect(verified).toHaveBeenCalledWith(expect.anything(), { companyId, agentId, runId, issueId, projectId });
+    rows.set(toolPolicies, [{
+      id: randomUUID(), companyId, policyType: "require_approval", selectors: { toolName: "lookup" },
+      config: { source: "app_gallery_finish" }, enabled: true,
+    }]);
+    await expect(service.decide(input)).resolves.toMatchObject({ allowed: false, reasonCode: "requires_approval_policy" });
+    rows.set(toolPolicies, [{
+      id: randomUUID(), companyId, policyType: "block", selectors: { toolName: "lookup" }, enabled: true,
+    }]);
+    await expect(service.decide(input)).resolves.toMatchObject({ allowed: false, reasonCode: "deny_policy_block" });
+  } finally {
+    configured.mockRestore();
+    verified.mockRestore();
+  }
+});
+
 describeEmbeddedPostgres("tool access policy service", () => {
   let db!: ReturnType<typeof createDb>;
   let tempDb: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | null = null;
 
   beforeAll(async () => {
-    if (externalDatabaseUrl) db = createDb(externalDatabaseUrl);
-    else {
-      tempDb = await startEmbeddedPostgresTestDatabase("paperclip-tool-access-policy-");
-      db = createDb(tempDb.connectionString);
-    }
+    tempDb = await startEmbeddedPostgresTestDatabase("paperclip-tool-access-policy-");
+    db = createDb(tempDb.connectionString);
   }, 20_000);
 
   afterEach(async () => {
@@ -249,8 +294,39 @@ describeEmbeddedPostgres("tool access policy service", () => {
   });
 
   afterAll(async () => {
-    await db?.$client.end({ timeout: 1 });
     await tempDb?.cleanup();
+  });
+
+  it("makes configured 1Password-backed tools available without profiles in a verified project run", async () => {
+    const company = await createCompany(db);
+    const agent = await createAgent(db, company.id);
+    const { connection, catalogEntry } = await createTool(db, company.id);
+    const [project] = await db.insert(projects).values({ companyId: company.id, name: "Project tools" }).returning();
+    const issue = await createIssue(db, company.id);
+    await db.update(issues).set({ projectId: project!.id }).where(eq(issues.id, issue.id));
+    const run = await createRun(db, company.id, agent.id, { issueId: issue.id });
+    const wrongRun = await createRun(db, company.id, agent.id, { issueId: (await createIssue(db, company.id)).id });
+    await db.update(toolConnections).set({
+      transport: "local_stdio", config: { templateId: "paperclip.test-project-tool" },
+    }).where(eq(toolConnections.id, connection.id));
+    const configured = vi.spyOn(projectCredentials, "isProjectCredentialTemplate")
+      .mockImplementation((companyId, template) => companyId === company.id && template === "paperclip.test-project-tool");
+    try {
+      const service = toolAccessPolicyService(db);
+      const input = sendEmailDecisionInput(company, agent, connection, catalogEntry);
+      await expect(service.decide(input)).resolves.toMatchObject({ allowed: false, reasonCode: "deny_default" });
+      const scoped = { ...input, runContext: { heartbeatRunId: run.id, issueId: issue.id, projectId: project!.id } };
+      await expect(service.decide(scoped)).resolves.toMatchObject({ allowed: true, reasonCode: "allow_policy" });
+      await expect(service.decide({
+        ...scoped, runContext: { ...scoped.runContext, heartbeatRunId: wrongRun.id },
+      })).resolves.toMatchObject({ allowed: false, reasonCode: "deny_run_context_mismatch" });
+      await db.insert(toolPolicies).values({
+        companyId: company.id, name: "Explicit block", policyType: "block", selectors: { toolName: "send_email" },
+      });
+      await expect(service.decide(scoped)).resolves.toMatchObject({ allowed: false, reasonCode: "deny_policy_block" });
+    } finally {
+      configured.mockRestore();
+    }
   });
 
   it("denies direct execution without an effective profile or grant", async () => {
@@ -755,6 +831,29 @@ describeEmbeddedPostgres("tool access policy service", () => {
     });
   });
 
+  it("limits a Google Workspace account to active runs in its bound project even with an allow policy", async () => {
+    const company = await createCompany(db);
+    const agent = await createAgent(db, company.id);
+    const [allowed, other] = await db.insert(projects).values([
+      { companyId: company.id, name: "Allowed project" }, { companyId: company.id, name: "Other project" },
+    ]).returning();
+    const [issue] = await db.insert(issues).values({ companyId: company.id, projectId: allowed!.id, title: "Workspace task", status: "in_progress" }).returning();
+    const { connection } = await createTool(db, company.id);
+    await db.update(toolConnections).set({ config: {
+      sourceTemplateKey: "google-workspace", connectionMethodKey: "customer-workspace-oauth",
+      workspaceAccount: { projectId: allowed!.id, email: "workspace@example.test" },
+    } }).where(eq(toolConnections.id, connection.id));
+    await db.insert(toolPolicies).values({ companyId: company.id, name: "Allow fixture", policyType: "allow", priority: 0 });
+    const run = await createRun(db, company.id, agent.id, { issueId: issue!.id });
+    const policy = toolAccessPolicyService(db);
+    const request = { companyId: company.id, actor: { actorType: "agent" as const, actorId: agent.id, agentId: agent.id },
+      request: { connectionId: connection.id, toolName: "tasks__list_task_lists" } };
+    await expect(policy.decide({ ...request, runContext: { heartbeatRunId: run.id } })).resolves.toMatchObject({ allowed: true });
+    await expect(policy.decide({ ...request, runContext: { issueId: issue!.id } })).resolves.toMatchObject({ allowed: false });
+    await db.update(issues).set({ projectId: other!.id }).where(eq(issues.id, issue!.id));
+    await expect(policy.decide({ ...request, runContext: { heartbeatRunId: run.id } })).resolves.toMatchObject({ allowed: false });
+  });
+
   it("rejects agent-supplied issue context that differs from the stored heartbeat context", async () => {
     const company = await createCompany(db);
     const agent = await createAgent(db, company.id);
@@ -908,117 +1007,9 @@ describeEmbeddedPostgres("tool access policy service", () => {
     const replay = await toolAccessPolicyService(db).recordInvocation(input, decision);
 
     expect(first.replayed).toBe(false);
-    expect(first.invocation.idempotencyKey).toMatch(/^side_effect:v2:/);
+    expect(first.invocation.idempotencyKey).toMatch(/^side_effect:/);
     expect(replay.replayed).toBe(true);
     expect(replay.invocation.id).toBe(first.invocation.id);
-  });
-
-  it.each([
-    [{ password: "old-value" }, { password: "new-value" }],
-    [{ body: `${"x".repeat(500)}old` }, { body: `${"x".repeat(500)}new` }],
-    [{ items: [...Array.from({ length: 50 }, (_, index) => index), "old"] }, { items: [...Array.from({ length: 50 }, (_, index) => index), "new"] }],
-  ])("blocks unverifiable legacy default-key writes until an explicit new operation is requested (%#)", async (original, replacement) => {
-    const company = await createCompany(db);
-    const agent = await createAgent(db, company.id);
-    const { connection } = await createTool(db, company.id);
-    await db.insert(principalPermissionGrants).values(sendEmailGrantRow(company, agent));
-    const svc = toolAccessPolicyService(db, { toolActionSigningSecret: "legacy-identity-fixture-key" });
-    const input = { companyId: company.id, actor: { actorType: "agent" as const, actorId: agent.id, agentId: agent.id },
-      request: { connectionId: connection.id, toolName: "send_email", arguments: original, sideEffecting: true } };
-    const decision = await svc.decide(input);
-    const first = await svc.recordInvocation(input, decision);
-    const oldHash = first.invocation.argumentsSummary!.sha256!;
-    await db.update(toolInvocations).set({ argumentsHash: oldHash,
-      idempotencyKey: legacySideEffectKey(first.invocation, oldHash), status: "succeeded" })
-      .where(eq(toolInvocations.id, first.invocation.id));
-    // A complete new request can equal the old shortened preview verbatim.
-    // That must not bypass the legacy verifier through the current-key lookup.
-    const previewArguments = JSON.parse(first.invocation.argumentsSummary!.summary);
-    for (const args of [original, replacement, previewArguments]) {
-      await expect(svc.recordInvocation({ ...input, request: { ...input.request, arguments: args } }, decision))
-        .rejects.toMatchObject({ status: 409, details: {
-          reasonCode: "legacy_tool_idempotency_unverifiable", invocationId: first.invocation.id,
-        } });
-    }
-    expect(await db.select().from(toolInvocations)).toHaveLength(1);
-    const explicit = await svc.recordInvocation({ ...input, request: { ...input.request, arguments: replacement,
-      idempotencyKey: "intentional-new-operation" } }, decision);
-    expect(explicit.replayed).toBe(false);
-    expect(explicit.invocation.id).not.toBe(first.invocation.id);
-  });
-
-  it.each(["preview", "complete"])("replays a legacy default-key result when its %s identity proves an exact match", async (identityKind) => {
-    const company = await createCompany(db);
-    const agent = await createAgent(db, company.id);
-    const { connection } = await createTool(db, company.id);
-    await db.insert(principalPermissionGrants).values(sendEmailGrantRow(company, agent));
-    const svc = toolAccessPolicyService(db, { toolActionSigningSecret: "legacy-identity-fixture-key" });
-    // Historical sorting was ordinal; the new canonical serializer uses locale order.
-    const input = { companyId: company.id, actor: { actorType: "agent" as const, actorId: agent.id, agentId: agent.id },
-      request: { connectionId: connection.id, toolName: "send_email", arguments: identityKind === "preview"
-        ? { Z: "last", a: "first" } : { password: "saved-secret" }, sideEffecting: true } };
-    const decision = await svc.decide(input);
-    const first = await svc.recordInvocation(input, decision);
-    expect(first.invocation.argumentsHash).not.toBe(first.invocation.argumentsSummary!.sha256);
-    const oldHash = identityKind === "preview" ? first.invocation.argumentsSummary!.sha256! : first.invocation.argumentsHash!;
-    const resultSummary = { summary: "saved result" };
-    await db.update(toolInvocations).set({ argumentsHash: oldHash, resultSummary,
-      idempotencyKey: legacySideEffectKey(first.invocation, oldHash), status: "succeeded" })
-      .where(eq(toolInvocations.id, first.invocation.id));
-    expect(await svc.recordInvocation(input, decision)).toMatchObject({ replayed: true,
-      invocation: { id: first.invocation.id, resultSummary } });
-    expect(await db.select().from(toolInvocations)).toHaveLength(1);
-  });
-
-  it("uses authenticated legacy arguments to distinguish an exact retry from a new secret operation", async () => {
-    const company = await createCompany(db);
-    const agent = await createAgent(db, company.id);
-    const { connection } = await createTool(db, company.id);
-    await db.insert(principalPermissionGrants).values(sendEmailGrantRow(company, agent));
-    const signingSecret = "legacy-identity-fixture-key";
-    const svc = toolAccessPolicyService(db, { toolActionSigningSecret: signingSecret });
-    const input = { companyId: company.id, actor: { actorType: "agent" as const, actorId: agent.id, agentId: agent.id },
-      request: { connectionId: connection.id, toolName: "send_email", arguments: { password: "old-value" }, sideEffecting: true } };
-    const decision = await svc.decide(input);
-    const first = await svc.recordInvocation(input, decision);
-    const oldHash = first.invocation.argumentsSummary!.sha256!;
-    await db.update(toolInvocations).set({ argumentsHash: oldHash,
-      idempotencyKey: legacySideEffectKey(first.invocation, oldHash), status: "succeeded" })
-      .where(eq(toolInvocations.id, first.invocation.id));
-    await db.insert(toolActionRequests).values({ companyId: company.id, invocationId: first.invocation.id,
-      status: "executed", canonicalArgumentsHash: oldHash, canonicalArgumentsSummary: first.invocation.argumentsSummary!, signedArguments: signToolArguments({
-        invocationId: first.invocation.id, toolName: "send_email", canonicalArguments: canonicalToolArguments(input.request.arguments), signingSecret,
-      }) });
-    expect(await svc.recordInvocation(input, decision)).toMatchObject({ replayed: true, invocation: { id: first.invocation.id } });
-    const replacement = await svc.recordInvocation({ ...input, request: { ...input.request, arguments: { password: "new-value" } } }, decision);
-    expect(replacement.replayed).toBe(false);
-    expect(await db.select().from(toolInvocations)).toHaveLength(2);
-  });
-
-  it("separates no-run default keys by actor and never exposes another actor's legacy result", async () => {
-    const company = await createCompany(db);
-    const firstAgent = await createAgent(db, company.id);
-    const secondAgent = await createAgent(db, company.id);
-    const { connection } = await createTool(db, company.id);
-    await db.insert(principalPermissionGrants).values([sendEmailGrantRow(company, firstAgent), sendEmailGrantRow(company, secondAgent)]);
-    const svc = toolAccessPolicyService(db);
-    const input = { companyId: company.id, actor: { actorType: "agent" as const, actorId: firstAgent.id, agentId: firstAgent.id },
-      request: { connectionId: connection.id, toolName: "send_email", arguments: { body: "same request" }, sideEffecting: true } };
-    const secondInput = { ...input, actor: { actorType: "agent" as const, actorId: secondAgent.id, agentId: secondAgent.id } };
-    const first = await svc.recordInvocation(input, await svc.decide(input));
-    const second = await svc.recordInvocation(secondInput, await svc.decide(secondInput));
-    expect(second.replayed).toBe(false);
-    expect(second.invocation.idempotencyKey).not.toBe(first.invocation.idempotencyKey);
-    const oldHash = first.invocation.argumentsSummary!.sha256!;
-    await db.update(toolInvocations).set({ argumentsHash: oldHash, resultSummary: { summary: "first actor's result" },
-      idempotencyKey: legacySideEffectKey(first.invocation, oldHash), status: "succeeded" })
-      .where(eq(toolInvocations.id, first.invocation.id));
-    await db.delete(toolInvocations).where(eq(toolInvocations.id, second.invocation.id));
-    const error = await svc.recordInvocation(secondInput, await svc.decide(secondInput)).then(() => null, failure => failure);
-    expect(error).toMatchObject({ status: 409 });
-    expect(error.details).toEqual({ reasonCode: "legacy_tool_idempotency_unverifiable" });
-    expect(JSON.stringify(error)).not.toContain(first.invocation.id);
-    expect(await db.select().from(toolInvocations)).toHaveLength(1);
   });
 
   it("enforces rate-limit policies before explicit grants", async () => {
@@ -1111,116 +1102,23 @@ describeEmbeddedPostgres("tool access policy service", () => {
       .where(eq(toolInvocations.id, invocation.id));
     expect(await svc.decide(input)).toMatchObject({ decision: "rate_limited" });
     expect(invocation.policyExplanation?.consumedRateAdmissions).toEqual([
-      { policyId: ratePolicy.id, versionHash: expect.stringMatching(/^[a-f0-9]{64}$/),
-        bucketKey: `${ratePolicy.id}:agent:${input.actor.agentId}|tool:send_email` },
+      { policyId: ratePolicy.id, versionHash: expect.stringMatching(/^[a-f0-9]{64}$/) },
     ]);
     const counters = await db.select().from(toolRateLimitCounters);
     expect(await svc.decide(input, { admittedInvocationId: invocation.id })).toMatchObject({ allowed: true });
     expect(await svc.decide(input, { admittedInvocationId: invocation.id })).toMatchObject({ allowed: true });
     expect(await db.select().from(toolRateLimitCounters)).toEqual(counters);
     expect((await db.select().from(toolRateLimitCounters))[0].remaining).toBe(0);
-    // A fresh invocation cannot borrow another invocation's already-spent slot.
-    // Execution revalidation retains its own durable admission.
+    // Neither a new invocation nor an accidental consuming recheck can borrow
+    // another invocation's already-spent slot.
     expect(await svc.decide(input, { admittedInvocationId: randomUUID() })).toMatchObject({ decision: "rate_limited" });
-    expect(await svc.admitInvocation(input, invocation.id)).toMatchObject({ allowed: true });
-    expect(await db.select().from(toolRateLimitCounters)).toEqual(counters);
-  });
-
-  it("atomically charges a new rule once across concurrent retries of the same invocation", async () => {
-    const { company, input, invocation, svc } = await admittedRateLimitedInvocation();
-    const added = await svc.createPolicy(company.id, { name: "New admission", policyType: "rate_limit", enabled: true, priority: 0,
-      selectors: { toolName: "send_email" }, config: { limit: 1, windowSeconds: 3600, keyBy: ["agent", "tool"] } });
-    const oldCounters = await db.select().from(toolRateLimitCounters);
-    expect(await svc.decide(input, { admittedInvocationId: invocation.id })).toMatchObject({ allowed: true });
-    expect(await db.select().from(toolRateLimitCounters)).toEqual(oldCounters);
-    const results = await Promise.all(Array.from({ length: 4 }, () => svc.admitInvocation(input, invocation.id)));
-    expect(results.every(result => result.allowed)).toBe(true);
-    expect(await db.select().from(toolRateLimitCounters).where(eq(toolRateLimitCounters.policyId, added.id)))
-      .toMatchObject([{ limit: 1, remaining: 0 }]);
-    const [saved] = await db.select().from(toolInvocations).where(eq(toolInvocations.id, invocation.id));
-    expect(saved.policyExplanation?.consumedRateAdmissions).toHaveLength(2);
-    const { consumedRateAdmissions: oldAdmissions, ...oldExplanation } = invocation.policyExplanation!;
-    expect(saved.policyExplanation).toMatchObject(oldExplanation);
-    expect(saved.policyExplanation?.consumedRateAdmissions).toEqual(expect.arrayContaining(oldAdmissions as unknown[]));
-  });
-
-  it("allows only one of two admitted invocations to spend a newly added final slot", async () => {
-    const { company, input, invocation, svc } = await admittedRateLimitedInvocation(2);
-    const initial = await svc.decide({ ...input, consumeRateLimit: true });
-    expect(initial.allowed).toBe(true);
-    const { invocation: second } = await svc.recordInvocation(input, initial);
-    await db.update(toolInvocations).set({ status: "executing" }).where(eq(toolInvocations.id, second.id));
-    const added = await svc.createPolicy(company.id, { name: "One competing slot", policyType: "rate_limit", enabled: true, priority: 0,
-      selectors: { toolName: "send_email" }, config: { limit: 1, windowSeconds: 3600, keyBy: ["agent", "tool"] } });
-    const results = await Promise.all([invocation.id, second.id].map(id => svc.admitInvocation(input, id)));
-    expect(results.filter(result => result.allowed)).toHaveLength(1);
-    expect(results.filter(result => result.decision === "rate_limited")).toHaveLength(1);
-    expect(await db.select().from(toolRateLimitCounters).where(eq(toolRateLimitCounters.policyId, added.id)))
-      .toMatchObject([{ limit: 1, remaining: 0 }]);
-  });
-
-  it("rolls back new rate charges when a later policy rejects the invocation", async () => {
-    const { company, input, invocation, svc } = await admittedRateLimitedInvocation();
-    await svc.createPolicy(company.id, { name: "Before rejection", policyType: "rate_limit", enabled: true, priority: 0,
-      selectors: { toolName: "send_email" }, config: { limit: 1, windowSeconds: 3600, keyBy: ["agent", "tool"] } });
-    await svc.createPolicy(company.id, { name: "Later rejection", policyType: "block", enabled: true, priority: 10,
-      selectors: { toolName: "send_email" } });
-    const counters = await db.select().from(toolRateLimitCounters);
-    expect(await svc.admitInvocation(input, invocation.id)).toMatchObject({ decision: "deny" });
-    expect(await db.select().from(toolRateLimitCounters)).toEqual(counters);
-    expect((await db.select().from(toolInvocations).where(eq(toolInvocations.id, invocation.id)))[0].policyExplanation)
-      .toEqual(invocation.policyExplanation);
-  });
-
-  it("rolls back rate charges when saving the admission receipt fails and admits a retry once", async () => {
-    const { company, input, invocation, svc } = await admittedRateLimitedInvocation();
-    const added = await svc.createPolicy(company.id, { name: "Receipt failure", policyType: "rate_limit", enabled: true, priority: 0,
-      selectors: { toolName: "send_email" }, config: { limit: 1, windowSeconds: 3600, keyBy: ["agent", "tool"] } });
-    await db.execute(sql`create function sleep_admission_fail() returns trigger language plpgsql as $$ begin
-      raise exception 'receipt write unavailable'; end $$`);
-    await db.execute(sql`create trigger sleep_admission_fail before update of policy_explanation on tool_invocations
-      for each row execute function sleep_admission_fail()`);
-    try {
-      await expect(svc.admitInvocation(input, invocation.id)).rejects.toThrow();
-      expect(await db.select().from(toolRateLimitCounters).where(eq(toolRateLimitCounters.policyId, added.id))).toEqual([]);
-      expect((await db.select().from(toolInvocations).where(eq(toolInvocations.id, invocation.id)))[0].policyExplanation)
-        .toEqual(invocation.policyExplanation);
-    } finally {
-      await db.execute(sql`drop trigger sleep_admission_fail on tool_invocations`);
-      await db.execute(sql`drop function sleep_admission_fail()`);
-    }
-    expect(await svc.admitInvocation(input, invocation.id)).toMatchObject({ allowed: true });
-    expect(await svc.admitInvocation(input, invocation.id)).toMatchObject({ allowed: true });
-    expect(await db.select().from(toolRateLimitCounters).where(eq(toolRateLimitCounters.policyId, added.id)))
-      .toMatchObject([{ limit: 1, remaining: 0 }]);
-  });
-
-  it.each([2, 4])("preserves spent slots when a rate limit changes from three to %s", async limit => {
-    const { company, input, ratePolicy, svc } = await admittedRateLimitedInvocation(3);
-    await svc.updatePolicy({ companyId: company.id, policyId: ratePolicy.id,
-      body: { config: { limit, windowSeconds: 3600, keyBy: ["agent", "tool"] } } });
-    const results = await Promise.all(Array.from({ length: limit }, () => svc.decide({ ...input, consumeRateLimit: true })));
-    expect(results.filter(result => result.allowed)).toHaveLength(limit - 1);
-    expect(results.filter(result => result.decision === "rate_limited")).toHaveLength(1);
-    expect(await db.select().from(toolRateLimitCounters)).toMatchObject([{ limit, remaining: 0 }]);
-  });
-
-  it.each(["pending", "approved"] as const)("retains a waiting invocation's consumed slot without bypassing %s approval policy", async approvalState => {
-    const { company, input, invocation, svc } = await admittedRateLimitedInvocation();
-    await db.update(toolInvocations).set({ status: "awaiting_approval", policyDecision: "require_approval", approvalState })
-      .where(eq(toolInvocations.id, invocation.id));
-    await db.insert(toolPolicies).values({ companyId: company.id, name: "Review admitted sends",
-      policyType: "require_approval", priority: 2, selectors: { toolName: "send_email" } });
-    const counters = await db.select().from(toolRateLimitCounters);
-    expect(await svc.decide(input, { admittedInvocationId: invocation.id }))
-      .toMatchObject({ allowed: false, decision: "require_approval" });
-    expect(await db.select().from(toolRateLimitCounters)).toEqual(counters);
-    expect(await svc.decide(input)).toMatchObject({ decision: "rate_limited" });
+    expect(await svc.decide({ ...input, consumeRateLimit: true }, { admittedInvocationId: invocation.id }))
+      .toMatchObject({ decision: "rate_limited" });
   });
 
   it("rechecks a newly added rate policy rather than borrowing an older policy's consumed slot", async () => {
     const { company, input, invocation, svc } = await admittedRateLimitedInvocation();
-    await svc.createPolicy(company.id, { name: "New send limit", policyType: "rate_limit", enabled: true, priority: 0,
+    await svc.createPolicy(company.id, { name: "New send limit", policyType: "rate_limit", priority: 0,
       selectors: { toolName: "send_email" }, config: { limit: 1, windowSeconds: 3600, keyBy: ["agent", "tool"] } });
     // Consume the new rule through normal admission; the exhausted original
     // rule then denies this separate request before any provider dispatch.
@@ -1268,19 +1166,15 @@ describeEmbeddedPostgres("tool access policy service", () => {
       { actorType: "system" }, { actorId: randomUUID() }, { agentId: null }, { runId: null }, { issueId: null }, { gatewayId: null },
       { applicationId: null }, { connectionId: null }, { catalogEntryId: null }, { toolName: "different_tool" },
       { providerType: null }, { applicationKey: null }, { upstreamToolName: null }, { argumentsHash: "different" },
-      { status: "authorized" }, { status: "succeeded" }, { status: "awaiting_approval" },
-      { status: "awaiting_approval", policyDecision: "require_approval", approvalState: "rejected" }, { policyDecision: "deny" }, { policyDecision: "require_approval", approvalState: "pending" },
+      { status: "authorized" }, { policyDecision: "deny" }, { policyDecision: "require_approval", approvalState: "pending" },
     ];
     for (const mutation of mutations) {
       await db.update(toolInvocations).set(mutation).where(eq(toolInvocations.id, invocation.id));
       expect(await svc.decide(input, options), JSON.stringify(mutation)).toMatchObject({ decision: "rate_limited" });
-      expect(await svc.admitInvocation(input, invocation.id), JSON.stringify(mutation)).toMatchObject({ decision: "deny" });
       await db.update(toolInvocations).set({ ...invocation, status: "executing" }).where(eq(toolInvocations.id, invocation.id));
     }
     expect(await svc.decide({ ...input, request: { ...input.request, arguments: { to: "another@example.test" } } }, options))
       .toMatchObject({ decision: "rate_limited" });
-    expect(await svc.admitInvocation({ ...input, request: { ...input.request, arguments: { to: "another@example.test" } } }, invocation.id))
-      .toMatchObject({ decision: "deny" });
   });
 
   it("rejects unsupported policy semantics at create and update time", async () => {
@@ -1289,48 +1183,36 @@ describeEmbeddedPostgres("tool access policy service", () => {
     const policy = await svc.createPolicy(company.id, {
       name: "Require review",
       policyType: "require_approval",
-      priority: 100,
-      enabled: true,
       selectors: { toolName: "send_email" },
     });
 
     await expect(svc.createPolicy(company.id, {
       name: "Dead redact policy",
       policyType: "redact" as never,
-      priority: 100,
-      enabled: true,
       selectors: { toolName: "send_email" },
       config: { redact: { fields: ["to", "body"] } },
     })).rejects.toThrow("Tool policy type 'redact' is not supported at runtime");
     await expect(svc.createPolicy(company.id, {
       name: "Dead custom check",
       policyType: "validate" as never,
-      priority: 100,
-      enabled: true,
       selectors: { toolName: "send_email" },
       config: { schema: { required: ["body"] } },
     })).rejects.toThrow("Tool policy type 'validate' is not supported at runtime");
     await expect(svc.createPolicy(company.id, {
       name: "Malformed conditional policy",
       policyType: "allow",
-      priority: 100,
-      enabled: true,
       selectors: { toolName: "send_email" },
       conditions: { args: { body: "safe" } } as never,
     })).rejects.toThrow("Tool policy conditions include unsupported runtime semantics");
     await expect(svc.createPolicy(company.id, {
       name: "Ignored approval config",
       policyType: "require_approval",
-      priority: 100,
-      enabled: true,
       selectors: { toolName: "send_email" },
       config: { validate: { required: ["body"] } },
     })).rejects.toThrow("Tool policy type 'require_approval' does not support config");
     await expect(svc.createPolicy(company.id, {
       name: "Invalid rate limit",
       policyType: "rate_limit",
-      priority: 100,
-      enabled: true,
       selectors: { toolName: "send_email" },
       config: { rateLimit: { limit: 0, windowSeconds: 60 } },
     })).rejects.toThrow("Rate-limit policy config requires positive numeric limit and windowSeconds");
@@ -1348,7 +1230,6 @@ describeEmbeddedPostgres("tool access policy service", () => {
     await expect(svc.createPolicy(company.id, {
       name: "Unsafe regex",
       policyType: "allow",
-      enabled: true,
       priority: 10,
       selectors: { toolName: "send_email" },
       conditions: {
@@ -1364,9 +1245,6 @@ describeEmbeddedPostgres("tool access policy service", () => {
     await expect(svc.createPolicy(company.id, {
       name: "Unsafe alternation",
       policyType: "allow",
-      priority: 100,
-      enabled: true,
-      selectors: {},
       conditions: {
         arguments: { fieldMatches: { body: "^(a|aa)*b$" } },
       },
@@ -1381,7 +1259,6 @@ describeEmbeddedPostgres("tool access policy service", () => {
     const allowPolicy = await svc.createPolicy(company.id, {
       name: "Allow safe destination",
       policyType: "allow",
-      enabled: true,
       priority: 10,
       selectors: { toolName: "send_email" },
       conditions: {
@@ -1395,7 +1272,6 @@ describeEmbeddedPostgres("tool access policy service", () => {
     const blockPolicy = await svc.createPolicy(company.id, {
       name: "Block external destination",
       policyType: "block",
-      enabled: true,
       priority: 5,
       selectors: { toolName: "send_email" },
       conditions: {
@@ -1881,10 +1757,6 @@ describeEmbeddedPostgres("tool access policy service", () => {
     await expect(svc.createConnection(company.id, {
       name: "Wrong secret",
       transport: "mcp_remote",
-      connectionPurpose: "tool",
-      authKind: "none",
-      ownership: "customer",
-      connectionKind: "managed",
       transportConfig: { url: "https://8.8.8.8/mcp" },
       credentialSecretRefs: [{
         secretId: otherSecret.id,

@@ -88,7 +88,7 @@ describe("side-panel shell controls", () => {
     expect(onToggle).toHaveBeenCalledOnce();
   });
 
-  it("keeps the task-detail frame borderless except for its docked left edge", async () => {
+  it("divides the task-detail header from the body at the shared header height", async () => {
     await act(async () => root.render(
       <SidePanelFrame header={<div>Tabs</div>} footer={<div>Actions</div>} headerSize="task-detail">
         Body
@@ -100,7 +100,8 @@ describe("side-panel shell controls", () => {
     expect(frame.className).toContain("border-l");
     expect(header.className).toContain("h-(--side-panel-header-height)");
     expect(header.className).not.toContain("h-(--sz-60px)");
-    expect(header.className).not.toContain("border-b");
+    expect(header.className).toContain("border-b");
+    expect(header.className).toContain("border-border");
     expect(footer.className).not.toContain("border-t");
   });
 
@@ -111,6 +112,7 @@ describe("side-panel shell controls", () => {
       </SidePanelFrame>,
     ));
     expect(container.querySelector("header")?.className).toContain("h-(--side-panel-header-height)");
+    expect(container.querySelector("header")?.className).not.toContain("border-b");
     expect(container.querySelector("footer")?.className).toContain("border-t");
   });
 

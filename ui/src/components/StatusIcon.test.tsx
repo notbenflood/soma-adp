@@ -43,7 +43,7 @@ describe("StatusIcon", () => {
     expect(html).not.toContain("bg-cyan");
     expect(html).not.toContain("border-cyan");
     // Full blocked reason still rides on the accessible label.
-    expect(html).toContain("Blocked · waiting on active sub-task PAP-9");
+    expect(html).toContain("Waiting on team · active subtask PAP-9");
   });
 
   it("surfaces attention-required blocked copy and keeps the blocked glyph", () => {
@@ -62,7 +62,7 @@ describe("StatusIcon", () => {
         }}
       />,
     );
-    expect(html).toContain("Blocked · 3 blockers need attention; 2 covered by active work");
+    expect(html).toContain("Team needs attention · 3 blockers need attention; 2 covered by active work");
     // needs_attention is not "covered", so it keeps the blocked glyph (not in_queue).
     expect(html).toContain("var(--status-task-icon-blocked)");
     expect(html).not.toContain("var(--status-task-icon-in_queue)");
@@ -84,14 +84,33 @@ describe("StatusIcon", () => {
         }}
       />,
     );
-    expect(html).toContain("Blocked · review stalled on PAP-2279");
+    expect(html).toContain("Team stalled · review stalled on PAP-2279");
+  });
+
+  it("shows a verified human decision separately from the stored lifecycle status", () => {
+    const html = renderToStaticMarkup(<StatusIcon status="in_review" needsViewerDecision showLabel />);
+    expect(html).toContain(">Ready for Review<");
+  });
+
+  it.each([
+    ["covered", "active_child", "Waiting on team"],
+    ["stalled", "stalled_review", "Team stalled"],
+    ["needs_attention", "attention_required", "Team needs attention"],
+  ] as const)("shows %s team state without assigning work to the human", (state, reason, label) => {
+    const html = renderToStaticMarkup(<StatusIcon status="blocked" showLabel blockerAttention={{
+      state, reason, unresolvedBlockerCount: 1, coveredBlockerCount: state === "covered" ? 1 : 0,
+      attentionBlockerCount: state === "needs_attention" ? 1 : 0, stalledBlockerCount: state === "stalled" ? 1 : 0,
+      sampleBlockerIdentifier: "VAR-2.1", sampleStalledBlockerIdentifier: null,
+    }} />);
+    expect(html).toContain(`>Needs Input<`);
+    expect(html).not.toContain("Needs you");
   });
 
   it("uses an accessible native button for the icon-only picker trigger", () => {
     const html = renderToStaticMarkup(<StatusIcon status="todo" onChange={() => {}} />);
     expect(html).toContain('viewBox="0 0 24 24"');
     expect(html).toContain('<button type="button"');
-    expect(html).toContain('aria-label="Change status (current: Todo)"');
+    expect(html).toContain('aria-label="Change status (current: Up Next)"');
   });
 
 });
@@ -122,11 +141,11 @@ describe("StatusIcon — glyph size (PAP-243a)", () => {
 
 
 describe("Slack idle status presentation", () => {
-  it("labels verified waiting conversations Idle in icons, labels, badges and picker triggers", () => {
+  it("labels verified waiting conversations Ready for Review in icons, labels, badges and picker triggers", () => {
     const props = { status: "in_review", externalConversationState: "waiting" as const };
-    expect(renderToStaticMarkup(<StatusIcon {...props} showLabel />)).toContain(">Idle<");
-    expect(renderToStaticMarkup(<StatusIcon {...props} onChange={() => {}} />)).toContain('current: Idle');
-    expect(renderToStaticMarkup(<IssueStatusBadge {...props} />)).toContain(">Idle<");
+    expect(renderToStaticMarkup(<StatusIcon {...props} showLabel />)).toContain(">Ready for Review<");
+    expect(renderToStaticMarkup(<StatusIcon {...props} onChange={() => {}} />)).toContain('current: Ready for Review');
+    expect(renderToStaticMarkup(<IssueStatusBadge {...props} />)).toContain(">Ready for Review<");
   });
 
   it.each(["in_review", "blocked", "done", "cancelled"])("preserves %s without verified waiting", (status) => {
@@ -136,22 +155,5 @@ describe("Slack idle status presentation", () => {
 
   it("preserves an explicit terminal outcome even with stale waiting data", () => {
     expect(renderToStaticMarkup(<IssueStatusBadge status="done" externalConversationState="waiting" />)).toContain(">Done<");
-  });
-});
-
-
-describe("Monitoring presentation", () => {
-  it("shows a static blue clock while retaining the canonical status picker", () => {
-    const html = renderToStaticMarkup(<StatusIcon status="in_progress" displayStatus="monitoring" showLabel onChange={() => {}} />);
-    expect(html).toContain("lucide-clock");
-    expect(html).toContain("var(--status-task-icon-monitoring)");
-    expect(html).toContain("Monitoring");
-    expect(html).not.toContain("animate-spin");
-  });
-  it("keeps terminal and review states ahead of stale Monitoring snapshots", () => {
-    for (const status of ["done", "cancelled", "blocked", "in_review"]) {
-      const html = renderToStaticMarkup(<StatusIcon status={status} displayStatus="monitoring" showLabel />);
-      expect(html).not.toContain("lucide-clock");
-    }
   });
 });

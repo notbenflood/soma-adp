@@ -24,8 +24,8 @@ export const finishTaskAction = {
     "legacyAliases": []
   },
   "documentation": {
-    "title": "Finish active task",
-    "description": "Finish the active task with a durable summary.",
+    "title": "Submit verified task work",
+    "description": "After verifying every outstanding user goal, submit a durable summary of the results. Verified root and child tasks can reach Done. Review the results of delegated work before completing the parent task. Use the conversation response path for follow-up questions on Done tasks.",
     "note": null
   },
   "examples": {
@@ -65,8 +65,8 @@ export const finishTaskAction = {
       "schema": "paperclip.semantic-tool.v1",
       "operationId": "finish_task",
       "version": 1,
-      "title": "Finish active task",
-      "description": "Finish the active task with a durable summary.",
+      "title": "Submit verified task work",
+      "description": "After verifying every outstanding user goal, submit a durable summary of the results. Verified root and child tasks can reach Done. Review the results of delegated work before completing the parent task. Use the conversation response path for follow-up questions on Done tasks.",
       "exposure": "always",
       "requiredClaims": [],
       "allowedModes": [

@@ -24,7 +24,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Check, Copy, MoreHorizontal, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { Check, Copy, MoreVertical, ThumbsDown, ThumbsUp, X } from "lucide-react";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -140,7 +140,7 @@ export function AgentBubbleActionRow({
         </Tooltip>
       ) : null}
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger itemActions asChild>
           <Button
             variant="ghost"
             size="icon-xs"
@@ -148,7 +148,7 @@ export function AgentBubbleActionRow({
             title="More actions"
             aria-label="More actions"
           >
-            <MoreHorizontal className="h-3.5 w-3.5" />
+            <MoreVertical className="h-3.5 w-3.5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

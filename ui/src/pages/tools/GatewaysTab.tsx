@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/select";
 import { type FormEvent, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -11,13 +12,11 @@ import { Check, ChevronDown, Copy, KeyRound, Link as LinkIcon, Plus, RotateCcw, 
 import { agentsApi } from "@/api/agents";
 import { projectsApi } from "@/api/projects";
 import { toolsApi } from "@/api/tools";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/context/ToastContext";
 import { queryKeys } from "@/lib/queryKeys";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { LoadingState, RelativeTime, ToolsPageHeader } from "./shared";
-import { describeError } from "@/api/errors";
+import { ErrorState, LoadingState, RelativeTime, ToolsPageHeader } from "./shared";
 
 type CreateGatewayDraft = {
   name: string;
@@ -144,7 +143,6 @@ export function GatewaysTab({ companyId }: { companyId: string }) {
     queryKey: queryKeys.projects.list(companyId, { includeArchived: true }),
     queryFn: () => projectsApi.list(companyId, { includeArchived: true }),
   });
-  const gatewaysView = useQueryView(gatewaysQuery);
 
   const origin = useMemo(() => {
     if (typeof window === "undefined") return "";
@@ -178,7 +176,7 @@ export function GatewaysTab({ companyId }: { companyId: string }) {
       await invalidateGateways();
     },
     onError: (error) => {
-      pushToast({ title: "Gateway was not created", body: describeError(error).body, tone: "error" });
+      pushToast({ title: "Gateway was not created", body: error instanceof Error ? error.message : String(error), tone: "error" });
     },
   });
 
@@ -201,7 +199,7 @@ export function GatewaysTab({ companyId }: { companyId: string }) {
       await invalidateGateways();
     },
     onError: (error) => {
-      pushToast({ title: "Token was not issued", body: describeError(error).body, tone: "error" });
+      pushToast({ title: "Token was not issued", body: error instanceof Error ? error.message : String(error), tone: "error" });
     },
   });
 
@@ -213,7 +211,7 @@ export function GatewaysTab({ companyId }: { companyId: string }) {
       await invalidateGateways();
     },
     onError: (error) => {
-      pushToast({ title: "Token was not revoked", body: describeError(error).body, tone: "error" });
+      pushToast({ title: "Token was not revoked", body: error instanceof Error ? error.message : String(error), tone: "error" });
     },
   });
 
@@ -222,7 +220,7 @@ export function GatewaysTab({ companyId }: { companyId: string }) {
       await copyTextToClipboard(value);
       pushToast({ title: "Copied to clipboard", body: label, tone: "success" });
     } catch (error) {
-      pushToast({ title: "Copy failed", body: describeError(error).body, tone: "error" });
+      pushToast({ title: "Copy failed", body: error instanceof Error ? error.message : "Clipboard access is unavailable.", tone: "error" });
     }
   }
 
@@ -255,17 +253,8 @@ export function GatewaysTab({ companyId }: { companyId: string }) {
     createTokenMutation.mutate(gatewayId);
   }
 
-  if (gatewaysQuery.isLoading || gatewaysView.kind === "reconnecting") return <LoadingState label="Loading gateways..." />;
-  if (gatewaysView.kind === "error") {
-    return (
-      <QueryErrorState
-        error={gatewaysQuery.error}
-        action="load gateways"
-        onRetry={gatewaysView.retry}
-        retrying={gatewaysView.isFetching}
-      />
-    );
-  }
+  if (gatewaysQuery.isLoading) return <LoadingState label="Loading gateways..." />;
+  if (gatewaysQuery.isError) return <ErrorState error={gatewaysQuery.error} />;
 
   const gateways = gatewaysQuery.data?.gateways ?? [];
   const profileLoading = profilesQuery.isLoading;
@@ -307,7 +296,7 @@ export function GatewaysTab({ companyId }: { companyId: string }) {
             </label>
             <label className="space-y-1.5 text-sm">
               <span className="text-xs font-medium text-muted-foreground">Access profile</span>
-              <select
+              <NativeSelect
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={createDraft.profileId}
                 onChange={(event) => setCreateDraft((current) => ({ ...current, profileId: event.target.value }))}
@@ -322,7 +311,7 @@ export function GatewaysTab({ companyId }: { companyId: string }) {
                     {profile.name} - {formatAllowedTools(profile)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           </div>
           <label className="space-y-1.5 text-sm">

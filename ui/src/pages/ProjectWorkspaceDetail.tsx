@@ -1,9 +1,9 @@
+import { NativeSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "@/lib/router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isUuidLike, type ProjectWorkspace } from "@paperclipai/shared";
 import { ArrowLeft, Check, ExternalLink, Loader2, Sparkles } from "lucide-react";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -278,7 +278,6 @@ export function ProjectWorkspaceDetail() {
     queryFn: () => projectsApi.get(routeProjectRef, lookupCompanyId),
     enabled: canFetchProject,
   });
-  const projectView = useQueryView(projectQuery);
 
   const project = projectQuery.data ?? null;
   const workspace = useMemo(
@@ -393,18 +392,12 @@ export function ProjectWorkspaceDetail() {
     },
   });
 
-  if (projectQuery.isLoading || projectView.kind === "reconnecting") {
-    return <p className="text-sm text-muted-foreground">Loading workspace…</p>;
-  }
-  if (projectView.kind === "error") {
+  if (projectQuery.isLoading) return <p className="text-sm text-muted-foreground">Loading workspace…</p>;
+  if (projectQuery.error) {
     return (
-      <QueryErrorState
-        size="page"
-        error={projectQuery.error}
-        action="load this workspace"
-        onRetry={projectView.retry}
-        retrying={projectView.isFetching}
-      />
+      <p className="text-sm text-destructive">
+        {projectQuery.error instanceof Error ? projectQuery.error.message : "Failed to load workspace"}
+      </p>
     );
   }
   if (!project || !workspace || !form || !initialState) {
@@ -513,7 +506,8 @@ export function ProjectWorkspaceDetail() {
               </Field>
 
               <Field label="Visibility">
-                <select
+                <NativeSelect
+                  aria-label="Visibility"
                   className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
                   value={form.visibility}
                   onChange={(event) =>
@@ -523,13 +517,14 @@ export function ProjectWorkspaceDetail() {
                   {VISIBILITY_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
             </div>
 
             <div className="mt-4 grid gap-4">
               <Field label="Source type" hint={sourceTypeDescription ?? undefined}>
-                <select
+                <NativeSelect
+                  aria-label="Source type"
                   className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
                   value={form.sourceType}
                   onChange={(event) =>
@@ -539,7 +534,7 @@ export function ProjectWorkspaceDetail() {
                   {SOURCE_TYPE_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
 
               {/*

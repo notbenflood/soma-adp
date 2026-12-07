@@ -1,4 +1,3 @@
-import { notifyAttentionRetentionWork } from "./retention-work-notifications.js";
 import { createAgentLifecycle } from "./agent-lifecycle.js";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
@@ -20,7 +19,6 @@ import { agentHarnessType, agentRunner, isUuidLike } from "@paperclipai/shared";
 import { conflict, forbidden, notFound } from "../errors.js";
 import { agentService } from "./agents.js";
 import { resolveNewAgentRunnerForCompany } from "./agent-runner-selection.js";
-import { approvalService } from "./approvals.js";
 import { logActivity } from "./activity-log.js";
 import { agentInstructionsBundleMode, agentInstructionsService } from "./agent-instructions.js";
 import { agentInstructionRevisionService } from "./agent-instruction-revisions.js";
@@ -187,7 +185,6 @@ export function pluginManagedAgentService(
 ) {
   const agentSvc = agentService(db);
   const agentSvcLifecycle = createAgentLifecycle(db);
-  const approvalSvc = approvalService(db);
   const instructions = agentInstructionsService(db);
 
   function declarationFor(agentKey: string) {
@@ -341,7 +338,6 @@ export function pluginManagedAgentService(
       // and its canonical history. Transfer only its proven stable-key marker to
       // the replacement installation, atomically with the new scoped bindings.
       await upsertBinding(companyId, declaration, agentId, {}, adapterType, tx);
-      await notifyAttentionRetentionWork(tx, { companyId, sourceKind: "agent_error_alert" });
       await tx.update(agents).set({
         metadata: managedMetadata(options.pluginId, options.pluginKey, declaration, agent.metadata),
         updatedAt: new Date(),
@@ -419,6 +415,7 @@ export function pluginManagedAgentService(
       recordRevision: {
         source: `plugin:${optionsForRevisionSource()}:managed-agent-instructions`,
       },
+      allowPendingApprovalConfigUpdate: !materializeOptions.replaceExisting,
     });
     return (updated as Agent | null) ?? { ...agent, adapterConfig };
   }
@@ -488,67 +485,18 @@ export function pluginManagedAgentService(
       .then((rows) => rows[0] ?? null);
     if (!company) throw notFound("Company not found");
 
-    const requiresApproval = company.requireBoardApprovalForNewAgents;
     const adapterType = await resolveManagedAdapterType(companyId, declaration);
-    const initialStatus = requiresApproval ? "pending_approval" : declaration.status ?? "idle";
     let created = await agentSvcLifecycle.requestHire(companyId, {
       ...declarationPatch(declaration, { adapterType }),
-      status: initialStatus,
-      pauseReason: initialStatus === "paused" ? managedAgentPauseReason(options.pluginKey) : null,
-      pausedAt: initialStatus === "paused" ? new Date() : null,
+      status: "pending_approval",
+      pauseReason: declaration.status === "paused" ? managedAgentPauseReason(options.pluginKey) : null,
       metadata: managedMetadata(options.pluginId, options.pluginKey, declaration),
       spentMonthlyCents: 0,
       lastHeartbeatAt: null,
     }) as Agent;
     created = await materializeDeclaredInstructions(companyId, created, declaration, { replaceExisting: false });
 
-    let approvalId: string | null = null;
-    if (requiresApproval) {
-      const approval = await approvalSvc.create(companyId, {
-        type: "hire_agent",
-        requestedByAgentId: null,
-        requestedByUserId: null,
-        status: "pending",
-        payload: {
-          name: created.name,
-          role: created.role,
-          title: created.title,
-          icon: created.icon,
-          reportsTo: created.reportsTo,
-          capabilities: created.capabilities,
-          adapterType: created.adapterType,
-          adapterConfig: created.adapterConfig,
-          runtimeConfig: created.runtimeConfig,
-          budgetMonthlyCents: created.budgetMonthlyCents,
-          metadata: created.metadata,
-          agentId: created.id,
-          sourcePluginId: options.pluginId,
-          sourcePluginKey: options.pluginKey,
-          managedResourceKey: declaration.agentKey,
-        },
-        decisionNote: null,
-        decidedByUserId: null,
-        decidedAt: null,
-        updatedAt: new Date(),
-      });
-      approvalId = approval.id;
-      await logActivity(db, {
-        companyId,
-        actorType: "plugin",
-        actorId: options.pluginId,
-        action: "approval.created",
-        entityType: "approval",
-        entityId: approval.id,
-        details: {
-          type: "hire_agent",
-          linkedAgentId: created.id,
-          sourcePluginKey: options.pluginKey,
-          managedResourceKey: declaration.agentKey,
-        },
-      });
-    }
-
-    await upsertBinding(companyId, declaration, created.id, { approvalId }, adapterType);
+    await upsertBinding(companyId, declaration, created.id, {}, adapterType);
     await logActivity(db, {
       companyId,
       actorType: "plugin",
@@ -560,11 +508,10 @@ export function pluginManagedAgentService(
         sourcePluginKey: options.pluginKey,
         managedResourceKey: declaration.agentKey,
         adapterType,
-        requiresApproval,
-        approvalId,
+        requiresApproval: true,
       },
     });
-    return resolution(companyId, declaration, created as Agent, "created", approvalId);
+    return resolution(companyId, declaration, created as Agent, "created");
   }
 
   async function backfillManagedPauseReason(
@@ -644,6 +591,7 @@ export function pluginManagedAgentService(
       const declaration = declarationFor(agentKey);
       const reconciled = await reconcile(agentKey, companyId);
       if (!reconciled.agent) return reconciled;
+      if (reconciled.agent.status === "pending_approval") throw conflict("The board must approve this agent before it can be reset");
       const currentMetadata = reconciled.agent.metadata && typeof reconciled.agent.metadata === "object"
         ? reconciled.agent.metadata
         : {};

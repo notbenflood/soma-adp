@@ -293,17 +293,14 @@ describe("PromptsTab instruction editor", () => {
     await flushReact();
   }
 
-  async function selectInstructionMode(mode: "Edit" | "Raw") {
-    const editing = Boolean(container.querySelector('button[aria-pressed="true"][aria-label^="Stop editing"]'));
-    if ((mode === "Edit") !== editing) {
-      await act(async () => {
-        container.querySelector<HTMLButtonElement>(mode === "Edit" ? 'button[aria-label^="Edit "]' : 'button[aria-label^="Stop editing"]')!.click();
-      });
-    }
+  async function selectInstructionMode(mode: "Read" | "Edit" | "Raw") {
+    await act(async () => {
+      buttonByText(container, mode.toLowerCase()).click();
+    });
     await flushReact();
   }
 
-  it("shows extensionless Markdown files as raw text and saves the edited draft", async () => {
+  it("uses server markdown metadata for extensionless files and saves MarkdownEditor drafts", async () => {
     const summary = makeSummary("AGENTS", "AGENTS", {
       language: "markdown",
       markdown: true,
@@ -314,18 +311,22 @@ describe("PromptsTab instruction editor", () => {
     );
 
     await waitFor(() => {
-      expect(container.querySelector('[data-testid="instructions-raw-source"]')?.textContent?.trim()).toBe("# Current");
+      expect(container.querySelector('[data-testid="markdown-body"]')?.textContent).toBe("# Current");
     });
-    expect(container.querySelector('[data-testid="markdown-body"]')).toBeNull();
+    await selectInstructionMode("Raw");
+    expect(container.querySelector('[data-testid="instructions-raw-source"]')?.textContent?.trim()).toBe("# Current");
     await selectInstructionMode("Edit");
 
     const editor = await waitFor(() => {
-      const candidate = container.querySelector<HTMLTextAreaElement>('textarea[placeholder="File contents"]');
+      const candidate = container.querySelector<HTMLTextAreaElement>('[data-testid="markdown-editor"]');
       expect(candidate).not.toBeNull();
       return candidate!;
     });
-    expect(editor.value).toBe("# Current");
-    expect(markdownEditorRenderMock).not.toHaveBeenCalled();
+    expect(markdownEditorRenderMock).toHaveBeenLastCalledWith(expect.objectContaining({
+      contentClassName: expect.not.stringContaining("font-mono"),
+      hasImageUploadHandler: true,
+      value: "# Current",
+    }));
 
     await act(async () => {
       editor.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
@@ -358,7 +359,7 @@ describe("PromptsTab instruction editor", () => {
     await waitFor(() => expect(buttonByText(container, "Review preserved edits")).toBeDefined());
     await act(async () => { buttonByText(container, "Review preserved edits").click(); });
     const editor = await waitFor(() => {
-      const element = container.querySelector<HTMLTextAreaElement>('textarea[placeholder="File contents"]');
+      const element = container.querySelector<HTMLTextAreaElement>('[data-testid="markdown-editor"]');
       expect(element?.value).toBe("preserved edit"); return element!;
     });
     mockAgentsApi.resolveInstructionCandidate.mockRejectedValue(new Error("Instructions changed since the base revision"));
@@ -455,7 +456,7 @@ describe("PromptsTab instruction editor", () => {
 
     // Choosing to edit and paste into the current entry is a separate ordinary save.
     await selectInstructionMode("Edit");
-    const editor = container.querySelector<HTMLTextAreaElement>('textarea[placeholder="File contents"]')!;
+    const editor = container.querySelector<HTMLTextAreaElement>('[data-testid="markdown-editor"]')!;
     expect(editor.value).toBe("Current instructions");
     await act(async () => { editor.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); setNativeValue(editor, preserved); });
     await waitFor(() => expect(saveAction).toEqual(expect.any(Function)));
@@ -470,7 +471,7 @@ describe("PromptsTab instruction editor", () => {
     await renderPromptsTab(makeBundle("AGENTS.md", [summary]), { "AGENTS.md": makeDetail(summary, "original", { revision }) });
     mockAgentsApi.saveInstructionsFile.mockRejectedValue(new Error("Instructions changed since the base revision"));
     await selectInstructionMode("Edit");
-    const editor = container.querySelector<HTMLTextAreaElement>('textarea[placeholder="File contents"]')!;
+    const editor = container.querySelector<HTMLTextAreaElement>('[data-testid="markdown-editor"]')!;
     await act(async () => { editor.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); setNativeValue(editor, "my unsaved edit"); });
     await waitFor(() => expect(saveAction).toEqual(expect.any(Function)));
     await act(async () => { saveAction?.(); });
@@ -495,6 +496,34 @@ describe("PromptsTab instruction editor", () => {
     await waitFor(() => expect(mockAgentsApi.restoreInstructions).toHaveBeenCalledWith("agent-1", { path: "AGENTS.md", revisionId: "old-revision", baseRevisionId: "current-1" }, "company-1"));
   });
 
+  it("ignores rich-editor mount normalization until the user interacts", async () => {
+    const summary = makeSummary("AGENTS.md", "AGENTS.md");
+    const onDirtyChange = vi.fn();
+    await renderPromptsTab(
+      makeBundle("AGENTS.md", [summary]),
+      { "AGENTS.md": makeDetail(summary, "# Current") },
+      { onDirtyChange },
+    );
+    await selectInstructionMode("Edit");
+
+    const editorProps = await waitFor(() => {
+      const latest = markdownEditorRenderMock.mock.calls.at(-1)?.[0] as
+        | { onChange?: (value: string) => void }
+        | undefined;
+      expect(latest?.onChange).toEqual(expect.any(Function));
+      return latest!;
+    });
+
+    await act(async () => {
+      editorProps.onChange?.("# Current\n");
+    });
+    await flushReact();
+
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true);
+    expect(saveAction).toBeNull();
+    expect(mockAgentsApi.saveInstructionsFile).not.toHaveBeenCalled();
+  });
+
   it("releases dirty state and save controls when the instructions tab unmounts", async () => {
     const summary = makeSummary("AGENTS.md", "AGENTS.md");
     const onDirtyChange = vi.fn();
@@ -513,7 +542,7 @@ describe("PromptsTab instruction editor", () => {
     await selectInstructionMode("Edit");
 
     const editor = await waitFor(() => {
-      const candidate = container.querySelector<HTMLTextAreaElement>('textarea[placeholder="File contents"]');
+      const candidate = container.querySelector<HTMLTextAreaElement>('[data-testid="markdown-editor"]');
       expect(candidate).not.toBeNull();
       return candidate!;
     });
@@ -538,44 +567,40 @@ describe("PromptsTab instruction editor", () => {
     expect(cancelAction).toBeNull();
   });
 
-  it("adopts a loaded external profile instead of keeping the old bundle as unsaved changes", async () => {
-    const managed = makeSummary("AGENTS.md", "AGENTS.md");
-    const loaded = makeSummary("SOUL.md", "SOUL.md");
-    const onDirtyChange = vi.fn();
-    await renderPromptsTab(
-      makeBundle("AGENTS.md", [managed]),
-      {
-        "AGENTS.md": makeDetail(managed, "# Managed"),
-        "SOUL.md": makeDetail(loaded, "# Loaded profile"),
-      },
-      { onDirtyChange },
-    );
-    mockAgentsApi.updateInstructionsBundle.mockImplementation(async () => {
-      mockAgentsApi.instructionsBundle.mockResolvedValue(makeBundle("SOUL.md", [loaded], {
-        mode: "external",
-        rootPath: "/srv/prompts/atlas",
-        resolvedEntryPath: "/srv/prompts/atlas/SOUL.md",
-      }));
-      return {};
+  it("shows the entry picker on arrival and saves the chosen file", async () => {
+    const entry = makeSummary("AGENTS.md", "AGENTS.md");
+    const reference = makeSummary("REFERENCE.md", "AGENTS.md");
+    await renderPromptsTab(makeBundle(entry.path, [entry, reference]), {
+      [entry.path]: makeDetail(entry, "Current instructions"),
+      [reference.path]: makeDetail(reference, "Reference instructions"),
     });
-
-    await act(async () => buttonByText(container, "Advanced settings").click());
-    const panel = container.querySelector<HTMLElement>('[aria-label="External management"]')!;
-    const [rootInput, entryInput] = Array.from(panel.querySelectorAll("input"));
-    await act(async () => setNativeValue(rootInput, "/srv/prompts/atlas"));
-    await act(async () => setNativeValue(entryInput, "SOUL.md"));
-    await act(async () => buttonByText(container, "Load profile").click());
-
-    await waitFor(() => {
-      expect(panel.querySelector('[role="status"]')?.textContent).toContain("Loaded SOUL.md from /srv/prompts/atlas");
-      expect(container.querySelector('[data-testid="instructions-raw-source"]')?.textContent?.trim()).toBe("# Loaded profile");
+    const picker = await waitFor(() => {
+      const select = container.querySelector<HTMLSelectElement>("select");
+      expect(select?.value).toBe("AGENTS.md");
+      expect(select?.disabled).toBe(false);
+      expect([...select!.options].map((option) => option.value)).toEqual(["AGENTS.md", "REFERENCE.md"]);
+      return select!;
     });
-    expect(mockAgentsApi.updateInstructionsBundle).toHaveBeenCalledTimes(1);
-    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
     expect(saveAction).toBeNull();
+
+    await act(async () => {
+      picker.value = "REFERENCE.md";
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await waitFor(() => expect(container.textContent).toContain("Reference instructions"));
+    await waitFor(() => expect(saveAction).toEqual(expect.any(Function)));
+    expect(container.textContent).toContain("Reference instructions");
+    expect(container.textContent).toContain("AGENTS.md");
+    expect(mockAgentsApi.updateInstructionsBundle).not.toHaveBeenCalled();
+
+    await act(async () => { saveAction?.(); });
+    await waitFor(() => expect(mockAgentsApi.updateInstructionsBundle).toHaveBeenCalledWith(
+      "agent-1", { mode: "managed", rootPath: null, entryFile: "REFERENCE.md" }, "company-1",
+    ));
+    expect(mockAgentsApi.saveInstructionsFile).not.toHaveBeenCalled();
   });
 
-  it("edits pending new files as raw text before server metadata exists", async () => {
+  it("uses the Markdown editor for pending new .md files before server metadata exists", async () => {
     const summary = makeSummary("settings.json", "settings.json", {
       language: "json",
       markdown: false,
@@ -591,7 +616,7 @@ describe("PromptsTab instruction editor", () => {
     });
 
     await act(async () => {
-      container.querySelector<HTMLButtonElement>('button[aria-label="Add agent file"]')!.click();
+      buttonByText(container, "+").click();
     });
     await flushReact();
     const input = container.querySelector<HTMLInputElement>('input[placeholder="TOOLS.md"]');
@@ -604,13 +629,12 @@ describe("PromptsTab instruction editor", () => {
 
     await selectInstructionMode("Edit");
     await waitFor(() => {
-      expect(container.querySelector<HTMLTextAreaElement>('textarea[placeholder="File contents"]')?.value).toBe("");
+      expect(container.querySelector('[data-testid="markdown-editor"]')).not.toBeNull();
     });
-    expect(markdownEditorRenderMock).not.toHaveBeenCalled();
     expect(mockAgentsApi.instructionsFile).not.toHaveBeenCalledWith("agent-1", "notes.md", "company-1");
   });
 
-  it("edits .md files without Markdown metadata as raw text", async () => {
+  it("falls back to extension detection for existing .md files when metadata is missing", async () => {
     const summary = makeSummary("FALLBACK.md", "FALLBACK.md", {
       language: "text",
       markdown: undefined,
@@ -622,7 +646,10 @@ describe("PromptsTab instruction editor", () => {
 
     await selectInstructionMode("Edit");
     await waitFor(() => {
-      expect(container.querySelector<HTMLTextAreaElement>('textarea[placeholder="File contents"]')?.value).toBe("# Fallback");
+      expect(container.querySelector("[data-testid=\"markdown-editor\"]")).not.toBeNull();
+      expect(markdownEditorRenderMock).toHaveBeenLastCalledWith(expect.objectContaining({
+        value: "# Fallback",
+      }));
     });
   });
 
@@ -638,6 +665,7 @@ describe("PromptsTab instruction editor", () => {
 
     await selectInstructionMode("Edit");
     await waitFor(() => {
+      expect(container.querySelector('[data-testid="markdown-editor"]')).toBeNull();
       expect(container.querySelector<HTMLTextAreaElement>('textarea[placeholder="File contents"]')?.value).toBe("raw instructions");
     });
   });

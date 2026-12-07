@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   activityLog,
+  agentWakeupRequests,
   agents,
   authUsers,
   companies,
@@ -13,6 +14,7 @@ import {
   heartbeatRuns,
   issueComments,
   issueInboxArchives,
+  issueThreadInteractions,
   issues,
   principalPermissionGrants,
   userInboxAgentPolicies,
@@ -21,6 +23,7 @@ import { LOW_TRUST_REVIEW_PRESET } from "@paperclipai/shared";
 import { errorHandler } from "../middleware/index.js";
 import { issueRoutes } from "../routes/issues.js";
 import { issueService } from "../services/issues.js";
+import { heartbeatService } from "../services/heartbeat.js";
 import { subscribeCompanyLiveEvents } from "../services/live-events.js";
 import {
   getEmbeddedPostgresTestSupport,
@@ -40,17 +43,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
   }, 20_000);
 
   afterEach(async () => {
-    await db.delete(issueComments);
-    await db.delete(issueInboxArchives);
-    await db.delete(activityLog);
-    await db.delete(issues);
-    await db.delete(heartbeatRuns);
-    await db.delete(userInboxAgentPolicies);
-    await db.delete(principalPermissionGrants);
-    await db.delete(companyMemberships);
-    await db.delete(agents);
-    await db.delete(companies);
-    await db.delete(authUsers);
+    await db.execute(sql`truncate table ${companies}, ${authUsers} cascade`);
   });
 
   afterAll(async () => {
@@ -69,7 +62,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
     return app;
   }
 
-  async function seed(input: { lowTrust?: boolean } = {}) {
+  async function seed(input: { lowTrust?: boolean; issueStatus?: string } = {}) {
     const companyId = randomUUID();
     const agentId = randomUUID();
     const runId = randomUUID();
@@ -129,10 +122,17 @@ describeEmbeddedPostgres("inbox archive routes", () => {
         ? {
             trustPreset: LOW_TRUST_REVIEW_PRESET,
             authorizationPolicy: {
-              trustBoundary: { mode: LOW_TRUST_REVIEW_PRESET, companyId },
+              trustBoundary: { mode: LOW_TRUST_REVIEW_PRESET, companyId, rootIssueId: issueId },
             },
           }
         : {},
+    });
+    // The actor's live run supplies identity/audit context, but must not be
+    // executing the task being archived. Live target work is fenced separately.
+    const identitySourceIssueId = randomUUID();
+    await db.insert(issues).values({
+      id: identitySourceIssueId, companyId, title: "Identity source task",
+      status: "in_progress", assigneeAgentId: agentId,
     });
     await db.insert(heartbeatRuns).values({
       id: runId,
@@ -141,34 +141,77 @@ describeEmbeddedPostgres("inbox archive routes", () => {
       status: "running",
       invocationSource: "assignment",
       responsibleUserId,
-      contextSnapshot: { issueId },
+      // Archiving refuses a task with a live run (task status model), so the actor's run is not bound to the issue.
+      contextSnapshot: {},
     });
     await db.insert(issues).values({
       id: issueId,
       companyId,
       title: "Archive me",
-      status: "todo",
+      status: input.issueStatus ?? "todo",
       priority: "medium",
       createdByUserId: responsibleUserId,
+      responsibleUserId,
     });
     return { companyId, agentId, runId, issueId, responsibleUserId, targetUserId };
   }
 
-  function agentActor(seeded: Awaited<ReturnType<typeof seed>>): Express.Request["actor"] {
+  function agentActor(seed: Awaited<ReturnType<typeof seed>>): Express.Request["actor"] {
     return {
       type: "agent",
       source: "agent_jwt",
-      agentId: seeded.agentId,
-      companyId: seeded.companyId,
-      runId: seeded.runId,
-      onBehalfOfUserId: seeded.responsibleUserId,
+      agentId: seed.agentId,
+      companyId: seed.companyId,
+      runId: seed.runId,
+      onBehalfOfUserId: seed.responsibleUserId,
       onBehalfOfMemberships: [{
-        companyId: seeded.companyId,
+        companyId: seed.companyId,
         membershipRole: "operator",
         status: "active",
       }],
     };
   }
+
+  it.each([["in_review", "done"], ["cancelled", "cancelled"]])(
+    "archives a %s root and marks its waiting child %s",
+    async (issueStatus, expectedStatus) => {
+      const seeded = await seed({ issueStatus });
+      const childId = randomUUID();
+      const cancelledId = randomUUID();
+      await db.insert(issues).values([
+        { id: childId, companyId: seeded.companyId, parentId: seeded.issueId, title: "Waiting child", status: "in_review" },
+        { id: cancelledId, companyId: seeded.companyId, parentId: seeded.issueId, title: "Cancelled child", status: "cancelled" },
+      ]);
+      const app = appFor({
+        type: "board", source: "session", userId: seeded.responsibleUserId, companyIds: [seeded.companyId],
+        memberships: [{ companyId: seeded.companyId, membershipRole: "operator", status: "active" }],
+      });
+      await request(app).post(`/api/issues/${seeded.issueId}/inbox-archive`).send({}).expect(200);
+      const tree = new Map((await db.select().from(issues)).map(issue => [issue.id, issue.status]));
+      expect(tree.get(seeded.issueId)).toBe(expectedStatus);
+      expect(tree.get(childId)).toBe(expectedStatus);
+      expect(tree.get(cancelledId)).toBe("cancelled");
+      expect(await db.select().from(issueInboxArchives)).toHaveLength(3);
+    },
+  );
+
+  it("keeps the whole tree open when a child run is queued", async () => {
+    const seeded = await seed({ issueStatus: "in_review" });
+    const childId = randomUUID();
+    await db.insert(issues).values({
+      id: childId, companyId: seeded.companyId, parentId: seeded.issueId, title: "Queued child", status: "todo",
+    });
+    await db.update(heartbeatRuns).set({ issueId: childId, status: "queued" }).where(eq(heartbeatRuns.id, seeded.runId));
+    const app = appFor({
+      type: "board", source: "session", userId: seeded.responsibleUserId, companyIds: [seeded.companyId],
+      memberships: [{ companyId: seeded.companyId, membershipRole: "operator", status: "active" }],
+    });
+    await request(app).post(`/api/issues/${seeded.issueId}/inbox-archive`).send({}).expect(409);
+    const tree = new Map((await db.select().from(issues)).map(issue => [issue.id, issue.status]));
+    expect(tree.get(seeded.issueId)).toBe("in_review");
+    expect(tree.get(childId)).toBe("todo");
+    expect(await db.select().from(issueInboxArchives)).toHaveLength(0);
+  });
 
   it("preserves board idempotency and returns the resolved user", async () => {
     const seeded = await seed();
@@ -181,13 +224,24 @@ describeEmbeddedPostgres("inbox archive routes", () => {
       isInstanceAdmin: false,
     });
 
+    const sidebar = `/api/companies/${seeded.companyId}/issues?view=sidebar&archiveState=all&ids=${seeded.issueId}`;
+    const before = await request(app).get(sidebar).expect(200);
+    expect(before.body).toHaveLength(1);
+    expect(before.body[0].archivedAt).toBeFalsy();
+
     const first = await request(app).post(`/api/issues/${seeded.issueId}/inbox-archive`).send({}).expect(200);
     const second = await request(app).post(`/api/issues/${seeded.issueId}/inbox-archive`).send({}).expect(200);
     expect(first.body).toMatchObject({ userId: seeded.responsibleUserId, archivedByActorType: "user" });
     expect(second.body.id).toBe(first.body.id);
     expect(await db.select().from(issueInboxArchives)).toHaveLength(1);
 
+    const archived = await request(app).get(sidebar).expect(200);
+    expect(archived.body[0].archivedAt).toBe(second.body.archivedAt);
+
     await request(app).delete(`/api/issues/${seeded.issueId}/inbox-archive`).send({}).expect(200);
+    const restored = await request(app).get(sidebar).expect(200);
+    expect(restored.body[0].archivedAt).toBeFalsy();
+
     await request(app)
       .delete(`/api/issues/${seeded.issueId}/inbox-archive`)
       .send({})
@@ -232,6 +286,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
         return svc.update(seeded.issueId, {
           status: "done",
           actorUserId: seeded.responsibleUserId,
+          archiveInCompletingUsersInbox: "status_transition",
           companyGuard: seeded.companyId,
         }, tx, []);
       });
@@ -272,7 +327,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
   });
 
   it("keeps caller rollback atomic without blocking a different user's archive", async () => {
-    const seeded = await seed();
+    const seeded = await seed({ issueStatus: "done" });
     const svc = issueService(db);
     const rollback = new Error("Roll back the first user's archive");
     await expect(db.transaction(async (tx) => {
@@ -290,7 +345,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
   });
 
   it.each([-1, 0, 1])("keeps the newest archive time and matching attribution (offset: %s)", async (offset) => {
-    const seeded = await seed();
+    const seeded = await seed({ issueStatus: "done" });
     const svc = issueService(db);
     const firstTime = new Date("2000-01-02T00:00:00.000Z");
     const nextTime = new Date(firstTime.getTime() + offset * 1_000);
@@ -357,12 +412,12 @@ describeEmbeddedPostgres("inbox archive routes", () => {
     expect(await db.select().from(issueInboxArchives)).toHaveLength(0);
   });
 
-  it("silently archives an issue for the board user who moves it to done", async () => {
+  it("archives human completion in the completing operator’s Inbox only", async () => {
     const seeded = await seed();
     const app = appFor({
       type: "board",
       source: "session",
-      userId: seeded.responsibleUserId,
+      userId: seeded.targetUserId,
       companyIds: [seeded.companyId],
       memberships: [{ companyId: seeded.companyId, membershipRole: "operator", status: "active" }],
       isInstanceAdmin: false,
@@ -372,47 +427,124 @@ describeEmbeddedPostgres("inbox archive routes", () => {
       .patch(`/api/issues/${seeded.issueId}`)
       .send({ status: "done" })
       .expect(200)
-      .expect(({ body }) => expect(body).toMatchObject({ id: seeded.issueId, status: "done" }));
+      .expect(({ body }) => expect(body).toMatchObject({
+        id: seeded.issueId,
+        status: "done",
+        archivedAt: expect.any(String),
+      }));
 
-    const [archive] = await db
-      .select()
-      .from(issueInboxArchives)
-      .where(eq(issueInboxArchives.issueId, seeded.issueId));
-    expect(archive).toMatchObject({
+    const archives = await db.select().from(issueInboxArchives);
+    expect(archives).toMatchObject([{
       issueId: seeded.issueId,
-      userId: seeded.responsibleUserId,
+      userId: seeded.targetUserId,
       archivedByActorType: "user",
-      archivedByAgentId: null,
-      archivedByRunId: null,
-    });
+    }]);
 
-    const [archiveAudit] = await db
-      .select()
-      .from(activityLog)
+    const [archiveAudit] = await db.select().from(activityLog)
       .where(eq(activityLog.action, "issue.inbox_archived"));
     expect(archiveAudit).toMatchObject({
-      actorType: "user",
-      actorId: seeded.responsibleUserId,
+      actorId: seeded.targetUserId,
       entityId: seeded.issueId,
-      details: {
-        userId: seeded.responsibleUserId,
-        targetResolvedFrom: "responsible_user",
-        source: "issue_status_done",
-      },
+      details: { userId: seeded.targetUserId, source: "issue_status_done" },
     });
 
-    await request(app)
-      .get(`/api/companies/${seeded.companyId}/issues`)
-      .query({
-        touchedByUserId: seeded.responsibleUserId,
-        inboxArchivedByUserId: seeded.responsibleUserId,
-        status: "backlog,todo,in_progress,in_review,blocked,done",
-      })
+    await request(app).get(`/api/companies/${seeded.companyId}/issues`)
+      .query({ touchedByUserId: seeded.targetUserId, inboxArchivedByUserId: seeded.targetUserId, status: "done" })
+      .expect(200)
+      .expect(({ body }) => expect(body.map((issue: { id: string }) => issue.id)).not.toContain(seeded.issueId));
+
+    await request(app).delete(`/api/issues/${seeded.issueId}/inbox-archive`).send({}).expect(200);
+    await request(app).patch(`/api/issues/${seeded.issueId}`).send({ status: "done" }).expect(200);
+    expect(await db.select().from(issueInboxArchives)).toHaveLength(0);
+  });
+
+  it("archives manual Done for a task left in review after work acceptance retired", async () => {
+    const seeded = await seed({ issueStatus: "in_review" });
+    const cardId = randomUUID();
+    await db.insert(issueThreadInteractions).values({
+      id: cardId, companyId: seeded.companyId, issueId: seeded.issueId,
+      kind: "request_confirmation", status: "cancelled", continuationPolicy: "none",
+      result: { version: 1, outcome: "withdrawn", reason: "work_acceptance_retired" },
+      idempotencyKey: `task-acceptance:${randomUUID()}`,
+      createdByAgentId: seeded.agentId, addresseeUserId: seeded.responsibleUserId,
+      payload: { version: 1, prompt: "Review work", acceptLabel: "Accept work", rejectLabel: "Request changes" },
+    });
+    const app = appFor({
+      type: "board", source: "session", userId: seeded.responsibleUserId,
+      companyIds: [seeded.companyId],
+      memberships: [{ companyId: seeded.companyId, membershipRole: "operator", status: "active" }],
+      isInstanceAdmin: false,
+    });
+
+    await request(app).patch(`/api/issues/${seeded.issueId}`).send({ status: "done" })
+      .expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({ status: "done", archivedAt: expect.any(String) }));
+    const [card] = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, cardId));
+    expect(card.status).toBe("cancelled");
+    const [archive] = await db.select().from(issueInboxArchives).where(eq(issueInboxArchives.issueId, seeded.issueId));
+    expect(archive.userId).toBe(seeded.responsibleUserId);
+    await request(app).get(`/api/companies/${seeded.companyId}/issues`)
+      .query({ touchedByUserId: seeded.responsibleUserId, inboxArchivedByUserId: seeded.responsibleUserId, status: "done" })
       .expect(200)
       .expect(({ body }) => expect(body.map((issue: { id: string }) => issue.id)).not.toContain(seeded.issueId));
   });
 
-  it("rolls back completion when the inbox archive audit cannot be written", async () => {
+  it("wakes the parent on Ready for Review while the child remains open", async () => {
+    const seeded = await seed();
+    const parentAgentId = randomUUID();
+    await db.insert(agents).values({ id: parentAgentId, companyId: seeded.companyId, name: "Parent owner", status: "idle", adapterType: "process", adapterConfig: { command: "/usr/bin/true" } });
+    await db.update(issues).set({ assigneeAgentId: parentAgentId }).where(eq(issues.id, seeded.issueId));
+    const childId = randomUUID();
+    await db.insert(issues).values({
+      id: childId, companyId: seeded.companyId, title: "Agent subtask",
+      parentId: seeded.issueId, status: "in_progress", assigneeAgentId: seeded.agentId,
+      responsibleUserId: seeded.responsibleUserId, createdByUserId: seeded.responsibleUserId,
+    });
+    await db.update(heartbeatRuns).set({ issueId: childId }).where(eq(heartbeatRuns.id, seeded.runId));
+
+    await request(appFor(agentActor(seeded))).patch(`/api/issues/${childId}`)
+      .send({ status: "in_review", comment: "Verified the subtask result." })
+      .expect(200)
+      .expect(({ body }) => expect(body.status).toBe("in_review"));
+    expect(await db.select().from(issueInboxArchives)).toHaveLength(0);
+    const [submitted] = await db.select({ status: issues.status, version: issues.statusVersion }).from(issues).where(eq(issues.id, childId));
+    const receipts = await db.select({ details: activityLog.details, runId: activityLog.runId }).from(activityLog).where(eq(activityLog.action, "issue.result_ready"));
+    expect(submitted?.status).toBe("in_review");
+    expect(receipts).toMatchObject([{ details: { statusVersion: submitted?.version }, runId: seeded.runId }]);
+    await request(appFor(agentActor(seeded))).patch(`/api/issues/${childId}`)
+      .send({ status: "in_review" }).expect(200);
+    expect(await db.select({ details: activityLog.details, runId: activityLog.runId }).from(activityLog)
+      .where(eq(activityLog.action, "issue.result_ready"))).toEqual(receipts);
+    const wakes = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.reason, "issue_children_completed"));
+    const intents = wakes.filter(wake => wake.requestedByActorId === "native-status-committer");
+    const delivered = wakes.filter(wake => wake.requestedByActorId?.startsWith("native-status-wake-dispatch:"));
+    expect(intents).toHaveLength(1);
+    expect(delivered).toEqual([expect.objectContaining({
+      agentId: parentAgentId,
+      runId: expect.any(String),
+      payload: expect.objectContaining({ completedChildIssueId: childId }),
+    })]);
+    await heartbeatService(db).waitForRunExecutionDrain(delivered[0]!.runId!);
+    const [child] = await db.select().from(issues).where(eq(issues.id, childId));
+    expect(child.completedAt).toBeNull();
+
+    const app = appFor({
+      type: "board", source: "session", userId: seeded.responsibleUserId,
+      companyIds: [seeded.companyId],
+      memberships: [{ companyId: seeded.companyId, membershipRole: "operator", status: "active" }],
+      isInstanceAdmin: false,
+    });
+    await request(app).get(`/api/companies/${seeded.companyId}/issues`)
+      .query({ touchedByUserId: seeded.responsibleUserId, inboxArchivedByUserId: seeded.responsibleUserId, status: "in_review" })
+      .expect(200)
+      .expect(({ body }) => expect(body.map((issue: { id: string }) => issue.id)).toContain(childId));
+    await db.update(heartbeatRuns).set({ status: "succeeded" }).where(eq(heartbeatRuns.id, seeded.runId));
+    await request(app).patch(`/api/issues/${childId}`).send({ status: "todo" }).expect(200);
+    const [reopened] = await db.select().from(issues).where(eq(issues.id, childId));
+    expect(reopened.status).toBe("todo");
+  });
+
+  it("rolls back human completion if its Inbox archive audit cannot be written", async () => {
     const seeded = await seed();
     const liveEvents: Array<{ type: string; payload: Record<string, unknown> }> = [];
     const unsubscribe = subscribeCompanyLiveEvents(seeded.companyId, (event) => liveEvents.push(event));
@@ -452,19 +584,22 @@ describeEmbeddedPostgres("inbox archive routes", () => {
     expect(await db.select().from(issueInboxArchives)).toHaveLength(0);
   });
 
-  it("does not archive a responsible user's inbox when an agent moves an issue to done", async () => {
+  it("keeps agent-completed work in the inbox without a review card", async () => {
     const seeded = await seed();
-
-    await request(appFor(agentActor(seeded)))
-      .patch(`/api/issues/${seeded.issueId}`)
-      .send({ status: "done" })
-      .expect(200);
-
+    await db.update(issues).set({ assigneeAgentId: seeded.agentId }).where(eq(issues.id, seeded.issueId));
+    const app = appFor(agentActor(seeded));
+    await request(app).patch(`/api/issues/${seeded.issueId}`).send({ requestWorkAcceptance: true }).expect(400);
+    await request(app).patch(`/api/issues/${seeded.issueId}`).send({
+      status: "done", comment: "Verified the requested work.",
+    }).expect(200).expect(({ body }) => expect(body.status).toBe("in_review"));
+    const [issue] = await db.select().from(issues).where(eq(issues.id, seeded.issueId));
+    expect(issue.status).toBe("in_review");
     expect(await db.select().from(issueInboxArchives)).toHaveLength(0);
+    expect(await db.select().from(issueThreadInteractions)).toHaveLength(0);
   });
 
   it("archives for the responsible user with agent/run attribution and resurfaces after new activity", async () => {
-    const seeded = await seed();
+    const seeded = await seed({ issueStatus: "done" });
     const app = appFor(agentActor(seeded));
 
     await request(app)
@@ -545,7 +680,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
   });
 
   it("returns stable typed denials for unresolved, disabled, allowlist, and low-trust actors", async () => {
-    const unresolved = await seed();
+    const unresolved = await seed({ issueStatus: "done" });
     const unresolvedActor = agentActor(unresolved);
     unresolvedActor.onBehalfOfUserId = null;
     unresolvedActor.onBehalfOfMemberships = [];
@@ -555,7 +690,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
       .expect(403)
       .expect(({ body }) => expect(body.code).toBe("inbox_target_user_unresolved"));
 
-    const disabled = await seed();
+    const disabled = await seed({ issueStatus: "done" });
     await db.insert(userInboxAgentPolicies).values({
       companyId: disabled.companyId,
       userId: disabled.responsibleUserId,
@@ -567,7 +702,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
       .expect(403)
       .expect(({ body }) => expect(body.code).toBe("inbox_management_disabled"));
 
-    const allowlist = await seed();
+    const allowlist = await seed({ issueStatus: "done" });
     await db.insert(userInboxAgentPolicies).values({
       companyId: allowlist.companyId,
       userId: allowlist.responsibleUserId,
@@ -589,6 +724,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
       .expect(200);
 
     const lowTrust = await seed({ lowTrust: true });
+    await db.update(issues).set({ assigneeAgentId: lowTrust.agentId }).where(eq(issues.id, lowTrust.issueId));
     await request(appFor(agentActor(lowTrust)))
       .post(`/api/issues/${lowTrust.issueId}/inbox-archive`)
       .send({})
@@ -597,7 +733,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
   });
 
   it("requires a scoped grant for cross-user archive and unarchive", async () => {
-    const seeded = await seed();
+    const seeded = await seed({ issueStatus: "done" });
     const app = appFor(agentActor(seeded));
 
     await request(app)
@@ -653,7 +789,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
   });
 
   it("honors the target user's allowlist for explicit archive and unarchive", async () => {
-    const seeded = await seed();
+    const seeded = await seed({ issueStatus: "done" });
     const app = appFor(agentActor(seeded));
     await db.insert(userInboxAgentPolicies).values({
       companyId: seeded.companyId,

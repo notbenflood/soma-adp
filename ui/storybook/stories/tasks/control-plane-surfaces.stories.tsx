@@ -103,8 +103,6 @@ function ControlPlaneSurfaces() {
                 key={approval.id}
                 approval={approval}
                 requesterAgent={approval.requestedByAgentId ? storybookAgentMap.get(approval.requestedByAgentId) ?? null : null}
-                onApprove={approval.status === "pending" ? () => undefined : undefined}
-                onReject={approval.status === "pending" ? () => undefined : undefined}
                 detailLink={`/approvals/${approval.id}`}
               />
             ))}

@@ -208,7 +208,7 @@ export function SidebarShell({
   );
 
   return (
-    <div ref={shellRef} className={cn("sidebar-shell relative h-full shrink-0", className)} style={reservedStyle}
+    <div data-sidebar-shell="primary" ref={shellRef} className={cn("sidebar-shell relative h-full shrink-0", className)} style={reservedStyle}
       data-width-resetting={resetting && canResize && !isResizing || undefined} onTransitionEnd={onResetTransitionEnd}>
       <div
         className={cn(
@@ -221,6 +221,7 @@ export function SidebarShell({
             ? "z-30 border-r border-border bg-background shadow-lg"
             : "z-0",
         )}
+        data-sidebar-surface="primary"
         style={panelStyle}
         data-sidebar-overlay={isOverlay ? "" : undefined}
         onMouseEnter={onPanelMouseEnter}

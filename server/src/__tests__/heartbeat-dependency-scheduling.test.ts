@@ -1,3 +1,4 @@
+import { deliverPendingChildHandbacks } from "../services/recovery/child-run-handback.js";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -37,7 +38,6 @@ import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
 } from "./helpers/embedded-postgres.js";
-import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
 import { heartbeatService } from "../services/heartbeat.ts";
 import { runningProcesses } from "../adapters/index.ts";
 
@@ -64,8 +64,7 @@ vi.mock("../adapters/index.ts", async () => {
   };
 });
 
-const external = resolveExternalTestDatabaseUrl("PAPERCLIP_DEPENDENCY_TEST_DATABASE_URL");
-const embeddedPostgresSupport = external ? { supported: true, reason: undefined } : await getEmbeddedPostgresTestSupport();
+const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : describe.skip;
 
 if (!embeddedPostgresSupport.supported) {
@@ -105,8 +104,8 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
   let tempDb: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | null = null;
 
   beforeAll(async () => {
-    if (!external) tempDb = await startEmbeddedPostgresTestDatabase("paperclip-heartbeat-dependency-scheduling-");
-    db = createDb(external ?? tempDb!.connectionString);
+    tempDb = await startEmbeddedPostgresTestDatabase("paperclip-heartbeat-dependency-scheduling-");
+    db = createDb(tempDb.connectionString);
     await db.insert(authUsers).values({ id: "responsible-user", name: "Fixture owner", email: "owner@example.test", createdAt: new Date(), updatedAt: new Date() });
     heartbeat = heartbeatService(db);
     await ensureIssueRelationsTable(db);
@@ -187,8 +186,6 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
   });
 
   afterAll(async () => {
-    await db?.delete(authUsers).where(eq(authUsers.id, "responsible-user"));
-    await db?.$client.end();
     await tempDb?.cleanup();
   });
 
@@ -689,9 +686,14 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
     });
     expect(interactionWake).not.toBeNull();
 
-    // This checks dependency interaction semantics, not provider startup speed.
-    // Join the admitted execution before inspecting its persisted outcome.
-    await heartbeat.drainActiveRunExecutions();
+    await waitForCondition(async () => {
+      const run = await db
+        .select({ status: heartbeatRuns.status })
+        .from(heartbeatRuns)
+        .where(eq(heartbeatRuns.id, interactionWake!.id))
+        .then((rows) => rows[0] ?? null);
+      return run?.status === "succeeded";
+    });
 
     const interactionRun = await db
       .select({
@@ -1512,4 +1514,63 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       },
     });
   });
+  it.each(["same_company", "foreign_owner"] as const)("recovers only the exact child native wake and rechecks its audience: %s", async audience => {
+    const companyId = randomUUID(), agentId = randomUUID(), workerId = randomUUID();
+    const parentId = randomUUID(), childId = randomUUID(), unrelatedId = randomUUID(), sourceRunId = randomUUID();
+    await db.insert(companies).values({ id: companyId, name: "Child outbox recovery",
+      issuePrefix: `O${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}` });
+    await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user", status: "active", membershipRole: "member" });
+    await db.insert(agents).values([agentId, workerId].map(id => ({ id, companyId, name: id,
+      role: "engineer", status: "active", adapterType: "codex_local", adapterConfig: {},
+      runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } }, permissions: {} })));
+    // Negative control: the parent's recorded owner is an agent that actually
+    // belongs to a foreign company. The audience recheck must deny delivery
+    // even though the row-level company scoping would otherwise allow it, a
+    // trust fence against a corrupted or forged owner reference.
+    let parentOwnerId = agentId;
+    if (audience === "foreign_owner") {
+      const foreignCompanyId = randomUUID();
+      parentOwnerId = randomUUID();
+      await db.insert(companies).values({ id: foreignCompanyId, name: "Foreign company",
+        issuePrefix: `F${foreignCompanyId.replace(/-/g, "").slice(0, 6).toUpperCase()}` });
+      await db.insert(agents).values({ id: parentOwnerId, companyId: foreignCompanyId, name: parentOwnerId,
+        role: "engineer", status: "active", adapterType: "codex_local", adapterConfig: {},
+        runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } }, permissions: {} });
+    }
+    await db.insert(issues).values([
+      { id: parentId, companyId, title: "Parent", status: "blocked", assigneeAgentId: parentOwnerId, responsibleUserId: "responsible-user" },
+      { id: childId, companyId, title: "Child", status: "in_progress", parentId, assigneeAgentId: workerId,
+        responsibleUserId: "responsible-user", visibility: "private" },
+      { id: unrelatedId, companyId, title: "Unrelated root", status: "todo", assigneeAgentId: agentId, responsibleUserId: "responsible-user" },
+    ]);
+    const [comment] = await db.insert(issueComments).values({ companyId, issueId: parentId, authorType: "system", body: "Child returned." }).returning();
+    await db.insert(heartbeatRuns).values({ id: sourceRunId, companyId, agentId: workerId, scopeKind: "issue", issueId: childId,
+      status: "failed", runtimeMode: "native", resultJson: { childRunHandback: { sourceRunId, parentIssueId: parentId,
+        parentAgentId: parentOwnerId, commentId: comment.id, state: "pending" } } });
+    const idempotencyKey = `child-run-handback:${sourceRunId}`;
+    const [childIntent, rootIntent] = await db.insert(agentWakeupRequests).values([
+      { companyId, agentId: parentOwnerId, source: "automation", triggerDetail: "system", reason: "issue_commented",
+        requestedByActorType: "system", requestedByActorId: "native-status-committer", idempotencyKey,
+        payload: { issueId: parentId, childIssueId: childId, childRunId: sourceRunId, childRunStatus: "failed", commentId: comment.id,
+          _paperclipWakeContext: { issueId: parentId, taskId: parentId, wakeCommentId: comment.id, childRunId: sourceRunId } } },
+      { companyId, agentId, source: "automation", triggerDetail: "system", reason: "issue_status_changed",
+        requestedByActorType: "system", requestedByActorId: "native-status-committer", idempotencyKey: `unrelated:${unrelatedId}`,
+        payload: { issueId: unrelatedId, _paperclipWakeContext: { issueId: unrelatedId, taskId: unrelatedId } } },
+    ]).returning();
+    await deliverPendingChildHandbacks(db, heartbeat.wakeup, heartbeat.dispatchPendingNativeStatusWakeups);
+    await heartbeat.drainActiveRunExecutions();
+    const [untouchedRoot] = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, rootIntent.id));
+    expect(untouchedRoot).toMatchObject({ status: "queued", runId: null });
+    const expectedDispatches = audience === "same_company" ? 1 : 0;
+    const dispatches = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.requestedByActorId, `native-status-wake-dispatch:${childIntent.id}`));
+    expect(dispatches).toHaveLength(expectedDispatches);
+    const runs = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.companyId, companyId));
+    expect(runs.filter(run => run.agentId === workerId)).toHaveLength(1);
+    // Count this outbox admission. The no-op adapter leaves the root unfinished,
+    // so its separate bounded disposition recovery may legitimately create runs.
+    expect(runs.filter(run => run.agentId === parentOwnerId && dispatches.some(wake => wake.id === run.wakeupRequestId))).toHaveLength(expectedDispatches);
+    await deliverPendingChildHandbacks(db, heartbeat.wakeup, heartbeat.dispatchPendingNativeStatusWakeups);
+    expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.requestedByActorId, `native-status-wake-dispatch:${childIntent.id}`))).toHaveLength(expectedDispatches);
+  });
+
 });

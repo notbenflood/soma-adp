@@ -1,3 +1,5 @@
+import { AGENT_FILTER_TABS } from "./agent-filter-tabs";
+
 export type ContextualSidebarSurface =
   | "settings"
   | "apps"
@@ -11,6 +13,17 @@ export interface ShellRouteClassification {
   isTaskDetail: boolean;
   builtInContextualSurface: Exclude<ContextualSidebarSurface, `plugin:${string}`> | null;
 }
+
+/** Legacy project-navigation destinations that now open a Settings page. */
+export const PROJECT_NAV_SETTINGS_REDIRECTS = {
+  projects: "/company/settings/projects",
+  agents: "/company/settings/agents",
+  skills: "/company/settings/skills",
+  apps: "/company/settings/connectors",
+  timeline: "/company/settings/timeline",
+  costs: "/company/settings/costs",
+  "activity/commentary": "/company/settings/commentary",
+} as const;
 
 const CONTEXTUAL_ORIGIN_KEY_PREFIX = "paperclip.contextualSidebar.origin";
 
@@ -103,4 +116,51 @@ export function readContextualSidebarOrigin({
   } catch {
     return fallbackTo;
   }
+}
+
+const SETTINGS_RETURN_KEY = "paperclip.contextualSidebar.settingsReturn:v1:";
+
+export function isSettingsSurface(pathname: string, companyPrefix: string, projectNavigationEnabled: boolean): boolean {
+  const { companySegments, builtInContextualSurface } = classifyShellRoute(pathname, companyPrefix);
+  const segments = companySegments.map((segment) => segment.toLowerCase());
+  const [section, page] = segments;
+  const route = segments.join("/");
+  if (builtInContextualSurface === "settings" || section === "settings" || route === "org") return true;
+  if (section === "instance" && page === "settings") return true;
+  if (!projectNavigationEnabled) return false;
+
+  return builtInContextualSurface === "apps"
+    || Object.hasOwn(PROJECT_NAV_SETTINGS_REDIRECTS, route)
+    || (section === "agents" && segments.length === 2 && AGENT_FILTER_TABS.some((tab) => tab === page));
+}
+
+export function validSettingsReturnLocation(path: string, companyPrefix: string, projectNavigationEnabled = false): boolean {
+  if (!path.startsWith("/") || path.startsWith("//") || /[\\\u0000-\u0020]/.test(path)) return false;
+  try {
+    const url = new URL(path, "https://paperclip.invalid");
+    const decoded = decodeURIComponent(url.pathname);
+    return url.origin === "https://paperclip.invalid"
+      && isCompanyPath(decoded, companyPrefix)
+      && !decoded.includes("\\")
+      && !/(?:^|\/)auth(?:\/|$)/i.test(decoded)
+      && !isSettingsSurface(decoded, companyPrefix, projectNavigationEnabled);
+  } catch { return false; }
+}
+
+export function rememberSettingsReturnLocation(scope: string, prefix: string, path: string, projectNavigationEnabled: boolean) {
+  if (!validSettingsReturnLocation(path, prefix, projectNavigationEnabled)) return;
+  try { window.sessionStorage.setItem(SETTINGS_RETURN_KEY + scope, path); window.dispatchEvent(new Event("paperclip:settings-return")); } catch {}
+}
+
+export function clearSettingsReturnLocation(scope: string) {
+  try { window.sessionStorage.removeItem(SETTINGS_RETURN_KEY + scope); window.dispatchEvent(new Event("paperclip:settings-return")); } catch {}
+}
+
+export function readSettingsReturnLocation(scope: string | null, prefix: string | undefined, projectNavigationEnabled: boolean): string {
+  const fallback = prefix ? `/${prefix}/inbox` : "/inbox";
+  if (!scope || !prefix) return fallback;
+  try {
+    const path = window.sessionStorage.getItem(SETTINGS_RETURN_KEY + scope);
+    return path && validSettingsReturnLocation(path, prefix, projectNavigationEnabled) ? path : fallback;
+  } catch { return fallback; }
 }

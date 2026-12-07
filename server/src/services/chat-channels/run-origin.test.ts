@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { agents, companies, createDb, heartbeatRuns, issueComments, issues, runIdentityContexts } from "@paperclipai/db";
+import { agents, chatConversations, chatEndpoints, chatMessageLinks, companies, createDb, heartbeatRuns, issueComments, issues, runIdentityContexts, toolApplications, toolConnections } from "@paperclipai/db";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { boundRunIssueId, boundRunIssueIdSql } from "../run-task-binding.js";
 import { chatRunSourceMessageId } from "./run-origin.js";
@@ -87,6 +87,91 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(await chatRunSourceMessageId(db, run, { provider: "github", allowLegacyWakeComment: true })).toBe(f.messageId);
     await db.update(heartbeatRuns).set({ responsibleUserId: "another-person" }).where(eq(heartbeatRuns.id, f.source.id));
     expect(await chatRunSourceMessageId(db, run, { provider: "github", allowLegacyWakeComment: true })).toBeNull();
+  });
+
+  it("starts and resumes a delegated child from its parent's board request without a child comment", async () => {
+    const f = await fixture();
+    const [parentAgent] = await db.insert(agents).values({ companyId: f.company.id, name: "Parent agent", role: "general", adapterType: "codex_local" }).returning();
+    const [parent] = await db.insert(issues).values({ companyId: f.company.id, title: "Parent task", assigneeAgentId: parentAgent.id }).returning();
+    const [message] = await db.insert(issueComments).values({
+      companyId: f.company.id, issueId: parent.id, authorType: "user", authorUserId: "requester", body: "Continue the plan",
+    }).returning();
+    const [parentRun] = await db.insert(heartbeatRuns).values({
+      companyId: f.company.id, agentId: parentAgent.id, nativeIssueId: parent.id, status: "succeeded", responsibleUserId: "requester",
+    }).returning();
+    await db.update(runIdentityContexts).set({ runId: parentRun.id, messageId: message.id }).where(eq(runIdentityContexts.id, f.origin.id));
+    await db.update(issues).set({ parentId: parent.id, originIdentityContextId: f.origin.id }).where(eq(issues.id, f.issue.id));
+
+    const options = { provider: "github", allowLegacyWakeComment: true } as const;
+    expect(await chatRunSourceMessageId(db, f.run, options)).toBeNull();
+
+    const [reviewer] = await db.insert(agents).values({ companyId: f.company.id, name: "Reviewer", role: "general", adapterType: "codex_local" }).returning();
+    const [reviewTask] = await db.insert(issues).values({
+      companyId: f.company.id, title: "Nested review", parentId: f.issue.id, assigneeAgentId: reviewer.id,
+    }).returning();
+    const [reviewRun] = await db.insert(heartbeatRuns).values({
+      companyId: f.company.id, agentId: reviewer.id, nativeIssueId: reviewTask.id, status: "running", responsibleUserId: "requester",
+    }).returning();
+    const [reviewContext] = await db.insert(runIdentityContexts).values({
+      companyId: f.company.id, runId: reviewRun.id, revision: 1, responsibleUserId: "requester", parentContextId: f.context.id,
+      cause: "assignment", correlationId: "dispatch",
+    }).returning();
+    const [activeReview] = await db.update(heartbeatRuns).set({ activeIdentityContextId: reviewContext.id }).where(eq(heartbeatRuns.id, reviewRun.id)).returning();
+    expect(await chatRunSourceMessageId(db, activeReview, options)).toBeNull();
+
+    const [resume] = await db.insert(runIdentityContexts).values({
+      companyId: f.company.id, runId: parentRun.id, revision: 2, responsibleUserId: "requester", messageId: message.id,
+      cause: "instruction", correlationId: "parent-resume",
+    }).returning();
+    await db.update(runIdentityContexts).set({ parentContextId: resume.id }).where(eq(runIdentityContexts.id, f.context.id));
+    expect(await chatRunSourceMessageId(db, f.run, options)).toBeNull();
+
+    await db.update(runIdentityContexts).set({ messageId: null }).where(eq(runIdentityContexts.id, f.origin.id));
+    await db.update(runIdentityContexts).set({ parentContextId: f.origin.id }).where(eq(runIdentityContexts.id, resume.id));
+    await db.update(heartbeatRuns).set({ contextSnapshot: { wakeCommentId: message.id } }).where(eq(heartbeatRuns.id, parentRun.id));
+    expect(await chatRunSourceMessageId(db, f.run, options)).toBeNull();
+
+    const [application] = await db.insert(toolApplications).values({ companyId: f.company.id, applicationKey: randomUUID(), name: "GitHub", type: "chat" }).returning();
+    const [connection] = await db.insert(toolConnections).values({ companyId: f.company.id, applicationId: application.id, name: "GitHub", uid: randomUUID(), connectionPurpose: "channel", transport: "chat_sdk" }).returning();
+    const [endpoint] = await db.insert(chatEndpoints).values({ companyId: f.company.id, connectionId: connection.id, provider: "github", publicId: randomUUID(), assignedAgentId: parentAgent.id, status: "active" }).returning();
+    const [conversation] = await db.insert(chatConversations).values({
+      companyId: f.company.id, endpointId: endpoint.id, issueId: parent.id, externalConversationId: "repo", externalThreadId: randomUUID(), externalLabel: "Parent repository",
+    }).returning();
+    const [externalMessage] = await db.insert(issueComments).values({
+      companyId: f.company.id, issueId: parent.id, authorType: "user", authorUserId: "requester", body: "External request",
+    }).returning();
+    await db.insert(chatMessageLinks).values({
+      companyId: f.company.id, endpointId: endpoint.id, conversationId: conversation.id, commentId: externalMessage.id,
+      providerMessageId: randomUUID(), direction: "inbound",
+    });
+    await db.update(heartbeatRuns).set({ contextSnapshot: { wakeCommentId: externalMessage.id } }).where(eq(heartbeatRuns.id, parentRun.id));
+    await expect(chatRunSourceMessageId(db, f.run, options)).rejects.toMatchObject({ status: 403 });
+    await expect(chatRunSourceMessageId(db, activeReview, options)).rejects.toMatchObject({
+      status: 403,
+      details: { code: "chat_run_provenance_denied" },
+    });
+    await db.update(runIdentityContexts).set({ messageId: externalMessage.id }).where(eq(runIdentityContexts.id, f.origin.id));
+    await db.update(runIdentityContexts).set({ parentContextId: f.origin.id }).where(eq(runIdentityContexts.id, resume.id));
+    await expect(chatRunSourceMessageId(db, f.run, options)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("starts a board-requested child continuation without the parent task's GitHub authority", async () => {
+    const f = await fixture();
+    const [parentAgent] = await db.insert(agents).values({ companyId: f.company.id, name: "Parent agent", role: "general", adapterType: "codex_local" }).returning();
+    const [parent] = await db.insert(issues).values({ companyId: f.company.id, title: "Parent task", assigneeAgentId: parentAgent.id }).returning();
+    const [parentRun] = await db.insert(heartbeatRuns).values({
+      companyId: f.company.id, agentId: parentAgent.id, nativeIssueId: parent.id, status: "succeeded", responsibleUserId: "requester",
+    }).returning();
+    await db.update(runIdentityContexts).set({ runId: parentRun.id }).where(eq(runIdentityContexts.id, f.origin.id));
+
+    const [boardMessage] = await db.insert(issueComments).values({ companyId: f.company.id, issueId: f.issue.id, authorType: "user", authorUserId: "requester", body: "Resume the plan" }).returning();
+    await db.update(runIdentityContexts).set({ messageId: boardMessage.id }).where(eq(runIdentityContexts.id, f.context.id));
+
+    const options = { provider: "github", allowLegacyWakeComment: true } as const;
+    expect(await chatRunSourceMessageId(db, f.run, options)).toBeNull();
+
+    await db.update(issueComments).set({ authorUserId: "different-user" }).where(eq(issueComments.id, boardMessage.id));
+    await expect(chatRunSourceMessageId(db, f.run, options)).rejects.toMatchObject({ status: 403 });
   });
 
   it.each(["task", "agent", "company", "requester", "missing-parent", "pending-parent", "pending-current", "cycle"])(

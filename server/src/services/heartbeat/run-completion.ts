@@ -1,15 +1,9 @@
-import { preserveAcceptedRunUsageProjectionSql } from "../usage-receipts.js";
-import { providerFailureFromError } from "../../vendor/paperclip-runner/index.js";
-import { nativeTaskSessionPublicationHandled } from "../native-runtime/native-task-session-publication.js";
-import { notifyChatRunMilestones } from "../chat-run-milestone-notifications.js";
 import { measureRunPhase } from "../execution-preparation-timing.js";
-import { PROJECT_ACCESS_DENIED, ProjectAccessDeniedError } from "../project-access-denial.js";
 import { pendingCaseHandoffForRun } from "./case-handoff-lifecycle.js";
+import { CHAT_RUN_PROVENANCE_DENIED } from "../chat-channels/run-origin.js";
 import { NON_RETRYABLE_PREFLIGHT_FAILURE_CODES, isHeartbeatRunTerminalStatus } from "./run-lifecycle.js";
 import { ChatControlRecoveryUnresolvedError } from "./queue.js";
-import { readTransientRecoveryContractFromRun, readHeartbeatRunErrorFamily, isTransientWorkspacePreparationCode } from "./retries.js";
-import { RemoteWorkspacePreparationTimeoutError } from "../remote-workspace-transport.js";
-import { findReusableSandboxResumeError } from "../reusable-sandbox-resume-error.js";
+import { readTransientRecoveryContractFromRun, readHeartbeatRunErrorFamily, isTransientWorkspaceGitScanCode } from "./retries.js";
 import { type RunSessionOutcome, resolveNextSessionState, normalizeUsageTotals, resolveCacheAdjustedCostUsd, resolveLedgerBiller, resolveLedgerCostStatus, normalizeLedgerBillingType } from "./run-state.js";
 import { readGitConnectionFailure } from "../git-connection-failure.js";
 import { CONFIGURATION_INCOMPLETE_FAILURE_CODE, ConfigurationIncompleteFailure } from "./run-preparation.js";
@@ -17,7 +11,6 @@ import { isWorkspaceValidationFailedRun, isWorkspaceValidationFailure, attachPap
 import { preserveWorkspaceRestoreRecoveryMetadataSql } from "../legacy-workspace-restore-recovery.js";
 import { cancellationResultJson, controllerLeaseLossCancellation, readRunCancellation } from "../run-cancellation.js";
 import { CONTROLLER_LEASE_LOST_FAILURE_CODE, LegacyControllerLeaseLostError } from "../legacy-controller-lease.js";
-import { reviewedChatBindingDenialResultJson } from "../reviewed-chat-binding-diagnostics.js";
 import { accountRunCost } from "../run-cost-accounting.js";
 import { isConversation, settleConversationTurn } from "../agent-conversations.js";
 import { legacyExecutionNeedsReconciliationWithEvidence } from "../legacy-execution-recovery.js";
@@ -31,6 +24,7 @@ import { parseObject } from "../../adapters/utils.js";
 import { CHAT_RUN_PRESENTATION_AUTHORIZATION_REASON, isChatOriginPublicationCandidate, isExternalChatPresentationContext, mergeHeartbeatRunResultJson, resolveHeartbeatRunResponse, type RunPresentationDecision } from "../heartbeat-run-summary.js";
 import { normalizeMaxTurnStopReason } from "../heartbeat-stop-metadata.js";
 import { CHAT_CONTROL_RECOVERY_UNRESOLVED_CODE } from "../chat-control-recovery-stop.js";
+import { taskResultAvailableCondition } from "../task-status-reconciliation.js";
 import { logActivity } from "../activity-log.js";
 import { isUnresolvedWorkspaceBaseRefError, readUnresolvedWorkspaceBaseRefDiagnostic, type UnresolvedWorkspaceBaseRefError } from "../workspace-runtime.js";
 import { runnerGoalService } from "../runner-goals.js";
@@ -53,7 +47,7 @@ import type { createAgentIdentityRedactor } from "../agent-identity-redaction.js
 import type { CurrentUserRedactionOptions } from "../../log-redaction.js";
 import type { AdapterExecutionResult } from "@paperclipai/adapter-utils";
 import type { getRunLogStore, RunLogHandle } from "../run-log-store.js";
-import type { createHeartbeatRunState, getAdapterSessionCodec } from "./run-state.js";
+import { createHeartbeatRunState, type getAdapterSessionCodec } from "./run-state.js";
 import type { EffectiveRunSessionConfigMetadata } from "./workspaces.js";
 import type { Db, agents } from "@paperclipai/db";
 
@@ -77,6 +71,7 @@ export interface HeartbeatRunCompletionDependencies extends Pick<RunState,
   Pick<ReturnType<typeof createHeartbeatRunControl>, "releaseIssueExecutionAndPromote">,
   Pick<HeartbeatRetryDependencies, "finalizeAgentStatus">,
   Pick<ReturnType<typeof createHeartbeatQueue>, "enqueueWakeup"> {
+  handBackChildRunAtTerminal: (run: Run) => Promise<void>;
   issuesSvc: Pick<ReturnType<typeof issueService>, "addComment">;
   recovery: Pick<ReturnType<typeof recoveryService>, "reconcileLegacyContinuation" | "reconcileResolvedDependencyWakeBackstop">;
   getCurrentUserRedactionOptions: () => Promise<CurrentUserRedactionOptions>;
@@ -153,7 +148,6 @@ export interface FailHeartbeatRunSetupInput {
 }
 
 function nonRetryablePreflightFailureCode(error: unknown): string | null {
-  if (error instanceof ProjectAccessDeniedError) return PROJECT_ACCESS_DENIED;
   if (error instanceof ChatControlRecoveryUnresolvedError)
     return CHAT_CONTROL_RECOVERY_UNRESOLVED_CODE;
   if (
@@ -163,7 +157,11 @@ function nonRetryablePreflightFailureCode(error: unknown): string | null {
   ) {
     return "chat_failed_run_retry_not_authorized";
   }
-  if (!(error instanceof HttpError) || error.status !== 422) return null;
+  if (!(error instanceof HttpError)) return null;
+  if (error.status === 403 && parseObject(error.details).code === CHAT_RUN_PROVENANCE_DENIED) {
+    return CHAT_RUN_PROVENANCE_DENIED;
+  }
+  if (error.status !== 422) return null;
   const code = readNonEmptyString(parseObject(error.details).code);
   return code && NON_RETRYABLE_PREFLIGHT_FAILURE_CODES.has(code) ? code : null;
 }
@@ -352,19 +350,6 @@ function controllerLeaseLossResultJson(signal: AbortSignal) {
     : {};
 }
 
-/** Persist the resolved presentation and wake dependents in its committing transaction. */
-export async function recordRunPresentationDecision(db: Db, input: {
-  companyId: string; runId: string; issueId?: string; decision: RunPresentationDecision;
-}) {
-  await db.transaction(async tx => {
-    await notifyChatRunMilestones(tx, { companyId: input.companyId, runId: input.runId, issueId: input.issueId });
-    await tx.update(heartbeatRuns).set({
-      resultJson: sql`coalesce(${heartbeatRuns.resultJson}, '{}'::jsonb) || ${JSON.stringify({ presentationDecision: input.decision })}::jsonb`,
-      updatedAt: new Date(),
-    }).where(eq(heartbeatRuns.id, input.runId));
-  });
-}
-
 export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunCompletionDependencies) {
   const {
     getRun,
@@ -391,6 +376,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
     scheduleInteractionContinuationInfrastructureRetryIfEligible,
     timerClaimWasFirstHeartbeat,
     releaseIssueExecutionAndPromote,
+    handBackChildRunAtTerminal,
     finalizeAgentStatus,
     enqueueWakeup,
     issuesSvc,
@@ -485,33 +471,20 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
               "adapter_failed")
             : null;
 
-    async function persistSessionState(finalizedRun: Run) {
-      await updateRuntimeState(
-        agent,
-        finalizedRun,
-        adapterResult,
-        { legacySessionId: nextSessionState.legacySessionId },
-        normalizedUsage,
-      );
+    let sessionCommittedAtomically = false;
+    const persistCompletedSession = async (state: Pick<RunState, "clearTaskSessions" | "upsertTaskSession">, lastRunId: string) => {
       if (!taskKey) return;
-      if (nativeTaskSessionPublicationHandled(finalizedRun.runnerProfileJson, {
-        runId: finalizedRun.id,
-        companyId: finalizedRun.companyId,
-        agentId: agent.id,
-        taskKey,
-        adapterType: agent.adapterType,
-      })) return;
       if (
         adapterResult.clearSession ||
         (!nextSessionState.params && !nextSessionState.displayId)
       ) {
-        await clearTaskSessions(agent.companyId, agent.id, {
+        await state.clearTaskSessions(agent.companyId, agent.id, {
           taskKey,
           adapterType: agent.adapterType,
-          expectedRunId: finalizedRun.id,
+          expectedRunId: lastRunId,
         });
       } else {
-        await upsertTaskSession({
+        await state.upsertTaskSession({
           companyId: agent.companyId,
           agentId: agent.id,
           adapterType: agent.adapterType,
@@ -522,10 +495,21 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
             sessionConfigMetadata,
           ),
           sessionDisplayId: nextSessionState.displayId,
-          lastRunId: finalizedRun.id,
+          lastRunId,
           lastError: runErrorMessage,
         });
       }
+    };
+    async function persistSessionState(finalizedRun: Run) {
+      await updateRuntimeState(
+        agent,
+        finalizedRun,
+        adapterResult,
+        { legacySessionId: nextSessionState.legacySessionId },
+        normalizedUsage,
+      );
+      // Legacy runs publish the task session in the terminal-status transaction.
+      if (!sessionCommittedAtomically) await persistCompletedSession({ clearTaskSessions, upsertTaskSession }, finalizedRun.id);
     }
 
     let logSummary: {
@@ -673,6 +657,10 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
       status,
       finalRunPatch,
       { adapterErrorMeta: adapterResult.errorMeta, secretValues: readFailureReportSecrets() },
+      run.runtimeMode === "legacy" && taskKey ? async tx => {
+        await persistCompletedSession(createHeartbeatRunState(tx), run.id);
+        sessionCommittedAtomically = true;
+      } : undefined,
     ));
     let persistedRun: typeof heartbeatRuns.$inferSelect | null =
       persistedRunWrite.run;
@@ -699,7 +687,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
               cancellationResultJson(persistedRunWrite.run, status, finalRunPatch.resultJson, runErrorCode, runErrorMessage) ?? null,
             ),
 
-            usageJson: preserveAcceptedRunUsageProjectionSql({ ...parseObject(persistedRunWrite.run.usageJson), ...parseObject(finalRunPatch.usageJson) }),
+            usageJson: { ...parseObject(persistedRunWrite.run.usageJson), ...parseObject(finalRunPatch.usageJson) },
             finishedAt:
               persistedRunWrite.run.finishedAt ?? finalRunPatch.finishedAt,
             updatedAt: new Date(),
@@ -750,6 +738,10 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
     );
 
     const finalizedRun = persistedRun ?? (await getRun(run.id));
+    // A provider checkpoint is already committed. Publish its matching task
+    // session before any completion policy can enqueue or promote a successor;
+    // otherwise that successor can read the old session against the new history.
+    if (finalizedRun) await persistSessionState(finalizedRun);
     const settleAgent = () => finalizeAgentStatus(agent.id, outcome, runErrorMessage, {
       keepIdleOnFailure:
         outcome === "failed" &&
@@ -795,7 +787,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
         // The returning agent must resume its own settled session with the
         // configuration metadata used for this run. Persist before release,
         // which can make a same-agent successor eligible immediately.
-        await persistSessionState(livenessRun);
+        // The session was published above, before release can promote a successor.
         await releaseIssueExecutionAndPromote(livenessRun, { suppressImmediateRecovery: true });
         await settleAgent();
         return;
@@ -918,8 +910,13 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
           };
         }
 
-        await recordRunPresentationDecision(db, { companyId: livenessRun.companyId,
-          runId: livenessRun.id, issueId: issueId ?? undefined, decision: presentationDecision });
+        await db
+          .update(heartbeatRuns)
+          .set({
+            resultJson: sql`coalesce(${heartbeatRuns.resultJson}, '{}'::jsonb) || ${JSON.stringify({ presentationDecision })}::jsonb`,
+            updatedAt: new Date(),
+          })
+          .where(eq(heartbeatRuns.id, livenessRun.id));
         await appendRunEvent(livenessRun, {
           eventType: "run.presentation.resolved",
           stream: "system",
@@ -970,7 +967,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
           agent,
         );
       }
-      const issueCommentPolicyResult = await finalizeIssueCommentPolicy(
+      await finalizeIssueCommentPolicy(
         livenessRun,
         agent,
         resolvedPresentationDecision,
@@ -984,20 +981,9 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
           parseObject(livenessRun.contextSnapshot)
             .resumeSessionGoalHeartbeat === true,
       });
-      if (!conversationSettled) {
-        await handleIssueReviewPathDisposition(livenessRun);
-        if (livenessRun.runtimeMode !== "native") {
-          await recovery.reconcileLegacyContinuation(livenessRun.id);
-        } else {
-          await handleRunLivenessContinuation(livenessRun);
-          await handleSuccessfulRunHandoff(
-            issueCommentPolicyResult.outcome === "retry_queued" ||
-              issueCommentPolicyResult.outcome === "retry_exhausted"
-              ? { ...livenessRun, issueCommentStatus: issueCommentPolicyResult.outcome }
-              : livenessRun,
-            agent,
-          );
-        }
+      if (outcome === "succeeded" && livenessRun.runtimeMode === "legacy" &&
+          issueContext?.parentId && issueContext.assigneeAgentId === agent.id) {
+        await handBackChildRunAtTerminal(livenessRun);
       }
       if (
         outcome === "succeeded" &&
@@ -1039,12 +1025,12 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
       // readiness, active-path, and observability rules.
       if (issueId && finalizedRun) {
         try {
-          const blockerIssueStatus = await db
-            .select({ status: issues.status })
+          const blockerResultAvailable = await db
+            .select({ available: taskResultAvailableCondition(issues.companyId, issues.id, issues.status, issues.statusVersion) })
             .from(issues)
             .where(eq(issues.id, issueId))
-            .then((rows) => rows[0]?.status ?? null);
-          if (blockerIssueStatus === "done") {
+            .then((rows) => rows[0]?.available ?? false);
+          if (blockerResultAvailable) {
             await recovery.reconcileResolvedDependencyWakeBackstop({
               runId: finalizedRun.id,
               companyId: finalizedRun.companyId,
@@ -1061,9 +1047,6 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
       }
     }
 
-    if (finalizedRun) {
-      await persistSessionState(finalizedRun);
-    }
     await settleAgent();
   }
 
@@ -1075,11 +1058,9 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
     // A process adapter may throw while its owned Stop is joining the
     // child. Let the cancellation write settle before attempting failure.
     await processRunCancellationSettlements.get(run.id)?.settled;
-    const providerFailure = providerFailureFromError(err);
-    const currentUserRedactionOptions = await getCurrentUserRedactionOptions();
     const message = redactCurrentUserText(
       identityRedactor.redact(err instanceof Error ? err.message : "Unknown adapter failure"),
-      currentUserRedactionOptions,
+      await getCurrentUserRedactionOptions(),
     );
     const workspaceValidationFailure = isWorkspaceValidationFailure(err)
       ? err
@@ -1152,6 +1133,35 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
     const stoppedDuringFailure = signal.aborted;
     const stopSnapshot = stoppedDuringFailure ? await getRun(run.id) : null;
     const failureOutcome = stoppedDuringFailure ? "cancelled" : "failed";
+    let failureSessionCommittedAtomically = false;
+    const persistFailedSession = async (state: Pick<RunState, "upsertTaskSession">, lastRunId: string) => {
+      if (
+        taskKey &&
+        (goalCheckpointSession.current ||
+          previousSessionParams ||
+          previousSessionDisplayId ||
+          taskSession)
+      ) {
+        await state.upsertTaskSession({
+          companyId: agent.companyId,
+          agentId: agent.id,
+          adapterType: agent.adapterType,
+          taskKey,
+          sessionParamsJson:
+            goalCheckpointSession.current?.params ??
+            attachPaperclipSessionMetadataToSessionParams(
+              previousSessionParams,
+              configuredModel,
+              sessionConfigMetadata,
+            ),
+          sessionDisplayId:
+            goalCheckpointSession.current?.displayId ??
+            previousSessionDisplayId,
+          lastRunId: lastRunId,
+          lastError: message,
+        });
+      }
+    };
     const failedRunWrite = await measureRunPhase("completion.terminal_write", () => setRunStatusIfRunning(run.id, failureOutcome, {
       error: message,
       errorCode: stopSnapshot?.errorCode ?? failureErrorCode,
@@ -1161,8 +1171,6 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
         errorMessage: message,
         resultJson: {
           ...parseObject(stopSnapshot?.resultJson),
-          ...(providerFailure ? { providerFailure: { ...providerFailure,
-            message: redactCurrentUserText(identityRedactor.redact(providerFailure.message), currentUserRedactionOptions) } } : {}),
           ...requiredWorkspaceRestoreEvidence,
           ...(workspaceValidationFailure?.resultJson ??
             configurationIncompleteFailure?.resultJson ??
@@ -1183,7 +1191,11 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
       logBytes: logSummary?.bytes,
       logSha256: logSummary?.sha256,
       logCompressed: logSummary?.compressed ?? false,
-    }, { error: err, phase: "execute", secretValues: readFailureReportSecrets() }));
+    }, { error: err, phase: "execute", secretValues: readFailureReportSecrets() },
+    run.runtimeMode === "legacy" && taskKey ? async tx => {
+      await persistFailedSession(createHeartbeatRunState(tx), run.id);
+      failureSessionCommittedAtomically = true;
+    } : undefined));
     if (
       !failedRunWrite.updated &&
       !(
@@ -1214,6 +1226,22 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
     });
 
     if (failedRun) {
+      // Preserve the latest checkpoint before failure recovery can promote work.
+      await updateRuntimeState(
+        agent,
+        failedRun,
+        {
+          exitCode: null,
+          signal: null,
+          timedOut: false,
+          errorMessage: message,
+        },
+        {
+          legacySessionId: runtimeForAdapter.sessionId,
+        },
+      );
+
+      if (!failureSessionCommittedAtomically) await persistFailedSession({ upsertTaskSession }, failedRun.id);
       await appendRunEvent(failedRun, {
         eventType: "error",
         stream: "system",
@@ -1259,48 +1287,8 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
         // replacement retryOfRunId chain for the same provider work.
         suppressImmediateRecovery: nativeTerminalFailureCode !== null,
       });
-      await handleIssueReviewPathDisposition(livenessRun);
 
-      await updateRuntimeState(
-        agent,
-        livenessRun,
-        {
-          exitCode: null,
-          signal: null,
-          timedOut: false,
-          errorMessage: message,
-        },
-        {
-          legacySessionId: runtimeForAdapter.sessionId,
-        },
-      );
 
-      if (
-        taskKey &&
-        (goalCheckpointSession.current ||
-          previousSessionParams ||
-          previousSessionDisplayId ||
-          taskSession)
-      ) {
-        await upsertTaskSession({
-          companyId: agent.companyId,
-          agentId: agent.id,
-          adapterType: agent.adapterType,
-          taskKey,
-          sessionParamsJson:
-            goalCheckpointSession.current?.params ??
-            attachPaperclipSessionMetadataToSessionParams(
-              previousSessionParams,
-              configuredModel,
-              sessionConfigMetadata,
-            ),
-          sessionDisplayId:
-            goalCheckpointSession.current?.displayId ??
-            previousSessionDisplayId,
-          lastRunId: failedRun.id,
-          lastError: message,
-        });
-      }
     }
 
     await settleAgent();
@@ -1316,13 +1304,11 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
       signal.reason instanceof LegacyControllerLeaseLostError;
     // Setup code before adapter.execute threw (e.g. ensureRuntimeState, resolveWorkspaceForRun).
     // The inner catch did not fire, so we must record the failure here.
-    const providerFailure = providerFailureFromError(outerErr);
-    const currentUserRedactionOptions = await getCurrentUserRedactionOptions();
     const message = redactCurrentUserText(
       identityRedactor.redact(outerErr instanceof Error
         ? outerErr.message
         : "Unknown setup failure"),
-      currentUserRedactionOptions,
+      await getCurrentUserRedactionOptions(),
     );
     // A missing secret/env binding is a known pre-dispatch configuration gap,
     // not an opaque setup crash. Surface it with its own errorCode so the
@@ -1353,18 +1339,8 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
     const nonRetryablePreflightCode =
       nonRetryablePreflightFailureCode(outerErr);
     const workspaceGitScanFailure = isWorkspaceGitScanError(outerErr) ? outerErr : null;
-    const remoteWorkspacePreparationTimeout = !providerDispatchStarted && run.runtimeMode === "legacy"
-      && run.nativeSessionId === null && run.runnerInstanceId === null && outerErr instanceof RemoteWorkspacePreparationTimeoutError
-      ? outerErr : null;
-    // A preserved sandbox that could not be resumed before provider dispatch
-    // is retried with the same bounded bootstrap budget. The retry resumes the
-    // same recorded lease; it never creates a replacement or a second executor.
-    const reusableSandboxResumeFailure = !providerDispatchStarted && run.runtimeMode === "legacy"
-      && run.nativeSessionId === null && run.runnerInstanceId === null ? findReusableSandboxResumeError(outerErr) : null;
     const setupFailureErrorCode =
       (controllerLeaseLost ? CONTROLLER_LEASE_LOST_FAILURE_CODE : null) ??
-      remoteWorkspacePreparationTimeout?.code ??
-      reusableSandboxResumeFailure?.code ??
       workspaceGitScanFailure?.code ??
       workspaceValidationSetupFailure?.code ??
       configurationIncompleteSetupFailure?.code ??
@@ -1384,13 +1360,11 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
     // action, so it is persisted even when the agent lookup failed and the
     // agent-scoped stop metadata cannot be merged in.
     const setupFailureDetails =
-      (outerErr instanceof ProjectAccessDeniedError
-        ? { projectAccessDenied: { projectId: outerErr.projectId } } : null) ??
       (workspaceGitScanFailure ? {
         workspaceGitScan: {
           code: workspaceGitScanFailure.code,
           phase: "workspace_setup",
-          retryable: isTransientWorkspacePreparationCode(workspaceGitScanFailure.code),
+          retryable: isTransientWorkspaceGitScanCode(workspaceGitScanFailure.code),
         },
       } : null) ??
       workspaceValidationSetupFailure?.resultJson ??
@@ -1410,17 +1384,12 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
     const connectionFailure = readGitConnectionFailure(outerErr);
     const setupFailureResultJson = {
       ...setupFailureDetails,
-      ...(providerFailure ? { providerFailure: { ...providerFailure,
-        message: redactCurrentUserText(identityRedactor.redact(providerFailure.message), currentUserRedactionOptions) } } : {}),
       ...(connectionFailure ? { connectionFailure } : {}),
       // A lease lost during setup surfaces as the thrown abort reason, or as
       // the signal's reason when a setup step threw a different error after it.
       ...controllerLeaseLossEvidence(outerErr),
       ...controllerLeaseLossResultJson(signal),
-      ...reviewedChatBindingDenialResultJson(outerErr),
-      ...(!providerDispatchStarted
-        ? { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } }
-        : {}),
+      executionRecovery: { kind: "bootstrap", providerWorkStarted: false },
     };
     const setupFailureWrite = await setRunStatusIfRunning(runId, "failed", {
       error: message,
@@ -1441,7 +1410,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
         : setupFailureResultJson
           ? { resultJson: setupFailureResultJson }
           : {}),
-    }, { error: outerErr, phase: "setup", secretValues: readFailureReportSecrets() }, { setupFailure: true }).catch(() => ({ run: null, updated: false as const }));
+    }, { error: outerErr, phase: "setup", secretValues: readFailureReportSecrets() }).catch(() => ({ run: null, updated: false as const }));
     if (!setupFailureWrite.updated) {
       logger.info(
         {
@@ -1500,15 +1469,17 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
         ).catch(() => undefined);
         if (
           !isWorkspaceValidationFailedRun(livenessRun) &&
-          !isConfigurationIncompleteFailedRun(livenessRun) &&
-          livenessRun.errorCode !== PROJECT_ACCESS_DENIED
+          !isConfigurationIncompleteFailedRun(livenessRun)
         ) {
           await finalizeIssueCommentPolicy(livenessRun, failedAgent).catch(
             () => undefined,
           );
         }
-        if (livenessRun.errorCode !== PROJECT_ACCESS_DENIED) {
-          await (isTransientWorkspacePreparationCode(livenessRun.errorCode)
+        if (setupFailureErrorCode !== CHAT_RUN_PROVENANCE_DENIED) {
+          // No provider work began. Retry temporary host scan failures with
+          // the existing durable failure budget, before releasing execution.
+          // Generic recovery must not grant a second budget on exhaustion.
+          await (isTransientWorkspaceGitScanCode(livenessRun.errorCode)
             ? scheduleBoundedRetryForRun(livenessRun, failedAgent)
             : scheduleInteractionContinuationInfrastructureRetryIfEligible(livenessRun, failedAgent)
           ).catch((retryError) => {
@@ -1521,6 +1492,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
       }
       await releaseIssueExecutionAndPromote(livenessRun, {
         suppressImmediateRecovery:
+          setupFailureErrorCode === CHAT_RUN_PROVENANCE_DENIED ||
           readNonEmptyString(
             parseObject(livenessRun.contextSnapshot).goalControlRequestId,
           ) !== null ||
@@ -1532,14 +1504,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
           "failed to release issue execution after heartbeat setup failure",
         );
       });
-      await handleIssueReviewPathDisposition(livenessRun).catch(
-        (reviewPathError) => {
-          logger.error(
-            { err: reviewPathError, runId },
-            "failed to evaluate review-path disposition after heartbeat setup failure",
-          );
-        },
-      );
+
     }
     // Ensure the agent is not left stuck in "running" if the setup-failure
     // path owned the terminal transition. If another path already finalized

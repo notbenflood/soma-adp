@@ -4,7 +4,7 @@ import {
   connectionMethodSupportsAutomaticOAuth,
   getAvailableConnectionMethods,
   getRecommendedConnectionMethod,
-} from "./app-definitions.js";
+} from "./connection-metadata.js";
 import type { AppDefinition, ConnectionMethodDef } from "./types/app-definition.js";
 
 /**

@@ -1,8 +1,9 @@
+import { NativeSelect } from "../ui/select";
 import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   KeyRound,
-  MoreHorizontal,
+  MoreVertical,
   ShieldAlert,
   Type as TypeIcon,
   UserRound,
@@ -111,7 +112,7 @@ export function EnvironmentVariableRow({
       // Focusing the combobox trigger opens SearchableSelect (non-pointer focus).
       valueCellRef.current?.querySelector<HTMLElement>("[role=combobox]")?.focus();
     } else {
-      valueCellRef.current?.querySelector<HTMLElement>("select,input")?.focus();
+      valueCellRef.current?.querySelector<HTMLElement>("[role=combobox],input")?.focus();
     }
     onFocusConsumed();
   }, [focusRequest, onFocusConsumed, row.source]);
@@ -127,7 +128,7 @@ export function EnvironmentVariableRow({
     if (next === "user_secret") {
       if (row.source === "user_secret") return;
       onPatch({ source: "user_secret", secretId: "", version: "latest" });
-      window.setTimeout(() => valueCellRef.current?.querySelector<HTMLElement>("select,input")?.focus(), 0);
+      window.setTimeout(() => valueCellRef.current?.querySelector<HTMLElement>("[role=combobox],input")?.focus(), 0);
       return;
     }
 
@@ -197,7 +198,7 @@ export function EnvironmentVariableRow({
   const versionPinned = row.version !== "latest";
 
   return (
-    <div
+    <div data-item-actions
       className={cn(
         "group/row grid grid-cols-(--gtc-13) items-start gap-x-1.5 gap-y-1 rounded-md px-1 py-1",
         "@[40rem]/env:grid-cols-(--gtc-14) @[40rem]/env:items-center",
@@ -232,7 +233,7 @@ export function EnvironmentVariableRow({
             if (event.key === "Enter") {
               event.preventDefault();
               if (row.source === "text") valueInputRef.current?.focus();
-              else valueCellRef.current?.querySelector<HTMLElement>("[role=combobox],select,input")?.focus();
+              else valueCellRef.current?.querySelector<HTMLElement>("[role=combobox],input")?.focus();
             }
           }}
         />
@@ -421,7 +422,7 @@ export function EnvironmentVariableRow({
               ) : (
                 <div className="grid min-w-0 flex-1 grid-cols-(--gtc-13)">
                   {userSecretsEnabled ? (
-                    <select
+                    <NativeSelect
                       aria-label="User secret"
                       value={row.userSecretKey}
                       disabled={disabled}
@@ -433,7 +434,7 @@ export function EnvironmentVariableRow({
                           ...(definition && !row.name.trim() ? { name: definition.key.toUpperCase() } : {}),
                         });
                       }}
-                      className="min-w-0 bg-transparent px-2 py-1.5 text-sm font-mono outline-none disabled:pointer-events-none"
+                      className="min-w-0 rounded-none border-0 bg-transparent px-2 py-1.5 text-sm font-mono outline-none disabled:pointer-events-none"
                     >
                       <option value="">Select user secret...</option>
                       {row.userSecretKey && !userSecretDefinitions?.some((definition) => definition.key === row.userSecretKey) ? (
@@ -445,7 +446,7 @@ export function EnvironmentVariableRow({
                           {definition.status !== "active" ? ` (${definition.status})` : ""}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   ) : (
                     <input
                       className={valueTextInputClass}
@@ -457,16 +458,16 @@ export function EnvironmentVariableRow({
                       onChange={(event) => onPatch({ userSecretKey: event.target.value })}
                     />
                   )}
-                  <select
+                  <NativeSelect
                     aria-label="Requirement"
                     value={row.required ? "required" : "optional"}
                     disabled={disabled}
                     onChange={(event) => onPatch({ required: event.target.value === "required" })}
-                    className="border-l border-border bg-transparent px-2 py-1.5 text-xs font-medium text-muted-foreground outline-none disabled:pointer-events-none"
+                    className="rounded-none border-0 border-l border-border bg-transparent px-2 py-1.5 text-xs font-medium text-muted-foreground outline-none disabled:pointer-events-none"
                   >
                     <option value="required">Required</option>
                     <option value="optional">Optional</option>
-                  </select>
+                  </NativeSelect>
                 </div>
               )}
             </div>
@@ -564,13 +565,13 @@ export function EnvironmentVariableRow({
       <div className="col-start-2 row-start-1 flex items-center justify-end gap-0.5 self-start @[40rem]/env:col-start-3 @[40rem]/env:self-center">
         {row.source === "text" && !sensitive && (row.name.trim() || row.textValue) ? (
           <DropdownMenu>
-            <DropdownMenuTrigger asChild disabled={disabled}>
+            <DropdownMenuTrigger itemActions asChild disabled={disabled}>
               <button
                 type="button"
                 aria-label="More actions"
                 className="rounded p-1 text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground @[40rem]/env:opacity-0 @[40rem]/env:group-hover/row:opacity-100 @[40rem]/env:group-focus-within/row:opacity-100"
               >
-                <MoreHorizontal className="size-4" />
+                <MoreVertical className="size-4" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

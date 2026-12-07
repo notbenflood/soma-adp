@@ -7,13 +7,13 @@ import type { Db } from "@paperclipai/db";
 import {
   activityLog,
   agents,
+  agentTaskSessions,
   documentRevisions,
   documents,
   environmentLeases,
   environments,
   heartbeatRunEvents,
   heartbeatRuns,
-  workspaceRestoreFailureCodesSql,
   issueComments,
   issueDocuments,
   issues,
@@ -23,7 +23,7 @@ import {
 import { hasWorkspaceRestoreFailure, safeWorkspaceRestorePath, ISSUE_CONTINUATION_SUMMARY_DOCUMENT_KEY } from "@paperclipai/shared";
 import { logger } from "../middleware/logger.js";
 import { visibleIssueCondition } from "./issue-visibility.js";
-import { classifyRunLiveness } from "./run-liveness.js";
+import { classifyRunLiveness, EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON } from "./run-liveness.js";
 
 export interface ActivityFilters {
   companyId: string;
@@ -91,26 +91,11 @@ export function activityService(db: Db) {
   `.as("usageJson");
   // A denied user needs the selected connection's name to repair their task.
   // Other readers need the connection's existing human sharing permission.
-  // A malformed present Stop receipt must stay unconfirmed, not disappear.
   const summarizedResultJson = (viewerUserId: string | null) => sql<Record<string, unknown> | null>`
     case
       when ${heartbeatRuns.resultJson} is null then null
       else jsonb_strip_nulls(jsonb_build_object(
         'conversationReset', ${heartbeatRuns.resultJson} -> 'conversationReset',
-        'executionCancellation', case when ${heartbeatRuns.resultJson} ? 'executionCancellation'
-          then jsonb_build_object('state', case
-            when jsonb_typeof(${heartbeatRuns.resultJson} -> 'executionCancellation') = 'object'
-              and ${heartbeatRuns.resultJson} #>> '{executionCancellation,state}' in ('requested', 'acknowledged')
-            then ${heartbeatRuns.resultJson} #>> '{executionCancellation,state}' else 'unknown' end) end,
-        'nativeCancellation', case
-          when jsonb_typeof(${heartbeatRuns.resultJson} -> 'nativeCancellation') = 'object'
-            and ${heartbeatRuns.resultJson} #>> '{nativeCancellation,schema}' = 'paperclip.native-cancellation.v1'
-            and ${heartbeatRuns.resultJson} #>> '{nativeCancellation,runId}' = ${heartbeatRuns.id}::text
-            and ${heartbeatRuns.resultJson} #>> '{nativeCancellation,companyId}' = ${heartbeatRuns.companyId}::text
-            and ${heartbeatRuns.resultJson} #>> '{nativeCancellation,dispatchState}' in ('pending', 'acknowledged')
-          then jsonb_build_object('schema', 'paperclip.native-cancellation.v1',
-            'runId', ${heartbeatRuns.id}, 'companyId', ${heartbeatRuns.companyId},
-            'dispatchState', ${heartbeatRuns.resultJson} #>> '{nativeCancellation,dispatchState}') end,
         'configurationIncomplete', case
           when ${heartbeatRuns.resultJson} -> 'configurationIncomplete' ->> 'reason' = 'workspace_base_ref_unresolved'
           then jsonb_build_object('reason', 'workspace_base_ref_unresolved')
@@ -125,7 +110,7 @@ export function activityService(db: Db) {
             )
           ) end,
         'workspaceRestoreFailure', case when ${heartbeatRuns.resultJson} ->> 'workspaceRestoreFailure'
-          in (${workspaceRestoreFailureCodesSql})
+          in ('restore_permission_denied', 'restore_lock_timeout', 'restore_unsafe_archive', 'restore_failed')
           then ${heartbeatRuns.resultJson} -> 'workspaceRestoreFailure' end,
         'workspaceRestorePath', case when length(${heartbeatRuns.resultJson} ->> 'workspaceRestorePath') <= 180
           then ${heartbeatRuns.resultJson} -> 'workspaceRestorePath' end,
@@ -192,6 +177,14 @@ export function activityService(db: Db) {
   }
 
   async function backfillMissingRunLivenessForIssue(companyId: string, issueId: string) {
+    const expectedOperatorStop = sql<boolean>`coalesce(${heartbeatRuns.status} = 'cancelled'
+      and ${heartbeatRuns.resultJson}->'cancellation'->'expected' = 'true'::jsonb
+      and ${heartbeatRuns.resultJson}->'cancellation'->>'source' = 'operator'
+      and ${heartbeatRuns.resultJson}->'cancellation'->'initiator'->>'type' = 'user'
+      and jsonb_typeof(${heartbeatRuns.resultJson}->'cancellation'->'reason') = 'string'
+      and jsonb_typeof(${heartbeatRuns.resultJson}->'cancellation'->'recordedAt') = 'string', false)`;
+    const needsClassification = or(isNull(heartbeatRuns.livenessState),
+      and(eq(heartbeatRuns.livenessState, "failed"), expectedOperatorStop));
     const runs = await db
       .select({
         id: heartbeatRuns.id,
@@ -209,7 +202,9 @@ export function activityService(db: Db) {
       .where(
         and(
           eq(heartbeatRuns.companyId, companyId),
-          isNull(heartbeatRuns.livenessState),
+          needsClassification,
+          // An intentional null is settled, not a missing classification.
+          sql`not (${heartbeatRuns.livenessState} is null and coalesce(${heartbeatRuns.livenessReason}, '') = ${EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON} and ${expectedOperatorStop})`,
           sql`${heartbeatRuns.status} not in ('queued', 'running')`,
           or(
             sql`${heartbeatRuns.contextSnapshot} ->> 'issueId' = ${issueId}`,
@@ -355,7 +350,7 @@ export function activityService(db: Db) {
           nextAction: classification.nextAction,
           updatedAt: new Date(),
         })
-        .where(and(eq(heartbeatRuns.id, run.id), isNull(heartbeatRuns.livenessState)));
+        .where(and(eq(heartbeatRuns.id, run.id), needsClassification));
     }
   }
 
@@ -412,24 +407,8 @@ export function activityService(db: Db) {
         .then((rows) => rows.map((r) => r.activityLog));
     },
 
-    inputFactsForIssue: async (companyId: string, issueId: string, commentIds: string[]) => {
-      if (!commentIds.length) return [];
-      const commentId = sql<string>`${activityLog.details}->>'commentId'`;
-      return db.selectDistinctOn([commentId, activityLog.action])
-        .from(activityLog)
-        .where(and(
-          eq(activityLog.companyId, companyId),
-          eq(activityLog.entityType, "issue"),
-          eq(activityLog.entityId, issueId),
-          inArray(commentId, commentIds),
-          inArray(activityLog.action, ["issue.queued_comment_steered", "issue.comment_added"]),
-          sql`${activityLog.details}->>'duplicate' is distinct from 'true'`,
-        ))
-        .orderBy(commentId, activityLog.action, asc(activityLog.createdAt), asc(activityLog.id));
-    },
-
-    forIssue: (issueId: string, limit?: number) => {
-      const query = db
+    forIssue: (issueId: string) =>
+      db
         .select()
         .from(activityLog)
         .where(
@@ -439,14 +418,20 @@ export function activityService(db: Db) {
               sql`${activityLog.companyId} = (select company_id from issues where id = ${issueId})`),
           ),
         )
-        .orderBy(desc(activityLog.createdAt), desc(activityLog.id));
-      return limit === undefined ? query : query.limit(limit);
-    },
+        .orderBy(desc(activityLog.createdAt)),
 
-    runsForIssue: async (companyId: string, issueId: string, viewerUserId: string | null = null, limit?: number, selectedRunIds?: string[]) => {
-      if (selectedRunIds && !selectedRunIds.length) return [];
+    runsForIssue: async (companyId: string, issueId: string, viewerUserId: string | null = null) => {
       scheduleRunLivenessBackfill(companyId, issueId);
-      const runsQuery = db
+      // Old Codex runs could save secondary history validation as the error code.
+      // Only project the typed turn rejection. Keep diagnostics in run history.
+      const inputRejection = String.raw`(^|\n)Error: (?:turn/start: )?turn/start failed:[^\n]*"input_error_code"[[:blank:]]*:[[:blank:]]*"input_too_large"`;
+      const contextIssue = sql<string | null>`${heartbeatRuns.contextSnapshot} ->> 'issueId'`;
+      const taskBound = sql<boolean>`coalesce(
+        (${heartbeatRuns.issueId} = ${issueId} or ${heartbeatRuns.nativeIssueId} = ${issueId} or ${contextIssue} = ${issueId})
+        and (${heartbeatRuns.issueId} is null or ${heartbeatRuns.issueId} = ${issueId})
+        and (${heartbeatRuns.nativeIssueId} is null or ${heartbeatRuns.nativeIssueId} = ${issueId})
+        and (${contextIssue} is null or ${contextIssue} = ${issueId}), false)`;
+      const runs = await db
         .select({
           runId: heartbeatRuns.id,
           runtimeMode: heartbeatRuns.runtimeMode,
@@ -459,7 +444,36 @@ export function activityService(db: Db) {
           createdAt: heartbeatRuns.createdAt,
           invocationSource: heartbeatRuns.invocationSource,
           responsibleUserId: heartbeatRuns.responsibleUserId,
-          errorCode: heartbeatRuns.errorCode,
+          errorCode: sql<string | null>`case
+            when ${agents.adapterType} = 'codex_local'
+              and ${heartbeatRuns.status} = 'failed'
+              and ${heartbeatRuns.errorCode} = 'codex_history_unavailable'
+              and (${heartbeatRuns.stderrExcerpt} ~ ${inputRejection}
+                or ${heartbeatRuns.resultJson} ->> 'stderr' ~ ${inputRejection})
+            then 'codex_input_too_large'
+            else ${heartbeatRuns.errorCode} end`,
+          taskBound,
+          codexHistoryRepairCandidate: sql<boolean>`coalesce(
+            ${agents.adapterType} = 'codex_local'
+            and ${agents.adapterConfig} ->> 'engine' = 'cli'
+            and ${heartbeatRuns.runtimeMode} = 'legacy'
+            and ${heartbeatRuns.status} = 'failed'
+            and ${heartbeatRuns.errorCode} = 'codex_history_unavailable'
+            and ${heartbeatRuns.resultJson} -> 'codexHistoryFailure' ->> 'phase' = 'prepare_or_restore'
+            and ${taskBound}
+            and exists (
+              select 1 from ${agentTaskSessions}
+              inner join ${issues} on ${issues.id} = ${issueId} and ${issues.companyId} = ${companyId}
+              where ${agentTaskSessions.companyId} = ${companyId}
+                and ${agentTaskSessions.agentId} = ${heartbeatRuns.agentId}
+                and ${agentTaskSessions.adapterType} = 'codex_local'
+                and ${agentTaskSessions.lastRunId} = ${heartbeatRuns.id}
+                and ${issues.assigneeAgentId} = ${heartbeatRuns.agentId}
+                and ${issues.assigneeUserId} is null
+                and ${issues.conversationAgentId} is null
+                and ${issues.status} in ('todo', 'in_progress', 'blocked', 'in_review')
+                and ${agentTaskSessions.taskKey} in (${issueId}, ${issues.identifier})
+            ), false)`,
           error: sql<string | null>`case when ${heartbeatRuns.status} = 'failed'
             and ${heartbeatRuns.errorCode} = 'native_provider_model_rejected'
             then left(${heartbeatRuns.error}, 2000)
@@ -495,11 +509,6 @@ export function activityService(db: Db) {
         .where(
           and(
             eq(heartbeatRuns.companyId, companyId),
-            sql`(not exists (select 1 from ${issues} where ${issues.id} = ${issueId}
-              and ${issues.companyId} = ${companyId} and ${issues.conversationAgentId} is not null)
-              or coalesce(${heartbeatRuns.nativeIssueId}::text, ${heartbeatRuns.issueId}::text,
-                ${heartbeatRuns.contextSnapshot} ->> 'issueId', ${heartbeatRuns.contextSnapshot} ->> 'taskId') = ${issueId})`,
-            ...(selectedRunIds ? [inArray(heartbeatRuns.id, selectedRunIds)] : []),
             or(
               eq(heartbeatRuns.issueId, issueId),
               sql`exists (
@@ -513,8 +522,7 @@ export function activityService(db: Db) {
             ),
           ),
         )
-        .orderBy(desc(heartbeatRuns.createdAt), desc(heartbeatRuns.id));
-      const runs = await (limit === undefined ? runsQuery : runsQuery.limit(limit));
+        .orderBy(desc(heartbeatRuns.createdAt));
 
       if (runs.length === 0) return runs;
       const runIds = runs.map((run) => run.runId);

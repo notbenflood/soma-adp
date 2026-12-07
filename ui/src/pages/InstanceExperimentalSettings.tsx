@@ -10,7 +10,6 @@ import type {
 } from "@paperclipai/shared";
 import { experimentalSettingKey } from "@paperclipai/shared";
 import { instanceSettingsApi } from "@/api/instanceSettings";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import { getWorktreeInstanceId, isWorktreeRuntime } from "../lib/worktree-branding";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
@@ -20,8 +19,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Link } from "@/lib/router";
-import { CoordinatorWorkspaceSetting } from "@/components/CoordinatorWorkspaceSetting";
-import { describeError } from "@/api/errors";
 
 type WorktreeRunExecutionDisplayState =
   | { kind: "off" }
@@ -98,7 +95,7 @@ function ExperimentalToggleCard({
   const isManaged = managed?.managed === true;
   if (hiddenSettings.has(experimentalSettingKey(settingKey))) return null;
   return (
-    <Card id={`experimental-${settingKey}`} className="block scroll-mt-4 bg-transparent p-5">
+    <Card className="block bg-transparent p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -139,7 +136,6 @@ export function InstanceExperimentalSettings() {
     queryKey: queryKeys.instance.experimentalSettings,
     queryFn: () => instanceSettingsApi.getExperimental(),
   });
-  const experimentalView = useQueryView(experimentalQuery);
 
   const toggleMutation = useMutation<
     InstanceExperimentalSettingsWithManaged,
@@ -177,29 +173,21 @@ export function InstanceExperimentalSettings() {
       if (context?.previousSettings) {
         queryClient.setQueryData(queryKeys.instance.experimentalSettings, context.previousSettings);
       }
-      setActionError(describeError(error).body);
+      setActionError(error instanceof Error ? error.message : "Failed to update experimental settings.");
     },
   });
 
-  if (experimentalQuery.isLoading || experimentalView.kind === "reconnecting") {
-    return (
-      <div className="max-w-6xl space-y-6">
-        <CoordinatorWorkspaceSetting key="personal-workspace" />
-        <div className="text-sm text-muted-foreground">Loading experimental settings...</div>
-      </div>
-    );
+  if (experimentalQuery.isLoading) {
+    return <div className="text-sm text-muted-foreground">Loading experimental settings...</div>;
   }
 
-  if (experimentalView.kind === "error") {
+  if (experimentalQuery.error) {
     return (
-<div className="max-w-6xl space-y-6"><CoordinatorWorkspaceSetting key="personal-workspace" />      <QueryErrorState
-        size="page"
-        error={experimentalQuery.error}
-        action="load experimental settings"
-        onRetry={experimentalView.retry}
-        retrying={experimentalView.isFetching}
-      />
-</div>
+      <div className="text-sm text-destructive">
+        {experimentalQuery.error instanceof Error
+          ? experimentalQuery.error.message
+          : "Failed to load experimental settings."}
+      </div>
     );
   }
 
@@ -223,9 +211,7 @@ export function InstanceExperimentalSettings() {
     experimentalQuery.data?.enableIsolatedWorkspacesByDefault === true;
   // Streamlined left navigation is now the standard sidebar (PAP-12472); the
   // experimental opt-out was retired, so it no longer surfaces a toggle here.
-  const enableStreamlinedUi = experimentalQuery.data?.enableStreamlinedUi !== false;
   const enableConferenceRoomChat = experimentalQuery.data?.enableConferenceRoomChat === true;
-  const enableClassicTaskInterface = experimentalQuery.data?.enableClassicTaskInterface === true;
   const enableIssuePlanDecompositions =
     experimentalQuery.data?.enableIssuePlanDecompositions === true;
   const enableExperimentalFileViewer =
@@ -239,7 +225,6 @@ export function InstanceExperimentalSettings() {
   const statusCardsManaged = managedKeys.enableStatusCards?.managed === true;
   const statusCardsBlockedByManagedSummaries = summariesManaged && !enableSummaries;
   const summariesRequiredByManagedStatusCards = statusCardsManaged && enableStatusCards;
-  const enableDecisions = experimentalQuery.data?.enableDecisions === true;
   const enableGoalsSidebarLink = experimentalQuery.data?.enableGoalsSidebarLink === true;
   const enableCases = experimentalQuery.data?.enableCases === true;
   const enableServerInfoDebugView = experimentalQuery.data?.enableServerInfoDebugView === true;
@@ -261,7 +246,7 @@ export function InstanceExperimentalSettings() {
     "enableSmokeLab",
     "enableIssuePlanDecompositions",
   ] satisfies InstanceFeatureKey[]).some(isVisible);
-  const showLegacySection = isVisible("enableClassicTaskInterface") || isVisible("enableGoalsSidebarLink");
+  const showLegacySection = isVisible("enableGoalsSidebarLink");
   return (
     <div className="max-w-6xl space-y-6">
       <div className="space-y-2">
@@ -273,8 +258,6 @@ export function InstanceExperimentalSettings() {
           Opt into features that are still being evaluated before they become default behavior.
         </p>
       </div>
-
-      <CoordinatorWorkspaceSetting key="personal-workspace" />
 
       <div
         role="alert"
@@ -390,18 +373,6 @@ export function InstanceExperimentalSettings() {
           ariaLabel="Toggle chat connectors experimental setting"
         />
 
-        <ExperimentalToggleCard
-          title="Combined Inbox + Task List"
-          description="Fold Inbox into Tasks. One Tasks row carries the unread badge, and a Views menu reaches every inbox view (Mine, Unread, Blocked, Recent, Everything) and every task view."
-          footnote="Old Inbox links redirect to the matching view. Turning this off restores the separate Inbox; no data changes."
-          checked={experimentalQuery.data?.enableCombinedInboxTasks ?? false}
-          onCheckedChange={(checked) => toggleMutation.mutate({ enableCombinedInboxTasks: checked })}
-          disabled={toggleMutation.isPending}
-          settingKey="enableCombinedInboxTasks"
-          managed={managedKeys.enableCombinedInboxTasks}
-          ariaLabel="Toggle combined inbox and task list experimental setting"
-        />
-
         {SHOW_CONFERENCE_ROOM_EXPERIMENTAL_SETTING ? (
           <ExperimentalToggleCard
             title="Conference Room Chat"
@@ -414,17 +385,6 @@ export function InstanceExperimentalSettings() {
             ariaLabel="Toggle conference room chat experimental setting"
           />
         ) : null}
-
-        <ExperimentalToggleCard
-          title="Decisions"
-          description="Show the Decisions item in the main sidebar — the attention home that surfaces the tasks awaiting your input — while the surface is still being evaluated."
-          checked={enableDecisions}
-          onCheckedChange={(checked) => toggleMutation.mutate({ enableDecisions: checked })}
-          disabled={toggleMutation.isPending}
-          settingKey="enableDecisions"
-          managed={managedKeys.enableDecisions}
-          ariaLabel="Toggle decisions experimental setting"
-        />
 
         <ExperimentalToggleCard
           title="Enable Environments"
@@ -597,18 +557,6 @@ export function InstanceExperimentalSettings() {
           settingKey="enableStatusCards"
           managed={managedKeys.enableStatusCards}
           ariaLabel="Toggle status cards experimental setting"
-        />
-
-        <ExperimentalToggleCard
-          title="Streamlined UI"
-          description="Use the simplified main sidebar, shared Tasks and Inbox presentation, focused task detail layout, and contextual navigation across Agents, Routines, Skills, and Settings."
-          footnote="Turning this off restores the legacy shell and navigation. Task and page data are unchanged."
-          checked={enableStreamlinedUi}
-          onCheckedChange={(checked) => toggleMutation.mutate({ enableStreamlinedUi: checked })}
-          disabled={toggleMutation.isPending}
-          settingKey="enableStreamlinedUi"
-          managed={managedKeys.enableStreamlinedUi}
-          ariaLabel="Toggle Streamlined UI experimental setting"
         />
 
         <ExperimentalToggleCard
@@ -799,20 +747,6 @@ export function InstanceExperimentalSettings() {
             </h2>
             <p className="text-sm text-muted-foreground">These features are going to be removed.</p>
           </div>
-
-          <ExperimentalToggleCard
-            title="Classic Task Interface"
-            description="Restores the previous task detail page: the page-level header with inline description editing, the plain comment thread, and the fixed Properties sidebar. Chat-only features — streaming activity folding, inline plan and question cards, the three-mode composer — are unavailable in the classic view."
-            footnote="Switching takes effect immediately. No task data is affected."
-            checked={enableClassicTaskInterface}
-            onCheckedChange={(checked) =>
-              toggleMutation.mutate({ enableClassicTaskInterface: checked })
-            }
-            disabled={toggleMutation.isPending}
-            settingKey="enableClassicTaskInterface"
-            managed={managedKeys.enableClassicTaskInterface}
-            ariaLabel="Toggle classic task interface experimental setting"
-          />
 
           <ExperimentalToggleCard
             title="Goals Sidebar Link"

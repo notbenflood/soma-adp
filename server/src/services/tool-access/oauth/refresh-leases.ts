@@ -43,11 +43,15 @@ export function createOAuthRefreshLeases(db: Db, now: () => Date, getConnectionR
   ) {
     const latest = await getConnectionRow(connection.id, connection.companyId);
     if (oauthRefreshLeaseId(latest) !== leaseId) return latest;
+    const nextConfig = {
+      ...latest.config,
+      oauth: withoutOAuthRefreshLease(oauthConfig(latest)),
+    };
     const [updated] = await db
       .update(toolConnections)
       .set({
-        config: sql`${toolConnections.config} #- '{oauth,refreshLease}'`,
-        transportConfig: sql`${toolConnections.transportConfig} #- '{oauth,refreshLease}'`,
+        config: nextConfig,
+        transportConfig: nextConfig,
         updatedAt: now(),
       })
       .where(
@@ -161,10 +165,14 @@ export function createOAuthRefreshLeases(db: Db, now: () => Date, getConnectionR
     });
     const oauth = oauthGrantConfig(latest);
     if (asRecord(oauth.refreshLease).id !== leaseId) return latest;
+    const providerTenant = {
+      ...(latest.providerTenant ?? {}),
+      oauth: withoutOAuthGrantRefreshLease(oauth),
+    };
     const [updated] = await db
       .update(connectionGrants)
       .set({
-        providerTenant: sql`${connectionGrants.providerTenant} #- '{oauth,refreshLease}'`,
+        providerTenant,
         updatedAt: now(),
       })
       .where(
@@ -194,7 +202,7 @@ export function createOAuthRefreshLeases(db: Db, now: () => Date, getConnectionR
     leaseId: string | null;
   }> {
     const waitDeadline = Date.now() + OAUTH_REFRESH_LEASE_WAIT_MS;
-    const initialOAuth = JSON.stringify(withoutOAuthGrantRefreshLease(oauthGrantConfig(grant)));
+    const initialUpdatedAt = grant.updatedAt.getTime();
     while (true) {
       const latest = await getOAuthGrantRow({
         companyId: connection.companyId,
@@ -213,7 +221,7 @@ export function createOAuthRefreshLeases(db: Db, now: () => Date, getConnectionR
         (!forceRefresh &&
           (expiresAtMs === null || expiresAtMs > Date.now() + 60_000)) ||
         (forceRefresh &&
-          JSON.stringify(withoutOAuthGrantRefreshLease(oauthGrantConfig(latest))) !== initialOAuth &&
+          latest.updatedAt.getTime() > initialUpdatedAt &&
           !asRecord(oauthGrantConfig(latest).refreshLease).id)
       ) {
         return { grant: latest, leaseId: null };
@@ -258,9 +266,6 @@ export function createOAuthRefreshLeases(db: Db, now: () => Date, getConnectionR
               eq(connectionGrants.id, latest.id),
               eq(connectionGrants.companyId, latest.companyId),
               eq(connectionGrants.status, "active"),
-              // SQL NULL and JSON null both represent absent optional metadata.
-              // Keep object snapshots exact so concurrent metadata writes win the CAS.
-              sql`coalesce(${connectionGrants.providerTenant}, 'null'::jsonb) = ${JSON.stringify(latest.providerTenant)}::jsonb`,
               sql`${connectionGrants.providerTenant} #>> '{oauth,refreshLease,id}' is null`,
             ),
           )

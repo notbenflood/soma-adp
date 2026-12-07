@@ -1,20 +1,12 @@
-import { assertProviderApiPlacementPolicy, managedCursorApiDefaultEnabled, resolveProviderApiPlacement } from "../services/native-runtime/provider-api-placement.js";
-import { readTaskPanelActivations } from "../services/plugin-task-panels.js";
-import { enqueueNativeRuntimeResponse } from "../services/native-runtime/native-runtime-response-delivery.js";
-import { latestFailedRunsByAgent } from "@paperclipai/shared";
-import { agentConfigurationSpec } from "@paperclipai/shared";
-import { agentConfigurationRevision, restoreAgentConfigurationRedactions } from "../lib/agent-configuration-revision.js";
 import { prepareRuntimeSettingsPatch } from "../services/agent-runtime-settings.js";
 import { completeSetupTokenAiConnection } from "../services/setup-token-ai-connection.js";
-import { connectionManagementService, continuingConnectionManagement } from "../services/connection-management.js";
-import { connectionManagementGuard, connectionRequestContext, connectionRequestUserId, aiLoginUserAction } from "./connection-management-authz.js";
+import { codexHistoryPointerRepair } from "../services/codex-history-pointer-repair.js";
 import { cancellationRequestId } from "../services/native-runtime/native-cancellation-request.js";
-import { agentHarnessType, isEnvironmentDriverSupportedForAdapter, normalizeClaudeRunnerOptions, type AgentConfigurationWarning, type AgentRunnerChoice } from "@paperclipai/shared";
+import { agentHarnessType, type AgentRunnerChoice } from "@paperclipai/shared";
 import { resolveNewAgentRunnerForCompany } from "../services/agent-runner-selection.js";
 import { agentEnvironmentTestService } from "../services/agent-environment-test.js";
-import { qualifyAgentRunner } from "../services/agent-runner-qualification.js";
 import { createAgentLifecycle } from "../services/agent-lifecycle.js";
-import { isAgentSetupDraft } from "../modules/agent-lifecycle/index.js";
+import { assertAgentExecutionControl } from "../services/agent-execution-control.js";
 
 import { agentIdentityService } from "../services/agent-identity.js";
 import { aiConnectionRouterService, poolMemberRuntimeConfig } from "../services/ai-connection-router.js";
@@ -42,8 +34,6 @@ import {
 import { toolConnections } from "@paperclipai/db";
 import { aiConnectionService } from "../services/ai-connections.js";
 import { probeCopilotConnection, probeCopilotExecutionTarget } from "../services/copilot-connection-probe.js";
-import { antigravityConnectionModels } from "../services/antigravity-connection-models.js";
-import { resolveAntigravityCandidateAdmission, resolveKimiCandidateAdmission } from "../services/native-runtime/acpx-qualification.js";
 import { defaultAiConnectionForHire } from "../services/agent-ai-connection-default.js";
 import { assertAiConnectionCreateAccess, canInstallSharedAiConnectionForNewAgent, responsibleUserForAiRequest } from "./ai-connections.js";
 import { isAiConnectionCompatible } from "@paperclipai/shared";
@@ -51,19 +41,20 @@ import { applyConnectorSkills, resolveConnectorAssignments, annotateConnectorSki
 import { getExecutionBlocker } from "../services/execution-blocker.js";
 import { canRetryStoppedRun } from "../services/cancelled-native-startup.js";
 import { getNativeReviewAssignment, readNativeReviewAssignmentContext, type NativeReviewAssignmentContext } from "../services/native-runtime/native-review-participant.js";
-import { paperclipRunnerTransitionConfig, normalizeLegacyRunnerProvider, isPaperclipRunnerProvider, PAPERCLIP_RUNNER_ACPX_PROFILES } from "@paperclipai/adapter-utils";
+import { paperclipRunnerTransitionConfig, normalizeLegacyRunnerProvider, isPaperclipRunnerProvider } from "@paperclipai/adapter-utils";
 import { applyMcpReasoningEffort } from "../services/public-mcp/agent-config.js";
 import { executionProjectionForRun, executionProjectionsForRuns } from "../services/execution-projection.js";
 import { selectDashboardRunIds } from "../services/dashboard-run-selection.js";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Db } from "@paperclipai/db";
 import type { ChatChannelService } from "../services/chat-channels.js";
 import { activityLog, agents as agentsTable, chatConversations, companies, heartbeatRuns, issues as issuesTable, projects as projectsTable } from "@paperclipai/db";
 import { and, desc, eq, inArray, not, sql } from "drizzle-orm";
+import { boardApprovedAgentMutationScope } from "../services/authorization.js";
+import { consumeBoardApprovedAgentMutation, type ApprovedAgentOperation } from "../services/board-approved-agent-mutation.js";
 import { sha256Digest } from "../services/feedback-redaction.js";
 import {
   agentSkillSyncSchema,
@@ -78,7 +69,6 @@ import {
   normalizeIssueIdentifier,
   resetAgentSessionSchema,
   testAdapterEnvironmentSchema,
-  qualifyAgentRunnerSchema,
   type AgentDesiredSkillEntry,
   type AgentSkillAssignmentMode,
   type AgentSkillSnapshot,
@@ -110,7 +100,6 @@ import {
 } from "@paperclipai/adapter-utils/server-utils";
 import { trackAgentCreated } from "@paperclipai/shared/telemetry";
 import { validate } from "../middleware/validate.js";
-import { registerAgentProjectAccessRoutes } from "./agent-project-access.js";
 import { inheritNativeRunnerAdapterConfig } from "../services/native-runtime/native-agent-runtime-inheritance.js";
 import { agentInstructionRevisionService } from "../services/agent-instruction-revisions.js";
 import { agentInstructionWorkingCopyService } from "../services/agent-instruction-working-copies.js";
@@ -127,7 +116,6 @@ import {
   budgetService,
   heartbeatService,
   ISSUE_LIST_DEFAULT_LIMIT,
-  issueApprovalService,
   issueRecoveryActionService,
   issueService,
   logActivity,
@@ -135,7 +123,7 @@ import {
   workspaceOperationService,
 } from "../services/index.js";
 import { badRequest, conflict, forbidden, HttpError, notFound, unprocessable } from "../errors.js";
-import { ONBOARDING_FIRST_TASK_SKILL_KEY, PAPERCLIP_CORE_SKILL_KEYS } from "../services/company-skills.js";
+import { ONBOARDING_FIRST_TASK_SKILL_KEY, PAPERCLIP_CORE_SKILL_KEYS, localPaperclipCoreSkillKeys } from "../services/company-skills.js";
 import { createRunSecretRedactionRegistry } from "../services/run-secret-redaction.js";
 import { assertAuthenticated, assertBoard, assertCompanyAccess, assertInstanceAdmin, buildActorSecretContext, getAccessibleResource, getActorInfo, hasCompanyAccess } from "./authz.js";
 import { runAdapterLoginStartSpine } from "./adapter-login-route-spine.js";
@@ -156,7 +144,7 @@ import type {
 } from "@paperclipai/adapter-utils";
 import { evaluateCodexCredentialReadiness } from "@paperclipai/adapter-codex-local/server";
 import type { AdapterAuthSignal, AdapterAuthSignalResponse, CodexAccountBindingClaim } from "@paperclipai/shared";
-import { adapterSettingsService } from "../services/adapter-settings.js";
+import { getDisabledAdapterTypes } from "../services/adapter-plugin-store.js";
 import { skillVersionSelectionMap } from "../services/runtime-skill-selections.js";
 import { isFixedClaudeOAuthBinding, secretService } from "../services/secrets.js";
 import { authorizationDeniedDetails } from "../services/authorization.js";
@@ -596,14 +584,13 @@ export function agentRoutes(
   const KNOWN_INSTRUCTIONS_BUNDLE_KEY_SET: ReadonlySet<string> = new Set(KNOWN_INSTRUCTIONS_BUNDLE_KEYS);
 
   const router = Router();
-  const managementGuard = connectionManagementGuard(db, "ai");
   const svc = agentService(db, { cancelWorkForScope: scope => heartbeat.cancelBudgetScopeWork(scope) });
   const svcLifecycle = createAgentLifecycle(db, { cancelWorkForScope: scope => heartbeat.cancelBudgetScopeWork(scope) });
   const access = accessService(db);
   const approvalsSvc = approvalService(db);
   const budgets = budgetService(db);
   const environmentsSvc = environmentService(db);
-  const { resolveAdapterTestEnvironmentId, resolveAdapterTestExecutionContext, assertAdapterTestEnvironmentForCompany, assertAdapterTestEnvironmentBinding, testManagedEnvironment } = agentEnvironmentTestService(db, options.pluginWorkerManager);
+  const { resolveAdapterTestEnvironmentId, resolveAdapterTestExecutionContext, assertAdapterTestEnvironmentForCompany, testManagedEnvironment } = agentEnvironmentTestService(db, options.pluginWorkerManager);
   const environmentRuntime = environmentRuntimeService(db, {
     pluginWorkerManager: options.pluginWorkerManager,
   });
@@ -794,7 +781,6 @@ export function agentRoutes(
     logger.warn({ error }, "provider trace expiry cleanup failed");
   });
   const recovery = recoveryService(db, { enqueueWakeup: heartbeat.wakeup });
-  const issueApprovalsSvc = issueApprovalService(db);
   const secretsSvc = secretService(db);
   const instructions = agentInstructionsService(db);
   const agentFiles = agentFileStore(db);
@@ -900,7 +886,7 @@ export function agentRoutes(
           if (managedSession?.aiConnection) {
             await adapterLoginStore.withCompanyAdapterPromotionLock(context.companyId, context.startedByUserId, context.adapterType, async () => {
               if (!(await checkStagedCredentialReadiness(authBytes)).ready) throw new Error("Provider credential is not ready");
-              await aiConnectionService(db).save(context.companyId, context.startedByUserId, managedSession.aiConnection!, authBytes.toString("utf8"), { id: context.sessionId }, undefined, context.managementContext);
+              await aiConnectionService(db).save(context.companyId, context.startedByUserId, managedSession.aiConnection!, authBytes.toString("utf8"), { id: context.sessionId });
             });
             return;
           }
@@ -1145,7 +1131,7 @@ export function agentRoutes(
           if (managedSession?.aiConnection) {
             await adapterLoginStore.withCompanyAdapterPromotionLock(context.companyId, context.startedByUserId, context.adapterType, async () => {
               if (!(await checkStagedGrokCredentialReadiness(authBytes)).ready) throw new Error("Provider credential is not ready");
-              await aiConnectionService(db).save(context.companyId, context.startedByUserId, managedSession.aiConnection!, authBytes.toString("utf8"), { id: context.sessionId }, undefined, context.managementContext);
+              await aiConnectionService(db).save(context.companyId, context.startedByUserId, managedSession.aiConnection!, authBytes.toString("utf8"), { id: context.sessionId });
             });
             return;
           }
@@ -1433,13 +1419,35 @@ export function agentRoutes(
     return actorAgent;
   }
 
-  async function assertBoardCanManageAgentsForCompany(req: Request, companyId: string) {
-    if (req.actor.type === "agent") {
-      const context = connectionRequestContext(req);
-      if (!context || context.resource.companyId !== companyId || !context.responsibleUserId) throw forbidden("Connection management authority is required");
-      await context.reauthorize();
-      return context.responsibleUserId;
+  async function verifyBoardApprovedAgentMutation(
+    req: Request,
+    companyId: string,
+    approvalId: string,
+    change: ApprovedAgentOperation,
+    consume: boolean,
+  ) {
+    assertCompanyAccess(req, companyId);
+    const actor = req.actor;
+    if (actor.type !== "agent" || actor.source !== "agent_jwt" || !actor.agentId || !actor.runId || (actor.keyScope && actor.keyScope.kind !== "standard")) {
+      throw forbidden("An authenticated task run is required to apply a board-approved agent change");
     }
+    const designatedCreator = process.env.PAPERCLIP_AGENT_CREATOR_ID;
+    if (change.operation === "create_agent" && designatedCreator && actor.agentId !== designatedCreator) {
+      throw forbidden("Only the designated agent can apply a board-approved agent hire.");
+    }
+    const decision = await access.decide({
+      actor,
+      action: change.operation === "create_agent" ? "agents:create" : "agent_config:update",
+      resource: change.operation === "create_agent"
+        ? { type: "company", companyId }
+        : { type: "agent", companyId, agentId: change.agentId },
+      scope: boardApprovedAgentMutationScope,
+    });
+    if (!decision.allowed) throw forbidden(decision.explanation, authorizationDeniedDetails(decision));
+    await consumeBoardApprovedAgentMutation(db, { approvalId, companyId, agentId: actor.agentId, runId: actor.runId, change, consume });
+  }
+
+  async function assertBoardCanManageAgentsForCompany(req: Request, companyId: string) {
     assertBoard(req);
     assertCompanyAccess(req, companyId);
     const decision = await access.decide({
@@ -1462,13 +1470,33 @@ export function agentRoutes(
     if (!decision.allowed) throw forbidden(decision.explanation, authorizationDeniedDetails(decision));
   }
 
+  // The single owner-authorization helper for the three adapter login routes. It
+  // requires a board actor, company access, and the same configuration
+  // permission as the adapter Test route (`agents:create`). It returns the
+  // immutable owner identifier: the board user that starts, reads, or cancels the
+  // session. The start route persists this identifier; the status and cancel
+  // routes compare it to the session owner and return 404 on a mismatch, so a
+  // non-owner cannot enumerate a session.
   async function assertCanManageAdapterLogin(
     req: Request,
     companyId: string,
   ): Promise<string> {
-    await assertBoardCanManageAgentsForCompany(req, companyId);
-    const userId = connectionRequestUserId(req);
-    if (!userId) throw forbidden("A responsible user identity is required to manage an adapter login session.");
+    assertBoard(req);
+    assertCompanyAccess(req, companyId);
+    const decision = await access.decide({
+      actor: req.actor,
+      action: "agents:create",
+      resource: { type: "company", companyId },
+    });
+    if (!decision.allowed) {
+      throw forbidden(decision.explanation, authorizationDeniedDetails(decision));
+    }
+    const userId = req.actor.userId;
+    if (!userId) {
+      throw forbidden(
+        "A board user identity is required to manage an adapter login session.",
+      );
+    }
     return userId;
   }
 
@@ -1657,6 +1685,9 @@ export function agentRoutes(
     // are never exposed. Mutations and environment probes still gate on
     // agents:create or agents:configure via the mutating route helpers.
     //
+    // For AGENT actors we keep a stricter gate: an agent must have either
+    // agents:configure or agents:suggest-changes before it can inspect peer
+    // agent configuration for a proposed diff.
     assertCompanyAccess(req, companyId);
     if (req.actor.type === "agent") {
       const decision = await access.decide({
@@ -1681,7 +1712,7 @@ export function agentRoutes(
     return agent;
   }
 
-  async function actorCanReadConfigurationsForCompany(req: Request, companyId: string, targetAgentId?: string) {
+  async function actorCanReadConfigurationsForCompany(req: Request, companyId: string) {
     // Mirrors assertCanReadConfigurations but returns a boolean instead of
     // throwing. Board actors only need company access; agent actors must pass
     // the agent configuration read grant ladder so peer agents cannot snoop
@@ -1695,8 +1726,7 @@ export function agentRoutes(
     const decision = await access.decide({
       actor: req.actor,
       action: "agent_config:read",
-      resource: targetAgentId ? { type: "agent", companyId, agentId: targetAgentId } : { type: "company", companyId },
-      ...(targetAgentId ? { scope: { targetAgentId } } : {}),
+      resource: { type: "company", companyId },
     });
     return decision.allowed;
   }
@@ -1793,31 +1823,12 @@ export function agentRoutes(
     id: string; companyId: string; createdByUserId?: string | null; lifecycleState?: string; pauseReason?: string | null;
   }, allowCompleted = false) {
     if (req.actor.type === "board" && req.actor.userId && targetAgent.createdByUserId === req.actor.userId
-      && (allowCompleted || isAgentSetupDraft(targetAgent))) {
+      && (allowCompleted || (targetAgent.lifecycleState === "paused" && targetAgent.pauseReason === "setup"))) {
       await assertCanCreateAgentsForCompany(req, targetAgent.companyId);
       return;
     }
     await assertCanUpdateAgent(req, targetAgent);
   }
-
-  router.post("/agents/:id/qualify-runner", validate(qualifyAgentRunnerSchema), async (req, res) => {
-    const agent = await getAccessibleResource(req, res, svc.getById(req.params.id as string), "Agent not found");
-    if (!agent) return;
-    await assertCanUpdateAgent(req, agent);
-    const result = await qualifyAgentRunner(db, agent, req.body.expectedEnvironmentId, options.pluginWorkerManager);
-    const actor = getActorInfo(req);
-    await logActivity(db, {
-      companyId: agent.companyId,
-      actorType: actor.actorType,
-      actorId: actor.actorId,
-      action: "agent.runner_qualification_tested",
-      entityType: "agent",
-      entityId: agent.id,
-      details: { environmentId: req.body.expectedEnvironmentId, ok: result.ok,
-        platformQualificationRecorded: result.details?.platformQualificationRecorded === true },
-    });
-    res.json(result);
-  });
 
   async function assertCanReadAgent(req: Request, targetAgent: { id: string; companyId: string }) {
     if (!hasCompanyAccess(req, targetAgent.companyId)) {
@@ -1838,7 +1849,6 @@ export function agentRoutes(
       actor: req.actor,
       action: "agent_config:read",
       resource: { type: "agent", companyId: targetAgent.companyId, agentId: targetAgent.id },
-      scope: { targetAgentId: targetAgent.id },
     });
     if (decision.allowed) return;
 
@@ -1860,26 +1870,23 @@ export function agentRoutes(
    * Adapter validation for the paths that CHOOSE a harness for a new agent
    * (hire + create), as opposed to the paths that operate on an existing one.
    *
+   * A disabled adapter is one this instance cannot run — most often because a
+   * declarative registry (PAPERCLIP_ADAPTERS) curated it out, which
+   * reconcileAdapterAvailability turns into a disabled type at boot. Registered
+   * but disabled still passes assertKnownAdapterType, so an agent could be
+   * created on it and then fail EVERY run at lease time with
+   * `Adapter "..." is not in the configured adapter registry` — an error that
+   * arrives minutes later, in a run log, with no way back to the choice that
+   * caused it. Refuse at selection time instead, and name what can be chosen.
+   *
    * Existing agents on a now-disabled adapter are deliberately untouched
    * (listEnabledServerAdapters documents the same rule: hidden from selection,
    * still functional for agents that already use them).
    */
-  async function assertSelectableAdapterType(type: string | null | undefined, config?: unknown, companyId?: string): Promise<string> {
+  async function assertSelectableAdapterType(type: string | null | undefined, config?: unknown): Promise<string> {
     const adapterType = assertKnownAdapterType(type);
     if (adapterType === "paperclip_runner") {
       const experimental = await instanceSettings.getExperimental();
-      const selected = asRecord(config);
-      let antigravityCandidate: ReturnType<typeof resolveAntigravityCandidateAdmission>;
-      if (companyId && selected?.provider === "acpx" && selected.acpxAgent === "antigravity"
-        && typeof selected.model === "string" && selected.model.trim()) {
-        try { antigravityCandidate = resolveAntigravityCandidateAdmission({ companyId, model: selected.model }); }
-        catch { throw unprocessable("This Google Antigravity candidate requires the exact enabled model and a current operator authorization.", { code: "paperclip_runner_antigravity_candidate_invalid" }); }
-      }
-      let kimiCandidate: ReturnType<typeof resolveKimiCandidateAdmission>;
-      if (companyId && selected?.provider === "acpx" && selected.acpxAgent === "kimi" && typeof selected.model === "string") {
-        try { kimiCandidate = resolveKimiCandidateAdmission({ companyId, model: selected.model }); }
-        catch { throw unprocessable("This Kimi candidate requires the exact enabled model and a current operator authorization.", { code: "paperclip_runner_kimi_candidate_invalid" }); }
-      }
       if (asRecord(config)?.provider === "openai_dot") {
         if (experimental.enableOpenAiDot !== true) throw unprocessable(
           "OpenAI Dot is experimental and disabled on this instance.",
@@ -1891,15 +1898,15 @@ export function agentRoutes(
         throw unprocessable("Enable Grok Bot, Assistant connections (MCP), and Paperclip Runner before connecting this agent.", { code: "paperclip_runner_grok_disabled" });
       } else if (!([undefined, "codex", "opencode"].includes(asRecord(config)?.provider as string | undefined)) &&
         !(asRecord(config)?.provider === "acpx" && asRecord(config)?.acpxAgent === "copilot") &&
-        !["claude_local", "pi_local", "grok_local"].includes(agentHarnessType("paperclip_runner", asRecord(config) ?? {})) &&
-        experimental.enableNativeRunner !== true && !antigravityCandidate && !kimiCandidate) {
+        !["claude_local", "pi_local"].includes(agentHarnessType("paperclip_runner", asRecord(config) ?? {})) &&
+        experimental.enableNativeRunner !== true) {
         throw unprocessable(
           "Paperclip Runner is experimental and disabled on this instance.",
           { code: "paperclip_runner_rollout_disabled" },
         );
       }
     }
-    const disabled = new Set(await adapterSettingsService(db).getDisabledTypes());
+    const disabled = new Set(getDisabledAdapterTypes());
     if (!disabled.has(adapterType)) return adapterType;
     const available = listServerAdapters()
       .map((a) => a.type)
@@ -1927,7 +1934,7 @@ export function agentRoutes(
         validatePaperclipRunnerDotConfig(adapterConfig, false);
         return;
       }
-      profile = resolvePaperclipRunnerProviderProfile(adapterConfig, { companyId });
+      profile = resolvePaperclipRunnerProviderProfile(adapterConfig);
     } catch (error) {
       if (error instanceof PaperclipRunnerProviderProfileError) {
         throw unprocessable(error.message, { code: error.code });
@@ -1961,18 +1968,15 @@ export function agentRoutes(
       return input.nextAdapterConfig;
     }
     if (["openai_dot", "muse"].includes(String(input.nextAdapterConfig.provider))) return input.nextAdapterConfig;
-    // A provisional setup harness supplies no Cursor model or permissions.
-    // Legacy Cursor conversion still retains its provider-specific defaults.
-    if (input.nextAdapterConfig.provider === "cursor_cloud" && input.previousAdapterType !== "cursor_cloud") return input.nextAdapterConfig;
     const defaults = paperclipRunnerTransitionConfig(input.previousAdapterType, input.previousAdapterConfig.model, input.nextAdapterConfig.provider);
-    if (!["claude_local", "codex_local", "opencode_local", "pi_local", "grok_local"].includes(input.previousAdapterType)
+    if (!["claude_local", "codex_local", "opencode_local", "pi_local"].includes(input.previousAdapterType)
       && !isPaperclipRunnerProvider(input.nextAdapterConfig.provider)) {
       throw unprocessable("Select a Paperclip Runner provider before converting this agent.");
     }
     const next = { ...defaults, ...input.nextAdapterConfig };
-    if (next.provider === "acpx" && (next.acpxAgent === "pi" || next.acpxAgent === "kimi")) {
+    if (next.provider === "acpx" && next.acpxAgent === "pi") {
       next.model = input.nextAdapterConfig.model
-        ?? (input.previousAdapterType === `${next.acpxAgent}_local` ? input.previousAdapterConfig.model : "");
+        ?? (input.previousAdapterType === "pi_local" ? input.previousAdapterConfig.model : "");
     } else if (!asNonEmptyString(next.model)) next.model = defaults.model;
     return normalizeLegacyRunnerProvider(next);
   }
@@ -2209,8 +2213,7 @@ export function agentRoutes(
     );
     const incompleteModelSetup = input.setupOnly && input.adapterType === "paperclip_runner"
       && (normalizedAdapterConfig.provider === "opencode"
-        || normalizedAdapterConfig.provider === "cursor_cloud"
-        || (normalizedAdapterConfig.provider === "acpx" && ["pi", "kimi"].includes(String(normalizedAdapterConfig.acpxAgent))))
+        || (normalizedAdapterConfig.provider === "acpx" && normalizedAdapterConfig.acpxAgent === "pi"))
       && (normalizedAdapterConfig.model === undefined || normalizedAdapterConfig.model === "");
     // Inactive drafts can precede model selection. Test/hire always validate the complete profile.
     if (!incompleteModelSetup) await assertAdapterConfigConstraints(
@@ -2769,9 +2772,9 @@ export function agentRoutes(
     if (role !== "ceo" && !boardOnboardingFirstAgent) return undefined;
     const adapter = findActiveServerAdapter(adapterType);
     if (!adapter?.listSkills && !adapter?.syncSkills) return undefined;
-    const keys = boardOnboardingFirstAgent
+    const keys = localPaperclipCoreSkillKeys() ?? (boardOnboardingFirstAgent
       ? [...PAPERCLIP_CORE_SKILL_KEYS, ONBOARDING_FIRST_TASK_SKILL_KEY]
-      : PAPERCLIP_CORE_SKILL_KEYS;
+      : PAPERCLIP_CORE_SKILL_KEYS);
     return keys
       .filter((key) => adapterType !== "paperclip_runner" || key !== PAPERCLIP_OPERATIONAL_SKILL_KEY)
       .map((key) => ({ key, versionId: null }));
@@ -2956,9 +2959,6 @@ export function agentRoutes(
   function redactAgentConfiguration(agent: Awaited<ReturnType<typeof svc.getById>>) {
     if (!agent) return null;
     return {
-      ...agentConfigurationSpec(agent),
-      configurationRevision: agentConfigurationRevision(agent),
-      metadata: redactEventPayload(agent.metadata),
       id: agent.id,
       companyId: agent.companyId,
       name: agent.name,
@@ -3054,16 +3054,9 @@ export function agentRoutes(
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
     const type = assertKnownAdapterType(req.params.type as string);
-    const pendingAcpxProfile = type === "paperclip_runner" && req.query.provider === "acpx"
-      ? PAPERCLIP_RUNNER_ACPX_PROFILES.find(profile => profile.value === req.query.acpxAgent && !profile.qualified)
-      : undefined;
-    // Antigravity's setup-only catalog cannot open a session or send a prompt.
-    // Its execution/save/Test gates continue to require a qualified profile.
-    if (pendingAcpxProfile && req.query.acpxAgent !== "antigravity") throw unprocessable(`${pendingAcpxProfile.label} is awaiting native Runner acceptance. Its profile is not enabled for production runs.`,
-      { code: "paperclip_runner_acpx_agent_unavailable" });
     const poolId = asNonEmptyString(req.query.poolId);
     if (poolId) {
-      const pool = (await aiConnectionRouterService(db).selectable(companyId, responsibleUserForAiRequest(req) ?? "")).find(pool => pool.id === poolId);
+      const pool = (await aiConnectionRouterService(db).selectable(companyId, getActorInfo(req).actorId)).find(pool => pool.id === poolId);
       if (!pool) throw unprocessable("Enable an accessible AI connection pool");
       const catalog = new Map<string, { id: string; label: string }>();
       for (const member of pool.members) {
@@ -3086,35 +3079,6 @@ export function agentRoutes(
       return;
     }
     const provider = asNonEmptyString(req.query.provider);
-    if (type === "paperclip_runner" && provider === "acpx" && req.query.acpxAgent === "kimi") {
-      res.json([]);
-      return;
-    }
-    if (type === "paperclip_runner" && provider === "acpx" && req.query.acpxAgent === "antigravity") {
-      if (environment && environment.driver !== "local") throw unprocessable("Google Antigravity account model discovery requires the Paperclip host.");
-      let binding: AiConnectionBinding = { provider: "google", method: "subscription", mode: "responsible_user" };
-      if (typeof req.query.aiConnection === "string") {
-        if (req.query.aiConnection.length > 4096) throw unprocessable("Invalid AI connection binding");
-        try { binding = aiConnectionBindingSchema.parse(JSON.parse(req.query.aiConnection)); }
-        catch { throw unprocessable("Invalid AI connection binding"); }
-      }
-      if (binding.provider !== "google") throw unprocessable("Select a Google runtime connection");
-      const modelAgentId = asNonEmptyString(req.query.agentId);
-      if (modelAgentId) {
-        const modelAgent = await svc.getById(modelAgentId);
-        if (!modelAgent || modelAgent.companyId !== companyId) throw notFound("Agent not found");
-        await assertCanUpdateAgent(req, modelAgent);
-        if (modelAgent.defaultEnvironmentId && !environmentId) {
-          const target = await environmentsSvc.getById(modelAgent.defaultEnvironmentId);
-          if (!target || target.driver !== "local") throw unprocessable("Google Antigravity account model discovery requires the Paperclip host.");
-        }
-      } else await assertCanCreateAgentsForCompany(req, companyId);
-      const allowUninstalledShared = !modelAgentId && await canInstallSharedAiConnectionForNewAgent(db, req, companyId, binding);
-      res.setHeader("Cache-Control", "no-store");
-      res.json(await antigravityConnectionModels(db, { companyId, userId: responsibleUserForAiRequest(req),
-        agentId: modelAgentId ?? undefined, binding, allowUninstalledShared }));
-      return;
-    }
     if (type === "paperclip_runner" && provider === "acpx" && req.query.acpxAgent === "copilot") {
       const userId = responsibleUserForAiRequest(req);
       let binding: AiConnectionBinding = { provider: "github", method: "api_key", mode: "responsible_user" };
@@ -3149,8 +3113,7 @@ export function agentRoutes(
       throw unprocessable("Unknown Paperclip Runner provider");
     }
     const modelAdapterType = type === "paperclip_runner"
-      ? provider === "acpx" && req.query.acpxAgent === "grok" ? "grok_local"
-        : provider === "acpx" || provider === "claude_managed" ? "claude_local"
+      ? provider === "acpx" || provider === "claude_managed" ? "claude_local"
         : provider === "opencode" ? "opencode_local"
           : provider === "aws_agentcore" ? type : "codex_local"
       : type;
@@ -3161,10 +3124,7 @@ export function agentRoutes(
     const models = refresh
       ? await refreshAdapterModels(modelAdapterType)
       : await listAdapterModels(modelAdapterType);
-    // The Legacy default marker is not an explicit native ACP model ID.
-    res.json(type === "paperclip_runner" && modelAdapterType === "grok_local"
-      ? models.filter(model => model.id !== "grok-build")
-      : models);
+    res.json(models);
   });
 
   router.get("/companies/:companyId/adapters/:type/detect-model", async (req, res) => {
@@ -3176,7 +3136,7 @@ export function agentRoutes(
     res.json(detected);
   });
 
-  async function validateManagedAgentBinding(req: Request, companyId: string, agentId: string, adapterType: string, config: Record<string, unknown>, binding: AiRuntimeConnectionBinding, environmentId: string | null | undefined, probe: "none" | "legacy" | "always", newAgent = false, validateModelCatalog = false) {
+  async function validateManagedAgentBinding(req: Request, companyId: string, agentId: string, adapterType: string, config: Record<string, unknown>, binding: AiRuntimeConnectionBinding, environmentId: string | null | undefined, test: boolean, newAgent = false, validateModelCatalog = false) {
     if (binding.mode === "router") {
       const settings = await import("../services/instance-settings.js");
       if (!(await settings.instanceSettingsService(db).getExperimental()).enableAiConnectionRouters) throw unprocessable("Ask your instance operator to enable AI connection routing.");
@@ -3205,11 +3165,11 @@ export function agentRoutes(
     }
     const userId = responsibleUserForAiRequest(req);
     const allowUninstalledShared = newAgent && await canInstallSharedAiConnectionForNewAgent(db, req, companyId, binding);
-    const selection = await aiConnectionService(db).select({ companyId, agentId, userId, adapterType, model: config.model, runnerProvider: config.provider, acpxAgent: config.acpxAgent, binding, allowUninstalledPersonal: newAgent, allowUninstalledShared, allowLegacyValidation: probe !== "none" }).catch((error: unknown) => {
+    const selection = await aiConnectionService(db).select({ companyId, agentId, userId, adapterType, model: config.model, runnerProvider: config.provider, acpxAgent: config.acpxAgent, binding, allowUninstalledPersonal: newAgent, allowUninstalledShared, allowLegacyValidation: test }).catch((error: unknown) => {
       // Hiring is allowed before the responsible user has connected this
       // provider. Execution still resolves credentials and creates the normal
       // task connection request; compatibility and access denials stay errors.
-      if (newAgent && probe === "none" && binding.provider !== "github" && binding.mode === "responsible_user" && error instanceof HttpError
+      if (newAgent && !test && binding.provider !== "github" && binding.mode === "responsible_user" && error instanceof HttpError
         && ["ai_connection_default_missing", "ai_connection_missing", "ai_connection_unavailable", "ai_connection_responsible_user_missing"].includes(String(asRecord(error.details)?.code))) {
         return null;
       }
@@ -3221,17 +3181,14 @@ export function agentRoutes(
       aiRoutingModel(routing, agentHarnessType(adapterType, config), model.id) === config.model)) {
       throw unprocessable("Choose a default model available on the selected connection");
     }
-    const testEnvironmentId = probe !== "none" || binding.provider === "github"
-      ? await resolveAdapterTestEnvironmentId(companyId, environmentId, binding.provider === "github")
-      : null;
-    if (testEnvironmentId) await assertAdapterTestEnvironmentForCompany(companyId, testEnvironmentId, adapterType);
-    // Healthy saved accounts were verified when connected. Configuration saves
-    // must not acquire a computer or send another hello prompt. Legacy adoption
-    // and explicit task adoption still need proof. Copilot retains its metadata-only
-    // packaged-runtime check because model availability is account-specific.
-    if (probe === "always" || (probe === "legacy" && selection.connection.config.aiLegacyAdoption === true) || binding.provider === "github") {
+    // Copilot model availability is account-specific. Verify the selected
+    // packaged runtime before creation/adoption even when a token is saved.
+    // This metadata-only path sends no model prompt.
+    if (test || binding.provider === "github") {
+      const testEnvironmentId = await resolveAdapterTestEnvironmentId(companyId, environmentId, binding.provider === "github");
+      if (testEnvironmentId) await assertAdapterTestEnvironmentForCompany(companyId, testEnvironmentId, adapterType);
       const hasSavedAgent = !newAgent || (isUuidLike(agentId) && Boolean(await svc.getById(agentId)));
-      if (newAgent && probe === "none" && testEnvironmentId && (await environmentsSvc.getById(testEnvironmentId))?.driver === "plugin") {
+      if (!hasSavedAgent && !test && testEnvironmentId && (await environmentsSvc.getById(testEnvironmentId))?.driver === "plugin") {
         // The lifecycle verifies the saved agent after its plugin can create the agent-owned computer.
         return { connectionId: selection.connection.id };
       }
@@ -3240,8 +3197,7 @@ export function agentRoutes(
       try {
         if (!target.executionTarget && target.fallbackChecks.length > 0) throw unprocessable("The agent environment is not available for adoption");
         await withManagedAiProbe(db, { companyId, agentId, responsibleUserId: userId, adapterType, binding, config, allowUninstalledPersonal: newAgent, allowUninstalledShared, allowLegacyValidation: true }, async managed => {
-        const managedAiCredentialHome = adapterType === "paperclip_runner" && (asRecord(managed.config)?.provider === "codex"
-          || (asRecord(managed.config)?.provider === "acpx" && asRecord(managed.config)?.acpxAgent === "antigravity")) && managed.home
+        const managedAiCredentialHome = adapterType === "paperclip_runner" && asRecord(managed.config)?.provider === "codex" && managed.home
           ? path.join(managed.home, "provider") : undefined;
         const result = await testManagedEnvironment(adapterType, { companyId, adapterType, config: managed.config, managedAiCredentialHome, executionTarget: target.executionTarget, environmentName: target.environmentName }, binding, managed, agentId);
         if (binding.provider === "github" && result.status === "fail") {
@@ -3280,27 +3236,9 @@ export function agentRoutes(
         if (savedAgent.companyId !== companyId) throw notFound("Agent not found");
         await assertCanConfigureAgentSetup(req, savedAgent);
       }
-      const testingSetup = savedAgent ? isAgentSetupDraft(savedAgent) : false;
+      const testingSetup = savedAgent?.lifecycleState === "paused" && savedAgent.pauseReason === "setup";
       const poolBinding = requestedBinding ?? (savedAgent?.runtimeConfig?.aiConnection ? aiRuntimeConnectionBindingSchema.parse(savedAgent.runtimeConfig.aiConnection) : undefined);
-      const prospectiveCursorDefault = type === "cursor_cloud" && !savedAgent
-        && (req.body.runner === undefined || req.body.runner === "auto")
-        && managedCursorApiDefaultEnabled((await instanceSettings.get()).experimental);
-      const testRunner = prospectiveCursorDefault ? "paperclip" : req.body.runner;
-      let providerApiTest;
-      try {
-        // An explicit Legacy switch must resolve its Computer and credentials
-        // before runner selection converts the saved native adapter.
-        providerApiTest = testRunner === "legacy" ? null : resolveProviderApiPlacement({ agent: {
-          adapterType: type === "cursor_cloud" && testRunner === "paperclip" ? "paperclip_runner" : type,
-          adapterConfig: type === "cursor_cloud" && testRunner === "paperclip"
-            ? { ...inputAdapterConfig, provider: "cursor_cloud" } : inputAdapterConfig,
-        } });
-      } catch (error) {
-        if (error instanceof PaperclipRunnerProviderProfileError) throw unprocessable(error.message, { code: error.code });
-        throw error;
-      }
-      if (providerApiTest) assertProviderApiPlacementPolicy(await instanceSettings.getGeneral());
-      const requestedEnvironmentId = providerApiTest ? null : await resolveAdapterTestEnvironmentId(
+      const requestedEnvironmentId = await resolveAdapterTestEnvironmentId(
         companyId,
         // Omission tests the saved selection. Explicit null tests a prospective
         // change back to the instance default.
@@ -3310,12 +3248,10 @@ export function agentRoutes(
         aiBinding?.provider === "github",
       );
       // Fail closed on a foreign environment before any secret resolution, env
-      // merge, target resolution, sandbox lease, or adapter test runs. The
-      // driver check waits for runner selection: a Claude harness on a plugin
-      // environment is only allowed once it resolves to Paperclip Runner.
-      const requestedEnvironment = requestedEnvironmentId
-        ? await assertAdapterTestEnvironmentBinding(companyId, requestedEnvironmentId)
-        : null;
+      // merge, target resolution, sandbox lease, or adapter test runs.
+      if (requestedEnvironmentId) {
+        await assertAdapterTestEnvironmentForCompany(companyId, requestedEnvironmentId, type);
+      }
       // Agent reads redact every plain environment value. When this is a saved
       // agent test, restore those display-only placeholders from the
       // server-side config before validating or resolving secrets; otherwise
@@ -3335,27 +3271,22 @@ export function agentRoutes(
           ? restoreRedactedAgentEnv(inputAdapterConfig, savedAgent.adapterConfig)
           : inputAdapterConfig;
       }
-      // A saved adapter that cannot run on the requested environment re-resolves
-      // its runner, so testing a Claude agent on a Runner-only environment
-      // tests the Runner configuration a save would produce.
       const retainsSavedExecution = savedAgent && req.body.runner === undefined
         && savedAgent.adapterType === type
-        && agentHarnessType(type, adapterConfigForTest) === agentHarnessType(savedAgent.adapterType, savedAgent.adapterConfig)
-        && (!requestedEnvironment || isEnvironmentDriverSupportedForAdapter(type, requestedEnvironment.driver));
+        && agentHarnessType(type, adapterConfigForTest) === agentHarnessType(savedAgent.adapterType, savedAgent.adapterConfig);
       const selection = retainsSavedExecution
         ? { adapterType: type, adapterConfig: adapterConfigForTest }
         : await resolveNewAgentRunnerForCompany(db, companyId, {
           adapterType: type, adapterConfig: adapterConfigForTest,
-          runner: testRunner,
+          runner: req.body.runner,
           defaultEnvironmentId: requestedEnvironmentId,
         });
       type = selection.adapterType;
       adapterConfigForTest = selection.adapterConfig;
-      if (requestedEnvironment) await assertAdapterTestEnvironmentForCompany(companyId, requestedEnvironment.id, type);
       const adapter = requireServerAdapter(type);
-      if (!retainsSavedExecution) await assertSelectableAdapterType(type, adapterConfigForTest, companyId);
+      if (!retainsSavedExecution) await assertSelectableAdapterType(type, adapterConfigForTest);
       if (poolBinding?.mode === "router") {
-        await validateManagedAgentBinding(req, companyId, savedAgentId ?? "", type, adapterConfigForTest, poolBinding, requestedEnvironmentId, "none", !savedAgentId || testingSetup);
+        await validateManagedAgentBinding(req, companyId, savedAgentId ?? "", type, adapterConfigForTest, poolBinding, requestedEnvironmentId, false, !savedAgentId || testingSetup);
         res.json({ adapterType: type, status: "warn", testedAt: new Date().toISOString(), checks: [{ code: "ai_connection_pool_task_test_required", level: "warn", message: "Pool configuration is available. Run a task to verify the selected account and harness; this preview does not allocate a task or contact a provider." }] });
         return;
       }
@@ -3506,8 +3437,7 @@ export function agentRoutes(
           }
         }
         const result = aiBinding ? await withManagedAiProbe(db, { companyId, agentId: req.body.agentId ?? "", responsibleUserId: responsibleUserForAiRequest(req), adapterType: type, binding: aiBinding, config: effectiveAdapterConfig, allowUninstalledPersonal: !savedAgentId || testingSetup, allowUninstalledShared: (!savedAgentId || testingSetup) && await canInstallSharedAiConnectionForNewAgent(db, req, companyId, aiBinding) }, async managed => {
-          const managedAiCredentialHome = type === "paperclip_runner" && (asRecord(managed.config)?.provider === "codex"
-            || (asRecord(managed.config)?.provider === "acpx" && asRecord(managed.config)?.acpxAgent === "antigravity")) && managed.home
+          const managedAiCredentialHome = type === "paperclip_runner" && asRecord(managed.config)?.provider === "codex" && managed.home
             ? path.join(managed.home, "provider") : undefined;
           const tested = await testManagedEnvironment(type, { companyId, adapterType: type, config: managed.config, managedAiCredentialHome, executionTarget, environmentName }, aiBinding, managed, savedAgentId ?? undefined);
           tested.checks.unshift({ code: "ai_connection_tested", level: "info", message: `Tested ${managed.accountName} — ${managed.accountOwnerUserId ? managed.accountOwnerUserId === responsibleUserForAiRequest(req) ? "your personal account" : "the owner’s account authorized for this agent" : "company-shared account"}. Responsible user: ${req.actor.type === "agent" ? responsibleUserForAiRequest(req) ?? "unavailable" : "the signed-in user"}.` });
@@ -3662,7 +3592,7 @@ export function agentRoutes(
   // helper requires a board actor with the configuration permission, and it
   // returns the immutable owner identifier that the service persists on the row.
   router.post(
-    "/companies/:companyId/adapters/:type/login-sessions", managementGuard("connections:configure", "POST /companies/:companyId/adapters/:type/login-sessions", { personal: true }),
+    "/companies/:companyId/adapters/:type/login-sessions",
     async (req, res) => {
       const companyId = req.params.companyId as string;
       const type = req.params.type as string;
@@ -3694,7 +3624,6 @@ export function agentRoutes(
       if (!resolved) return;
       const { ownerUserId: startedByUserId, data } = resolved;
 
-      if (req.actor.type === "agent" && !data.aiConnection) throw forbidden("Agent logins must save a managed AI account");
       if (data.aiConnection) {
         await assertAiConnectionCreateAccess(db, req, companyId, data.aiConnection);
         if (!isAiConnectionCompatible(data.aiConnection, type)) throw unprocessable("Incompatible login method");
@@ -3709,7 +3638,6 @@ export function agentRoutes(
           startedByUserId,
           ttlSeconds: data.ttlSeconds,
           aiConnection: data.aiConnection,
-          managementContext: continuingConnectionManagement(connectionRequestContext(req)),
           signal: controller.signal,
         });
       } catch (error) {
@@ -3732,7 +3660,7 @@ export function agentRoutes(
           adapterLoginAbortControllers.delete(startedSessionId);
         });
 
-      res.status(201).json({ ...result.session, ...await aiLoginUserAction(db, req, companyId, result.session.sessionId) });
+      res.status(201).json(result.session);
     },
   );
 
@@ -3744,7 +3672,7 @@ export function agentRoutes(
   // This route registers before the `:sessionId` route below, so Express
   // never matches the literal `active` segment as a session id.
   router.get(
-    "/companies/:companyId/adapters/:type/login-sessions/active", managementGuard("connections:read", "GET /companies/:companyId/adapters/:type/login-sessions/active", { personal: true }),
+    "/companies/:companyId/adapters/:type/login-sessions/active",
     async (req, res) => {
       const companyId = req.params.companyId as string;
       const type = req.params.type as string;
@@ -3768,7 +3696,7 @@ export function agentRoutes(
   // active-session route above: a shared or a browser cache never stores the
   // authenticated response between one poll and the next.
   router.get(
-    "/companies/:companyId/adapters/:type/login-sessions/:sessionId", managementGuard("connections:read", "GET /companies/:companyId/adapters/:type/login-sessions/:sessionId", { personal: true }),
+    "/companies/:companyId/adapters/:type/login-sessions/:sessionId",
     async (req, res) => {
       const companyId = req.params.companyId as string;
       const type = req.params.type as string;
@@ -3789,7 +3717,7 @@ export function agentRoutes(
   // Cancel a login session. The owner aborts the in-flight run. A non-owner or a
   // cross-company caller receives a 404.
   router.post(
-    "/companies/:companyId/adapters/:type/login-sessions/:sessionId/cancel", managementGuard("connections:configure", "POST /companies/:companyId/adapters/:type/login-sessions/:sessionId/cancel", { personal: true }),
+    "/companies/:companyId/adapters/:type/login-sessions/:sessionId/cancel",
     async (req, res) => {
       const companyId = req.params.companyId as string;
       const type = req.params.type as string;
@@ -3824,7 +3752,7 @@ export function agentRoutes(
       res.status(404).json({ error: "Agent not found" });
       return;
     }
-    await assertCanReadAgent(req, agent);
+    await assertCanReadConfigurations(req, agent.companyId);
 
     const adapter = findActiveServerAdapter(agent.adapterType);
     if (!adapter?.listSkills) {
@@ -4213,7 +4141,7 @@ export function agentRoutes(
     }
     const canReadSensitiveDetail = isSelf
       ? true
-      : await actorCanReadConfigurationsForCompany(req, agent.companyId, agent.id);
+      : await actorCanReadConfigurationsForCompany(req, agent.companyId);
     if (!canReadSensitiveDetail) {
       res.json(await buildAgentDetail(agent, { restricted: true }));
       return;
@@ -4228,7 +4156,7 @@ export function agentRoutes(
       res.status(404).json({ error: "Agent not found" });
       return;
     }
-    await assertCanReadAgent(req, agent);
+    await assertCanReadConfigurations(req, agent.companyId);
     res.json(redactAgentConfiguration(agent));
   });
 
@@ -4239,7 +4167,7 @@ export function agentRoutes(
       res.status(404).json({ error: "Agent not found" });
       return;
     }
-    await assertCanReadAgent(req, agent);
+    await assertCanReadConfigurations(req, agent.companyId);
     const revisions = await svc.listConfigRevisions(id);
     res.json(revisions.map((revision) => redactConfigRevision(revision)));
   });
@@ -4252,7 +4180,7 @@ export function agentRoutes(
       res.status(404).json({ error: "Agent not found" });
       return;
     }
-    await assertCanReadAgent(req, agent);
+    await assertCanReadConfigurations(req, agent.companyId);
     const revision = await svc.getConfigRevision(id, revisionId);
     if (!revision) {
       res.status(404).json({ error: "Revision not found" });
@@ -4292,7 +4220,7 @@ export function agentRoutes(
     if (rollbackAdapterType !== existing.adapterType || (rollbackAdapterType === "paperclip_runner"
       && rollbackAdapterConfig.provider !== existingRollbackProvider
       && (["openai_dot", "muse"].includes(String(rollbackAdapterConfig.provider)) || ["openai_dot", "muse"].includes(String(existingRollbackProvider))))) {
-      await assertSelectableAdapterType(rollbackAdapterType, rollbackAdapterConfig, existing.companyId);
+      await assertSelectableAdapterType(rollbackAdapterType, rollbackAdapterConfig);
     }
     assertNoAgentAdapterConfigMutation(req, rollbackAdapterConfig);
     if (req.actor.type === "agent" && rollbackAdapterConfig.homeMode !== asRecord(existing.adapterConfig)?.homeMode)
@@ -4356,6 +4284,30 @@ export function agentRoutes(
     res.json(state);
   });
 
+  for (const mode of ["preview", "repair"] as const) {
+    router.post(`/agents/:id/codex-history-pointer/${mode}`, async (req, res) => {
+      assertBoard(req);
+      if (!req.actor.userId) throw forbidden("Board user context required");
+      const agent = await getAccessibleResource(req, res, svc.getById(req.params.id as string), "Agent not found");
+      if (!agent) return;
+      await assertBoardCanManageAgentsForCompany(req, agent.companyId);
+      const body = req.body;
+      if (!body || typeof body.issueId !== "string" || !/^[a-f0-9-]{36}$/i.test(body.issueId) ||
+          Object.keys(body).some(key => !["issueId", "expectedToken"].includes(key)) ||
+          (mode === "repair" ? typeof body.expectedToken !== "string" || !/^[a-f0-9]{64}$/.test(body.expectedToken) : body.expectedToken !== undefined)) {
+        throw badRequest("Preview the exact task before repairing its saved history pointer.");
+      }
+      try {
+        const result = await codexHistoryPointerRepair(db)({ companyId: agent.companyId, agentId: agent.id,
+          issueId: body.issueId, actorId: req.actor.userId, ...(mode === "repair" ? { expectedToken: body.expectedToken } : {}) });
+        res.json(result);
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        throw conflict("Saved conversation verification failed. Inspect the task before trying again.", { code: "codex_history_pointer_repair_unavailable" });
+      }
+    });
+  }
+
   router.get("/agents/:id/task-sessions", async (req, res) => {
     assertBoard(req);
     const id = req.params.id as string;
@@ -4408,7 +4360,15 @@ export function agentRoutes(
 
   const handleAgentHire = async (req: Request, res: Response) => {
     const companyId = req.params.companyId as string;
-    await assertCanCreateAgentsForCompany(req, companyId);
+    const { boardApprovalInteractionId, ...body } = req.body;
+    req.body = body;
+    const approvalId = req.actor.type === "agent" ? boardApprovalInteractionId : undefined;
+    const approvedChange = { operation: "create_agent", body: structuredClone(req.body) } as const;
+    if (approvalId) {
+      await verifyBoardApprovedAgentMutation(req, companyId, approvalId, approvedChange, false);
+    } else {
+      await assertCanCreateAgentsForCompany(req, companyId);
+    }
     const sourceIssueIds = parseSourceIssueIds(req.body);
     const {
       desiredSkills: requestedDesiredSkills,
@@ -4444,23 +4404,7 @@ export function agentRoutes(
         if (["terminated", "rejected", "deleting"].includes(setupAgent.lifecycleState)) throw conflict("Agent setup is no longer available");
         const priorApprovals = await approvalsSvc.list(companyId, undefined,
           sql`type = 'hire_agent' AND payload ->> 'agentId' = ${setupAgentId}`);
-        let approval = priorApprovals.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
-        if (!approval && setupAgent.status === "pending_approval") {
-          const adapterConfig = redactEventPayload(setupAgent.adapterConfig) ?? {};
-          const runtimeConfig = redactEventPayload(setupAgent.runtimeConfig) ?? {};
-          const desiredSkills = readPaperclipSkillSyncPreference(setupAgent.adapterConfig).desiredSkills;
-          approval = await approvalsSvc.create(companyId, {
-            type: "hire_agent", requestedByAgentId: null, requestedByUserId: req.actor.userId ?? null,
-            status: "pending", payload: {
-              name: setupAgent.name, role: setupAgent.role, title: setupAgent.title, icon: setupAgent.icon,
-              appearance: setupAgent.appearance, reportsTo: setupAgent.reportsTo, capabilities: setupAgent.capabilities,
-              adapterType: setupAgent.adapterType, adapterConfig, runtimeConfig, desiredSkills,
-              budgetMonthlyCents: setupAgent.budgetMonthlyCents, metadata: redactEventPayload(setupAgent.metadata ?? {}) ?? {},
-              agentId: setupAgent.id, requestedByAgentId: null,
-              requestedConfigurationSnapshot: { adapterType: setupAgent.adapterType, adapterConfig, runtimeConfig, desiredSkills },
-            }, decisionNote: null, decidedByUserId: null, decidedAt: null, updatedAt: new Date(),
-          });
-        }
+        const approval = priorApprovals.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
         res.status(200).json({ agent: redactAgentRowForResponse(setupAgent), approval, idempotent: true });
         return;
       }
@@ -4500,10 +4444,8 @@ export function agentRoutes(
       hireInput.defaultEnvironmentId = caller.defaultEnvironmentId ?? null;
     }
     if (inheritRuntimeFrom === "caller" && hireRunner !== undefined) throw unprocessable("inheritRuntimeFrom=caller cannot be combined with runner");
-    let configurationWarnings: AgentConfigurationWarning[] = [];
-    Object.assign(hireInput, await resolveNewAgentRunnerForCompany(db, companyId, { ...hireInput, runner: hireRunner,
-      onConfigurationWarnings: warnings => { configurationWarnings = warnings; } }));
-    hireInput.adapterType = await assertSelectableAdapterType(hireInput.adapterType, hireInput.adapterConfig, companyId);
+    Object.assign(hireInput, await resolveNewAgentRunnerForCompany(db, companyId, { ...hireInput, runner: hireRunner }));
+    hireInput.adapterType = await assertSelectableAdapterType(hireInput.adapterType, hireInput.adapterConfig);
     const rawHireAdapterConfig = (hireInput.adapterConfig ?? {}) as Record<string, unknown>;
     assertProviderTraceSettingTransition(req, hireInput.runtimeConfig);
     await assertFreshPaperclipRunnerProvider(
@@ -4617,16 +4559,15 @@ export function agentRoutes(
         }
       }
 
-      const requiresApproval = company.requireBoardApprovalForNewAgents;
-      const status = requiresApproval ? "pending_approval" : "idle";
       const managedHireBinding = normalizedHireInput.runtimeConfig?.aiConnection ? aiRuntimeConnectionBindingSchema.parse(normalizedHireInput.runtimeConfig.aiConnection) : undefined;
-      const managedHireConnection = managedHireBinding ? await validateManagedAgentBinding(req, companyId, hiredAgentId, normalizedHireInput.adapterType, normalizedHireInput.adapterConfig, managedHireBinding, normalizedHireInput.defaultEnvironmentId, "none", true) : undefined;
+      const managedHireConnection = managedHireBinding ? await validateManagedAgentBinding(req, companyId, hiredAgentId, normalizedHireInput.adapterType, normalizedHireInput.adapterConfig, managedHireBinding, normalizedHireInput.defaultEnvironmentId, false, true) : undefined;
+      if (approvalId) await verifyBoardApprovedAgentMutation(req, companyId, approvalId, approvedChange, true);
       const createdAgent = await svcLifecycle.requestHire(
         companyId,
         {
           id: hiredAgentId,
           ...normalizedHireInput,
-          status,
+          status: "idle",
           spentMonthlyCents: 0,
           lastHeartbeatAt: null,
         },
@@ -4666,67 +4607,7 @@ export function agentRoutes(
         onboardingFirstAgentBundle ?? instructionsBundle,
       );
 
-      let approval: Awaited<ReturnType<typeof approvalsSvc.getById>> | null = null;
       const actor = getActorInfo(req);
-
-      if (requiresApproval) {
-        const requestedAdapterType = normalizedHireInput.adapterType ?? agent.adapterType;
-        const requestedAdapterConfig =
-          redactEventPayload(
-            (agent.adapterConfig ?? normalizedHireInput.adapterConfig) as Record<string, unknown>,
-          ) ?? {};
-        const requestedRuntimeConfig =
-          redactEventPayload(
-            (normalizedHireInput.runtimeConfig ?? agent.runtimeConfig) as Record<string, unknown>,
-          ) ?? {};
-        const requestedMetadata =
-          redactEventPayload(
-            ((normalizedHireInput.metadata ?? agent.metadata ?? {}) as Record<string, unknown>),
-          ) ?? {};
-        approval = await approvalsSvc.create(companyId, {
-          type: "hire_agent",
-          requestedByAgentId: actor.actorType === "agent" ? actor.actorId : null,
-          requestedByUserId: actor.actorType === "user" ? actor.actorId : null,
-          status: "pending",
-          payload: {
-            name: normalizedHireInput.name,
-            role: normalizedHireInput.role,
-            title: normalizedHireInput.title ?? null,
-            icon: normalizedHireInput.icon ?? null,
-            appearance: agent.appearance,
-            reportsTo: normalizedHireInput.reportsTo ?? null,
-            capabilities: normalizedHireInput.capabilities ?? null,
-            adapterType: requestedAdapterType,
-            adapterConfig: requestedAdapterConfig,
-            runtimeConfig: requestedRuntimeConfig,
-            budgetMonthlyCents:
-              typeof normalizedHireInput.budgetMonthlyCents === "number"
-                ? normalizedHireInput.budgetMonthlyCents
-                : agent.budgetMonthlyCents,
-            desiredSkills: desiredSkillAssignment.desiredSkills,
-            metadata: requestedMetadata,
-            agentId: agent.id,
-            requestedByAgentId: actor.actorType === "agent" ? actor.actorId : null,
-            requestedConfigurationSnapshot: {
-              adapterType: requestedAdapterType,
-              adapterConfig: requestedAdapterConfig,
-              runtimeConfig: requestedRuntimeConfig,
-              desiredSkills: desiredSkillAssignment.desiredSkills,
-            },
-          },
-          decisionNote: null,
-          decidedByUserId: null,
-          decidedAt: null,
-          updatedAt: new Date(),
-        });
-
-        if (sourceIssueIds.length > 0) {
-          await issueApprovalsSvc.linkManyForApproval(approval.id, sourceIssueIds, {
-            agentId: actor.actorType === "agent" ? actor.actorId : null,
-            userId: actor.actorType === "user" ? actor.actorId : null,
-          });
-        }
-      }
 
       await logActivity(db, {
         companyId,
@@ -4741,8 +4622,8 @@ export function agentRoutes(
         details: {
           name: agent.name,
           role: agent.role,
-          requiresApproval,
-          approvalId: approval?.id ?? null,
+          requiresApproval: false,
+          approvalId: null,
           issueIds: sourceIssueIds,
           desiredSkills: desiredSkillAssignment.desiredSkills,
           hireFingerprint: requestFingerprint,
@@ -4760,22 +4641,7 @@ export function agentRoutes(
         actor.actorType === "user" ? actor.actorId : null,
       );
 
-      if (approval) {
-        await logActivity(db, {
-          companyId,
-          actorType: actor.actorType,
-          actorId: actor.actorId,
-          agentId: actor.agentId,
-          runId: actor.runId,
-          agentApiKeyId: actor.agentApiKeyId,
-          action: "approval.created",
-          entityType: "approval",
-          entityId: approval.id,
-          details: { type: approval.type, linkedAgentId: agent.id },
-        });
-      }
-
-      return { status: 201, body: { agent: { ...agent, ...(configurationWarnings.length ? { configurationWarnings } : {}) }, approval } };
+      return { status: 201, body: { agent, approval: null } };
     };
 
     const outcome = runId
@@ -4807,12 +4673,6 @@ export function agentRoutes(
       assertBoard(req);
       if (!req.actor.userId) throw forbidden("User identity required for agent setup");
     }
-    if (company.requireBoardApprovalForNewAgents && !req.body.setupId) {
-      throw conflict(
-        "Direct agent creation requires board approval. Use POST /api/companies/:companyId/agent-hires to create a pending hire approval.",
-      );
-    }
-
     const {
       desiredSkills: requestedDesiredSkills,
       instructionsBundle,
@@ -4837,10 +4697,8 @@ export function agentRoutes(
     assertNoAgentLocalAdapterHostCommandMutation(req, createInput.adapterType ?? "process", requestedCreateConfig, await callerUsesAiConnectionPool(req, companyId));
     assertNoAgentProcessAdapterMutation(req, createInput.adapterType ?? "process", Object.keys(requestedCreateConfig).length > 0);
     assertExternalInstructionsAdmin(req, { id: agentId, companyId, name: createInput.name, adapterConfig: requestedCreateConfig });
-    let configurationWarnings: AgentConfigurationWarning[] = [];
-    Object.assign(createInput, await resolveNewAgentRunnerForCompany(db, companyId, { ...createInput, runner: createRunner, setupOnly: Boolean(setupId),
-      onConfigurationWarnings: warnings => { configurationWarnings = warnings; } }));
-    createInput.adapterType = await assertSelectableAdapterType(createInput.adapterType, createInput.adapterConfig, companyId);
+    Object.assign(createInput, await resolveNewAgentRunnerForCompany(db, companyId, { ...createInput, runner: createRunner, setupOnly: Boolean(setupId) }));
+    createInput.adapterType = await assertSelectableAdapterType(createInput.adapterType, createInput.adapterConfig);
     const rawCreateAdapterConfig = (createInput.adapterConfig ?? {}) as Record<string, unknown>;
     assertProviderTraceSettingTransition(req, createInput.runtimeConfig);
     if (!setupId) await assertFreshPaperclipRunnerProvider(
@@ -4899,7 +4757,7 @@ export function agentRoutes(
     });
 
     const managedBinding = normalizedRuntimeConfig.aiConnection ? aiRuntimeConnectionBindingSchema.parse(normalizedRuntimeConfig.aiConnection) : undefined;
-    const managedConnection = managedBinding && !setupId ? await validateManagedAgentBinding(req, companyId, agentId, createInput.adapterType, normalizedAdapterConfig, managedBinding, createInput.defaultEnvironmentId, "none", true) : undefined;
+    const managedConnection = managedBinding && !setupId ? await validateManagedAgentBinding(req, companyId, agentId, createInput.adapterType, normalizedAdapterConfig, managedBinding, createInput.defaultEnvironmentId, false, true) : undefined;
     const createdAgent = await svcLifecycle.requestHire(
       companyId,
       {
@@ -4932,7 +4790,7 @@ export function agentRoutes(
         if (!(await assertAgentReadAllowed(req, res, createdAgent))) return;
         await assertCanReadConfigurations(req, companyId);
       }
-      res.status(201).json({ ...redactAgentRowForResponse(createdAgent), ...(configurationWarnings.length ? { configurationWarnings } : {}) });
+      res.status(201).json(redactAgentRowForResponse(createdAgent));
       return;
     }
     const onboardingFirstAgentBundle = await resolveOnboardingFirstAgentBundle({
@@ -4989,29 +4847,15 @@ export function agentRoutes(
       );
     }
 
-    res.status(201).json({ ...redactAgentRowForResponse(agent), ...(configurationWarnings.length ? { configurationWarnings } : {}) });
+    res.status(201).json(redactAgentRowForResponse(agent));
   });
-
-  registerAgentProjectAccessRoutes(router, db);
 
   router.patch("/agents/:id/permissions", validate(updateAgentPermissionsSchema), async (req, res) => {
     const id = req.params.id as string;
     const existing = await getAccessibleResource(req, res, svc.getById(id), "Agent not found");
     if (!existing) return;
 
-    if (req.actor.type === "agent") {
-      const actorAgent = req.actor.agentId ? await svc.getById(req.actor.agentId) : null;
-      if (!actorAgent || actorAgent.companyId !== existing.companyId) {
-        res.status(403).json({ error: "Forbidden" });
-        return;
-      }
-      if (actorAgent.role !== "ceo") {
-        res.status(403).json({ error: "Only CEO can manage permissions" });
-        return;
-      }
-    } else {
-      await assertBoardCanManageAgentsForCompany(req, existing.companyId);
-    }
+    await assertBoardCanManageAgentsForCompany(req, existing.companyId);
 
     const agent = await svc.updatePermissions(id, req.body);
     if (!agent) {
@@ -5446,7 +5290,7 @@ export function agentRoutes(
     if (!setup.aiConnectionRequiresAdoption || !setup.aiConnection) throw conflict("The agent’s AI configuration changed. Reload the task and try again.");
     // Probe in the agent's execution environment without installing access.
     // The binding, install, audit, and card resolution commit together below.
-    const validatedConnection = await validateManagedAgentBinding(req, agent.companyId, agent.id, agent.adapterType, agent.adapterConfig, setup.aiConnection, agent.defaultEnvironmentId, "always", true);
+    const validatedConnection = await validateManagedAgentBinding(req, agent.companyId, agent.id, agent.adapterType, agent.adapterConfig, setup.aiConnection, agent.defaultEnvironmentId, true, true);
     if (validatedConnection?.connectionId !== connectionId) throw conflict("This is no longer the selected account. Reload the task and try again.");
     const completed = await intents.complete(interactionId, connectionId, userId, {
       validatedAdoption: { agentUpdatedAt: agent.updatedAt, binding: setup.aiConnection },
@@ -5467,27 +5311,23 @@ export function agentRoutes(
       return;
     }
 
+    const { boardApprovalInteractionId, ...body } = req.body;
+    req.body = body;
+    const approvalId = req.actor.type === "agent" ? boardApprovalInteractionId : undefined;
+    const approvedChange = { operation: "edit_agent", agentId: existing.id, body: structuredClone(req.body) } as const;
+    if (approvalId) {
+      if (req.body.status !== undefined) throw forbidden("Use the board's lifecycle controls for status changes");
+      await verifyBoardApprovedAgentMutation(req, existing.companyId, approvalId, approvedChange, false);
+    }
+    const authorizeConfiguration = () => approvalId ? undefined : assertCanConfigureAgentSetup(req, existing);
+
     const runtimeSettings = req.body.runtimeSettings;
-    if (runtimeSettings) await assertCanConfigureAgentSetup(req, existing);
+    if (runtimeSettings) await authorizeConfiguration();
     const patchData = runtimeSettings
       ? prepareRuntimeSettingsPatch(existing, req.body)
       : { ...(req.body as Record<string, unknown>) };
     const runner = patchData.runner as AgentRunnerChoice | undefined;
     delete patchData.runner;
-    const expectedConfigurationRevision = patchData.expectedConfigurationRevision as string | undefined;
-    delete patchData.expectedConfigurationRevision;
-    if (expectedConfigurationRevision && expectedConfigurationRevision !== agentConfigurationRevision(existing)) {
-      throw conflict("Agent configuration changed while you were editing. Reload the saved configuration and apply your changes again.");
-    }
-    if (expectedConfigurationRevision) {
-      await assertCanConfigureAgentSetup(req, existing);
-      const displayed = redactAgentConfiguration(existing)!;
-      for (const key of ["adapterConfig", "runtimeConfig", "metadata"] as const) {
-        if (hasOwn(patchData, key)) {
-          patchData[key] = restoreAgentConfigurationRedactions(patchData[key], existing[key], displayed[key]);
-        }
-      }
-    }
     const requestedStatus = patchData.status;
     delete patchData.status;
     if (requestedStatus !== undefined && !["paused", "idle", "terminated"].includes(String(requestedStatus))) throw badRequest("Use an agent lifecycle command to change status");
@@ -5516,21 +5356,16 @@ export function agentRoutes(
     // it gets the selectable check; keeping the agent's current adapter (even
     // one since disabled) stays allowed, so a disabled harness does not make an
     // existing agent uneditable.
-    let configurationWarnings: AgentConfigurationWarning[] = [];
     const requestedRunnerConfig = asRecord(patchData.adapterConfig) ?? {};
     const convertingPi = existing.adapterType === "pi_local" && patchData.adapterType === "paperclip_runner"
       && (requestedRunnerConfig.provider === undefined
         || (requestedRunnerConfig.provider === "acpx" && [undefined, "pi"].includes(requestedRunnerConfig.acpxAgent as string | undefined)));
-    const convertingGrok = existing.adapterType === "grok_local" && patchData.adapterType === "paperclip_runner"
-      && [undefined, "acpx"].includes(requestedRunnerConfig.provider as string | undefined)
-      && [undefined, "grok"].includes(requestedRunnerConfig.acpxAgent as string | undefined);
-    if (runner !== undefined || convertingPi || convertingGrok) {
-      await assertCanConfigureAgentSetup(req, existing);
+    if (runner !== undefined || convertingPi) {
+      await authorizeConfiguration();
       const config = hasOwn(patchData, "adapterConfig") ? { ...(replaceAdapterConfig ? {} : existing.adapterConfig), ...asRecord(patchData.adapterConfig) } : existing.adapterConfig;
       Object.assign(patchData, await resolveNewAgentRunnerForCompany(db, existing.companyId, {
-        adapterType: convertingPi || convertingGrok ? existing.adapterType : typeof patchData.adapterType === "string" ? patchData.adapterType : existing.adapterType,
+        adapterType: convertingPi ? "pi_local" : typeof patchData.adapterType === "string" ? patchData.adapterType : existing.adapterType,
         adapterConfig: config, runner: runner ?? "paperclip", setupOnly: existing.lifecycleHolds?.includes("setup"),
-        onConfigurationWarnings: warnings => { configurationWarnings = warnings; },
         defaultEnvironmentId: hasOwn(patchData, "defaultEnvironmentId") ? patchData.defaultEnvironmentId as string | null : existing.defaultEnvironmentId,
       }));
     }
@@ -5539,7 +5374,7 @@ export function agentRoutes(
       : existing.adapterType;
     const requestedAdapterType = nextAdapterType === existing.adapterType
       ? nextAdapterType
-      : await assertSelectableAdapterType(nextAdapterType, patchData.adapterConfig, existing.companyId);
+      : await assertSelectableAdapterType(nextAdapterType, patchData.adapterConfig);
     let requestedRuntimeConfig: Record<string, unknown> | null = null;
     if (hasOwn(patchData, "runtimeConfig")) {
       const runtimeConfig = asRecord(patchData.runtimeConfig);
@@ -5607,11 +5442,6 @@ export function agentRoutes(
       }
       if (requestedAdapterType === "paperclip_runner") {
         rawEffectiveAdapterConfig = normalizePaperclipRunnerAdapterConfig(requestedAdapterType, rawEffectiveAdapterConfig);
-        if (agentHarnessType(requestedAdapterType, rawEffectiveAdapterConfig) === "claude_local") {
-          const normalized = normalizeClaudeRunnerOptions(rawEffectiveAdapterConfig);
-          configurationWarnings.push(...normalized.warnings.filter(warning => !configurationWarnings.some(existing => existing.field === warning.field)));
-          rawEffectiveAdapterConfig = normalized.config;
-        }
       }
       if (req.actor.type === "agent" && rawEffectiveAdapterConfig.homeMode !== existingAdapterConfig.homeMode)
         throw forbidden("Only an operator can configure Runner homeMode.");
@@ -5633,9 +5463,9 @@ export function agentRoutes(
       if (!changingAdapterType && requestedAdapterType === "paperclip_runner"
         && rawEffectiveAdapterConfig.provider !== existingRunnerProvider
         && (["openai_dot", "muse"].includes(String(rawEffectiveAdapterConfig.provider)) || ["openai_dot", "muse"].includes(String(existingRunnerProvider)))) {
-        await assertSelectableAdapterType(requestedAdapterType, rawEffectiveAdapterConfig, existing.companyId);
+        await assertSelectableAdapterType(requestedAdapterType, rawEffectiveAdapterConfig);
       }
-      if (!isAgentSetupDraft(existing) && (
+      if (!(existing.lifecycleState === "paused" && existing.pauseReason === "setup") && (
         changingAdapterType ||
         (requestedAdapterType === "paperclip_runner" &&
           (requestedAdapterConfig !== null ||
@@ -5670,7 +5500,7 @@ export function agentRoutes(
     }
     const nextAiConfig = (patchData.adapterConfig ?? existing.adapterConfig) as Record<string, unknown>;
     if (existing.runtimeConfig.aiConnection && requestedRuntimeConfig && !requestedRuntimeConfig.aiConnection
-      && !isAgentSetupDraft(existing)) {
+      && !(existing.lifecycleState === "paused" && existing.pauseReason === "setup")) {
       const existingBinding = aiRuntimeConnectionBindingSchema.safeParse(existing.runtimeConfig.aiConnection).data;
       if (existingBinding && agentHarnessType(existing.adapterType, existing.adapterConfig) === agentHarnessType(requestedAdapterType, nextAiConfig)
         && (existingBinding.mode === "router" || isAiConnectionCompatible(existingBinding,
@@ -5679,7 +5509,7 @@ export function agentRoutes(
       }
     }
     if (!requestedRuntimeConfig?.aiConnection && !existing.runtimeConfig.aiConnection
-      && !isAgentSetupDraft(existing)
+      && !(existing.lifecycleState === "paused" && existing.pauseReason === "setup")
       && requestedAdapterType === "paperclip_runner" && nextAiConfig.provider === "acpx"
       && nextAiConfig.acpxAgent === "copilot"
       && (touchesAdapterConfiguration || Object.prototype.hasOwnProperty.call(patchData, "defaultEnvironmentId"))) {
@@ -5688,31 +5518,17 @@ export function agentRoutes(
     }
     const nextAiBinding = aiRuntimeConnectionBindingSchema.safeParse(requestedRuntimeConfig ? requestedRuntimeConfig.aiConnection : existing.runtimeConfig.aiConnection).data;
     if (nextAiBinding) {
-      await assertCanConfigureAgentSetup(req, existing);
-      const changed = !isDeepStrictEqual(nextAiBinding, existing.runtimeConfig.aiConnection);
-      if (changed && req.actor.type === "agent") {
-        await connectionManagementService(db).authorize(req.actor, "connections:profiles", {
-          type: "connection_management", companyId: existing.companyId, purpose: "ai", targetAgentId: existing.id,
-          connectionId: "connectionId" in nextAiBinding ? nextAiBinding.connectionId : undefined,
-          operation: "agent.ai-binding.update",
-        });
-      }
+      await authorizeConfiguration();
+      const changed = JSON.stringify(nextAiBinding) !== JSON.stringify(existing.runtimeConfig.aiConnection);
       const aiConfig = (patchData.adapterConfig ?? existing.adapterConfig) as Record<string, unknown>;
-      const nextEnvironmentId = Object.prototype.hasOwnProperty.call(patchData, "defaultEnvironmentId")
-        ? patchData.defaultEnvironmentId : existing.defaultEnvironmentId;
-      const runtimeSelectionChanged = requestedAdapterType !== existing.adapterType
-        || nextEnvironmentId !== existing.defaultEnvironmentId
-        || (nextAiBinding.mode !== "router" && ["model", "provider", "acpxAgent", "engine"].some(
-          key => aiConfig[key] !== existing.adapterConfig[key],
-        ));
       if (nextAiBinding.mode !== "router" && !isAiConnectionCompatible(nextAiBinding, requestedAdapterType, aiConfig.model, aiConfig.provider, aiConfig.acpxAgent)) throw unprocessable("Select an AI connection compatible with the new harness and model");
       const copilotConfigurationChanged = requestedAdapterType === "paperclip_runner" && aiConfig.provider === "acpx" && aiConfig.acpxAgent === "copilot"
         && (touchesAdapterConfiguration || Object.prototype.hasOwnProperty.call(patchData, "defaultEnvironmentId"));
-      if (runtimeSettings || changed || runtimeSelectionChanged || copilotConfigurationChanged) {
-        const configuringSetup = isAgentSetupDraft(existing);
+      if (runtimeSettings || changed || copilotConfigurationChanged || (nextAiBinding.mode === "router" && requestedAdapterType !== existing.adapterType)) {
+        const configuringSetup = existing.lifecycleState === "paused" && existing.pauseReason === "setup";
         await validateManagedAgentBinding(req, existing.companyId, existing.id, requestedAdapterType, aiConfig, nextAiBinding,
           (patchData.defaultEnvironmentId !== undefined ? patchData.defaultEnvironmentId : existing.defaultEnvironmentId) as string | null,
-          !configuringSetup && (!runtimeSettings || changed) ? "legacy" : "none", configuringSetup, Boolean(runtimeSettings));
+          !configuringSetup && (!runtimeSettings || changed), configuringSetup, Boolean(runtimeSettings));
       }
     }
     if (requestedRuntimeConfig) patchData.runtimeConfig = requestedRuntimeConfig;
@@ -5732,15 +5548,16 @@ export function agentRoutes(
     const profileOnlyChange = touchesProfileFields && Object.keys(patchData).every((key) =>
       (AGENT_PROFILE_CHANGE_CONSENT_FIELDS as readonly string[]).includes(key),
     );
-    if (profileOnlyChange) {
+    if (approvalId) {
+      await verifyBoardApprovedAgentMutation(req, existing.companyId, approvalId, approvedChange, true);
+    } else if (profileOnlyChange) {
       await assertCanApplyAgentProfileChange(req, existing);
     } else {
-      await assertCanConfigureAgentSetup(req, existing);
+      await authorizeConfiguration();
     }
 
     const actor = getActorInfo(req);
     const updateOptions = {
-      expectedConfigurationRevision,
       ...(runtimeSettings ? { expectedConfiguration: {
         adapterType: existing.adapterType, adapterConfig: existing.adapterConfig,
         runtimeConfig: existing.runtimeConfig, defaultEnvironmentId: existing.defaultEnvironmentId,
@@ -5780,7 +5597,7 @@ export function agentRoutes(
       details: summarizeAgentUpdateDetails(patchData),
     });
 
-    res.json({ ...redactAgentRowForResponse(agent), ...redactAgentConfiguration(agent), ...(configurationWarnings.length ? { configurationWarnings } : {}) });
+    res.json(redactAgentRowForResponse(agent));
   });
 
   router.post("/agents/:id/lifecycle/retry", async (req, res) => {
@@ -5788,7 +5605,7 @@ export function agentRoutes(
     const id = req.params.id as string;
     const existing = await getAccessibleAgent(req, res, id);
     if (!existing) return;
-    await assertCanConfigureAgentSetup(req, existing);
+    await assertCanUpdateAgent(req, existing);
     const agent = await svcLifecycle.retry(id);
     if (!agent) { res.status(404).json({ error: "Agent not found" }); return; }
     const actor = getActorInfo(req);
@@ -5898,6 +5715,7 @@ export function agentRoutes(
     if (!existing) {
       return;
     }
+    await assertBoardCanManageAgentsForCompany(req, existing.companyId);
     if (existing.status !== "pending_approval") {
       res.status(409).json({ error: "Only pending approval agents can be approved" });
       return;
@@ -6091,6 +5909,37 @@ export function agentRoutes(
   //    SkippedWakeupResponse; the legacy endpoint stays on the simpler
   //    { status: "skipped" } shape for backward compat.
   type HeartbeatSource = "timer" | "assignment" | "on_demand" | "automation";
+  function wakeIssueId(payload: unknown): string | null {
+    const record = asRecord(payload);
+    const selectors = [record?.issueId, record?.taskId].filter(value => value !== undefined && value !== null);
+    if (selectors.some(value => typeof value !== "string" || !isUuidLike(value))) {
+      throw badRequest("A valid task ID is required");
+    }
+    if (selectors.length === 2 && String(selectors[0]).toLowerCase() !== String(selectors[1]).toLowerCase()) {
+      throw badRequest("Task selectors must identify the same task");
+    }
+    return selectors.length ? String(selectors[0]) : null;
+  }
+  async function assertAgentWakeTaskAccess(req: Request, issueId: unknown) {
+    if (req.actor.type !== "agent" || issueId === undefined || issueId === null) return;
+    if (typeof issueId !== "string" || !isUuidLike(issueId)) throw badRequest("A valid task ID is required");
+    const issue = await issueService(db).getById(issueId);
+    if (!issue || issue.companyId !== req.actor.companyId) throw notFound("Task not found");
+    for (const action of ["issue:read", "issue:comment"] as const) {
+      const decision = await access.decide({
+        actor: req.actor, action,
+        resource: { type: "issue", companyId: issue.companyId, issueId: issue.id,
+          projectId: issue.projectId, parentIssueId: issue.parentId,
+          assigneeAgentId: issue.assigneeAgentId, assigneeUserId: issue.assigneeUserId, status: issue.status },
+        scope: { issueId: issue.id, projectId: issue.projectId, parentIssueId: issue.parentId,
+          assigneeAgentId: issue.assigneeAgentId, assigneeUserId: issue.assigneeUserId },
+      });
+      if (!decision.allowed) {
+        if (action === "issue:read") throw notFound("Task not found");
+        throw forbidden(decision.explanation, authorizationDeniedDetails(decision));
+      }
+    }
+  }
   type WakeupRouteOpts = {
     source: HeartbeatSource | undefined;
     skippedResponse: (agent: NonNullable<Awaited<ReturnType<typeof svc.getById>>>, payload: Record<string, unknown> | null) => unknown | Promise<unknown>;
@@ -6105,9 +5954,11 @@ export function agentRoutes(
     if (!agent) return;
 
     if (req.actor.type === "agent") {
-      if (req.actor.agentId !== id) {
-        res.status(403).json({ error: "Agent can only invoke itself" });
-        return;
+      // Exact retries derive task authority from the saved run, below.
+      if (!req.body.failedRunId) {
+        const taskId = wakeIssueId(req.body.payload);
+        await assertAgentExecutionControl(db, req, agent, taskId);
+        await assertAgentWakeTaskAccess(req, taskId);
       }
     } else {
       await assertBoardCanWakeAgent(req, agent);
@@ -6126,7 +5977,7 @@ export function agentRoutes(
     let retryConversationContext: Record<string, unknown> = {};
     let retryNativeReviewContext: NativeReviewAssignmentContext | null = null;
     if (req.body.failedRunId) {
-      assertBoard(req);
+      if (req.actor.type !== "agent") assertBoard(req);
       if (
         req.body.reason !== "retry_failed_run" ||
         (opts.source ?? "on_demand") !== "on_demand" ||
@@ -6146,6 +5997,12 @@ export function agentRoutes(
       ) {
         throw notFound("Failed run not found");
       }
+      if (req.actor.type === "agent") {
+        const context = asRecord(failedRun.contextSnapshot);
+        const taskId = wakeIssueId(context);
+        await assertAgentExecutionControl(db, req, agent, taskId);
+        await assertAgentWakeTaskAccess(req, taskId);
+      }
       if (failedRun.runtimeMode === "native" && failedRun.errorCode === "native_session_cleanup_quarantined") {
         throw conflict("The stopped native session requires cleanup and reconciliation before a new attempt.", {
           code: "native_session_cleanup_quarantined",
@@ -6158,7 +6015,7 @@ export function agentRoutes(
       const issueId =
         typeof failedContext.issueId === "string"
           ? failedContext.issueId
-          : null;
+          : typeof failedContext.taskId === "string" ? failedContext.taskId : null;
       if (failedRun.status === "cancelled" && (!issueId ||
           (await getExecutionBlocker(db, agent.companyId, issueId))?.runId !== failedRun.id)) {
         throw conflict("The stopped run no longer owns this task's recovery hold.");
@@ -6382,10 +6239,9 @@ export function agentRoutes(
     if (!agent) return;
 
     if (req.actor.type === "agent") {
-      if (req.actor.agentId !== id) {
-        res.status(403).json({ error: "Agent can only invoke itself" });
-        return;
-      }
+      const taskId = wakeIssueId(req.body?.payload);
+      await assertAgentExecutionControl(db, req, agent, taskId);
+      await assertAgentWakeTaskAccess(req, taskId);
     } else {
       await assertBoardCanWakeAgent(req, agent);
     }
@@ -6550,10 +6406,11 @@ export function agentRoutes(
    * from the authenticated actor.
    */
   const deriveSetupTokenOwnerUserId = (req: Request): string => {
-    const userId = connectionRequestUserId(req);
-    if (req.actor.type === "agent" && !connectionRequestContext(req)) throw forbidden("Connection management authority is required");
-    if (!userId) throw forbidden("A user must own a setup-token login session.");
-    return userId;
+    const actor = getActorInfo(req);
+    if (actor.actorType !== "user") {
+      throw forbidden("A user must own a setup-token login session.");
+    }
+    return actor.actorId;
   };
 
   /**
@@ -6719,13 +6576,7 @@ export function agentRoutes(
     res.json(body);
   });
 
-  router.post("/companies/:companyId/setup-token-login-sessions", (req, res, next) => {
-    if (!startClaudeSetupTokenSessionRequestSchema.safeParse(req.body).success) {
-      res.status(400).json({ error: "The Claude login start request is invalid." });
-      return;
-    }
-    next();
-  }, managementGuard("connections:configure", "POST /companies/:companyId/setup-token-login-sessions", { personal: true }), async (req, res) => {
+  router.post("/companies/:companyId/setup-token-login-sessions", async (req, res) => {
     const companyId = req.params.companyId as string;
 
     // The shared start-route spine derives the owner, validates the strict
@@ -6791,7 +6642,6 @@ export function agentRoutes(
     if (!resolved) return;
     const { ownerUserId, data } = resolved;
     const { environmentId, adapterType } = data;
-    if (req.actor.type === "agent" && !data.aiConnection) throw forbidden("Agent logins must save a managed AI account");
     if (data.aiConnection) {
       await assertAiConnectionCreateAccess(db, req, companyId, data.aiConnection);
       if (!isAiConnectionCompatible(data.aiConnection, adapterType)) throw unprocessable("Incompatible login method");
@@ -6805,7 +6655,6 @@ export function agentRoutes(
       environmentId,
       confirmedOverwrite,
       aiConnection: data.aiConnection,
-      managementContext: continuingConnectionManagement(connectionRequestContext(req)),
     };
     // Read the panel mode from the adapter capability. The guard already checked
     // the capability, so it is present here. The client renders the panel from
@@ -6824,7 +6673,7 @@ export function agentRoutes(
         panelMode,
         prompt: null,
       };
-      res.status(201).json({ ...body, ...await aiLoginUserAction(db, req, companyId, started.sessionId) });
+      res.status(201).json(body);
     } catch (err) {
       sendSetupTokenError(res, err);
     }
@@ -6838,7 +6687,7 @@ export function agentRoutes(
   //
   // This route registers before the `:sessionId` route below, so Express never
   // matches the literal `active` segment as a session id.
-  router.get("/companies/:companyId/setup-token-login-sessions/active", managementGuard("connections:read", "GET /companies/:companyId/setup-token-login-sessions/active", { personal: true }), async (req, res) => {
+  router.get("/companies/:companyId/setup-token-login-sessions/active", async (req, res) => {
     const companyId = req.params.companyId as string;
     const ownerUserId = resolveCompanySessionOwner(req, companyId, res);
     if (ownerUserId === null) return;
@@ -6865,7 +6714,7 @@ export function agentRoutes(
     res.json({ ...body, ...(descriptor.aiConnection ? { aiConnection: descriptor.aiConnection } : {}) });
   });
 
-  router.get("/companies/:companyId/setup-token-login-sessions/:sessionId", managementGuard("connections:read", "GET /companies/:companyId/setup-token-login-sessions/:sessionId", { personal: true }), async (req, res) => {
+  router.get("/companies/:companyId/setup-token-login-sessions/:sessionId", async (req, res) => {
     const companyId = req.params.companyId as string;
     const ownerUserId = resolveCompanySessionOwner(req, companyId, res);
     if (ownerUserId === null) return;
@@ -6884,7 +6733,7 @@ export function agentRoutes(
     }
   });
 
-  router.get("/companies/:companyId/setup-token-login-sessions/:sessionId/prompt", managementGuard("connections:read", "GET /companies/:companyId/setup-token-login-sessions/:sessionId/prompt", { personal: true }), async (req, res) => {
+  router.get("/companies/:companyId/setup-token-login-sessions/:sessionId/prompt", async (req, res) => {
     const companyId = req.params.companyId as string;
     const ownerUserId = resolveCompanySessionOwner(req, companyId, res);
     if (ownerUserId === null) return;
@@ -6918,7 +6767,6 @@ export function agentRoutes(
   });
 
   router.post("/companies/:companyId/setup-token-login-sessions/:sessionId/code", async (req, res) => {
-    assertBoard(req);
     const companyId = req.params.companyId as string;
     const ownerUserId = resolveCompanySessionOwner(req, companyId, res);
     if (ownerUserId === null) return;
@@ -6954,7 +6802,7 @@ export function agentRoutes(
     }
   });
 
-  router.post("/companies/:companyId/setup-token-login-sessions/:sessionId/completion", managementGuard("connections:configure", "POST /companies/:companyId/setup-token-login-sessions/:sessionId/completion", { personal: true }), async (req, res) => {
+  router.post("/companies/:companyId/setup-token-login-sessions/:sessionId/completion", async (req, res) => {
     const companyId = req.params.companyId as string;
     const ownerUserId = resolveCompanySessionOwner(req, companyId, res);
     if (ownerUserId === null) return;
@@ -6976,7 +6824,7 @@ export function agentRoutes(
     }
   });
 
-  router.post("/companies/:companyId/setup-token-login-sessions/:sessionId/cancel", managementGuard("connections:configure", "POST /companies/:companyId/setup-token-login-sessions/:sessionId/cancel", { personal: true }), async (req, res) => {
+  router.post("/companies/:companyId/setup-token-login-sessions/:sessionId/cancel", async (req, res) => {
     const companyId = req.params.companyId as string;
     const ownerUserId = resolveCompanySessionOwner(req, companyId, res);
     if (ownerUserId === null) return;
@@ -7023,8 +6871,7 @@ export function agentRoutes(
       ? Math.max(1, Math.min(HEARTBEAT_RUN_LIST_MAX_LIMIT, parseInt(limitParam, 10) || HEARTBEAT_RUN_LIST_DEFAULT_LIMIT))
       : HEARTBEAT_RUN_LIST_DEFAULT_LIMIT;
     const summary = req.query.summary === "true" || req.query.summary === "1";
-    const recentRuns = await heartbeat.list(companyId, agentId, limit, { summary });
-    const runs = req.query.latestFailuresOnly === "true" ? latestFailedRunsByAgent(recentRuns) : recentRuns;
+    const runs = await heartbeat.list(companyId, agentId, limit, { summary });
     const readDecisions = await getHeartbeatRunReadDecisions(db, access, req.actor, runs);
     res.json(await runRedactions.redactForRuns(companyId, runs.map((run, index) =>
       readDecisions[index] ? run : redactHeartbeatRunListRow(run)),
@@ -7207,11 +7054,35 @@ export function agentRoutes(
     const existing = await getAccessibleResource(req, res, heartbeat.getRun(runId), "Heartbeat run not found");
     if (!existing) return;
     if (!(await assertRunReadAllowed(req, res, existing))) return;
+    const reconcileLocalLeases = req.body?.reconcileLocalLeases === true;
+    if (reconcileLocalLeases && req.body?.cancellationRequestId !== undefined) {
+      throw badRequest("Local lease reconciliation cannot request a new cancellation.");
+    }
+    if (reconcileLocalLeases && !req.actor.userId) throw forbidden("Board user context required");
+    if (reconcileLocalLeases && (req.body?.confirmSameLocalInstance !== true
+      || typeof req.body?.localInstanceEvidence !== "string" || req.body.localInstanceEvidence.trim().length < 20
+      || req.body.localInstanceEvidence.length > 500
+      || !Number.isInteger(req.body?.expected?.processPid) || !Number.isInteger(req.body?.expected?.processGroupId)
+      || !Array.isArray(req.body?.expected?.leaseIds) || !req.body.expected.leaseIds.length
+      || req.body.expected.leaseIds.some((id: unknown) => typeof id !== "string" || !isUuidLike(id)))) {
+      throw badRequest("Verify this exact run executed on this computer and record the local instance evidence before checking its stopped lease.");
+    }
+    const workspaceExpectation = req.body?.expected?.workspace;
+    if (reconcileLocalLeases && workspaceExpectation !== undefined && (!workspaceExpectation
+      || !isUuidLike(workspaceExpectation.id) || !isUuidLike(workspaceExpectation.projectId) || !isUuidLike(workspaceExpectation.projectWorkspaceId)
+      || typeof workspaceExpectation.cwd !== "string" || !workspaceExpectation.cwd
+      || typeof workspaceExpectation.workspaceHash !== "string" || !workspaceExpectation.workspaceHash || workspaceExpectation.workspaceHash.length > 256
+      || !Number.isInteger(workspaceExpectation.generation) || workspaceExpectation.generation < 0
+      || typeof workspaceExpectation.updatedAt !== "string" || !Number.isFinite(Date.parse(workspaceExpectation.updatedAt)))) {
+      throw badRequest("Inspect the exact persistent workspace before checking this stopped lease.");
+    }
     const requestId = cancellationRequestId(req.body?.cancellationRequestId);
     // Stamp the cancellation as operator-initiated (this route is board-only).
     // Recovery reads this to stand down instead of classifying the cancelled
     // run as agent stranding and re-waking the agent the operator just stopped.
     const run = await heartbeat.cancelRun(runId, "Cancelled by a board operator", {
+      ...(reconcileLocalLeases ? { reconcileStoppedLocalLeases: { actorId: req.actor.userId!, localInstanceEvidence: req.body.localInstanceEvidence,
+        expected: req.body.expected } } : {}),
       ...(requestId ? { cancellationRequestId: requestId, cancellationRequestedByUserId: req.actor.userId ?? null } : {}),
       resultJson: {
         cancelledByActorType: "user",
@@ -7224,7 +7095,7 @@ export function agentRoutes(
         companyId: run.companyId,
         actorType: "user",
         actorId: req.actor.userId ?? "board",
-        action: "heartbeat.cancelled",
+        action: reconcileLocalLeases ? "heartbeat.local_leases_reconciled" : "heartbeat.cancelled",
         entityType: "heartbeat_run",
         entityId: run.id,
         details: { agentId: run.agentId },
@@ -7345,10 +7216,7 @@ export function agentRoutes(
           throw conflict("This runtime request is stale or is no longer pending.");
         }
         let queued: { commandId: string };
-        if (process.env.PAPERCLIP_EPHEMERAL_SERVER === "true") {
-          queued = await enqueueNativeRuntimeResponse(db, { request: currentPendingRequest,
-            actor: resolutionActor, localImplicit: req.actor.source === "local_implicit", resolution });
-        } else try {
+        try {
           queued = await resolveNativeRuntimeRequest({
             runId,
             requestId,
@@ -7668,25 +7536,14 @@ export function agentRoutes(
 
   router.get("/heartbeat-runs/:runId/events", async (req, res) => {
     const runId = readHeartbeatRunId(req);
-    const run = await getAccessibleResource(req, res, heartbeat.getRunReadAccess(runId), "Heartbeat run not found");
+    const run = await getAccessibleResource(req, res, heartbeat.getRun(runId), "Heartbeat run not found");
     if (!run) return;
     if (!(await assertRunTelemetryReadAllowed(req, res, run.companyId))) return;
     if (!(await assertRunReadAllowed(req, res, run))) return;
 
-    if (req.query.view === "plugin-panels") {
-      const options = await getCurrentUserRedactionOptions();
-      const panels = redactCurrentUserValue(await readTaskPanelActivations(db, run.companyId, run.id), options);
-      res.json(await runRedactions.redactForRun(run.companyId, run.id, panels.map(panel => redactEventPayload({ ...panel }))));
-      return;
-    }
-
     const afterSeq = Number(req.query.afterSeq ?? 0);
     const limit = Number(req.query.limit ?? 200);
-    const cursor = Number.isFinite(afterSeq) ? afterSeq : 0;
-    const pageLimit = Number.isFinite(limit) ? limit : 200;
-    const events = await (req.query.view === "conversation"
-      ? heartbeat.listEvents(runId, cursor, pageLimit, true)
-      : heartbeat.listEvents(runId, cursor, pageLimit));
+    const events = await heartbeat.listEvents(runId, Number.isFinite(afterSeq) ? afterSeq : 0, Number.isFinite(limit) ? limit : 200);
     const currentUserRedactionOptions = await getCurrentUserRedactionOptions();
     const redactedEvents = events.map((event) =>
       redactCurrentUserValue({
@@ -7706,32 +7563,24 @@ export function agentRoutes(
 
     const offset = Number(req.query.offset ?? 0);
     const limitBytes = readRunLogLimitBytes(req.query.limitBytes);
-    const controller = new AbortController();
-    const cancelRead = () => controller.abort();
-    res.once("close", cancelRead);
-    try {
-      const result = await heartbeat.readLog(run, {
-        offset: Number.isFinite(offset) ? offset : 0,
-        limitBytes,
-        ...(req.query.alignStartToRecord === "true" ? { alignStartToRecord: true } : {}),
-        signal: controller.signal,
-      });
+    const result = await heartbeat.readLog(run, {
+      offset: Number.isFinite(offset) ? offset : 0,
+      limitBytes,
+    });
 
-      res.set("Cache-Control", "no-cache, no-store");
-      res.json(await runRedactions.redactForRun(run.companyId, run.id, result));
-    } finally {
-      res.off("close", cancelRead);
-    }
+    res.set("Cache-Control", "no-cache, no-store");
+    res.json(await runRedactions.redactForRun(run.companyId, run.id, result));
   });
 
   router.get("/heartbeat-runs/:runId/workspace-operations", async (req, res) => {
     const runId = readHeartbeatRunId(req);
-    const run = await getAccessibleResource(req, res, heartbeat.getRunWorkspaceAccess(runId), "Heartbeat run not found");
+    const run = await getAccessibleResource(req, res, heartbeat.getRun(runId), "Heartbeat run not found");
     if (!run) return;
     if (!(await assertRunTelemetryReadAllowed(req, res, run.companyId))) return;
     if (!(await assertRunReadAllowed(req, res, run))) return;
 
-    const executionWorkspaceId = asNonEmptyString(run.executionWorkspaceId);
+    const context = asRecord(run.contextSnapshot);
+    const executionWorkspaceId = asNonEmptyString(context?.executionWorkspaceId);
     const operations = await workspaceOperations.listForRun(runId, executionWorkspaceId);
     const visibleOperations = [];
     for (const operation of operations) {

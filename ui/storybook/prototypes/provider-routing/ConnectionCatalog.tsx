@@ -1,7 +1,8 @@
+import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@paperclipai/shared/__fixtures__/connection-metadata";
 import { useState, type ComponentProps } from "react";
 import {
-  getAppStoreDefinition,
-  APP_STORE_DEFINITIONS,
+  getConnectableAppDefinition,
+
   aiProviderSetupPreset,
   type ToolConnection,
 } from "@paperclipai/shared";
@@ -93,7 +94,7 @@ export function ConnectionCatalog({
       />
       <section className="space-y-3" aria-label="Connector list">
         {visible.map((provider) => {
-          const entry = getAppStoreDefinition(provider.value) ?? null;
+          const entry = getConnectableAppDefinition(provider.value) ?? null;
           const row: ComponentProps<typeof ConnectorCard>["row"] = {
             key: provider.value,
             slug: provider.value,
@@ -218,7 +219,7 @@ export function ProviderCatalogReview() {
   return <div className="space-y-5">
     <Input aria-label="Search connectors" placeholder="Search connectors…" value={query} onChange={event => setQuery(event.target.value)} />
     <div role="list" aria-label="Connector list" className="space-y-3">
-      {APP_STORE_DEFINITIONS.filter(entry => entry.tags?.includes("model-provider") && `${entry.name} ${entry.description}`.toLowerCase().includes(query.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name)).map(entry => <ConnectorCard
+      {CONNECTABLE_APP_DEFINITIONS.filter(entry => entry.tags?.includes("model-provider") && `${entry.name} ${entry.description}`.toLowerCase().includes(query.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name)).map(entry => <ConnectorCard
         key={entry.slug}
         row={{ key: entry.slug, slug: entry.slug, name: entry.name, description: entry.description, brandKey: entry.slug, entry, logoUrl: entry.branding.logoUrl, darkLogoUrl: entry.branding.darkLogoUrl, applications: [], connections: [], chatEndpoints: [] }}
         userProfileById={new Map()} chatConnectorsEnabled={false}

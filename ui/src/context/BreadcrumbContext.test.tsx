@@ -3,7 +3,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BreadcrumbProvider, buildDocumentTitle, useBreadcrumbs } from "./BreadcrumbContext";
+import { BreadcrumbProvider, buildDocumentTitle, useBreadcrumbs, useBreadcrumbActions } from "./BreadcrumbContext";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -119,4 +119,14 @@ describe("BreadcrumbContext", () => {
     expect(buildDocumentTitle([{ label: "Inbox" }], "  ")).toBe("Inbox • Paperclip");
     expect(buildDocumentTitle([], null)).toBe("Paperclip");
   });
+ it("clears only the owning header contribution and keeps actions stable",()=>{
+  let actions:ReturnType<typeof useBreadcrumbActions>;let actionRenders=0;
+  function Actions(){actionRenders++;actions=useBreadcrumbActions();return null;}
+  function State(){const {breadcrumbHeader}=useBreadcrumbs();return <span>{breadcrumbHeader?.companyId??"none"}</span>;}
+  act(()=>root.render(<BreadcrumbProvider><Actions/><State/></BreadcrumbProvider>));let clearFirst!:()=>void,clearSecond!:()=>void;
+  act(()=>{clearFirst=actions!.registerBreadcrumbHeader({companyId:"one",pathname:"/one",node:<span>one</span>});});
+  act(()=>{clearSecond=actions!.registerBreadcrumbHeader({companyId:"two",pathname:"/two",node:<span>two</span>});});
+  act(()=>clearFirst());expect(container.textContent).toBe("two");act(()=>clearSecond());expect(container.textContent).toBe("none");expect(actionRenders).toBe(1);
+ });
+
 });

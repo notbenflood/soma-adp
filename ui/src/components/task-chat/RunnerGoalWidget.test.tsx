@@ -8,7 +8,9 @@ import { issuesApi } from "@/api/issues";
 import { queryKeys } from "@/lib/queryKeys";
 import { RunnerGoalWidget, useRunnerGoalControl } from "./RunnerGoalWidget";
 
-vi.mock("@/api/issues", () => ({ issuesApi: { getRunnerGoal: vi.fn(), actOnRunnerGoal: vi.fn() } }));
+vi.mock("@/api/issues", () => ({
+  issuesApi: { getRunnerGoal: vi.fn(), actOnRunnerGoal: vi.fn(), retryInitialRunnerGoal: vi.fn() },
+}));
 vi.mock("@/context/LiveUpdatesProvider", () => ({ useCompanyLiveEvent: vi.fn() }));
 
 const projection: RunnerGoalProjection = {
@@ -100,6 +102,21 @@ describe("session goal dialogs", () => {
       });
     });
     await vi.waitFor(() => expect(document.querySelector('[data-testid="runner-goal-widget"]')?.textContent).toContain("Starting"));
+  });
+
+  it("retries an initial Goal from its saved task projection", async () => {
+    const waiting = { ...projection, goal: null, pendingAction: "starting" as const, initialGoalRetryable: true };
+    const starting = { ...waiting, initialGoalRetryable: undefined };
+    await act(async () => {
+      client.setQueryData(queryKeys.issues.runnerGoal("issue-goal", "agent-goal"), waiting);
+    });
+    vi.mocked(issuesApi.retryInitialRunnerGoal).mockResolvedValue(starting);
+    vi.mocked(issuesApi.getRunnerGoal).mockResolvedValue(starting);
+    await vi.waitFor(() => expect(button("Retry start").disabled).toBe(false));
+    await click("Retry start");
+    expect(issuesApi.retryInitialRunnerGoal).toHaveBeenCalledExactlyOnceWith("issue-goal");
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="runner-goal-widget"]')?.textContent).toContain("Starting"));
+    expect(document.querySelector('[data-testid="runner-goal-widget"]')?.textContent).not.toContain("Retry start");
   });
 
   it("shows action errors without leaving behind an empty informational card", async () => {

@@ -2,6 +2,7 @@ import {
   COMPANY_SEARCH_SORTS,
   type CompanySearchSort,
 } from "@paperclipai/shared";
+import { issueStatusLabel } from "./issue-status";
 import type { ParsedSearchQuery } from "./search-query-parser";
 
 /**
@@ -126,7 +127,7 @@ export function buildFilterChips(filters: SearchFilters, lookups: FilterChipLook
   for (const status of filters.status ?? []) {
     chips.push({
       id: `status:${status}`,
-      label: `Status: ${humanize(status)}`,
+      label: `Status: ${issueStatusLabel(status)}`,
       remove: (current) => {
         const next = { ...current };
         const remaining = (current.status ?? []).filter((value) => value !== status);
@@ -207,7 +208,7 @@ export function buildFilterChips(filters: SearchFilters, lookups: FilterChipLook
 export function describeLoosenSuggestion(filterKey: string, values: string[], lookups: FilterChipLookups): string {
   switch (filterKey) {
     case "status":
-      return `Status: ${values.map(humanize).join(", ")}`;
+      return `Status: ${values.map(issueStatusLabel).join(", ")}`;
     case "priority":
       return `Priority: ${values.map(humanize).join(", ")}`;
     case "assigneeAgentId":

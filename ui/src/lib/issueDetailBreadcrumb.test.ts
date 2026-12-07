@@ -218,3 +218,9 @@ describe("issueDetailBreadcrumb", () => {
     expect(shouldArmIssueDetailInboxQuickArchive(armIssueDetailInboxQuickArchive(state))).toBe(true);
   });
 });
+
+it("keeps the canonical Inbox name from changing global task collection source semantics",()=>{
+ const state=createIssueDetailLocationState("Inbox","/issues?view=all","issues");
+ expect(readIssueDetailLocationState("PAP-1",state)?.issueDetailSource).toBe("issues");
+ expect(readIssueDetailBreadcrumb("PAP-1",state)).toEqual({label:"Inbox",href:"/issues?view=all"});
+});

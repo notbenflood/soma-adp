@@ -4,7 +4,7 @@ import { grokBotRoutes } from "../routes/grok-bot.js";
 import { publicMcpIngressRoutes } from "../routes/public-mcp.js";
 import { createPublicMcpExecutor } from "../services/public-mcp/capabilities.js";
 import { createDotRunnerMcpTools } from "../services/dot-runner-broker.js";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { agents, authUsers, companies, companyMemberships, createDb, dotAgentBindings, grokBotDispatches,
@@ -12,8 +12,7 @@ import { agents, authUsers, companies, companyMemberships, createDb, dotAgentBin
 import { startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { accessService } from "../services/access.js";
 import { instanceSettingsService } from "../services/instance-settings.js";
-import { grokRoutineFixture } from "./helpers/grok-routine-fixture.js";
-import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
+import { createPublicMcpOAuth } from "../services/public-mcp/oauth.js";
 import { dotRunnerBroker } from "../services/dot-runner-broker.js";
 import { createGrokRoutineDispatcher } from "../services/grok-bot/dispatcher.js";
 import { grokRoutineService } from "../services/grok-bot/routine.js";
@@ -27,22 +26,44 @@ import { hasRequiredWorkspaceRecovery } from "../services/workspace-restore-reco
 import { heartbeatService } from "../services/heartbeat.js";
 import { environmentRuntimeService } from "../services/environment-runtime.js";
 
-let temporary: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | undefined;
+let temporary: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
 let db: ReturnType<typeof createDb>;
 beforeAll(async () => {
-  const externalUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_GROK_ROUTINE_TEST_DATABASE_URL");
-  if (!externalUrl) temporary = await startEmbeddedPostgresTestDatabase("paperclip-grok-routine-");
-  db = createDb(externalUrl ?? temporary!.connectionString);
+  temporary = await startEmbeddedPostgresTestDatabase("paperclip-grok-routine-");
+  db = createDb(temporary.connectionString);
   vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", "enforce");
   vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", randomBytes(32).toString("base64"));
   await instanceSettingsService(db).updateExperimental({ enablePublicMcp: true, enableNativeRunner: true, enableGrokBot: true, enableOpenAiDot: true });
 }, 120000);
-afterAll(async () => { try { await db?.$client.end({ timeout: 1 }); await temporary?.cleanup(); } finally { vi.unstubAllEnvs(); } });
+afterAll(async () => { try { await temporary?.cleanup(); } finally { vi.unstubAllEnvs(); } });
 
 afterEach(() => vi.restoreAllMocks());
 
-const fixture = () => grokRoutineFixture(db);
-
+async function fixture() {
+  const userId = randomUUID();
+  await db.insert(authUsers).values({ id: userId, name: "Grok operator", email: `${userId}@example.test`, createdAt: new Date(), updatedAt: new Date() });
+  const [company] = await db.insert(companies).values({ name: "Grok test", issuePrefix: "GK" + randomBytes(3).toString("hex") }).returning();
+  await db.insert(companyMemberships).values({ companyId: company!.id, principalType: "user", principalId: userId, membershipRole: "owner", status: "active" });
+  await accessService(db).setPrincipalPermission(company!.id, "user", userId, "agents:create", true, userId);
+  const [agent] = await db.insert(agents).values({ companyId: company!.id, name: "Grok test", adapterType: "paperclip_runner", status: "active", adapterConfig: { provider: "grok_bot", allowUnmeteredProvider: true, lifecycleMode: "per_turn" } }).returning();
+  const oauth = createPublicMcpOAuth(db, { origin: "https://paperclip.example", resource: "https://paperclip.example/mcp/runner" });
+  const client = await oauth.register({ client_name: "Synthetic Grok client", redirect_uris: ["https://client.example/callback"] }, randomUUID());
+  const verifier = randomBytes(32).toString("base64url");
+  const input = { client_id: client.client_id, redirect_uri: "https://client.example/callback", response_type: "code", resource: oauth.config.resource,
+    scope: "paperclip:agent offline_access", code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" };
+  const requestId = (await oauth.authorize(input)).split("/").at(-1)!;
+  const pairing = await dotRunnerBroker(db).createPairing({ companyId: company!.id, agentId: agent!.id, operatorId: userId, provider: "grok_bot" });
+  const consent = await oauth.consentDotPairing(requestId, pairing.pairingCode);
+  const tokens = await oauth.token({ grant_type: "authorization_code", client_id: client.client_id, redirect_uri: input.redirect_uri,
+    resource: oauth.config.resource, code: new URL(consent.redirectUrl).searchParams.get("code"), code_verifier: verifier });
+  const principal = await oauth.authenticate(tokens.access_token);
+  const delivery = vi.fn().mockResolvedValue({ delivery: "accepted", httpStatus: 200 });
+  const service = grokRoutineService(db, delivery);
+  const config = { companyId: company!.id, agentId: agent!.id, bindingId: pairing.bindingId, operatorId: userId,
+    expectedRevision: 0, botName: "Synthetic Bot", webhookUrl: "https://bot.example.test/routines/synthetic", webhookKey: "synthetic-sender-key" };
+  await service.configure(config);
+  return { company: company!, agent: agent!, principal, pairing, service, delivery, config, oauth, tokens };
+}
 async function verification(f: Awaited<ReturnType<typeof fixture>>, sourceEventId = randomUUID()) {
   return f.service.reserve({ companyId: f.company.id, agentId: f.agent.id, bindingId: f.pairing.bindingId, sourceEventId, kind: "verify" });
 }
@@ -168,7 +189,7 @@ describe("durable Grok routine qualification", () => {
     await expect(f.service.acknowledge(f.principal, acknowledgement(row))).rejects.toThrow("permission");
   });
 
-  it("filters private current and queued tasks from the connection overview", async () => {
+  it("shows a private task's current and queued work to same-company members while blocking other companies", async () => {
     const f = await fixture();
     const reader = randomUUID();
     await db.insert(authUsers).values({ id: reader, name: "Reader", email: `${reader}@example.test`, createdAt: new Date(), updatedAt: new Date() });
@@ -179,15 +200,19 @@ describe("durable Grok routine qualification", () => {
     await db.insert(dotRunnerAssignments).values({ companyId: f.company.id, agentId: f.agent.id, bindingId: f.pairing.bindingId, bindingGeneration: 1,
       runId: run!.id, normalizedSessionId: randomUUID(), turnId: randomUUID(), controllerGeneration: 1, catalogDigest: "fixture", projection: {},
       status: "accepted", acceptBy: new Date(Date.now() + 60000), expiresAt: new Date(Date.now() + 60000) });
-    const app = express(); app.use((req, _res, next) => { req.actor = { type: "board", source: "session", userId: reader, companyIds: [f.company.id], memberships: [{ companyId: f.company.id, membershipRole: "member", status: "active" }] }; next(); });
-    app.use("/api", grokBotRoutes(db, f.oauth.config.resource));
     const path = `/api/companies/${f.company.id}/agents/${f.agent.id}/grok-binding`;
-    const hidden = await request(app).get(path).expect(200);
-    expect(hidden.body).toMatchObject({ currentTask: null, queuedTaskCount: 1 });
-    expect(JSON.stringify(hidden.body)).not.toContain("Private strategy");
-    await db.update(issues).set({ responsibleUserId: reader }).where(eq(issues.id, privateTask!.id));
-    const visible = await request(app).get(path).expect(200);
-    expect(visible.body).toMatchObject({ currentTask: { id: privateTask!.id, title: "Private strategy" }, queuedTaskCount: 2 });
+    // Same-company board membership grants issue:read regardless of visibility;
+    // only cross-company access is denied.
+    const memberApp = express(); memberApp.use((req, _res, next) => { req.actor = { type: "board", source: "session", userId: reader, companyIds: [f.company.id], memberships: [{ companyId: f.company.id, membershipRole: "member", status: "active" }] }; next(); });
+    memberApp.use("/api", grokBotRoutes(db, f.oauth.config.resource));
+    const seen = await request(memberApp).get(path).expect(200);
+    expect(seen.body).toMatchObject({ currentTask: { id: privateTask!.id, title: "Private strategy" }, queuedTaskCount: 2 });
+
+    const outsiderCompanyId = randomUUID();
+    await db.insert(companies).values({ id: outsiderCompanyId, name: "Outsider co", issuePrefix: `O${outsiderCompanyId.slice(0, 7).toUpperCase()}` });
+    const outsiderApp = express(); outsiderApp.use((req, _res, next) => { req.actor = { type: "board", source: "session", userId: randomUUID(), companyIds: [outsiderCompanyId], memberships: [{ companyId: outsiderCompanyId, membershipRole: "member", status: "active" }] }; next(); });
+    outsiderApp.use("/api", grokBotRoutes(db, f.oauth.config.resource));
+    await request(outsiderApp).get(path).expect(403);
   });
 
   it.each(["dispatch", "work_session"] as const)("closes settled wake obligations without clearing a %s hold incorrectly", async reason => {
@@ -486,7 +511,7 @@ describe("durable Grok routine qualification", () => {
         await vi.waitFor(async () => {
           const result = await db.execute(sql`select exists (select 1 from pg_stat_activity where datname = current_database()
             and pid <> pg_backend_pid() and wait_event_type = 'Lock' and query like '%dot_agent_bindings%') as waiting`);
-          const row = result[0];
+          const row = Array.isArray(result) ? result[0] : result.rows[0];
           expect(row?.waiting).toBe(true);
         }, { timeout: 5000 });
         await tx.execute(sql`set local lock_timeout = '2s'`);

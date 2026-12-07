@@ -62,6 +62,36 @@ function cursorProviderIdentity(mode: unknown) {
 }
 
 describe("Codex app-server Codex driver", () => {
+  it("rejects a formatted native turn before submission when the task envelope tips it over the limit", async () => {
+    const transport = new FakeCodexTransport("thread-1", "provider-session-1");
+    const session = await makeDriver([transport]).openSession({
+      runId: "run-input-size", normalizedSessionId: "normalized-input-size", workingDirectory: WORKSPACE,
+    });
+    try {
+      await expect(session.startTurn({ message: { role: "user", text: "x".repeat(1_048_576) } }))
+        .rejects.toMatchObject({ code: "codex_input_too_large" });
+      expect(transport.calls.some(call => call.method === "turn/start")).toBe(false);
+    } finally {
+      await session.close({ reason: "test complete" });
+    }
+  });
+
+  it("rejects oversized steering without sending or replacing the active turn", async () => {
+    const transport = new FakeCodexTransport("thread-1", "provider-session-1");
+    const session = await makeDriver([transport]).openSession({
+      runId: "run-steer-size", normalizedSessionId: "normalized-steer-size", workingDirectory: WORKSPACE,
+    });
+    try {
+      const { turnId } = await session.startTurn({ message: { role: "user", text: "Start." } });
+      await expect(session.steer({ turnId, message: { role: "user", text: "x".repeat(1_048_577) } }))
+        .rejects.toMatchObject({ code: "codex_input_too_large" });
+      expect(transport.calls.some(call => call.method === "turn/steer")).toBe(false);
+      expect(transport.calls.filter(call => call.method === "turn/start")).toHaveLength(1);
+    } finally {
+      await session.close({ reason: "test complete" });
+    }
+  });
+
   it.each(["agent", "plan", "ask"])("retains native Cursor %s mode through checkpoint and recovery", async (mode) => {
     const identity = cursorProviderIdentity(mode);
     const first = new FakeCodexTransport("thread-1", "provider-session-1", identity);

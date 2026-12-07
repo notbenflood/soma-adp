@@ -3,7 +3,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ThemeProvider, useTheme } from "./ThemeContext";
+import { ThemeProvider, useTheme, type ThemePreference, type TextSize } from "./ThemeContext";
 
 const THEME_STORAGE_KEY = "paperclip.theme";
 
@@ -53,13 +53,17 @@ function installMatchMedia(initialMatches: boolean): FakeMediaQueryList {
 describe("ThemeContext", () => {
   let container: HTMLDivElement;
   let observedTheme: "light" | "dark" | null = null;
-  let setTheme: ((theme: "light" | "dark") => void) | null = null;
+  let setTheme: ((theme: ThemePreference) => void) | null = null;
+  let setTextSize: ((size: TextSize) => void) | null = null;
+  let observedTextSize: TextSize | null = null;
   let toggleTheme: (() => void) | null = null;
 
   function Probe() {
     const ctx = useTheme();
     observedTheme = ctx.theme;
     setTheme = ctx.setTheme;
+    setTextSize = ctx.setTextSize;
+    observedTextSize = ctx.textSize;
     toggleTheme = ctx.toggleTheme;
     return null;
   }
@@ -68,6 +72,7 @@ describe("ThemeContext", () => {
     window.localStorage.clear();
     document.documentElement.className = "";
     document.documentElement.style.colorScheme = "";
+    delete document.documentElement.dataset.paperclipTextSize;
     observedTheme = null;
     setTheme = null;
     toggleTheme = null;
@@ -150,6 +155,45 @@ describe("ThemeContext", () => {
     act(() => {
       root.unmount();
     });
+  });
+
+  it("returns to the system theme and persists the selected text size", () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, "light");
+    window.localStorage.setItem("paperclip.textSize", "large");
+    const mql = installMatchMedia(true);
+    const root = createRoot(container);
+    act(() => root.render(<ThemeProvider><Probe /></ThemeProvider>));
+
+    expect(observedTheme).toBe("light");
+    expect(observedTextSize).toBe("large");
+    expect(document.documentElement.dataset.paperclipTextSize).toBe("large");
+
+    act(() => {
+      setTheme?.("system");
+      setTextSize?.("extra-large");
+    });
+    expect(observedTheme).toBe("dark");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+    expect(document.documentElement.dataset.paperclipTextSize).toBe("extra-large");
+    expect(window.localStorage.getItem("paperclip.textSize")).toBe("extra-large");
+
+    act(() => mql.dispatch(false));
+    expect(observedTheme).toBe("light");
+    act(() => setTextSize?.("default"));
+    expect(window.localStorage.getItem("paperclip.textSize")).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it.each(["small", "extra-small"] as const)("restores the saved %s text size on mount", (size) => {
+    window.localStorage.setItem("paperclip.textSize", size);
+    installMatchMedia(true);
+    const root = createRoot(container);
+    act(() => root.render(<ThemeProvider><Probe /></ThemeProvider>));
+
+    expect(observedTextSize).toBe(size);
+    expect(document.documentElement.dataset.paperclipTextSize).toBe(size);
+    expect(window.localStorage.getItem("paperclip.textSize")).toBe(size);
+    act(() => root.unmount());
   });
 
   it("does not attach the OS listener when a stored choice already exists", () => {

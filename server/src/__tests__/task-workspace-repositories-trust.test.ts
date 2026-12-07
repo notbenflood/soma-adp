@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { agents, createDb, executionWorkspaceRepositoryRoots, executionWorkspaceRepositoryAccess, executionWorkspaceRepositories, executionWorkspaces,
-  heartbeatRuns, issues, projects, projectWorkspaces, projectAccessMembers, companyMemberships, authUsers, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@paperclipai/db";
+  heartbeatRuns, issues, projects, projectWorkspaces,  companyMemberships, authUsers, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@paperclipai/db";
 import { executionWorkspaceRepositoryService } from "../services/execution-workspace-repositories.js";
 import { buildNativeExecutionInput } from "../services/native-runtime/native-execution-input.js";
 import { nativeRuntimeContextFixture } from "../services/native-runtime/runtime-context.test-fixture.js";
@@ -54,8 +54,8 @@ const support = await getEmbeddedPostgresTestSupport();
     await expect(f.service.assertPublicationAllowed(peer.admission)).resolves.toBeUndefined();
     const { authorizationService, canActorReadExecutionWorkspace } = await import("../services/authorization.js");
     expect((await authorizationService(db).decide({ actor: peer.actor, action: "issue:read",
-      resource: { type: "issue", companyId: f.companyId, issueId: f.issueId } })).allowed).toBe(false);
-    expect(await canActorReadExecutionWorkspace(db, peer.actor, f.workspace.id)).toBe(false);
+      resource: { type: "issue", companyId: f.companyId, issueId: f.issueId } })).allowed).toBe(true);
+    expect(await canActorReadExecutionWorkspace(db, peer.actor, f.workspace.id)).toBe(true);
   });
 
   it.each(["anonymous_only", "managed"] as const)("ignores a legacy %s directory reservation while preserving current acquisition restrictions", async mode => {
@@ -79,14 +79,8 @@ const support = await getEmbeddedPostgresTestSupport();
     await expect(f.service.prepareForAdmission(f.admission)).resolves.toEqual([]);
     await expect(f.service.assertPublicationAllowed(f.admission)).resolves.toBeUndefined();
     await db.update(executionWorkspaces).set({ projectId: project.id }).where(eq(executionWorkspaces.id, f.workspace.id));
-    await expect(f.service.prepareForAdmission(f.admission)).rejects.toThrow();
-    await db.insert(projectAccessMembers).values([
-      { companyId: f.companyId, projectId: project.id, subjectType: "agent", subjectId: f.agentId },
-      { companyId: f.companyId, projectId: project.id, subjectType: "user", subjectId: f.userId },
-    ]);
     await expect(f.service.prepareForAdmission(f.admission)).resolves.toEqual([]);
-    await db.delete(projectAccessMembers).where(eq(projectAccessMembers.subjectId, f.userId));
-    await expect(f.service.assertPublicationAllowed(f.admission)).rejects.toThrow();
+    await expect(f.service.assertPublicationAllowed(f.admission)).resolves.toBeUndefined();
   });
 
   it("rejects current identity and binding changes before publication", async () => {
@@ -159,7 +153,7 @@ const support = await getEmbeddedPostgresTestSupport();
       .toMatchObject({ repositoryId: next.operationId, pinnedCommit: published.pinnedCommit });
     const { authorizationService } = await import("../services/authorization.js");
     expect((await authorizationService(db).decide({ actor: peer.actor, action: "issue:read",
-      resource: { type: "issue", companyId: f.companyId, issueId: f.issueId } })).allowed).toBe(false);
+      resource: { type: "issue", companyId: f.companyId, issueId: f.issueId } })).allowed).toBe(true);
   });
 
   it("keeps shared checkout ownership current when an earlier workspace moves", async () => {
@@ -470,10 +464,10 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(acquisition.materialize).not.toHaveBeenCalled();
   });
 
-  it("retains previous run trust without confusing a board request's reassigned agent", async () => {
+  it("retains previous run trust without confusing a historical run owner with the current task owner", async () => {
     const f = await fixture();
     const [replacement] = await db.insert(agents).values({ companyId: f.companyId, name: "Replacement", adapterType: "process" }).returning();
-    await db.update(issues).set({ assigneeAgentId: replacement.id }).where(eq(issues.id, f.issueId));
+    await db.update(heartbeatRuns).set({ agentId: replacement.id }).where(eq(heartbeatRuns.id, f.runId));
     await db.update(heartbeatRuns).set({ status: "succeeded", contextSnapshot: { taskId: f.issueId } }).where(eq(heartbeatRuns.id, f.runId));
     const request = () => f.service.request({ companyId: f.companyId, issueId: f.issueId,
       actor: { type: "board", source: "local_implicit", userId: "local-board" },

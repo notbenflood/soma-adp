@@ -13,6 +13,7 @@ import {
   RECENT_TASKS_UPDATED_EVENT,
 } from "@/lib/recent-tasks";
 import { useRecentTasks } from "./useRecentTasks";
+import { beginLocalInboxArchive, clearLocalInboxArchive } from "@/lib/inboxArchiveCache";
 
 const { getIssue, summaries } = vi.hoisted(() => ({ getIssue: vi.fn(), summaries: vi.fn() }));
 vi.mock("@/api/issues", () => ({ issuesApi: { get: getIssue, summaries } }));
@@ -74,6 +75,15 @@ describe("recent task synchronization", () => {
     clients.forEach((value) => value.clear());
     container.remove();
     vi.restoreAllMocks();
+  });
+
+  it("keeps delegated work in parent detail instead of the manager's recent tasks", async () => {
+    const snapshot = { ...task(10, "Delegated task"), parentId: "parent-1" };
+    recordRecentTask({ ...snapshot, parentId: null }, "user-1");
+    await act(async () => root.render(<QueryClientProvider client={client(snapshot)}><RecentTasks name="delegated" /></QueryClientProvider>));
+    await flush();
+    expect(container.textContent).toBe("");
+    expect(readRecentTasks(storageKey, "company-1")).toHaveLength(1);
   });
 
   it("settles independent stale and fresh query caches and displays the newer snapshot in both", async () => {
@@ -148,6 +158,57 @@ describe("recent task synchronization", () => {
     expect(renders).toBe(settledRenders);
     expect(container.textContent).toBe("Current:done");
     expect(readRecentTasks(storageKey, "company-1")[0]?.recordedAt).toBe(100);
+  });
+
+  it("hides saved archives after reload and restores history on undo or new activity", async () => {
+    const snapshot = task(10, "Archived task");
+    recordRecentTask(snapshot, "user-1");
+    const queryClient = client();
+    summaries.mockResolvedValue([{ ...snapshot, archivedAt: new Date(20) }]);
+    await act(async () => root.render(
+      <QueryClientProvider client={queryClient}><RecentTasks name="archive" /></QueryClientProvider>,
+    ));
+    await flush();
+    expect(container.textContent).toBe("");
+    // Archive is a visibility preference; history remains available to Undo.
+    expect(readRecentTasks(storageKey, "company-1")).toHaveLength(1);
+    await act(async () => {
+      queryClient.setQueryData(queryKeys.issues.detail(snapshot.id), { ...snapshot, archivedAt: null });
+    });
+    await flush();
+    expect(container.textContent).toBe("Archived task:todo");
+    await act(async () => {
+      queryClient.setQueryData(queryKeys.issues.detail(snapshot.id), { ...snapshot, archivedAt: new Date(20) });
+    });
+    await flush();
+    expect(container.textContent).toBe("");
+    await act(async () => {
+      queryClient.setQueryData(queryKeys.issues.detail(snapshot.id), task(30, "New activity"));
+    });
+    await flush();
+    expect(container.textContent).toBe("New activity:todo");
+  });
+
+  it("hides an in-flight inbox archive immediately and restores it after failure", async () => {
+    const snapshot = task(10, "Pending archive");
+    recordRecentTask(snapshot, "user-1");
+    await act(async () => root.render(
+      <QueryClientProvider client={client(snapshot)}><RecentTasks name="pending" /></QueryClientProvider>,
+    ));
+    await flush();
+    try {
+      await act(async () => beginLocalInboxArchive("company-1", snapshot.id));
+      expect(container.textContent).toBe("");
+      await act(async () => clearLocalInboxArchive("company-1", snapshot.id));
+      expect(container.textContent).toBe("Pending archive:todo");
+      await act(async () => beginLocalInboxArchive("other-company", snapshot.id));
+      expect(container.textContent).toBe("Pending archive:todo");
+    } finally {
+      await act(async () => {
+        clearLocalInboxArchive("company-1", snapshot.id);
+        clearLocalInboxArchive("other-company", snapshot.id);
+      });
+    }
   });
 
   it.each([403, 500])("retains snapshots when the batch fails with %s", async (status) => {

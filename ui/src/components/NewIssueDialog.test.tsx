@@ -1,36 +1,26 @@
 // @vitest-environment jsdom
 
 import type { ComponentProps, ReactNode } from "react";
-import { act as reactAct } from "react";
-import { webcrypto } from "node:crypto";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../lib/queryKeys";
-import { markCachedSession } from "../lib/cached-session";
-import { startPersistedQueryCache } from "../lib/persisted-query-cache";
 import { trackRecentAssignee, trackRecentAssigneeUser } from "../lib/recent-assignees";
 import { getLastProjectId, trackRecentProject } from "../lib/recent-projects";
 import { rememberComposerEffort } from "../lib/recent-composer-effort";
-import { addStagedFilesToIssue, NewIssueDialog } from "./NewIssueDialog";
+import { NewIssueDialog } from "./NewIssueDialog";
+import { ApiError } from "../api/client";
 
 const primaryState = vi.hoisted(() => ({ primaryAgentId: null as string | null, loading: false }));
-const storedFiles = vi.hoisted(() => new Map<string, import("../lib/staged-issue-files").StagedIssueFile[]>());
-vi.mock("../lib/staged-issue-files", () => ({
-  readStagedIssueFiles: vi.fn(async (key: string) => storedFiles.get(key) ?? []),
-  writeStagedIssueFiles: vi.fn(async (key: string, files: import("../lib/staged-issue-files").StagedIssueFile[]) => {
-    storedFiles.set(key, files);
-  }),
-}));
 vi.mock("./primary-agent/PrimaryAgentPresentation", () => ({ usePrimaryAgentPresentation: () => primaryState }));
-const coordinatorState = vi.hoisted(() => ({ enabled: false }));
-vi.mock("../hooks/useCoordinatorWorkspaceEnabled", () => ({ useCoordinatorWorkspaceEnabled: () => coordinatorState }));
 
 const dialogState = vi.hoisted(() => ({
   newIssueOpen: true,
+  newProjectOpen: false,
   newIssueDefaults: {} as Record<string, unknown>,
   closeNewIssue: vi.fn(),
+  openNewProject: vi.fn(),
 }));
 
 const dialogContentState = vi.hoisted(() => ({
@@ -70,6 +60,7 @@ const mockIssuesApi = vi.hoisted(() => ({
   create: vi.fn(),
   upsertDocument: vi.fn(),
   uploadAttachment: vi.fn(),
+  getAgentRunnerGoalCapability: vi.fn(),
 }));
 
 const mockExecutionWorkspacesApi = vi.hoisted(() => ({
@@ -103,7 +94,8 @@ vi.mock("../context/DialogContext", () => ({
   useDialog: () => dialogState,
 }));
 
-vi.mock("../context/SidebarContext", () => ({ useSidebar: () => ({ isMobile: false }) }));
+const sidebarState = vi.hoisted(() => ({ isMobile: false }));
+vi.mock("../context/SidebarContext", () => ({ useSidebar: () => sidebarState }));
 
 vi.mock("../context/CompanyContext", () => ({
   useCompany: () => companyState,
@@ -236,6 +228,8 @@ vi.mock("./AgentIconPicker", () => ({
 }));
 
 vi.mock("@/components/ui/dialog", () => ({
+  DialogTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
+  DialogClose: ({ children }: { children: ReactNode }) => <>{children}</>,
   DialogTitle: ({ children, ...props }: ComponentProps<"h2">) => <h2 {...props}>{children}</h2>,
   Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div>{children}</div> : null),
   DialogContent: ({
@@ -272,6 +266,8 @@ vi.mock("@/components/ui/toggle-switch", () => ({
 }));
 
 vi.mock("@/components/ui/dropdown-menu", () => ({
+  DropdownMenuRadioGroup: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DropdownMenuRadioItem: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
   DropdownMenuContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -301,7 +297,7 @@ function act(callback: () => void | Promise<void>): void | Promise<void> {
 }
 
 async function flush() {
-  await reactAct(async () => {
+  await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
@@ -341,8 +337,8 @@ async function waitForAssertion(assertion: () => void, attempts = 20) {
   throw lastError;
 }
 
-function renderDialog(container: HTMLDivElement, hiddenSettings: string[] = [], client?: QueryClient) {
-  const queryClient = client ?? new QueryClient({
+function renderDialog(container: HTMLDivElement, hiddenSettings: string[] = []) {
+  const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retry: false },
@@ -367,7 +363,7 @@ describe("NewIssueDialog", () => {
   let originalInnerHeightDescriptor: PropertyDescriptor | undefined;
 
   beforeEach(() => {
-    coordinatorState.enabled = false;
+    sidebarState.isMobile = false;
     primaryState.primaryAgentId = null;
     primaryState.loading = false;
     vi.useRealTimers();
@@ -382,6 +378,7 @@ describe("NewIssueDialog", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     dialogState.newIssueOpen = true;
+    dialogState.newProjectOpen = false;
     dialogState.newIssueDefaults = {};
     dialogState.closeNewIssue.mockReset();
     dialogContentState.onEscapeKeyDown = null;
@@ -392,7 +389,8 @@ describe("NewIssueDialog", () => {
     mockIssuesApi.list.mockReset().mockResolvedValue([]);
     mockIssuesApi.upsertDocument.mockReset();
     mockIssuesApi.uploadAttachment.mockReset();
-    mockIssuesApi.get.mockResolvedValue({ id: "issue-1", visibility: "open" });
+    mockIssuesApi.getAgentRunnerGoalCapability.mockReset().mockResolvedValue({ availability: "available", actions: ["set"], verified: false });
+    mockIssuesApi.get.mockResolvedValue({ id: "issue-1", projectId: "project-1", visibility: "open" });
     mockExecutionWorkspacesApi.list.mockReset();
     mockExecutionWorkspacesApi.listSummaries.mockReset();
     mockExecutionWorkspacesApi.listSummaries.mockResolvedValue([]);
@@ -412,7 +410,8 @@ describe("NewIssueDialog", () => {
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableIsolatedWorkspaces: false });
     mockMissingUserSecretsBannerRender.mockReset();
     localStorage.clear();
-    storedFiles.clear();
+    trackRecentProject("project-1","company-1");
+    dialogState.openNewProject.mockReset();
     mockIssuesApi.create.mockResolvedValue({
       id: "issue-2",
       companyId: "company-1",
@@ -435,37 +434,22 @@ describe("NewIssueDialog", () => {
     document.body.innerHTML = "";
   });
 
+  it("opens a full-screen mobile task view and closes from its header", async () => {
+    sidebarState.isMobile = true;
+    const { root } = renderDialog(container);
+    const close = container.querySelector<HTMLButtonElement>('[aria-label="Close new task"]');
+    expect(close).not.toBeNull();
+    expect(container.querySelector('h2')?.textContent).toBe("New task");
+    expect(close?.parentElement?.parentElement?.className).toContain("bg-background");
+    act(() => close?.click());
+    expect(dialogState.closeNewIssue).toHaveBeenCalledOnce();
+    act(() => root.unmount());
+  });
+
   const defaultAgents = [
     { id: "worker", name: "Worker", role: "engineer", status: "idle", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} },
     { id: "ceo", name: "CEO", role: "ceo", status: "idle", adapterType: "claude_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} },
   ];
-
-  it("accepts a draft while agents and projects load, then fills defaults in place", async () => {
-    let resolveAgents!: (agents: typeof defaultAgents) => void;
-    let resolveProjects!: (projects: { id: string; name: string; archivedAt: null }[]) => void;
-    mockAgentsApi.list.mockImplementationOnce(() => new Promise((resolve) => { resolveAgents = resolve; }));
-    mockProjectsApi.list.mockImplementationOnce(() => new Promise((resolve) => { resolveProjects = resolve; }));
-    trackRecentProject("project-1", "company-1");
-
-    const { root } = renderDialog(container);
-    try {
-      const editor = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!;
-      expect(editor).not.toBeNull();
-      expect(editor.disabled).toBe(false);
-      await typeTextareaValue(editor, "Keep writing while the lists load");
-
-      resolveAgents(defaultAgents);
-      resolveProjects([{ id: "project-1", name: "Alpha", archivedAt: null }]);
-      await waitForAssertion(() => {
-        expect(container.querySelector('[data-slot="new-issue-compact-control"]')?.textContent).toContain("project-1");
-        expect(container.textContent).toContain("CEO");
-      });
-      expect(container.querySelector('textarea[aria-label="Describe a task…"]')).toBe(editor);
-      expect(editor.value).toBe("Keep writing while the lists load");
-    } finally {
-      act(() => root.unmount());
-    }
-  });
 
   it.each([
     { remembered: "project-1", expected: "project-1" },
@@ -477,8 +461,8 @@ describe("NewIssueDialog", () => {
     await waitForAssertion(() => expect(container.querySelector('[data-slot="new-issue-compact-control"]')?.textContent).toContain(expected));
     await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!, "Check project memory");
     act(() => container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click());
-    await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalled());
-    expect(mockIssuesApi.create.mock.calls[0][1].projectId).toBe(remembered === "project-1" ? "project-1" : undefined);
+    if (remembered === "project-1") { await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalled()); expect(mockIssuesApi.create.mock.calls[0][1].projectId).toBe("project-1"); }
+    else { expect(mockIssuesApi.create).not.toHaveBeenCalled(); expect(container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')?.disabled).toBe(true); }
     act(() => root.unmount());
   });
 
@@ -507,21 +491,23 @@ describe("NewIssueDialog", () => {
     act(() => next.root.unmount());
   });
 
-  it("shows No project first and lets a selected project be cleared", async () => {
-    dialogState.newIssueDefaults = { projectId: "project-1" };
-    const { root } = renderDialog(container);
-    await waitForAssertion(() => expect(container.querySelector('[data-slot="new-issue-compact-control"]')?.textContent).toContain("project-1"));
 
-    const projectPicker = container.querySelector<HTMLButtonElement>('[data-slot="new-issue-compact-control"]')!;
-    expect(projectPicker.dataset.noneAtTop).toBe("true");
-    act(() => projectPicker.click());
-
-    await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!, "Create without a project");
-    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click());
-    await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalled());
-    expect(mockIssuesApi.create.mock.calls[0][1].projectId).toBeUndefined();
-    expect(getLastProjectId("company-1")).toBe("");
-    act(() => root.unmount());
+  it("keeps the task draft protected while the native new-project modal is open",async()=>{
+    dialogState.newProjectOpen=true;const {root}=renderDialog(container);await flush();const preventDefault=vi.fn();
+    dialogContentState.onPointerDownOutside?.({detail:{originalEvent:{target:document.createElement("button")}},preventDefault});expect(preventDefault).toHaveBeenCalled();expect(dialogState.closeNewIssue).not.toHaveBeenCalled();act(()=>root.unmount());
+  });
+  it("requires a project and opens native project creation before selecting the result",async()=>{
+    localStorage.clear();const {root}=renderDialog(container);await flush();
+    await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!,"Required project task");
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')?.disabled).toBe(true);
+    const picker=container.querySelector<HTMLElement>('[data-slot="new-issue-compact-control"]')!;
+    act(()=>picker.click());await flush();expect(getLastProjectId("company-1")).toBe("project-1");
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')?.disabled).toBe(false);
+    act(()=>picker.click());expect(dialogState.openNewProject).toHaveBeenCalledOnce();
+    await act(async()=>dialogState.openNewProject.mock.calls[0][0].onCreated({id:"new-project",companyId:"company-1",name:"New project"}));await flush();
+    expect(picker.textContent).toContain("new-project");
+    act(()=>container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click());await waitForAssertion(()=>expect(mockIssuesApi.create).toHaveBeenCalled());expect(mockIssuesApi.create.mock.calls[0][1].projectId).toBe("new-project");
+    act(()=>root.unmount());
   });
 
   it("submits remembered effort with the agent's default model", async () => {
@@ -538,9 +524,24 @@ describe("NewIssueDialog", () => {
     act(() => root.unmount());
   });
 
+  it("offers only the root CEO and direct team leads, leaving deeper agents to delegation", async () => {
+    mockAgentsApi.list.mockResolvedValue([
+      { ...defaultAgents[1], companyId: "company-1", role: "general", reportsTo: null },
+      { ...defaultAgents[0], id: "lead", name: "Team lead", companyId: "company-1", reportsTo: "ceo" },
+      { ...defaultAgents[0], id: "nested", name: "Nested director", companyId: "company-1", reportsTo: "lead" },
+    ]);
+    const { root } = renderDialog(container);
+    await waitForAssertion(() => expect(container.querySelector('[data-testid="task-chat-composer-assignee-label"]')?.textContent).toBe("CEO"));
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Select assignee"]')!.click());
+    const choices = [...container.querySelectorAll('[role="option"]')].map(option => option.textContent).join(" ");
+    expect(choices).toContain("Team lead");
+    expect(choices).not.toContain("Nested director");
+    act(() => root.unmount());
+  });
+
   it.each([
     { recent: "", expected: "CEO" },
-    { recent: "agent:worker", expected: "Worker" },
+    { recent: "agent:worker", expected: "CEO" },
     { recent: "user:user-1", expected: "Me" },
     { recent: "agent:deleted", expected: "CEO" },
   ])("defaults to $expected for recent selection $recent without inserting a mention", async ({ recent, expected }) => {
@@ -555,7 +556,7 @@ describe("NewIssueDialog", () => {
   });
 
   it.each([
-    { recent: null, explicit: null, draft: null, primary: "worker", expected: "Worker" },
+    { recent: null, explicit: null, draft: null, primary: "worker", expected: "CEO" },
     { recent: "ceo", explicit: null, draft: null, primary: "worker", expected: "CEO" },
     { recent: "worker", explicit: "ceo", draft: null, primary: "worker", expected: "CEO" },
     { recent: "worker", explicit: null, draft: "ceo", primary: "worker", expected: "CEO" },
@@ -565,18 +566,18 @@ describe("NewIssueDialog", () => {
     primaryState.primaryAgentId = primary;
     if (recent) trackRecentAssignee(recent, "company-1");
     if (explicit) dialogState.newIssueDefaults = { assigneeAgentId: explicit };
-    if (draft) localStorage.setItem("paperclip:issue-draft:user-1", JSON.stringify({ title: "Saved request", description: "", assigneeValue: `agent:${draft}`, projectId: "" }));
+    if (draft) localStorage.setItem("paperclip:issue-draft", JSON.stringify({ title: "Saved request", description: "", assigneeValue: `agent:${draft}`, projectId: "" }));
     const { root } = renderDialog(container);
     await waitForAssertion(() => expect(container.querySelector('[data-testid="task-chat-composer-assignee-label"]')?.textContent).toBe(expected));
     act(() => root.unmount());
   });
 
-  it("ignores another company's remembered human and keeps explicit launch assignees", async () => {
+  it("ignores another company's human and rejects a below-lead explicit assignee", async () => {
     mockAgentsApi.list.mockResolvedValue(defaultAgents);
     trackRecentAssigneeUser("user-1", "company-2");
     dialogState.newIssueDefaults = { assigneeAgentId: "worker" };
     const { root } = renderDialog(container);
-    await waitForAssertion(() => expect(container.querySelector('[data-testid="task-chat-composer-assignee-label"]')?.textContent).toBe("Worker"));
+    await waitForAssertion(() => expect(container.querySelector('[data-testid="task-chat-composer-assignee-label"]')?.textContent).toBe("Unassigned"));
     act(() => root.unmount());
     dialogState.newIssueDefaults = {};
     const next = renderDialog(container);
@@ -589,7 +590,7 @@ describe("NewIssueDialog", () => {
     trackRecentAssignee("worker");
     trackRecentAssignee("another-company-agent");
     const { root } = renderDialog(container);
-    await waitForAssertion(() => expect(container.querySelector('[data-testid="task-chat-composer-assignee-label"]')?.textContent).toBe("Worker"));
+    await waitForAssertion(() => expect(container.querySelector('[data-testid="task-chat-composer-assignee-label"]')?.textContent).toBe("CEO"));
     act(() => root.unmount());
   });
 
@@ -761,125 +762,68 @@ describe("NewIssueDialog", () => {
     act(() => root.unmount());
   });
 
-  it("restores private visibility from a saved draft without a project", async () => {
-    localStorage.setItem("paperclip:issue-draft:user-1", JSON.stringify({ title: "Private draft", description: "", status: "todo", priority: "", projectId: "", isPrivate: true }));
+  it("ignores the privacy flag in a saved draft while preserving the draft title", async () => {
+    localStorage.setItem("paperclip:issue-draft", JSON.stringify({
+      title: "Saved draft", description: "", status: "todo", priority: "", projectId: "project-1", isPrivate: true,
+    }));
     const { root } = renderDialog(container);
     await flush();
-    const toggle = container.querySelector<HTMLButtonElement>('button[data-testid="composer-private-chip"]')!;
-    await waitForAssertion(() => expect(toggle).not.toBeNull());
-    const submit = Array.from(container.querySelectorAll("button")).find(button => button.getAttribute("aria-label") === "Create task")!;
+    await act(async () => container.querySelector<HTMLElement>('[data-slot="new-issue-compact-control"]')!.click());
+    await flush();
+    expect(container.querySelector('[data-testid="composer-private-chip"]')).toBeNull();
+    const submit = container.querySelector<HTMLButtonElement>('button[aria-label="Create task"]')!;
     await act(async () => submit.click());
     await flush();
-    expect(mockIssuesApi.create).toHaveBeenCalledWith("company-1", expect.objectContaining({ title: "Private draft", visibility: "private" }));
+    expect(mockIssuesApi.create).toHaveBeenCalledWith("company-1", expect.objectContaining({ title: "Saved draft", projectId: "project-1" }));
+    expect(mockIssuesApi.create.mock.calls[0]?.[1]).not.toHaveProperty("visibility");
     act(() => root.unmount());
   });
 
-  it("waits for parent access before offering privacy or creating a child", async () => {
+  it("waits for the parent task before enabling child creation", async () => {
     let resolveParent!: (value: unknown) => void;
     mockIssuesApi.get.mockReturnValue(new Promise(resolve => { resolveParent = resolve; }));
-    dialogState.newIssueDefaults = { parentId: "issue-1", title: "Private child" };
+    dialogState.newIssueDefaults = { parentId: "issue-1", title: "Child task" };
     const { root } = renderDialog(container);
     await flush();
-    const submit = container.querySelector<HTMLButtonElement>('button[aria-label="Create sub-task"]')!;
-    expect(submit.disabled).toBe(true);
-    expect(container.textContent).toContain("Checking parent access");
-    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="task-chat-composer-add"]')!.click());
-    await flush();
-    expect(document.querySelector('[data-testid="composer-add-private"]')).toBeNull();
+    const submit = () => container.querySelector<HTMLButtonElement>('button[aria-label="Create sub-task"]')!;
+    expect(submit().disabled).toBe(true);
+    expect(container.textContent).toContain("Loading parent task");
     expect(mockIssuesApi.create).not.toHaveBeenCalled();
-    await act(async () => resolveParent({ id: "issue-1", visibility: "private" }));
-    await flush();
-    await waitForAssertion(() => expect(container.querySelector<HTMLButtonElement>('[data-testid="composer-private-chip"]')?.disabled).toBe(true));
-    expect(submit.disabled).toBe(false);
+    await act(async () => resolveParent({ id: "issue-1", projectId: "project-1", visibility: "private" }));
+    await waitForAssertion(() => expect(submit().disabled).toBe(false));
+    expect(container.querySelector('[data-testid="composer-private-chip"]')).toBeNull();
     act(() => root.unmount());
   });
 
   it("keeps submission blocked after a parent lookup error and lets the user retry", async () => {
-    mockIssuesApi.get.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValue({ id: "issue-1", visibility: "private" });
-    dialogState.newIssueDefaults = { parentId: "issue-1", title: "Private child" };
+    mockIssuesApi.get.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValue({ id: "issue-1", projectId: "project-1", visibility: "private" });
+    dialogState.newIssueDefaults = { parentId: "issue-1", title: "Child task" };
     const { root } = renderDialog(container);
     await flush();
-    await waitForAssertion(() => expect(container.textContent).toContain("Couldn't check parent access."));
-    expect(container.querySelector<HTMLButtonElement>('button[aria-label="Create sub-task"]')?.disabled).toBe(true);
+    await waitForAssertion(() => expect(container.textContent).toContain("The parent task could not be loaded."));
+    const submit = () => container.querySelector<HTMLButtonElement>('button[aria-label="Create sub-task"]')!;
+    expect(submit().disabled).toBe(true);
     await act(async () => Array.from(container.querySelectorAll('button')).find(button => button.textContent === "Retry")!.click());
-    await flush();
-    await waitForAssertion(() => expect(container.querySelector<HTMLButtonElement>('[data-testid="composer-private-chip"]')?.disabled).toBe(true));
+    await waitForAssertion(() => expect(submit().disabled).toBe(false));
     expect(mockIssuesApi.create).not.toHaveBeenCalled();
     act(() => root.unmount());
   });
 
-  it("locks inherited privacy and submits the child as private", async () => {
-    mockIssuesApi.get.mockResolvedValue({ id: "issue-1", visibility: "private", title: "Board briefing" });
-    dialogState.newIssueDefaults = { parentId: "issue-1", title: "Private child" };
+  it.each([
+    { visibility: "private", project: undefined },
+    { visibility: "open", project: { id: "project-1", name: "Executive planning", visibility: "private" } },
+  ])("creates a child in the inherited project with a legacy parent visibility of $visibility", async ({ visibility, project }) => {
+    mockIssuesApi.get.mockResolvedValue({ id: "issue-1", projectId: "project-1", visibility, title: "Board briefing", project });
+    dialogState.newIssueDefaults = { parentId: "issue-1", title: "Child task" };
     const { root } = renderDialog(container);
     await flush();
+    const submit = () => container.querySelector<HTMLButtonElement>('button[aria-label="Create sub-task"]')!;
+    await waitForAssertion(() => expect(submit().disabled).toBe(false));
+    expect(container.querySelector('[data-testid="composer-private-chip"]')).toBeNull();
+    await act(async () => submit().click());
     await flush();
-    const toggle = container.querySelector<HTMLButtonElement>('button[data-testid="composer-private-chip"]')!;
-    await waitForAssertion(() => expect(toggle).not.toBeNull());
-    expect(toggle.disabled).toBe(true);
-    expect(toggle.title).toBe("Subtask of private task Board briefing");
-    await typeTextareaValue(container.querySelector('textarea')!, "Private child draft");
-    // Saving this form must retain only the explicit toggle choice. A later
-    // standalone draft must not acquire a sticky private flag from its parent.
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 850)); });
-    expect(JSON.parse(localStorage.getItem("paperclip:issue-draft:user-1")!).isPrivate).toBe(false);
-    const submit = Array.from(container.querySelectorAll("button")).find(button => button.getAttribute("aria-label") === "Create sub-task")!;
-    await act(async () => submit.click());
-    await flush();
-    expect(mockIssuesApi.create).toHaveBeenCalledWith("company-1", expect.objectContaining({ parentId: "issue-1", visibility: "private" }));
-    act(() => root.unmount());
-  });
-
-  it("names the private project inherited through an open parent", async () => {
-    mockIssuesApi.get.mockResolvedValue({ id: "issue-1", visibility: "open", title: "Board briefing", project: { id: "private-project", name: "Executive planning", visibility: "private" } });
-    dialogState.newIssueDefaults = { parentId: "issue-1", title: "Private child" };
-    const { root } = renderDialog(container);
-    await flush();
-    await waitForAssertion(() => {
-      const chip = container.querySelector<HTMLButtonElement>('[data-testid="composer-private-chip"]');
-      expect(chip?.disabled).toBe(true);
-      expect(chip?.title).toBe("In private project Executive planning");
-    });
-    act(() => root.unmount());
-  });
-
-  it("defaults a private task to the current user's personal private project", async () => {
-    mockProjectsApi.list.mockResolvedValue([
-      {
-        id: "personal-project",
-        companyId: "company-1",
-        name: "My private tasks",
-        visibility: "private",
-        personalOwnerUserId: "user-1",
-        archivedAt: null,
-      },
-    ]);
-    dialogState.newIssueDefaults = { title: "Private scratch task" };
-
-    const { root } = renderDialog(container);
-    await flush();
-    await flush();
-    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="task-chat-composer-add"]')!.click());
-    await flush();
-    const privateToggle = document.querySelector<HTMLButtonElement>('[data-testid="composer-add-private"]');
-    expect(privateToggle).not.toBeNull();
-    await act(async () => privateToggle!.click());
-    await flush();
-
-    const submitButton = Array.from(container.querySelectorAll("button"))
-      .find((button) => button.getAttribute("aria-label") === "Create task");
-    await waitForAssertion(() => expect(submitButton?.hasAttribute("disabled")).toBe(false));
-    await act(async () => submitButton!.click());
-    await flush();
-
-    expect(mockIssuesApi.create).toHaveBeenCalledWith(
-      "company-1",
-      expect.objectContaining({
-        title: "Private scratch task",
-        visibility: "private",
-        projectId: "personal-project",
-      }),
-    );
+    expect(mockIssuesApi.create).toHaveBeenCalledWith("company-1", expect.objectContaining({ parentId: "issue-1", projectId: "project-1" }));
+    expect(mockIssuesApi.create.mock.calls[0]?.[1]).not.toHaveProperty("visibility");
     act(() => root.unmount());
   });
 
@@ -961,7 +905,10 @@ describe("NewIssueDialog", () => {
     const { root } = renderDialog(container);
     await waitForAssertion(() => {
       expect(container.querySelector('[aria-label="Select model and effort"]')).not.toBeNull();
-      expect(container.querySelector('[aria-label="Effort"]')?.getAttribute("max")).toBe("6");
+      const choices = container.querySelectorAll('[role="group"][aria-label="Thinking"] button');
+      expect(Array.from(choices, (choice) => choice.textContent)).toEqual([
+        "Default", "Low", "Medium", "High", "Extra High", "Max", "Ultra",
+      ]);
     });
     expect(container.textContent).not.toContain("Codex options");
 
@@ -1071,7 +1018,7 @@ describe("NewIssueDialog", () => {
       id: "project-1", name: "Alpha", workspaces: [{ id: "source-default", isPrimary: true }],
       executionWorkspacePolicy: { enabled: true, defaultMode: "isolated_workspace" },
     }]);
-    localStorage.setItem("paperclip:issue-draft:user-1", JSON.stringify({
+    localStorage.setItem("paperclip:issue-draft", JSON.stringify({
       title: "Draft task", description: "", status: "todo", priority: "medium", assigneeValue: "",
       reviewerValue: "", approverValue: "", projectId: "project-1",
       projectWorkspaceId: "stale-source", selectedExecutionWorkspaceId: "stale-workspace", executionWorkspaceMode: "reuse_existing",
@@ -1342,12 +1289,14 @@ describe("NewIssueDialog", () => {
 
 
   it("restores a description-only draft", async () => {
-    localStorage.setItem("paperclip:issue-draft:user-1", JSON.stringify({
+    localStorage.setItem("paperclip:issue-draft", JSON.stringify({
       title: "", description: "Keep the request without a title", status: "todo", priority: "medium",
       assigneeValue: "", reviewerValue: "", approverValue: "", projectId: "",
       assigneeModelOverride: "", assigneeThinkingEffort: "", assigneeChrome: false,
     }));
     const { root } = renderDialog(container);
+    await flush();
+    await act(async()=>container.querySelector<HTMLElement>('[data-slot="new-issue-compact-control"]')!.click());
     await flush();
     await waitForAssertion(() => {
       expect((container.querySelector('textarea[aria-label="Describe a task…"]') as HTMLTextAreaElement).value).toBe("Keep the request without a title");
@@ -1369,61 +1318,6 @@ describe("NewIssueDialog", () => {
     expect(mockIssuesApi.create).toHaveBeenCalledWith("company-1", expect.objectContaining({ description: "Investigate the sign-in redirect and fix it" }));
     expect(mockIssuesApi.create.mock.calls[0][1]).not.toHaveProperty("title");
     await act(async () => root.unmount());
-  });
-
-  it.each([false, true])("creates a task from one description field (Coordinator %s)", async (enabled) => {
-    coordinatorState.enabled = enabled;
-    const { root } = renderDialog(container);
-    await flush();
-    expect(container.querySelector("#new-task-success-criteria")).toBeNull();
-    expect(container.querySelectorAll("textarea")).toHaveLength(1);
-    expect(container.textContent).not.toContain("New Task");
-    const submit = container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!;
-    expect(submit.disabled).toBe(true);
-    await typeTextareaValue(container.querySelector('textarea[aria-label="Describe a task…"]')!, "Write the launch post");
-    await waitForAssertion(() => expect(submit.disabled).toBe(false));
-    await act(async () => submit.click());
-    await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(1));
-    const payload = mockIssuesApi.create.mock.calls[0][1];
-    expect(payload.description).toBe("Write the launch post");
-    expect(payload).not.toHaveProperty("successCriteria");
-    expect(payload).not.toHaveProperty("title");
-    await act(async () => root.unmount());
-  });
-
-  it.each([
-    { enabled: false, description: "Write the launch post", criteria: "  Ready for review  ", expected: "Write the launch post\n\n## Success criteria\nReady for review" },
-    { enabled: true, description: "Write the launch post", criteria: "  Ready for review  ", expected: "Write the launch post\n\n## Success criteria\nReady for review" },
-    { enabled: true, description: "", criteria: "Ready for review", expected: "## Success criteria\nReady for review" },
-    { enabled: true, description: "Write the launch post", criteria: " \n ", expected: "Write the launch post" },
-  ])("restores legacy draft criteria into the editable description (Coordinator $enabled, criteria '$criteria')", async ({ enabled, description, criteria, expected }) => {
-    coordinatorState.enabled = enabled;
-    localStorage.setItem("paperclip:issue-draft:user-1", JSON.stringify({
-      title: "", description, successCriteria: criteria, status: "todo", priority: "medium",
-      assigneeValue: "", reviewerValue: "", approverValue: "", projectId: "",
-      assigneeModelOverride: "", assigneeThinkingEffort: "", assigneeChrome: false,
-    }));
-    const { root } = renderDialog(container);
-    await flush();
-    expect(container.querySelector("#new-task-success-criteria")).toBeNull();
-    const descriptionInput = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!;
-    expect(descriptionInput.value).toBe(expected);
-    const editedDescription = `${expected}\nKeep this edit.`;
-    await typeTextareaValue(descriptionInput, editedDescription);
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 850)); });
-    const savedDraft = JSON.parse(localStorage.getItem("paperclip:issue-draft:user-1")!);
-    expect(savedDraft.description).toBe(editedDescription);
-    expect(savedDraft).not.toHaveProperty("successCriteria");
-    await act(async () => root.unmount());
-    const reopened = renderDialog(container);
-    await flush();
-    expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!.value).toBe(editedDescription);
-    const submit = container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!;
-    await waitForAssertion(() => expect(submit.disabled).toBe(false));
-    await act(async () => submit.click());
-    await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(1));
-    expect(mockIssuesApi.create.mock.calls[0][1].description).toBe(editedDescription);
-    await act(async () => reopened.root.unmount());
   });
 
   it.each(["Corrected task title", ""])("lets users edit or clear an inherited title (%s)", async (nextTitle) => {
@@ -1550,6 +1444,7 @@ describe("NewIssueDialog", () => {
     dialogState.newIssueOpen = false;
     act(() => root.render(<QueryClientProvider client={queryClient}><NewIssueDialog /></QueryClientProvider>));
     dialogState.newIssueOpen = true;
+    dialogState.newProjectOpen = false;
     act(() => root.render(<QueryClientProvider client={queryClient}><NewIssueDialog /></QueryClientProvider>));
     await flush();
     act(() => submit().click());
@@ -1632,388 +1527,6 @@ describe("NewIssueDialog", () => {
     act(() => submit().click());
     await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(3));
     expect(mockIssuesApi.create.mock.calls[2][1].idempotencyKey).not.toBe(firstPayload.idempotencyKey);
-    act(() => root.unmount());
-  });
-
-  it("keeps a create that hit an outage and resends it with the same key", async () => {
-    const { ApiError } = await import("../api/client");
-    dialogState.newIssueDefaults = { title: "Created during a deploy" };
-    mockIssuesApi.create
-      .mockRejectedValueOnce(new ApiError("Unavailable", 503, { error: "tenant_app_unavailable" }))
-      .mockResolvedValue({ id: "issue-created", identifier: "PAP-9", companyId: "company-1", projectId: null });
-    const { root } = renderDialog(container);
-    await flush();
-    const button = (label: string) => Array.from(container.querySelectorAll("button"))
-      .find((item) => item.getAttribute("aria-label") === label || item.textContent === label)!;
-
-    act(() => button("Create task").click());
-    await waitForAssertion(() => expect(container.textContent).toContain("Sending when reconnected…"));
-    expect(container.textContent).not.toContain("tenant_app_unavailable");
-    expect(localStorage.getItem("paperclip:issue-draft:pending-create:user-1")).toContain(
-      mockIssuesApi.create.mock.calls[0][1].idempotencyKey,
-    );
-
-    // The waiting request is what gets created, so later edits are locked out.
-    expect(container.querySelector<HTMLInputElement>('input[aria-label="Task title"]')?.disabled).toBe(true);
-
-    act(() => button("Resend now").click());
-    await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(2));
-    expect(mockIssuesApi.create.mock.calls[1][1].idempotencyKey).toBe(mockIssuesApi.create.mock.calls[0][1].idempotencyKey);
-    await waitForAssertion(() => expect(dialogState.closeNewIssue).toHaveBeenCalled());
-    expect(localStorage.getItem("paperclip:issue-draft:pending-create:user-1")).toBeNull();
-    act(() => root.unmount());
-  });
-
-  it("shows why a resent create was rejected", async () => {
-    const { ApiError } = await import("../api/client");
-    dialogState.newIssueDefaults = { title: "Rejected on resend" };
-    mockIssuesApi.create
-      .mockRejectedValueOnce(new ApiError("Unavailable", 503, { error: "tenant_app_unavailable" }))
-      .mockRejectedValueOnce(new ApiError("Project is archived", 422, { error: "Project is archived" }));
-    const { root } = renderDialog(container);
-    await flush();
-    const button = (label: string) => Array.from(container.querySelectorAll("button"))
-      .find((item) => item.getAttribute("aria-label") === label || item.textContent === label)!;
-
-    act(() => button("Create task").click());
-    await waitForAssertion(() => expect(container.textContent).toContain("Sending when reconnected…"));
-    act(() => button("Resend now").click());
-    await waitForAssertion(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("Project is archived"));
-    expect(container.textContent).not.toContain("Sending when reconnected…");
-    expect(container.querySelector<HTMLInputElement>('input[aria-label="Task title"]')?.disabled).toBe(false);
-    act(() => root.unmount());
-  });
-
-  it("never creates a restored task without the files it was submitted with", async () => {
-    dialogState.newIssueDefaults = { title: "Has files" };
-    localStorage.setItem("paperclip:issue-draft:pending-create:user-1", JSON.stringify({
-      version: 1,
-      key: "paperclip:issue-draft:pending-create:user-1",
-      idempotencyKey: "create-key-123",
-      createdAt: Date.now(),
-      payload: {
-        fingerprint: "{}",
-        data: { companyId: "company-1", title: "Has files" },
-        stagedFileNames: ["spec.pdf"],
-      },
-    }));
-    const { root } = renderDialog(container);
-    await flush();
-
-    await waitForAssertion(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("spec.pdf"));
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Attach it again");
-    await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click(); });
-    await flush();
-    expect(mockIssuesApi.create).not.toHaveBeenCalled();
-    expect(localStorage.getItem("paperclip:issue-draft:pending-create:user-1")).toBeNull();
-    // The original key outlives the rejection, so it survives another reload.
-    expect(localStorage.getItem("paperclip:issue-draft:create-awaiting-files:user-1")).toContain("create-key-123");
-    act(() => root.unmount());
-
-    const reloaded = renderDialog(container);
-    await flush();
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("spec.pdf");
-    expect(localStorage.getItem("paperclip:issue-draft:create-awaiting-files:user-1")).toContain("create-key-123");
-    expect(mockIssuesApi.create).not.toHaveBeenCalled();
-    act(() => reloaded.root.unmount());
-  });
-
-  it.each([false, true])("keeps restored create payload immutable when files are reattached (changed title: %s)", async changed => {
-    mockIssuesApi.create.mockResolvedValue({ id: "issue-1", identifier: "PAP-1", companyId: "company-1" });
-    mockIssuesApi.uploadAttachment.mockResolvedValue({});
-    dialogState.newIssueDefaults = { title: "Has files" };
-    const spec = new File(["a"], "spec.pdf", { lastModified: 1 });
-    const notes = new File(["bb"], "notes.pdf", { lastModified: 2 });
-    localStorage.setItem("paperclip:issue-draft:pending-create:user-1", JSON.stringify({
-      version: 1,
-      key: "paperclip:issue-draft:pending-create:user-1",
-      idempotencyKey: "create-key-123",
-      createdAt: Date.now(),
-      payload: {
-        fingerprint: JSON.stringify({ stagedFiles: ["attachment::spec.pdf:1:1", "attachment::notes.pdf:2:2"] }),
-        data: { companyId: "company-1", title: "Has files" },
-        stagedFileNames: ["spec.pdf", "notes.pdf"],
-      },
-    }));
-    const { root } = renderDialog(container);
-    await flush();
-    await waitForAssertion(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("spec.pdf"));
-
-    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-    Object.defineProperty(input, "files", { configurable: true, value: [notes, spec] });
-    await act(async () => {
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await flush();
-    if (changed) await typeTextareaValue(container.querySelector<HTMLInputElement>('input[aria-label="Task title"]')!, "Changed after restore");
-    const send = container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!;
-    await act(async () => { send.click(); });
-    await flush();
-    if (changed) {
-      expect(mockIssuesApi.create).not.toHaveBeenCalled();
-      expect(container.textContent).toContain("original fields");
-    } else {
-      await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(1));
-      expect(mockIssuesApi.create.mock.calls[0][1].idempotencyKey).toBe("create-key-123");
-      expect(mockIssuesApi.create.mock.calls[0][1].title).toBe("Has files");
-    }
-    act(() => root.unmount());
-  });
-
-  it("drops an account's restored create and staged files when the account changes", async () => {
-    dialogState.newIssueDefaults = { title: "Account A saved task" };
-    const file = new File(["a"], "spec.pdf", { lastModified: 1 });
-    const original = JSON.stringify({ version: 1, key: "paperclip:issue-draft:create-awaiting-files:user-1", idempotencyKey: "account-a-create-key", createdAt: Date.now(), payload: { fingerprint: JSON.stringify({ stagedFiles: ["attachment::spec.pdf:1:1"] }), data: { companyId: "company-1", title: "Account A saved task" }, stagedFileNames: ["spec.pdf"] } });
-    localStorage.setItem("paperclip:issue-draft:create-awaiting-files:user-1", original);
-    const { root, queryClient } = renderDialog(container);
-    try {
-      await waitForAssertion(() => expect(container.textContent).toContain("spec.pdf"));
-      const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-      Object.defineProperty(input, "files", { configurable: true, value: [file] });
-      await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); }); await flush();
-      mockAuthApi.getSession.mockResolvedValue({ user: { id: "user-2" } });
-      queryClient.setQueryData(queryKeys.auth.session, { user: { id: "user-2" } });
-      await waitForAssertion(() => expect(container.querySelector<HTMLInputElement>('input[aria-label="Task title"]')?.value ?? "").toBe(""));
-      expect(container.textContent).not.toContain("spec.pdf");
-      expect(localStorage.getItem("paperclip:issue-draft:create-awaiting-files:user-1")).toBe(original);
-      await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!, "Account B fresh task");
-      mockIssuesApi.create.mockResolvedValue({ id: "task-b", identifier: "PAP-2", companyId: "company-1" });
-      await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click());
-      await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(1));
-      expect(mockIssuesApi.create.mock.calls[0][1].description).toBe("Account B fresh task");
-      expect(mockIssuesApi.create.mock.calls[0][1].idempotencyKey).not.toBe("account-a-create-key");
-      expect(mockIssuesApi.uploadAttachment).not.toHaveBeenCalled();
-    } finally { act(() => root.unmount()); queryClient.clear(); }
-  });
-
-  it.each(["user-1", "user-2"])("waits for fresh session verification before restoring a pending create (%s)", async verifiedUser => {
-    dialogState.newIssueDefaults = { title: "Saved task" };
-    localStorage.setItem("paperclip:issue-draft:pending-create:user-1", JSON.stringify({ version: 1,
-      key: "paperclip:issue-draft:pending-create:user-1", idempotencyKey: "unverified-create-key", createdAt: Date.now(),
-      payload: { fingerprint: "{}", data: { companyId: "company-1", title: "Saved task" }, stagedFileNames: [] } }));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } });
-    client.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-    const cache = startPersistedQueryCache(client, { storage: null, buildId: "test", eventTarget: null });
-    markCachedSession(client);
-    let complete!: (value: { user: { id: string } }) => void;
-    mockAuthApi.getSession.mockReturnValue(new Promise(resolve => { complete = resolve; }));
-    const { root } = renderDialog(container, [], client);
-    try {
-      await flush();
-      const resend = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Resend now");
-      if (resend) act(() => resend.click());
-      await waitForAssertion(() => expect(mockAuthApi.getSession).toHaveBeenCalled());
-      expect(mockIssuesApi.create).not.toHaveBeenCalled();
-      await act(async () => { complete({ user: { id: verifiedUser } }); });
-      if (verifiedUser === "user-1") {
-        await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(1));
-        expect(mockIssuesApi.create.mock.calls[0][1].idempotencyKey).toBe("unverified-create-key");
-      } else {
-        await flush();
-        expect(mockIssuesApi.create).not.toHaveBeenCalled();
-        expect(mockIssuesApi.uploadAttachment).not.toHaveBeenCalled();
-      }
-    } finally { act(() => root.unmount()); cache.dispose(); client.clear(); }
-  });
-
-  it.each([false, true])("retains a restored task backup after the debounce (session known=%s)", async (sessionKnown) => {
-    if (!sessionKnown) mockAuthApi.getSession.mockReturnValue(new Promise(() => {}));
-    localStorage.setItem("paperclip:issue-draft:user-1", JSON.stringify({
-      title: "", description: "Keep this restored backup", status: "todo", priority: "",
-      assigneeValue: "", reviewerValue: "", approverValue: "", watchdogAgentId: "", watchdogInstructions: "",
-      projectId: "", projectWorkspaceId: "", assigneeModelLane: "primary", assigneeModelOverride: "",
-      assigneeThinkingEffort: "", assigneeChrome: false, executionWorkspaceMode: "shared_workspace",
-      selectedExecutionWorkspaceId: "", workMode: "standard", isPrivate: false, composerSettings: null,
-    }));
-    const { root, queryClient } = renderDialog(container);
-    try {
-      await flush();
-      if (!sessionKnown) queryClient.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-      await waitForAssertion(() => expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')?.value).toBe("Keep this restored backup"));
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 850)); });
-      expect(JSON.parse(localStorage.getItem("paperclip:issue-draft:user-1") ?? "null")?.description).toBe("Keep this restored backup");
-      dialogState.newIssueOpen = false;
-      act(() => root.render(<QueryClientProvider client={queryClient}><NewIssueDialog /></QueryClientProvider>));
-      await flush();
-      dialogState.newIssueOpen = true;
-      act(() => root.render(<QueryClientProvider client={queryClient}><NewIssueDialog /></QueryClientProvider>));
-      await flush();
-      expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')?.value).toBe("Keep this restored backup");
-    } finally { act(() => root.unmount()); queryClient.clear(); }
-  });
-
-  it.each([false, true])("keeps erased task text erased after reopening (session known=%s)", async (sessionKnown) => {
-    if (!sessionKnown) mockAuthApi.getSession.mockReturnValue(new Promise(() => {}));
-    localStorage.setItem("paperclip:issue-draft:user-1", JSON.stringify({ title: "", description: "Older saved text" }));
-    const { root, queryClient } = renderDialog(container);
-    try {
-      await flush();
-      const editor = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!;
-      await typeTextareaValue(editor, "Erase this task text");
-      await typeTextareaValue(editor, "");
-      if (!sessionKnown) queryClient.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 850)); });
-      await waitForAssertion(() => expect(localStorage.getItem("paperclip:issue-draft:user-1")).toBeNull());
-      dialogState.newIssueOpen = false;
-      act(() => root.render(<QueryClientProvider client={queryClient}><NewIssueDialog /></QueryClientProvider>));
-      await flush();
-      dialogState.newIssueOpen = true;
-      act(() => root.render(<QueryClientProvider client={queryClient}><NewIssueDialog /></QueryClientProvider>));
-      await flush();
-      expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')?.value).toBe("");
-      expect(container.textContent).not.toContain("Erase this task text");
-    } finally { act(() => root.unmount()); queryClient.clear(); }
-  });
-
-  it.each([false, true])("keeps task typing through the first session lookup (storage unavailable=%s)", async (unavailable) => {
-    mockAuthApi.getSession.mockReturnValue(new Promise(() => {}));
-    const { root, queryClient } = renderDialog(container);
-    let storage: ReturnType<typeof vi.spyOn> | undefined;
-    try {
-      await flush();
-      await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!, "Typed before account lookup");
-      if (unavailable) storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Storage unavailable"); });
-      queryClient.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-      await flush(); await flush();
-      expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')?.value).toBe("Typed before account lookup");
-      if (!unavailable) expect(localStorage.getItem("paperclip:issue-draft:user-1")).toContain("Typed before account lookup");
-      expect(mockIssuesApi.create).not.toHaveBeenCalled();
-    } finally { storage?.mockRestore(); act(() => root.unmount()); queryClient.clear(); }
-  });
-
-  it.each([["image/png", "picker"], ["", "picker"], ["application/octet-stream", "picker"], ["image/png", "screen drop"]])("shows staged images with MIME '%s' from %s and uploads only retained files", async (type, source) => {
-    dialogState.newIssueDefaults = { title: "Review image references" };
-    mockIssuesApi.create.mockResolvedValue({ id: "image-task", identifier: "PAP-1", companyId: "company-1" });
-    mockIssuesApi.uploadAttachment.mockResolvedValue({});
-    const { root, queryClient } = renderDialog(container);
-    try {
-      await flush();
-      const editor = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!;
-      await typeTextareaValue(editor, "Keep this caption");
-      const retained = new File(["image"], "reference.png", { type });
-      const removed = new File(["other"], "removed.png", { type: "image/png" });
-      if (source === "screen drop") {
-        const event = new Event("drop", { bubbles: true, cancelable: true });
-        Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files: [retained, removed] } });
-        await act(async () => { document.body.dispatchEvent(event); });
-        expect(event.defaultPrevented).toBe(true);
-      } else {
-        const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-        Object.defineProperty(input, "files", { configurable: true, value: [retained, removed] });
-        await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-      }
-      await flush();
-      const row = container.querySelector('[data-testid="task-chat-composer-images"]')!;
-      expect(row.querySelectorAll("img")).toHaveLength(2);
-      expect(row.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(editor.value).toBe("Keep this caption");
-      await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Remove removed.png"]')!.click(); });
-      await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click(); });
-      await waitForAssertion(() => expect(mockIssuesApi.uploadAttachment).toHaveBeenCalledTimes(1));
-      expect(mockIssuesApi.uploadAttachment).toHaveBeenCalledWith("company-1", "image-task", retained);
-      expect(mockIssuesApi.create.mock.calls[0][1].description).toBe("Keep this caption");
-      expect(mockAssetsApi.uploadImage).not.toHaveBeenCalled();
-    } finally { act(() => root.unmount()); queryClient.clear(); }
-  });
-
-  it("restores staged image bytes after remount and clears them after creation", async () => {
-    dialogState.newIssueDefaults = { title: "Retain these images" };
-    const file = new File(["image bytes"], "reference.png", { type: "image/png", lastModified: 12 });
-    const first = renderDialog(container);
-    await flush();
-    await waitForAssertion(() => expect(container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.disabled).toBe(false));
-    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-    Object.defineProperty(input, "files", { configurable: true, value: [file] });
-    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-    await flush();
-    expect(storedFiles.get(JSON.stringify(["user-1", "company-1"]))?.[0].file).toBe(file);
-    act(() => first.root.unmount());
-    first.queryClient.clear();
-    const second = renderDialog(container);
-    try {
-      await flush();
-      await waitForAssertion(() => expect(container.querySelector('img[alt="reference.png"]')).not.toBeNull());
-      await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click(); });
-      await waitForAssertion(() => expect(mockIssuesApi.uploadAttachment).toHaveBeenCalledWith("company-1", "issue-2", file));
-      await waitForAssertion(() => expect(storedFiles.get(JSON.stringify(["user-1", "company-1"])) ?? []).toEqual([]));
-    } finally { act(() => second.root.unmount()); second.queryClient.clear(); }
-  });
-
-  it.each(["create", "upload"] as const)("stops old staged work after an account change during %s", async (during) => {
-    dialogState.newIssueDefaults = { title: "Account A in-flight task" };
-    let finish!: (value: unknown) => void;
-    const waiting = new Promise(resolve => { finish = resolve; });
-    const created = { id: "task-a", identifier: "PAP-1", companyId: "company-1" };
-    mockIssuesApi.create.mockImplementation(() => during === "create" ? waiting : Promise.resolve(created));
-    mockIssuesApi.uploadAttachment.mockImplementation(() => during === "upload" ? waiting : Promise.resolve({}));
-    const { root, queryClient } = renderDialog(container);
-    try {
-      await flush(); await flush();
-      const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-      Object.defineProperty(input, "files", { configurable: true, value: [new File(["a"], "first.pdf"), new File(["b"], "second.pdf")] });
-      await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); }); await flush();
-      await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click(); });
-      await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(1));
-      if (during === "upload") await waitForAssertion(() => expect(mockIssuesApi.uploadAttachment).toHaveBeenCalledTimes(1));
-      const key = mockIssuesApi.create.mock.calls[0][1].idempotencyKey;
-      mockAuthApi.getSession.mockResolvedValue({ user: { id: "user-2" } });
-      queryClient.setQueryData(queryKeys.auth.session, { user: { id: "user-2" } });
-      await flush(); await flush();
-      finish(during === "create" ? created : {});
-      await waitForAssertion(() => {
-        const mutation = queryClient.getMutationCache().getAll().find(item => (item.state.variables as { input?: { idempotencyKey?: string } } | undefined)?.input?.idempotencyKey === key);
-        expect(mutation?.state.status).toMatch(/^(success|error)$/);
-      });
-      expect(mockIssuesApi.uploadAttachment).toHaveBeenCalledTimes(during === "create" ? 0 : 1);
-      expect(dialogState.closeNewIssue).not.toHaveBeenCalled();
-      expect(localStorage.getItem("paperclip:issue-draft:pending-create:user-1")).toContain(key);
-      expect(container.textContent).not.toContain("Account A in-flight task");
-    } finally { act(() => root.unmount()); queryClient.clear(); }
-  });
-
-  it("restores original document keys when colliding document names are reattached in reverse", async () => {
-    dialogState.newIssueDefaults = { title: "Has documents" };
-    mockIssuesApi.create.mockResolvedValue({ id: "issue-1", identifier: "PAP-1", companyId: "company-1" });
-    mockIssuesApi.upsertDocument.mockResolvedValue({});
-    const markdown = new File(["a"], "notes.md", { type: "text/markdown", lastModified: 1 });
-    const text = new File(["bb"], "notes.txt", { type: "text/plain", lastModified: 2 });
-    localStorage.setItem("paperclip:issue-draft:create-awaiting-files:user-1", JSON.stringify({ version: 1, key: "paperclip:issue-draft:create-awaiting-files:user-1", idempotencyKey: "original-doc-create-key", createdAt: Date.now(), payload: { fingerprint: JSON.stringify({ stagedFiles: ["document:notes:notes.md:1:1", "document:notes-2:notes.txt:2:2"] }), data: { companyId: "company-1", title: "Has documents" }, stagedFileNames: ["notes.md", "notes.txt"] } }));
-    const { root } = renderDialog(container);
-    try {
-      await waitForAssertion(() => expect(container.textContent).toContain("notes.md"));
-      const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-      Object.defineProperty(input, "files", { configurable: true, value: [text, markdown] });
-      await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); }); await flush();
-      await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click());
-      await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(1));
-      expect(mockIssuesApi.create.mock.calls[0][1].idempotencyKey).toBe("original-doc-create-key");
-      await waitForAssertion(() => expect(mockIssuesApi.upsertDocument).toHaveBeenCalledTimes(2));
-      expect(mockIssuesApi.upsertDocument).toHaveBeenCalledWith("issue-1", "notes", expect.objectContaining({ body: "a" }));
-      expect(mockIssuesApi.upsertDocument).toHaveBeenCalledWith("issue-1", "notes-2", expect.objectContaining({ body: "bb" }));
-    } finally { act(() => root.unmount()); }
-  });
-
-  it("restores a saved subtask's parent and goal when opened from the normal New Task action", async () => {
-    dialogState.newIssueDefaults = {};
-    mockIssuesApi.create.mockResolvedValue({ id: "issue-1", identifier: "PAP-1", companyId: "company-1" });
-    mockIssuesApi.uploadAttachment.mockResolvedValue({});
-    mockIssuesApi.get.mockResolvedValue({ id: "parent-1", identifier: "PAP-2", title: "Parent", isPrivate: false });
-    localStorage.setItem("paperclip:issue-draft:user-1", JSON.stringify({ title: "Saved subtask", description: "", status: "todo", priority: "", projectId: "", assigneeValue: "" }));
-    localStorage.setItem("paperclip:issue-draft:create-awaiting-files:user-1", JSON.stringify({
-      version: 1, key: "paperclip:issue-draft:create-awaiting-files:user-1", idempotencyKey: "subtask-key-123", createdAt: Date.now(),
-      payload: { fingerprint: JSON.stringify({ stagedFiles: ["attachment::spec.pdf:1:1"] }),
-        data: { companyId: "company-1", title: "Saved subtask", parentId: "parent-1", goalId: "goal-1" }, stagedFileNames: ["spec.pdf"] },
-    }));
-    const { root } = renderDialog(container);
-    await flush();
-    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-    Object.defineProperty(input, "files", { configurable: true, value: [new File(["a"], "spec.pdf", { lastModified: 1 })] });
-    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-    await flush();
-    await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Create sub-task"]')!.click(); });
-    await flush();
-    expect(mockIssuesApi.create).toHaveBeenCalledTimes(1);
-    expect(mockIssuesApi.create.mock.calls[0]?.[1]).toMatchObject({ idempotencyKey: "subtask-key-123", title: "Saved subtask", parentId: "parent-1", goalId: "goal-1" });
     act(() => root.unmount());
   });
 
@@ -2246,7 +1759,7 @@ describe("NewIssueDialog", () => {
     act(() => root.unmount());
   });
 
-  it("submits the parent assignee when a sub-issue opens with inherited defaults", async () => {
+  it("rejects a non-lead inherited assignee instead of submitting it", async () => {
     dialogState.newIssueDefaults = {
       parentId: "issue-1",
       parentIdentifier: "PAP-1",
@@ -2269,16 +1782,8 @@ describe("NewIssueDialog", () => {
     });
     await flush();
 
-    expect(mockIssuesApi.create).toHaveBeenCalledWith(
-      "company-1",
-      expect.objectContaining({
-        title: "Child issue",
-        parentId: "issue-1",
-        goalId: "goal-1",
-        projectId: "project-1",
-        assigneeAgentId: "agent-1",
-      }),
-    );
+    expect(mockIssuesApi.create).not.toHaveBeenCalled();
+    expect(toastState.pushToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Choose the CEO or a team lead" }));
 
     act(() => root.unmount());
   });
@@ -2304,7 +1809,7 @@ describe("NewIssueDialog", () => {
     act(() => root.unmount());
   });
 
-  it("tracks the mobile visual viewport and keeps the focused editor visible above the keyboard", async () => {
+  it("fits the centered dialog to a constrained visual viewport", async () => {
     const visualViewport = new EventTarget() as EventTarget & {
       height: number;
       offsetTop: number;
@@ -2359,6 +1864,38 @@ describe("NewIssueDialog", () => {
     expect(dialogContent?.style.translate).toBe("var(--pct-neg-50)");
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
 
+    act(() => root.unmount());
+  });
+
+  it("scrolls the focused mobile editor inside the dialog without scrolling the page", async () => {
+    sidebarState.isMobile = true;
+    const visualViewport = Object.assign(new EventTarget(), { height: 844, offsetTop: 0 });
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: visualViewport });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
+
+    const { root } = renderDialog(container);
+    await flush();
+
+    const descriptionInput = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Describe a task…"]',
+    )!;
+    const body = descriptionInput.closest<HTMLElement>(".overscroll-contain")!;
+    vi.spyOn(body, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 360, 390, 300));
+    vi.spyOn(descriptionInput, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 600, 390, 100));
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(descriptionInput, "scrollIntoView", { value: scrollIntoView });
+    descriptionInput.focus();
+
+    visualViewport.height = 360;
+    visualViewport.offsetTop = 300;
+    await act(async () => {
+      visualViewport.dispatchEvent(new Event("resize"));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+
+    expect(body.scrollTop).toBe(40);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(descriptionInput);
     act(() => root.unmount());
   });
 
@@ -2487,7 +2024,7 @@ describe("NewIssueDialog", () => {
       enableIsolatedWorkspaces: false,
     });
     localStorage.setItem(
-      "paperclip:issue-draft:user-1",
+      "paperclip:issue-draft",
       JSON.stringify({
         title: "Watched task",
         description: "",
@@ -2507,6 +2044,8 @@ describe("NewIssueDialog", () => {
     );
 
     const { root } = renderDialog(container);
+    await flush();
+    await act(async()=>container.querySelector<HTMLElement>('[data-slot="new-issue-compact-control"]')!.click());
     await flush();
 
 
@@ -2549,15 +2088,95 @@ describe("NewIssueDialog", () => {
     act(() => root.unmount());
   });
 
+  it("uses the selected agent's server capability before enabling Goal", async () => {
+    mockAgentsApi.list.mockResolvedValue(defaultAgents);
+    mockIssuesApi.getAgentRunnerGoalCapability.mockResolvedValue({ availability: "unsupported", actions: [], verified: true, reason: "This runtime cannot start Goals." });
+    dialogState.newIssueDefaults = { projectId: "project-1", assigneeAgentId: "ceo" };
+    const { root } = renderDialog(container);
+    await waitForAssertion(() => expect(container.querySelector('[data-testid="composer-add-goal"]')?.textContent).toContain("This runtime cannot start Goals."));
+    expect(mockIssuesApi.getAgentRunnerGoalCapability).toHaveBeenCalledWith("company-1", "ceo");
+    expect(container.querySelector<HTMLButtonElement>('[data-testid="composer-add-goal"]')?.disabled).toBe(true);
+    act(() => root.unmount());
+  });
+
+  it("submits a selected initial goal as typed intent with a retry key", async () => {
+    mockAgentsApi.list.mockResolvedValue(defaultAgents.map(agent => agent.id === "ceo"
+      ? { ...agent, adapterType: "paperclip_runner", adapterConfig: { provider: "codex" } } : agent));
+    dialogState.newIssueDefaults = { projectId: "project-1", assigneeAgentId: "ceo" };
+    const { root } = renderDialog(container);
+    await waitForAssertion(() => expect(container.querySelector('[data-testid="task-chat-composer-assignee-label"]')?.textContent).toBe("CEO"));
+    await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!, "/goal Ship the feature");
+    await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click(); });
+    await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledWith("company-1", expect.objectContaining({
+      initialRunnerGoal: { objective: "Ship the feature" }, description: "Ship the feature", idempotencyKey: expect.any(String),
+    })));
+    act(() => root.unmount());
+  });
+
+  it.each([
+    "goal_control_wake_skipped",
+    "initial_goal_admission_pending",
+  ])("retries the saved task after Goal admission returns %s", async (code) => {
+    const issueId = "12345678-1234-4234-8234-123456789abc";
+    mockIssuesApi.create.mockRejectedValueOnce(new ApiError("Admission unavailable", 422, { code, issueId }));
+    mockAgentsApi.list.mockResolvedValue(defaultAgents.map(agent => agent.id === "ceo"
+      ? { ...agent, adapterType: "paperclip_runner", adapterConfig: { provider: "codex" } } : agent));
+    dialogState.newIssueDefaults = { projectId: "project-1", assigneeAgentId: "ceo" };
+    const { root } = renderDialog(container);
+    await waitForAssertion(() => expect(container.querySelector('[data-testid="task-chat-composer-assignee-label"]')?.textContent).toBe("CEO"));
+    await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!, "/goal Ship the feature");
+    await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click(); });
+    await waitForAssertion(() => expect(toastState.pushToast).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Task saved. Goal start is pending.", action: { label: "Open task", href: `/PAP/issues/${issueId}` },
+    })));
+    expect(dialogState.closeNewIssue).not.toHaveBeenCalled();
+    const firstRequest = mockIssuesApi.create.mock.calls[0][1];
+    await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click(); });
+    await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(2));
+    expect(mockIssuesApi.create.mock.calls[1][1]).toEqual(firstRequest);
+    act(() => root.unmount());
+  });
+
+  it.each([
+    [{ workMode: "planning" }, "Choose standard mode to start a goal."],
+    [{ status: "backlog" }, "Set the task to Up Next to start a goal."],
+  ])("explains why Goal is unavailable for %j", async (defaults, reason) => {
+    mockAgentsApi.list.mockResolvedValue(defaultAgents.map(agent => agent.id === "ceo"
+      ? { ...agent, adapterType: "paperclip_runner", adapterConfig: { provider: "codex" } } : agent));
+    dialogState.newIssueDefaults = { projectId: "project-1", assigneeAgentId: "ceo", ...defaults };
+    const { root } = renderDialog(container);
+    await waitForAssertion(() => expect(container.querySelector('[data-testid="composer-add-goal"]')?.textContent).toContain(reason));
+    expect(container.querySelector<HTMLButtonElement>('[data-testid="composer-add-goal"]')?.disabled).toBe(true);
+    act(() => root.unmount());
+  });
+
+  it("does not start a new goal before staged files are attached", async () => {
+    mockAgentsApi.list.mockResolvedValue(defaultAgents.map(agent => agent.id === "ceo"
+      ? { ...agent, adapterType: "paperclip_runner", adapterConfig: { provider: "codex" } } : agent));
+    dialogState.newIssueDefaults = { projectId: "project-1", assigneeAgentId: "ceo" };
+    const { root } = renderDialog(container);
+    await waitForAssertion(() => expect(container.querySelector('[data-testid="task-chat-composer-assignee-label"]')?.textContent).toBe("CEO"));
+    await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!, "/goal Ship the feature");
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { configurable: true, value: [new File(["draft"], "notes.txt", { type: "text/plain" })] });
+    act(() => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click(); });
+    expect(mockIssuesApi.create).not.toHaveBeenCalled();
+    expect(toastState.pushToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Remove pending files" }));
+    act(() => root.unmount());
+  });
+
   it("restores shared model, effort, and fast settings into the created task", async () => {
     mockAgentsApi.list.mockResolvedValue([{ id: "agent-1", name: "Coder", status: "active", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} }]);
-    localStorage.setItem("paperclip:issue-draft:user-1", JSON.stringify({
+    localStorage.setItem("paperclip:issue-draft", JSON.stringify({
       title: "", description: "Use the saved run settings", status: "todo", priority: "medium",
       assigneeValue: "agent:agent-1", projectId: "", workMode: "planning",
       composerSettings: { model: "gpt-6-astra", effort: "ultra", fast: true },
     }));
     const { root } = renderDialog(container);
     await waitForAssertion(() => expect(container.textContent).toContain("Coder"));
+    await act(async()=>container.querySelector<HTMLElement>('[data-slot="new-issue-compact-control"]')!.click());
+    await flush();
     await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click(); });
     await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledWith("company-1", expect.objectContaining({
       assigneeAgentId: "agent-1", workMode: "planning",
@@ -2586,71 +2205,4 @@ describe("NewIssueDialog", () => {
     });
   });
 
-});
-
-describe("addStagedFilesToIssue", () => {
-  beforeEach(() => {
-    vi.stubGlobal("crypto", webcrypto);
-    localStorage.clear();
-    mockIssuesApi.uploadAttachment.mockReset();
-  });
-
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("keeps a confirmed upload receipt when ownership changes before the next file", async () => {
-    const files = ["one", "two"].map((name, index) => ({ id: name, kind: "attachment" as const, file: new File([name], `${name}.pdf`, { lastModified: index + 1 }) }));
-    let owned = true;
-    const assertCurrentOwner = () => { if (!owned) throw new Error("Account changed"); };
-    mockIssuesApi.uploadAttachment.mockResolvedValue({}).mockImplementationOnce(async () => { owned = false; return {}; });
-    const input = { companyId: "company-1", issueId: "task-1", stagedFiles: files, idempotencyKey: "original-upload-request", assertCurrentOwner };
-    await expect(addStagedFilesToIssue(input)).rejects.toThrow("Account changed");
-    expect(mockIssuesApi.uploadAttachment).toHaveBeenCalledTimes(1);
-    owned = true;
-    await expect(addStagedFilesToIssue(input)).resolves.toEqual([]);
-    expect(mockIssuesApi.uploadAttachment.mock.calls.map(call => call[2].name)).toEqual(["one.pdf", "two.pdf"]);
-  });
-
-  it("uploads distinct files with the same metadata instead of treating one as a receipt", async () => {
-    const stagedFiles = ["a", "b"].map((body, index) => ({
-      id: `staged-${index}`,
-      kind: "attachment" as const,
-      file: new File([body], "report.txt", { lastModified: 123 }),
-    }));
-    mockIssuesApi.uploadAttachment.mockResolvedValue({});
-    expect(await addStagedFilesToIssue({ companyId: "company-1", issueId: "issue-1", idempotencyKey: "metadata-collision", stagedFiles })).toEqual([]);
-    expect(mockIssuesApi.uploadAttachment).toHaveBeenCalledTimes(2);
-    expect(mockIssuesApi.uploadAttachment.mock.calls[0]?.[2]).toBe(stagedFiles[0]!.file);
-    expect(mockIssuesApi.uploadAttachment.mock.calls[1]?.[2]).toBe(stagedFiles[1]!.file);
-  });
-
-  it("still uploads files when browser hashing is unavailable", async () => {
-    vi.stubGlobal("crypto", {});
-    const stagedFiles = ["a", "b"].map((body, index) => ({
-      id: `staged-${index}`, kind: "attachment" as const,
-      file: new File([body], "report.txt", { lastModified: 123 }),
-    }));
-    mockIssuesApi.uploadAttachment.mockResolvedValue({});
-    expect(await addStagedFilesToIssue({ companyId: "company-1", issueId: "issue-1", idempotencyKey: "hashing-unavailable", stagedFiles })).toEqual([]);
-    expect(mockIssuesApi.uploadAttachment).toHaveBeenCalledTimes(2);
-  });
-
-  it("never adds a file twice when a create replays after a reload mid-upload", async () => {
-    const spec = { id: "staged-1", kind: "attachment" as const, file: new File(["a"], "spec.pdf", { lastModified: 1 }) };
-    const notes = { id: "staged-2", kind: "attachment" as const, file: new File(["bb"], "notes.txt", { lastModified: 2 }) };
-    mockIssuesApi.uploadAttachment.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("Upload interrupted"));
-    const target = { companyId: "company-1", issueId: "issue-1", idempotencyKey: "create-key-123" };
-    expect(await addStagedFilesToIssue({ ...target, stagedFiles: [spec, notes] })).toEqual(["notes.txt"]);
-
-    // Reattached after a reload: new staging ids, the same files, the same key.
-    mockIssuesApi.uploadAttachment.mockResolvedValue({});
-    expect(await addStagedFilesToIssue({
-      ...target,
-      stagedFiles: [{ ...spec, id: "staged-3" }, { ...notes, id: "staged-4" }],
-    })).toEqual([]);
-    expect(mockIssuesApi.uploadAttachment.mock.calls.map((call) => (call[2] as File).name)).toEqual([
-      "spec.pdf",
-      "notes.txt",
-      "notes.txt",
-    ]);
-  });
 });

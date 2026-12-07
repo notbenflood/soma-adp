@@ -63,8 +63,11 @@ describeEmbeddedPostgres("native task monitors", () => {
       await value.call({ taskId: targetId, idempotencyKey: "notify-clear", monitor: null });
       expect(events).toEqual(["intent", "settled"]);
       events.length = 0;
-      await db.update(issues).set({ assigneeAgentId: null }).where(eq(issues.id, targetId));
-      await expect(value.call({ ...original, idempotencyKey: "notify-forbidden" })).rejects.toThrow();
+      // Ownership is permanent once set, so "no longer owned" is represented by a
+      // task that was never assigned to this agent, not by clearing targetId's owner.
+      const [foreignTarget] = await db.insert(issues).values({ companyId: value.companyId,
+        title: "Never owned monitor", status: "in_review" }).returning();
+      await expect(value.call({ taskId: foreignTarget.id, idempotencyKey: "notify-forbidden", monitor: value.monitor })).rejects.toThrow();
       expect(events).toEqual([]);
     } finally { unsubscribe(); }
   });
@@ -191,8 +194,10 @@ describeEmbeddedPostgres("native task monitors", () => {
     await expect(value.call({ taskId: other.issueId, idempotencyKey: "foreign", monitor: value.monitor })).rejects.toThrow("Task not found");
     const otherAgent = randomUUID();
     await db.insert(agents).values({ id: otherAgent, companyId: value.companyId, name: "Other", adapterType: "paperclip_runner" });
-    await db.update(issues).set({ assigneeAgentId: otherAgent }).where(eq(issues.id, targetId));
-    await expect(value.call({ taskId: targetId, idempotencyKey: "other", monitor: value.monitor })).rejects.toThrow();
+    // Ownership is permanent once set; represent foreign ownership with a separate
+    // task assigned to the other agent from creation, not a reassignment of targetId.
+    const [foreignTarget] = await db.insert(issues).values({ companyId: value.companyId, title: "Foreign owned check", status: "in_review", assigneeAgentId: otherAgent }).returning();
+    await expect(value.call({ taskId: foreignTarget.id, idempotencyKey: "other", monitor: value.monitor })).rejects.toThrow();
   });
 
   it("rejects invalid schedules, exhausted bounds and ineligible tasks without writes", async () => {

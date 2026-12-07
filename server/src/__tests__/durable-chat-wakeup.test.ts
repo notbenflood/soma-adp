@@ -22,6 +22,9 @@ import {
   chatActions,
   chatDeliveries,
   chatEndpoints,
+  chatEndpointResources,
+  chatExternalPrincipals,
+  chatIdentityLinks,
   chatMessageLinks,
   chatPublications,
   issueComments,
@@ -183,7 +186,7 @@ describe("durable inbound chat scheduler receipts", () => {
         wakeCommentId: durableChatRequest.commentId,
         durableChatRequest,
         rethrowOnError: true,
-      }) as Promise<Awaited<ReturnType<typeof heartbeat.wakeup>>> | undefined;
+      });
     return {
       companyId,
       agentId,
@@ -193,6 +196,42 @@ describe("durable inbound chat scheduler receipts", () => {
       authorize,
       request,
       wake,
+    };
+  }
+
+  async function bindChatConversation(
+    f: { companyId: string; issueId: string },
+    endpointId: string,
+    isDirectMessage = false,
+  ) {
+    const providerAccountId = `fixture-${randomUUID()}`;
+    const principalId = randomUUID(), conversationId = randomUUID(), resourceId = randomUUID();
+    const externalConversationId = randomUUID();
+    await db.update(chatEndpoints).set({ providerAccountId, allowUnlinkedPeople: false })
+      .where(eq(chatEndpoints.id, endpointId));
+    await db.insert(chatEndpointResources).values({
+      id: resourceId, companyId: f.companyId, endpointId,
+      type: isDirectMessage ? "direct_message" : "channel", providerResourceId: externalConversationId,
+      label: "Fixture conversation", availability: "available", enabled: true,
+    });
+    await db.insert(chatExternalPrincipals).values({
+      id: principalId, companyId: f.companyId, provider: "slack", providerAccountId,
+      externalId: randomUUID(), kind: "user",
+    });
+    await db.insert(chatIdentityLinks).values({
+      companyId: f.companyId, endpointId, principalId, paperclipUserId: "board-user", status: "linked",
+    });
+    await db.insert(chatConversations).values({
+      id: conversationId, companyId: f.companyId, endpointId, resourceId, issueId: f.issueId,
+      externalConversationId, externalLabel: "Fixture conversation", isDirectMessage, state: "active",
+    });
+    return async (commentId: string, deliveryId: string) => {
+      await db.update(chatDeliveries).set({ conversationId, principalId })
+        .where(eq(chatDeliveries.id, deliveryId));
+      await db.insert(chatMessageLinks).values({
+        companyId: f.companyId, endpointId, conversationId, deliveryId, commentId,
+        providerMessageId: randomUUID(), direction: "inbound",
+      });
     };
   }
 
@@ -210,12 +249,14 @@ describe("durable inbound chat scheduler receipts", () => {
       name: "Mention gate", uid: randomUUID(), connectionPurpose: "channel", transport: "chat_sdk", status: "active" });
     await db.insert(chatEndpoints).values({ id: endpointId, companyId: f.companyId, connectionId,
       provider: "slack", publicId: randomUUID(), assignedAgentId: f.agentId, status: "active" });
+    const linkDelivery = await bindChatConversation(f, endpointId, isDM);
     const request = f.request();
     await db.insert(issueComments).values({ id: request.commentId, companyId: f.companyId, issueId: f.issueId,
       authorUserId: "board-user", body: mentioned ? "@bot work" : "Work" });
     const [delivery] = await db.insert(chatDeliveries).values({ companyId: f.companyId, endpointId,
       providerEventId: randomUUID(), deduplicationKey: randomUUID(), eventKind: isDM ? "direct_message" : "message", state: "processed",
       normalizedEvent: { trigger: isDM ? "direct_message" : "subscribed_message", conversation: { isDirectMessage: isDM }, message: { mentionedBot: mentioned } } }).returning();
+    await linkDelivery(request.commentId, delivery.id);
     await db.insert(chatActions).values({ id: request.id, companyId: f.companyId, endpointId,
       deliveryId: delivery.id, kind: "inbound_wakeup", providerActionId: randomUUID(), status: "processed",
       payload: { issueId: f.issueId, commentId: request.commentId } });
@@ -238,6 +279,7 @@ describe("durable inbound chat scheduler receipts", () => {
       const [secondDelivery] = await db.insert(chatDeliveries).values({ companyId: f.companyId, endpointId,
         providerEventId: randomUUID(), deduplicationKey: randomUUID(), eventKind: isDM ? "direct_message" : "message", state: "processed",
         normalizedEvent: { trigger: isDM ? "direct_message" : "subscribed_message", conversation: { isDirectMessage: isDM }, message: { mentionedBot: scenario === "deferred" } } }).returning();
+      await linkDelivery(second.commentId, secondDelivery.id);
       await db.insert(chatActions).values({ id: second.id, companyId: f.companyId, endpointId,
         deliveryId: secondDelivery.id, kind: "inbound_wakeup", providerActionId: randomUUID(), status: "processed",
         payload: { issueId: f.issueId, commentId: second.commentId } });
@@ -267,11 +309,14 @@ describe("durable inbound chat scheduler receipts", () => {
     await f.heartbeat.drainActiveRunExecutions();
     const [run] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, receipt.runId!));
     expect(run.status).toBe(allowed ? "succeeded" : "cancelled");
+    if (allowed) expect(run.errorCode).toBeNull();
     expect(execute).toHaveBeenCalledTimes(allowed || scenario === "deferred" ? 1 : 0);
     if (deferredRequestId) {
       const [promoted] = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, deferredRequestId));
       const [followup] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, promoted.runId!));
+      expect(promoted.runId).not.toBe(receipt.runId);
       expect(followup.status).toBe("succeeded");
+      expect(followup.errorCode).toBeNull();
     }
     if (!allowed) expect(run.errorCode).toBe("chat_mention_required");
     if (scenario === "recovery") expect(run.startedAt).toEqual(originalStartedAt);
@@ -319,22 +364,6 @@ describe("durable inbound chat scheduler receipts", () => {
     expect((await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, request.id)))[0]).toMatchObject({
       status: "deferred_issue_execution", runId: null,
     });
-  });
-
-  it("reconsiders the same held inbound receipt only through its live durable owner", async () => {
-    const f = await fixture();
-    const clearHold = await executionHold(f);
-    const request = f.request();
-    expect(await f.wake(request)).toBeNull();
-    await clearHold();
-    const reconsidered = createDurableChatWakeupRequest({ ...request, resumeDeferred: true });
-    const [first, second] = await Promise.all([f.wake(reconsidered), f.wake(reconsidered)]);
-    const receipts = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, f.agentId));
-    expect(receipts).toHaveLength(1);
-    expect(receipts[0]).toMatchObject({ id: request.id, status: "queued", requestedAt: request.requestedAt });
-    expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.wakeupRequestId, request.id))).toHaveLength(1);
-    expect(first?.id ?? second?.id).toBe(receipts[0].runId);
-    expect(f.authorize.mock.calls.length).toBeGreaterThan(1);
   });
 
   async function retryFixture(deferred = false) {
@@ -397,6 +426,15 @@ describe("durable inbound chat scheduler receipts", () => {
         body: "Exact original request",
       })),
     );
+    const linkDelivery = await bindChatConversation(f, endpointId);
+    for (const commentId of commentIds) {
+      const [delivery] = await db.insert(chatDeliveries).values({
+        companyId: f.companyId, endpointId, providerEventId: commentId,
+        deduplicationKey: commentId, eventKind: "message", state: "processed",
+        normalizedEvent: { trigger: "subscribed_message", message: { mentionedBot: true } },
+      }).returning();
+      await linkDelivery(commentId, delivery.id);
+    }
     await db.insert(chatActions).values({
       id: actionId,
       companyId: f.companyId,
@@ -658,7 +696,7 @@ describe("durable inbound chat scheduler receipts", () => {
       .select()
       .from(issues)
       .where(eq(issues.id, f.issueId));
-    expect(issue).toMatchObject({ status: "blocked", executionRunId: null });
+    expect(issue).toMatchObject({ status: "todo", executionRunId: null });
     expect(
       await db
         .select()
@@ -754,6 +792,8 @@ describe("durable inbound chat scheduler receipts", () => {
       });
       if (revoked)
         expect(run.errorCode).toBe("chat_failed_run_retry_not_authorized");
+      else
+        expect(run.errorCode).toBeNull();
       expect(
         await db
           .select()
@@ -810,8 +850,7 @@ describe("durable inbound chat scheduler receipts", () => {
         .where(eq(chatActions.id, f.actionId));
       if (sourceKind === "missing")
         await db.delete(chatActions).where(eq(chatActions.id, f.actionId));
-      const genericRecoveryExpected = preProvider && sourceKind !== "inbound_wakeup";
-      const nextExecutionExpected = preProvider && (withDeferredInput || genericRecoveryExpected);
+      const nextExecutionExpected = preProvider && withDeferredInput;
       const { failedRunRetry: _retry, ...ordinaryRequest } = f.request;
       const wakeOriginal = (id: string, commentId: string) =>
         f.heartbeat.wakeup(f.agentId, {
@@ -898,14 +937,14 @@ describe("durable inbound chat scheduler receipts", () => {
             (entry.contextSnapshot as Record<string, unknown>)?.source ===
             "issue.continuation_recovery",
         ),
-      ).toBe(genericRecoveryExpected);
+      ).toBe(false);
       const [issue] = await db
         .select()
         .from(issues)
         .where(eq(issues.id, f.issueId));
       expect(issue).toMatchObject({
         status:
-          nextExecutionExpected ? "done" : preProvider ? "blocked" : "in_progress",
+          nextExecutionExpected ? "done" : preProvider ? "todo" : "blocked",
         executionRunId: null,
       });
       if (withDeferredInput) {

@@ -3,7 +3,7 @@ import {
   Check,
   ChevronDown,
   Folder as FolderIcon,
-  MoreHorizontal,
+  MoreVertical,
   Plus,
   Search,
   Trash2,
@@ -295,7 +295,7 @@ export function FolderRailItem({
   onDelete: () => void;
 }) {
   return (
-    <div
+    <div data-item-actions
       className={cn(
         "group grid grid-cols-(--gtc-folder-row-actions) items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-accent/40",
         active ? "bg-accent/60 text-foreground" : "text-muted-foreground",
@@ -329,14 +329,14 @@ export function FolderRailItem({
       </button>
       <span className="text-xs text-muted-foreground">{folder.itemCount}</span>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger itemActions asChild>
           <Button
             variant="ghost"
             size="icon-sm"
             className="h-6 w-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
             aria-label={`Folder actions for ${folder.name}`}
           >
-            <MoreHorizontal className="h-3.5 w-3.5" />
+            <MoreVertical className="h-3.5 w-3.5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

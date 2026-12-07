@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getConnectableAppDefinition } from "./app-definitions.js";
+import { getConnectableAppDefinition } from "./connection-metadata.js";
 import { isConnectorFeatureEnabled } from "./connector-availability.js";
 import { appDefinitionSchema } from "./validators/app-definition.js";
 

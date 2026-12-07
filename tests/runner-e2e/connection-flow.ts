@@ -1,7 +1,8 @@
+import { chooseStyledSelectOption, chooseStyledSelectValue, styledSelectFormControl } from "../e2e/helpers/styled-select.js";
 import { createHash } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { aiRoutingModel } from "../../packages/shared/src/ai-provider-routing.js";
-import { getConnectableAppDefinition } from "../../packages/shared/src/app-definitions.js";
+import { getConnectableAppDefinition } from "../../packages/shared/src/connection-metadata.js";
 import { connectionCell, type ConnectionHarness, type ConnectionMode } from "./connection-cases.js";
 import { ConnectionBlock, ConnectionFailure, type ConnectionConfig, type resolveConnectionSettings } from "./connection-config.js";
 import { ConnectionApi, connectionDelay } from "./connection-target.js";
@@ -126,9 +127,9 @@ async function selectSavedConnection(page: Page, connection: Row, harness: Conne
       await connectionType.getByRole("radio", { name: mode === "subscription" ? /Subscription/ : /API key/ }).click();
       const saved = page.getByRole("combobox", { name: mode === "subscription" ? "Saved subscription" : "Saved API key", exact: true });
       await saved.waitFor({ state: "visible" });
-      const option = await saved.locator("option").filter({ hasText: connection.name }).first().getAttribute("value");
+      const option = await styledSelectFormControl(saved).locator("option").filter({ hasText: connection.name }).first().getAttribute("value");
       if (!option) throw new ConnectionFailure("saved_connection_option_missing");
-      await saved.selectOption(option);
+      await chooseStyledSelectValue(saved, option);
       await page.getByRole("button", { name: mode === "subscription" ? "Use saved subscription" : "Use saved API key", exact: true }).click();
     }
   } else {
@@ -188,7 +189,7 @@ async function createConnectionThroughUi(input: ConnectionFlowInput, agentURL: s
   if (advanced) await submitConnection(input, () => fillGateway(input));
   else if (mode === "api-key") {
     const savedKey = page.getByRole("combobox", { name: "Saved API key", exact: true });
-    if (await savedKey.isVisible()) await savedKey.selectOption("");
+    if (await savedKey.isVisible()) await chooseStyledSelectOption(savedKey, "Enter a new API key");
     await page.getByLabel("API key", { exact: true }).fill(input.secret!);
     await submitConnection(input, () => page.getByRole("button", { name: "Connect", exact: true }).last().click());
   }
@@ -217,14 +218,29 @@ async function createConnectionThroughUi(input: ConnectionFlowInput, agentURL: s
 }
 
 async function selectModel(page: Page, model: string) {
+  const searchable = page.getByRole("button", { name: "Model", exact: true });
   const select = page.getByRole("combobox", { name: "Model", exact: true });
-  await select.waitFor({ state: "visible" });
-  await expect(select).not.toHaveAttribute("aria-busy", "true", { timeout: 60_000 });
-  const values = await select.locator("option").evaluateAll(options => options.map(option => (option as HTMLOptionElement).value));
+  const trigger = select.or(searchable);
+  await trigger.waitFor({ state: "visible" });
+  await expect(trigger).not.toHaveAttribute("aria-busy", "true", { timeout: 60_000 });
+
+  if (await searchable.isVisible()) {
+    await searchable.click();
+    const listbox = page.getByRole("listbox", { name: "Model", exact: true });
+    await listbox.getByPlaceholder("Search models... (type to create)", { exact: true }).fill(model);
+    const matchingId = page.getByTitle(model, { exact: true })
+      .or(page.getByTitle(`openrouter/${model}`, { exact: true }));
+    const matchingOption = listbox.getByRole("option").filter({ has: matchingId }).first();
+    if (await matchingOption.count()) await matchingOption.click();
+    else await listbox.getByRole("option", { name: /^Use manual model/ }).click();
+    return;
+  }
+
+  const values = await styledSelectFormControl(select).locator("option").evaluateAll(options => options.map(option => (option as HTMLOptionElement).value));
   const matched = values.find(value => value === model || value === `openrouter/${model}`);
-  if (matched) await select.selectOption(matched);
+  if (matched) await chooseStyledSelectValue(select, matched);
   else {
-    await select.selectOption({ label: "Enter custom model…" });
+    await chooseStyledSelectOption(select, "Enter custom model…");
     await page.getByLabel("Model ID", { exact: true }).fill(model);
   }
 }
@@ -237,13 +253,13 @@ export async function runConnectionFlow(input: ConnectionFlowInput) {
   const connection = await createConnectionThroughUi(input, agentURL);
   await expect(page.getByRole("heading", { name: "Configure your agent", exact: true })).toBeVisible({ timeout: 120_000 });
   const environmentSelect = page.getByRole("combobox", { name: "Environment", exact: true });
-  const selectedEnv = await environmentSelect.inputValue();
+  const selectedEnv = await styledSelectFormControl(environmentSelect).inputValue();
   if (selectedEnv !== environment.id) {
     if (!(await environmentSelect.isEnabled())) throw new ConnectionBlock("blocked_target", "requested_execution_environment_unavailable");
-    await environmentSelect.selectOption(environment.id);
+    await chooseStyledSelectValue(environmentSelect, environment.id);
     if (["claude", "codex", "grok"].includes(harness.id)) await selectSavedConnection(page, connection, harness, mode);
   }
-  if (await environmentSelect.inputValue() !== environment.id) throw new ConnectionBlock("blocked_target", "requested_execution_environment_unavailable");
+  if (await styledSelectFormControl(environmentSelect).inputValue() !== environment.id) throw new ConnectionBlock("blocked_target", "requested_execution_environment_unavailable");
   await input.checkpoint("select_model");
   await selectModel(page, settings.model);
   await input.checkpoint("setup_probe");

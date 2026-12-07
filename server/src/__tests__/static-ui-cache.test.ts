@@ -13,6 +13,10 @@ describe("staticUiCacheControl", () => {
     expect(staticUiCacheControl(path.join("/srv", "ui-dist", "sw.js"))).toBe("no-cache");
   });
 
+  it("forces revalidation for installed app metadata", () => {
+    expect(staticUiCacheControl(path.join("/srv", "ui-dist", "site.webmanifest"))).toBe("no-cache");
+  });
+
   it("leaves other static files on the middleware default", () => {
     expect(staticUiCacheControl(path.join("/srv", "ui-dist", "favicon.ico"))).toBeUndefined();
     expect(staticUiCacheControl(path.join("/srv", "ui-dist", "robots.txt"))).toBeUndefined();

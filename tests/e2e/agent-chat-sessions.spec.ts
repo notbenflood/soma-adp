@@ -180,7 +180,7 @@ test("Stop then queued /new resets unpause the conversation without losing histo
             (c: any) => c.body === "Provider is streaming and ready to stop.",
           )
         );
-      }, { timeout: 30_000 })
+      })
       .toBe(true);
     const issue = await json(await request.get(f.chatPath));
     const active = (
@@ -257,14 +257,12 @@ test("secondary chat navigation preserves layout, unique conversations, history,
   page,
   request,
 }) => {
-  const originalExperimental = await json(await request.get("/api/instance/settings/experimental"));
+
   const f = await setup(request);
   try {
-    await json(await request.patch("/api/instance/settings/experimental", {
-      data: { enableStreamlinedUi: true },
-    }));
+
     await page.goto(`/${f.company.issuePrefix}/dashboard`);
-    await page.getByRole("link", { name: /^Chat(?:\s|$)/ }).click();
+    await page.getByRole("link", { name: "Chat", exact: true }).click();
     // With no recent conversation, Chat opens the first human-created primary.
     // Navigation alone must not create a conversation or start execution.
     expect(await json(await request.get(`/api/companies/${f.company.id}/primary-agent/me`))).toMatchObject({
@@ -333,7 +331,7 @@ test("secondary chat navigation preserves layout, unique conversations, history,
     await expect(editor).toContainText("Unsent draft for Alpha");
     await expect(nav.getByRole("link")).toHaveCount(6);
 
-    await page.getByRole("link", { name: /^Chat(?:\s|$)/ }).click();
+    await page.getByRole("link", { name: "Chat", exact: true }).click();
     await expect(page.getByRole("link", { name: "Configure Alpha", exact: true })).toBeVisible();
     await expect(editor).toContainText("Unsent draft for Alpha");
     expect(await sidebar.boundingBox()).toEqual(landingBounds);
@@ -346,7 +344,7 @@ test("secondary chat navigation preserves layout, unique conversations, history,
       },
     }));
     await idle(request, betaPath);
-    await page.getByRole("link", { name: /^Chat(?:\s|$)/ }).click();
+    await page.getByRole("link", { name: "Chat", exact: true }).click();
     await expect(page.getByRole("link", { name: "Configure Alpha", exact: true })).toBeVisible();
     await compose.click();
     await picker.getByRole("combobox").fill("Beta");
@@ -366,8 +364,6 @@ test("secondary chat navigation preserves layout, unique conversations, history,
     await expect(page.getByText("Background activity", { exact: true })).toBeVisible();
   } finally {
     await f.restore();
-    await json(await request.patch("/api/instance/settings/experimental", {
-      data: { enableStreamlinedUi: originalExperimental.enableStreamlinedUi },
-    }));
+
   }
 });

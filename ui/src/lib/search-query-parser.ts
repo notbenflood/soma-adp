@@ -1,11 +1,12 @@
+import { issueStatusLabel } from "./issue-status";
 import {
   COMPANY_SEARCH_UPDATED_WITHIN_OPTIONS,
   ISSUE_PRIORITIES,
-  ISSUE_DISPLAY_STATUSES,
+  ISSUE_STATUSES,
   isUuidLike,
   normalizeAgentUrlKey,
   type IssuePriority,
-  type IssueDisplayStatus,
+  type IssueStatus,
 } from "@paperclipai/shared";
 import type { CompanySearchParams } from "@/api/search";
 
@@ -20,8 +21,8 @@ const SEARCH_FILTER_PARAM_KEYS = [
   "updatedAfter",
 ] as const;
 
-const OPEN_STATUSES: IssueDisplayStatus[] = ["backlog", "todo", "in_progress", "monitoring", "in_review", "blocked"];
-const CLOSED_STATUSES: IssueDisplayStatus[] = ["done", "cancelled"];
+const OPEN_STATUSES: IssueStatus[] = ["backlog", "todo", "in_progress", "in_review", "blocked"];
+const CLOSED_STATUSES: IssueStatus[] = ["done", "cancelled"];
 
 export type SearchOperatorKey = "status" | "assignee" | "project" | "label" | "priority" | "updated" | "is";
 
@@ -40,8 +41,8 @@ export interface SearchOperatorSuggestion {
 export const SEARCH_OPERATOR_QUICK_FILTERS = ["assignee:me", "is:open", "updated:>7d"] as const;
 
 export const SEARCH_OPERATOR_SUGGESTIONS: SearchOperatorSuggestion[] = [
-  { token: "status:todo", label: "Open todo tasks", description: "Filter by task status" },
-  { token: "status:blocked", label: "Blocked tasks", description: "Find blocked work" },
+  { token: "status:todo", label: "Up Next tasks", description: "Filter by task status" },
+  { token: "status:blocked", label: "Tasks needing your input", description: "Find blocked work" },
   { token: "assignee:me", label: "Assigned to me", description: "Use your current board user" },
   { token: "project:\"Paperclip App\"", label: "Project name", description: "Quote multi-word project names" },
   { token: "label:bug", label: "Label", description: "Filter by issue label" },
@@ -166,8 +167,8 @@ function appendText(parts: string[], raw: string) {
   if (raw.trim().length > 0) parts.push(raw);
 }
 
-function parseStatus(value: string): IssueDisplayStatus | null {
-  return (ISSUE_DISPLAY_STATUSES as readonly string[]).includes(value) ? value as IssueDisplayStatus : null;
+function parseStatus(value: string): IssueStatus | null {
+  return (ISSUE_STATUSES as readonly string[]).includes(value) ? value as IssueStatus : null;
 }
 
 function parsePriority(value: string): IssuePriority | null {
@@ -181,7 +182,7 @@ function parseUpdatedWithin(value: string): string | null {
 }
 
 function operatorLabel(key: SearchOperatorKey, value: string) {
-  return `${key}:${value}`;
+  return `${key}:${key === "status" ? issueStatusLabel(value) : value}`;
 }
 
 export function parseSearchQuery(input: string, context: SearchQueryParserContext = {}): ParsedSearchQuery {
@@ -341,7 +342,7 @@ function validValues<T extends string>(values: string[], allowed: readonly T[]):
 
 export function readSearchFiltersFromParams(search: URLSearchParams): ParsedSearchQuery["filters"] {
   const filters: ParsedSearchQuery["filters"] = {};
-  const statuses = validValues(search.getAll("status").flatMap((value) => value.split(",")), ISSUE_DISPLAY_STATUSES);
+  const statuses = validValues(search.getAll("status").flatMap((value) => value.split(",")), ISSUE_STATUSES);
   const priorities = validValues(search.getAll("priority").flatMap((value) => value.split(",")), ISSUE_PRIORITIES);
   const assigneeAgentId = search.get("assigneeAgentId");
   const assigneeUserId = search.get("assigneeUserId");

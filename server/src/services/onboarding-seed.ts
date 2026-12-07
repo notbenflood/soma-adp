@@ -7,7 +7,7 @@ import { findActiveServerAdapter } from "../adapters/registry.js";
 import { agentService } from "./agents.js";
 import { createAgentLifecycle, scheduleAgentLifecycle } from "./agent-lifecycle.js";
 import { withDedicatedDbConnection } from "@paperclipai/db";
-import { PAPERCLIP_CORE_SKILL_KEYS } from "./company-skills.js";
+import { PAPERCLIP_CORE_SKILL_KEYS, localPaperclipCoreSkillKeys } from "./company-skills.js";
 import { goalService } from "./goals.js";
 import { projectService } from "./projects.js";
 import { issueService } from "./issues.js";
@@ -59,7 +59,7 @@ function seededAgentAdapterConfig(adapterType: string): Record<string, unknown> 
   if (!adapter?.listSkills && !adapter?.syncSkills) return {};
   return writePaperclipSkillSyncPreference(
     {},
-    PAPERCLIP_CORE_SKILL_KEYS.map((key) => ({ key, versionId: null })),
+    (localPaperclipCoreSkillKeys() ?? PAPERCLIP_CORE_SKILL_KEYS).map((key) => ({ key, versionId: null })),
   );
 }
 

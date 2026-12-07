@@ -144,7 +144,9 @@ describe("SwipeToArchive", () => {
 
     const wrapper = container.firstElementChild as HTMLDivElement;
     const button = container.querySelector("button");
+    const surface = wrapper.querySelector("[data-inbox-row-surface]")!;
     expect(button).not.toBeNull();
+    expect(surface.classList.contains("bg-background")).toBe(false);
 
     Object.defineProperty(wrapper, "offsetWidth", { configurable: true, value: 200 });
     Object.defineProperty(wrapper, "offsetHeight", { configurable: true, value: 48 });
@@ -152,8 +154,12 @@ describe("SwipeToArchive", () => {
     act(() => {
       dispatchTouchEvent(wrapper, "touchstart", { x: 180, y: 20 });
       dispatchTouchEvent(wrapper, "touchmove", { x: 150, y: 21 });
+    });
+    expect(surface.classList.contains("bg-background")).toBe(true);
+    act(() => {
       dispatchTouchEvent(wrapper, "touchend", { x: 150, y: 21 });
     });
+    expect(surface.classList.contains("bg-background")).toBe(false);
 
     act(() => {
       button!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));

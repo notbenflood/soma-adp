@@ -1,5 +1,3 @@
-import { itemVerdictHref } from "@/lib/item-verdict-links";
-import { Link } from "@/lib/router";
 import {
   useEffect,
   useMemo,
@@ -62,11 +60,6 @@ import {
 } from "@/lib/issue-thread-interactions";
 import { cn } from "@/lib/utils";
 import { QuestionForm } from "./QuestionForm";
-import { useCoordinatorWorkspaceEnabled } from "@/hooks/useCoordinatorWorkspaceEnabled";
-import { CoordinatorTaskCommitment } from "@/components/coordinator/CoordinatorTaskCommitment";
-import { CoordinatorInteractionReceipt } from "@/components/coordinator/CoordinatorInteractionReceipt";
-import { useCoordinatorPresentation } from "@/components/coordinator/CoordinatorPresentation";
-import { decisionReceiptHref } from "@/lib/decision-receipt-navigation";
 import {
   TaskChatComposerTakeoverControls,
   TaskChatComposerTakeoverHeader,
@@ -286,9 +279,9 @@ function targetLabel(
   // detection (e.g. `github:org/repo:pull:16`), not display copy. Only show a
   // custom target when the agent supplied a human label.
   if (target.type === "custom" && !target.label) return null;
-  const label = target.label ?? (target.type === "issue_attachment" ? "Attachment" : target.key);
+  const label = target.label ?? target.key;
   const revision =
-    target.type === "issue_attachment" || target.revisionNumber == null ? null : `v${target.revisionNumber}`;
+    target.revisionNumber == null ? null : `v${target.revisionNumber}`;
   return [label, revision].filter(Boolean).join(" · ");
 }
 
@@ -303,15 +296,13 @@ function CompactTarget({
   const target = interaction.payload.target;
   const label = targetLabel(interaction);
   if (!target || !label) return null;
-  const href = target.type === "issue_attachment"
-    ? `/api/attachments/${encodeURIComponent(target.attachmentId)}/content`
-    : target.href ? normalizeRequestConfirmationTargetHref(target.href) : null;
+  const href = target.href
+    ? normalizeRequestConfirmationTargetHref(target.href)
+    : null;
   if (href) {
     return (
       <a
         href={href}
-        target={target.type === "issue_attachment" ? "_blank" : undefined}
-        rel={target.type === "issue_attachment" ? "noreferrer" : undefined}
         className="inline-flex rounded-sm border border-border px-2 py-0.5 font-mono text-xs text-foreground hover:bg-muted/60"
       >
         {label}
@@ -332,7 +323,6 @@ function PlanReviewPreview({
   interaction: RequestConfirmationInteraction;
   planDocument?: IssueDocument | null;
 }) {
-  const coordinator = useCoordinatorPresentation();
   const target = interaction.payload.target;
   if (target?.type !== "issue_document" || target.key !== "plan") return null;
 
@@ -354,7 +344,7 @@ function PlanReviewPreview({
         revision: targetRevision,
         fallbackTitle: target.label,
       }}
-      href={coordinator ? decisionReceiptHref({ issueHref: `/issues/${interaction.issueId}`, interactionId: interaction.id, target }) : "#document-plan"}
+      href="#document-plan"
       testId="plan-review-preview"
       ariaLabel={`Open ${target.label ?? (targetRevision == null ? "plan" : `plan revision ${targetRevision}`)}`}
     />
@@ -441,9 +431,7 @@ function ReceiptDisclosure({
       .map((option) => option.label);
     request = (
       <div>
-        <MarkdownBody className="text-sm text-foreground" externalReferences={externalReferences} mediaMode="reference">
-          {interaction.payload.prompt}
-        </MarkdownBody>
+        <p className="text-sm text-foreground">{interaction.payload.prompt}</p>
         {interaction.status === "accepted" ? (
           <p className="mt-1 text-sm font-medium text-foreground">
             Answer:{" "}
@@ -532,9 +520,7 @@ function ReceiptDisclosure({
   } else {
     request = (
       <div className="grid gap-2">
-        <MarkdownBody className="text-sm text-foreground" externalReferences={externalReferences} mediaMode="reference">
-          {interaction.payload.prompt}
-        </MarkdownBody>
+        <p className="text-sm text-foreground">{interaction.payload.prompt}</p>
         {interaction.payload.detailsMarkdown ? (
           <div className="text-sm">
             <MarkdownBody externalReferences={externalReferences}>
@@ -879,11 +865,11 @@ function ConfirmationCard({
         />
       ) : isPlanConfirmation && rejecting ? null : (
         <div className="space-y-2">
-          <MarkdownBody className="text-sm leading-5 text-foreground" externalReferences={externalReferences} mediaMode="reference">
+          <p className="whitespace-pre-line break-words text-sm leading-5 text-foreground">
             {isPlanConfirmation
               ? "Do you accept this plan?"
               : interaction.payload.prompt}
-          </MarkdownBody>
+          </p>
           {!isPlanConfirmation ? (
             <CompactTarget interaction={interaction} />
           ) : null}
@@ -1169,17 +1155,15 @@ function CheckboxConfirmationCard({
   return (
     <div>
       <div className="space-y-2">
-        <div id={`${interaction.id}-prompt`}>
-          <MarkdownBody className="text-sm leading-5 text-foreground" externalReferences={externalReferences} mediaMode="reference">
-            {interaction.payload.prompt}
-          </MarkdownBody>
-        </div>
+        <p className="whitespace-pre-line break-words text-sm leading-5 text-foreground">
+          {interaction.payload.prompt}
+        </p>
         <CompactTarget interaction={interaction} />
       </div>
       <div
         className="mt-3 grid gap-1"
         role="group"
-        aria-labelledby={`${interaction.id}-prompt`}
+        aria-label={interaction.payload.prompt}
       >
         {interaction.payload.options.length > 10 ? (
           <label className="relative mb-1 block">
@@ -1370,14 +1354,12 @@ function SuggestedTasksCard({
   onRejectInteraction,
   errorMessage,
   draftKey,
-  coordinator = false,
 }: {
   interaction: SuggestTasksInteraction;
   onAcceptInteraction?: SharedInteractionProps["onAcceptInteraction"];
   onRejectInteraction?: SharedInteractionProps["onRejectInteraction"];
   errorMessage: (error: unknown) => string;
   draftKey?: string;
-  coordinator?: boolean;
 }) {
   const roots = useMemo(
     () => buildSuggestedTaskTree(interaction.payload.tasks),
@@ -1445,13 +1427,13 @@ function SuggestedTasksCard({
     });
   }
 
-  async function resolve(action: "accept" | "reject", rejectionReason = reason) {
+  async function resolve(action: "accept" | "reject") {
     setWorking(action);
     setActionError(null);
     try {
       if (action === "accept")
         await onAcceptInteraction?.(interaction, [...selected]);
-      else await onRejectInteraction?.(interaction, rejectionReason.trim() || undefined);
+      else await onRejectInteraction?.(interaction, reason.trim() || undefined);
       if (draftKey) clearDraft(draftKey);
     } catch (error) {
       setActionError(errorMessage(error));
@@ -1462,7 +1444,9 @@ function SuggestedTasksCard({
 
   return (
     <div>
-      {(!coordinator || interaction.payload.tasks.length > 1) ? <p className="text-sm leading-5 text-foreground">Select the tasks to create.</p> : null}
+      <p className="text-sm leading-5 text-foreground">
+        Select the tasks to create.
+      </p>
       {interaction.payload.tasks.length > 10 ? (
         <label className="relative mt-3 block">
           <Search
@@ -1497,7 +1481,7 @@ function SuggestedTasksCard({
             htmlFor={`${interaction.id}-reject-reason`}
             className="text-xs font-medium text-foreground"
           >
-            {coordinator ? "What should change?" : "Why should these tasks change? (optional)"}
+            Why should these tasks change? (optional)
           </label>
           <Textarea
             id={`${interaction.id}-reject-reason`}
@@ -1510,11 +1494,8 @@ function SuggestedTasksCard({
         </div>
       ) : null}
       <InteractionActionError message={actionError} />
-      {coordinator && interaction.payload.tasks.length > 1 ? (
-        <p className="mt-3 text-xs text-muted-foreground">{selected.size} of {interaction.payload.tasks.length} selected</p>
-      ) : null}
       <ActionRow
-        hint={coordinator ? null : `${selected.size} of ${interaction.payload.tasks.length} selected`}
+        hint={`${selected.size} of ${interaction.payload.tasks.length} selected`}
       >
         {rejecting ? (
           <>
@@ -1525,25 +1506,23 @@ function SuggestedTasksCard({
               disabled={working !== null}
               onClick={() => setRejecting(false)}
             >
-              {coordinator ? "Cancel" : "Back"}
+              Back
             </Button>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              disabled={working !== null || !onRejectInteraction || (coordinator && !reason.trim())}
+              disabled={working !== null || !onRejectInteraction}
               onClick={() => void resolve("reject")}
             >
               {working === "reject" ? (
                 <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
               ) : null}
-              {coordinator ? "Request revision" : "Send back"}
+              Send back
             </Button>
           </>
         ) : (
           <>
-            {coordinator ? <Button type="button" size="sm" variant="ghost" disabled={working !== null || !onRejectInteraction}
-              onClick={() => { setReason(""); void resolve("reject", ""); }}>Reject</Button> : null}
             <Button
               type="button"
               size="sm"
@@ -1551,7 +1530,7 @@ function SuggestedTasksCard({
               disabled={working !== null || !onRejectInteraction}
               onClick={() => setRejecting(true)}
             >
-              {coordinator ? "Revise…" : "Revise"}
+              Revise
             </Button>
             <Button
               type="button"
@@ -1564,7 +1543,7 @@ function SuggestedTasksCard({
               {working === "accept" ? (
                 <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
               ) : null}
-              {coordinator ? "Create" : "Create selected"}
+              Create selected
             </Button>
           </>
         )}
@@ -1651,7 +1630,9 @@ function ItemVerdictsCard({
     );
   const resolved = resolvedById.get(item.id);
   const draft = drafts.get(item.id);
-  const itemHref = itemVerdictHref(item, interaction);
+  const itemHref = item.href
+    ? normalizeRequestConfirmationTargetHref(item.href)
+    : null;
   const rejectionNeedsConfirmation = Boolean(
     !resolved &&
     draft &&
@@ -1782,13 +1763,9 @@ function ItemVerdictsCard({
             </p>
           ) : null}
         </div>
-        {itemHref && !itemHref.startsWith("/api/") && (itemHref.startsWith("/") || itemHref.startsWith("#")) ? (
-          <Link to={itemHref} disableIssueQuicklook className="text-xs font-medium text-primary hover:underline">Open</Link>
-        ) : itemHref ? (
+        {itemHref ? (
           <a
             href={itemHref}
-            target="_blank"
-            rel="noreferrer"
             className="text-xs font-medium text-primary hover:underline"
           >
             Open
@@ -1917,7 +1894,6 @@ export function TaskChatCompactInteractionCard({
   draftKey,
   mentions,
 }: TaskChatCompactInteractionCardProps) {
-  const { enabled: coordinatorEnabled } = useCoordinatorWorkspaceEnabled();
   const creatorLabel = interaction.createdByAgentId
     ? agentMap?.get(interaction.createdByAgentId)?.name
     : interaction.createdByUserId
@@ -1950,24 +1926,6 @@ export function TaskChatCompactInteractionCard({
     interaction.kind === "request_confirmation" &&
     interaction.payload.target?.type === "issue_document" &&
     interaction.payload.target.key === "plan";
-
-  if (coordinatorEnabled && interaction.kind === "suggest_tasks") {
-    return <CoordinatorTaskCommitment interaction={interaction}>
-      {interaction.status === "pending" ? <div className="p-4 space-y-3">
-        <h3 className="text-sm font-medium text-foreground">Suggested Task</h3>
-        {audienceLabel ? <p className="text-xs text-muted-foreground">{audienceLabel}</p> : null}
-        <SuggestedTasksCard interaction={interaction} onAcceptInteraction={onAcceptInteraction}
-          onRejectInteraction={onRejectInteraction} errorMessage={errorMessage} draftKey={draftKey} coordinator />
-      </div> : <div className="p-4"><ReceiptDisclosure interaction={interaction} externalReferences={externalReferences} compact /></div>}
-    </CoordinatorTaskCommitment>;
-  }
-
-  if (coordinatorEnabled && presentation === "timeline" && ["accepted", "answered", "rejected"].includes(interaction.status)
-    && interaction.kind !== "connection_intent"
-    && interaction.kind !== "request_item_verdicts"
-    && !(interaction.kind === "request_confirmation" && (interaction.payload.toolAction || interaction.payload.secretProposal || interaction.payload.connectionAuthorization))) {
-    return <CoordinatorInteractionReceipt interaction={interaction} />;
-  }
 
   if (interaction.kind === "connection_intent") {
     return (

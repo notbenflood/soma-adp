@@ -1,6 +1,4 @@
-import { useCoordinatorWorkspaceEnabled } from "@/hooks/useCoordinatorWorkspaceEnabled";
 import { useMemo } from "react";
-import { useCoordinatorAttentionCount } from "@/hooks/useCoordinatorAttentionCount";
 import { NavLink, useLocation } from "@/lib/router";
 import {
   House,
@@ -9,7 +7,8 @@ import {
   Users,
   MessageCircle,
   Inbox,
-  Bell,
+  Settings,
+  Search,
 } from "lucide-react";
 import { useCompany } from "../context/CompanyContext";
 import { useDialogActions } from "../context/DialogContext";
@@ -17,12 +16,12 @@ import { SIDEBAR_SCROLL_RESET_STATE } from "../lib/navigation-scroll";
 import { cn } from "../lib/utils";
 import { useInboxBadge } from "../hooks/useInboxBadge";
 import { useAgentChatEnabled } from "@/hooks/useAgentChatEnabled";
-import { useCombinedInboxTasksEnabled } from "@/hooks/useCombinedInboxTasksEnabled";
 import { Badge } from "@/components/ui/badge";
 
-interface MobileBottomNavProps {
-  visible: boolean;
-}
+type MobileBottomNavProps = { visible: boolean } & (
+  | { projectTaskNavigation?: false; onSearch?: () => void }
+  | { projectTaskNavigation: boolean; onSearch: () => void }
+);
 
 interface MobileNavLinkItem {
   type: "link";
@@ -41,15 +40,13 @@ interface MobileNavActionItem {
 
 type MobileNavItem = MobileNavLinkItem | MobileNavActionItem;
 
-export function MobileBottomNav({ visible }: MobileBottomNavProps) {
+export function MobileBottomNav({ visible, projectTaskNavigation, onSearch }: MobileBottomNavProps) {
   const location = useLocation();
   const { selectedCompanyId } = useCompany();
   const { openNewIssue } = useDialogActions();
+  const inboxBadge = useInboxBadge(selectedCompanyId);
   const { enabled: agentChatEnabled } = useAgentChatEnabled();
-  const { enabled: coordinatorWorkspaceEnabled } = useCoordinatorWorkspaceEnabled();
-  const inboxBadge = useInboxBadge(coordinatorWorkspaceEnabled ? null : selectedCompanyId);
-  const { enabled: combinedInboxTasksEnabled } = useCombinedInboxTasksEnabled();
-  const attentionCount = useCoordinatorAttentionCount(selectedCompanyId, coordinatorWorkspaceEnabled);
+
 
   // PAP-670: with both flags off the bar is the original Home · Tasks · + ·
   // Agents · Inbox. Agent Chat adds Chat in the second slot (Home · Chat · + ·
@@ -57,12 +54,13 @@ export function MobileBottomNav({ visible }: MobileBottomNavProps) {
   // it is a view inside Tasks, so its unread badge rides on Tasks. The grid
   // tracks the live count, so the bar stays evenly divided in every mix.
   const items = useMemo<MobileNavItem[]>(
-    () => coordinatorWorkspaceEnabled ? [
-      { type: "link", to: "/chats", label: "Chat", icon: MessageCircle },
-      { type: "link", to: "/issues", label: "Tasks", icon: CircleCheck },
-      { type: "link", to: "/decisions", label: "Needs you", icon: Bell, badge: attentionCount },
-      { type: "action", label: "New task", icon: SquarePen, onClick: () => openNewIssue() },
-    ] : !agentChatEnabled && !combinedInboxTasksEnabled ? [
+    () => projectTaskNavigation ? [
+      { type: "action", label: "Search", icon: Search, onClick: onSearch },
+      { type: "link", to: "/issues", label: "Projects", icon: CircleCheck },
+      { type: "action", label: "New Task", icon: SquarePen, onClick: () => openNewIssue() },
+      { type: "link", to: "/inbox", label: "Inbox", icon: Inbox, badge: inboxBadge.inbox },
+      { type: "link", to: "/company/settings", label: "Settings", icon: Settings },
+    ] : !agentChatEnabled && false ? [
       { type: "link", to: "/dashboard", label: "Home", icon: House },
       { type: "link", to: "/issues", label: "Tasks", icon: CircleCheck },
       { type: "action", label: "New Task", icon: SquarePen, onClick: () => openNewIssue() },
@@ -85,14 +83,12 @@ export function MobileBottomNav({ visible }: MobileBottomNavProps) {
         to: "/issues",
         label: "Tasks",
         icon: CircleCheck,
-        badge: combinedInboxTasksEnabled ? inboxBadge.inbox : undefined,
+        badge: inboxBadge.inbox,
       },
       { type: "link", to: "/agents/all", label: "Agents", icon: Users },
-      ...(!combinedInboxTasksEnabled
-        ? [{ type: "link", to: "/inbox", label: "Inbox", icon: Inbox, badge: inboxBadge.inbox } as MobileNavItem]
-        : []),
+      ...([]),
     ],
-    [openNewIssue, inboxBadge.inbox, agentChatEnabled, combinedInboxTasksEnabled, coordinatorWorkspaceEnabled, attentionCount],
+    [openNewIssue, onSearch, inboxBadge.inbox, agentChatEnabled, projectTaskNavigation],
   );
 
   return (
@@ -111,7 +107,7 @@ export function MobileBottomNav({ visible }: MobileBottomNavProps) {
         {items.map((item) => {
           if (item.type === "action") {
             const Icon = item.icon;
-            const active = /\/issues\/new(?:\/|$)/.test(location.pathname);
+            const active = item.label === "New Task" && /\/issues\/new(?:\/|$)/.test(location.pathname);
             return (
               <button
                 key={item.label}

@@ -1,4 +1,3 @@
-import type { ConnectionManagementContext } from "../../connection-management.js";
 import type { EndpointRow, InternalSetupState } from "../runtime-types.js";
 
 import { chatCredentialMutationLease, type CredentialMutationLeaseGuard } from "../../chat-credential-mutation-lease.js";
@@ -10,7 +9,6 @@ import {
 import {
   and,
   eq,
-  sql,
 } from "drizzle-orm";
 
 import type { Db } from "@paperclipai/db";
@@ -27,7 +25,6 @@ import type {
 
 import {
   conflict,
-  forbidden,
   notFound,
   unprocessable,
 } from "../../../errors.js";
@@ -43,7 +40,7 @@ type GitHubSetupSecretOptions = {
   endpointRecord: (endpointId: string) => Promise<EndpointRecord | null>;
   withCredentialMutationLease: ReturnType<typeof chatCredentialMutationLease>;
   resolveCredentials: (endpoint: EndpointRow) => Promise<Record<string, string>>;
-  persistCredentials: (endpoint: EndpointRow, credentials: Record<string, string>, lease: CredentialMutationLeaseGuard, actorUserId?: string | null, onCommitted?: (tx: Db) => Promise<void>) => Promise<ToolCredentialSecretRef[]>;
+  persistCredentials: (endpoint: EndpointRow, credentials: Record<string, string>, lease: CredentialMutationLeaseGuard, actorUserId?: string | null) => Promise<ToolCredentialSecretRef[]>;
   runtimeGeneration: (setup: ChatEndpointSetupState) => number;
   credentialFingerprint: (refs: ToolCredentialSecretRef[]) => string;
   invalidateRuntime: (endpointId: string) => Promise<boolean>;
@@ -60,12 +57,7 @@ export function createGitHubSetupSecret(db: Db, options: GitHubSetupSecretOption
   async function generateSetupSecret(
     endpointId: string,
     actorUserId?: string | null,
-    managementContext?: ConnectionManagementContext,
   ) {
-    await managementContext?.reauthorize();
-    if (managementContext?.actor.type === "agent") {
-      throw forbidden("Webhook signing secrets require a human setup handoff");
-    }
     const initial = await endpointRecord(endpointId);
     if (!initial) throw notFound("Chat endpoint not found");
     if (initial.endpoint.provider !== "github") {
@@ -131,25 +123,23 @@ export function createGitHubSetupSecret(db: Db, options: GitHubSetupSecretOption
         // state moves fail-closed before ref replacement. Once refs change, only
         // best-effort work remains and the plaintext must still be returned.
         await db.transaction(async (tx) => {
-          await managementContext?.reauthorize();
           await credentialLease.assertOwned(tx);
           await writeSetupSecretActivity(tx as unknown as Db, {
             companyId: endpoint.companyId,
-            ...(managementContext?.audit ?? { actorType: "user" as const, actorId: actorUserId ?? "board" }),
+            actorType: "user",
+            actorId: actorUserId ?? "board",
             action: "chat_endpoint.setup_secret_rotation_started",
             entityType: "tool_connection",
             entityId: endpoint.connectionId,
             details: auditDetails,
           });
-          await managementContext?.reauthorize();
           await credentialLease.assertOwned(tx);
         });
         try {
           if (rotatingConfiguredApp) {
             const updatedAt = new Date();
             await db.transaction(async (tx) => {
-              await managementContext?.reauthorize();
-          await credentialLease.assertOwned(tx);
+              await credentialLease.assertOwned(tx);
               const current = await tx
                 .select({ setup: chatEndpoints.setup })
                 .from(chatEndpoints)
@@ -186,8 +176,7 @@ export function createGitHubSetupSecret(db: Db, options: GitHubSetupSecretOption
                   updatedAt,
                 })
                 .where(eq(toolConnections.id, endpoint.connectionId));
-              await managementContext?.reauthorize();
-          await credentialLease.assertOwned(tx);
+              await credentialLease.assertOwned(tx);
             });
             await invalidateRuntime(endpoint.id).catch(() => undefined);
           } else {
@@ -197,8 +186,7 @@ export function createGitHubSetupSecret(db: Db, options: GitHubSetupSecretOption
             // endpoints affected by the earlier pre-connect rotation trap.
             const updatedAt = new Date();
             await db.transaction(async (tx) => {
-              await managementContext?.reauthorize();
-          await credentialLease.assertOwned(tx);
+              await credentialLease.assertOwned(tx);
               const current = await tx
                 .select({ setup: chatEndpoints.setup })
                 .from(chatEndpoints)
@@ -232,8 +220,7 @@ export function createGitHubSetupSecret(db: Db, options: GitHubSetupSecretOption
                   updatedAt,
                 })
                 .where(eq(toolConnections.id, endpoint.connectionId));
-              await managementContext?.reauthorize();
-          await credentialLease.assertOwned(tx);
+              await credentialLease.assertOwned(tx);
             });
           }
           await options.setupSecretCredentialPersistBarrier?.();
@@ -245,11 +232,6 @@ export function createGitHubSetupSecret(db: Db, options: GitHubSetupSecretOption
             { ...existing, webhookSecret },
             credentialLease,
             actorUserId,
-            async (tx) => {
-              await tx.update(chatEndpoints).set({
-                setup: sql`${chatEndpoints.setup} || ${JSON.stringify({ credentialRotationId: rotationId, webhookVerifiedAt: null })}::jsonb`,
-              }).where(eq(chatEndpoints.id, endpoint.id));
-            },
           );
           committedWebhookSecretRef =
             persistedRefs.find(
@@ -263,7 +245,8 @@ export function createGitHubSetupSecret(db: Db, options: GitHubSetupSecretOption
         } catch (error) {
           await writeSetupSecretActivity(db, {
             companyId: endpoint.companyId,
-            ...(managementContext?.audit ?? { actorType: "user" as const, actorId: actorUserId ?? "board" }),
+            actorType: "user",
+            actorId: actorUserId ?? "board",
             action: "chat_endpoint.setup_secret_rotation_failed",
             entityType: "tool_connection",
             entityId: endpoint.connectionId,
@@ -282,18 +265,17 @@ export function createGitHubSetupSecret(db: Db, options: GitHubSetupSecretOption
         }
         await db
           .transaction(async (tx) => {
-            await managementContext?.reauthorize();
-          await credentialLease.assertOwned(tx);
+            await credentialLease.assertOwned(tx);
             await writeSetupSecretActivity(tx as unknown as Db, {
               companyId: endpoint.companyId,
-              ...(managementContext?.audit ?? { actorType: "user" as const, actorId: actorUserId ?? "board" }),
+              actorType: "user",
+              actorId: actorUserId ?? "board",
               action: "chat_endpoint.setup_secret_generated",
               entityType: "tool_connection",
               entityId: endpoint.connectionId,
               details: auditDetails,
             });
-            await managementContext?.reauthorize();
-          await credentialLease.assertOwned(tx);
+            await credentialLease.assertOwned(tx);
           })
           .catch((error) => {
             logger.warn(
@@ -305,7 +287,7 @@ export function createGitHubSetupSecret(db: Db, options: GitHubSetupSecretOption
               "GitHub setup secret rotated but completion audit failed",
             );
           });
-        return { webhookSecret, credentialRotationId: rotationId };
+        return { webhookSecret };
       },
       {
         beforeFinalOwnershipCheck: options.setupSecretFinalOwnershipBarrier,

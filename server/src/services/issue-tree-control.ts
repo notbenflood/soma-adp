@@ -1,13 +1,3 @@
-import { notifyStrandedAgentStatus } from "./live-run-recovery-notifications.js";
-import { notifyStatusCardIssueChange } from "./status-card-notifications.js";
-import { notifyRoutineExecutionStatus } from "./routine-execution-status-notifications.js";
-import { notifyDeferredExecutionEligibility } from "./deferred-execution-notifications.js";
-import { notifyIssueRecovery } from "./issue-recovery-notifications.js";
-import { DELIVERY_QUEUES, notifyDeliveryWork } from "./delivery-work-notifications.js";
-import { notifyNativeStatusReassessment } from "./native-status-reassessment-notifications.js";
-import { notifyUnsafeWorkspaceExportRecovery } from "./unsafe-workspace-export-notifications.js";
-import { notifyChatResponseAvailability } from "./chat-response-availability.js";
-import { notifyChatInboundWakeNotices } from "./chat-inbound-wake-notice-notifications.js";
 import { and, asc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import {
@@ -81,7 +71,6 @@ type RestoreTreeStatusResult = TreeStatusUpdateResult & {
 };
 
 const TERMINAL_ISSUE_STATUSES = new Set<IssueStatus>(["done", "cancelled"]);
-export const ISSUE_TREE_RESUME_EXECUTABLE_STATUSES = ["todo", "in_progress", "in_review"];
 const ACTIVE_RUN_STATUSES = ["queued", "running"] as const;
 const DEFAULT_RELEASE_POLICY: IssueTreeHoldReleasePolicy = { strategy: "manual" };
 const MAX_PAUSE_HOLD_ANCESTOR_DEPTH = 100;
@@ -336,21 +325,13 @@ function issueSkipReason(input: {
   return null;
 }
 
-function canWakeOnResume(issue: IssueTreePreviewIssue): boolean {
-  return !!issue.assigneeAgentId && ISSUE_TREE_RESUME_EXECUTABLE_STATUSES.includes(issue.status);
-}
-
-function buildAffectedAgents(
-  issuesToPreview: IssueTreePreviewIssue[],
-  mode: IssueTreeControlMode,
-): IssueTreePreviewAgent[] {
+function buildAffectedAgents(issuesToPreview: IssueTreePreviewIssue[]): IssueTreePreviewAgent[] {
   const byAgentId = new Map<string, IssueTreePreviewAgent>();
   for (const issue of issuesToPreview) {
     if (issue.skipped) continue;
-    if (mode === "resume" && !canWakeOnResume(issue)) continue;
     const agentIds = new Set<string>();
     if (issue.assigneeAgentId) agentIds.add(issue.assigneeAgentId);
-    if (mode !== "resume" && issue.activeRun) agentIds.add(issue.activeRun.agentId);
+    if (issue.activeRun) agentIds.add(issue.activeRun.agentId);
     for (const agentId of agentIds) {
       const current = byAgentId.get(agentId) ?? { agentId, issueCount: 0, activeRunCount: 0 };
       current.issueCount += 1;
@@ -405,17 +386,6 @@ function buildWarnings(input: {
       code: "no_active_pause_holds",
       message: "No active pause holds were found in this subtree.",
     });
-  }
-
-  if (input.mode === "resume") {
-    const idleIssueIds = affectedIssues.filter((issue) => !canWakeOnResume(issue)).map((issue) => issue.id);
-    if (idleIssueIds.length > 0) {
-      warnings.push({
-        code: "resume_tasks_remain_idle",
-        message: "Blocked, backlog, and unassigned tasks will be unpaused but will not start.",
-        issueIds: idleIssueIds.sort(),
-      });
-    }
   }
 
   if (input.mode === "restore") {
@@ -485,7 +455,7 @@ export function issueTreeControlService(db: Db) {
       .map((issue) => issue.executionRunId)
       .filter((id): id is string => typeof id === "string" && id.length > 0);
     const uniqueRunIds = [...new Set(runIds)];
-    const issueIdFromContext = sql<string | null>`${heartbeatRuns.contextSnapshot} ->> 'issueId'`;
+    const issueIdFromContext = sql<string | null>`coalesce(${heartbeatRuns.contextSnapshot} ->> 'issueId', ${heartbeatRuns.contextSnapshot} ->> 'taskId')`;
     const issueIdSet = new Set(issueIds);
 
     const rows = await db
@@ -494,6 +464,8 @@ export function issueTreeControlService(db: Db) {
         agentId: heartbeatRuns.agentId,
         status: heartbeatRuns.status,
         issueIdFromContext,
+        directIssueId: heartbeatRuns.issueId,
+        nativeIssueId: heartbeatRuns.nativeIssueId,
         startedAt: heartbeatRuns.startedAt,
         createdAt: heartbeatRuns.createdAt,
       })
@@ -503,8 +475,8 @@ export function issueTreeControlService(db: Db) {
           eq(heartbeatRuns.companyId, companyId),
           inArray(heartbeatRuns.status, [...ACTIVE_RUN_STATUSES]),
           uniqueRunIds.length > 0
-            ? or(inArray(heartbeatRuns.id, uniqueRunIds), inArray(issueIdFromContext, issueIds))
-            : inArray(issueIdFromContext, issueIds),
+            ? or(inArray(heartbeatRuns.id, uniqueRunIds), inArray(issueIdFromContext, issueIds), inArray(heartbeatRuns.issueId, issueIds), inArray(heartbeatRuns.nativeIssueId, issueIds))
+            : or(inArray(issueIdFromContext, issueIds), inArray(heartbeatRuns.issueId, issueIds), inArray(heartbeatRuns.nativeIssueId, issueIds)),
         ),
       );
 
@@ -518,7 +490,9 @@ export function issueTreeControlService(db: Db) {
         if (run.status !== "queued" && run.status !== "running") return null;
         const issueId = run.issueIdFromContext && issueIdSet.has(run.issueIdFromContext)
           ? run.issueIdFromContext
-          : issueIdByExecutionRunId.get(run.id) ?? null;
+          : run.directIssueId && issueIdSet.has(run.directIssueId) ? run.directIssueId
+            : run.nativeIssueId && issueIdSet.has(run.nativeIssueId) ? run.nativeIssueId
+              : issueIdByExecutionRunId.get(run.id) ?? null;
         if (!issueId) return null;
         return {
           id: run.id,
@@ -594,6 +568,30 @@ export function issueTreeControlService(db: Db) {
         ),
       )
       .orderBy(asc(issueTreeHolds.createdAt), asc(issueTreeHolds.id));
+  }
+
+  /** Bounded batch equivalent of the live ancestor pause gate (not the hold snapshot). */
+  async function pausedIssueIds(companyId: string, issueIds: string[]): Promise<Set<string>> {
+    if (!issueIds.length) return new Set();
+    const active = await db.select({ id: issueTreeHolds.id }).from(issueTreeHolds)
+      .where(and(eq(issueTreeHolds.companyId, companyId), eq(issueTreeHolds.status, "active"), eq(issueTreeHolds.mode, "pause"))).limit(1);
+    if (!active.length) return new Set();
+    const rows = await db.execute<{ issueId: string }>(sql`
+      WITH RECURSIVE ancestors(issue_id, ancestor_id, depth, visited) AS (
+        SELECT i.id, i.id, 0, ARRAY[i.id]
+        FROM ${issues} i
+        WHERE i.company_id = ${companyId} AND i.id IN (${sql.join(issueIds.map(id => sql`${id}::uuid`), sql`, `)})
+        UNION ALL
+        SELECT a.issue_id, i.parent_id, a.depth + 1, a.visited || i.parent_id
+        FROM ancestors a JOIN ${issues} i ON i.id = a.ancestor_id
+        WHERE i.company_id = ${companyId} AND i.parent_id IS NOT NULL
+          AND a.depth + 1 < ${MAX_PAUSE_HOLD_ANCESTOR_DEPTH} AND NOT i.parent_id = ANY(a.visited)
+      )
+      SELECT DISTINCT a.issue_id AS "issueId"
+      FROM ancestors a JOIN ${issueTreeHolds} h ON h.root_issue_id = a.ancestor_id
+      WHERE h.company_id = ${companyId} AND h.status = 'active' AND h.mode = 'pause'
+    `);
+    return new Set(rows.map(row => row.issueId));
   }
 
   async function getActivePauseHoldGate(
@@ -706,7 +704,7 @@ export function issueTreeControlService(db: Db) {
     const activeRuns = activeRunRows
       .map(toPreviewRun)
       .sort((a, b) => a.issueId.localeCompare(b.issueId) || a.id.localeCompare(b.id));
-    const affectedAgents = buildAffectedAgents(issuesToPreview, input.mode);
+    const affectedAgents = buildAffectedAgents(issuesToPreview);
 
     return {
       companyId,
@@ -763,8 +761,6 @@ export function issueTreeControlService(db: Db) {
       const releaseReason = input.reason ?? "Subtree resume applied.";
 
       const { hold: resumeHold } = await db.transaction(async (tx) => {
-        await notifyIssueRecovery(tx, { companyId });
-        await notifyDeferredExecutionEligibility(tx, { companyId });
         const [createdHold] = await tx
           .insert(issueTreeHolds)
           .values({
@@ -843,8 +839,6 @@ export function issueTreeControlService(db: Db) {
     }
 
     const { hold, members } = await db.transaction(async (tx) => {
-      await notifyIssueRecovery(tx, { companyId });
-      await notifyDeferredExecutionEligibility(tx, { companyId });
       const [createdHold] = await tx
         .insert(issueTreeHolds)
         .values({
@@ -1009,20 +1003,10 @@ export function issueTreeControlService(db: Db) {
     const now = new Date();
     const releasedCancelHoldIds = activeCancelHolds.map((hold) => hold.id);
     const updatedIssues = await db.transaction(async (tx) => {
-      await notifyDeferredExecutionEligibility(tx, { companyId });
-      await notifyDeliveryWork(tx, DELIVERY_QUEUES.issueMonitors);
-      await notifyDeliveryWork(tx, DELIVERY_QUEUES.agentTimers);
       const restored: TreeStatusUpdateResult["updatedIssues"] = [];
       for (const [status, issueIdsForStatus] of issueIdsByStatus) {
         if (issueIdsForStatus.length === 0) continue;
-        for (const issueId of issueIdsForStatus) {
-          await notifyRoutineExecutionStatus(tx, issueId, companyId);
-          await notifyNativeStatusReassessment(tx, { companyId, issueId });
-          await notifyTerminalWorkspaceWork(tx, `issue:${issueId}`);
-          await notifyChatResponseAvailability(tx, { companyId, issueId });
-          if (status === "blocked" || status === "in_review") await notifyUnsafeWorkspaceExportRecovery(tx, { companyId, issueId });
-        }
-        await notifyStatusCardIssueChange(tx, companyId);
+        for (const issueId of issueIdsForStatus) await notifyTerminalWorkspaceWork(tx, `issue:${issueId}`);
         const rows = await tx
           .update(issues)
           .set({
@@ -1189,10 +1173,7 @@ export function issueTreeControlService(db: Db) {
       throw conflict("Issue tree hold is already released");
     }
 
-    const [updated] = await db.transaction(async tx => {
-      await notifyIssueRecovery(tx, { companyId });
-      await notifyDeferredExecutionEligibility(tx, { companyId });
-      return tx
+    const [updated] = await db
       .update(issueTreeHolds)
       .set({
         status: "released",
@@ -1210,7 +1191,6 @@ export function issueTreeControlService(db: Db) {
       })
       .where(and(eq(issueTreeHolds.id, holdId), eq(issueTreeHolds.companyId, companyId)))
       .returning();
-    });
 
     const members = await db
       .select()
@@ -1226,39 +1206,32 @@ export function issueTreeControlService(db: Db) {
     const issueIds = treeIssues.map((issue) => issue.id);
     if (issueIds.length === 0) return [];
     const now = new Date();
-    return db.transaction(async tx => {
-      const affected = await tx.select({ agentId: agentWakeupRequests.agentId }).from(agentWakeupRequests).where(and(
-        eq(agentWakeupRequests.companyId, companyId), inArray(agentWakeupRequests.status, ["queued", "deferred_issue_execution"]),
-        isNull(agentWakeupRequests.runId), inArray(sql<string | null>`${agentWakeupRequests.payload} ->> 'issueId'`, issueIds),
-      )).for("update");
-      for (const agentId of new Set(affected.map(wake => wake.agentId))) await notifyStrandedAgentStatus(tx, { companyId, agentId });
-      await notifyChatInboundWakeNotices(tx, { companyId });
-      return tx
-        .update(agentWakeupRequests)
-        .set({
-          status: "cancelled",
-          finishedAt: now,
-          error: reason,
-          updatedAt: now,
-        })
-        .where(
-          and(
-            eq(agentWakeupRequests.companyId, companyId),
-            inArray(agentWakeupRequests.status, ["queued", "deferred_issue_execution"]),
-            isNull(agentWakeupRequests.runId),
-            inArray(sql<string | null>`${agentWakeupRequests.payload} ->> 'issueId'`, issueIds),
-          ),
-        )
-        .returning({
-          id: agentWakeupRequests.id,
-          agentId: agentWakeupRequests.agentId,
-          reason: agentWakeupRequests.reason,
-          payload: agentWakeupRequests.payload,
-        });
-    });
+    return db
+      .update(agentWakeupRequests)
+      .set({
+        status: "cancelled",
+        finishedAt: now,
+        error: reason,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(agentWakeupRequests.companyId, companyId),
+          inArray(agentWakeupRequests.status, ["queued", "deferred_issue_execution"]),
+          isNull(agentWakeupRequests.runId),
+          inArray(sql<string | null>`${agentWakeupRequests.payload} ->> 'issueId'`, issueIds),
+        ),
+      )
+      .returning({
+        id: agentWakeupRequests.id,
+        agentId: agentWakeupRequests.agentId,
+        reason: agentWakeupRequests.reason,
+        payload: agentWakeupRequests.payload,
+      });
   }
 
   return {
+    pausedIssueIds,
     listTreeIssues,
     preview,
     createHold,
@@ -1270,4 +1243,53 @@ export function issueTreeControlService(db: Db) {
     releaseHold,
     cancelUnclaimedWakeupsForTree,
   };
+}
+
+/** Board status/archive cancellation uses the same admission hold and worker
+ * cancellation paths as explicit subtree Cancel; no provider process shortcuts. */
+export async function stopIssueTreeForOperator(
+  db: Db, companyId: string, rootIssueId: string, actor: ActorInput,
+  cancelRun: (runId: string, reason: string, input: { resultJson: Record<string, unknown> }) => Promise<unknown>,
+  rejectRunning = false,
+) {
+  if (actor.actorType !== "user") throw unprocessable("Operator subtree cancellation requires a user actor");
+  const tree = issueTreeControlService(db);
+  const result = await db.transaction(async tx => {
+    if (rejectRunning) {
+      const { issueService } = await import("./issues.js");
+      await issueService(db).assertInboxArchivable(companyId, rootIssueId, tx);
+    } else {
+      await tx.select({ id: issues.id }).from(issues).where(and(eq(issues.id, rootIssueId), eq(issues.companyId, companyId))).for("update");
+    }
+    // Admission honors pause holds, whereas cancel snapshots only describe
+    // restoration. Commit both before releasing the issue admission lock.
+    const lockedTree = issueTreeControlService(tx as unknown as Db);
+    const priorPause = (await lockedTree.listHolds(companyId, rootIssueId, { status: "active", mode: "pause" })).find(hold =>
+      hold.reason === "Operator cancellation is stopping task workers" && hold.createdByActorType === "user" && hold.createdByUserId === (actor.userId ?? actor.actorId));
+    const pauseId = priorPause?.id ?? (await lockedTree.createHold(companyId, rootIssueId, { mode: "pause", reason: "Operator cancellation is stopping task workers", actor })).hold.id;
+    const cancel = await lockedTree.createHold(companyId, rootIssueId, { mode: "cancel", reason: "Task cancelled by an operator", actor });
+    return { ...cancel, pauseHoldId: pauseId };
+  });
+  let confirmedStops = 0;
+  for (let pass = 0; pass < 3; pass++) {
+  const current = await tree.preview(companyId, rootIssueId, { mode: "cancel" });
+  if (rejectRunning && current.activeRuns.some(run => run.status === "running")) throw conflict("Change this task’s status before archiving.", { code: "archive_status_change_required" });
+  if (current.activeRuns.length === 0) break;
+  const stopped = await Promise.allSettled([...new Set(current.activeRuns.map(run => run.id))].map(async id => {
+    const value = await cancelRun(id, "Cancelled by a board operator's subtree cancel", { resultJson: { cancelledByActorType: "user", cancelledByUserId: actor.userId ?? actor.actorId } });
+    if (!value || typeof value !== "object" || !("status" in value) || !["cancelled", "failed", "succeeded", "timed_out", "interrupted"].includes(String(value.status))) {
+      throw conflict("Worker stop did not return a terminal run receipt", { code: "issue_tree_worker_stop_unconfirmed", runId: id });
+    }
+  }));
+  if (stopped.some(value => value.status === "rejected")) throw conflict("Some task workers could not be stopped. The task subtree remains held.", { code: "issue_tree_worker_stop_failed", holdId: result.hold.id });
+  confirmedStops += stopped.length;
+  }
+  if ((await tree.preview(companyId, rootIssueId, { mode: "cancel" })).activeRuns.length > 0) throw conflict("Task workers are still stopping. The task subtree remains held.", { code: "issue_tree_worker_stop_unconfirmed", holdId: result.hold.id, pauseHoldId: result.pauseHoldId });
+  await tree.cancelUnclaimedWakeupsForTree(companyId, rootIssueId, "Cancelled because an operator cancelled this task subtree");
+  const { logActivity } = await import("./activity-log.js");
+  await logActivity(db, { companyId, actorType: actor.actorType, actorId: actor.actorId, agentId: actor.agentId, runId: actor.runId,
+    action: "issue.tree_hold_created", entityType: "issue", entityId: rootIssueId,
+    details: { holdId: result.hold.id, mode: "cancel", source: "operator_status_or_archive", workerStopsConfirmed: confirmedStops } });
+  return { holdId: result.hold.id, pauseHoldId: result.pauseHoldId };
+
 }

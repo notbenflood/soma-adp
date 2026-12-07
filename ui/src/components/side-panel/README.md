@@ -12,11 +12,11 @@ The components exported by `@/components/side-panel` are controlled, domain-free
 
 Never put React nodes or fetched content in a persisted `SidePanelTabRecord`. Project icons and live status into `SidePanelTabItem` at render time.
 
-`SidePanelTabs` also accepts `appearance="streamlined-task"` for the experimental task-detail shell. Its left-aligned text tabs share one width: 100px when every label fits, or 125px when any label needs more room. They shrink equally as the panel narrows, then scroll once the usable width floor is reached. Clipped labels fade. The tabs keep a subtle active fill and omit dividers. The active tab shows its round close action; inactive tabs reveal theirs on hover. Every close action has its own hover highlight. The default appearance remains the portable side-panel chrome.
+`SidePanelTabs` accepts `appearance="streamlined-task"` for the task-detail shell. Each tab sizes to its icon, label, and close button, capped at 125px. A divider marks each gap between tabs. Tabs shrink as the panel narrows and scroll after they reach the minimum width. Clipped labels fade. The active tab shows its close button, and inactive tabs reveal theirs on hover or keyboard focus.
 
 Use `headerSize="task-detail"` on `SidePanelFrame` when the panel shares the 60px task breadcrumb row. It keeps the task-detail footer treatment while matching the default portable header height.
 
-`SidePanelWindowControls` defaults to the production visibility-toggle icon. Streamlined task-detail panels use `closeControl="close"` for an explicit X while retaining the same close behavior and accessible labeling.
+`SidePanelWindowControls` defaults to the production visibility-toggle icon and supports `closeControl="close"` for an explicit X. The docked task-detail pane uses the chat header's visibility toggle. A full-pane link displays a Restore sidebar button until the pane is docked.
 
 The Streamlined task adapter registers a counted Subtasks tab only when the current task has child tasks. Closing it moves the surface back into the `+` launcher for the remainder of the session; tasks without children do not advertise the tab.
 

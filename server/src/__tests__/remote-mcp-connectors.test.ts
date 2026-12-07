@@ -93,7 +93,7 @@ describe("remote connector lifecycle", () => {
       }
     }
   });
-  it.each([undefined, false])("allows all aggregator setup with stored setting %s", async (legacyValue) => {
+  it.each([undefined, false])("lists saved accounts and AI setup with stored legacy setting %s", async (legacyValue) => {
     await db.delete(instanceSettings);
     if (legacyValue !== undefined) await db.insert(instanceSettings).values({ experimental: { enableMcpAggregators: legacyValue } });
     expect(normalizeExperimentalSettings({ enableMcpAggregators: legacyValue }).enableMcpAggregators).toBe(true);
@@ -104,7 +104,7 @@ describe("remote connector lifecycle", () => {
     app.use("/api", toolAccessRoutes(db, { paperclipCloudConnector: null }));
     const gallery = await request(app).get(`/api/companies/${org.id}/tools/gallery`);
     expect(gallery.status).toBe(200);
-    expect(gallery.body.apps.map((entry: { slug: string }) => entry.slug)).toEqual(expect.arrayContaining(["zapier", "arcade", "composio", "executor", "notion"]));
+    expect(gallery.body.apps.filter((entry: { slug: string }) => ["zapier", "arcade", "composio", "executor", "notion"].includes(entry.slug))).toEqual([]);
     expect(gallery.body.apps.some((entry: { slug: string }) => entry.slug === "mem0")).toBe(false);
     for (const [galleryKey, connectionMethodKey, link] of [
       ["zapier", "generated-url", "https://mcp.zapier.com/api/v1/connect?token=fixture-secret"],
@@ -116,6 +116,10 @@ describe("remote connector lifecycle", () => {
       expect(connected.catalog).toHaveLength(3);
       expect(connected.connectionId).toBeTruthy();
     }
+    const saved = await request(app).get(`/api/companies/${org.id}/tools/gallery`);
+    expect(saved.body.apps.map((entry: { slug: string }) => entry.slug))
+      .toEqual(expect.arrayContaining(["zapier", "arcade", "composio", "executor"]));
+    expect(saved.body.apps.some((entry: { slug: string }) => entry.slug === "notion")).toBe(false);
   });
   it.each([
     ["zapier", "generated-url", "https://mcp.zapier.com/api/v1/connect?token=fixture-secret"],
@@ -141,7 +145,7 @@ describe("remote connector lifecycle", () => {
     expect(restored.connection.status).toBe("active");
     expect(restored.profileEntries.map((entry) => entry.catalogEntryId)).not.toContain(ids.off);
     const policies = await db.select().from(toolPolicies).where(eq(toolPolicies.companyId, org.id));
-    expect(policies.some((policy) => policy.enabled && policy.config?.catalogEntryId === ids.ask)).toBe(true);
+    expect(policies.some((policy) => policy.enabled && policy.config.catalogEntryId === ids.ask)).toBe(true);
     remote.remove();
     const afterRemoval = await remote.service.refreshCatalog(connected.connectionId, actor);
     expect(afterRemoval.catalog.find((entry) => entry.toolName === "off")?.status).not.toBe("active");

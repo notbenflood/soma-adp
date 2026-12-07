@@ -627,11 +627,13 @@ describe("codex remote execution", () => {
     expect(call?.[3].remoteExecution?.remoteCwd).toBe("/app");
   });
 
-  it("reselects the full assignment and bootstrap guidance after a failed resume", async () => {
+  it("preserves a failed resume and sends the full assignment only on an explicit fresh run", async () => {
     const rootDir = await mkdtemp(path.join(os.tmpdir(), "paperclip-codex-cli-fallback-context-"));
     cleanupDirs.push(rootDir);
     const workspaceDir = path.join(rootDir, "workspace");
     await mkdir(workspaceDir, { recursive: true });
+    const instructionsFilePath = path.join(rootDir, "agent-role.md");
+    await writeFile(instructionsFilePath, "Fixture role instructions");
 
     runChildProcess
       .mockResolvedValueOnce({
@@ -656,7 +658,7 @@ describe("codex remote execution", () => {
         startedAt: new Date().toISOString(),
       });
 
-    await execute({
+    const input: Parameters<typeof execute>[0] = {
       runId: "run-codex-cli-fallback-context",
       agent: {
         id: "agent-1",
@@ -674,13 +676,27 @@ describe("codex remote execution", () => {
       config: {
         engine: "cli",
         command: "codex",
+        instructionsFilePath,
         env: { OPENAI_API_KEY: "fixture-openai-key" },
       },
       context: {
         ...createPromptContextFixture(),
+        paperclipSharedCommunicationGuidance: "Fixture shared communication policy",
         paperclipWorkspace: { cwd: workspaceDir, source: "project_primary" },
       },
       onLog: async () => {},
+    };
+    expect(await execute(input)).toMatchObject({
+      errorCode: "codex_session_unavailable",
+      sessionId: "session-old",
+      clearSession: false,
+    });
+    expect(runChildProcess).toHaveBeenCalledTimes(1);
+
+    await execute({
+      ...input,
+      runId: "run-after-explicit-thread-reset",
+      context: { ...input.context, forceFreshSession: true },
     });
 
     expect(runChildProcess).toHaveBeenCalledTimes(2);
@@ -688,8 +704,12 @@ describe("codex remote execution", () => {
     const retry = (runChildProcess.mock.calls[1] as unknown as [string, string, string[], { stdin?: string }])[3]?.stdin ?? "";
     expect(first).toContain("## Compact assignment");
     expect(first).not.toContain("Explain the next step before starting work.");
+    expect(first).not.toContain("Fixture role instructions");
+    expect(first.split("Fixture shared communication policy")).toHaveLength(2);
     expect(retry).toContain("## Owned assignment");
     expect(retry).toContain("Explain the next step before starting work.");
+    expect(retry.split("Fixture role instructions")).toHaveLength(2);
+    expect(retry.split("Fixture shared communication policy")).toHaveLength(2);
     expect(retry).not.toContain("## Compact assignment");
     expect(retry.indexOf("comment-first")).toBeLessThan(retry.indexOf("comment-second"));
     expect(retry.split("Append the same ledger entry.")).toHaveLength(3);

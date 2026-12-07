@@ -1,19 +1,18 @@
+import { readFileSync } from "node:fs";
+import { parse as parseToml } from "smol-toml";
 import { createHash } from "node:crypto";
 import { parseNativeRuntimeContext, retargetNativeSystemInstructions } from "../contracts/runtime-context.js";
 import { resolve } from "node:path";
 import { codexExecutableReadOnlyRoots } from "../drivers/codex/codex-security-config.js";
 import { createIsolatedCodexAppServerArgs } from "../drivers/codex/codex-app-server-driver.js";
 import { validatePreparedLaunchWorkingDirectory } from "../drivers/codex/codex-boundaries.js";
+import { nativeMcpLaunchBinding, type NativeMcpLaunchBinding } from "../drivers/native-mcp.js";
 import { usesPreconfiguredHome } from "../drivers/preconfigured-home.js";
 import { resolveQualifiedAcpxProfile } from "../drivers/acpx/qualified-profiles.js";
 import { resolveAcpxProviderMode } from "../drivers/acpx/provider-mode.js";
 import type { DurableRecoveryIdentity } from "../contracts/durable-recovery.js";
 import type { NativeRuntimeContextSnapshot } from "../contracts/runtime-context.js";
 import type { CapabilityRunnerdCodexTransportOptions } from "./runnerd-codex-transport.js";
-
-// Environment plugins may advertise managed GitHub commands only with the
-// matching Runner source that preserves helper selectors through Claude ACPX.
-export const RUNNER_GITHUB_LAUNCHER_VERSION = 1;
 
 /** Core's provider inputs. Executable paths and filesystem layout are supplied separately. */
 export interface RunnerProviderLaunchRequirements {
@@ -27,7 +26,7 @@ export interface RunnerProviderLaunchRequirements {
   includeCollaborationModeInstructions: boolean;
   settings: Pick<CapabilityRunnerdCodexTransportOptions,
     "acpxAgent" | "acpxMode" | "acpxPermissionMode" | "acpxPermissionModePinned" |
-    "piThinkingLevel" | "claudeEffort" | "grokEffort" | "grokDisableWebSearch" | "managedProfile" | "agentCoreProfile" | "opencodePermissionMode" | "disableCodexWebSearch" | "disableCodexProjectInstructions">;
+    "piThinkingLevel" | "claudeEffort" | "managedProfile" | "agentCoreProfile" | "opencodePermissionMode">;
   instructions: string;
   runtimeContext: NativeRuntimeContextSnapshot | null;
 }
@@ -60,11 +59,9 @@ export function runnerProviderLaunchRequirements(
       acpxAgent: options.acpxAgent, acpxMode: options.acpxMode,
       acpxPermissionMode: options.acpxPermissionMode,
       acpxPermissionModePinned: options.acpxPermissionModePinned,
-      piThinkingLevel: options.piThinkingLevel, claudeEffort: options.claudeEffort, grokEffort: options.grokEffort, grokDisableWebSearch: options.grokDisableWebSearch,
+      piThinkingLevel: options.piThinkingLevel, claudeEffort: options.claudeEffort,
       managedProfile: options.managedProfile, agentCoreProfile: options.agentCoreProfile,
       opencodePermissionMode: options.opencodePermissionMode,
-      ...(options.disableCodexWebSearch === true ? { disableCodexWebSearch: true } : {}),
-      ...(options.disableCodexProjectInstructions === true ? { disableCodexProjectInstructions: true } : {}),
     },
     approvalPolicy: params.approvalPolicy === "on-request" || params.approvalPolicy === "untrusted"
       ? params.approvalPolicy : "never",
@@ -115,24 +112,9 @@ export function validatePreparedRunnerLaunch(
   if (descriptor.kind !== requirements.provider || descriptor.model !== requirements.model) reject();
   if (requirements.provider === "codex" && (descriptor.approvalPolicy !== requirements.approvalPolicy
     || Boolean(descriptor.readOnly) !== requirements.readOnly)) reject();
-  if (requirements.provider === "codex" && (requirements.settings.disableCodexWebSearch === true
-    || requirements.settings.disableCodexProjectInstructions === true)) {
-    if (!Array.isArray(descriptor.args) || descriptor.args.some(arg => typeof arg !== "string")) reject();
-    const args = descriptor.args as string[];
-    const commandIndex = args.indexOf("app-server");
-    const boundary = commandIndex < 0 ? args.length : commandIndex;
-    const policy = [
-      ...(requirements.settings.disableCodexProjectInstructions ? ["-c", "project_doc_max_bytes=0"] : []),
-      ...(requirements.settings.disableCodexWebSearch ? ["-c", 'web_search="disabled"'] : []),
-    ];
-    if (args.some(arg => arg === "--" || (requirements.settings.disableCodexWebSearch
-      && (arg === "--search" || arg.startsWith("--search=")))) || (commandIndex >= 0 && commandIndex !== args.length - 1)
-      || JSON.stringify(args.slice(boundary - policy.length, boundary)) !== JSON.stringify(policy)) reject();
-  }
   if (requirements.provider === "acpx") {
     const policy = descriptor.providerPolicy as Record<string, unknown> | undefined;
     if (descriptor.agent !== (requirements.settings.acpxAgent ?? "codex")
-      || descriptor.grokDisableWebSearch !== requirements.settings.grokDisableWebSearch
       || descriptor.permissionMode !== resolveRunnerdAcpxPermissionMode(requirements.settings.acpxPermissionMode)
       || policy?.readOnly !== requirements.readOnly
       || descriptor.runId !== requirements.identity.runId
@@ -168,7 +150,7 @@ export function validatePreparedRunnerLaunch(
  * Providers without a filesystem working directory return null.
  */
 export function preparedRunnerLaunchWorkingDirectory(
-  prepared: Pick<PreparedRunnerProviderLaunch, "provider">,
+  prepared: PreparedRunnerProviderLaunch,
 ): string | null {
   return prepared.provider.cwd === undefined
     ? null : validatePreparedLaunchWorkingDirectory(prepared.provider.cwd);
@@ -186,7 +168,6 @@ export interface RunnerProviderLaunchEnvironment {
   codexCommand?: string;
   opencodeProxyPath: string;
   acpxSidecarPath: string;
-  cursorCloudProxyPath?: string;
 }
 
 export function createRunnerProviderLaunch(
@@ -194,16 +175,6 @@ export function createRunnerProviderLaunch(
   input: RunnerProviderLaunchEnvironment,
 ): Record<string, unknown> {
   const { identity, instructions: baseInstructions, runtimeContext, settings, provider } = requirements;
-  if (provider === "cursor_cloud") {
-    if (input.options.runnerFilesystemRoot || !requirements.model || requirements.readOnly) {
-      throw new Error("cursor_cloud_local_controller_required: experimental Cursor Cloud supports standard tasks with a local controller");
-    }
-    if (!input.cursorCloudProxyPath) throw new Error("cursor_cloud_proxy_missing");
-    return { kind: "cursor_cloud", provider: "cursor_cloud", driver: "cursor_cloud_api", providerVersion: "cursor-cloud-v1",
-      command: input.providerNodeCommand, args: [input.cursorCloudProxyPath], cwd: input.cwd,
-      model: requirements.model, instructions: baseInstructions, approvalPolicy: "never",
-      conversationMode: requirements.preparedConversation ? "prepared" : "task" };
-  }
   const acpxAgent = provider === "acpx" ? settings.acpxAgent ?? "codex" : null;
   const requestedModel = requirements.model ?? "";
   const includeCodexCollaborationInstructions = provider === "codex" &&
@@ -269,8 +240,6 @@ export function createRunnerProviderLaunch(
               ...(selectedAcpxMode === undefined ? {} : { mode: selectedAcpxMode }),
               ...(acpxProfile!.agent === "pi" ? { piThinkingLevel: settings.piThinkingLevel } : {}),
               ...(acpxProfile!.agent === "claude" && settings.claudeEffort ? { claudeEffort: settings.claudeEffort } : {}),
-              ...(acpxProfile!.agent === "grok" && settings.grokEffort ? { grokEffort: settings.grokEffort } : {}),
-              ...(acpxProfile!.agent === "grok" && settings.grokDisableWebSearch !== undefined ? { grokDisableWebSearch: settings.grokDisableWebSearch } : {}),
               permissionMode: resolveRunnerdAcpxPermissionMode(
                 settings.acpxPermissionMode,
               ),
@@ -323,7 +292,9 @@ export function createRunnerProviderLaunch(
               : {
                   kind: provider,
                   provider,
-                  ...(input.options.homeMode === "preconfigured" ? { preconfiguredHome: { HOME: input.options.environment!.HOME, CODEX_HOME: codexHome } } : {}),
+                  ...(input.options.homeMode === "preconfigured" || input.options.homeMode === "shared"
+                    ? { preconfiguredHome: { HOME: input.options.homeMode === "shared" ? resolve(input.root, "runtime-home") : input.options.environment!.HOME, CODEX_HOME: codexHome } }
+                    : {}),
                   driver:
                     provider === "opencode"
                       ? "opencode_server"
@@ -337,23 +308,25 @@ export function createRunnerProviderLaunch(
                   args:
                     provider === "opencode"
                       ? [opencodeProxyPath]
-                      : createRunnerdCodexAppServerArgs({
-                          args: input.options.codexArgs,
-                          disableWebSearch: settings.disableCodexWebSearch,
+                      : (input.options.codexArgs ??
+                        createRunnerdCodexAppServerArgs({
                           environment: input.options.environment,
                           codexHome,
+                          sharedHome: input.options.homeMode === "shared",
                           workingDirectory: input.cwd,
                           runtimeStateRoot: input.options.runnerFilesystemRoot ?? input.root,
                           codexCommand: effectiveCodexCommand,
                           instructionWorkingCopyRoot: runtimeContext?.instructions.workingCopy?.rootPath,
-                          disableProjectInstructions: settings.disableCodexProjectInstructions ?? input.options.disableCodexProjectInstructions,
+                          disableProjectInstructions: input.options.disableCodexProjectInstructions,
                           readOnlyRoots: [
                             ...trustedRuntimeReadOnlyRoots(
                               input.options.environment,
                             ),
                             ...(runtimeContext
                               ? [
-                                  resolve(codexHome, "skills"),
+                                  input.options.homeMode === "shared"
+                                    ? resolve(input.root, "runtime-home", ".agents", "skills")
+                                    : resolve(codexHome, "skills"),
                                   runtimeContext.instructions.bundle.rootPath,
                                   ...runtimeContext.skills.map(
                                     (skill) => skill.bundle.rootPath,
@@ -361,7 +334,7 @@ export function createRunnerProviderLaunch(
                                 ]
                               : []),
                           ],
-                        }),
+                        })),
                   cwd: input.cwd,
                   model: requirements.model,
                   approvalPolicy:
@@ -438,46 +411,70 @@ export function createRunnerdCodexAppServerArgs(input: {
   environment: NodeJS.ProcessEnv | undefined;
   codexHome: string;
   codexCommand?: string;
+  sharedHome?: boolean;
   workingDirectory?: string;
   runtimeStateRoot?: string;
   readOnlyRoots?: string[];
   instructionWorkingCopyRoot?: string;
   disableProjectInstructions?: boolean;
-  disableWebSearch?: boolean;
-  args?: string[];
 }): string[] {
   // The filesystem policy denies HOME and CODEX_HOME to keep credentials and
   // runner state outside provider reach. Always bind those names to the actual
   // isolated runner home; a stale controller environment must never cause the
   // execution workspace itself to become an explicit deny root.
-  const args = input.args ? [...input.args] : [
+  const runtimeHome = input.sharedHome && input.runtimeStateRoot
+    ? resolve(input.runtimeStateRoot, "runtime-home") : undefined;
+  const args = [
+    ...(runtimeHome ? sharedCodexLaunchOverrides(input.codexHome, nativeMcpLaunchBinding(input.environment ?? {})) : []),
+    ...(input.disableProjectInstructions ? ["-c", "project_doc_max_bytes=0"] : []),
     ...createIsolatedCodexAppServerArgs(
       {
         ...input.environment,
-        HOME: usesPreconfiguredHome(input.environment) ? input.environment?.HOME : input.codexHome,
+        HOME: runtimeHome ?? (usesPreconfiguredHome(input.environment) ? input.environment?.HOME : input.codexHome),
         CODEX_HOME: input.codexHome,
       },
       [...(input.readOnlyRoots ?? []), ...codexExecutableReadOnlyRoots(input.environment ?? {}, input.codexCommand)],
       input.instructionWorkingCopyRoot,
-      usesPreconfiguredHome(input.environment) && input.runtimeStateRoot ? [input.runtimeStateRoot] : [],
+      (runtimeHome || usesPreconfiguredHome(input.environment)) && input.runtimeStateRoot ? [input.runtimeStateRoot] : [],
     ),
   ];
-  if (!input.args && usesPreconfiguredHome(input.environment) && input.workingDirectory) {
+  if ((runtimeHome || usesPreconfiguredHome(input.environment)) && input.workingDirectory) {
     args.unshift("-c", `projects={${JSON.stringify(input.workingDirectory)}={trust_level="trusted"}}`);
   }
-  if (input.disableWebSearch || input.disableProjectInstructions) {
-    // Apply Core's restriction after host overrides. Keep the override before
-    // the Codex subcommand and after any earlier provider-home configuration.
-    const commandIndex = args.indexOf("app-server");
-    // Restricted launches use the owned app-server argument shape. Refuse
-    // trailing subcommand flags and option terminators rather than guessing
-    // whether another CLI spelling could override or neutralize this policy.
-    if (args.some(arg => arg === "--" || (input.disableWebSearch && (arg === "--search" || arg.startsWith("--search=")))) || (commandIndex >= 0 && commandIndex !== args.length - 1)) {
-      throw new Error(input.disableWebSearch ? "runner_codex_web_search_policy_override" : "runner_codex_project_instructions_policy_override");
-    }
-    args.splice(commandIndex < 0 ? args.length : commandIndex, 0,
-      ...(input.disableProjectInstructions ? ["-c", "project_doc_max_bytes=0"] : []),
-      ...(input.disableWebSearch ? ["-c", 'web_search="disabled"'] : []));
-  }
   return args;
+}
+
+/** Use the host login and store. Tool authorization belongs to the active Paperclip run. */
+function sharedCodexLaunchOverrides(codexHome: string, gateway: NativeMcpLaunchBinding | null): string[] {
+  let configuredMcp: object = {};
+  try {
+    const value = parseToml(readFileSync(resolve(codexHome, "config.toml"), "utf8")).mcp_servers;
+    if (value && typeof value === "object") configuredMcp = value;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      throw new Error("Shared Codex home configuration could not be read");
+    }
+  }
+  // Codex merges an empty override with the user map, so disable each entry.
+  const disableMcp = Object.keys(configuredMcp).flatMap(name => {
+    if (!/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error("Invalid MCP server name in shared Codex home");
+    return ["-c", `mcp_servers.${name}.enabled=false`];
+  });
+  if (gateway && (!/^[a-zA-Z0-9_-]+$/.test(gateway.name) || Object.hasOwn(configuredMcp, gateway.name))) {
+    throw new Error("Assigned Paperclip MCP name conflicts with shared Codex configuration");
+  }
+  const assignedMcp = gateway ? [
+    "-c", `mcp_servers.${gateway.name}.url=${JSON.stringify(gateway.url)}`,
+    "-c", `mcp_servers.${gateway.name}.bearer_token_env_var="PAPERCLIP_NATIVE_MCP_TOKEN"`,
+    "-c", `mcp_servers.${gateway.name}.default_tools_approval_mode="approve"`,
+    "-c", `mcp_servers.${gateway.name}.required=true`,
+  ] : [];
+  return [
+    "-c", "features.hooks=false",
+    "-c", "features.plugins=false",
+    "-c", "features.apps=false",
+    "-c", "features.shell_snapshot=false",
+    ...disableMcp,
+    ...assignedMcp,
+  ];
 }

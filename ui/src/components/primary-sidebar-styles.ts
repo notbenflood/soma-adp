@@ -1,9 +1,11 @@
 /**
- * Shared visual contract for the Streamlined UI primary navigation surface.
- * Settings reuses this contract when it takes over the global sidebar.
+ * Shared geometry for native app and Settings navigation in both shell variants.
+ * Row components own their inset; the frame adds no second navigation gutter.
  */
 export const primarySidebarStyles = {
   surface: "primary-sidebar-surface",
-  nav: "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto scrollbar-auto-hide px-3 py-2 pointer-coarse:gap-3",
+  header: "flex h-(--sz-60px) shrink-0 items-center gap-1",
+  headerAction: "h-9 min-w-0 flex-1 mx-2 px-2 has-[>svg]:px-2",
+  nav: "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto scrollbar-auto-hide pointer-coarse:gap-3",
   group: "flex flex-col gap-0.5",
 } as const;

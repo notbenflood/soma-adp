@@ -1,6 +1,6 @@
 import express from "express";
 import request from "supertest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildIssueBlockersResolvedWakeStateKey,
 } from "../services/issue-dependency-wakeups.ts";
@@ -16,8 +16,25 @@ import {
 // yet still below the 30s hook timeout.
 vi.setConfig({ testTimeout: 30000 });
 
+const mockPersistCompletionWake = vi.hoisted(() => vi.fn(async () => "wake-intent"));
+const mockDispatchCompletionWake = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../services/native-runtime/status-decision-committer.js", async () => ({
+  ...await vi.importActual<typeof import("../services/native-runtime/status-decision-committer.js")>(
+    "../services/native-runtime/status-decision-committer.js",
+  ),
+  persistNativeStatusWakeIntent: mockPersistCompletionWake,
+}));
+
 const mockWakeup = vi.hoisted(() => vi.fn(async () => undefined));
 const mockFindExistingIssueBlockersResolvedWakeForReadyState = vi.hoisted(() => vi.fn(async () => null));
+// These route-unit fixtures isolate event/receipt behavior. Real database
+// acceptance, descendant and live-run fences stay covered by their integration suites.
+const mockAssertTaskCompletionAllowed = vi.hoisted(() => vi.fn(async (_db: unknown, _companyId: string, _issueId: string) => undefined));
+vi.mock("../services/task-status-reconciliation.js", async () => ({
+  ...await vi.importActual<typeof import("../services/task-status-reconciliation.js")>("../services/task-status-reconciliation.js"),
+  assertTaskCompletionAllowed: mockAssertTaskCompletionAllowed,
+}));
+
 const mockIssueService = vi.hoisted(() => ({
   getAncestors: vi.fn(),
   getById: vi.fn(),
@@ -67,6 +84,7 @@ vi.mock("../services/index.js", () => ({
   }),
   heartbeatService: () => ({
     wakeup: mockWakeup,
+    dispatchPendingNativeStatusWakeups: mockDispatchCompletionWake,
     reportRunActivity: vi.fn(async () => undefined),
   }),
   getIssueContinuationSummaryDocument: vi.fn(async () => null),
@@ -160,12 +178,22 @@ async function createApp() {
 }
 
 describe("issue dependency wakeups in issue routes", () => {
+  afterEach(async () => {
+    for (const [id, patch] of mockIssueService.update.mock.calls) {
+      if (patch.status !== "done") continue;
+      const completed = await mockIssueService.getById(id);
+      if (completed?.parentId) continue;
+      if (!mockIssueService.listWakeableBlockedDependents.mock.calls.length) continue;
+      expect(mockAssertTaskCompletionAllowed).toHaveBeenCalledWith(expect.anything(), "company-1", id);
+    }
+  });
   beforeEach(() => {
     vi.resetModules();
     vi.doUnmock("../routes/issues.js");
     vi.doUnmock("../routes/authz.js");
     vi.doUnmock("../middleware/index.js");
     vi.clearAllMocks();
+    mockAssertTaskCompletionAllowed.mockReset().mockResolvedValue(undefined);
     mockFindExistingIssueBlockersResolvedWakeForReadyState.mockResolvedValue(null);
     mockIssueService.getAncestors.mockResolvedValue([]);
     mockIssueService.getByIdForUpdate.mockImplementation(async () => mockIssueService.getById());
@@ -207,7 +235,8 @@ describe("issue dependency wakeups in issue routes", () => {
       labels: [],
       labelIds: [],
     });
-    mockIssueService.update.mockResolvedValue({
+    mockIssueService.update.mockImplementation(async () => {
+      const updated = {
       id: "issue-1",
       companyId: "company-1",
       identifier: "PAP-100",
@@ -223,6 +252,9 @@ describe("issue dependency wakeups in issue routes", () => {
       executionWorkspaceId: null,
       labels: [],
       labelIds: [],
+    };
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
     });
     mockIssueService.listWakeableBlockedDependents.mockResolvedValue([
       {
@@ -234,13 +266,14 @@ describe("issue dependency wakeups in issue routes", () => {
 
     const res = await request(await createApp()).patch("/api/issues/issue-1").send({ status: "done" });
     expect(res.status).toBe(200);
+    expect(mockDispatchCompletionWake).toHaveBeenCalledWith(expect.objectContaining({ companyId: "company-1" }));
     await vi.waitFor(() => {
-      expect(mockWakeup).toHaveBeenCalledWith(
-        "agent-2",
+      expect(mockPersistCompletionWake).toHaveBeenCalledWith(
         expect.objectContaining({
+          agentId: "agent-2",
           reason: "issue_blockers_resolved",
+          issueId: "issue-2",
           payload: expect.objectContaining({
-            issueId: "issue-2",
             resolvedBlockerIssueId: "issue-1",
           }),
         }),
@@ -268,7 +301,8 @@ describe("issue dependency wakeups in issue routes", () => {
       labels: [],
       labelIds: [],
     });
-    mockIssueService.update.mockResolvedValue({
+    mockIssueService.update.mockImplementation(async () => {
+      const updated = {
       id: parentIssueId,
       companyId: "company-1",
       identifier: "PAP-200",
@@ -284,6 +318,9 @@ describe("issue dependency wakeups in issue routes", () => {
       executionWorkspaceId: null,
       labels: [],
       labelIds: [],
+    };
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
     });
     mockIssueService.getDependencyReadiness.mockResolvedValue({
       issueId: parentIssueId,
@@ -322,7 +359,14 @@ describe("issue dependency wakeups in issue routes", () => {
     });
   });
 
-  it("wakes the parent when all direct children become terminal", async () => {
+  it.each([false, true])("wakes the parent once when all children become terminal (explicit dependency: %s)", async (blocksParent) => {
+    const blockedTransitionAt = new Date("2026-04-18T12:00:00.000Z");
+    if (blocksParent) mockIssueService.listWakeableBlockedDependents.mockResolvedValue([{
+      id: "parent-1",
+      assigneeAgentId: "agent-9",
+      blockerIssueIds: ["child-1"],
+      blockedTransitionAt,
+    }]);
     mockIssueService.getById.mockResolvedValue({
       id: "child-1",
       companyId: "company-1",
@@ -340,7 +384,8 @@ describe("issue dependency wakeups in issue routes", () => {
       labels: [],
       labelIds: [],
     });
-    mockIssueService.update.mockResolvedValue({
+    mockIssueService.update.mockImplementation(async () => {
+      const updated = {
       id: "child-1",
       companyId: "company-1",
       identifier: "PAP-101",
@@ -356,6 +401,9 @@ describe("issue dependency wakeups in issue routes", () => {
       executionWorkspaceId: null,
       labels: [],
       labelIds: [],
+    };
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
     });
     mockIssueService.getWakeableParentAfterChildCompletion.mockResolvedValue({
       id: "parent-1",
@@ -391,10 +439,16 @@ describe("issue dependency wakeups in issue routes", () => {
     const res = await request(await createApp()).patch("/api/issues/child-1").send({ status: "done" });
     expect(res.status).toBe(200);
     await vi.waitFor(() => {
+      expect(mockWakeup).toHaveBeenCalledTimes(1);
       expect(mockWakeup).toHaveBeenCalledWith(
         "agent-9",
         expect.objectContaining({
           reason: "issue_children_completed",
+          ...(blocksParent ? { idempotencyKey: buildIssueBlockersResolvedWakeStateKey({
+            dependentIssueId: "parent-1",
+            blockerIssueIds: ["child-1"],
+            blockedTransitionAt,
+          }) } : {}),
           payload: expect.objectContaining({
             issueId: "parent-1",
             completedChildIssueId: "child-1",
@@ -444,12 +498,16 @@ describe("issue dependency wakeups in issue routes", () => {
       title: "Review",
       status: "in_progress",
     }));
-    mockIssueService.update.mockResolvedValue(issueRecord({
+    mockIssueService.update.mockImplementation(async () => {
+      const updated = issueRecord({
       id: reviewIssueId,
       identifier: "PAP-REVIEW",
       title: "Review",
       status: "done",
-    }));
+    });
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
+    });
     mockIssueService.listWakeableBlockedDependents.mockResolvedValue([
       {
         id: releaseIssueId,
@@ -471,18 +529,18 @@ describe("issue dependency wakeups in issue routes", () => {
           blockedTransitionAt: releaseBlockedAt,
         }),
       );
-      expect(mockWakeup).toHaveBeenCalledTimes(1);
-      expect(mockWakeup).toHaveBeenCalledWith(
-        "agent-release",
+      expect(mockPersistCompletionWake).toHaveBeenCalledTimes(1);
+      expect(mockPersistCompletionWake).toHaveBeenCalledWith(
         expect.objectContaining({
+          agentId: "agent-release",
           reason: "issue_blockers_resolved",
           idempotencyKey: buildIssueBlockersResolvedWakeStateKey({
             dependentIssueId: releaseIssueId,
             blockerIssueIds: [reviewIssueId],
             blockedTransitionAt: releaseBlockedAt,
           }),
+          issueId: releaseIssueId,
           payload: expect.objectContaining({
-            issueId: releaseIssueId,
             resolvedBlockerIssueId: reviewIssueId,
             mutation: "blocker_done",
           }),
@@ -499,12 +557,16 @@ describe("issue dependency wakeups in issue routes", () => {
       title: "Review",
       status: "done",
     }));
-    mockIssueService.update.mockResolvedValue(issueRecord({
+    mockIssueService.update.mockImplementation(async () => {
+      const updated = issueRecord({
       id: reviewIssueId,
       identifier: "PAP-REVIEW",
       title: "Review",
       status: "done",
-    }));
+    });
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
+    });
     mockIssueService.listWakeableBlockedDependents.mockResolvedValue([
       {
         id: "22222222-2222-4222-8222-222222222222",
@@ -535,12 +597,16 @@ describe("issue dependency wakeups in issue routes", () => {
       title: "Review",
       status: "in_progress",
     }));
-    mockIssueService.update.mockResolvedValue(issueRecord({
+    mockIssueService.update.mockImplementation(async () => {
+      const updated = issueRecord({
       id: reviewIssueId,
       identifier: "PAP-REVIEW",
       title: "Review",
       status: "done",
-    }));
+    });
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
+    });
     mockIssueService.listWakeableBlockedDependents.mockResolvedValue([
       {
         id: releaseIssueId,
@@ -552,12 +618,12 @@ describe("issue dependency wakeups in issue routes", () => {
 
     expect((await request(app).patch(`/api/issues/${reviewIssueId}`).send({ status: "done" })).status).toBe(200);
     await vi.waitFor(() => {
-      expect(mockWakeup).toHaveBeenCalledTimes(1);
+      expect(mockPersistCompletionWake).toHaveBeenCalledTimes(1);
     });
-    expect(mockWakeup).toHaveBeenCalledWith(
-      "agent-release",
+    expect(mockPersistCompletionWake).toHaveBeenCalledWith(
       expect.objectContaining({
-        payload: expect.objectContaining({ issueId: releaseIssueId }),
+        agentId: "agent-release",
+        issueId: releaseIssueId,
         idempotencyKey: buildIssueBlockersResolvedWakeStateKey({
           dependentIssueId: releaseIssueId,
           blockerIssueIds: [reviewIssueId],
@@ -566,7 +632,7 @@ describe("issue dependency wakeups in issue routes", () => {
       }),
     );
 
-    mockWakeup.mockClear();
+    mockPersistCompletionWake.mockClear();
     mockFindExistingIssueBlockersResolvedWakeForReadyState.mockClear();
     mockIssueService.getById.mockResolvedValue(issueRecord({
       id: releaseIssueId,
@@ -576,13 +642,17 @@ describe("issue dependency wakeups in issue routes", () => {
       assigneeAgentId: "agent-release",
       blockedTransitionAt: releaseBlockedAt,
     }));
-    mockIssueService.update.mockResolvedValue(issueRecord({
+    mockIssueService.update.mockImplementation(async () => {
+      const updated = issueRecord({
       id: releaseIssueId,
       identifier: "PAP-RELEASE",
       title: "Release",
       status: "done",
       assigneeAgentId: "agent-release",
-    }));
+    });
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
+    });
     mockIssueService.listWakeableBlockedDependents.mockResolvedValue([
       {
         id: qaIssueId,
@@ -594,13 +664,13 @@ describe("issue dependency wakeups in issue routes", () => {
 
     expect((await request(app).patch(`/api/issues/${releaseIssueId}`).send({ status: "done" })).status).toBe(200);
     await vi.waitFor(() => {
-      expect(mockWakeup).toHaveBeenCalledTimes(1);
+      expect(mockPersistCompletionWake).toHaveBeenCalledTimes(1);
     });
-    expect(mockWakeup).toHaveBeenCalledWith(
-      "agent-qa",
+    expect(mockPersistCompletionWake).toHaveBeenCalledWith(
       expect.objectContaining({
+        agentId: "agent-qa",
+        issueId: qaIssueId,
         payload: expect.objectContaining({
-          issueId: qaIssueId,
           resolvedBlockerIssueId: releaseIssueId,
         }),
         idempotencyKey: buildIssueBlockersResolvedWakeStateKey({
@@ -610,7 +680,7 @@ describe("issue dependency wakeups in issue routes", () => {
         }),
       }),
     );
-    expect(mockWakeup).not.toHaveBeenCalledWith("agent-release", expect.anything());
+    expect(mockPersistCompletionWake).not.toHaveBeenCalledWith(expect.objectContaining({ agentId: "agent-release" }));
   });
 
   it("restores a blocked-and-ready dependent under the new blocked cycle key", async () => {
@@ -624,14 +694,18 @@ describe("issue dependency wakeups in issue routes", () => {
       status: "done",
       assigneeAgentId: "agent-2",
     }));
-    mockIssueService.update.mockResolvedValue(issueRecord({
+    mockIssueService.update.mockImplementation(async () => {
+      const updated = issueRecord({
       id: parentIssueId,
       identifier: "PAP-200",
       title: "Blocked after completion",
       status: "blocked",
       assigneeAgentId: "agent-2",
       blockedTransitionAt,
-    }));
+    });
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
+    });
     mockIssueService.getDependencyReadiness.mockResolvedValue({
       issueId: parentIssueId,
       blockerIssueIds: [childIssueId],
@@ -679,7 +753,11 @@ describe("issue dependency wakeups in issue routes", () => {
 
   it("does not emit a dependency wake when an unresolved or cancelled blocker remains", async () => {
     mockIssueService.getById.mockResolvedValue(issueRecord({ status: "in_progress" }));
-    mockIssueService.update.mockResolvedValue(issueRecord({ status: "done" }));
+    mockIssueService.update.mockImplementation(async () => {
+      const updated = issueRecord({ status: "done" });
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
+    });
     mockIssueService.listWakeableBlockedDependents.mockResolvedValue([]);
 
     const res = await request(await createApp()).patch("/api/issues/issue-1").send({ status: "done" });

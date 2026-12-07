@@ -1,3 +1,4 @@
+import { issueStatusLabel } from "../lib/issue-status";
 import { useState } from "react";
 import type { IssueBlockerAttention } from "@paperclipai/shared";
 import { cn } from "../lib/utils";
@@ -8,13 +9,13 @@ import { Button } from "@/components/ui/button";
 const allStatuses = ["backlog", "todo", "in_progress", "in_review", "done", "cancelled", "blocked"];
 
 function statusLabel(status: string): string {
-  return status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  return issueStatusLabel(status);
 }
 
 interface StatusIconProps {
   status: string;
-  /** Server-derived presentation; mutations still use the canonical status. */
-  displayStatus?: string | null;
+  working?: boolean;
+  unread?: boolean;
   externalConversationState?: "active" | "waiting" | null;
   blockerAttention?: IssueBlockerAttention | null;
   onChange?: (status: string) => void;
@@ -22,55 +23,58 @@ interface StatusIconProps {
   /** Optional layout wrapper around the glyph. Does not change glyph dimensions. */
   glyphContainerClassName?: string;
   showLabel?: boolean;
+  needsViewerDecision?: boolean;
   /** Glyph size (PAP-243a). Default `md` (16px); lists/detail/mentions use `lg` (20px). */
   size?: StatusGlyphSize;
 }
 
 function blockedAttentionLabel(blockerAttention: IssueBlockerAttention | null | undefined) {
-  if (!blockerAttention || blockerAttention.state === "none") return "Blocked";
+  if (!blockerAttention || blockerAttention.state === "none") return issueStatusLabel("blocked");
 
   if (blockerAttention.reason === "active_child") {
     const count = blockerAttention.coveredBlockerCount;
     if (count === 1 && blockerAttention.sampleBlockerIdentifier) {
-      return `Blocked · waiting on active sub-task ${blockerAttention.sampleBlockerIdentifier}`;
+      return `Waiting on team · active subtask ${blockerAttention.sampleBlockerIdentifier}`;
     }
-    if (count === 1) return "Blocked · waiting on 1 active sub-task";
-    return `Blocked · waiting on ${count} active sub-tasks`;
+    if (count === 1) return "Waiting on team · 1 active subtask";
+    return `Waiting on team · ${count} active subtasks`;
   }
 
   if (blockerAttention.reason === "active_dependency") {
     const count = blockerAttention.coveredBlockerCount;
     if (count === 1 && blockerAttention.sampleBlockerIdentifier) {
-      return `Blocked · covered by active dependency ${blockerAttention.sampleBlockerIdentifier}`;
+      return `Waiting on team · active dependency ${blockerAttention.sampleBlockerIdentifier}`;
     }
-    if (count === 1) return "Blocked · covered by 1 active dependency";
-    return `Blocked · covered by ${count} active dependencies`;
+    if (count === 1) return "Waiting on team · 1 active dependency";
+    return `Waiting on team · ${count} active dependencies`;
   }
 
   if (blockerAttention.reason === "stalled_review") {
     const count = blockerAttention.stalledBlockerCount;
     const leaf = blockerAttention.sampleStalledBlockerIdentifier ?? blockerAttention.sampleBlockerIdentifier;
-    if (count === 1 && leaf) return `Blocked · review stalled on ${leaf}`;
-    if (count === 1) return "Blocked · review stalled with no clear next step";
-    return `Blocked · ${count} reviews stalled with no clear next step`;
+    if (count === 1 && leaf) return `Team stalled · review stalled on ${leaf}`;
+    if (count === 1) return "Team stalled · review stalled with no clear next step";
+    return `Team stalled · ${count} reviews stalled with no clear next step`;
   }
 
   if (blockerAttention.reason === "attention_required") {
     const count = blockerAttention.attentionBlockerCount || blockerAttention.unresolvedBlockerCount;
+    if (count === 0) return statusLabel("blocked");
     const attentionCopy = `${count} ${count === 1 ? "blocker needs" : "blockers need"} attention`;
     const coveredCount = blockerAttention.coveredBlockerCount;
     if (coveredCount > 0) {
-      return `Blocked · ${attentionCopy}; ${coveredCount} covered by active work`;
+      return `Team needs attention · ${attentionCopy}; ${coveredCount} covered by active work`;
     }
-    return `Blocked · ${attentionCopy}`;
+    return `Team needs attention · ${attentionCopy}`;
   }
 
-  return "Blocked";
+  return issueStatusLabel("blocked");
 }
 
 /** Shared accessible/tooltip copy, including waiting and covered-blocker states. */
-export function getStatusIconLabel(status: string, externalConversationState?: "active" | "waiting" | null, blockerAttention?: IssueBlockerAttention | null, presentationStatus?: string | null): string {
-  const displayStatus = status === "in_review" && externalConversationState === "waiting" ? "idle" : status === "in_progress" && presentationStatus === "monitoring" ? "monitoring" : status;
+export function getStatusIconLabel(status: string, externalConversationState?: "active" | "waiting" | null, blockerAttention?: IssueBlockerAttention | null): string {
+  // A task awaiting review is shown as Ready for Review, never as a separate idle state.
+  const displayStatus = status;
   return status === "blocked" ? blockedAttentionLabel(blockerAttention) : statusLabel(displayStatus);
 }
 
@@ -86,16 +90,20 @@ export function getStatusIconLabel(status: string, externalConversationState?: "
  * glyph — the blocked shape recoloured blue — while the full blocked reason
  * still rides on the accessible label.
  */
-export function StatusIcon({ status, displayStatus: presentationStatus, externalConversationState, blockerAttention, onChange, className, glyphContainerClassName, showLabel, size = "md" }: StatusIconProps) {
+export function StatusIcon({ status, working, unread, externalConversationState, blockerAttention, onChange, className, glyphContainerClassName, showLabel, needsViewerDecision = false, size = "md" }: StatusIconProps) {
   const [open, setOpen] = useState(false);
-  const displayStatus = status === "in_review" && externalConversationState === "waiting" ? "idle" : status === "in_progress" && presentationStatus === "monitoring" ? "monitoring" : status;
+  const displayStatus = status;
   const isCoveredBlocked = status === "blocked" && blockerAttention?.state === "covered";
-  const ariaLabel = getStatusIconLabel(status, externalConversationState, blockerAttention, presentationStatus);
+  const displayLabel = statusLabel(displayStatus);
+  const statusDetail = needsViewerDecision ? "Needs your decision" : status === "blocked" ? blockedAttentionLabel(blockerAttention) : displayLabel;
+  const ariaLabel = statusDetail === displayLabel ? displayLabel : `${displayLabel} · ${statusDetail}`;
   const glyphStatus = isCoveredBlocked ? "in_queue" : displayStatus;
 
   const glyphIcon = (
     <StatusGlyph
       status={glyphStatus}
+      unread={unread}
+      working={working && !needsViewerDecision}
       size={size}
       className={cn(onChange && !showLabel && "cursor-pointer", className)}
       title={ariaLabel}
@@ -111,7 +119,7 @@ export function StatusIcon({ status, displayStatus: presentationStatus, external
     return showLabel ? (
       <span className="inline-flex items-center gap-1.5">
         {glyph}
-        <span className="text-sm">{statusLabel(displayStatus)}</span>
+        <span className="text-sm">{displayLabel}</span>
       </span>
     ) : (
       glyph
@@ -125,7 +133,7 @@ export function StatusIcon({ status, displayStatus: presentationStatus, external
       className="inline-flex min-h-5 items-center gap-1.5 cursor-pointer hover:bg-accent/50 rounded px-1 -mx-1 py-0.5 transition-colors"
     >
       {glyph}
-      <span className="text-sm">{statusLabel(displayStatus)}</span>
+      <span className="text-sm">{displayLabel}</span>
     </button>
   ) : (
     <button

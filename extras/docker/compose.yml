@@ -1,0 +1,36 @@
+# Paperclip for two (or more) people: one container, same on Mac, Windows and Linux.
+#
+# Folder layout this expects (names are just a convention):
+#   paperclip/app/      this repository
+#   paperclip/config/   your private config repo (agents, settings)  - optional
+#   paperclip/data/     live database, uploads, secrets - never in Git
+#
+# Run from this folder:   docker compose up -d --build
+# Settings come from a file named .env next to this one (copy .env.example).
+services:
+  paperclip:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    pids_limit: 2048
+    stop_grace_period: 90s
+    ports:
+      - "${PAPERCLIP_PORT:-3100}:3100"
+    environment:
+      HOST: "0.0.0.0"
+      PAPERCLIP_HOME: "/paperclip"
+      PAPERCLIP_DEPLOYMENT_MODE: "authenticated"
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: "private"
+      PAPERCLIP_PUBLIC_URL: "${PAPERCLIP_PUBLIC_URL:-http://localhost:3100}"
+      PAPERCLIP_ALLOWED_HOSTNAMES: "${PAPERCLIP_ALLOWED_HOSTNAMES:-}"
+      BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env (see .env.example)}"
+      PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: "${PAPERCLIP_TOOL_ACTION_SIGNING_SECRET:?Set PAPERCLIP_TOOL_ACTION_SIGNING_SECRET in .env}"
+      # Optional: lets agents call Claude with an API key instead of a signed-in subscription.
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+    volumes:
+      # Everything private/live lives here, outside Git.
+      - "${PAPERCLIP_DATA_DIR:-../../../data}:/paperclip"
+      # The starter agent team, read-only, so it can be imported from inside the container.
+      - "../starter:/starter:ro"
+      # Optional: folders your agents may work in. Point WORKSPACES_DIR at a real folder.
+      - "${WORKSPACES_DIR:-../../../workspaces}:/workspaces"

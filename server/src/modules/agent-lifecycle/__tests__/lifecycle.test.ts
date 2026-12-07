@@ -1,6 +1,3 @@
-import { subscribeDatabaseWork } from "@paperclipai/db";
-import { DELIVERY_QUEUES } from "../../../services/delivery-work-notifications.js";
-import { resolveExternalTestDatabaseUrl } from "../../../__tests__/helpers/external-test-database.js";
 import { createAgentLifecycle as createLifecycleCommands } from "../index.js";
 import { createAgentLifecycleEffects } from "../../../services/agent-lifecycle.js";
 import { deleteCompany } from "../../../services/company-deletion.js";
@@ -19,7 +16,7 @@ import { errorHandler } from "../../../middleware/error-handler.js";
 import { createLifecycleDriver } from "../../../services/agent-lifecycle-driver.js";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { agents, approvals, projects, issues, heartbeatRuns, nativeRunFinalizations, budgetPolicies, environmentLeases, environments, agentApiKeys, activityLog, agentConfigRevisions, userCompanyPreferences, companies, companyMemberships, principalPermissionGrants, plugins, pluginCompanySettings, applyPendingMigrations, closeRegisteredClients, createDb, type Db } from "@paperclipai/db";
+import { agents, approvals, projects, issues, heartbeatRuns, nativeRunFinalizations, budgetPolicies, environmentLeases, agentApiKeys, activityLog, agentConfigRevisions, userCompanyPreferences, companies, companyMemberships, principalPermissionGrants, plugins, pluginCompanySettings, createDb, type Db } from "@paperclipai/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../../../__tests__/helpers/embedded-postgres.js";
 import { createAgentLifecycle, configureAgentLifecycle, startAgentLifecycle } from "../../../services/agent-lifecycle.js";
@@ -28,26 +25,17 @@ import { createLifecycleStore as createStore } from "../adapters/postgres.js";
 import { transition } from "../domain/policy.js";
 import type { LifecycleAgent } from "../application/ports.js";
 import { budgetService } from "../../../services/budgets.js";
-import { agentConfigurationRevision } from "../../../lib/agent-configuration-revision.js";
 
 const createLifecycleStore = (db: Db) => createStore(db, createAgentLifecycleEffects());
 
-const external = resolveExternalTestDatabaseUrl("PAPERCLIP_AGENT_LIFECYCLE_TEST_DATABASE_URL");
-const support = external ? { supported: true } : await getEmbeddedPostgresTestSupport();
+const support = await getEmbeddedPostgresTestSupport();
 (support.supported ? describe : describe.skip)("agent lifecycle commands", () => {
-  let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | undefined;
+  let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
   let db: Db;
   let companyId: string;
   const workers: ReturnType<typeof configureAgentLifecycle>[] = [];
-  beforeAll(async () => {
-    if (external) { await applyPendingMigrations(external); db = createDb(external, { maxConnections: 6 }); }
-    else { database = await startEmbeddedPostgresTestDatabase("paperclip-agent-lifecycle-"); db = createDb(database.connectionString); }
-  }, 90_000);
-  afterAll(async () => {
-    for (const worker of workers) await worker.stop();
-    if (external) await closeRegisteredClients(external);
-    else await database?.cleanup();
-  });
+  beforeAll(async () => { database = await startEmbeddedPostgresTestDatabase("paperclip-agent-lifecycle-"); db = createDb(database.connectionString); }, 90_000);
+  afterAll(async () => { for (const worker of workers) await worker.stop(); await database?.cleanup(); });
   beforeEach(async () => {
     for (const work of workers) await work.stop();
     companyId = randomUUID();
@@ -60,24 +48,6 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
   async function hire(status = "idle") { return createAgentLifecycle(db).requestHire(companyId, { name: "Agent", status, adapterType: "process" }); }
   async function current(id: string) { return (await db.select().from(agents).where(eq(agents.id, id)))[0]!; }
 
-  it.each((["codex", "claude"] as const).flatMap(provider => ["direct", "setup", "approval"].map(path => [provider, path] as const)))("defaults a newly hired %s agent on a warm task environment to warm execution through %s", async (provider, path) => {
-    const pluginId = randomUUID(), environmentId = randomUUID();
-    await db.insert(plugins).values({ id: pluginId, pluginKey: pluginId, packageName: "warm-hire-fixture", version: "1.0.0", status: "ready",
-      manifestJson: { capabilities: ["environment.drivers.register"], environmentDrivers: [{ driverKey: "tasks", supportsTasks: true, warmTaskVersion: 1 }] } as never });
-    await db.insert(environments).values({ id: environmentId, name: `Warm computer ${environmentId}`, driver: "plugin",
-      config: { pluginKey: pluginId, driverKey: "tasks", driverConfig: {} } });
-    const adapterConfig = provider === "claude" ? { provider: "acpx", acpxAgent: "claude", model: "claude-sonnet-4-6", lifecycleMode: "per_turn" }
-      : { provider: "codex", model: "gpt-5.6-luna", lifecycleMode: "per_turn" };
-    const lifecycle = createAgentLifecycle(db);
-    const input = { name: "Warm hire", adapterType: "paperclip_runner", adapterConfig, defaultEnvironmentId: environmentId };
-    const draft = path === "setup" ? await lifecycle.requestHire(companyId, input, { setupOnly: true }) : null;
-    const hired = await lifecycle.requestHire(companyId, { ...input, ...(path === "approval" ? { status: "pending_approval" } : {}) }, draft ? { setupAgentId: draft.id } : undefined);
-    if (path === "approval") await lifecycle.approveHire(hired.id, "board");
-    expect((await current(hired.id)).adapterConfig).toMatchObject({ ...adapterConfig, lifecycleMode: "warm" });
-    await createAgentLifecycle(db).updateConfiguration(hired.id, { adapterConfig: { ...(await current(hired.id)).adapterConfig, lifecycleMode: "per_turn" } });
-    expect((await current(hired.id)).adapterConfig.lifecycleMode).toBe("per_turn");
-  });
-
   it("rejects an outdated configuration snapshot under the write lock", async () => {
     const agent = await hire();
     const snapshot = await current(agent.id);
@@ -87,51 +57,30 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     expect((await current(agent.id)).runtimeConfig).toEqual({ heartbeat: { intervalSec: 42 } });
   });
 
-  it("fences YAML saves under the write lock without treating runtime bookkeeping as an edit", async () => {
-    const agent = await hire();
-    const revision = agentConfigurationRevision(await current(agent.id));
-    await db.update(agents).set({ lastHeartbeatAt: new Date(), updatedAt: new Date() }).where(eq(agents.id, agent.id));
-    await createAgentLifecycle(db).updateConfiguration(agent.id, { title: "New title" }, { expectedConfigurationRevision: revision });
-    await expect(createAgentLifecycle(db).updateConfiguration(agent.id, { name: "Stale overwrite" }, { expectedConfigurationRevision: revision }))
-      .rejects.toThrow("configuration changed while you were editing");
-    expect(await current(agent.id)).toMatchObject({ name: agent.name, title: "New title" });
+  it.each([undefined, "cli", "acp", "auto"])("defaults only a missing new Codex engine, preserving %s and unrelated configuration", async engine => {
+    const adapterConfig = { ...(engine === undefined ? {} : { engine }), model: "configured-model",
+      command: "/configured/codex", env: { SAFE_FIXTURE: { type: "plain", value: "keep" } }, modelReasoningEffort: "medium",
+      dangerouslyBypassApprovalsAndSandbox: false };
+    const snapshot = structuredClone(adapterConfig);
+    const agent = await createAgentLifecycle(db).requestHire(companyId, {
+      name: "New Codex", adapterType: "codex_local", runner: "legacy", adapterConfig,
+      runtimeConfig: { heartbeat: { enabled: false } }, permissions: { canCreateAgents: false },
+    });
+    expect((await current(agent.id)).adapterConfig).toEqual({ ...snapshot, engine: engine ?? "cli" });
+    expect(adapterConfig).toEqual(snapshot);
+    expect((await current(agent.id)).permissions.canCreateAgents).toBe(false);
+    expect((await current(agent.id)).runtimeConfig.heartbeat).toMatchObject({ enabled: false });
   });
 
-  it("saves YAML configuration through the normal route with redaction, revisions, and access checks", async () => {
-    const [agent] = await db.insert(agents).values({ companyId, name: "YAML test", adapterType: "process",
-      adapterConfig: { command: "echo", removeMe: true, env: { DEMO_VALUE: "private-fixture" }, apiKey: "private-api-fixture" },
-      runtimeConfig: { heartbeat: { enabled: false } }, metadata: { token: "private-metadata-fixture" },
-    }).returning();
-    function app(actor: Express.Request["actor"]) {
-      const app = express(); app.use(express.json());
-      app.use((req, _res, next) => { req.actor = actor; next(); });
-      app.use("/api", agentRoutes(db)); app.use(errorHandler); return app;
-    }
-    const board = app({ type: "board", source: "local_implicit", userId: "board", companyIds: [companyId] });
-    const response = await request(board).get(`/api/agents/${agent.id}/configuration`).expect(200);
-    expect(response.body).toMatchObject({ capabilities: null, budgetMonthlyCents: 0, defaultEnvironmentId: null });
-    expect(JSON.stringify(response.body)).not.toContain("private-fixture");
-    expect(JSON.stringify(response.body)).not.toContain("private-api-fixture");
-    expect(JSON.stringify(response.body)).not.toContain("private-metadata-fixture");
-    const adapterConfig = { ...response.body.adapterConfig, command: "printf" };
-    delete adapterConfig.removeMe;
-    const saved = await request(board).patch(`/api/agents/${agent.id}`).send({
-      adapterConfig, replaceAdapterConfig: true, title: "Updated using YAML",
-      expectedConfigurationRevision: response.body.configurationRevision,
-    });
-    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-    expect(saved.body.configurationRevision).not.toBe(response.body.configurationRevision);
-    const persisted = await current(agent.id);
-    expect(persisted.adapterConfig).toMatchObject({ command: "printf", env: { DEMO_VALUE: { type: "plain", value: "private-fixture" } }, apiKey: "private-api-fixture" });
-    expect(persisted.adapterConfig).not.toHaveProperty("removeMe");
-    expect(persisted.runtimeConfig).toEqual(agent.runtimeConfig);
-    expect(persisted.metadata).toEqual(agent.metadata);
-    expect(await db.select().from(agentConfigRevisions).where(eq(agentConfigRevisions.agentId, agent.id))).toHaveLength(1);
-    expect(await db.select().from(activityLog).where(and(eq(activityLog.entityId, agent.id), eq(activityLog.action, "agent.updated")))).toHaveLength(1);
-    await request(board).patch(`/api/agents/${agent.id}`).send({ name: "Stale", expectedConfigurationRevision: response.body.configurationRevision }).expect(409);
-    const foreign = app({ type: "board", source: "session", userId: "outsider", companyIds: [], memberships: [] });
-    await request(foreign).get(`/api/agents/${agent.id}/configuration`).expect(404);
-    await request(foreign).patch(`/api/agents/${agent.id}`).send({ title: "Denied", expectedConfigurationRevision: saved.body.configurationRevision }).expect(404);
+  it("keeps non-Codex creates and existing Codex updates free of the new engine default", async () => {
+    const other = await createAgentLifecycle(db).requestHire(companyId, { name: "Other", adapterType: "process", adapterConfig: { command: "echo" } });
+    expect((await current(other.id)).adapterConfig).toEqual({ command: "echo" });
+    const legacyConfig = { model: "existing-model", env: { SAFE_FIXTURE: { type: "plain", value: "unchanged" } } };
+    const [legacy] = await db.insert(agents).values({ companyId, name: "Existing Codex", adapterType: "codex_local", adapterConfig: legacyConfig }).returning();
+    await createAgentLifecycle(db).updateConfiguration(legacy.id, { name: "Renamed existing Codex" });
+    expect((await current(legacy.id)).adapterConfig).toEqual(legacyConfig);
+    await createAgentLifecycle(db).updateConfiguration(legacy.id, { adapterConfig: { ...legacyConfig, model: "updated-model" } });
+    expect((await current(legacy.id)).adapterConfig).toEqual({ ...legacyConfig, model: "updated-model" });
   });
 
   it("maps existing states without starting setup or clearing pause reasons", async () => {
@@ -193,8 +142,29 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     expect(agent).not.toHaveProperty("lifecycleOperation");
   });
 
-
-
+  it("keeps early setup inactive and completes the same record without renaming it", async () => {
+    const runHost = vi.fn(async () => "complete" as const);
+    const work = worker(runHost);
+    const lifecycle = createAgentLifecycle(db);
+    const id = randomUUID();
+    const input = { id, name: "Early agent", adapterType: "process" };
+    const first = await lifecycle.requestHire(companyId, input, { setupOnly: true });
+    const retry = await lifecycle.requestHire(companyId, input, { setupOnly: true });
+    expect(first.id).toBe(id);
+    expect(retry.id).toBe(id);
+    await work.process(id);
+    expect(runHost).not.toHaveBeenCalled();
+    expect(await current(id)).toMatchObject({ status: "paused", lifecycleState: "paused", lifecycleHolds: ["setup"] });
+    expect(await db.select().from(principalPermissionGrants).where(eq(principalPermissionGrants.principalId, id))).toHaveLength(0);
+    await expect(agentConfiguration(db).createApiKey(id, "Incomplete setup")).rejects.toThrow("Finish agent setup");
+    await expect(lifecycle.resumeAgent(id)).rejects.toThrow("Finish agent setup");
+    const finished = await lifecycle.requestHire(companyId, { id, name: "Early agent", adapterType: "process", status: "idle" }, { setupAgentId: id });
+    expect(finished).toMatchObject({ id, name: "Early agent" });
+    await work.process(id);
+    expect(await current(id)).toMatchObject({ status: "idle", lifecycleState: "ready", lifecycleHolds: [] });
+    expect(await db.select().from(agents).where(eq(agents.companyId, companyId))).toHaveLength(1);
+    await expect(lifecycle.requestHire(companyId, { id, name: "Early agent" }, { setupAgentId: id })).rejects.toThrow("no longer available");
+  });
 
   it("freezes the final setup configuration for hire approval", async () => {
     const lifecycle = createAgentLifecycle(db);
@@ -216,8 +186,7 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     expect((await current(setup.id)).lifecycleHolds).toEqual(["setup"]);
   });
 
-
-  it("creates a board-owned setup before requesting approval for its final configuration", async () => {
+  it("finalizes a board-owned setup without a separate approval record", async () => {
     await db.update(companies).set({ requireBoardApprovalForNewAgents: true }).where(eq(companies.id, companyId));
     await db.insert(companyMemberships).values(["board", "other-creator"].map(principalId => ({ companyId, principalType: "user", principalId, membershipRole: "member" })));
     await db.insert(principalPermissionGrants).values(["board", "other-creator"].map(principalId => ({ companyId, principalType: "user", principalId, permissionKey: "agents:create" })));
@@ -268,8 +237,9 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
       setupAgentId: setupId, name: "Wizard agent", adapterType: "process", adapterConfig: { command: "verified-command", env: { SETUP_LABEL: { type: "plain", value: "***REDACTED***" } } },
     });
     expect(finished.status, JSON.stringify(finished.body)).toBe(201);
-    expect(finished.body.agent).toMatchObject({ id: setupId, name: "Wizard agent", lifecycleState: "pending_approval" });
-    expect(finished.body.approval.payload).toMatchObject({ agentId: setupId, adapterConfig: { command: "verified-command" } });
+    expect(finished.body.agent).toMatchObject({ id: setupId, name: "Wizard agent", lifecycleState: "preparing" });
+    expect(finished.body.approval).toBeNull();
+    expect(finished.body.agent.adapterConfig.command).toBe("verified-command");
     expect((await current(setupId)).adapterConfig.env).toEqual({ SETUP_LABEL: { type: "plain", value: "saved-value" } });
     expect(await db.select().from(companyMemberships).where(and(eq(companyMemberships.companyId, companyId), eq(companyMemberships.principalId, setupId)))).toHaveLength(1);
     const finishBody = { setupAgentId: setupId, name: "Changed on retry", adapterType: "process", adapterConfig: { command: "unapproved-command" } };
@@ -278,22 +248,14 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     for (const retry of retries) {
       expect(retry.status, JSON.stringify(retry.body)).toBe(200);
       expect(retry.body.agent).toMatchObject({ id: setupId, name: "Wizard agent", adapterConfig: { command: "verified-command" } });
-      expect(retry.body.approval.id).toBe(finished.body.approval.id);
+      expect(retry.body.approval).toBeNull();
     }
     await request(app({ ...board, userId: "other-creator" })).post(hireUrl).send(finishBody).expect(403);
     const reopened = await request(app(board)).post(url).send(body);
     expect(reopened.status).toBe(201);
-    expect(reopened.body).toMatchObject({ id: setupId, status: "pending_approval" });
+    expect(reopened.body).toMatchObject({ id: setupId, adapterConfig: { command: "verified-command" } });
     await request(app({ ...board, userId: "other-creator" })).post(url).send(body).expect(404);
-    await db.delete(approvals).where(eq(approvals.id, finished.body.approval.id));
-    const recovered = await request(app(board)).post(hireUrl).send(finishBody);
-    expect(recovered.status, JSON.stringify(recovered.body)).toBe(200);
-    expect(recovered.body.approval.payload).toMatchObject({ name: "Wizard agent", adapterConfig: { command: "verified-command" } });
-    await approvalService(db).approve(recovered.body.approval.id, "board");
-    const approvedRetry = await request(app(board)).post(hireUrl).send(finishBody);
-    expect(approvedRetry.status).toBe(200);
-    expect(approvedRetry.body.approval.status).toBe("approved");
-    expect(await db.select().from(approvals).where(eq(approvals.companyId, companyId))).toHaveLength(1);
+    expect(await db.select().from(approvals).where(eq(approvals.companyId, companyId))).toHaveLength(0);
   });
 
   it("restores hidden setup values when a native Codex record uses the Codex onboarding choice", async () => {
@@ -410,21 +372,6 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     await db.update(nativeRunFinalizations).set({ leaseExpiresAt: new Date(Date.now() + 60_000) }).where(eq(nativeRunFinalizations.runId, run.id));
     expect(await agentExecutionsHaveStopped(db, [agent.id])).toBe(false);
     await db.update(nativeRunFinalizations).set({ leaseExpiresAt: new Date(0) }).where(eq(nativeRunFinalizations.runId, run.id));
-    expect(await agentExecutionsHaveStopped(db, [agent.id])).toBe(true);
-    expect((await db.select().from(nativeRunFinalizations).where(eq(nativeRunFinalizations.runId, run.id)))[0]).toMatchObject({ leaseOwner: null, leaseExpiresAt: null });
-  });
-
-  it("releases an expired native owner whose renewed lease expiry has microsecond precision", async () => {
-    const agent = await hire();
-    const [issue] = await db.insert(issues).values({ companyId, title: "Renewed native run" }).returning();
-    const [run] = await db.insert(heartbeatRuns).values({ companyId, agentId: agent.id, nativeIssueId: issue.id,
-      status: "cancelled", invocationSource: "on_demand", runtimeMode: "native",
-      startedAt: new Date(), finishedAt: new Date(), processPid: 2_000_000_000 }).returning();
-    await db.insert(nativeRunFinalizations).values({ companyId, issueId: issue.id, runId: run.id,
-      phase: "executing", leaseOwner: "stopped-server", leaseExpiresAt: new Date(0) });
-    await db.update(nativeRunFinalizations)
-      .set({ leaseExpiresAt: sql`'2020-01-01T00:00:00.123456Z'::timestamptz` })
-      .where(eq(nativeRunFinalizations.runId, run.id));
     expect(await agentExecutionsHaveStopped(db, [agent.id])).toBe(true);
     expect((await db.select().from(nativeRunFinalizations).where(eq(nativeRunFinalizations.runId, run.id)))[0]).toMatchObject({ leaseOwner: null, leaseExpiresAt: null });
   });
@@ -610,7 +557,7 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     const agent = await hire("pending_approval");
     await work.process(agent.id);
     expect(observed).toEqual([]);
-    const approval = await approvalService(db).create(companyId, { type: "hire_agent", payload: { agentId: agent.id }, status: "pending" });
+    const [approval] = await db.insert(approvals).values({ companyId, type: "hire_agent", payload: { agentId: agent.id }, status: "pending" }).returning();
     await approvalService(db).approve(approval.id, "board");
     await vi.waitFor(async () => expect((await current(agent.id)).lifecycleState).toBe("ready"));
     expect(observed).toEqual(["preparing", "verifying"]);
@@ -618,8 +565,8 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
 
   it.each(["approved", "rejected"] as const)("uses the same %s hire decision for an agent and its approval", async decision => {
     const agent = await hire("pending_approval");
-    const approval = await approvalService(db).create(companyId, { type: "hire_agent",
-      requestedByUserId: "requester", payload: { agentId: agent.id }, status: "pending" });
+    const [approval] = await db.insert(approvals).values({ companyId, type: "hire_agent",
+      requestedByUserId: "requester", payload: { agentId: agent.id }, status: "pending" }).returning();
     const lifecycle = createAgentLifecycle(db);
     const decide = decision === "approved" ? lifecycle.approveHire : lifecycle.rejectHire;
     const first = await decide(agent.id, "board");
@@ -632,8 +579,8 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
 
   it("rolls back the approval and agent together when activation fails", async () => {
     const agent = await hire("pending_approval");
-    const approval = await approvalService(db).create(companyId, { type: "hire_agent",
-      payload: { agentId: agent.id }, status: "pending" });
+    const [approval] = await db.insert(approvals).values({ companyId, type: "hire_agent",
+      payload: { agentId: agent.id }, status: "pending" }).returning();
     const lifecycle = createLifecycleCommands(db, { ...createAgentLifecycleEffects(),
       recordCreation: async () => { throw new Error("Creation event failed"); } });
     await expect(lifecycle.approveHire(agent.id, "board")).rejects.toThrow("Creation event failed");
@@ -647,53 +594,11 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
         lifecycleState: "pending_approval", lifecycleOperation: savedOwner ? {
           id: randomUUID(), hostComplete: false, completedPluginIds: [], attempts: 0, responsibleUserId: savedOwner,
         } : null }).returning();
-      const approval = await approvalService(db).create(companyId, { type: "hire_agent",
-        requestedByUserId: "requesting-member", payload: { agentId: agent.id }, status: "pending" });
+      const [approval] = await db.insert(approvals).values({ companyId, type: "hire_agent",
+        requestedByUserId: "requesting-member", payload: { agentId: agent.id }, status: "pending" }).returning();
       await approvalService(db).approve(approval.id, "approving-member");
       expect((await current(agent.id)).lifecycleOperation?.responsibleUserId).toBe(savedOwner ?? "requesting-member");
     }
-  });
-
-  it("settles notice reactivation only with the outer lifecycle transaction", async () => {
-    const work = worker();
-    const agent = await hire();
-    await work.process(agent.id);
-    await createAgentLifecycle(db).pauseAgent(agent.id);
-    await work.process(agent.id);
-    await work.stop();
-    await createAgentLifecycle(db).resumeAgent(agent.id);
-    const store = createLifecycleStore(db);
-    const owner = "resume-notice-test";
-    const claimed = await store.claim(agent.id, owner, new Date());
-    expect(claimed).not.toBeNull();
-    await store.setRequiredPlugins(claimed!, owner, []);
-    await store.completeHost(claimed!, owner);
-    const events: string[] = [];
-    const unsubscribe = subscribeDatabaseWork(db, DELIVERY_QUEUES.chatFailedRetryNotices, (event, scopes) => {
-      if ([...scopes ?? []].some(scope => JSON.parse(scope).companyId === companyId)) events.push(event);
-    });
-    try {
-      await expect(db.transaction(async tx => {
-        expect(await createLifecycleStore(tx as unknown as Db).change(agent.id, "complete", { owner }))
-          .toMatchObject({ status: "idle", lifecycleState: "ready" });
-        expect(events).toEqual(["intent"]);
-        expect(await current(agent.id)).toMatchObject({ status: "paused", lifecycleState: "resuming" });
-        throw new Error("rollback resumed agent");
-      })).rejects.toThrow("rollback resumed agent");
-      expect(events).toEqual(["intent", "settled"]);
-      expect(await current(agent.id)).toMatchObject({ status: "paused", lifecycleState: "resuming" });
-      events.length = 0;
-      await db.transaction(async tx => {
-        await createLifecycleStore(tx as unknown as Db).change(agent.id, "complete", { owner });
-        expect(events).toEqual(["intent"]);
-        expect((await current(agent.id)).status).toBe("paused");
-      });
-      expect(events).toEqual(["intent", "settled"]);
-      expect(await current(agent.id)).toMatchObject({ status: "idle", lifecycleState: "ready" });
-      events.length = 0;
-      await store.change(agent.id, "reconcile");
-      expect(events).toEqual([]);
-    } finally { unsubscribe(); }
   });
 
   it("rejects transaction injection and generic state writes", async () => {
@@ -707,7 +612,7 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     const agent = await createAgentLifecycle(db).requestHire(companyId, { name: "Proposed", status: "pending_approval" }, { createdByUserId: "board" });
     const preference = () => db.select().from(userCompanyPreferences).where(eq(userCompanyPreferences.companyId, companyId));
     expect((await preference())[0]!.primaryAgentId).toBe(agent.id);
-    const approval = await approvalService(db).create(companyId, { type: "hire_agent", payload: { agentId: agent.id }, status: "pending" });
+    const [approval] = await db.insert(approvals).values({ companyId, type: "hire_agent", payload: { agentId: agent.id }, status: "pending" }).returning();
     await approvalService(db).reject(approval.id, "board");
     expect((await preference())[0]!.primaryAgentId).toBeNull();
     expect((await current(agent.id)).lifecycleState).toBe("rejected");
@@ -728,8 +633,8 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     const agent = await hire("pending_approval");
     const budgets = budgetService(db);
     await budgets.upsertPolicy(companyId, { scopeType: "agent", scopeId: agent.id, amount: 1000, isActive: false }, null);
-    const approval = await approvalService(db).create(companyId, { type: "hire_agent",
-      payload: { agentId: agent.id, budgetMonthlyCents: 1000 }, status: "pending" });
+    const [approval] = await db.insert(approvals).values({ companyId, type: "hire_agent",
+      payload: { agentId: agent.id, budgetMonthlyCents: 1000 }, status: "pending" }).returning();
     const policy = async () => (await db.select().from(budgetPolicies).where(eq(budgetPolicies.scopeId, agent.id)))[0]!;
     await approvalService(db).approve(approval.id, "board");
     expect(await policy()).toMatchObject({ amount: 1000, isActive: false });

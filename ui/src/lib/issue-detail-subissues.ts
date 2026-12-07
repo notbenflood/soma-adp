@@ -1,4 +1,4 @@
-import type { Issue, IssueDisplayStatus, IssueStatus } from "@paperclipai/shared";
+import type { Issue, IssueStatus } from "@paperclipai/shared";
 import { workflowSort } from "./workflow-sort";
 
 export type SubIssueProgressTargetKind = "next" | "blocked";
@@ -13,15 +13,8 @@ export type SubIssueProgressSummary = {
   doneCount: number;
   inProgressCount: number;
   blockedCount: number;
-  countsByStatus: Partial<Record<IssueDisplayStatus, number>>;
+  countsByStatus: Partial<Record<IssueStatus, number>>;
   target: SubIssueProgressTarget | null;
-};
-
-export type IssueSiblingNavigation = {
-  previous: Issue | null;
-  next: Issue | null;
-  currentIndex: number;
-  totalCount: number;
 };
 
 export function shouldRenderRichSubIssuesSection(childIssuesLoading: boolean, childIssueCount: number): boolean {
@@ -35,11 +28,10 @@ export function shouldRenderSubIssueProgressSummary(enabled: boolean | undefined
 }
 
 export function buildSubIssueProgressSummary(issues: Issue[]): SubIssueProgressSummary {
-  const countsByStatus: Partial<Record<IssueDisplayStatus, number>> = {};
+  const countsByStatus: Partial<Record<IssueStatus, number>> = {};
   const progressIssues = issues.filter((issue) => issue.status !== "cancelled");
   for (const issue of progressIssues) {
-    const status = issue.displayStatus ?? issue.status;
-    countsByStatus[status] = (countsByStatus[status] ?? 0) + 1;
+    countsByStatus[issue.status] = (countsByStatus[issue.status] ?? 0) + 1;
   }
 
   const orderedIssues = workflowSort(progressIssues);
@@ -61,57 +53,6 @@ export function buildSubIssueProgressSummary(issues: Issue[]): SubIssueProgressS
       : blockedIssue
         ? { issue: blockedIssue, kind: "blocked" }
         : null,
-  };
-}
-
-export function buildIssueSiblingNavigation(
-  currentIssue: Issue,
-  siblingIssues: Issue[],
-  childIssues: Issue[] = [],
-): IssueSiblingNavigation | null {
-  if (currentIssue.hiddenAt) return null;
-
-  const byId = new Map<string, Issue>();
-  if (currentIssue.parentId) {
-    for (const issue of siblingIssues) {
-      if (issue.parentId !== currentIssue.parentId || issue.hiddenAt) continue;
-      byId.set(
-        issue.id,
-        issue.id === currentIssue.id
-          ? { ...issue, ...currentIssue, blockedBy: currentIssue.blockedBy ?? issue.blockedBy }
-          : issue,
-      );
-    }
-    if (!byId.has(currentIssue.id)) byId.set(currentIssue.id, currentIssue);
-  }
-
-  const ordered = workflowSort(Array.from(byId.values()));
-  const currentIndex = ordered.findIndex((issue) => issue.id === currentIssue.id);
-  const directChildren = workflowSort(
-    childIssues.filter((issue) => issue.parentId === currentIssue.id && !issue.hiddenAt),
-  );
-  const firstChild = directChildren[0] ?? null;
-
-  if (currentIndex < 0) {
-    return firstChild
-      ? {
-          previous: null,
-          next: firstChild,
-          currentIndex: 0,
-          totalCount: directChildren.length + 1,
-        }
-      : null;
-  }
-
-  const previous = currentIndex > 0 ? ordered[currentIndex - 1] : null;
-  const next = currentIndex < ordered.length - 1 ? ordered[currentIndex + 1] : firstChild;
-  if (!previous && !next) return null;
-
-  return {
-    previous,
-    next,
-    currentIndex,
-    totalCount: ordered.length,
   };
 }
 

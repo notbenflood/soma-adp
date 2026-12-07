@@ -24,7 +24,7 @@ describe("bounded idle routine catalog", () => {
     const formatter = vi.spyOn(Intl, "DateTimeFormat");
     try {
       expect(await readIdleRoutineSchedule(database(Array(10_001).fill(trigger)), "owner", now))
-        .toEqual({ blocked: true, inspectionComplete: false });
+        .toEqual({ blocked: true });
       expect(formatter).not.toHaveBeenCalled();
     } finally { formatter.mockRestore(); }
   });

@@ -1,6 +1,6 @@
 import type { ServerInfoSnapshot } from "@paperclipai/shared";
 import { tenantSessionRecovery } from "@/lib/tenant-session-recovery";
-import { apiErrorFromResponse, apiFetch } from "./client";
+import { ApiError } from "./client";
 import { ApiUnavailableError, readApiJson } from "./response";
 
 export type DevServerHealthStatus = {
@@ -53,7 +53,7 @@ export type HealthStatus = {
 
 export const healthApi = {
   get: async (): Promise<HealthStatus> => {
-    const res = await apiFetch("/api/health", {
+    const res = await fetch("/api/health", {
       credentials: "include",
       headers: { Accept: "application/json" },
       cache: "no-store",
@@ -62,7 +62,7 @@ export const healthApi = {
     if (!res.ok) {
       const recovery = tenantSessionRecovery.recoverIfNeeded(res.status, payload);
       if (recovery) return recovery;
-      throw apiErrorFromResponse(res, payload);
+      throw new ApiError(payload?.error ?? `Failed to load health (${res.status})`, res.status, payload);
     }
     // Startup recovery can still serve sign-in and deployment metadata.
     if (payload?.status !== "ok" && payload?.status !== "starting") throw new ApiUnavailableError(res.status);

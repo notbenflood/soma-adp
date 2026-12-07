@@ -2,7 +2,6 @@ import type { Issue } from "@paperclipai/shared";
 
 export const taskListViews = [
   { value: "inbox", label: "Inbox" },
-  { value: "unread", label: "Unread" },
   { value: "blocked", label: "Needs attention" },
   { value: "all", label: "All tasks" },
 ] as const;
@@ -11,10 +10,9 @@ export type TaskListView = typeof taskListViews[number]["value"];
 type ViewIssue = Pick<Issue, "createdByUserId" | "assigneeUserId" | "status">;
 
 /** Apply within the current company's accessible tasks; ancestors are added separately. */
-export function matchesTaskListView(view: TaskListView, issue: ViewIssue, unread: boolean, userId: string | null): boolean {
+export function matchesTaskListView(view: TaskListView, issue: ViewIssue, _unread: boolean, userId: string | null): boolean {
   switch (view) {
     case "inbox": return Boolean(userId && (issue.createdByUserId === userId || issue.assigneeUserId === userId));
-    case "unread": return unread;
     case "blocked": return issue.status === "blocked" || issue.status === "in_review";
     case "all": return true;
   }
@@ -33,12 +31,12 @@ function browserStorage(): ViewStorage | null {
   }
 }
 
-export function loadTaskListView(key: string, storage: ViewStorage | null = browserStorage(), defaultView: TaskListView = "all"): TaskListView {
+export function loadTaskListView(key: string, storage: ViewStorage | null = browserStorage()): TaskListView {
   try {
     const value = storage?.getItem(key);
-    return taskListViews.find(option => option.value === value)?.value ?? defaultView;
+    return taskListViews.find(option => option.value === value)?.value ?? "all";
   } catch {
-    return defaultView;
+    return "all";
   }
 }
 

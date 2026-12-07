@@ -4,10 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import request from "supertest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createDb, executionWorkspaceRepositories, executionWorkspaceRepositoryRoots, executionWorkspaces, heartbeatRuns, issues, projects, projectWorkspaces, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@paperclipai/db";
+import { companyMemberships, createDb, executionWorkspaceRepositories, executionWorkspaceRepositoryRoots, executionWorkspaces, heartbeatRuns, issues, projects, projectWorkspaces, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@paperclipai/db";
 import { authorizationService, canActorReadExecutionWorkspace } from "../services/authorization.js";
 import { assertExecutionWorkspaceRecordAccess, assertTaskWorkspaceExecutionAccess } from "../services/task-workspace-access.js";
 import { executionWorkspaceRepositoryService } from "../services/execution-workspace-repositories.js";
@@ -23,7 +23,6 @@ const support = await getEmbeddedPostgresTestSupport();
   let directory: string;
   let fixture: Awaited<ReturnType<typeof createWorkspacePreparationHistoryFixture>>;
   beforeAll(async () => {
-    vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", "enforce");
     database = await startEmbeddedPostgresTestDatabase("workspace-preparation-history-regression-");
     db = createDb(database.connectionString);
     directory = await fs.mkdtemp(path.join(os.tmpdir(), "workspace-preparation-history-regression-"));
@@ -34,7 +33,6 @@ const support = await getEmbeddedPostgresTestSupport();
   }, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS);
   afterEach(() => { vi.restoreAllMocks(); });
   afterAll(async () => {
-    vi.unstubAllEnvs();
     await db?.$client.end({ timeout: 0 });
     await database?.cleanup();
     if (directory) await fs.rm(directory, { recursive: true, force: true });
@@ -67,16 +65,48 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(await fs.readFile(path.join(fixture.cwd, "result.txt"), "utf8")).toBe("Synthetic task workspace\n");
   });
 
-  it("keeps historical task content and full workspace records private", async () => {
+  it("allows same-company workspace history and denies a foreign workspace without task bindings", async () => {
     const authorization = authorizationService(db);
     const decision = await authorization.decide({ actor: fixture.actor, action: "issue:read",
       resource: { type: "issue", companyId: fixture.companyId, issueId: fixture.historyTaskIds[0] } });
-    expect(decision.allowed).toBe(false);
-    expect(await canActorReadExecutionWorkspace(db, fixture.actor, fixture.workspaceId)).toBe(false);
-    await expect(assertExecutionWorkspaceRecordAccess(db, fixture.actor, fixture.companyId, fixture.workspaceId)).rejects.toThrow();
+    expect(decision.allowed).toBe(true);
+    expect(await canActorReadExecutionWorkspace(db, fixture.actor, fixture.workspaceId)).toBe(true);
+    await expect(assertExecutionWorkspaceRecordAccess(db, fixture.actor, fixture.companyId, fixture.workspaceId)).resolves.toBeUndefined();
+    expect(await canActorReadExecutionWorkspace(db, fixture.actor, fixture.foreignWorkspaceId)).toBe(false);
+    await expect(assertExecutionWorkspaceRecordAccess(db, fixture.actor, fixture.foreignCompanyId, fixture.foreignWorkspaceId))
+      .rejects.toThrow("workspace access");
   });
 
-  it.each(["task_directory", "configured_source", "existing"] as const)("applies a saved %s selection after the old workspace source becomes private", async kind => {
+  it("keeps workspace disclosure within a board OAuth grant's company", async () => {
+    const [additionalMembership] = await db.insert(companyMemberships).values({
+      companyId: fixture.foreignCompanyId, principalType: "user", principalId: fixture.userId,
+      membershipRole: "member", status: "active",
+    }).returning();
+    try {
+      const board = { type: "board" as const, source: "session" as const, userId: fixture.userId };
+      const scopedActor = { ...board, source: "mcp_oauth" as const, companyIds: [fixture.companyId] };
+      expect(await canActorReadExecutionWorkspace(db, board, fixture.foreignWorkspaceId)).toBe(true);
+      expect(await canActorReadExecutionWorkspace(db, scopedActor, fixture.workspaceId)).toBe(true);
+      expect(await canActorReadExecutionWorkspace(db, scopedActor, fixture.foreignWorkspaceId)).toBe(false);
+      await db.update(companyMemberships).set({ status: "inactive" }).where(eq(companyMemberships.id, additionalMembership!.id));
+      expect(await canActorReadExecutionWorkspace(db, board, fixture.foreignWorkspaceId)).toBe(false);
+    } finally {
+      await db.delete(companyMemberships).where(eq(companyMemberships.id, additionalMembership!.id));
+    }
+  });
+
+  function projectTrustPolicy(companyId: string, projectId: string) {
+    return { trustPreset: "low_trust_review", authorizationPolicy: {
+      trustPreset: "low_trust_review", trustBoundary: { mode: "low_trust_review", companyId, projectIds: [projectId] },
+    } } as const;
+  }
+
+  function sponsorMembership(current: typeof fixture) {
+    return and(eq(companyMemberships.companyId, current.companyId),
+      eq(companyMemberships.principalType, "user"), eq(companyMemberships.principalId, current.userId));
+  }
+
+  it.each(["task_directory", "configured_source", "existing"] as const)("applies a saved %s selection after the old workspace source changes trust", async kind => {
     const current = await createWorkspacePreparationHistoryFixture(db, path.join(directory, `escape-${kind}`), {
       workspaces: 0, sharedRoots: 0, sources: 0, readers: 0,
     });
@@ -97,11 +127,11 @@ const support = await getEmbeddedPostgresTestSupport();
     const service = executionWorkspaceService(db);
     await service.selectTaskWorkspace({ companyId: current.companyId, issueId: current.issueId, actor: current.actor,
       selection, expectedBindingRevision: 0, requestKey: randomUUID() });
-    await db.update(projects).set({ visibility: "private", privacyOwnerUserId: current.principals[1].userId })
+    await db.update(projects).set({ executionWorkspacePolicy: projectTrustPolicy(current.companyId, oldProject.id) })
       .where(eq(projects.id, oldProject.id));
     await expect(assertTaskWorkspaceExecutionAccess(db, current.actor, current.companyId, {
       issueId: current.issueId, projectWorkspaceId: null,
-    })).rejects.toThrow();
+    })).rejects.toThrow(/Selected workspace source trust/);
     await expect(service.applyPendingTaskWorkspaceSelection({ ...current.input, actor: current.actor })).resolves.toBe(true);
     const [task] = await db.select().from(issues).where(eq(issues.id, current.issueId));
     expect(task).toMatchObject({ projectId: null, workspacePendingSelection: null, workspaceSelection: { selection },
@@ -125,54 +155,53 @@ const support = await getEmbeddedPostgresTestSupport();
     const service = executionWorkspaceService(db);
     await service.selectTaskWorkspace({ companyId: current.companyId, issueId: current.issueId, actor: current.actor,
       selection: taskDirectory, expectedBindingRevision: 0, requestKey: randomUUID() });
-    await db.update(issues).set({ visibility: "private", privacyRootIssueId: current.issueId,
-      responsibleUserId: current.principals[1].userId }).where(eq(issues.id, current.issueId));
+    await db.update(companyMemberships).set({ status: "inactive" }).where(sponsorMembership(current));
     await expect(service.applyPendingTaskWorkspaceSelection({ ...current.input, actor: current.actor })).rejects.toThrow();
-    await db.update(issues).set({ visibility: "open", privacyRootIssueId: null, responsibleUserId: current.userId })
-      .where(eq(issues.id, current.issueId));
+    await db.update(companyMemberships).set({ status: "active" }).where(sponsorMembership(current));
     const [project] = await db.insert(projects).values({ companyId: current.companyId, name: "Next source" }).returning();
     const [source] = await db.insert(projectWorkspaces).values({ companyId: current.companyId, projectId: project.id,
       name: "Next source", cwd: current.cwd }).returning();
     await service.selectTaskWorkspace({ companyId: current.companyId, issueId: current.issueId, actor: current.actor,
       selection: { kind: "configured_source", projectWorkspaceId: source.id, mode: "shared" },
       expectedBindingRevision: 1, requestKey: randomUUID() });
-    await db.update(projects).set({ visibility: "private", privacyOwnerUserId: current.principals[1].userId })
+    await db.update(projects).set({ executionWorkspacePolicy: projectTrustPolicy(current.companyId, project.id) })
       .where(eq(projects.id, project.id));
-    await expect(service.applyPendingTaskWorkspaceSelection({ ...current.input, actor: current.actor })).rejects.toThrow();
+    await expect(service.applyPendingTaskWorkspaceSelection({ ...current.input, actor: current.actor }))
+      .rejects.toThrow(/Selected workspace source trust/);
   });
 
   it("routes current-task repository requests and new selections independently from full workspace disclosure", async () => {
+    const current = await createWorkspacePreparationHistoryFixture(db, path.join(directory, "route-disclosure"), {
+      workspaces: 0, sharedRoots: 0, sources: 0, readers: 0,
+    });
     const app = express();
     app.use(express.json());
     app.use((req, _res, next) => {
-      req.actor = { type: "board", source: "session", userId: fixture.userId, companyIds: [fixture.companyId] };
+      req.actor = { type: "board", source: "session", userId: current.userId, companyIds: [current.companyId] };
       next();
     });
     app.use("/api", taskWorkspaceRoutes(db));
     app.use((error: { status?: number; message: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
       res.status(error.status ?? 500).json({ error: error.message });
     });
-    const endpoint = `/api/issues/${fixture.issueId}/workspace`;
-    const hidden = await request(app).get(endpoint);
-    expect({ status: hidden.status, body: hidden.body }).toMatchObject({ status: 404 });
-    let repositoryId: string | undefined;
-    try {
-      const repository = await request(app).post(`${endpoint}/repositories`).send({
-        repository: { kind: "url", url: "https://github.com/paperclip-synthetic/route-request" }, requestKey: randomUUID(),
-      }).expect(200);
-      repositoryId = repository.body.operationId;
-      expect(repository.body.kind).toBe("requires_next_admission");
-      await request(app).put(endpoint).send({ selection: { kind: "existing", workspaceId: fixture.workspaceId },
-        expectedBindingRevision: 0, requestKey: randomUUID() }).expect(404);
-      const selection = await request(app).put(endpoint).send({ selection: { kind: "task_directory" },
-        expectedBindingRevision: 0, requestKey: randomUUID() }).expect(200);
-      expect(selection.body).toMatchObject({ kind: "scheduled", applies: "next_normal_admission" });
-      await request(app).get(endpoint).expect(404);
-    } finally {
-      if (repositoryId) await db.delete(executionWorkspaceRepositories).where(eq(executionWorkspaceRepositories.id, repositoryId));
-      await db.update(issues).set({ workspacePendingSelection: null, workspaceBindingRevision: 0 })
-        .where(eq(issues.id, fixture.issueId));
-    }
+    const endpoint = `/api/issues/${current.issueId}/workspace`;
+    await request(app).get(endpoint).expect(200);
+    const [previousTask] = await db.insert(issues).values({ companyId: current.companyId, title: "Earlier workspace owner",
+      executionWorkspaceId: current.workspaceId }).returning();
+    await db.delete(issues).where(eq(issues.id, previousTask!.id));
+    expect(await canActorReadExecutionWorkspace(db, current.actor, current.workspaceId)).toBe(false);
+    await request(app).get(endpoint).expect(404);
+
+    const repository = await request(app).post(`${endpoint}/repositories`).send({
+      repository: { kind: "url", url: "https://github.com/paperclip-synthetic/route-request" }, requestKey: randomUUID(),
+    }).expect(200);
+    expect(repository.body).toMatchObject({ kind: "requires_next_admission", operationId: expect.any(String) });
+    await request(app).put(endpoint).send({ selection: { kind: "existing", workspaceId: current.workspaceId },
+      expectedBindingRevision: 0, requestKey: randomUUID() }).expect(404);
+    const selection = await request(app).put(endpoint).send({ selection: { kind: "task_directory" },
+      expectedBindingRevision: 0, requestKey: randomUUID() }).expect(200);
+    expect(selection.body).toMatchObject({ kind: "scheduled", applies: "next_normal_admission" });
+    await request(app).get(endpoint).expect(404);
   });
 
   it("rejects invalid current run, company and workspace bindings without consulting history", async () => {
@@ -189,28 +218,34 @@ const support = await getEmbeddedPostgresTestSupport();
     }
   });
 
-  it("requires access to the directly selected private project", async () => {
-    const [project] = await db.insert(projects).values({ companyId: fixture.companyId, name: "Private selected configuration",
-      visibility: "private", privacyOwnerUserId: fixture.principals[1].userId }).returning();
-    await db.update(issues).set({ projectId: project.id }).where(eq(issues.id, fixture.issueId));
+  it("rechecks the directly selected project's execution trust", async () => {
+    const [project] = await db.insert(projects).values({ companyId: fixture.companyId, name: "Selected configuration",
+      visibility: "private" }).returning();
+    await db.update(executionWorkspaces).set({ projectId: project.id }).where(eq(executionWorkspaces.id, fixture.workspaceId));
     try {
       const { queries, service } = record();
-      await expect(service.prepareForAdmission(fixture.input)).rejects.toThrow();
+      await expect(service.prepareForAdmission(fixture.input)).resolves.toEqual([]);
+      await db.update(projects).set({ executionWorkspacePolicy: projectTrustPolicy(fixture.companyId, project.id) })
+        .where(eq(projects.id, project.id));
+      await expect(service.prepareForAdmission(fixture.input)).rejects.toThrow(/Selected workspace source trust/);
       expectNoHistory(queries);
     } finally {
-      await db.update(issues).set({ projectId: null }).where(eq(issues.id, fixture.issueId));
+      await db.update(executionWorkspaces).set({ projectId: null }).where(eq(executionWorkspaces.id, fixture.workspaceId));
     }
   });
 
-  it("rechecks the current task's private app access", async () => {
-    await db.update(issues).set({ visibility: "private", privacyRootIssueId: fixture.issueId,
-      responsibleUserId: fixture.principals[1].userId }).where(eq(issues.id, fixture.issueId));
+  it("rechecks the current delegation for task admission and workspace disclosure", async () => {
+    const service = executionWorkspaceRepositoryService(db);
+    await db.update(companyMemberships).set({ status: "inactive" }).where(sponsorMembership(fixture));
     try {
-      await expect(executionWorkspaceRepositoryService(db).prepareForAdmission(fixture.input)).rejects.toThrow();
+      await expect(service.prepareForAdmission(fixture.input)).rejects.toThrow();
+      expect(await canActorReadExecutionWorkspace(db, fixture.actor, fixture.workspaceId)).toBe(false);
+      await expect(assertExecutionWorkspaceRecordAccess(db, fixture.actor, fixture.companyId, fixture.workspaceId))
+        .rejects.toThrow("workspace access");
     } finally {
-      await db.update(issues).set({ visibility: "open", privacyRootIssueId: null, responsibleUserId: fixture.userId })
-        .where(eq(issues.id, fixture.issueId));
+      await db.update(companyMemberships).set({ status: "active" }).where(sponsorMembership(fixture));
     }
+    await expect(service.prepareForAdmission(fixture.input)).resolves.toEqual([]);
   });
 
   it("permits a current trusted repository request despite a historical anonymous-only root", async () => {

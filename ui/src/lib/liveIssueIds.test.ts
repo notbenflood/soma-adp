@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveRunForIssue } from "../api/heartbeats";
-import { collectLiveIssueIds, collectSubtreeLiveCounts } from "./liveIssueIds";
+import { collectLiveIssueIds, collectSubtreeLiveCounts, collectWorkingIssueIds, collectWorkingTaskTreeIds } from "./liveIssueIds";
 
 function liveRun(overrides: Partial<LiveRunForIssue>): LiveRunForIssue {
   return {
@@ -18,6 +18,35 @@ function liveRun(overrides: Partial<LiveRunForIssue>): LiveRunForIssue {
     ...overrides,
   };
 }
+
+it("only gives the task status ring to started runs that are actually working", () => {
+  const execution = {
+    phase: "working", label: "Working", cause: null, lastConfirmedActivityAt: null,
+    retryAt: null, attempt: 1, maxAttempts: 1, recoveryOwner: null, nextAction: null,
+    permittedActions: [], predecessorRunId: null, successorRunId: null,
+  } satisfies NonNullable<LiveRunForIssue["execution"]>;
+  expect([...collectWorkingIssueIds([
+    liveRun({ issueId: "legacy-running" }),
+    liveRun({ issueId: "native-running", execution }),
+    liveRun({ issueId: "queued", status: "queued" }),
+    liveRun({ issueId: "not-started", startedAt: null }),
+    liveRun({ issueId: "finished", finishedAt: "2026-04-20T10:01:00.000Z" }),
+    liveRun({ issueId: "reconnecting", execution: { ...execution, phase: "reconnecting" } }),
+    liveRun({ issueId: "access", execution: { ...execution, phase: "waiting_for_access" } }),
+    liveRun({ issueId: "waiting", execution: { ...execution, phase: "waiting_for_answer" } }),
+  ])]).toEqual(["legacy-running", "native-running"]);
+});
+
+it("shows work on the parent only while a visible descendant is actually working", () => {
+  const root = { id: "root", parentId: null, status: "in_progress" };
+  const parent = { id: "parent", parentId: root.id, status: "blocked" };
+  const child = { id: "child", parentId: parent.id, status: "in_progress", activeRun: liveRun({}) };
+  const other = { id: "other", parentId: null, status: "in_progress" };
+  expect(collectWorkingTaskTreeIds([root, parent, child, other])).toEqual(new Set(["child", "root", "parent"]));
+  expect(collectWorkingTaskTreeIds([root, parent, { ...child, status: "done" }, other])).toEqual(new Set());
+  expect(collectWorkingTaskTreeIds([root, parent, { ...child, navigationPaused: true }])).toEqual(new Set());
+  expect(collectWorkingTaskTreeIds([root, parent, { ...child, activeRun: liveRun({ status: "queued" }) }])).toEqual(new Set());
+});
 
 describe("collectLiveIssueIds", () => {
   it("keeps only runs linked to issues", () => {

@@ -1,6 +1,6 @@
+import { NativeSelect } from "@/components/ui/select";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { ExternalLink, Loader2 } from "lucide-react";
 import type { GitHubAppWizardState } from "@paperclipai/shared";
 import { agentsApi } from "@/api/agents";
@@ -23,9 +23,8 @@ import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { useNavigate, useSearchParams, Link } from "@/lib/router";
 import { buildPermissionsForTrustPreset } from "@/lib/trust-policy-ui";
 import { queryKeys } from "@/lib/queryKeys";
-import { GITHUB_APP_CREDENTIAL_FIELDS, GitHubAppRecovery } from "./GitHubConnectionRecovery";
+import { GitHubAppRecovery } from "./GitHubConnectionRecovery";
 import type { GitHubConnectionCompleteLocationState } from "./GitHubConnectionComplete";
-import { describeError } from "@/api/errors";
 
 /** Restrict native manifest submission to GitHub registration endpoints. */
 export function gitHubAppManifestAction(
@@ -82,11 +81,7 @@ export function GitHubChatSetup() {
   const queryClient = useQueryClient();
   const resume = params.get("resume");
   const identityOnly = params.get("stage") === "identity";
-  const rotateWebhookSecret = params.get("rotateSecret") === "1";
-  const reconnect = params.get("reconnect") === "1" || rotateWebhookSecret;
-  const credentialFields = reconnect && !rotateWebhookSecret && params.get("stage") === "credentials"
-    ? GITHUB_APP_CREDENTIAL_FIELDS.filter(field => !params.has("credentialFields") || params.get("credentialFields")!.split(",").includes(field))
-    : undefined;
+  const reconnect = params.get("reconnect") === "1";
   const [agentId, setAgentId] = useState(params.get("agentId") ?? "");
   const [ownerType, setOwnerType] = useState<"personal" | "organization">(
     "personal",
@@ -97,7 +92,7 @@ export function GitHubChatSetup() {
   const [busy, setBusy] = useState(false);
   const [submitManifest, setSubmitManifest] = useState(false);
   const [error, setError] = useState("");
-  const [existing, setExisting] = useState(reconnect || params.get("stage") === "credentials");
+  const [existing, setExisting] = useState(params.get("reconnect") === "1");
   const [appNotCreated, setAppNotCreated] = useState(false);
   const [legacyAccount, setLegacyAccount] = useState("");
   const [identityLinked, setIdentityLinked] = useState(false);
@@ -115,7 +110,6 @@ export function GitHubChatSetup() {
     enabled: !!resume,
     refetchInterval: 3000,
   });
-  const currentView = useQueryView(current);
   const bot = current.data;
   const progress = useQuery({
     queryKey: ["github-wizard", resume],
@@ -127,14 +121,13 @@ export function GitHubChatSetup() {
       )
         ? false
         : 5000,
+    retry: false,
   });
-  const progressView = useQueryView(progress);
   const accounts = useQuery({
     queryKey: ["github-personal-connections", resume],
     queryFn: () => githubChatApi.personalConnections(resume!),
     enabled: !!bot && (identityOnly || progress.data?.state === "identity"),
   });
-  const accountsView = useQueryView(accounts);
   const selectedAgent = agents.data?.find(
     (agent) => agent.id === (bot?.assignedAgentId ?? agentId),
   );
@@ -146,16 +139,12 @@ export function GitHubChatSetup() {
     enabled: !!selectedCompanyId && choosingAccount,
     staleTime: 30_000,
   });
-  const repositoriesView = useQueryView(repositories);
   const connectedBots = useQuery({
     queryKey: queryKeys.chatEndpoints.list(selectedCompanyId!),
     queryFn: () => chatEndpointsApi.list(selectedCompanyId!),
     enabled: !!selectedCompanyId && choosingAccount,
     staleTime: 30_000,
   });
-  const connectedBotsView = useQueryView(connectedBots);
-  const setupReadFailure = accountsView.kind === "error" ? accountsView
-    : !identityOnly && progressView.kind === "error" ? progressView : null;
   const organizations = new Map<string, string>();
   for (const repository of repositories.data?.repositories ?? []) {
     if (repository.ownerType !== "organization") continue;
@@ -222,7 +211,9 @@ export function GitHubChatSetup() {
       await action();
     } catch (error) {
       setError(
-        describeError(error).body,
+        error instanceof Error
+          ? error.message
+          : "Could not connect GitHub. Try again.",
       );
     } finally {
       setBusy(false);
@@ -277,7 +268,7 @@ export function GitHubChatSetup() {
     return (
       <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-6">
         <h1 className="text-2xl font-semibold">Resume GitHub setup</h1>
-        {currentView.kind === "error" ? (
+        {current.error ? (
           <p role="alert" className="text-sm text-destructive">
             Could not load this connection. Try again to resume your draft.
           </p>
@@ -286,7 +277,7 @@ export function GitHubChatSetup() {
             Loading your draft…
           </p>
         )}
-        {footer(currentView.kind === "error" ? "Try again" : undefined, async () => {
+        {footer(current.error ? "Try again" : undefined, async () => {
           await current.refetch();
         })}
       </div>
@@ -311,19 +302,17 @@ export function GitHubChatSetup() {
               ? "Connect your account"
               : reconnect && existing ? "Reconnect GitHub" : "Connect GitHub"}
       </h1>
-      {error ? (
+      {(error || (!identityOnly && !existing && progress.error) || accounts.error) && (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {error ||
+            (accounts.error instanceof Error
+              ? accounts.error.message
+              : undefined) ||
+            (progress.error instanceof Error
+              ? progress.error.message
+              : "Could not check GitHub setup. Try again.")}
         </p>
-      ) : setupReadFailure ? (
-        <QueryErrorState
-          size="inline"
-          error={setupReadFailure.error}
-          action="check GitHub setup"
-          onRetry={setupReadFailure.retry}
-          retrying={setupReadFailure.isFetching}
-        />
-      ) : null}
+      )}
       {!bot ? (
         <>
           <AgentSelect
@@ -378,7 +367,7 @@ export function GitHubChatSetup() {
             !agentId || !selectedCompanyId,
           )}
         </>
-      ) : !identityOnly && !existing && (progress.isPending || progressView.kind === "reconnecting") ? (
+      ) : !identityOnly && !existing && progress.isPending ? (
         <>
           <p role="status" className="text-sm text-muted-foreground">
             Checking your GitHub connection…
@@ -387,21 +376,15 @@ export function GitHubChatSetup() {
         </>
       ) : existing ? (
         <GitHubAppRecovery
-          key={`${bot.id}:${rotateWebhookSecret ? params.get("afterRotationId") ?? "unspecified" : credentialFields?.join(",") ?? "credentials"}`}
+          key={bot.id}
           endpoint={bot}
           reconnect={reconnect}
-          credentialFields={credentialFields}
-          requireAllCredentialFields={params.get("credentialMode") === "all"}
-          rotateWebhookSecret={rotateWebhookSecret}
-          rotationAlreadyCommitted={params.has("afterRotationId") && !!bot.setup?.credentialRotationId && bot.setup.credentialRotationId !== params.get("afterRotationId")}
           onExit={exit}
           onConnect={async (credentials) => {
             if (reconnect || ["active", "paused", "revoked"].includes(bot.status)) {
               await chatEndpointsApi.setup(bot.id, {
                 action: "reconnect",
-                ...(credentials ? { credentials: Object.fromEntries(Object.entries(credentials).filter(([field, value]) =>
-                  value?.trim() && (!credentialFields || credentialFields.some(requested => requested === field) || (field === "appId" && !!credentials.privateKey.trim() && credentialFields.includes("privateKey"))),
-                ).map(([field, value]) => [field, field === "appId" ? value!.trim() : value])) } : {}),
+                ...(credentials ? { credentials: { appId: credentials.appId.trim(), privateKey: credentials.privateKey } } : {}),
               });
             } else if (credentials) {
               await githubChatApi.connectApp(bot.id, credentials);
@@ -448,7 +431,7 @@ export function GitHubChatSetup() {
                   <Label htmlFor="github-personal-account">
                     Existing GitHub connection
                   </Label>
-                  <select
+                  <NativeSelect
                     id="github-personal-account"
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={legacyAccount}
@@ -472,7 +455,7 @@ export function GitHubChatSetup() {
                           {account.login ?? account.name}
                         </option>
                       ))}
-                  </select>
+                  </NativeSelect>
                   {legacyIdentity && (
                     <p className="text-sm">
                       GitHub account: <strong>{legacyIdentity.login}</strong>
@@ -603,7 +586,7 @@ export function GitHubChatSetup() {
         <>
           <div className="space-y-2">
             <Label htmlFor="github-owner-type">GitHub account</Label>
-            <select
+            <NativeSelect
               id="github-owner-type"
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               value={accountChoice}
@@ -621,8 +604,8 @@ export function GitHubChatSetup() {
                 <option key={login.toLowerCase()} value={`organization:${login}`}>{login}</option>
               ))}
               <option value="organization">Another organization</option>
-            </select>
-            {(repositoriesView.kind === "error" || connectedBotsView.kind === "error") && (
+            </NativeSelect>
+            {(repositories.isError || connectedBots.isError) && (
               <p role="alert" className="text-sm text-destructive">
                 Could not load some connected GitHub accounts. Choose Another organization to enter a name.
               </p>

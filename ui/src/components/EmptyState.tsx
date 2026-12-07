@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Plus, Inbox, Search } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -13,6 +13,7 @@ interface EmptyStateProps {
   onAction?: () => void;
   /** Hide the leading "+" glyph on the action button (e.g. for a "Set up" CTA). */
   hideActionIcon?: boolean;
+  transparentIconBackground?: boolean;
 }
 
 export function EmptyState({
@@ -23,10 +24,11 @@ export function EmptyState({
   action,
   onAction,
   hideActionIcon = false,
+  transparentIconBackground = false,
 }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center justify-center py-16 text-center">
-      <div className="bg-muted/50 p-4 mb-4">
+      <div className={`${transparentIconBackground ? "bg-transparent" : "bg-muted/50"} p-4 mb-4`}>
         <Icon className="h-10 w-10 text-muted-foreground/50" />
       </div>
       {title ? (
@@ -48,4 +50,9 @@ export function EmptyState({
       )}
     </div>
   );
+}
+
+/** Shared global/project task zero state; no decorative tile or duplicate create action. */
+export function InboxZeroState({ search = false, message }: { search?: boolean; message?: string }) {
+ return <EmptyState transparentIconBackground icon={search ? Search : Inbox} message={message ?? (search ? "No inbox items match your search." : "Inbox zero.")} />;
 }

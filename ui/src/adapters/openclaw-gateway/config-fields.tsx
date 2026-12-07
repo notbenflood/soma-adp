@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/select";
 import { configFieldsForSection } from "../config-sections";
 import { useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
@@ -205,7 +206,8 @@ export function OpenClawGatewayConfigFields({
       </Field>
 
       <Field label="Session strategy">
-        <select
+        <NativeSelect
+          aria-label="Session strategy"
           value={
             isCreate
               ? values!.sessionKeyStrategy ?? "fixed"
@@ -221,7 +223,7 @@ export function OpenClawGatewayConfigFields({
           <option value="fixed">Fixed</option>
           <option value="issue">Per issue</option>
           <option value="run">Per run</option>
-        </select>
+        </NativeSelect>
       </Field>
 
       {(isCreate ? values!.sessionKeyStrategy ?? "fixed" : sessionStrategy) === "fixed" && (

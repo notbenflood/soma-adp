@@ -1,11 +1,9 @@
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ButtonHTMLAttributes,
-  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -69,7 +67,7 @@ function SortableSidePanelTab({
       }}
       className={cn(
         appearance === "streamlined-task"
-          ? "side-panel-streamlined-tab relative mx-0.75 flex max-w-(--side-panel-streamlined-tab-max-width) shrink items-center"
+          ? "relative mx-0.75 w-max min-w-(--side-panel-streamlined-tab-collapse-floor) max-w-(--side-panel-streamlined-tab-max-width) shrink"
           : "relative",
         sortable.isDragging && (appearance === "streamlined-task" ? "opacity-0" : "z-20 opacity-80"),
       )}
@@ -78,7 +76,10 @@ function SortableSidePanelTab({
         <span
           aria-hidden
           data-side-panel-tab-separator="true"
-          className="pointer-events-none absolute inset-y-2 -left-0.5 w-px bg-border/60"
+          className={cn(
+            "pointer-events-none absolute w-px",
+            appearance === "streamlined-task" ? "inset-y-1.5 -left-0.75 bg-border" : "inset-y-2 -left-0.5 bg-border/60",
+          )}
         />
       ) : null}
       <SidePanelTab
@@ -127,15 +128,14 @@ function StreamlinedTabDragPreview({
         active ? "bg-(--side-panel-streamlined-tab-active-bg)" : "bg-(--side-panel-streamlined-tab-hover-bg)",
       )}
     >
-      <span className={cn(
-        "min-w-0 flex-auto overflow-hidden whitespace-nowrap pl-(--side-panel-streamlined-tab-padding-left)",
-        tab.closable === false ? "pr-1.5" : "pr-6",
-        labelIsTruncated && "side-panel-tab-label-fade",
-      )}>
-        {tab.label}
+      <span className={cn("flex min-w-0 flex-1 items-center gap-1.5 pl-2", tab.closable === false ? "pr-2" : "pr-0.5")}>
+        {tab.icon ? <span className="flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5">{tab.icon}</span> : null}
+        <span className={cn("min-w-0 overflow-hidden whitespace-nowrap", labelIsTruncated && "side-panel-tab-label-fade")}>
+          {tab.label}
+        </span>
       </span>
       {tab.closable === false ? null : (
-        <span className="absolute right-0.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center text-muted-foreground">
+        <span className="mr-0.5 flex size-5 shrink-0 items-center justify-center text-muted-foreground">
           <X className="size-3.5" />
         </span>
       )}
@@ -170,7 +170,6 @@ export function SidePanelTabs({
 }: SidePanelTabsProps) {
   const [announcement, setAnnouncement] = useState("");
   const [showEndFade, setShowEndFade] = useState(false);
-  const [useWideTabs, setUseWideTabs] = useState(false);
   const [draggedTab, setDraggedTab] = useState<{ id: string; width: number; labelIsTruncated: boolean } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
@@ -181,28 +180,6 @@ export function SidePanelTabs({
   );
   const tabIds = useMemo(() => tabs.map((tab) => tab.id), [tabs]);
   const draggedTabItem = draggedTab ? tabs.find((tab) => tab.id === draggedTab.id) : null;
-
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (!element || appearance !== "streamlined-task") return;
-    const labels = Array.from(element.querySelectorAll<HTMLElement>("[data-side-panel-tab-label-content]"));
-    const updateSharedWidth = () => {
-      const compactWidth = parseFloat(getComputedStyle(element).getPropertyValue("--side-panel-streamlined-tab-min-width"));
-      // Measure intrinsic text against the compact width, regardless of the current
-      // row width. Using current truncation would oscillate between the two sizes.
-      setUseWideTabs(labels.some((content) => {
-        const label = content.parentElement!;
-        const wrapper = content.closest<HTMLElement>("[data-side-panel-tab-wrapper]")!;
-        const chromeWidth = wrapper.getBoundingClientRect().width - label.getBoundingClientRect().width;
-        return content.getBoundingClientRect().width + chromeWidth > compactWidth;
-      }));
-    };
-    updateSharedWidth();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateSharedWidth);
-    observer?.observe(element);
-    labels.forEach((label) => observer?.observe(label));
-    return () => observer?.disconnect();
-  }, [appearance, tabs]);
 
   function findTabElement(tabId: string, selector: "wrapper" | "target") {
     const attribute = selector === "wrapper"
@@ -330,7 +307,6 @@ export function SidePanelTabs({
         ref={scrollRef}
         role="tablist"
         aria-orientation="horizontal"
-        data-tab-sizing={appearance === "streamlined-task" ? (useWideTabs ? "wide" : "compact") : undefined}
         data-scroll-end-fade={appearance === "streamlined-task" && showEndFade ? "true" : undefined}
         className={cn(
           "side-panel-tabs-scroll min-w-0 flex-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
@@ -355,9 +331,7 @@ export function SidePanelTabs({
               appearance === "streamlined-task"
                 ? "w-full min-w-0 justify-start gap-0"
                 : "min-w-max gap-1 py-1",
-            )} style={appearance === "streamlined-task"
-              ? { "--side-panel-streamlined-tab-count": Math.max(tabs.length, 1) } as CSSProperties
-              : undefined}>
+            )}>
               {tabs.map((tab, index) => (
                 <SortableSidePanelTab
                   key={tab.id}
@@ -366,10 +340,8 @@ export function SidePanelTabs({
                   dragging={draggedTab !== null}
                   appearance={appearance}
                   showLeadingSeparator={
-                    appearance === "default"
-                      && index > 0
-                      && tab.id !== activeTabId
-                      && tabs[index - 1]?.id !== activeTabId
+                    index > 0 && (appearance === "streamlined-task"
+                      || (tab.id !== activeTabId && tabs[index - 1]?.id !== activeTabId))
                   }
                   onSelect={() => onActiveTabChange(tab.id)}
                   onClose={() => closeTab(tab.id)}

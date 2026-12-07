@@ -2,8 +2,7 @@ import { AgentIdentity } from "@/components/AgentIdentity";
 import { CheckCircle2, XCircle, Clock } from "lucide-react";
 import { Link } from "@/lib/router";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Identity } from "./Identity";
+import { buttonVariants } from "@/components/ui/button";
 import {
   approvalSubject,
   typeIcon,
@@ -27,32 +26,16 @@ function statusIcon(status: string) {
 export function ApprovalCard({
   approval,
   requesterAgent,
-  onApprove,
-  onReject,
-  onOpen,
   detailLink,
-  isPending = false,
-  pendingAction = null,
 }: {
   approval: Approval;
   requesterAgent: Agent | null;
-  onApprove?: () => void;
-  onReject?: () => void;
-  onOpen?: () => void;
   detailLink?: string;
-  isPending?: boolean;
-  pendingAction?: "approve" | "reject" | null;
 }) {
   const payload = approval.payload as Record<string, unknown> | null;
   const Icon = typeIcon[approval.type] ?? defaultTypeIcon;
   const kindLabel = typeLabel[approval.type] ?? approval.type;
   const subject = approvalSubject(payload);
-  const showResolutionButtons =
-    Boolean(onApprove && onReject) &&
-    approval.type !== "budget_override_required" &&
-    (approval.status === "pending" || approval.status === "revision_requested");
-  const hasFooter = showResolutionButtons || Boolean(detailLink || onOpen);
-
   return (
     <Card className="block border-border/70 p-4">
       <div className="flex items-start justify-between gap-4">
@@ -109,44 +92,14 @@ export function ApprovalCard({
         </div>
       )}
 
-      {hasFooter ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {showResolutionButtons && (
-              <>
-                <Button
-                  size="sm"
-                  className="bg-green-700 hover:bg-green-600 text-white"
-                  onClick={onApprove}
-                  disabled={isPending}
-                >
-                  {pendingAction === "approve" ? "Approving..." : "Approve"}
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={onReject}
-                  disabled={isPending}
-                >
-                  {pendingAction === "reject" ? "Rejecting..." : "Reject"}
-                </Button>
-              </>
-            )}
-          </div>
-          {(detailLink || onOpen) ? (
-            detailLink ? (
-              <Link
-                to={detailLink}
-                className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-auto px-2 text-xs text-muted-foreground")}
-              >
-                View details
-              </Link>
-            ) : (
-              <Button variant="ghost" size="sm" className="h-auto px-2 text-xs text-muted-foreground" onClick={onOpen}>
-                View details
-              </Button>
-            )
-          ) : null}
+      {detailLink ? (
+        <div className="mt-4 flex justify-end border-t border-border/60 pt-4">
+          <Link
+            to={detailLink}
+            className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-auto px-2 text-xs text-muted-foreground")}
+          >
+            View details
+          </Link>
         </div>
       ) : null}
     </Card>

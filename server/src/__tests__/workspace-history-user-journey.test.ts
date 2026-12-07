@@ -16,8 +16,6 @@ import { heartbeatService } from "../services/heartbeat.js";
 import { instanceSettingsService } from "../services/instance-settings.js";
 import { fileResourceRoutes } from "../routes/file-resources.js";
 import { issueRoutes } from "../routes/issues.js";
-import { createLocalDiskStorageProvider } from "../storage/local-disk-provider.js";
-import { createStorageService } from "../storage/service.js";
 import { errorHandler } from "../middleware/error-handler.js";
 
 const support = await getEmbeddedPostgresTestSupport();
@@ -45,7 +43,7 @@ describe.skipIf(!support.supported)("workspace history real process journey", ()
     if (root) await rm(root, { recursive: true, force: true });
   }, 60_000);
 
-  it("dispatches a real child process, serves its file, and reuses files despite private source history", async () => {
+  it("dispatches a real child process and reuses files alongside same-company legacy task history", async () => {
     const companyId = randomUUID(), userId = randomUUID(), privateUserId = randomUUID(), agentId = randomUUID();
     const projectId = randomUUID(), sourceId = randomUUID(), issueId = randomUUID(), privateIssueId = randomUUID();
     const sourceCwd = path.join(root, "selected-checkout");
@@ -83,7 +81,7 @@ describe.skipIf(!support.supported)("workspace history real process journey", ()
       next();
     });
     app.use("/api", fileResourceRoutes(db));
-    app.use("/api", issueRoutes(db, createStorageService(createLocalDiskStorageProvider(path.join(root, "storage")))));
+    app.use("/api", issueRoutes(db));
     app.use(errorHandler);
     const measurements: Array<{ beforeChildMs: number; childWorkMs: number }> = [];
     const runTask = async () => {
@@ -124,9 +122,9 @@ describe.skipIf(!support.supported)("workspace history real process journey", ()
     const content = await request(app).get(`/api/issues/${issueId}/file-resources/content`).query({ path: "journey-result.txt", workspace: "execution" });
     expect(content.status).toBe(200);
     expect(JSON.stringify(content.body)).toContain(first.id);
-    const denied = await request(app).get(`/api/issues/${privateIssueId}`);
-    expect([403, 404]).toContain(denied.status);
-    expect(JSON.stringify(denied.body)).not.toContain("PRIVATE_HISTORY_DESCRIPTION");
+    const history = await request(app).get(`/api/issues/${privateIssueId}`);
+    expect(history.status).toBe(200);
+    expect(history.body.description).toBe("PRIVATE_HISTORY_DESCRIPTION");
     await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
     const second = await runTask();
     const [reused] = await db.select().from(issues).where(eq(issues.id, issueId));

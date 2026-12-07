@@ -364,9 +364,9 @@ server-side authorization.
 | Human input and approvals | `request_human_input`, `list_approvals`, `get_approval`, `get_approval_context` |
 | Documents | `list_documents`, `read_document`, `list_document_revisions`, `write_document`, `list_task_documents`, `read_task_document`, `write_task_document` |
 | Agent instructions | `read_agent_instructions`, `update_agent_instructions`, `get_agent_instruction_history`, `restore_agent_instructions` |
-| Skills | `create_skill`, `update_skill`, `list_assigned_skills`, `read_assigned_skill` |
+| Skills | `update_skill`, `list_assigned_skills`, `read_assigned_skill` |
 | Projects | `create_project`, `list_projects`, `list_project_repositories` |
-| Apps and control-plane APIs | `connections_search`, `connection_request`, `search_api`, `call_api`, `hire_agent`; assigned gateway tools are discovered from the actual catalog, or via `paperclip_search_assigned_tools` / `paperclip_call_assigned_tool` for large catalogs |
+| Apps and control-plane APIs | `search_api`, `call_api`, `hire_agent`; use the shared SSD registry for service discovery. Assigned gateway tools are available directly, or via `paperclip_search_assigned_tools` / `paperclip_call_assigned_tool` for large catalogs |
 | Workspace and output | `workspace_list`, `workspace_read`, `workspace_write`, `workspace_run`, `register_deliverable` |
 | Task attachments | `list_task_attachments`, `read_task_attachment` when **Read task attachments** is enabled |
 | Bound chat inputs | `list_chat_attachments`, `reuse_chat_attachment`; `read_chat_attachment` and `read_current_wake_comments` require verified server bindings |

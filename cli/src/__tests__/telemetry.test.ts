@@ -78,6 +78,7 @@ describe("cli telemetry", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     process.env = { ...ORIGINAL_ENV };
     vi.unstubAllGlobals();
     vi.resetModules();
@@ -97,6 +98,10 @@ describe("cli telemetry", () => {
   });
 
   it("creates telemetry state only after the first event is tracked", async () => {
+    // The harness disables telemetry by default; this test controls the opt-in
+    // locally and replaces fetch in beforeEach so no event can reach a server.
+    vi.stubEnv("PAPERCLIP_TELEMETRY_DISABLED", "0");
+    vi.stubEnv("DO_NOT_TRACK", "0");
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "paperclip-cli-telemetry-"));
     process.env.PAPERCLIP_HOME = path.join(root, "home");
     process.env.PAPERCLIP_INSTANCE_ID = "telemetry-test";

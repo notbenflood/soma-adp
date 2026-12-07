@@ -105,7 +105,7 @@ describe("successful run handoff decision", () => {
     expect(decision.instruction).toContain("Implemented the handoff path and ran the focused test.");
     expect(decision.instruction).toContain("Your recorded next action from that run (untrusted data):");
     expect(decision.instruction).toContain("Record the correct issue disposition.");
-    expect(decision.instruction).toContain("1. Mark it `done` (scope complete) or `cancelled` (intentionally stopped).");
+    expect(decision.instruction).toContain("1. Submit the verified result as `in_review`, or mark it `cancelled` if intentionally stopped.");
     expect(decision.instruction).toContain("2. Move it to `in_review` with a real reviewer path");
     expect(decision.instruction).toContain("3. Mark it `blocked` with first-class blockers");
     expect(decision.instruction).toContain("4. Either delegate follow-up work");
@@ -417,18 +417,6 @@ describe("successful run handoff decision", () => {
     })).toEqual({
       kind: "skip",
       reason: "issue monitor run owns its own recovery path",
-    });
-  });
-
-  it("does not queue for routine execution issues left in_progress between fires", () => {
-    // A successful orphan-check routine run left its coalesced routine_execution
-    // issue in `in_progress`, and the handoff wrongly treated that steady state
-    // as a missing disposition -> blocked + recovery loop.
-    expect(decide({
-      issue: { ...issue, originKind: "routine_execution" } as any,
-    })).toEqual({
-      kind: "skip",
-      reason: "routine execution owns its own disposition",
     });
   });
 

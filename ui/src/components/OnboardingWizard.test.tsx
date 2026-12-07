@@ -2,7 +2,6 @@
 
 import { act, StrictMode } from "react";
 import { buildClaudeLocalConfig } from "../../../packages/adapters/claude-local/src/ui/build-config";
-import { buildCodexRunnerConfig } from "../adapters/codex-local/config-fields";
 import type { CreateConfigValues } from "@paperclipai/adapter-utils";
 import type { LocalAiLoginStatus } from "@paperclipai/shared";
 import { createRoot } from "react-dom/client";
@@ -37,6 +36,15 @@ const managedApi = vi.hoisted(() => ({
   create: vi.fn(async () => ({ connectionId: "managed-connection", grantId: "managed-grant" })),
 }));
 vi.mock("@/api/ai-connections", () => ({ aiConnectionsApi: managedApi }));
+// Keep the wizard tests focused on binding/model/creation boundaries. The
+// connection component has its own tests; the ordinary-install UI canary
+// exercises its real token storage and default selection.
+vi.mock("./ai-connections/AiConnectionField", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./ai-connections/AiConnectionField")>();
+  return { ...actual, AiConnectionField: (props: { environmentId?: string; onChange: (value: import("@paperclipai/shared").AiConnectionBinding) => void }) => (
+    <button data-environment={props.environmentId} onClick={() => props.onChange({ provider: "github", method: "api_key", mode: "responsible_user" })}>Use saved Copilot connection</button>
+  ) };
+});
 vi.mock("../api/auth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/auth")>();
   return { ...actual, authApi: { ...actual.authApi, getSession: mockAuthApi.getSession } };
@@ -269,7 +277,6 @@ import { ADAPTER_AUTH_MISSING_CHECK_CODE, getEnvironmentCapabilities } from "@pa
 import { CLAUDE_OAUTH_TOKEN_ENV_KEY } from "./environment-variables-editor/model";
 import { ONBOARDING_STORAGE_KEY, OnboardingWizard } from "./OnboardingWizard";
 import { CONNECTED_HOLD_MS } from "./onboarding/onboarding-motion";
-import { TooltipProvider } from "./ui/tooltip";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -295,7 +302,7 @@ function renderWizardView(root: ReturnType<typeof createRoot>, queryClient: Quer
   return act(async () => {
     root.render(
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider><OnboardingWizard /></TooltipProvider>
+        <OnboardingWizard />
       </QueryClientProvider>,
     );
   });
@@ -437,98 +444,142 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
     vi.clearAllMocks();
   });
 
-  describe("first-agent provider choices", () => {
-    async function openProviderChoices(savedOverrides: Record<string, unknown> = {}) {
-      mockCompany.companies = [{ id: "c1", name: "Acme", issuePrefix: "ACM" }];
+  describe("qualified Copilot onboarding", () => {
+    async function openCopilot(overrides: Record<string, unknown> = {}) {
+      mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableManagedSandboxOnly: false, enableNativeRunner: true });
+      mockCompany.companies = [{ id: "c1", name: "Canary", issuePrefix: "CAN" }];
       mockCompaniesApi.list.mockResolvedValue(mockCompany.companies);
-      mockAdapterRegistry.list = [
-        { type: "claude_local" }, { type: "codex_local" },
-        { type: "paperclip_runner" }, { type: "copilot_runtime", recommended: true },
-        { type: "gemini_local", recommended: true }, { type: "opencode_local" },
-      ];
-      window.localStorage.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify({
-        step: 4, createdCompanyId: "c1", agentName: "Ada", ...savedOverrides,
-      }));
+      mockAdapterRegistry.list = [{ type: "claude_local" }, { type: "paperclip_runner" }];
+      window.localStorage.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify({ step: 4, createdCompanyId: "c1", agentName: "Copilot canary", ...overrides }));
+      mockAgentsApi.adapterModels.mockResolvedValue([{ id: "gpt-5.6-luna", label: "GPT 5.6 Luna" }]);
+      mockAdapterBuild.buildAdapterConfig.mockImplementation((...args: unknown[]) => {
+        const values = args[0] as { adapterSchemaValues: Record<string, unknown>; model: string };
+        if (!values.model) throw new Error("Copilot requires a selected model");
+        return { ...values.adapterSchemaValues, model: values.model };
+      });
       const { root, queryClient } = render();
-      await renderWizardView(root, queryClient);
+      queryClient.setQueryData(queryKeys.instance.experimentalSettings, { enableManagedSandboxOnly: false, enableNativeRunner: true });
+      await act(async () => root.render(<QueryClientProvider client={queryClient}><OnboardingWizard /></QueryClientProvider>));
       await flushReact();
-      return root;
+      const click = async (label: string) => {
+        const button = [...document.body.querySelectorAll("button")].find((entry) => entry.textContent?.includes(label))!;
+        expect(button).toBeTruthy();
+        await act(async () => button.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+        await flushReact();
+      };
+      await click("GitHub Copilot");
+      await flushReact();
+      return { root, click };
     }
 
-    it.each([true, false, undefined].flatMap(enableNativeRunner =>
-      (["paperclip", "legacy"] as const).map(defaultRunner => ({ enableNativeRunner, defaultRunner })),
-    ))("offers the same Claude and Codex choices with $defaultRunner availability and native runner setting $enableNativeRunner", async ({ enableNativeRunner, defaultRunner }) => {
-      mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableManagedSandboxOnly: false, enableNativeRunner });
-      mockAdaptersApi.list.mockResolvedValue(["claude_local", "codex_local"].map(type =>
-        setupAdapterInfo({ type, defaultRunner, supportedRunners: defaultRunner === "paperclip" ? ["paperclip", "legacy"] : ["legacy"] }),
-      ));
-      const root = await openProviderChoices();
+    it("keeps Copilot selection available while its setup has no model", async () => {
+      const { root, click } = await openCopilot();
       try {
-        const sources = [...document.body.querySelectorAll("button[aria-checked]")];
-        expect(sources).toHaveLength(2);
-        expect(sources.map(source => source.textContent)).toEqual([
-          expect.stringContaining("Claude"), expect.stringContaining("OpenAI"),
-        ]);
-        expect(document.body.textContent).not.toContain("GitHub Copilot");
-        expect(document.body.textContent).not.toContain("Windows");
-        expect(JSON.parse(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)!).runner).toBe("auto");
+        expect(mockAgentsApi.create).toHaveBeenCalled();
+        expect(mockAgentsApi.update).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "copilot" }, metadata: { setupAdapterPending: false } }), "c1");
+        await click("Use saved Copilot connection");
+        await vi.waitFor(() => expect(document.body.querySelector('button[aria-label="Copilot model"] + select')?.textContent).toContain("GPT 5.6 Luna"));
+        const model = document.body.querySelector('button[aria-label="Copilot model"] + select') as HTMLSelectElement;
+        await act(async () => { model.value = "gpt-5.6-luna"; model.dispatchEvent(new Event("change", { bubbles: true })); });
+        await vi.waitFor(() => expect(mockAgentsApi.update).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ adapterConfig: expect.objectContaining({ model: "gpt-5.6-luna" }) }), "c1"));
       } finally { await act(async () => root.unmount()); }
     });
 
-    it("still hides disabled providers from first-agent setup", async () => {
-      mockAdapterRegistry.disabled = new Set(["claude_local"]);
-      const root = await openProviderChoices();
+    it("restores the saved Copilot source and model without switching providers", async () => {
+      const setupId = "00000000-0000-4000-8000-000000000085";
+      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "c1", name: "Copilot canary", role: "general",
+        adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "copilot", model: "gpt-5.6-luna" },
+        pauseReason: "setup", runtimeConfig: { aiConnection: { provider: "github", method: "api_key", mode: "responsible_user" } },
+      } as never);
+      const { root, click } = await openCopilot({ adapterType: "paperclip_runner", onboardingCopilot: true, setupAgentId: setupId });
       try {
-        const sources = [...document.body.querySelectorAll("button[aria-checked]")];
-        expect(sources).toHaveLength(1);
-        expect(sources[0]?.textContent).toContain("OpenAI");
+        await vi.waitFor(() => expect((document.body.querySelector('button[aria-label="Copilot model"] + select') as HTMLSelectElement)?.value).toBe("gpt-5.6-luna"));
+        expect(JSON.parse(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)!)).toMatchObject({ adapterType: "paperclip_runner", model: "gpt-5.6-luna" });
+        await click("Connect");
+        expect(mockAgentsApi.hire).toHaveBeenCalledWith("c1", expect.objectContaining({ setupAgentId: setupId, adapterType: "paperclip_runner" }));
       } finally { await act(async () => root.unmount()); }
     });
 
-    it("requires a new choice when resuming a Copilot draft", async () => {
-      const root = await openProviderChoices({
-        adapterType: "paperclip_runner", onboardingCopilot: true, model: "copilot-model",
-      });
+    it.each(["choices", "authentication error"])("refreshes Copilot onboarding after reconnecting the same binding with cached %s", async (cachedState) => {
+      const { root, click } = await openCopilot();
       try {
-        expect(document.body.querySelector('button[aria-checked="true"]')).toBeNull();
-        expect(document.body.textContent).not.toContain("Connect GitHub Copilot");
-        const connect = [...document.body.querySelectorAll("button")].find(button => isArcPrimary(button.textContent?.trim() ?? ""));
-        expect(connect?.disabled).toBe(true);
+        mockAgentsApi.adapterModels.mockReset();
+        if (cachedState === "authentication error") mockAgentsApi.adapterModels.mockRejectedValueOnce(new Error("Expired token"));
+        else mockAgentsApi.adapterModels.mockResolvedValueOnce([{ id: "old-model", label: "Old account model" }]);
+        await click("Use saved Copilot connection");
+        await vi.waitFor(() => expect(mockAgentsApi.adapterModels).toHaveBeenCalledTimes(1));
+        mockAgentsApi.adapterModels.mockResolvedValue([{ id: "new-model", label: "New account model" }]);
+        await click("Use saved Copilot connection");
+        await vi.waitFor(() => expect(mockAgentsApi.adapterModels).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(document.body.querySelector('button[aria-label="Copilot model"] + select')?.textContent).toContain("New account model"));
+        expect(document.body.textContent).not.toContain("Old account model");
+        expect(document.body.textContent).not.toContain("Expired token");
+        expect((document.body.querySelector('button[aria-label="Copilot model"] + select') as HTMLSelectElement).value).toBe("");
+      } finally { await act(async () => root.unmount()); }
+    });
+
+    it.each([null, "copilot-daytona"])("discovers models and tests the same saved-token configuration it hires in environment %s", async (environmentId) => {
+      mockInstanceSettingsApi.get.mockResolvedValue({ defaultEnvironmentId: environmentId });
+      mockEnvironmentsApi.list.mockResolvedValue(environmentId ? [{ id: environmentId, name: "Daytona", driver: "sandbox", status: "active", config: { provider: "daytona" } }] : []);
+      const { root, click } = await openCopilot();
+      const claudeReadsBeforeCopilot = mockAgentsApi.getClaudeOAuthTokenStatus.mock.calls.length;
+      expect((mockAgentsApi.adapterModels.mock.calls as unknown[][]).some((call) => call[1] === "paperclip_runner")).toBe(false);
+      expect(mockAgentsApi.hire).not.toHaveBeenCalled();
+      await click("Use saved Copilot connection");
+      expect(document.body.querySelector('[data-environment]')?.getAttribute("data-environment") ?? null).toBe(environmentId);
+      expect(mockAgentsApi.adapterModels).toHaveBeenCalledWith("c1", "paperclip_runner", { environmentId, provider: "acpx", acpxAgent: "copilot", aiConnection: { provider: "github", method: "api_key", mode: "responsible_user" } });
+      const select = document.body.querySelector('button[aria-label="Copilot model"] + select') as HTMLSelectElement;
+      expect(select.value).toBe("");
+      await act(async () => { select.value = "gpt-5.6-luna"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+      await flushReact();
+      await click("Connect");
+      const tested = mockAgentsApi.testEnvironment.mock.calls[0] as unknown as [string, string, { adapterConfig: Record<string, unknown>; aiConnection: unknown }];
+      const hired = mockAgentsApi.hire.mock.calls[0] as unknown[];
+      expect(tested).toMatchObject(["c1", "paperclip_runner", { adapterConfig: { provider: "acpx", acpxAgent: "copilot", model: "gpt-5.6-luna" }, aiConnection: { provider: "github", method: "api_key", mode: "responsible_user" } }]);
+      expect(hired).toMatchObject(["c1", { adapterType: "paperclip_runner", adapterConfig: tested[2].adapterConfig, runtimeConfig: { aiConnection: tested[2].aiConnection } }]);
+      expect(mockAgentsApi.getClaudeOAuthTokenStatus.mock.calls.length).toBe(claudeReadsBeforeCopilot);
+      expect(JSON.stringify(hired)).not.toContain("COPILOT_GITHUB_TOKEN");
+      expect(JSON.parse(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)!)).toMatchObject({ adapterType: "paperclip_runner", onboardingCopilot: true, model: "gpt-5.6-luna" });
+      await act(async () => root.unmount());
+      mockInstanceSettingsApi.get.mockResolvedValue({ defaultEnvironmentId: null });
+      mockEnvironmentsApi.list.mockResolvedValue([]);
+    });
+
+    it("reuses an existing Copilot hire after losing its draft id without adopting another Runner", async () => {
+      mockAgentsApi.list.mockResolvedValue([
+        { id: "codex-other", name: "Copilot canary", adapterType: "paperclip_runner", adapterConfig: { provider: "codex" } },
+        { id: "copilot-existing", name: "Copilot canary", adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "copilot", model: "gpt-5.6-luna" } },
+      ]);
+      const { root, click } = await openCopilot();
+      try {
+        await click("Use saved Copilot connection");
+        const select = document.body.querySelector('button[aria-label="Copilot model"] + select') as HTMLSelectElement;
+        await act(async () => { select.value = "gpt-5.6-luna"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+        await flushReact();
+        await click("Connect");
         expect(mockAgentsApi.hire).not.toHaveBeenCalled();
-        expect(JSON.parse(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)!)).toMatchObject({
-          adapterType: "claude_local", runner: "auto", model: "",
-        });
-      } finally { await act(async () => root.unmount()); }
+        expect(JSON.parse(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)!)).toMatchObject({ createdAgentId: "copilot-existing" });
+        expect(document.body.textContent).toContain("Copilot canary is ready to work!");
+      } finally {
+        await act(async () => root.unmount());
+      }
     });
 
-    it("clears a saved Gemini model when only Codex is available", async () => {
-      mockAdapterRegistry.disabled = new Set(["claude_local"]);
-      const root = await openProviderChoices({ adapterType: "gemini_local", model: "gemini-model" });
-      try {
-        expect(document.body.querySelector('button[aria-checked="true"]')).toBeNull();
-        expect(JSON.parse(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)!)).toMatchObject({
-          adapterType: "codex_local", model: "",
-        });
-        expect(mockAgentsApi.hire).not.toHaveBeenCalled();
-      } finally { await act(async () => root.unmount()); }
-    });
-
-    it.each([false, true])("explains unavailable onboarding providers and clears an old Copilot draft: %s", async savedCopilot => {
-      mockAdapterRegistry.disabled = new Set(["claude_local", "codex_local"]);
-      const root = await openProviderChoices(savedCopilot ? {
-        adapterType: "paperclip_runner", onboardingCopilot: true, runner: "paperclip", model: "copilot-model",
-      } : {});
-      try {
-        expect(document.body.querySelectorAll("button[aria-checked]")).toHaveLength(0);
-        expect(document.body.textContent).toContain("Claude and Codex are unavailable on this instance.");
-        expect(document.body.textContent).toContain("choose New Agent on the Agents page");
-        const next = [...document.body.querySelectorAll("button")].find(button => isArcPrimary(button.textContent?.trim() ?? ""));
-        expect(next?.disabled).toBe(true);
-        expect(mockAgentsApi.hire).not.toHaveBeenCalled();
-        const saved = JSON.parse(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)!);
-        expect(saved).toMatchObject({ adapterType: "claude_local", runner: "auto", model: "" });
-        expect(saved).not.toHaveProperty("onboardingCopilot");
-      } finally { await act(async () => root.unmount()); }
+    it("refuses an unavailable model after refresh without substituting or hiring", async () => {
+      const { root, click } = await openCopilot();
+      await click("Use saved Copilot connection");
+      const select = document.body.querySelector('button[aria-label="Copilot model"] + select') as HTMLSelectElement;
+      await act(async () => { select.value = "gpt-5.6-luna"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+      await flushReact();
+      mockAgentsApi.adapterModels.mockResolvedValue([{ id: "other-model", label: "Other model" }]);
+      await click("Refresh models");
+      expect(select.value).toBe("gpt-5.6-luna");
+      expect(select.textContent).toContain("gpt-5.6-luna (unavailable)");
+      const primary = [...document.body.querySelectorAll("button")].find((entry) => entry.textContent?.trim() === "Connect");
+      expect(primary?.disabled).toBe(true);
+      expect(mockAgentsApi.testEnvironment).not.toHaveBeenCalled();
+      expect(mockAgentsApi.hire).not.toHaveBeenCalled();
+      await act(async () => root.unmount());
     });
   });
 
@@ -538,10 +589,10 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
     // so "Continue" on step 1 creates the organization and lands on the agent
     // step with no mission question in between.
 
-    async function openStepOne(savedOverrides: Record<string, unknown> = {}) {
+    async function openStepOne() {
       window.localStorage.setItem(
         ONBOARDING_STORAGE_KEY,
-        JSON.stringify({ step: 1, companyName: "Initech", ...savedOverrides }),
+        JSON.stringify({ step: 1, companyName: "Initech" }),
       );
       mockDialog.onboardingOptions = {};
       mockCompany.companies = [];
@@ -568,34 +619,6 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       });
       await flushReact();
     }
-
-    it("defers the native runner until the name-only setup has a chosen provider", async () => {
-      mockCompaniesApi.create.mockResolvedValue({ id: "company-new", issuePrefix: "INI" });
-      const { root } = await openStepOne({ adapterType: "codex_local", runner: "paperclip" });
-      try {
-        await clickByText((text) => text.startsWith("Continue"));
-        const field = document.body.querySelector("#onboarding-agent-name") as HTMLInputElement;
-        await act(async () => setControlledValue(field, "Chief of Staff"));
-        await flushReact();
-        await clickByText((text) => isArcPrimary(text));
-
-        expect(document.body.textContent).toContain("Connect a model");
-        expect(mockAgentsApi.create).toHaveBeenCalledTimes(1);
-        const setup = mockAgentsApi.create.mock.calls[0][1];
-        expect(setup).toMatchObject({ adapterType: "process", metadata: { setupAdapterPending: true } });
-        expect(setup).not.toHaveProperty("runner");
-        expect(mockAgentsApi.hire).not.toHaveBeenCalled();
-
-        await clickByText((text) => /OpenAI.*Subscription/.test(text));
-        for (let i = 0; i < 3; i++) await flushReact();
-        expect(mockAgentsApi.update).toHaveBeenCalledWith(setup.setupId, expect.objectContaining({
-          adapterType: "codex_local", runner: "paperclip", metadata: { setupAdapterPending: false },
-        }), "company-new");
-        expect(mockAgentsApi.create).toHaveBeenCalledTimes(1);
-      } finally {
-        await act(async () => root.unmount());
-      }
-    });
 
     it("shows no environment-check card on the model step, and no Mission row on review", async () => {
       // Round-3 walk feedback: the adapter environment check still runs —
@@ -970,7 +993,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       // happens *after* that choice, so the helper makes it.
       await pickFirstSource(clickByText);
 
-      return { root, clickByText };
+      return { root, queryClient, clickByText };
     }
 
     it("blocks the hire on a warn result that holds adapter_auth_missing, and shows the returned checks", async () => {
@@ -1035,7 +1058,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
      * what this step did before, and what the Claude token path has always
      * avoided by holding a `user_secret_ref` instead.
      */
-    it.each(["personal", "organization"])("defaults to a saved %s API key and uses the same reference for probe and hire", async (scope) => {
+    it.each(["personal", "organization"])("offers the saved %s adapter key while excluding a saved managed Claude API key", async (scope) => {
       const key = "ANTHROPIC_API_KEY";
       const binding = scope === "personal"
         ? { type: "user_secret_ref", key, version: "latest" }
@@ -1050,9 +1073,15 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
           id: "saved-org-key", companyId: "company-new", key, name: "Saved key", scope: "company", status: "active",
         }]);
       }
-      const { root, clickByText } = await openConnectStep();
-      const picker = document.body.querySelector('select[aria-label="Saved API key"]') as HTMLSelectElement;
+      const { root, queryClient, clickByText } = await openConnectStep();
+      await act(async () => queryClient.setQueryData(["ai-connections", "company-new"], {
+        currentUserId: "user-1",
+        connections: [{ id: "managed-claude", grantId: "managed-grant", companyId: "company-new", provider: "anthropic", method: "api_key", name: "Managed Claude API key", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
+      }));
+      await flushReact();
+      const picker = document.body.querySelector('button[aria-label="Saved API key"] + select') as HTMLSelectElement;
       expect(picker.value).toBe(scope === "personal" ? "user:saved-key" : "company:saved-org-key");
+      expect([...picker.options].map(option => option.value)).not.toContain("ai:managed-grant");
       await clickByText((t) => isArcPrimary(t));
       expect((mockAgentsApi.testEnvironment.mock.calls.at(-1) as unknown[])[2]).toMatchObject({ adapterConfig: { env: { [key]: binding } } });
       expect((mockAgentsApi.hire.mock.calls.at(-1) as unknown[])[1]).toMatchObject({ adapterConfig: { env: { [key]: binding } } });
@@ -1090,14 +1119,18 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         return handles;
       }
 
-      it("is stored as a personal connection and referenced, never carried in the hire", async () => {
+      it("stores a Claude adapter key as a user secret reference without carrying the key in the hire", async () => {
         const { root } = await connectWithApiKey();
 
-        expect(managedApi.create).toHaveBeenCalledTimes(1);
-        expect(managedApi.create).toHaveBeenCalledWith("company-new", expect.objectContaining({ provider: "anthropic", method: "api_key", ownership: "personal", apiKey: KEY }));
+        expect(mockSecretsApi.createMyUserSecret).toHaveBeenCalledExactlyOnceWith("company-new", {
+          definitionId: "def-1", definitionKey: expect.stringMatching(/^ANTHROPIC_API_KEY\.setup\./), value: KEY,
+        });
+        expect(managedApi.create).not.toHaveBeenCalled();
         const hireBody = (mockAgentsApi.hire.mock.calls.at(-1) as unknown[])[1] as { runtimeConfig: { aiConnection: unknown }; adapterConfig: { env?: Record<string, unknown> } };
-        expect(hireBody.runtimeConfig.aiConnection).toEqual({ provider: "anthropic", method: "api_key", mode: "responsible_user" });
-        expect(hireBody.adapterConfig.env?.ANTHROPIC_API_KEY).toBeUndefined();
+        expect(hireBody.runtimeConfig.aiConnection).toBeUndefined();
+        expect(hireBody.adapterConfig.env?.ANTHROPIC_API_KEY).toEqual({
+          type: "user_secret_ref", key: mockSecretsApi.createMyUserSecret.mock.calls[0][1].definitionKey, version: "latest",
+        });
         // The whole payload, not just that one field: the point is that the key
         // is nowhere in what gets persisted, however it might be nested.
         expect(JSON.stringify(hireBody)).not.toContain(KEY);
@@ -1105,21 +1138,23 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         await act(async () => root.unmount());
       });
 
-      it("creates a managed connection without rotating an existing saved key", async () => {
+      it("stores a distinct user secret without rotating an existing saved key", async () => {
         mockSecretsApi.listMyUserSecrets.mockResolvedValue([
           { definition: { id: "old-def", key: "ANTHROPIC_API_KEY" }, secret: { id: "secret-existing" } },
         ]);
         const { root } = await connectWithApiKey();
-        expect(managedApi.create).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ apiKey: KEY }));
+        expect(mockSecretsApi.createMyUserSecret).toHaveBeenCalledExactlyOnceWith("company-new", expect.objectContaining({
+          definitionId: "def-1", definitionKey: expect.stringMatching(/^ANTHROPIC_API_KEY\.setup\./), value: KEY,
+        }));
         expect(mockSecretsApi.rotateMyUserSecret).not.toHaveBeenCalled();
-        expect(managedApi.create).toHaveBeenCalledTimes(1);
+        expect(managedApi.create).not.toHaveBeenCalled();
         await act(async () => root.unmount());
       });
 
       // The one outcome that must never happen is a hire that falls back to
       // embedding the key because storing it failed.
       it("blocks the hire when the key cannot be stored", async () => {
-        managedApi.create.mockRejectedValueOnce(new Error("vault unreachable"));
+        mockSecretsApi.createMyUserSecret.mockRejectedValueOnce(new Error("vault unreachable"));
         const { root } = await connectWithApiKey();
 
         expect(mockAgentsApi.hire).not.toHaveBeenCalled();
@@ -1128,13 +1163,14 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         await act(async () => root.unmount());
       });
 
-      it("stores one connection when Connect is pressed twice with the same key", async () => {
+      it("stores one user secret when Connect is pressed twice with the same key", async () => {
         mockAgentsApi.hire.mockRejectedValueOnce(new Error("network went away"));
         const { root, clickByText } = await connectWithApiKey();
 
         await clickByText((t) => isArcPrimary(t));
 
-        expect(managedApi.create).toHaveBeenCalledTimes(1);
+        expect(mockSecretsApi.createMyUserSecret).toHaveBeenCalledTimes(1);
+        expect(managedApi.create).not.toHaveBeenCalled();
 
         await act(async () => root.unmount());
       });
@@ -2102,6 +2138,12 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
     });
 
     /** Drives the wizard to the Connect step with a company already created. */
+    const storedClaudeLogin = { secretId: "11111111-1111-1111-1111-111111111111", latestVersion: 1 };
+
+    function mockStoredClaudeLogin() {
+      mockAgentsApi.getClaudeOAuthTokenStatus.mockResolvedValue(storedClaudeLogin);
+    }
+
     async function openStep4(overrides: Record<string, unknown> = {}, staleTime = 0) {
       mockCompany.companies = [{ id: "company-new", name: "Initech", issuePrefix: "INI" }];
       mockCompany.loading = false;
@@ -2132,91 +2174,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       return { root, queryClient };
     }
 
-    it.each([["successful refresh", false], ["failed refresh and retry", true]] as const)("saves a custom gateway without probing, then explicitly tests and hires with its selected model: %s", async (_scenario, failRefresh) => {
-      const gatewayAccounts: import("@paperclipai/shared").AiConnectionList = {
-        currentUserId: "user-1", canManageConnections: true, connections: [],
-      };
-      let lookupFails = false;
-      managedApi.list.mockImplementation(async () => {
-        if (lookupFails) throw new Error("connection lookup failed");
-        return structuredClone(gatewayAccounts) as never;
-      });
-      managedApi.create.mockImplementationOnce(async () => {
-        gatewayAccounts.connections = [{
-          id: "managed-connection", grantId: "managed-grant", companyId: "company-new",
-          name: "My gateway.example.test", provider: "openai", method: "api_key", ownership: "personal",
-          ownerUserId: "user-1", isDefault: false, status: "connected",
-          routing: { kind: "gateway", protocol: "responses", auth: "bearer", baseUrl: "https://gateway.example.test/v1", models: [{ id: "gpt-5.4-mini" }] },
-        }];
-        lookupFails = failRefresh;
-        return { connectionId: "managed-connection", grantId: "managed-grant" };
-      });
-      mockAdapterBuild.buildAdapterConfig.mockImplementation(values => ({ provider: "codex", model: values?.model }));
-      const handles = await openStep4({ adapterType: "codex_local", runner: "paperclip", credentialMode: "api" });
-      const click = async (label: string) => {
-        const button = [...document.body.querySelectorAll("button")].find(entry => entry.textContent?.trim() === label)!;
-        expect(button).toBeTruthy();
-        await act(async () => button.click());
-        await flushReact();
-      };
-      try {
-        await pickSource(/OpenAI.*API/);
-        await click("Use a custom gateway");
-        const gatewayDialog = document.querySelector('input[aria-label="Provider URL"]')!.closest('[role="dialog"]')!;
-        await act(async () => {
-          setControlledValue(gatewayDialog.querySelector('input[aria-label="Provider URL"]')!, "https://gateway.example.test/v1");
-          setControlledValue(gatewayDialog.querySelector('input[aria-label="API key"]')!, "example-gateway-key");
-        });
-        await click("Change");
-        await act(async () => setControlledValue(document.querySelector('input[aria-label="Model IDs"]')!, "gpt-5.4-mini"));
-        await act(async () => gatewayDialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true })));
-        expect(mockAgentsApi.testEnvironment).not.toHaveBeenCalled();
-        expect(mockAgentsApi.hire).not.toHaveBeenCalled();
-        await click("Save connection");
-        expect(managedApi.create).toHaveBeenCalledExactlyOnceWith("company-new", expect.objectContaining({
-          provider: "openai", method: "api_key", apiKey: "example-gateway-key", ownership: "personal",
-          agentIds: [expect.any(String)], routing: expect.objectContaining({ kind: "gateway", protocol: "responses", models: [{ id: "gpt-5.4-mini" }] }),
-        }));
-        if (failRefresh) {
-          await vi.waitFor(() => expect(document.body.textContent).toContain("Your saved gateway connection could not be loaded."));
-          expect(document.querySelector('select[aria-label="Model"]')).toBeNull();
-          expect([...document.body.querySelectorAll("button")].find(entry => entry.textContent?.trim() === "Connect")!.disabled).toBe(true);
-          expect(mockEnvironmentsApi.probe).not.toHaveBeenCalled();
-          expect(mockAgentsApi.testEnvironment).not.toHaveBeenCalled();
-          expect(mockAgentsApi.hire).not.toHaveBeenCalled();
-          lookupFails = false;
-          await click("Retry loading connection");
-        }
-        await vi.waitFor(() => expect(document.querySelector('select[aria-label="Model"]'), document.body.textContent ?? "").toBeTruthy());
-        expect(mockEnvironmentsApi.probe).not.toHaveBeenCalled();
-        expect(mockAgentsApi.testEnvironment).not.toHaveBeenCalled();
-        expect(mockAgentsApi.hire).not.toHaveBeenCalled();
-        expect(document.body.textContent).toContain("Gateway connection saved.");
-        const connect = [...document.body.querySelectorAll("button")].find(entry => entry.textContent?.trim() === "Connect")!;
-        expect(connect.disabled).toBe(true);
-        const select = document.querySelector('select[aria-label="Model"]') as HTMLSelectElement;
-        expect([...select.options].map(option => option.value)).toEqual(["", "gpt-5.4-mini"]);
-        await act(async () => { select.value = "gpt-5.4-mini"; select.dispatchEvent(new Event("change", { bubbles: true })); });
-        await flushReact();
-        expect(mockAgentsApi.testEnvironment).not.toHaveBeenCalled();
-        expect(mockAgentsApi.hire).not.toHaveBeenCalled();
-        expect(JSON.stringify(window.localStorage)).not.toContain("example-gateway-key");
-        await click("Connect");
-        const binding = { provider: "openai", method: "api_key", mode: "delegated", connectionId: "managed-connection", grantId: "managed-grant" };
-        expect(mockAgentsApi.testEnvironment).toHaveBeenCalledExactlyOnceWith("company-new", "codex_local", expect.objectContaining({
-          environmentId: "env-sandbox-1", aiConnection: binding, adapterConfig: expect.objectContaining({ model: "gpt-5.4-mini" }),
-        }));
-        expect(mockAgentsApi.hire).toHaveBeenCalledExactlyOnceWith("company-new", expect.objectContaining({
-          runtimeConfig: expect.objectContaining({ aiConnection: binding }), adapterConfig: expect.objectContaining({ model: "gpt-5.4-mini" }),
-        }));
-        expect(JSON.stringify(mockAgentsApi.hire.mock.calls)).not.toContain("example-gateway-key");
-      } finally {
-        await act(async () => handles.root.unmount());
-        managedApi.list.mockResolvedValue({ currentUserId: "user-1", connections: [] });
-      }
-    }, 15_000);
-
-    it.each([["paperclip", "image"], ["legacy", "image"], ["paperclip", "snapshot"], ["legacy", "snapshot"]] as const)("qualifies managed Claude during Connect and tests/hire with measured %s configuration from %s", async (measured, source) => {
+    it.each([["paperclip", "image"], ["legacy", "image"], ["paperclip", "snapshot"], ["legacy", "snapshot"]] as const)("qualifies Claude with its saved adapter login during Connect and tests/hire with measured %s configuration from %s", async (measured, source) => {
       mockAdapterBuild.buildAdapterConfig.mockImplementation(values => buildClaudeLocalConfig(values!));
       mockEnvironmentsApi.list.mockResolvedValue([{ ...SANDBOX_ENVIRONMENT, config: {
         provider: "daytona", ...(source === "snapshot" ? { snapshot: "managed-snapshot" } : { image: `registry.example.test/runtime@sha256:${"a".repeat(64)}` }),
@@ -2227,10 +2185,8 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       ];
       let qualified = false;
       mockAdaptersApi.list.mockImplementation(async () => discovery(qualified ? measured : "legacy"));
+      mockStoredClaudeLogin();
       const handles = await openStep4({ adapterType: "claude_local", runner: "auto" });
-      await act(async () => handles.queryClient.setQueryData(["ai-connections", "company-new"], {
-        currentUserId: "user-1", connections: [{ id: "saved", grantId: "grant", companyId: "company-new", provider: "anthropic", method: "subscription", name: "My subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
-      }));
       const calls: string[] = [];
       mockAdaptersApi.list.mockImplementation(async context => {
         expect(context).toEqual({ companyId: "company-new", environmentId: "env-sandbox-1" });
@@ -2261,6 +2217,8 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
 
     it("stores a new API key once before managed qualification and hires with the same native configuration", async () => {
       const key = "example-scoped-api-key";
+      mockSecretsApi.createUserSecretDefinition.mockResolvedValue({ id: "def-1" });
+      mockSecretsApi.createMyUserSecret.mockResolvedValue({ id: "secret-1" });
       mockAdapterBuild.buildAdapterConfig.mockImplementation(values => buildClaudeLocalConfig(values!));
       mockEnvironmentsApi.list.mockResolvedValue([{ ...SANDBOX_ENVIRONMENT, config: {
         provider: "daytona", image: `registry.example.test/runtime@sha256:${"a".repeat(64)}`,
@@ -2281,7 +2239,10 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         await act(async () => setControlledValue(field, key));
         await flushReact();
         await pressArcPrimary();
-        expect(managedApi.create).toHaveBeenCalledExactlyOnceWith("company-new", expect.objectContaining({ provider: "anthropic", method: "api_key", apiKey: key }));
+        expect(mockSecretsApi.createMyUserSecret).toHaveBeenCalledExactlyOnceWith("company-new", {
+          definitionId: "def-1", definitionKey: expect.stringMatching(/^ANTHROPIC_API_KEY\.setup\./), value: key,
+        });
+        expect(managedApi.create).not.toHaveBeenCalled();
         expect(mockEnvironmentsApi.probe).toHaveBeenCalledExactlyOnceWith("env-sandbox-1", "company-new");
         expect(mockAgentsApi.testEnvironment).toHaveBeenCalledTimes(1);
         expect(mockAgentsApi.hire).toHaveBeenCalledTimes(1);
@@ -2289,21 +2250,22 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         const saved = (mockAgentsApi.hire.mock.calls[0] as unknown[])[1] as { adapterConfig: object; runtimeConfig: object };
         expect(saved.adapterConfig).toMatchObject(tested.adapterConfig);
         expect(saved.adapterConfig).not.toHaveProperty("maxTurnsPerRun");
-        expect(saved.runtimeConfig).toMatchObject({ aiConnection: { provider: "anthropic", method: "api_key", mode: "responsible_user" } });
+        expect(saved.runtimeConfig).not.toHaveProperty("aiConnection");
+        expect(saved.adapterConfig).toMatchObject({ env: {
+          ANTHROPIC_API_KEY: { type: "user_secret_ref", key: mockSecretsApi.createMyUserSecret.mock.calls[0][1].definitionKey, version: "latest" },
+        } });
         expect(JSON.stringify(saved)).not.toContain(key);
       } finally { await act(async () => handles.root.unmount()); }
     });
 
-    it.each(["back", "environment-config"])("abandons held managed Claude qualification after %s without another probe", async change => {
+    it.each(["back", "environment-config"])("abandons held Claude qualification after %s without another probe", async change => {
       const image = `registry.example.test/runtime@sha256:${"a".repeat(64)}`;
       mockEnvironmentsApi.list.mockResolvedValue([{ ...SANDBOX_ENVIRONMENT, config: { provider: "daytona", image } }]);
       mockAdaptersApi.list.mockResolvedValue([
         setupAdapterInfo({ type: "claude_local", defaultRunner: "legacy", supportedRunners: ["legacy"] }), setupAdapterInfo({ type: "paperclip_runner" }),
       ]);
+      mockStoredClaudeLogin();
       const handles = await openStep4({ adapterType: "claude_local", runner: "auto" });
-      await act(async () => handles.queryClient.setQueryData(["ai-connections", "company-new"], {
-        currentUserId: "user-1", connections: [{ id: "saved", grantId: "grant", companyId: "company-new", provider: "anthropic", method: "subscription", name: "My subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
-      }));
       let finish!: (value: import("@paperclipai/shared").EnvironmentProbeResult) => void;
       mockEnvironmentsApi.probe.mockReturnValue(new Promise(resolve => { finish = resolve; }));
       try {
@@ -2327,17 +2289,15 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       } finally { await act(async () => handles.root.unmount()); }
     });
 
-    it("stops managed Claude onboarding at the existing platform-probe permission boundary", async () => {
+    it("stops Claude onboarding at the existing platform-probe permission boundary", async () => {
       mockEnvironmentsApi.list.mockResolvedValue([{ ...SANDBOX_ENVIRONMENT, config: {
         provider: "daytona", image: `registry.example.test/runtime@sha256:${"a".repeat(64)}`,
       } }]);
       mockAdaptersApi.list.mockResolvedValue([
         setupAdapterInfo({ type: "claude_local", defaultRunner: "legacy", supportedRunners: ["legacy"] }), setupAdapterInfo({ type: "paperclip_runner" }),
       ]);
+      mockStoredClaudeLogin();
       const handles = await openStep4({ adapterType: "claude_local", runner: "auto" });
-      await act(async () => handles.queryClient.setQueryData(["ai-connections", "company-new"], {
-        currentUserId: "user-1", connections: [{ id: "saved", grantId: "grant", companyId: "company-new", provider: "anthropic", method: "subscription", name: "My subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
-      }));
       mockEnvironmentsApi.probe.mockRejectedValue(new ApiError("Instance admin access required", 403, null));
       try {
         await pickSource(/Claude/);
@@ -2361,10 +2321,15 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         // The connection activity event arrives before the login poll. It must
         // not replace/unmount the controller that still owns the completion.
         await act(async () => {
-          queryClient.setQueryData(["ai-connections", "company-new"], {
-            currentUserId: "user-1",
-            connections: [{ id: "managed-connection", grantId: "managed-grant", companyId: "company-new", provider, method: "subscription", name: "My subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
-          });
+          if (adapterType === "claude_local") {
+            mockStoredClaudeLogin();
+            queryClient.setQueryData(["claude-oauth-token-status", "company-new"], storedClaudeLogin);
+          } else {
+            queryClient.setQueryData(["ai-connections", "company-new"], {
+              currentUserId: "user-1",
+              connections: [{ id: "managed-connection", grantId: "managed-grant", companyId: "company-new", provider, method: "subscription", name: "My subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
+            });
+          }
         });
         for (let i = 0; i < 4; i++) await flushReact();
         expect(document.body.textContent).toContain(adapterType === "claude_local" ? "authorization code" : "Q2RJ-E1YIF");
@@ -2379,7 +2344,19 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
           await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
         }
         expect(mockAgentsApi.hire).toHaveBeenCalledTimes(1);
-        expect(mockAgentsApi.hire).toHaveBeenCalledWith("company-new", expect.objectContaining({ runtimeConfig: expect.objectContaining({ aiConnection: { provider, method: "subscription", mode: "responsible_user" } }) }));
+        if (adapterType === "claude_local") {
+          const [, loginRequest] = mockAgentsApi.startClaudeSetupTokenLogin.mock.calls[0] as unknown as [string, { aiConnection?: unknown }];
+          expect(loginRequest.aiConnection).toBeUndefined();
+          expect(mockAgentsApi.hire).toHaveBeenCalledWith("company-new", expect.objectContaining({
+            applyStoredClaudeLogin: true,
+            adapterConfig: expect.objectContaining({ env: expect.objectContaining({
+              [CLAUDE_OAUTH_TOKEN_ENV_KEY]: { type: "user_secret_ref", key: CLAUDE_OAUTH_TOKEN_ENV_KEY, version: "latest", required: true },
+            }) }),
+          }));
+          expect((mockAgentsApi.hire.mock.calls[0] as unknown as [string, { runtimeConfig: object }])[1].runtimeConfig).not.toHaveProperty("aiConnection");
+        } else {
+          expect(mockAgentsApi.hire).toHaveBeenCalledWith("company-new", expect.objectContaining({ runtimeConfig: expect.objectContaining({ aiConnection: { provider, method: "subscription", mode: "responsible_user" } }) }));
+        }
         for (let i = 0; i < 4; i++) await flushReact();
         expect(document.body.textContent).toContain("Temporary hire failure");
         const retry = [...document.body.querySelectorAll("button")].find(button => button.textContent?.trim() === "Connect");
@@ -2462,6 +2439,15 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
     });
 
     it("will not advance on a saved adapter the row does not show", async () => {
+      // The other shape of the same defect, and the one the snap cannot cover.
+      //
+      // The tile row is `recommendedAdapters`; the snap's idea of "visible" is
+      // recommended *plus* the advanced list. An adapter in the second but not
+      // the first — a saved `opencode_local`, say — therefore satisfies the
+      // snap, which leaves it alone, while the row it is supposed to be chosen
+      // in never shows it. Nothing is highlighted, the canvas is shut, and with
+      // the gate on `sourcePicked` the CTA was live: one press hires against an
+      // adapter the customer has not seen on this screen.
       mockAdapterRegistry.list = [setupAdapterInfo({ type: "claude_local" }), { type: "opencode_local" }];
       const { root } = await openStep4({ adapterType: "opencode_local" });
 
@@ -2670,34 +2656,6 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       for (const [, body] of saves.filter(([, body]) => body.adapterConfig)) expect(body.adapterConfig).toMatchObject({ model: "server-model", customSetting: "preserve" });
       expect(JSON.parse(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)!).model).toBe("server-model");
       await act(async () => root.unmount());
-    });
-
-    it.each([false, true])("migrates a stored Copilot setup without reusing its model or binding, with providers disabled: %s", async providersDisabled => {
-      const setupId = "00000000-0000-4000-8000-000000000095";
-      if (providersDisabled) mockAdapterRegistry.disabled = new Set(["claude_local", "codex_local"]);
-      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "general",
-        adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "copilot", model: "copilot-model" },
-        runtimeConfig: { aiConnection: { provider: "github", method: "api_key", mode: "responsible_user" } },
-        pauseReason: "setup", defaultEnvironmentId: "env-sandbox-1" } as never);
-      const { root } = await openStep4({ adapterType: "paperclip_runner", onboardingCopilot: true, setupAgentId: setupId });
-      try {
-        const saved = JSON.parse(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)!);
-        expect(saved).toMatchObject({ adapterType: "claude_local", runner: "auto", model: "", setupAgentId: setupId });
-        expect(saved).not.toHaveProperty("onboardingCopilot");
-        expect(document.body.querySelector('button[aria-checked="true"]')).toBeNull();
-        expect(mockAgentsApi.hire).not.toHaveBeenCalled();
-        if (!providersDisabled) {
-          await pickSource(/Claude/);
-          const saves = mockAgentsApi.update.mock.calls.filter(([id, body]) => id === setupId && body.adapterConfig);
-          expect(saves.length).toBeGreaterThan(0);
-          for (const [, body] of saves) {
-            expect(body).toMatchObject({ adapterType: "claude_local", runner: "auto" });
-            expect(body.adapterConfig).not.toHaveProperty("acpxAgent", "copilot");
-            expect(body.adapterConfig).not.toHaveProperty("model", "copilot-model");
-            expect(body.runtimeConfig).not.toHaveProperty("aiConnection.provider", "github");
-          }
-        }
-      } finally { await act(async () => root.unmount()); }
     });
 
     it("tests and hires in the restored setup environment instead of the instance default", async () => {
@@ -3451,7 +3409,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       await pickSource(/OpenAI/);
 
       expect(mockAgentsApi.startAdapterAuthLogin).not.toHaveBeenCalled();
-      expect(document.body.textContent).toContain("Paperclip is temporarily unavailable");
+      expect(document.body.textContent).toContain("Service unavailable");
 
       await act(async () => root.unmount());
     });
@@ -3467,7 +3425,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       await pickSource(/Claude/);
 
       expect(mockAgentsApi.startClaudeSetupTokenLogin).not.toHaveBeenCalled();
-      expect(document.body.textContent).toContain("Paperclip is temporarily unavailable");
+      expect(document.body.textContent).toContain("Service unavailable");
 
       await act(async () => root.unmount());
     });
@@ -3803,9 +3761,10 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
     });
 
     describe("automatic subscription verification", () => {
+      const codex = ["codex_local", "openai", /OpenAI/] as const;
       const providers = [
         ["claude_local", "anthropic", /Claude/],
-        ["codex_local", "openai", /OpenAI/],
+        codex,
       ] as const;
       const passed = { adapterType: "codex_local", status: "pass" as const, checks: [], testedAt: new Date().toISOString() };
 
@@ -3832,6 +3791,11 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         await act(async () => window.dispatchEvent(new Event("focus")));
         await settle();
       }
+      async function detectStoredClaudeLogin(queryClient: QueryClient) {
+        mockStoredClaudeLogin();
+        await act(async () => queryClient.setQueryData(["claude-oauth-token-status", "company-new"], storedClaudeLogin));
+        await settle();
+      }
       function expectTesting() {
         expect(button("Testing…").disabled).toBe(true);
         expect(button("Testing…").querySelector("svg.animate-spin")).not.toBeNull();
@@ -3841,41 +3805,29 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         expect(document.body.textContent).not.toContain("Start sign-in again");
       }
 
-      it.each(providers.flatMap(([adapterType, provider, source]) =>
-        (["paperclip", "legacy"] as const).map(defaultRunner => ({ adapterType, provider, source, defaultRunner })),
-      ))("waits for $adapterType discovery before verification and keeps $defaultRunner routing automatic", async ({ adapterType, provider, source, defaultRunner }) => {
+      it.each(["paperclip", "legacy"] as const)("waits for Claude runner discovery before saved subscription verification (%s)", async defaultRunner => {
         let finish!: (value: import("../api/adapters").AdapterInfo[]) => void;
         mockAdaptersApi.list.mockReturnValue(new Promise<import("../api/adapters").AdapterInfo[]>(resolve => { finish = resolve; }));
-        mockAdapterBuild.buildAdapterConfig.mockImplementation(values => adapterType === "claude_local"
-          ? buildClaudeLocalConfig(values!) : buildCodexRunnerConfig(values!));
-        const { root, queryClient } = await openStep4({ adapterType });
+        mockAdapterBuild.buildAdapterConfig.mockImplementation(values => buildClaudeLocalConfig(values!));
+        mockStoredClaudeLogin();
+        const { root } = await openStep4({ adapterType: "claude_local" });
         try {
-          await act(async () => queryClient.setQueryData(["ai-connections", "company-new"], {
-            currentUserId: "user-1", connections: [{ id: "saved", grantId: "grant", companyId: "company-new", provider, method: "subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
-          }));
-          await pickSource(source);
+          await pickSource(/Claude/);
           await settle();
           expect(button("Connect").disabled).toBe(true);
           await act(async () => button("Connect").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true })));
           await settle();
           expect(mockAgentsApi.testEnvironment).not.toHaveBeenCalled();
           expect(mockAgentsApi.hire).not.toHaveBeenCalled();
-          await act(async () => finish([setupAdapterInfo({ type: adapterType, defaultRunner, supportedRunners: defaultRunner === "paperclip" ? ["paperclip", "legacy"] : ["legacy"] })]));
+          await act(async () => finish([setupAdapterInfo({ type: "claude_local", defaultRunner, supportedRunners: ["paperclip", "legacy"] })]));
           await settle();
           expect(mockAgentsApi.testEnvironment).toHaveBeenCalledTimes(1);
           expect(mockAgentsApi.hire).toHaveBeenCalledTimes(1);
           const tested = mockAgentsApi.testEnvironment.mock.calls[0] as unknown as [string, string, { adapterConfig: Record<string, unknown> }];
           const hired = mockAgentsApi.hire.mock.calls[0] as unknown as [string, { adapterConfig: Record<string, unknown> }];
-          expect(mockAdapterBuild.buildAdapterConfig).toHaveBeenCalledWith(expect.objectContaining({ adapterType, runner: "auto", resolvedRunner: defaultRunner }));
-          expect(tested[1]).toBe(adapterType);
-          expect(tested[2]).not.toHaveProperty("runner");
-          expect(hired[1]).toMatchObject({ adapterType, onboardingFirstAgent: true });
-          expect(hired[1]).not.toHaveProperty("runner");
           expect(hired[1].adapterConfig).toEqual(tested[2].adapterConfig);
-          if (adapterType === "claude_local") {
-            if (defaultRunner === "paperclip") expect(hired[1].adapterConfig).not.toHaveProperty("maxTurnsPerRun");
-            else expect(hired[1].adapterConfig.maxTurnsPerRun).toBe(1000);
-          }
+          if (defaultRunner === "paperclip") expect(hired[1].adapterConfig).not.toHaveProperty("maxTurnsPerRun");
+          else expect(hired[1].adapterConfig.maxTurnsPerRun).toBe(1000);
           expect(hired[1].adapterConfig).not.toHaveProperty("resolvedRunner");
         } finally { await act(async () => root.unmount()); }
       });
@@ -3886,6 +3838,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         if (pending === "environments") mockEnvironmentsApi.list.mockReturnValue(delayed);
         else if (pending === "settings") mockInstanceSettingsApi.get.mockReturnValue(delayed);
         else mockInstanceSettingsApi.getExperimental.mockReturnValue(delayed);
+        mockStoredClaudeLogin();
         mockAdapterBuild.buildAdapterConfig.mockImplementation(values => buildClaudeLocalConfig(values!));
         const { root, queryClient } = await openStep4({ adapterType: "claude_local" });
         try {
@@ -3894,7 +3847,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
             else if (pending === "settings") queryClient.setQueryData(queryKeys.instance.settings, { defaultEnvironmentId: null });
             else queryClient.setQueryData(queryKeys.instance.experimentalSettings, { enableManagedSandboxOnly: false });
             for (const environmentId of [null, LOCAL_ENVIRONMENT.id]) queryClient.setQueryData(queryKeys.adapters.availability("company-new", environmentId), [{ type: "claude_local", defaultRunner: "paperclip" }]);
-            queryClient.setQueryData(["ai-connections", "company-new"], { currentUserId: "user-1", connections: [{ id: "saved", grantId: "grant", companyId: "company-new", provider: "anthropic", method: "subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }] });
+
           });
           await pickSource(/Claude/);
           await settle();
@@ -3913,9 +3866,9 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         if (failed === "environments") mockEnvironmentsApi.list.mockRejectedValue(new Error("Unavailable"));
         else if (failed === "settings") mockInstanceSettingsApi.get.mockRejectedValue(new Error("Unavailable"));
         else mockInstanceSettingsApi.getExperimental.mockRejectedValue(new Error("Unavailable"));
-        const { root, queryClient } = await openStep4({ adapterType: "claude_local" });
+        mockStoredClaudeLogin();
+        const { root } = await openStep4({ adapterType: "claude_local" });
         try {
-          await act(async () => queryClient.setQueryData(["ai-connections", "company-new"], { currentUserId: "user-1", connections: [{ id: "saved", grantId: "grant", companyId: "company-new", provider: "anthropic", method: "subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }] }));
           await pickSource(/Claude/);
           await settle();
           expect(document.body.textContent).toContain("Could not load execution environment settings");
@@ -3938,7 +3891,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         const { root, queryClient } = await openStep4({ adapterType: "claude_local" });
         try {
           await pickSource(/Claude/);
-          await detected();
+          await detectStoredClaudeLogin(queryClient);
           expect(mockAgentsApi.testEnvironment).toHaveBeenCalledTimes(1);
           await act(async () => queryClient.setQueryData(queryKeys.environments.list("company-new"), [{ ...LOCAL_ENVIRONMENT, id: "new-local-default" }]));
           await settle();
@@ -3970,7 +3923,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         const { root, queryClient } = await openStep4({ adapterType: "claude_local" });
         try {
           await pickSource(/Claude/);
-          await detected();
+          await detectStoredClaudeLogin(queryClient);
           expect(mockAgentsApi.testEnvironment).toHaveBeenCalledTimes(1);
           expectTesting();
           mockAdaptersApi.list.mockResolvedValue([setupAdapterInfo({ type: "claude_local", defaultRunner: "legacy" })]);
@@ -3994,11 +3947,9 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
 
       it("fails closed on Claude discovery rejection and retries availability before verification", async () => {
         mockAdaptersApi.list.mockRejectedValue(new Error("Discovery unavailable"));
-        const { root, queryClient } = await openStep4({ adapterType: "claude_local" });
+        mockStoredClaudeLogin();
+        const { root } = await openStep4({ adapterType: "claude_local" });
         try {
-          await act(async () => queryClient.setQueryData(["ai-connections", "company-new"], {
-            currentUserId: "user-1", connections: [{ id: "saved", grantId: "grant", companyId: "company-new", provider: "anthropic", method: "subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
-          }));
           await pickSource(/Claude/);
           await settle();
           expect(mockAgentsApi.testEnvironment).not.toHaveBeenCalled();
@@ -4017,39 +3968,52 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         const { root, queryClient } = await openStep4({ adapterType });
         try {
           await pickSource(label);
-          expect(document.body.textContent).toContain("Sign in to");
+          expect(document.body.textContent).toContain(adapterType === "claude_local" ? "Use Claude Code’s existing login" : "Sign in to");
           expect(document.body.textContent).not.toContain("Run this in a terminal");
           expect(button("Connect").disabled).toBe(false);
-          await detected();
+          if (adapterType === "claude_local") await detectStoredClaudeLogin(queryClient);
+          else await detected();
           expectTesting();
-          // The saved account can become visible while its hello test is pending.
+          // A credential refresh can arrive while the provider test is pending.
           await act(async () => {
-            queryClient.setQueryData(["ai-connections", "company-new"], {
-              currentUserId: "user-1",
-              connections: [{ id: "local-connection", grantId: "local-grant", companyId: "company-new", provider, method: "subscription", name: "My subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
-            });
+            if (adapterType === "claude_local") {
+              queryClient.setQueryData(["claude-oauth-token-status", "company-new"], { ...storedClaudeLogin, latestVersion: 2 });
+            } else {
+              queryClient.setQueryData(["ai-connections", "company-new"], {
+                currentUserId: "user-1",
+                connections: [{ id: "local-connection", grantId: "local-grant", companyId: "company-new", provider, method: "subscription", name: "My subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
+              });
+            }
             window.dispatchEvent(new Event("focus"));
           });
           await settle();
           expectTesting();
-          expect(managedApi.connectLocal).toHaveBeenCalledTimes(1);
+          expect(managedApi.connectLocal).toHaveBeenCalledTimes(adapterType === "claude_local" ? 0 : 1);
           expect(mockAgentsApi.testEnvironment).toHaveBeenCalledTimes(1);
           expect(mockAgentsApi.hire).not.toHaveBeenCalled();
           await act(async () => finish(passed));
           await settle();
           expect(document.body.textContent).toContain("is ready to work!");
           expect(mockAgentsApi.hire).toHaveBeenCalledTimes(1);
-          expect(mockAgentsApi.hire).toHaveBeenCalledWith("company-new", expect.objectContaining({ runtimeConfig: expect.objectContaining({ aiConnection: { provider, method: "subscription", mode: "responsible_user" } }) }));
+          if (adapterType === "claude_local") {
+            expect(mockAgentsApi.hire).toHaveBeenCalledWith("company-new", expect.objectContaining({ applyStoredClaudeLogin: true }));
+            expect((mockAgentsApi.hire.mock.calls[0] as unknown as [string, { runtimeConfig: object }])[1].runtimeConfig).not.toHaveProperty("aiConnection");
+          } else {
+            expect(mockAgentsApi.hire).toHaveBeenCalledWith("company-new", expect.objectContaining({ runtimeConfig: expect.objectContaining({ aiConnection: { provider, method: "subscription", mode: "responsible_user" } }) }));
+          }
         } finally { await act(async () => root.unmount()); }
       });
 
       it.each(providers)("automatically verifies a saved %s subscription only after selecting its provider", async (adapterType, provider, label) => {
+        if (adapterType === "claude_local") mockStoredClaudeLogin();
         const { root, queryClient } = await openStep4({ adapterType });
         try {
-          await act(async () => queryClient.setQueryData(["ai-connections", "company-new"], {
-            currentUserId: "user-1",
-            connections: [{ id: "saved", grantId: "grant", companyId: "company-new", provider, method: "subscription", name: "My subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
-          }));
+          if (adapterType === "codex_local") {
+            await act(async () => queryClient.setQueryData(["ai-connections", "company-new"], {
+              currentUserId: "user-1",
+              connections: [{ id: "saved", grantId: "grant", companyId: "company-new", provider, method: "subscription", name: "My subscription", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
+            }));
+          }
           await settle();
           expect(mockAgentsApi.testEnvironment).not.toHaveBeenCalled();
           await pickSource(label);
@@ -4060,7 +4024,8 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         } finally { await act(async () => root.unmount()); }
       });
 
-      it.each(providers)("prefers the personal default %s subscription over an earlier shared account", async (adapterType, provider, label) => {
+      it("prefers the personal default Codex subscription over an earlier shared account", async () => {
+        const [adapterType, provider, label] = codex;
         const { root, queryClient } = await openStep4({ adapterType });
         try {
           await act(async () => queryClient.setQueryData(["ai-connections", "company-new"], {
@@ -4079,7 +4044,8 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         } finally { await act(async () => root.unmount()); }
       });
 
-      it.each(providers)("does not choose an arbitrary %s account when several shared subscriptions exist", async (adapterType, provider, label) => {
+      it("does not choose an arbitrary Codex account when several shared subscriptions exist", async () => {
+        const [adapterType, provider, label] = codex;
         const { root, queryClient } = await openStep4({ adapterType });
         try {
           await act(async () => queryClient.setQueryData(["ai-connections", "company-new"], {
@@ -4101,7 +4067,8 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         const { root, queryClient } = await openStep4({ adapterType });
         try {
           await pickSource(label);
-          await detected();
+          if (adapterType === "claude_local") await detectStoredClaudeLogin(queryClient);
+          else await detected();
           expectTesting();
           await act(async () => queryClient.setQueryData(queryKeys.environments.list("company-new"), [
             { ...LOCAL_ENVIRONMENT, name: "Refreshed local environment" },
@@ -4140,18 +4107,20 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
 
       it.each(providers)("offers a manual retry after failed %s verification without signing in again", async (adapterType, _provider, label) => {
         mockAgentsApi.testEnvironment.mockRejectedValueOnce(new Error("Provider request timed out. Try again."));
-        const { root } = await openStep4({ adapterType });
+        const { root, queryClient } = await openStep4({ adapterType });
         try {
           await pickSource(label);
-          await detected();
+          if (adapterType === "claude_local") await detectStoredClaudeLogin(queryClient);
+          else await detected();
           expect(document.body.textContent).toContain("Provider request timed out. Try again.");
           expect(button("Connect").disabled).toBe(false);
-          await detected();
+          if (adapterType === "claude_local") await detectStoredClaudeLogin(queryClient);
+          else await detected();
           expect(mockAgentsApi.testEnvironment).toHaveBeenCalledTimes(1);
           expect(mockAgentsApi.hire).not.toHaveBeenCalled();
           await click("Connect");
           expect(mockAgentsApi.testEnvironment).toHaveBeenCalledTimes(2);
-          expect(managedApi.connectLocal).toHaveBeenCalledTimes(1);
+          expect(managedApi.connectLocal).toHaveBeenCalledTimes(adapterType === "claude_local" ? 0 : 1);
           expect(document.body.textContent).toContain("is ready to work!");
         } finally { await act(async () => root.unmount()); }
       });
@@ -4162,7 +4131,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
           await pickSource(label);
           expect(mockAgentsApi.testEnvironment).not.toHaveBeenCalled();
           await click("Connect");
-          expect(managedApi.connectLocal).toHaveBeenCalledTimes(1);
+          expect(managedApi.connectLocal).toHaveBeenCalledTimes(adapterType === "claude_local" ? 0 : 1);
           expect(mockAgentsApi.testEnvironment).toHaveBeenCalledTimes(1);
           expect(document.body.textContent).toContain("is ready to work!");
         } finally { await act(async () => root.unmount()); }
@@ -4213,22 +4182,19 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
           await settle();
           expect(mockAgentsApi.hire).not.toHaveBeenCalled();
           expect(document.body.textContent).not.toContain("is ready to work!");
-          if (navigation === "provider") expect(document.body.textContent).toContain("Preparing browser sign-in");
+          if (navigation === "provider") expect(document.body.textContent).toContain("Use Claude Code’s existing login on the Paperclip host.");
         } finally { if (mounted) await act(async () => root.unmount()); }
       });
     });
 
-    it("does not offer Gemini from a saved initial onboarding draft", async () => {
+    it("keeps Gemini local login out of managed Claude subscription setup", async () => {
       localHealth.get.mockResolvedValue({ deploymentMode: "local_trusted" });
       mockEnvironmentsApi.list.mockResolvedValue([LOCAL_ENVIRONMENT]);
       mockInstanceSettingsApi.get.mockResolvedValue({ defaultEnvironmentId: null });
       mockAdapterRegistry.list.push({ type: "gemini_local", recommended: true });
       const { root } = await openStep4({ adapterType: "gemini_local" });
       try {
-        const sources = [...document.body.querySelectorAll("button[aria-checked]")];
-        expect(sources).toHaveLength(2);
-        expect(sources.some(source => /Gemini|Google|gemini_local/.test(source.textContent ?? ""))).toBe(false);
-        expect(document.body.querySelector('button[aria-checked="true"]')).toBeNull();
+        await pickSource(/Gemini|Google|gemini_local/);
         expect(managedApi.startLocalLogin).not.toHaveBeenCalled();
         expect(managedApi.connectLocal).not.toHaveBeenCalled();
         expect(document.body.textContent).not.toContain("claude auth login");
@@ -4236,25 +4202,29 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       } finally { await act(async () => root.unmount()); }
     });
 
-    it("shows the Claude browser sign-in card and saves its connection before hiring", async () => {
+    it("uses Claude Code host login without automatically selecting a saved managed subscription", async () => {
       localHealth.get.mockResolvedValue({ deploymentMode: "local_trusted" });
       mockEnvironmentsApi.list.mockResolvedValue([LOCAL_ENVIRONMENT]);
       mockInstanceSettingsApi.get.mockResolvedValue({ defaultEnvironmentId: null });
-      const { root } = await openStep4({ adapterType: "claude_local" });
-      await pickSource(/Claude/);
-      expect(document.body.textContent).toContain("Sign in to Claude then come back and enter authorization code");
-      expect(document.body.textContent).not.toContain("claude auth login");
-      expect(document.body.textContent).not.toContain("No managed sandbox");
-      expect(mockAgentsApi.startClaudeSetupTokenLogin).not.toHaveBeenCalled();
-      const connect = [...document.body.querySelectorAll("button")].find(b => b.textContent?.trim().startsWith("Connect"));
-      expect(connect).toBeTruthy();
-      await act(async () => connect!.click());
-      for (let i = 0; i < 6; i++) await flushReact();
-      expect(managedApi.connectLocal).toHaveBeenCalledWith("company-new", expect.objectContaining({ provider: "anthropic", method: "subscription", ownership: "personal" }));
-      expect(mockAgentsApi.hire).toHaveBeenCalled();
-      const hire = (mockAgentsApi.hire.mock.calls.at(-1) as unknown[])[1] as { runtimeConfig: { aiConnection: unknown } };
-      expect(hire.runtimeConfig.aiConnection).toEqual({ provider: "anthropic", method: "subscription", mode: "responsible_user" });
-      await act(async () => root.unmount());
+      const { root, queryClient } = await openStep4({ adapterType: "claude_local" });
+      try {
+        await act(async () => queryClient.setQueryData(["ai-connections", "company-new"], {
+          currentUserId: "user-1",
+          connections: [{ id: "managed-claude", grantId: "grant", companyId: "company-new", provider: "anthropic", method: "subscription", name: "Managed Claude", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
+        }));
+        await pickSource(/Claude/);
+        expect(document.body.textContent).toContain("Use Claude Code’s existing login on the Paperclip host.");
+        expect(mockAgentsApi.testEnvironment).not.toHaveBeenCalled();
+        expect(mockAgentsApi.hire).not.toHaveBeenCalled();
+        await pressArcPrimary();
+        expect(mockAgentsApi.testEnvironment).toHaveBeenCalledTimes(1);
+        expect(mockAgentsApi.hire).toHaveBeenCalledTimes(1);
+        const hire = (mockAgentsApi.hire.mock.calls.at(-1) as unknown[])[1] as { runtimeConfig: object };
+        expect(hire.runtimeConfig).not.toHaveProperty("aiConnection");
+        expect(managedApi.startLocalLogin).not.toHaveBeenCalled();
+        expect(managedApi.connectLocal).not.toHaveBeenCalled();
+        expect(mockAgentsApi.startClaudeSetupTokenLogin).not.toHaveBeenCalled();
+      } finally { await act(async () => root.unmount()); }
     });
 
     it("hides the panel when the resolved login environment driver is not sandbox", async () => {

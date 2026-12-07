@@ -260,8 +260,8 @@ export type SeededWorktreeExecutionQuarantineSummary = {
   disabledTimerHeartbeats: number;
   resetRunningAgents: number;
   quarantinedInProgressIssues: number;
-  unassignedTodoIssues: number;
-  unassignedReviewIssues: number;
+  quarantinedTodoIssues: number;
+  quarantinedReviewIssues: number;
   stoppedProjectWorkspaceRuntimes: number;
   stoppedExecutionWorkspaceRuntimes: number;
   stoppedRuntimeServices: number;
@@ -286,8 +286,8 @@ function formatSeededWorktreeExecutionQuarantineSummary(
     `disabled timer heartbeats: ${summary.disabledTimerHeartbeats}`,
     `reset running agents: ${summary.resetRunningAgents}`,
     `quarantined in-progress issues: ${summary.quarantinedInProgressIssues}`,
-    `unassigned todo issues: ${summary.unassignedTodoIssues}`,
-    `unassigned review issues: ${summary.unassignedReviewIssues}`,
+    `quarantined todo issues: ${summary.quarantinedTodoIssues}`,
+    `quarantined review issues: ${summary.quarantinedReviewIssues}`,
     `stopped project workspace runtimes: ${summary.stoppedProjectWorkspaceRuntimes}`,
     `stopped execution workspace runtimes: ${summary.stoppedExecutionWorkspaceRuntimes}`,
     `stopped runtime services: ${summary.stoppedRuntimeServices}`,
@@ -1213,8 +1213,8 @@ const EMPTY_SEEDED_WORKTREE_EXECUTION_QUARANTINE_SUMMARY: SeededWorktreeExecutio
   disabledTimerHeartbeats: 0,
   resetRunningAgents: 0,
   quarantinedInProgressIssues: 0,
-  unassignedTodoIssues: 0,
-  unassignedReviewIssues: 0,
+  quarantinedTodoIssues: 0,
+  quarantinedReviewIssues: 0,
   stoppedProjectWorkspaceRuntimes: 0,
   stoppedExecutionWorkspaceRuntimes: 0,
   stoppedRuntimeServices: 0,
@@ -1337,7 +1337,6 @@ export async function quarantineSeededWorktreeExecutionState(
           .update(issues)
           .set({
             status: nextStatus,
-            assigneeAgentId: null,
             checkoutRunId: null,
             executionRunId: null,
             executionAgentNameKey: null,
@@ -1354,12 +1353,12 @@ export async function quarantineSeededWorktreeExecutionState(
             issueId: issue.id,
             body:
               "Quarantined during worktree seed so copied in-flight work does not auto-run in this isolated instance. " +
-              "Reassign or unblock here only if you intentionally want the worktree instance to own this task.",
+              "Resume this task here only if you intend the original owner to continue in this worktree.",
           });
         } else if (issue.status === "todo") {
-          summary.unassignedTodoIssues += 1;
+          summary.quarantinedTodoIssues += 1;
         } else if (issue.status === "in_review") {
-          summary.unassignedReviewIssues += 1;
+          summary.quarantinedReviewIssues += 1;
         }
       }
 

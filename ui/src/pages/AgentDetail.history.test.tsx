@@ -6,7 +6,6 @@ import { MemoryRouter } from "react-router-dom";
 import type { HeartbeatRun } from "@paperclipai/shared";
 import { afterEach, expect, it, vi } from "vitest";
 import { RunsTab } from "./AgentDetail";
-import { RunsTab as ProductionRunsTab } from "./AgentDetail.production";
 import { ToastProvider } from "../context/ToastContext";
 import { PanelProvider } from "../context/PanelContext";
 
@@ -20,8 +19,8 @@ vi.mock("../context/CompanyContext", () => ({ useCompany: () => ({ selectedCompa
 afterEach(() => { get.mockReset(); });
 
 it.each([
-  { Tab: RunsTab, isMobile: false }, { Tab: ProductionRunsTab, isMobile: false },
-  { Tab: RunsTab, isMobile: true }, { Tab: ProductionRunsTab, isMobile: true },
+  { Tab: RunsTab, isMobile: false }, { Tab: RunsTab, isMobile: false },
+  { Tab: RunsTab, isMobile: true }, { Tab: RunsTab, isMobile: true },
 ])("renders an older selected run when history is empty (%#)", async ({ Tab, isMobile }) => {
   mobile.value = isMobile;
   const run = { id: "older-run", companyId: "company-1", agentId: "agent-1", status: "succeeded", invocationSource: "manual",

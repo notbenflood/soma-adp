@@ -12,6 +12,8 @@ export const issueInboxArchives = pgTable(
     companyId: uuid("company_id").notNull().references(() => companies.id),
     issueId: uuid("issue_id").notNull().references(() => issues.id, { onDelete: "cascade" }),
     userId: text("user_id").notNull(),
+    // The receipt that archived this task as a descendant. Independent archives have no parent receipt.
+    parentArchiveId: uuid("parent_archive_id"),
     archivedByActorType: text("archived_by_actor_type").$type<"user" | "agent">().notNull().default("user"),
     // Agent-attributed writes must set both IDs; SET NULL preserves rows if referenced records are deleted.
     archivedByAgentId: uuid("archived_by_agent_id").references(() => agents.id, { onDelete: "set null" }),
@@ -21,6 +23,7 @@ export const issueInboxArchives = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
+    parentArchiveIdx: index("issue_inbox_archives_parent_archive_idx").on(table.parentArchiveId),
     companyIssueIdx: index("issue_inbox_archives_company_issue_idx").on(table.companyId, table.issueId),
     companyUserIdx: index("issue_inbox_archives_company_user_idx").on(table.companyId, table.userId),
     companyIssueUserUnique: uniqueIndex("issue_inbox_archives_company_issue_user_idx").on(

@@ -789,7 +789,7 @@ describe("codex execute", () => {
     }
   });
 
-  it.each([true, false])("retries missing resume only before a session starts (started=%s)", async (started) => {
+  it.each([true, false])("keeps the saved session after a failed resume (started=%s)", async (started) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-codex-resume-stop-"));
     const commandPath = path.join(root, "codex");
     const attemptsPath = path.join(root, "attempts");
@@ -798,7 +798,7 @@ describe("codex execute", () => {
 const fs = require("node:fs");
 fs.appendFileSync(${JSON.stringify(attemptsPath)}, "attempt\\n");
 if (process.argv.includes("resume")) {
-  console.error("state db missing rollout path for thread unrelated-old-thread");
+  console.error(${JSON.stringify(started ? "state db missing rollout path for thread unrelated-old-thread" : "Error: no rollout found for thread id existing-session")});
   ${started ? 'console.log(JSON.stringify({ type: "thread.started", thread_id: "existing-session" }));' : ''}
   process.exitCode = 1;
 } else {
@@ -815,8 +815,11 @@ if (process.argv.includes("resume")) {
         config: { engine: "cli", command: commandPath, cwd: root, promptTemplate: "Test resume." },
         context: {}, onLog: async () => {},
       });
-      expect((await fs.readFile(attemptsPath, "utf8")).trim().split("\n")).toHaveLength(started ? 1 : 2);
-      expect(result.sessionId).toBe(started ? "existing-session" : "fresh-session");
+      expect((await fs.readFile(attemptsPath, "utf8")).trim().split("\n")).toHaveLength(1);
+      expect(result.sessionId).toBe("existing-session");
+      expect(result.clearSession).toBe(false);
+      if (started) expect(result.errorCode).not.toBe("codex_session_unavailable");
+      else expect(result.errorCode).toBe("codex_session_unavailable");
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
@@ -1339,7 +1342,7 @@ process.exit(1);
 
     const policy = conversationMode
       ? buildPaperclipTaskMarkdown({
-          issue: { id: "issue-1", identifier: null, title: "Chat", workMode: "planning", conversationAgentId: "agent-1" },
+          issue: { id: "issue-1", title: "Chat", workMode: "planning", conversationAgentId: "agent-1" },
           interaction: { kind: "request_confirmation", status: "rejected" },
           planReview: { status: "rejected", reason: "Revise the final note." },
           includeDescription: false,
@@ -1437,7 +1440,7 @@ process.exit(1);
       expect(invocationPrompt).toContain(policy);
       if (resumedSession) expect(capture.prompt).not.toContain("Full description that must not replay");
       else expect(capture.prompt).toContain("Full description that must not replay");
-      expect(promptMetrics.taskContextChars).toBe(resumedSession ? policy!.length : `Full description that must not replay\n${policy}`.length);
+      expect(promptMetrics.taskContextChars).toBe(resumedSession ? policy.length : `Full description that must not replay\n${policy}`.length);
       if (conversationMode) {
         expect(invocationPrompt).toContain(AGENT_CHAT_DIRECTIVE);
         expect(invocationPrompt).toContain("baseRevisionId set to that latestRevisionId");

@@ -1,7 +1,7 @@
 import { useMemo, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import type { SummarySlotIssueRef } from "@paperclipai/shared";
-import { AlertTriangle, ExternalLink, Loader2, MoreHorizontal, PauseCircle, RefreshCw, Wand2 } from "lucide-react";
+import { AlertTriangle, ExternalLink, Loader2, MoreVertical, PauseCircle, RefreshCw, Wand2 } from "lucide-react";
 
 import { MarkdownBody } from "@/components/MarkdownBody";
 import { useSummaryDraftStream } from "@/components/useSummaryDraftStream";
@@ -85,7 +85,7 @@ export function StatusCardTile({
   const hasSummary = Boolean(card.summaryBody && card.summaryBody.trim().length > 0);
 
   return (
-    <div
+    <div data-item-actions
       role="button"
       tabIndex={0}
       onClick={onOpen}
@@ -116,9 +116,9 @@ export function StatusCardTile({
         </span>
         <div onClick={(event) => event.stopPropagation()}>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            <DropdownMenuTrigger itemActions asChild>
               <Button variant="ghost" size="icon" className="-mr-1 -mt-1 h-7 w-7 text-muted-foreground" aria-label="Card actions">
-                <MoreHorizontal className="h-4 w-4" />
+                <MoreVertical className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

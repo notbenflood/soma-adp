@@ -71,7 +71,7 @@ describe("agent commentary browsing", () => {
     await db.insert(agents).values({ id: agentId, companyId: pagedCompanyId, name: "Writer", role: "engineer", adapterType: "codex_local" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId: pagedCompanyId, agentId, status: "succeeded" });
     await db.insert(agentCommentary).values(Array.from({ length: 58 }, (_, index) => ({
-      companyId: pagedCompanyId, agentId, runId, kind: "suggestion" as const, body: `Message ${index}`,
+      companyId: pagedCompanyId, agentId, runId, kind: "suggestion", body: `Message ${index}`,
       idempotencyKey: String(index), payloadHash: "hash",
     })));
     const first = await reader.list(pagedCompanyId, query(), sql`true`);
@@ -164,8 +164,7 @@ describe("agent commentary browsing", () => {
     await request(app).get(`${url}/${firstId}`).expect(403);
   });
 
-  it("applies actual task privacy to HTTP previews, counts, searches and details for commentary-authorized board users", async () => {
-    vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", "enforce");
+  it("shows a private task's commentary to any same-company commentary-authorized board user, with or without an explicit access grant", async () => {
     const userId = randomUUID(), ownerId = randomUUID();
     await db.insert(authUsers).values([userId, ownerId].map((id) => ({
       id, name: "Board user", email: `${id}@example.test`, emailVerified: true,
@@ -186,11 +185,14 @@ describe("agent commentary browsing", () => {
     app.use("/api", agentCommentaryRoutes(db));
     app.use(errorHandler);
     const url = `/api/companies/${companyId}/agent-commentary`;
-    const deniedPage = await request(app).get(url).expect(200);
-    expect(deniedPage.body.total).toBe(2);
-    expect(deniedPage.body.items.map((entry: { id: string }) => entry.id)).not.toContain(privateId);
-    expect((await request(app).get(url).query({ q: "Private task feedback" }).expect(200)).body).toMatchObject({ total: 0, items: [] });
-    await request(app).get(`${url}/${privateId}`).expect(404);
+    // Same-company board membership grants issue:read regardless of
+    // visibility, so an explicit issue access grant is neither required nor
+    // consulted here; only cross-company access (tested elsewhere) is denied.
+    const ungranted = await request(app).get(url).expect(200);
+    expect(ungranted.body.total).toBe(3);
+    expect(ungranted.body.items.map((entry: { id: string }) => entry.id)).toContain(privateId);
+    expect((await request(app).get(url).query({ q: "Private task feedback" }).expect(200)).body).toMatchObject({ total: 1 });
+    expect((await request(app).get(`${url}/${privateId}`).expect(200)).body.body).toBe("Private task feedback");
 
     const [grant] = await db.insert(issueAccessGrants).values({
       issueId: privateTaskId, subjectType: "user", subjectId: userId, source: "explicit", grantedByUserId: ownerId,
@@ -198,11 +200,11 @@ describe("agent commentary browsing", () => {
     const grantedPage = await request(app).get(url).expect(200);
     expect(grantedPage.body.total).toBe(3);
     expect(grantedPage.body.items.map((entry: { id: string }) => entry.id)).toContain(privateId);
-    expect((await request(app).get(`${url}/${privateId}`).expect(200)).body.body).toBe("Private task feedback");
 
     await db.update(issueAccessGrants).set({ revokedAt: new Date() }).where(eq(issueAccessGrants.id, grant.id));
-    expect((await request(app).get(url).expect(200)).body.total).toBe(2);
-    await request(app).get(`${url}/${privateId}`).expect(404);
+    const revokedPage = await request(app).get(url).expect(200);
+    expect(revokedPage.body.total).toBe(3);
+    expect(revokedPage.body.items.map((entry: { id: string }) => entry.id)).toContain(privateId);
   });
 
 });

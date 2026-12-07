@@ -2,6 +2,7 @@ import { execFile as execFileCallback } from "node:child_process";
 import { lstat, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { resolvePaperclipInstanceRoot } from "../home-paths.js";
 import { materializeIsolatedTaskDirectory } from "./isolated-task-directory.js";
 
 const execFile = promisify(execFileCallback);
@@ -64,5 +65,27 @@ export async function materializeFreshWorkspaceSeed(input: {
     return destination;
   } finally {
     await rm(staging, { recursive: true, force: true });
+  }
+}
+
+/** Verify that an existing directory was created as a repository-free fresh attempt. */
+export async function isRepositoryFreeFreshWorkspace(input: {
+  companyId: string; issueId: string; cwd: string;
+}): Promise<boolean> {
+  try {
+    const instanceRoot = await realpath(resolvePaperclipInstanceRoot());
+    const parent = path.join(instanceRoot, "isolated-workspace-attempts", input.companyId, input.issueId);
+    const attempt = path.dirname(input.cwd);
+    const runId = path.basename(attempt);
+    if (path.dirname(attempt) !== parent || path.basename(input.cwd) !== "workspace" ||
+        await realpath(input.cwd) !== input.cwd) return false;
+    const receiptPath = path.join(attempt, "seed.json");
+    if (!(await lstat(input.cwd)).isDirectory() || !(await lstat(receiptPath)).isFile()) return false;
+    const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
+    return receipt.schema === "paperclip.fresh-workspace-seed.v1" &&
+      receipt.companyId === input.companyId && receipt.issueId === input.issueId &&
+      receipt.runId === runId && receipt.commit === null;
+  } catch {
+    return false;
   }
 }

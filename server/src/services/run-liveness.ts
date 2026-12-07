@@ -1,3 +1,4 @@
+import { readRunCancellation } from "./run-cancellation.js";
 import { isAiAuthenticationRepairable } from "./ai-auth-failure.js";
 import type { HeartbeatRunStatus, IssueStatus, RunLivenessState } from "@paperclipai/shared";
 
@@ -43,13 +44,15 @@ export interface RunLivenessClassificationInput {
 }
 
 export interface RunLivenessClassification {
-  livenessState: RunLivenessState;
+  livenessState: RunLivenessState | null;
   livenessReason: string;
   continuationAttempt: number;
   lastUsefulActionAt: Date | null;
   nextAction: string | null;
   actionability: RunLivenessActionability;
 }
+
+export const EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON = "Run cancelled by an operator; task outcome was not evaluated";
 
 const DEFAULT_EVIDENCE: RunLivenessEvidenceInput = {
   issueCommentsCreated: 0,
@@ -310,7 +313,7 @@ export function classifyRunLiveness(input: RunLivenessClassificationInput): RunL
   const planExempt = input.issue?.workMode === "planning" || evidence.planDocumentRevisionsCreated > 0;
   const lastUsefulActionAt = concreteEvidence ? evidence.latestEvidenceAt : null;
 
-  const output = (state: RunLivenessState, reason: string, nextAction: string | null = null): RunLivenessClassification => ({
+  const output = (state: RunLivenessState | null, reason: string, nextAction: string | null = null): RunLivenessClassification => ({
     livenessState: state,
     livenessReason: compactReason(reason),
     continuationAttempt,
@@ -318,6 +321,14 @@ export function classifyRunLiveness(input: RunLivenessClassificationInput): RunL
     nextAction,
     actionability,
   });
+
+  const cancellation = readRunCancellation(input.resultJson);
+  if (input.runStatus === "cancelled" && cancellation?.expected === true
+    && cancellation.source === "operator" && cancellation.initiator.type === "user") {
+    // The actual run status already says cancelled. No productivity outcome or
+    // task completion can be inferred from an acknowledged operator Stop.
+    return { ...output(null, EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON), actionability: "unknown" };
+  }
 
   if (input.runStatus === "interrupted") {
     return output("needs_followup", input.errorCode ? `Run interrupted (${input.errorCode})` : "Run interrupted");

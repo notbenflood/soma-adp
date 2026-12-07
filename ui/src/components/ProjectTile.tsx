@@ -1,12 +1,48 @@
 import { cn } from "../lib/utils";
-import { getProjectIcon } from "../lib/project-icons";
+import { useId, type CSSProperties } from "react";
+import { PROJECT_FULL_SQUARE, type ProjectIconName } from "@paperclipai/shared";
+import { getProjectIcon, getProjectImage, projectImageUrl } from "../lib/project-icons";
+
+export function ProjectGlyph({ icon, className, style }: {
+  icon?: string | null;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  if (icon === PROJECT_FULL_SQUARE) {
+    return <span className={cn("inline-block rounded-sm bg-current", className)} style={style} aria-hidden="true" />;
+  }
+  const image = getProjectImage(icon);
+  if (image) {
+    const src = projectImageUrl(image.name);
+    return image.mask
+      ? <MaskedProjectImage src={src} icon={image.mask} className={className} />
+      : <img src={src} alt="" className={cn("rounded-sm object-cover", className)} />;
+  }
+  const Icon = getProjectIcon(icon);
+  return <Icon className={className} style={style} aria-hidden="true" />;
+}
+
+function MaskedProjectImage({ src, icon, className }: { src: string; icon: ProjectIconName; className?: string }) {
+  const id = useId();
+  const Icon = getProjectIcon(icon);
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <defs>
+        <mask id={id}>
+          <Icon color="white" width={24} height={24} />
+        </mask>
+      </defs>
+      <image href={src} width={24} height={24} mask={`url(#${id})`} />
+    </svg>
+  );
+}
 
 /**
  * Reusable project tile (IA Phase 3 — PAP-58; icon picker added PAP-68 part 3).
  *
  * Default render is a neutral gray rounded rectangle with a folder icon.
  * An optional `color` tints the background; an optional `icon` selects which
- * Lucide glyph to render (defaults to `folder`).
+ * Lucide glyph or project image to render (defaults to `folder`).
  *
  * Used by the Projects list rows and the project detail header. Both `color`
  * and `icon` live on the project itself (`project.color` / `project.icon`).
@@ -24,7 +60,7 @@ const SIZE_STYLES: Record<ProjectTileSize, { box: string; icon: string }> = {
 export interface ProjectTileProps {
   /** Optional project color. When unset, the tile stays neutral gray. */
   color?: string | null;
-  /** Optional Lucide icon name. When unset, defaults to `folder`. */
+  /** Optional Lucide glyph, full square, or gradient appearance. Defaults to `folder`. */
   icon?: string | null;
   size?: ProjectTileSize;
   className?: string;
@@ -32,8 +68,9 @@ export interface ProjectTileProps {
 
 export function ProjectTile({ color, icon, size = "md", className }: ProjectTileProps) {
   const dims = SIZE_STYLES[size];
-  const tinted = Boolean(color);
-  const Icon = getProjectIcon(icon);
+  const square = icon === PROJECT_FULL_SQUARE;
+  const fillsTile = square || Boolean(getProjectImage(icon));
+  const tinted = !fillsTile && Boolean(color);
 
   return (
     <span
@@ -41,12 +78,17 @@ export function ProjectTile({ color, icon, size = "md", className }: ProjectTile
       className={cn(
         "inline-flex shrink-0 items-center justify-center",
         dims.box,
+        fillsTile && "overflow-hidden",
         tinted ? "text-white" : "bg-muted text-muted-foreground",
         className,
       )}
       style={tinted ? { backgroundColor: color ?? undefined } : undefined}
     >
-      <Icon className={dims.icon} />
+      <ProjectGlyph
+        icon={icon}
+        className={fillsTile ? "size-full" : dims.icon}
+        style={square && color ? { color } : undefined}
+      />
     </span>
   );
 }

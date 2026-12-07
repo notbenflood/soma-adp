@@ -505,7 +505,7 @@ function safeRemoteProviderErrorDetails(
       if (context.operation === "secret.create") {
         details.requiredCapability = "secretsmanager:CreateSecret";
         details.actionableMessage =
-          "Ensure the Paperclip server runtime can resolve valid AWS credentials, then grant them secretsmanager:CreateSecret in the selected region for this provider vault. If the vault config uses a KMS key, those credentials also need KMS write permissions for that key.";
+          "AWS managed secret creation needs secretsmanager:CreateSecret in the selected region for this provider vault. If the vault config uses a KMS key, the runtime credentials also need KMS write permissions for that key.";
         details.safeAlternative =
           "If the secret already exists in AWS, link it as an external reference instead of creating a Paperclip-managed value.";
       } else if (context.operation === "secret.rotate") {
@@ -1358,7 +1358,6 @@ export function secretService(db: Db | DbTransaction) {
     secretId: string,
     version: number | "latest",
     options?: SecretResolutionOptions,
-    readOnlyEnvironmentInspection = false,
   ): Promise<RuntimeSecretResolution> {
     const bindingContext = options?.bindingContext;
     const accessContext = options?.accessContext ?? bindingContext;
@@ -1407,7 +1406,7 @@ export function secretService(db: Db | DbTransaction) {
           version: resolvedVersion,
         },
       });
-      if (!readOnlyEnvironmentInspection) await Promise.all([
+      await Promise.all([
         db
           .update(companySecrets)
           .set({ lastResolvedAt: new Date(), updatedAt: new Date() })
@@ -1443,7 +1442,7 @@ export function secretService(db: Db | DbTransaction) {
       };
     } catch (err) {
       const errorCode = secretResolutionErrorCode(err);
-      if (!readOnlyEnvironmentInspection) await recordAccessEvent({
+      await recordAccessEvent({
         companyId,
         secretId: secret.id,
         userSecretDefinitionId: secret.userSecretDefinitionId ?? null,
@@ -1477,23 +1476,6 @@ export function secretService(db: Db | DbTransaction) {
       ? contextOrOptions
       : { bindingContext: contextOrOptions, accessContext: contextOrOptions };
     return (await resolveSecretValueInternal(companyId, secretId, version, options)).value;
-  }
-
-  // Cloud consumes and audits the signed inspection permit before the tenant
-  // opens its read-only transaction. Keep the ordinary environment binding and
-  // version checks, without attempting tenant audit writes inside that transaction.
-  async function resolveSecretValueForReadOnlyEnvironmentInspection(
-    companyId: string,
-    secretId: string,
-    version: number | "latest",
-    context: { environmentId: string; configPath: string; issueId?: string | null; heartbeatRunId?: string | null },
-  ): Promise<string> {
-    if (!context.environmentId || !context.configPath) throw unprocessable("Environment secret binding required");
-    return (await resolveSecretValueInternal(companyId, secretId, version, {
-      bindingContext: { consumerType: "environment", consumerId: context.environmentId,
-        actorType: "system", actorId: null, configPath: context.configPath,
-        issueId: context.issueId ?? null, heartbeatRunId: context.heartbeatRunId ?? null },
-    }, true)).value;
   }
 
   async function resolveSecretValueForEphemeralAccess(
@@ -4636,7 +4618,6 @@ export function secretService(db: Db | DbTransaction) {
     resolveSecretValueForAgentAccess,
     listAgentSecretAccess,
     resolveSecretValueForEphemeralAccess,
-    resolveSecretValueForReadOnlyEnvironmentInspection,
     resolveSecretValueForSandboxCleanup,
     resolveSecretValueForDeviceLoginCheck,
 

@@ -1,3 +1,4 @@
+import { NativeSelect } from "../ui/select";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { voiceSessionsApi } from "@/api/voiceSessions";
@@ -36,7 +37,7 @@ export function NativeVoiceConversation(props: NativeVoiceConversationProps) {
 
 function ConversationChoice({ value, disabled, onChange }: { value: boolean; disabled: boolean; onChange(value: boolean): void }) {
   return <label className="flex flex-col gap-2 text-sm">Conversation
-    <select disabled={disabled} aria-label="Conversation" className="rounded-md border border-input bg-background p-2 text-sm" value={value ? "new" : "continue"} onChange={event => onChange(event.target.value === "new")}><option value="continue">Continue conversation</option><option value="new">New conversation</option></select>
+    <NativeSelect disabled={disabled} aria-label="Conversation" className="rounded-md border border-input bg-background p-2 text-sm" value={value ? "new" : "continue"} onChange={event => onChange(event.target.value === "new")}><option value="continue">Continue conversation</option><option value="new">New conversation</option></NativeSelect>
   </label>;
 }
 
@@ -72,7 +73,8 @@ export function VoiceSessionView({ companyId, endpointId, issueId, agentName, au
     enabled: Boolean(sessionId),
     refetchInterval: 1000,
     refetchIntervalInBackground: true,
-    });
+    retry: false,
+  });
   const rejected = notification.error instanceof ApiError && [401, 403, 404].includes(notification.error.status);
   useEffect(() => { if (rejected) setAccessLost(true); }, [rejected]);
   const accessRevoked = rejected || accessLost;

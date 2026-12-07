@@ -933,8 +933,10 @@ describe("paperclipai CLI invocation safety", () => {
   it("documents the safe form in the agent-facing skill", () => {
     const skill = read("skills/paperclip/SKILL.md");
     expect(skill).toContain("CLI safety");
-    expect(skill).toContain("npx paperclipai");
-    expect(skill).toContain("Do not use `pnpm paperclipai`");
+    expect(skill).toContain("use the installed `paperclipai` binary directly");
+    expect(skill).toContain("Never fetch a different build with `npx paperclipai`");
+    expect(skill).toContain("Do not use the `pnpm paperclipai` package script");
+    expect(skill).toContain("direct binary receives inert `argv` values");
   });
 
   // ── Backslash line continuation ──────────────────────────────────────────

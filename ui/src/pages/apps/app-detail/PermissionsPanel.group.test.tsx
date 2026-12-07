@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { act } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -26,7 +27,7 @@ const entry = (id: string, riskLevel: string) =>
   ({ id, toolName: id, title: id, riskLevel, status: "active" }) as unknown as ToolCatalogEntry;
 
 describe("Permissions group control", () => {
-  it("sets every action in the group in one change", () => {
+  it("sets every action in the group in one change", async () => {
     const onSetPermission = vi.fn();
     const writes = [entry("send", "write"), entry("delete", "destructive"), entry("label", "write")];
     container = document.createElement("div");
@@ -56,13 +57,13 @@ describe("Permissions group control", () => {
       ),
     );
 
-    const select = container.querySelector<HTMLSelectElement>('select[aria-label="Set every action in Write (3)"]');
-    expect(select).toBeTruthy();
-    expect(select!.value).toBe("");
-    flushSync(() => {
-      select!.value = "ask";
-      select!.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    const picker = container.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Set every action in Write (3)"]');
+    expect(picker?.textContent).toBe("Mixed");
+    await act(async () => picker!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    const askFirst = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find(option => option.textContent === "Set all: Ask first");
+    expect(askFirst).toBeDefined();
+    await act(async () => askFirst!.click());
 
     expect(onSetPermission).toHaveBeenCalledTimes(1);
     const [ids, next] = onSetPermission.mock.calls[0]!;

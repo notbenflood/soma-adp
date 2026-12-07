@@ -16,12 +16,16 @@ const migrationsDir = fileURLToPath(new URL("./migrations", import.meta.url));
 const schemaDir = fileURLToPath(new URL("./schema", import.meta.url));
 
 async function readNewestSnapshot(): Promise<{ file: string; snapshot: Record<string, unknown> }> {
-  // SQL-only migrations can advance the journal without changing the schema snapshot.
-  const files = (await readdir(path.join(migrationsDir, "meta")))
-    .filter(file => /^\d+_snapshot\.json$/.test(file)).sort();
-  const file = files.at(-1);
+  // SQL-only migrations can advance the journal without a schema snapshot.
+  const file = (await readdir(path.join(migrationsDir, "meta")))
+    .filter((name) => /^\d{4}_snapshot\.json$/.test(name))
+    .sort()
+    .at(-1);
   if (!file) throw new Error("migration metadata has no schema snapshots");
-  const snapshot = JSON.parse(await readFile(path.join(migrationsDir, "meta", file), "utf8")) as Record<string, unknown>;
+  const snapshot = JSON.parse(await readFile(path.join(migrationsDir, "meta", file), "utf8")) as Record<
+    string,
+    unknown
+  >;
   return { file, snapshot };
 }
 

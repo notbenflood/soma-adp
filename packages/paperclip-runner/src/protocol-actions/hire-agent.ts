@@ -48,6 +48,7 @@ export const hireAgentAction = {
         type: "object",
         properties: {
           name: { type: "string", minLength: 1, maxLength: 200 },
+          boardApprovalInteractionId: { type: "string", description: "Accepted plan confirmation for this exact hire on the current task." },
           role: { type: "string", enum: ["ceo", "cto", "cmo", "cfo", "security", "engineer", "designer", "pm", "qa", "devops", "researcher", "general"] },
           title: { type: ["string", "null"], maxLength: 300 },
           capabilities: { type: ["string", "null"], maxLength: 2000 },

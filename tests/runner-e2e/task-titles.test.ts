@@ -5,7 +5,7 @@ import { discoverReportCatalog } from "./report-catalog.js";
 import { gradeTaskTitle, taskTitlePrompt, taskTitleTasks, TASK_TITLE_EARLY_CALL_LIMIT, type TaskTitleEvidenceInput } from "./task-titles.js";
 
 const prompt = taskTitlePrompt("fixture");
-const provisional = prompt.replace(/\s+/g, " ").slice(0, 120);
+const provisional = prompt.trim().split(/\s+/, 4).join(" ").slice(0, 120).trimEnd();
 const title = "API key rotation checklist";
 const event = (eventType: string, payload: unknown) => ({ eventType, payload: { prpEvent: { payload } } });
 const start = (id: string, name: string, input: unknown = {}) => event("item.started", { item: { id, name, type: "tool_use", input } });
@@ -70,7 +70,7 @@ describe("task title Product E2E", () => {
 
   it("preserves an explicit title and rejects a rename even if the original is later restored", () => {
     const input = evidence();
-    input.explicitTitle = "My chosen title";
+    input.explicitTitle = "My explicitly chosen longer title";
     input.submitted = { title: input.explicitTitle, description: prompt };
     input.initial = { ...(input.initial as object), title: input.explicitTitle, titleNeedsGeneration: false };
     input.final = { ...(input.final as object), title: input.explicitTitle };

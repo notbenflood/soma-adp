@@ -3,9 +3,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type {
   Approval,
+  DashboardSummary,
   ExecutionWorkspace,
   ExternalObjectSummary,
-  HeartbeatRun,
   Issue,
   JoinRequest,
   ProjectWorkspace,
@@ -16,6 +16,7 @@ import {
   buildInboxIssueGroupCreateDefaults,
   buildInboxKeyboardNavEntries,
   buildInboxDismissedAtByKey,
+  computeInboxBadgeData,
   getArchivedInboxSearchIssues,
   getAvailableInboxIssueColumns,
   getInboxWorkItemKey,
@@ -127,56 +128,6 @@ function makeJoinRequest(id: string): JoinRequest {
   };
 }
 
-function makeRun(id: string, status: HeartbeatRun["status"], createdAt: string, agentId = "agent-1"): HeartbeatRun {
-  return {
-    id,
-    companyId: "company-1",
-    agentId,
-    scopeKind: "company",
-    issueId: null,
-    responsibleUserId: "user-1",
-    invocationSource: "assignment",
-    triggerDetail: null,
-    status,
-    error: null,
-    wakeupRequestId: null,
-    exitCode: null,
-    signal: null,
-    usageJson: null,
-    resultJson: null,
-    sessionIdBefore: null,
-    sessionIdAfter: null,
-    logStore: null,
-    logRef: null,
-    logBytes: null,
-    logSha256: null,
-    logCompressed: false,
-    lastOutputAt: null,
-    lastOutputSeq: 0,
-    lastOutputStream: null,
-    lastOutputBytes: null,
-    errorCode: null,
-    externalRunId: null,
-    processPid: null,
-    processGroupId: null,
-    processStartedAt: null,
-    retryOfRunId: null,
-    processLossRetryCount: 0,
-    livenessState: null,
-    livenessReason: null,
-    continuationAttempt: 0,
-    lastUsefulActionAt: null,
-    nextAction: null,
-    stdoutExcerpt: null,
-    stderrExcerpt: null,
-    contextSnapshot: null,
-    startedAt: new Date(createdAt),
-    finishedAt: null,
-    createdAt: new Date(createdAt),
-    updatedAt: new Date(createdAt),
-  };
-}
-
 function makeIssue(id: string, isUnreadForMe: boolean): Issue {
   return {
     id,
@@ -281,9 +232,97 @@ function makeExecutionWorkspace(overrides: Partial<ExecutionWorkspace> = {}): Ex
   };
 }
 
+const dashboard: DashboardSummary = {
+  companyId: "company-1",
+  agents: {
+    active: 1,
+    running: 0,
+    paused: 0,
+    error: 1,
+  },
+  tasks: {
+    open: 1,
+    inProgress: 0,
+    blocked: 0,
+    done: 0,
+  },
+  costs: {
+    monthSpendCents: 900,
+    monthBudgetCents: 1000,
+    monthUtilizationPercent: 90,
+  },
+  pendingApprovals: 1,
+  budgets: {
+    activeIncidents: 0,
+    pendingApprovals: 0,
+    pausedAgents: 0,
+    pausedProjects: 0,
+  },
+  runActivity: [],
+};
+
 describe("inbox helpers", () => {
   beforeEach(() => {
     storage.clear();
+  });
+
+  it("counts the same inbox sources the badge uses", () => {
+    const result = computeInboxBadgeData({
+      approvals: [
+        { ...makeApproval("pending"), requestedByUserId: "user-1" },
+        { ...makeApproval("approved"), requestedByUserId: "user-2" },
+      ],
+      joinRequests: [makeJoinRequest("join-1")],
+      dashboard,
+      mineIssues: [makeIssue("1", true)],
+      dismissedAlerts: new Set<string>(),
+      dismissedAtByKey: new Map<string, number>(),
+      currentUserId: "user-1",
+    });
+
+    expect(result).toEqual({
+      inbox: 0,
+      approvals: 1,
+      joinRequests: 1,
+      mineIssues: 1,
+      alerts: 1,
+    });
+  });
+
+  it("drops a dismissed budget alert from the computed badge", () => {
+    const result = computeInboxBadgeData({
+      approvals: [],
+      joinRequests: [],
+      dashboard,
+      mineIssues: [],
+      dismissedAlerts: new Set<string>(["alert:budget"]),
+      dismissedAtByKey: new Map<string, number>(),
+      currentUserId: "user-1",
+    });
+
+    expect(result).toEqual({
+      inbox: 0,
+      approvals: 0,
+      joinRequests: 0,
+      mineIssues: 0,
+      alerts: 0,
+    });
+  });
+
+  it("excludes read mine issues from the inbox badge count", () => {
+    const result = computeInboxBadgeData({
+      approvals: [],
+      joinRequests: [],
+      dashboard,
+      mineIssues: [makeIssue("1", false), makeIssue("2", false), makeIssue("3", true)],
+      dismissedAlerts: new Set<string>(),
+      dismissedAtByKey: new Map(),
+      currentUserId: "user-1",
+    });
+
+    expect(result.mineIssues).toBe(1);
+    expect(result.inbox).toBe(0);
+    expect(result.alerts).toBe(1);
   });
 
   it("resurfaces non-issue items when they change after dismissal", () => {
@@ -342,7 +381,6 @@ describe("inbox helpers", () => {
 
     expect(getApprovalsForTab(approvals, "mine", "all", "user-1").map((approval) => approval.id)).toEqual([
       "approval-revision",
-      "approval-approved",
       "approval-pending",
     ]);
     expect(getApprovalsForTab(approvals, "recent", "all").map((approval) => approval.id)).toEqual([
@@ -359,7 +397,21 @@ describe("inbox helpers", () => {
     ]);
   });
 
-  it("surfaces agent-requested actionable approvals in mine", () => {
+  it.each(["approved", "rejected"] as const)("removes a %s decision from mine while retaining history", (status) => {
+    const pending = {
+      ...makeApprovalWithTimestamps("decision", "pending", "2026-03-11T01:00:00.000Z"),
+      requestedByUserId: "user-1",
+    };
+    const resolved = { ...pending, status, decidedByUserId: "user-1" };
+    const other = makeApprovalWithTimestamps("other", "pending", "2026-03-11T00:00:00.000Z");
+
+    expect(getApprovalsForTab([pending, other], "mine", "all", "user-1").map((item) => item.id)).toEqual(["decision", "other"]);
+    expect(getApprovalsForTab([resolved, other], "mine", "all", "user-1").map((item) => item.id)).toEqual(["other"]);
+    expect(getApprovalsForTab([resolved, other], "recent", "all").map((item) => item.id)).toContain("decision");
+    expect(getApprovalsForTab([resolved, other], "all", "resolved").map((item) => item.id)).toEqual(["decision"]);
+  });
+
+  it("surfaces agent-requested actionable approvals in mine and the badge", () => {
     const approvals = [
       {
         ...makeApprovalWithTimestamps("approval-agent-requested", "pending", "2026-03-11T02:00:00.000Z"),
@@ -375,6 +427,32 @@ describe("inbox helpers", () => {
       "approval-agent-requested",
     ]);
 
+    const result = computeInboxBadgeData({
+      approvals,
+      joinRequests: [],
+      dashboard,
+      mineIssues: [],
+      dismissedAlerts: new Set<string>(),
+      dismissedAtByKey: new Map(),
+      currentUserId: "user-1",
+    });
+
+    expect(result.approvals).toBe(1);
+  });
+
+  it("does not count company-wide alerts in the personal inbox badge", () => {
+    const result = computeInboxBadgeData({
+      approvals: [],
+      joinRequests: [],
+      dashboard,
+      mineIssues: [],
+      dismissedAlerts: new Set<string>(),
+      dismissedAtByKey: new Map(),
+      currentUserId: "user-1",
+    });
+
+    expect(result.alerts).toBe(1);
+    expect(result.inbox).toBe(0);
   });
 
   it("mixes approvals into the inbox feed by most recent activity", () => {
@@ -394,12 +472,7 @@ describe("inbox helpers", () => {
       getInboxWorkItems({
         issues: [olderIssue, newerIssue],
         approvals: [approval],
-      }).map((item) => {
-        if (item.kind === "issue") return `issue:${item.issue.id}`;
-        if (item.kind === "approval") return `approval:${item.approval.id}`;
-        if (item.kind === "join_request") return `join:${item.joinRequest.id}`;
-        return `run:${item.run.id}`;
-      }),
+      }).map(getInboxWorkItemKey),
     ).toEqual([
       "issue:1",
       "approval:approval-between",
@@ -437,12 +510,7 @@ describe("inbox helpers", () => {
         issues: [issue],
         approvals: [approval],
         joinRequests: [joinRequest],
-      }).map((item) => {
-        if (item.kind === "issue") return `issue:${item.issue.id}`;
-        if (item.kind === "approval") return `approval:${item.approval.id}`;
-        if (item.kind === "join_request") return `join:${item.joinRequest.id}`;
-        return `run:${item.run.id}`;
-      }),
+      }).map(getInboxWorkItemKey),
     ).toEqual([
       "issue:1",
       "join:join-1",
@@ -794,7 +862,6 @@ describe("inbox helpers", () => {
           liveOnly: false,
           externalObjectStatuses: [],
           showAgentCreatedTasks: false,
-        routineTasksOnly: false,
         },
       }).map((issue) => issue.id),
     ).toEqual(["remote-match"]);
@@ -816,7 +883,6 @@ describe("inbox helpers", () => {
           liveOnly: false,
           externalObjectStatuses: [],
           showAgentCreatedTasks: false,
-        routineTasksOnly: false,
         },
       }),
     ).toEqual([]);
@@ -838,7 +904,6 @@ describe("inbox helpers", () => {
           liveOnly: false,
           externalObjectStatuses: [],
           showAgentCreatedTasks: false,
-        routineTasksOnly: false,
         },
       }),
     ).toEqual([]);
@@ -887,7 +952,6 @@ describe("inbox helpers", () => {
           liveOnly: false,
           externalObjectStatuses: ["failed"],
           showAgentCreatedTasks: false,
-        routineTasksOnly: false,
         },
         issueFilterContext: {
           externalObjectSummaryByIssueId: summaries,
@@ -984,11 +1048,10 @@ describe("inbox helpers", () => {
         liveOnly: true,
         externalObjectStatuses: [],
         showAgentCreatedTasks: true,
-        routineTasksOnly: false,
       },
     });
     saveInboxFilterPreferences("company-2", {
-      allCategoryFilter: "failed_runs",
+      allCategoryFilter: "join_requests",
       allApprovalFilter: "actionable",
       issueFilters: {
         statuses: ["done"],
@@ -1001,9 +1064,11 @@ describe("inbox helpers", () => {
         liveOnly: false,
         externalObjectStatuses: [],
         showAgentCreatedTasks: false,
-        routineTasksOnly: false,
       },
     });
+
+    storage.set("paperclip:inbox:filters:company-3", JSON.stringify({ allCategoryFilter: "failed_runs" }));
+    expect(loadInboxFilterPreferences("company-3").allCategoryFilter).toBe("everything");
 
     expect(loadInboxFilterPreferences("company-1")).toEqual({
       allCategoryFilter: "approvals",
@@ -1012,18 +1077,19 @@ describe("inbox helpers", () => {
         statuses: ["todo"],
         priorities: ["high"],
         assignees: ["agent-1"],
-        creators: ["user:user-1"],
+        creators: [],
         labels: ["label-1"],
         projects: ["project-1"],
         workspaces: [],
         liveOnly: true,
         externalObjectStatuses: [],
         showAgentCreatedTasks: true,
-        routineTasksOnly: false,
+        showChildTasks: false,
+        archiveState: "active",
       },
     });
     expect(loadInboxFilterPreferences("company-2")).toEqual({
-      allCategoryFilter: "failed_runs",
+      allCategoryFilter: "join_requests",
       allApprovalFilter: "actionable",
       issueFilters: {
         statuses: ["done"],
@@ -1036,9 +1102,18 @@ describe("inbox helpers", () => {
         liveOnly: false,
         externalObjectStatuses: [],
         showAgentCreatedTasks: false,
-        routineTasksOnly: false,
+        showChildTasks: false,
+        archiveState: "active",
       },
     });
+  });
+
+  it("migrates persisted archive-only inbox filters to include archived chats", () => {
+    localStorage.setItem("paperclip:inbox:filters:company-1", JSON.stringify({issueFilters: {archiveState: "archived", statuses: ["todo"]}}));
+    const loaded = loadInboxFilterPreferences("company-1");
+    expect(loaded.issueFilters).toMatchObject({archiveState: "all", statuses: ["todo"]});
+    saveInboxFilterPreferences("company-1", loaded);
+    expect(loadInboxFilterPreferences("company-1").issueFilters).toMatchObject({archiveState: "all", statuses: ["todo"]});
   });
 
   it("normalizes invalid inbox filter storage back to safe defaults", () => {
@@ -1065,14 +1140,15 @@ describe("inbox helpers", () => {
         statuses: ["todo"],
         priorities: [],
         assignees: ["agent-1"],
-        creators: ["user:user-1"],
+        creators: [],
         labels: [],
         projects: ["project-1"],
         workspaces: [],
         liveOnly: false,
         externalObjectStatuses: [],
         showAgentCreatedTasks: false,
-        routineTasksOnly: false,
+        showChildTasks: false,
+        archiveState: "active",
       },
     });
   });
@@ -1098,7 +1174,7 @@ describe("inbox helpers", () => {
     saveInboxIssueColumns(["labels", "updated", "status", "workspace", "labels", "assignee"]);
 
     expect(loadInboxIssueColumns()).toEqual(["status", "assignee", "workspace", "labels", "updated"]);
-    expect(normalizeInboxIssueColumns(["project", "workspace", "wat", "id"])).toEqual(["id", "project", "workspace"]);
+    expect(normalizeInboxIssueColumns(["project", "workspace", "wat", "department", "id"])).toEqual(["id", "project", "workspace"]);
   });
 
   it("hides the workspace column option unless isolated workspaces are enabled", () => {
@@ -1242,7 +1318,6 @@ describe("inbox helpers", () => {
       { kind: "approval", timestamp: 4, approval: makeApproval("pending") },
       { kind: "issue", timestamp: 3, issue: makeIssue("1", true) },
       { kind: "issue", timestamp: 2, issue: makeIssue("2", false) },
-      { kind: "failed_run", timestamp: 1, run: makeRun("run-1", "failed", "2026-03-11T00:00:00.000Z") },
       { kind: "join_request", timestamp: 0, joinRequest: makeJoinRequest("join-1") },
     ];
 
@@ -1250,8 +1325,7 @@ describe("inbox helpers", () => {
     expect(groupInboxWorkItems(items, "type")).toEqual([
       { key: "issue", label: "Tasks", items: [items[1], items[2]] },
       { key: "approval", label: "Approvals", items: [items[0]] },
-      { key: "failed_run", label: "Failed runs", items: [items[3]] },
-      { key: "join_request", label: "Join requests", items: [items[4]] },
+      { key: "join_request", label: "Join requests", items: [items[3]] },
     ]);
   });
 
@@ -1463,5 +1537,60 @@ describe("inbox helpers", () => {
     expect(shouldResetInboxWorkspaceGrouping("workspace", false, true)).toBe(true);
     expect(shouldResetInboxWorkspaceGrouping("workspace", true, true)).toBe(false);
     expect(shouldResetInboxWorkspaceGrouping("none", false, true)).toBe(false);
+  });
+});
+
+
+describe("Tasks attention chat badge", () => {
+  const base = { approvals: [], joinRequests: [], dashboard: undefined,
+    mineIssues: [], dismissedAlerts: new Set<string>(), dismissedAtByKey: new Map<string, number>(), currentUserId: "user-1" };
+  function attention(issueId: string, sourceKind = "issue_thread_interaction", extra = {}) {
+    return { id: `${sourceKind}:${issueId}`, sourceKind, relatedIssue: { kind: "issue", id: issueId },
+      subject: { metadata: {} }, archivedAt: null, dismissal: null, snoozedUntil: null, ...extra } as unknown as import("@paperclipai/shared").AttentionItem;
+  }
+  const reply = (id: string, extra = {}) => ({...makeIssue(id, true), isUnreadReplyForMe: true, ...extra});
+  it("unions replies and pending decisions once per chat, including more than 100 chats", () => {
+    const mineIssues = Array.from({ length: 105 }, (_, i) => reply(String(i)));
+    const result = computeInboxBadgeData({...base, mineIssues,
+      attentionItems: [attention("0"), attention("0", "decision"), attention("0", "approval"), attention("decision-only", "decision")],
+      decisionIssues: [makeIssue("decision-only", false)] });
+    expect(result.inbox).toBe(106);
+  });
+  it("excludes every child, archived chat, structured-notice-only unread and unrelated viewer decisions", () => {
+    const mineIssues = [reply("root"), reply("child", {parentId: "missing"}), reply("grandchild", {parentId: "child"}),
+      reply("archived", {inboxArchivedAt: new Date()}), reply("global-archive", {archivedAt: new Date()}), makeIssue("notice-only", true)];
+    const result = computeInboxBadgeData({...base, mineIssues,
+      decisionIssues: [makeIssue("other-user", false)],
+      attentionItems: [attention("child"), attention("archived"), attention("other-user", "issue_thread_interaction", { resolverAudience: {addresseeUserId: "user-2"} })] });
+    expect(result.inbox).toBe(1);
+  });
+  it("excludes resolved/dismissed/snoozed feed entries and standalone approvals/runs/joins", () => {
+    const result = computeInboxBadgeData({...base,
+      approvals: [makeApproval("pending")], joinRequests: [makeJoinRequest("join")],
+      decisionIssues: [makeIssue("decision", false)],
+      attentionItems: [attention("decision", "failed_run"), attention("decision", "join_request"),
+        attention("decision", "decision", {archivedAt: "2026-03-11"}),
+        attention("decision", "decision", {dismissal: {isActive: true}}),
+        attention("decision", "decision", {snoozedUntil: "2099-01-01"})] });
+    expect(result.inbox).toBe(0);
+  });
+  it("includes cancelled unarchived chats and expired snoozes", () => {
+    expect(computeInboxBadgeData({...base, mineIssues: [reply("cancelled", {status: "cancelled"})],
+      decisionIssues: [makeIssue("expired-snooze", false)],
+      attentionItems: [attention("expired-snooze", "decision", {snoozedUntil: "2020-01-01"})]}).inbox).toBe(2);
+  });
+  it("rolls child-bound human decisions up once to a readable active root", () => {
+    const root = makeIssue("root", false);
+    const child = {...makeIssue("child", false), parentId: "root"};
+    const grandchild = {...makeIssue("grandchild", false), parentId: "child"};
+    const items = [attention("child"), attention("grandchild", "decision"), attention("root")];
+    expect(computeInboxBadgeData({...base, decisionIssues: [root, child, grandchild], attentionItems: items}).inbox).toBe(1);
+    expect(computeInboxBadgeData({...base, decisionIssues: [{...root, inboxArchivedAt: new Date()}, child, grandchild], attentionItems: items}).inbox).toBe(0);
+    expect(computeInboxBadgeData({...base, decisionIssues: [child, grandchild], attentionItems: items}).inbox).toBe(0);
+    expect(computeInboxBadgeData({...base, decisionIssues: [{...root, companyId: "other-company"}, child], attentionItems: [attention("child")]}).inbox).toBe(0);
+    expect(computeInboxBadgeData({...base, decisionIssues: [{...child, parentId: "grandchild"}, grandchild], attentionItems: items}).inbox).toBe(0);
+  });
+  it("does not count before viewer identity resolves", () => {
+    expect(computeInboxBadgeData({...base, currentUserId: null, mineIssues: [reply("root")]}).inbox).toBe(0);
   });
 });

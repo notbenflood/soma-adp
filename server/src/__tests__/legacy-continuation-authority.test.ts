@@ -1,29 +1,31 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { agents, agentWakeupRequests, companies, createDb, environmentLeases, heartbeatRunEvents, heartbeatRuns, issueComments, issueRecoveryActions, issueThreadInteractions, issues } from "@paperclipai/db";
+import { agents, agentWakeupRequests, companies, createDb, heartbeatRuns, issueComments, issueRecoveryActions, issueThreadInteractions, issues } from "@paperclipai/db";
 import { heartbeatService } from "../services/heartbeat.js";
 import { recoveryService } from "../services/recovery/service.js";
 import { startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
-import { createPostgresRunDispatchAdapter } from "../modules/run-dispatch/adapters/postgres.js";
-import { legacyExecutionNeedsReconciliationWithEvidence, terminalizeLegacyExecution } from "../services/legacy-execution-recovery.js";
-import { getExecutionBlocker } from "../services/execution-blocker.js";
 
 describe("legacy continuation persisted authority", () => {
   let temporary: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
   let db: ReturnType<typeof createDb>;
   beforeAll(async () => { temporary = await startEmbeddedPostgresTestDatabase("legacy-authority-"); db = createDb(temporary.connectionString); }, 20_000);
   afterAll(async () => { await db?.$client.end({ timeout: 0 }); await temporary?.cleanup(); });
-  async function fixture(context: Record<string, unknown> = {}, continuationAttempt = 0) {
+  // Task ownership is permanent (see paperclip_keep_task_owner trigger), so a
+  // mismatch between the run's agent and the issue's owner can only be
+  // established at issue creation, never introduced afterward by an UPDATE.
+  async function fixture(context: Record<string, unknown> = {}, continuationAttempt = 0, ownerAgentId?: string | null) {
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Authority fixture", issuePrefix: `A${companyId.slice(0, 6)}`, defaultResponsibleUserId: "fixture-owner" });
     await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "engineer", status: "idle", adapterType: "codex_local", runtimeConfig: { heartbeat: { wakeOnDemand: true } } });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Implement export", status: "in_progress", assigneeAgentId: agentId, responsibleUserId: "fixture-owner" });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Implement export", status: "in_progress", assigneeAgentId: ownerAgentId === undefined ? agentId : ownerAgentId, responsibleUserId: "fixture-owner" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "on_demand", status: "succeeded", runtimeMode: "legacy", continuationAttempt, contextSnapshot: { issueId, ...context }, livenessState: "blocked", resultJson: { summary: "All done. Need approval. I will continue." } });
     const createRecovery = (afterEnqueue?: (run: typeof heartbeatRuns.$inferSelect) => Promise<void>) => recoveryService(db, {
       enqueueWakeup: async (targetAgentId, opts) => db.transaction(async tx => {
-        const [wake] = await tx.insert(agentWakeupRequests).values({ companyId, agentId: targetAgentId, source: "automation", reason: opts?.reason, payload: opts?.payload, idempotencyKey: opts?.idempotencyKey, status: "queued" }).returning();
-        const [run] = await tx.insert(heartbeatRuns).values({ companyId, agentId: targetAgentId, invocationSource: "automation", status: "queued", runtimeMode: "legacy", wakeupRequestId: wake.id, contextSnapshot: opts?.contextSnapshot }).returning();
+        const [targetAgent] = await tx.select({ companyId: agents.companyId }).from(agents).where(eq(agents.id, targetAgentId)).limit(1);
+        const targetCompanyId = targetAgent?.companyId ?? companyId;
+        const [wake] = await tx.insert(agentWakeupRequests).values({ companyId: targetCompanyId, agentId: targetAgentId, source: "automation", reason: opts?.reason, payload: opts?.payload, idempotencyKey: opts?.idempotencyKey, status: "queued" }).returning();
+        const [run] = await tx.insert(heartbeatRuns).values({ companyId: targetCompanyId, agentId: targetAgentId, invocationSource: "automation", status: "queued", runtimeMode: "legacy", wakeupRequestId: wake.id, contextSnapshot: opts?.contextSnapshot }).returning();
         await tx.update(agentWakeupRequests).set({ runId: run.id }).where(eq(agentWakeupRequests.id, wake.id));
         return run;
       }).then(async run => { await afterEnqueue?.(run); return run; }),
@@ -36,103 +38,6 @@ describe("legacy continuation persisted authority", () => {
     }
     return { companyId, agentId, issueId, runId, createRecovery, runs, actions, finish };
   }
-  it("does not freeze a never-started dispatch cancellation or retain its historical hold", async () => {
-    const f = await fixture();
-    await db.update(heartbeatRuns).set({ status: "queued", resultJson: null }).where(eq(heartbeatRuns.id, f.runId));
-    await db.update(issues).set({ assigneeAgentId: null }).where(eq(issues.id, f.issueId));
-    expect(await createPostgresRunDispatchAdapter(db).cancelStaleQueuedRun({ companyId: f.companyId,
-      runId: f.runId, expectedStatus: "queued", now: new Date() })).toMatchObject({ outcome: "cancelled", errorCode: "issue_assignee_changed" });
-    const run = (await f.runs())[0];
-    expect(await legacyExecutionNeedsReconciliationWithEvidence(db, run)).toBe(false);
-    await terminalizeLegacyExecution({ db, run, status: "cancelled", fromStatuses: ["cancelled"], reconcileIfNeeded: true });
-    expect(await f.actions()).toHaveLength(0);
-    await db.insert(issueRecoveryActions).values({ companyId: f.companyId, sourceIssueId: f.issueId,
-      kind: "active_run_watchdog", cause: "legacy_execution_requires_reconciliation", ownerType: "board",
-      fingerprint: `legacy-execution:${run.id}`, status: "resolved", outcome: "blocked", nextAction: "Reconcile",
-      evidence: { runId: run.id, automaticRecovery: { replay: "blocked" } } });
-    expect(await getExecutionBlocker(db, f.companyId, f.issueId)).toBeNull();
-    for (const errorCode of ["issue_not_found", "issue_not_in_progress", "issue_waiting_for_response",
-      "issue_dependencies_blocked", "issue_blocked",
-      "issue_execution_lock_changed", "issue_terminal_status", "issue_review_participant_changed"]) {
-      const changed = { ...run, errorCode };
-      await db.update(heartbeatRuns).set(changed).where(eq(heartbeatRuns.id, run.id));
-      expect(await legacyExecutionNeedsReconciliationWithEvidence(db, changed)).toBe(false);
-      expect(await getExecutionBlocker(db, f.companyId, f.issueId)).toBeNull();
-    }
-    const reviewWait = { ...run, errorCode: "issue_continuation_waiting_on_review", resultJson: {
-      stopReason: "issue_continuation_waiting_on_review", timeoutSource: "stale_queued_run_gate",
-    } };
-    await db.update(issues).set({ assigneeAgentId: f.agentId }).where(eq(issues.id, f.issueId));
-    await db.update(heartbeatRuns).set(reviewWait).where(eq(heartbeatRuns.id, run.id));
-    expect(await legacyExecutionNeedsReconciliationWithEvidence(db, reviewWait)).toBe(false);
-    expect(await getExecutionBlocker(db, f.companyId, f.issueId)).toMatchObject({ canRetry: true });
-    for (const patch of [{ finishedAt: null }, { startedAt: new Date() }, { runtimeModeResolvedAt: new Date() },
-      { processPid: 123456789 }, { processGroupId: 123456789 }, { processStartedAt: new Date() },
-      { sessionIdAfter: "provider-session" }, { controllerBootId: randomUUID() },
-      { controllerLeaseExpiresAt: new Date() }, { executionStage: "adapter_running" }, { errorCode: "cancelled" },
-      { resultJson: { workspaceRestoreFailure: "restore_unsafe_archive" } },
-      { resultJson: { workspaceRestoreRecovery: { schema: "paperclip.workspace-restore-recovery.v1" } } },
-      ...["nativeExecutionInput", "nativeWorkspaceSync", "remoteWorkspace", "nativeWorkspaceFinalizationOwner", "sessionCheckpoint"]
-        .map(key => ({ runnerProfileJson: { [key]: { retained: true } } }))]) {
-      const changed = { ...run, ...patch };
-      await db.update(heartbeatRuns).set(changed).where(eq(heartbeatRuns.id, run.id));
-      expect(await legacyExecutionNeedsReconciliationWithEvidence(db, changed)).toBe(true);
-      expect(await getExecutionBlocker(db, f.companyId, f.issueId)).not.toBeNull();
-    }
-    await db.update(heartbeatRuns).set(run).where(eq(heartbeatRuns.id, run.id));
-    await db.insert(heartbeatRunEvents).values({ companyId: f.companyId, runId: run.id, agentId: f.agentId,
-      seq: 2, eventType: "adapter.invoke" });
-    await db.update(heartbeatRuns).set({ nextEventSeq: 3 }).where(eq(heartbeatRuns.id, run.id));
-    expect(await legacyExecutionNeedsReconciliationWithEvidence(db, run)).toBe(true);
-    expect(await getExecutionBlocker(db, f.companyId, f.issueId)).not.toBeNull();
-  });
-  it("keeps historical holds for missing, foreign, or conflicting sources and workspace recovery", async () => {
-    const f = await fixture(), foreign = await fixture();
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, foreign.issueId));
-    await db.update(heartbeatRuns).set({ status: "cancelled", finishedAt: new Date(),
-      errorCode: "issue_dependencies_blocked", resultJson: null }).where(eq(heartbeatRuns.id, f.runId));
-    const evidence = { runId: f.runId, automaticRecovery: { replay: "blocked" } };
-    const [hold] = await db.insert(issueRecoveryActions).values({ companyId: f.companyId, sourceIssueId: f.issueId,
-      kind: "active_run_watchdog", cause: "legacy_execution_requires_reconciliation", ownerType: "board",
-      fingerprint: `legacy-execution:${f.runId}`, status: "resolved", outcome: "blocked", nextAction: "Reconcile", evidence }).returning();
-    expect(await getExecutionBlocker(db, f.companyId, f.issueId)).toBeNull();
-    for (const changed of [{ ...evidence, runId: "malformed" }, { ...evidence, runId: randomUUID() },
-      { ...evidence, runId: foreign.runId }, { automaticRecovery: evidence.automaticRecovery },
-      { ...evidence, workspaceRestoreFailure: "restore_unsafe_archive" },
-      { ...evidence, workspaceRestoreRecovery: { schema: "paperclip.workspace-restore-recovery.v1" } }]) {
-      await db.update(issueRecoveryActions).set({ evidence: changed }).where(eq(issueRecoveryActions.id, hold.id));
-      expect(await getExecutionBlocker(db, f.companyId, f.issueId)).not.toBeNull();
-    }
-    await db.update(issueRecoveryActions).set({ evidence: { sourceRunId: f.runId,
-      automaticRecovery: evidence.automaticRecovery } }).where(eq(issueRecoveryActions.id, hold.id));
-    expect(await getExecutionBlocker(db, f.companyId, f.issueId)).toBeNull();
-    const [other] = await db.insert(issues).values({ companyId: f.companyId, title: "Another task" }).returning();
-    await db.update(heartbeatRuns).set({ contextSnapshot: { issueId: other.id } }).where(eq(heartbeatRuns.id, f.runId));
-    expect(await getExecutionBlocker(db, f.companyId, f.issueId)).not.toBeNull();
-    await db.update(heartbeatRuns).set({ issueId: f.issueId,
-      contextSnapshot: { issueId: f.issueId } }).where(eq(heartbeatRuns.id, f.runId));
-    expect(await getExecutionBlocker(db, f.companyId, f.issueId)).toBeNull();
-    expect(await f.actions()).toHaveLength(1);
-  });
-  it.each(["released environment", "provider event"])("retains a hold with a recorded %s", async retained => {
-    const f = await fixture();
-    const [run] = await db.update(heartbeatRuns).set({ status: "cancelled", finishedAt: new Date(),
-      errorCode: "issue_dependencies_blocked", resultJson: null }).where(eq(heartbeatRuns.id, f.runId)).returning();
-    await db.insert(issueRecoveryActions).values({ companyId: f.companyId, sourceIssueId: f.issueId,
-      kind: "active_run_watchdog", cause: "legacy_execution_requires_reconciliation", ownerType: "board",
-      fingerprint: `legacy-execution:${f.runId}`, status: "active", nextAction: "Reconcile", evidence: { runId: f.runId } });
-    expect(await legacyExecutionNeedsReconciliationWithEvidence(db, run)).toBe(false);
-    expect(await getExecutionBlocker(db, f.companyId, f.issueId)).toBeNull();
-    if (retained === "released environment") await db.insert(environmentLeases).values({ companyId: f.companyId,
-      heartbeatRunId: f.runId, issueId: f.issueId, provider: "local", status: "released", releasedAt: new Date(), cleanupStatus: "success" });
-    else {
-      await db.insert(heartbeatRunEvents).values({ companyId: f.companyId, runId: f.runId, agentId: f.agentId,
-        seq: 1, eventType: "provider.diagnostic", sourceEventId: "provider-event-1" });
-      await db.update(heartbeatRuns).set({ nextEventSeq: 2 }).where(eq(heartbeatRuns.id, f.runId));
-    }
-    expect(await legacyExecutionNeedsReconciliationWithEvidence(db, run)).toBe(true);
-    expect(await getExecutionBlocker(db, f.companyId, f.issueId)).not.toBeNull();
-  });
   it.each([1, 2, 3, 4, 5])("deduplicates concurrent replay with stale prose-derived liveness (%s)", async () => {
     const f = await fixture();
     const recovery = f.createRecovery();
@@ -188,7 +93,14 @@ describe("legacy continuation persisted authority", () => {
     expect((await f.actions()).find(a => a.status === "active")).toMatchObject({ ownerType: "board", attemptCount: 2 });
   });
 
-  it.each(["approval", "budget", "pause", "reassigned"])("ACCT-03 %s introduced during second repair delay survives restart without another debit", async gate => {
+  // "reassigned" dropped from this gate list: task ownership is now permanent
+  // (paperclip_keep_task_owner trigger), so a TOCTOU reassignment can no
+  // longer occur during the repair delay. The equivalent owner-mismatch
+  // guard (decideLegacyContinuation's "owner_changed" check, the same code
+  // this gate used to exercise) is covered below by a fixture with a
+  // mismatched owner from creation; see "skips continuation when the issue
+  // owner does not match the run's agent".
+  it.each(["approval", "budget", "pause"])("ACCT-03 %s introduced during second repair delay survives restart without another debit", async gate => {
     const f = await fixture();
     await f.createRecovery().reconcileLegacyContinuation(f.runId);
     const first = (await f.runs()).find(r => r.id !== f.runId)!;
@@ -199,13 +111,19 @@ describe("legacy continuation persisted authority", () => {
     if (gate === "approval") await db.insert(issueThreadInteractions).values({ companyId: f.companyId, issueId: f.issueId, kind: "request_confirmation", status: "pending", payload: { version: 1, prompt: "Continue?" } });
     if (gate === "budget") await db.update(companies).set({ status: "paused", pauseReason: "budget" }).where(eq(companies.id, f.companyId));
     if (gate === "pause") await db.update(agents).set({ status: "paused" }).where(eq(agents.id, f.agentId));
-    if (gate === "reassigned") await db.update(issues).set({ assigneeAgentId: null }).where(eq(issues.id, f.issueId));
     expect(await f.createRecovery().legacyRepairDispatchBlock(second.id)).not.toBeNull();
     expect((await heartbeatService(db).promoteDueScheduledRetries(new Date(second.scheduledRetryAt!.getTime() + 1))).runIds).not.toContain(second.id);
     expect((await f.runs()).find(r => r.id === second.id)?.status).toBe("cancelled");
     await f.createRecovery().reconcileLegacyContinuation(first.id);
     expect(await f.runs()).toHaveLength(3);
     expect((await f.actions())[0].attemptCount).toBe(2);
+  });
+
+  it("skips continuation when the issue owner does not match the run's agent", async () => {
+    const f = await fixture({}, 0, null);
+    expect(await f.createRecovery().reconcileLegacyContinuation(f.runId)).toBe("skipped");
+    expect(await f.actions()).toHaveLength(0);
+    expect(await f.runs()).toHaveLength(1);
   });
 
   it("ACCT-04 a delayed second repair remains promotable after controller restart", async () => {
@@ -311,13 +229,16 @@ describe("legacy continuation persisted authority", () => {
     await db.insert(issueThreadInteractions).values({ companyId: f.companyId, issueId: f.issueId, kind: "request_confirmation", status: "pending", payload: { version: 1, prompt: "Approve?" } });
     expect(await f.createRecovery().legacyRepairDispatchBlock(retry.id)).toBe("durable_wait");
   });
-  it.each(["done", "paused", "reassigned", "stopped"])("suppresses a queued repair after %s", async gate => {
+  // "reassigned" dropped: permanent ownership makes this TOCTOU gate
+  // unreachable (see the note on ACCT-03 above); the shared owner_changed
+  // guard stays covered by "skips continuation when the issue owner does
+  // not match the run's agent".
+  it.each(["done", "paused", "stopped"])("suppresses a queued repair after %s", async gate => {
     const f = await fixture();
     await f.createRecovery().reconcileLegacyContinuation(f.runId);
     const repair = (await f.runs()).find(r => r.id !== f.runId)!;
     if (gate === "done") await db.update(issues).set({ status: "done" }).where(eq(issues.id, f.issueId));
     if (gate === "paused") await db.update(agents).set({ status: "paused" }).where(eq(agents.id, f.agentId));
-    if (gate === "reassigned") await db.update(issues).set({ assigneeAgentId: null }).where(eq(issues.id, f.issueId));
     if (gate === "stopped") await db.update(heartbeatRuns).set({ status: "cancelled", errorCode: "operator_cancelled" }).where(eq(heartbeatRuns.id, repair.id));
     expect(await f.createRecovery().legacyRepairDispatchBlock(repair.id)).not.toBeNull();
     expect((await f.actions())[0].attemptCount).toBe(1);
@@ -334,19 +255,18 @@ describe("legacy continuation persisted authority", () => {
     expect(await f.createRecovery().reconcileLegacyContinuation(f.runId)).toBe("skipped");
     expect(await f.runs()).toHaveLength(1);
   });
-  it("honors pause and changed ownership without spending a repair attempt", async () => {
+  it("honors pause without spending a repair attempt", async () => {
     const f = await fixture();
     await db.update(agents).set({ status: "paused" }).where(eq(agents.id, f.agentId));
     expect(await f.createRecovery().reconcileLegacyContinuation(f.runId)).toBe("skipped");
     expect(await f.actions()).toHaveLength(0);
     await db.update(agents).set({ status: "idle" }).where(eq(agents.id, f.agentId));
-    await db.update(issues).set({ assigneeAgentId: null }).where(eq(issues.id, f.issueId));
-    expect(await f.createRecovery().reconcileLegacyContinuation(f.runId)).toBe("skipped");
-    expect(await f.runs()).toHaveLength(1);
+    expect(await f.createRecovery().reconcileLegacyContinuation(f.runId)).toBe("queued");
+    expect(await f.runs()).toHaveLength(2);
   });
   it("the delayed sweep ignores old diagnostic labels and uses the same repair path", async () => {
     const f = await fixture();
-    await f.createRecovery().reconcileStrandedAssignedIssues({ companyId: f.companyId });
+    await f.createRecovery().reconcileStrandedAssignedIssues();
     expect(await f.runs()).toHaveLength(2);
     const repair = (await f.runs()).find(r => r.id !== f.runId)!;
     expect(repair.contextSnapshot).toMatchObject({ legacyDispositionEpisode: { id: f.runId, attempt: 1 } });

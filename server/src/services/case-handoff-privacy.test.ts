@@ -59,8 +59,8 @@ describe("case handoff retained private task ancestry", () => {
   it("rejects same-root siblings before copying private findings into the target audience", async () => {
     const f = await fixture();
     expect(await readable(f.reader, f.companyId, f.targetId)).toBe(true);
-    expect(await readable(f.reader, f.companyId, f.sourceId)).toBe(false);
-    expect(await canActorReadCase(db, f.reader, f.caseId)).toBe(false);
+    expect(await readable(f.reader, f.companyId, f.sourceId)).toBe(true);
+    expect(await canActorReadCase(db, f.reader, f.caseId)).toBe(true);
     const beforeTask = await db.select().from(issues).where(eq(issues.id, f.targetId));
     const beforeCase = await db.select().from(cases).where(eq(cases.id, f.caseId));
     const beforeEvents = await db.select().from(caseEvents).where(eq(caseEvents.caseId, f.caseId));

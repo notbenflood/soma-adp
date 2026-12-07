@@ -1,6 +1,7 @@
+import { PROVIDER_METADATA_FIXTURES as APP_DEFINITIONS } from "./__fixtures__/connection-metadata.js";
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
-import { APP_DEFINITIONS } from "./app-definitions.generated.js";
+
 import { appDefinitionSchema } from "./validators/app-definition.js";
 
 const appBySlug = (slug: string) => {

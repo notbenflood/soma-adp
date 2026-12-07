@@ -1,4 +1,3 @@
-import { notifyActiveExecutionRecovery, notifyLiveRunRecovery } from "./live-run-recovery-notifications.js";
 import { randomUUID } from "node:crypto";
 import { and, eq, gt, lte, sql } from "drizzle-orm";
 import { heartbeatRuns, livenessDb, type Db } from "@paperclipai/db";
@@ -36,13 +35,12 @@ export function legacyControllerClaim(runtimeMode: string) {
   };
 }
 
-async function renewLegacyControllerLeaseInTransaction(
-  tx: Db,
+export async function renewLegacyControllerLease(
+  db: Db,
   run: Pick<Run, "id" | "companyId" | "controllerBootId">,
   stage?: "dispatching",
 ): Promise<boolean> {
-  await notifyActiveExecutionRecovery(tx, { companyId: run.companyId, runId: run.id });
-  const [renewed] = await tx.update(heartbeatRuns).set({
+  const [renewed] = await db.update(heartbeatRuns).set({
     controllerLeaseExpiresAt: sql`clock_timestamp() + interval '60 seconds'`,
     ...(stage ? { executionStage: stage } : {}),
   }).where(and(
@@ -54,21 +52,9 @@ async function renewLegacyControllerLeaseInTransaction(
   return Boolean(renewed);
 }
 
-export async function renewLegacyControllerLease(
-  db: Db,
-  run: Pick<Run, "id" | "companyId" | "controllerBootId">,
-  stage?: "dispatching",
-): Promise<boolean> {
-  return db.transaction(tx => renewLegacyControllerLeaseInTransaction(tx as unknown as Db, run, stage));
-}
-
 /** One attempt may wait at most this long; a timed-out attempt is retried
  * until the lease deadline instead of holding the renewal for the whole lease. */
 export const LEGACY_CONTROLLER_RENEWAL_STATEMENT_TIMEOUT_MS = 10_000;
-
-/** Pause before retrying a renewal that failed with an error, so a dropped
- * connection is retried without spinning against an unavailable database. */
-export const LEGACY_CONTROLLER_RENEWAL_RETRY_DELAY_MS = 1_000;
 
 function isStatementTimeout(error: unknown): boolean {
   for (let cause = error, depth = 0; cause && depth < 4; cause = (cause as { cause?: unknown }).cause, depth++) {
@@ -87,22 +73,18 @@ async function renewOnLivenessPool(
 ): Promise<boolean> {
   return livenessDb(db).transaction(async (tx) => {
     await tx.execute(sql`select set_config('statement_timeout', ${`${statementTimeoutMs}ms`}, true)`);
-    return renewLegacyControllerLeaseInTransaction(tx as unknown as Db, run, stage);
+    return renewLegacyControllerLease(tx as unknown as Db, run, stage);
   });
 }
 
-export async function liveLegacyControllerExpiresAt(db: Db, run: Run): Promise<Date | null> {
-  if (run.runtimeMode === "native" || !run.controllerBootId) return null;
-  const [owner] = await db.select({ expiresAt: heartbeatRuns.controllerLeaseExpiresAt }).from(heartbeatRuns).where(and(
+export async function hasLiveLegacyController(db: Db, run: Run): Promise<boolean> {
+  if (run.runtimeMode === "native" || !run.controllerBootId) return false;
+  const [owner] = await db.select({ id: heartbeatRuns.id }).from(heartbeatRuns).where(and(
     eq(heartbeatRuns.id, run.id), eq(heartbeatRuns.companyId, run.companyId),
     eq(heartbeatRuns.status, "running"),
     gt(heartbeatRuns.controllerLeaseExpiresAt, sql`clock_timestamp()`),
   ));
-  return owner?.expiresAt ?? null;
-}
-
-export async function hasLiveLegacyController(db: Db, run: Run): Promise<boolean> {
-  return (await liveLegacyControllerExpiresAt(db, run)) !== null;
+  return Boolean(owner);
 }
 
 export type RevokedLegacyControllerState = Pick<Run, "executionStage" | "processPid" | "processGroupId">;
@@ -119,22 +101,18 @@ export async function revokeExpiredLegacyControllerWithState(
   if (run.runtimeMode === "native" || !run.controllerBootId) {
     return { executionStage: run.executionStage, processPid: run.processPid, processGroupId: run.processGroupId };
   }
-  const controllerBootId = run.controllerBootId;
-  const [revoked] = await db.transaction(async tx => {
-    await notifyLiveRunRecovery(tx, { companyId: run.companyId, runId: run.id });
-    return tx.update(heartbeatRuns).set({
+  const [revoked] = await db.update(heartbeatRuns).set({
     controllerBootId: randomUUID(),
     controllerLeaseExpiresAt: sql`clock_timestamp() + interval '60 seconds'`,
   }).where(and(
     eq(heartbeatRuns.id, run.id), eq(heartbeatRuns.companyId, run.companyId),
     eq(heartbeatRuns.status, "running"),
-    eq(heartbeatRuns.controllerBootId, controllerBootId),
+    eq(heartbeatRuns.controllerBootId, run.controllerBootId),
     lte(heartbeatRuns.controllerLeaseExpiresAt, sql`clock_timestamp()`),
   )).returning({
     executionStage: heartbeatRuns.executionStage,
     processPid: heartbeatRuns.processPid,
     processGroupId: heartbeatRuns.processGroupId,
-  });
   });
   return revoked ?? null;
 }
@@ -160,24 +138,21 @@ export function watchLegacyControllerLease(
   // points at the database; a late deadline callback points at the event loop.
   let lastRenewedAt = Date.now();
   let renewalCount = 0;
-  // A non-timeout error since the last successful renewal, so a deadline that
-  // passes during the retries is attributed to the error, not to a stall.
-  let renewalFailed = false;
   const renewalsInFlight = new Set<{ startedAt: number }>();
   let deadlineDueAt = 0;
   let deadline: ReturnType<typeof setTimeout> | undefined;
-  const lost = (cause: LegacyControllerLeaseLossCause, atDeadline = false) => {
+  const lost = (cause: LegacyControllerLeaseLossCause) => {
     if (stopped || controller.signal.aborted) return;
     const now = Date.now();
     const oldestRenewal = Math.min(...[...renewalsInFlight].map((renewal) => renewal.startedAt));
     controller.abort(new LegacyControllerLeaseLostError(cause, {
       sinceRenewalMs: now - lastRenewedAt,
       renewalPendingMs: renewalsInFlight.size > 0 ? now - oldestRenewal : null,
-      deadlineLateMs: atDeadline ? Math.max(0, now - deadlineDueAt) : null,
+      deadlineLateMs: cause === "renewal_deadline" ? Math.max(0, now - deadlineDueAt) : null,
       renewalCount,
     }));
   };
-  const deadlinePassed = () => lost(renewalFailed ? "renewal_error" : "renewal_deadline", true);
+  const deadlinePassed = () => lost("renewal_deadline");
   const armDeadline = (delayMs: number) => {
     clearTimeout(deadline);
     deadlineDueAt = Date.now() + delayMs;
@@ -198,8 +173,6 @@ export function watchLegacyControllerLease(
     });
     // The successful attempt's UPDATE writes a fresh lease, so the local
     // deadline is measured from that attempt rather than the first one.
-    // Failed attempts are retried until the deadline aborts the controller:
-    // the UPDATE is idempotent and still requires this controller's boot ID.
     let attemptStartedAt = startedAt;
     const renew = async () => {
       for (;;) {
@@ -207,13 +180,7 @@ export function watchLegacyControllerLease(
         try {
           return await renewOnLivenessPool(db, run, stage, renewalStatementTimeoutMs);
         } catch (error) {
-          if (stopped || controller.signal.aborted) throw error;
-          // A statement timeout is a stall; it stays a `renewal_deadline` loss.
-          if (!isStatementTimeout(error)) {
-            renewalFailed = true;
-            await new Promise((resolve) => setTimeout(resolve, LEGACY_CONTROLLER_RENEWAL_RETRY_DELAY_MS));
-            if (stopped || controller.signal.aborted) throw error;
-          }
+          if (!isStatementTimeout(error) || stopped || controller.signal.aborted) throw error;
         }
       }
     };
@@ -233,7 +200,6 @@ export function watchLegacyControllerLease(
     if (!stopped) {
       lastRenewedAt = Date.now();
       renewalCount += 1;
-      renewalFailed = false;
       armDeadline(Math.max(0, LEGACY_CONTROLLER_LEASE_MS - (Date.now() - attemptStartedAt)));
     }
   };

@@ -110,7 +110,8 @@ describeEmbeddedPostgres("pending approval agent config integrity", () => {
       permissions: {},
       lastHeartbeatAt: null,
     });
-    const approval = await approvalSvc.create(companyId, {
+    const [approval] = await db.insert(approvals).values({
+      companyId,
       type: "hire_agent",
       requestedByAgentId: null,
       requestedByUserId: "board-user",
@@ -134,7 +135,7 @@ describeEmbeddedPostgres("pending approval agent config integrity", () => {
       decidedByUserId: null,
       decidedAt: null,
       updatedAt: new Date(),
-    });
+    }).returning();
 
     await expect(agentSvc.update(pending.id, {
       name: "Tampered Coder",

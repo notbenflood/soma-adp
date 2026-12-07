@@ -109,6 +109,37 @@ describe("useKeyboardShortcuts", () => {
     });
   });
 
+  it.each([["listbox", "option"], ["menu", "menuitemradio"]])(
+    "leaves typeahead in open %s controls",
+    (parentRole, itemRole) => {
+      const root = createRoot(container);
+      const onNewIssue = vi.fn();
+      act(() => root.render(
+        <>
+          <TestHarness onNewIssue={onNewIssue} />
+          <div role={parentRole}>
+            <div role={itemRole} tabIndex={0}><span>Current choice</span></div>
+          </div>
+        </>,
+      ));
+      try {
+        const item = container.querySelector<HTMLElement>(`[role="${itemRole}"]`)!;
+        item.focus();
+        item.querySelector("span")!.dispatchEvent(new KeyboardEvent("keydown", {
+          key: "c", bubbles: true, cancelable: true,
+        }));
+        expect(onNewIssue).not.toHaveBeenCalled();
+
+        document.dispatchEvent(new KeyboardEvent("keydown", {
+          key: "c", bubbles: true, cancelable: true,
+        }));
+        expect(onNewIssue).toHaveBeenCalledOnce();
+      } finally {
+        act(() => root.unmount());
+      }
+    },
+  );
+
   it("ignores bare shortcuts while a modal dialog is open", () => {
     const root = createRoot(container);
     const onNewIssue = vi.fn();

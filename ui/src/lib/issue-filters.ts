@@ -1,4 +1,5 @@
 import { isAgentCreatedIssue, type ExternalObjectSummary, type Issue } from "@paperclipai/shared";
+import { issueStatusLabel } from "./issue-status";
 
 export type IssueFilterWorkspaceLookup = {
   mode?: string | null;
@@ -21,6 +22,9 @@ export type IssueFilterState = {
   projects: string[];
   workspaces: string[];
   liveOnly?: boolean;
+  archiveState?: "active" | "archived" | "all";
+  /** Include tasks with a parent; roots alone are the unfiltered default. */
+  showChildTasks?: boolean;
   /**
    * External object status filter. Values are special tokens that map to
    * properties of the issue's external-object summary (rather than to a
@@ -37,7 +41,6 @@ export type IssueFilterState = {
    */
   externalObjectStatuses: string[];
   showAgentCreatedTasks: boolean;
-  routineTasksOnly?: boolean;
 };
 
 export const defaultIssueFilterState: IssueFilterState = {
@@ -49,9 +52,10 @@ export const defaultIssueFilterState: IssueFilterState = {
   projects: [],
   workspaces: [],
   liveOnly: false,
+  archiveState: "active",
+  showChildTasks: false,
   externalObjectStatuses: [],
   showAgentCreatedTasks: false,
-  routineTasksOnly: false,
 };
 
 export const externalObjectFilterOrder = [
@@ -59,7 +63,6 @@ export const externalObjectFilterOrder = [
   "waiting",
   "running",
   "auth_required",
-  "rate_limited",
   "unreachable",
   "stale",
   "none",
@@ -70,7 +73,6 @@ const EXTERNAL_OBJECT_FILTER_LABELS: Record<string, string> = {
   waiting: "Any waiting",
   running: "Any running",
   auth_required: "Auth required",
-  rate_limited: "Rate limited",
   unreachable: "Unreachable",
   stale: "Stale",
   none: "No external objects",
@@ -80,18 +82,18 @@ export function externalObjectFilterLabel(value: string): string {
   return EXTERNAL_OBJECT_FILTER_LABELS[value] ?? issueFilterLabel(value);
 }
 
-export const issueStatusOrder = ["in_progress", "monitoring", "todo", "backlog", "in_review", "blocked", "done", "cancelled"];
+export const issueStatusOrder = ["backlog", "todo", "in_progress", "blocked", "in_review", "done", "cancelled"];
 export const issuePriorityOrder = ["critical", "high", "medium", "low"];
 
 export const issueQuickFilterPresets = [
   { label: "All", statuses: [] as string[] },
-  { label: "Active", statuses: ["todo", "in_progress", "monitoring", "in_review", "blocked"] },
-  { label: "Backlog", statuses: ["backlog"] },
-  { label: "Done", statuses: ["done", "cancelled"] },
+  { label: "Active", statuses: ["todo", "in_progress", "in_review", "blocked"] },
+  { label: "Inbox", statuses: ["backlog"] },
+  { label: "Needs Input", statuses: ["blocked"] },
 ];
 
 export function issueFilterLabel(value: string): string {
-  return value.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+  return issueStatusLabel(value);
 }
 
 export function issueFilterArraysEqual(a: string[], b: string[]): boolean {
@@ -113,14 +115,19 @@ export function normalizeIssueFilterState(value: unknown): IssueFilterState {
     statuses: normalizeIssueFilterValueArray(candidate.statuses),
     priorities: normalizeIssueFilterValueArray(candidate.priorities),
     assignees: normalizeIssueFilterValueArray(candidate.assignees),
-    creators: normalizeIssueFilterValueArray(candidate.creators),
+    // Creator is no longer exposed in the task filter UI. Retire saved selections.
+    creators: [],
     labels: normalizeIssueFilterValueArray(candidate.labels),
     projects: normalizeIssueFilterValueArray(candidate.projects),
     workspaces: normalizeIssueFilterValueArray(candidate.workspaces),
     liveOnly: candidate.liveOnly === true,
+    // The Archived checkbox includes archived chats; retire saved archived-only filters.
+    archiveState: candidate.archiveState === "archived" || candidate.archiveState === "all" ? "all" : "active",
+    // Old hideChildTasks values both migrate to the new root-only default.
+    // Only an explicit positive selection opts children back in.
+    showChildTasks: candidate.showChildTasks === true,
     externalObjectStatuses: normalizeIssueFilterValueArray(candidate.externalObjectStatuses),
     showAgentCreatedTasks: candidate.showAgentCreatedTasks === true,
-    routineTasksOnly: candidate.routineTasksOnly === true,
   };
 }
 
@@ -198,8 +205,6 @@ function issueMatchesExternalObjectStatusFilter(
     case "auth_required":
       return (summary?.authRequiredCount ?? 0) > 0
         || summaryRecordCount(summary?.byLiveness, "auth_required") > 0;
-    case "rate_limited":
-      return summaryRecordCount(summary?.byLiveness, "rate_limited") > 0;
     case "unreachable":
       return (summary?.unreachableCount ?? 0) > 0
         || summaryRecordCount(summary?.byLiveness, "unreachable") > 0;
@@ -213,19 +218,6 @@ function issueMatchesExternalObjectStatusFilter(
   }
 }
 
-/** Keep creation visibility and routine origin consistent across collection reads. */
-export function issueCreationRequestFilters(
-  state: Pick<IssueFilterState, "routineTasksOnly" | "showAgentCreatedTasks">,
-  enableAgentCreatedVisibilityFilter = false,
-) {
-  if (state.routineTasksOnly) {
-    return { originKind: "routine_execution", includeRoutineExecutions: true, includeAgentCreatedTasks: true };
-  }
-  return enableAgentCreatedVisibilityFilter
-    ? { includeRoutineExecutions: true, includeAgentCreatedTasks: state.showAgentCreatedTasks }
-    : {};
-}
-
 export function applyIssueFilters(
   issues: Issue[],
   state: IssueFilterState,
@@ -234,17 +226,14 @@ export function applyIssueFilters(
   liveIssueIds?: ReadonlySet<string>,
   workspaceContext: IssueFilterWorkspaceContext = {},
 ): Issue[] {
-  let result = issues;
+  let result = state.showChildTasks === true ? issues : issues.filter(issue => issue.parentId == null);
   if (state.liveOnly) {
     result = result.filter((issue) => liveIssueIds?.has(issue.id) === true);
   }
-  if (state.routineTasksOnly) {
-    result = result.filter((issue) => issue.originKind === "routine_execution");
-  }
-  if (enableAgentCreatedVisibilityFilter && !state.showAgentCreatedTasks && !state.routineTasksOnly) {
+  if (enableAgentCreatedVisibilityFilter && !state.showAgentCreatedTasks) {
     result = result.filter((issue) => !isAgentCreatedIssue(issue));
   }
-  if (state.statuses.length > 0) result = result.filter((issue) => state.statuses.includes(issue.displayStatus ?? issue.status));
+  if (state.statuses.length > 0) result = result.filter((issue) => state.statuses.includes(issue.status));
   if (state.priorities.length > 0) result = result.filter((issue) => state.priorities.includes(issue.priority));
   if (state.assignees.length > 0) {
     result = result.filter((issue) => {
@@ -303,7 +292,8 @@ export function countActiveIssueFilters(
   if (state.projects.length > 0) count += 1;
   if (state.workspaces.length > 0) count += 1;
   if (state.liveOnly) count += 1;
-  if (state.routineTasksOnly) count += 1;
+  if (state.archiveState && state.archiveState !== "active") count += 1;
+  if (state.showChildTasks) count += 1;
   if (state.externalObjectStatuses.length > 0) count += 1;
   if (enableAgentCreatedVisibilityFilter && state.showAgentCreatedTasks) count += 1;
   return count;

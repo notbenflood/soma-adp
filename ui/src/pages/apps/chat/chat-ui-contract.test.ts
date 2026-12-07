@@ -12,12 +12,9 @@ describe("chat connector UI contract", () => {
     expect(setup).not.toContain("Close the active Paperclip task");
   });
 
-  it("retries the selected failed run from every Board entry point", () => {
+  it("retries the selected failed run from agent and task detail", () => {
     for (const file of [
       "AgentDetail.tsx",
-      "AgentDetail.production.tsx",
-      "Inbox.tsx",
-      "LegacyInbox.tsx",
     ]) {
       const page = source(`../../${file}`);
       expect(page).toMatch(
@@ -32,11 +29,10 @@ describe("chat connector UI contract", () => {
       /agentsApi\.retryFailedRun\(\s*failedRun\.agentId,\s*failedRun\.runId,\s*companyId/,
     );
     expect(issue).toContain("Retry queued");
-    for (const file of ["Inbox.tsx", "LegacyInbox.tsx"]) {
+    for (const file of ["Inbox.tsx"]) {
       const page = source(`../../${file}`);
-      expect(page).toMatch(
-        /const retryRunMutation = useMutation\(\{[\s\S]*?onError: \(error\) => \{\s*pushToast\(\{\s*title: "Run retry failed"/,
-      );
+      expect(page).not.toContain("retryRunMutation");
+      expect(page).not.toContain('reason: "retry_failed_run"');
     }
   });
   it("keeps the exact dual-purpose choice and immutable searchable agent selection", () => {

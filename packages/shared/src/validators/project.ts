@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PROJECT_STATUSES, PROJECT_ICON_NAMES } from "../constants.js";
+import { PROJECT_STATUSES, PROJECT_ICON_NAMES, PROJECT_APPEARANCE_VALUES, PROJECT_IMAGE_NAMES } from "../constants.js";
 import { envConfigSchema } from "./secret.js";
 import { trustAuthorizationPolicySchema } from "./trust-policy.js";
 import { objectWithoutDefaults } from "./partial.js";
@@ -134,7 +134,13 @@ export const createProjectSchema = z.object({
 export type CreateProject = z.infer<typeof createProjectSchema>;
 
 export const updateProjectSchema = objectWithoutDefaults(
-  z.object(projectFields),
+  z.object({
+    ...projectFields,
+    icon: z.union([
+      z.enum(PROJECT_APPEARANCE_VALUES),
+      z.templateLiteral([z.enum(PROJECT_IMAGE_NAMES), ":", z.enum(PROJECT_ICON_NAMES)]),
+    ]).nullable(),
+  }),
 ).partial();
 
 export type UpdateProject = z.infer<typeof updateProjectSchema>;

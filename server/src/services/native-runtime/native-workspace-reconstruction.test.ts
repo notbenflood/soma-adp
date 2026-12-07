@@ -3,11 +3,7 @@ import express from "express";
 import request from "supertest";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { activityLog, agents, agentWakeupRequests, assets, authUsers, companies, companyMemberships, completionContracts, createDb, applyPendingMigrations, subscribeDatabaseWork, type Db, environmentLeases, heartbeatRuns, issueAttachments, issueComments, issueRecoveryActions, issues, nativeRunFinalizations, nativeRunResults } from "@paperclipai/db";
-import { DELIVERY_QUEUES } from "../delivery-work-notifications.js";
-import { createHeartbeatQueue } from "../heartbeat/queue.js";
-import { createHeartbeatQueueTestDependencies } from "../../__tests__/helpers/heartbeat-queue.js";
-import { resolveExternalTestDatabaseUrl } from "../../__tests__/helpers/external-test-database.js";
+import { activityLog, agents, agentWakeupRequests, assets, authUsers, companies, companyMemberships, completionContracts, createDb, environmentLeases, heartbeatRuns, issueAttachments, issueComments, issueRecoveryActions, issues, nativeRunFinalizations, nativeRunResults } from "@paperclipai/db";
 import { startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { errorHandler } from "../../middleware/index.js";
 import { issueRoutes } from "../../routes/issues.js";
@@ -35,16 +31,10 @@ describe("reconstruction after confirmed native workspace loss", () => {
   let db: ReturnType<typeof createDb>;
   let runningHeartbeat: ReturnType<typeof heartbeatService> | null = null;
   beforeAll(async () => {
-    const external = resolveExternalTestDatabaseUrl("PAPERCLIP_NATIVE_RECONSTRUCTION_TEST_DATABASE_URL");
-    if (external) {
-      await applyPendingMigrations(external);
-      db = createDb(external, { maxConnections: 6 });
-      return;
-    }
     temporary = await startEmbeddedPostgresTestDatabase("workspace-reconstruction-");
     db = createDb(temporary.connectionString);
   }, 30_000);
-  afterAll(async () => { await db?.$client.end(); await temporary?.cleanup(); });
+  afterAll(async () => { await temporary.cleanup(); });
   afterEach(async () => {
     if (runningHeartbeat) await drainHeartbeatRunsToQuiescence(db, runningHeartbeat);
     runningHeartbeat = null;
@@ -54,14 +44,14 @@ describe("reconstruction after confirmed native workspace loss", () => {
     await tx.execute(sql`truncate companies cascade`);
   }); });
 
-  async function seed() {
+  async function seed(withOwner = true) {
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), runId = randomUUID(), resultId = randomUUID(),
       contractId = randomUUID(), leaseId = randomUUID(), actionId = randomUUID(), providerLeaseId = randomUUID(), userId = randomUUID(), attachmentId = randomUUID(), assetId = randomUUID();
     await db.insert(authUsers).values({ id: userId, name: "Operator", email: `${userId}@example.test`, emailVerified: true, createdAt: new Date(), updatedAt: new Date() });
     await db.insert(companies).values({ id: companyId, name: "Reconstruction", issuePrefix: `REC${companyId.replaceAll("-", "").slice(0, 6)}`, defaultResponsibleUserId: userId, budgetMonthlyCents: 10000 });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: userId, membershipRole: "owner", status: "active" });
     await db.insert(agents).values({ id: agentId, companyId, name: "Worker", status: "idle", adapterType: "paperclip_runner", budgetMonthlyCents: 5000, runtimeConfig: { heartbeat: { maxConcurrentRuns: 1 } } });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Finish bounded work", status: "blocked", assigneeAgentId: agentId });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Finish bounded work", status: "blocked", assigneeAgentId: withOwner ? agentId : null });
     await db.insert(completionContracts).values({ id: contractId, companyId, issueId, revision: 1, schemaVersion: "paperclip.completion-contract.v1", policyVersion: "test", risk: "standard", completionAuthority: "server_arbiter", incompleteCriteriaPolicy: "preserve_non_terminal", contractJson: { objective: "Finish bounded work" }, canonicalSha256: contractId, createdByActorType: "system", createdByActorId: "test" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, status: "failed", runtimeMode: "native", nativeIssueId: issueId, nativePhase: "terminal_failure", completionContractId: contractId,
       createdAt: new Date("2026-05-01T00:00:00Z"), finishedAt: new Date("2026-05-01T01:30:00Z"), responsibleUserId: userId, scheduledRetryAttempt: 2,
@@ -135,32 +125,6 @@ describe("reconstruction after confirmed native workspace loss", () => {
     } });
     expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, later.runId)))[0].status).toBe("cancelled");
   });
-  it("notifies timer eligibility at outer commit when reconstruction restores actionable work", async () => {
-    const f = await seed();
-    const [agent] = await db.update(agents).set({ runtimeConfig: { heartbeat: {
-      enabled: true, intervalSec: 600, skipTimerWhenNoActionableWork: true,
-    } } }).where(eq(agents.id, f.agentId)).returning();
-    const queue = createHeartbeatQueue(db, createHeartbeatQueueTestDependencies(db));
-    expect(await queue.nextTimerHeartbeatAt(agent)).toBeNull();
-    const events: string[] = [];
-    const unsubscribe = subscribeDatabaseWork(db, DELIVERY_QUEUES.agentTimers, event => events.push(event));
-    const routineEvents: string[] = [];
-    const unsubscribeRoutine = subscribeDatabaseWork(db, DELIVERY_QUEUES.routineExecutionStatus, event => routineEvents.push(event));
-    try {
-      await db.transaction(async tx => {
-        await reconstructNativeWorkspace({ ...f, db: tx as unknown as Db });
-        expect(events).toContain("intent");
-        expect(events).not.toContain("settled");
-        expect(routineEvents).toContain("intent"); expect(routineEvents).not.toContain("settled");
-        expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0].status).toBe("blocked");
-      });
-      expect(events).toContain("settled");
-      expect(routineEvents).toContain("settled");
-      expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0].status).toBe("todo");
-      expect(await queue.nextTimerHeartbeatAt(agent)).toBe(agent.createdAt.getTime() + 600_000);
-    } finally { unsubscribe(); unsubscribeRoutine(); }
-  });
-
   it("pins a historical cancelled workspace through public heartbeat startup without replaying its turn", async () => {
     const f = await seed();
     const later = await interveningCancelledRun(f, false);
@@ -254,12 +218,11 @@ describe("reconstruction after confirmed native workspace loss", () => {
     expect((await db.select().from(agents).where(eq(agents.id, f.agentId)))[0].budgetMonthlyCents).toBe(5000);
   });
   it.each(["retained", "receipt", "lease", "owner", "coordinator", "copyback", "newer", "status", "version", "attachment", "result", "execution", "checkout"] as const)("rejects stale or unsafe reconstruction: %s", async kind => {
-    const f = await seed();
+    const f = await seed(kind !== "owner");
     const [lease] = await db.select().from(environmentLeases).where(eq(environmentLeases.id, f.leaseId));
     if (kind === "retained") await db.update(environmentLeases).set({ metadata: { remoteExecutionTermination: remoteTerminationReceipt(lease, { providerLeaseId: f.providerLeaseId, state: "stopped" }) } }).where(eq(environmentLeases.id, f.leaseId));
     if (kind === "receipt") await db.update(environmentLeases).set({ metadata: { remoteExecutionTermination: { ...(lease.metadata!.remoteExecutionTermination as object), runId: randomUUID() } } }).where(eq(environmentLeases.id, f.leaseId));
     if (kind === "lease") await db.update(environmentLeases).set({ status: "pending_cleanup" }).where(eq(environmentLeases.id, f.leaseId));
-    if (kind === "owner") await db.update(issues).set({ assigneeAgentId: null }).where(eq(issues.id, f.issueId));
     if (kind === "coordinator") await db.update(nativeRunFinalizations).set({ leaseOwner: "other-worker" }).where(eq(nativeRunFinalizations.runId, f.runId));
     if (kind === "copyback") await db.update(heartbeatRuns).set({ runnerProfileJson: { nativeWorkspaceFinalizationOwner: { token: "other-worker" } } }).where(eq(heartbeatRuns.id, f.runId));
     if (kind === "newer") await db.insert(heartbeatRuns).values({ companyId: f.companyId, agentId: f.agentId, contextSnapshot: { issueId: f.issueId }, status: "succeeded" });

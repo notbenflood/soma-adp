@@ -126,7 +126,7 @@ describe("ImageGalleryModal", () => {
     expect(document.body.textContent).toContain("1 / 2");
 
     await act(async () => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
 
     expect(onOpenChange).toHaveBeenCalledWith(false);

@@ -23,6 +23,10 @@
         const lightThemeColor = "#ffffff";
         try {
           const stored = window.localStorage.getItem(key);
+          const textSize = window.localStorage.getItem("paperclip.textSize");
+          if (["extra-small", "small", "large", "extra-large"].includes(textSize)) {
+            document.documentElement.dataset.paperclipTextSize = textSize;
+          }
           const prefersDark =
             typeof window.matchMedia === "function" &&
             window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -41,9 +45,38 @@
         }
       })();
     </script>
+    <style>
+      #paperclip-boot-loader { display: none; }
+      @media (width < 768px) {
+        #paperclip-boot-loader:not([hidden]) {
+          position: fixed;
+          inset: 0;
+          display: grid;
+          place-items: center;
+          background: var(--background, Canvas);
+          color: var(--muted-foreground, GrayText);
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #paperclip-boot-loader path { animation: paperclip-boot-draw 1s linear infinite; }
+      }
+      @keyframes paperclip-boot-draw {
+        0% { stroke-dasharray: 0 85.717; stroke-dashoffset: -85.717; }
+        39% { stroke-dasharray: 85.717 85.717; stroke-dashoffset: 0; }
+        78%, 100% { stroke-dasharray: 0 85.717; stroke-dashoffset: 0; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="paperclip-boot-loader" role="status" aria-label="Loading Paperclip">
+      <svg viewBox="-1 -1 26 26" width="96" height="96" aria-hidden="true">
+        <path
+          d="M16 6 l-8.414 8.586 a2.000 2.000 0 0 0 2.828 2.828 l8.414 -8.586 a4.000 4.000 0 1 0 -5.657 -5.657 l-8.379 8.551 a6.000 6.000 0 1 0 8.485 8.485 l8.379 -8.551"
+          fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+        />
+      </svg>
+    </div>
     <!-- Keep recovery outside #root so it cannot be mistaken for a mounted app.
          It must work even when the app's JavaScript or stylesheet cannot load. -->
     <section id="paperclip-startup" role="status" aria-live="polite" hidden>
@@ -66,6 +99,7 @@
       // React's error boundary cannot catch an import that prevents React loading.
       (() => {
         const root = document.getElementById("root");
+        const loading = document.getElementById("paperclip-boot-loader");
         const notice = document.getElementById("paperclip-startup");
         const title = document.getElementById("paperclip-startup-title");
         const message = document.getElementById("paperclip-startup-message");
@@ -78,10 +112,12 @@
           window.removeEventListener("error", onError, true);
           window.removeEventListener("unhandledrejection", onFailure);
           reload.removeEventListener("click", retry);
+          loading.remove();
           notice.remove();
         };
         const onFailure = () => {
           if (finished()) return cleanup();
+          loading.hidden = true;
           title.textContent = "Paperclip couldn’t start";
           message.textContent = "Part of the app failed to load. Check your connection and reload this page to try again.";
           notice.hidden = false;
@@ -97,6 +133,7 @@
         const timer = setTimeout(() => {
           if (finished()) return cleanup();
           if (!notice.hidden) return;
+          loading.hidden = true;
           title.textContent = "Paperclip is taking longer to load";
           message.textContent = "You can keep waiting, or reload this page to try again.";
           notice.hidden = false;

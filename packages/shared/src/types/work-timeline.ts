@@ -7,8 +7,7 @@ import type { AgentAppearance } from "../agent-appearance.js";
  */
 
 export type TimelineActorType = "agent" | "user" | "system" | "plugin";
-/** `unassigned` records an explicit ownership clear and has no target edge. */
-export type TimelineEventKind = "created" | "commented" | "approved" | "delegated" | "assigned" | "unassigned";
+export type TimelineEventKind = "created" | "commented" | "approved" | "delegated" | "assigned";
 export type TimelineEdgeKind = "delegation" | "assignment" | "mention";
 
 export interface WorkTimelineActor {

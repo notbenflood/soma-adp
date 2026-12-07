@@ -1,3 +1,4 @@
+import { NativeSelect } from "./ui/select";
 import { useWorkspaceIsolationControls } from "@/hooks/useWorkspaceIsolationControls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@/lib/router";
@@ -455,7 +456,8 @@ export function IssueWorkspaceCard({
       {/* Editing controls */}
       {editing && workspaceIsolationControlsVisible && (
         <div className="space-y-2 pt-1">
-          <select
+          <NativeSelect
+            aria-label="Task workspace"
             className="w-full rounded border border-border bg-transparent px-2 py-1.5 text-xs outline-none"
             value={draftSelection}
             onChange={(e) => {
@@ -475,7 +477,7 @@ export function IssueWorkspaceCard({
                   : option.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
 
           {draftSelection === "reuse_existing" && (
             <ReusableExecutionWorkspaceSelect

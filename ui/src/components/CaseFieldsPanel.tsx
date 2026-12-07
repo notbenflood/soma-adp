@@ -16,8 +16,8 @@ import { cn } from "@/lib/utils";
 
 const URL_RE = /^https?:\/\/\S+$/i;
 const CASE_ID_RE = /^[A-Z][A-Z0-9]*-C\d+$/;
-const ISSUE_ID_RE = /^[A-Z][A-Z0-9]*-\d+$/;
-const ISSUE_ID_IN_TEXT_RE = /\b[A-Z][A-Z0-9]*-\d+\b/g;
+const ISSUE_ID_RE = /^[A-Z][A-Z0-9]*-\d+(?:\.\d+)*$/;
+const ISSUE_ID_IN_TEXT_RE = /\b[A-Z][A-Z0-9]*-\d+(?:\.\d+)*\b/g;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

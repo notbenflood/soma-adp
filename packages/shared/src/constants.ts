@@ -184,8 +184,49 @@ export const PROJECT_ICON_NAMES = [
   "radar",
   "telescope",
   "hexagon",
+  "building-2",
+  "house",
+  "dollar-sign",
+  "waves",
+  "tree-palm",
+  "triangle",
+  "dog",
+  "comet",
+  "plane",
+  "sailboat",
+  "hard-hat",
+  "utensils",
+  "sun",
+  "moon",
 ] as const;
 export type ProjectIconName = (typeof PROJECT_ICON_NAMES)[number];
+
+export const PROJECT_IMAGE_NAMES = [
+  "image:violet-rose",
+  "image:green-teal",
+  "image:gold",
+  "image:rose-apricot",
+  "image:red-amber",
+  "image:copper",
+  "image:ocean-blue",
+  "image:midnight-indigo",
+  "image:orchid-mint",
+  "image:lavender-honey",
+  "image:rose-cyan",
+  "image:cranberry-rose",
+  "image:coral-navy",
+  "image:marigold-teal",
+  "image:moss-lime",
+  "image:evergreen",
+  "image:sage-fog",
+  "image:jade-plum",
+  "image:glacier-lime",
+  "image:slate-blue",
+] as const;
+export type ProjectImageName = (typeof PROJECT_IMAGE_NAMES)[number];
+
+export const PROJECT_FULL_SQUARE = "square";
+export const PROJECT_APPEARANCE_VALUES = [...PROJECT_ICON_NAMES, PROJECT_FULL_SQUARE, ...PROJECT_IMAGE_NAMES] as const;
 
 export const ISSUE_STATUSES = [
   "backlog",
@@ -198,11 +239,15 @@ export const ISSUE_STATUSES = [
 ] as const;
 export type IssueStatus = (typeof ISSUE_STATUSES)[number];
 
-/** Read-only task presentation. Monitoring never grants execution authority. */
-export const ISSUE_DISPLAY_STATUSES = [
-  "backlog", "todo", "in_progress", "monitoring", "in_review", "done", "blocked", "cancelled",
-] as const;
-export type IssueDisplayStatus = (typeof ISSUE_DISPLAY_STATUSES)[number];
+export const ISSUE_STATUS_LABELS: Record<IssueStatus, string> = {
+  backlog: "Inbox",
+  todo: "Up Next",
+  in_progress: "In Progress",
+  blocked: "Needs Input",
+  in_review: "Ready for Review",
+  done: "Complete",
+  cancelled: "Cancelled",
+};
 
 export const INBOX_MINE_ISSUE_STATUSES = [
   "backlog",
@@ -503,7 +548,6 @@ export const EXTERNAL_OBJECT_LIVENESS_STATES = [
   "fresh",
   "stale",
   "auth_required",
-  "rate_limited",
   "unreachable",
 ] as const;
 export type ExternalObjectLivenessState = (typeof EXTERNAL_OBJECT_LIVENESS_STATES)[number];
@@ -689,7 +733,6 @@ export const PROJECT_COLORS = [
   "#22c55e", // green
   "#14b8a6", // teal
   "#06b6d4", // cyan
-  "#3b82f6", // blue
 ] as const;
 
 export const APPROVAL_TYPES = [
@@ -951,7 +994,6 @@ export const LIVE_EVENT_TYPES = [
   "heartbeat.run.progress",
   "heartbeat.run.event",
   "heartbeat.run.log",
-  "heartbeat.run.activity",
   "agent.session.goal.changed",
   "agent.status",
   "activity.logged",
@@ -1009,7 +1051,6 @@ export type JoinRequestStatus = (typeof JOIN_REQUEST_STATUSES)[number];
 
 export const PERMISSION_KEYS = [
   "agents:create",
-  "agents:read",
   "agents:configure",
   "agents:suggest-changes",
   "skills:create",
@@ -1333,7 +1374,6 @@ export const PLUGIN_CAPABILITIES = [
   "companies.read",
   "projects.read",
   "projects.instance-secrets",
-  "projects.git-credentials",
   "project.workspaces.read",
   "execution.workspaces.read",
   "workspaces.manage",
@@ -1492,6 +1532,7 @@ export const PLUGIN_UI_SLOT_TYPES = [
   "dashboardWidget",
   "sidebar",
   "routeSidebar",
+  "companyNavigation",
   "sidebarPanel",
   "projectSidebarItem",
   "globalToolbarButton",
@@ -1519,6 +1560,7 @@ export const WORKSPACE_OVERVIEW_LINKED_ISSUE_LIMIT = 4;
  */
 export const PLUGIN_RESERVED_COMPANY_ROUTE_SEGMENTS = [
   "dashboard",
+  "work",
   "onboarding",
   "companies",
   "company",
@@ -1545,6 +1587,7 @@ export type PluginReservedCompanyRouteSegment =
  * plugin company settings pages may not claim.
  */
 export const PLUGIN_RESERVED_COMPANY_SETTINGS_ROUTE_SEGMENTS = [
+  "projects", "agents", "skills", "connectors", "org", "timeline", "costs", "activity", "commentary",
   "general",
   "environments",
   "access",

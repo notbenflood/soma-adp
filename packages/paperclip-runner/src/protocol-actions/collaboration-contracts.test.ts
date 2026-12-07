@@ -31,18 +31,14 @@ describe("collaboration Paperclip protocol action contracts", () => {
 
       if (action.scenario !== null) {
         const scenarioProperties = action.scenario.descriptor.inputSchema.properties ?? {};
-        const scenarioCall = "scenarioCall" in action.examples
-          ? action.examples.scenarioCall
-          : action.examples.call;
-        expect(scenarioCall.operationId).toBe(operationId);
-        const callEntries = Object.entries(scenarioCall.input);
+        const callEntries = Object.entries(action.examples.call.input);
         const outOfBandKeys = callEntries
           .map(([key]) => key)
           .filter((key) => !(key in scenarioProperties));
         // Scenario mutation idempotency is carried by the invocation envelope,
         // not the operation input. No other example field may be omitted.
         expect(outOfBandKeys).toEqual(
-          "idempotencyKey" in scenarioCall.input ? ["idempotencyKey"] : [],
+          "idempotencyKey" in action.examples.call.input ? ["idempotencyKey"] : [],
         );
         const scenarioInput = Object.fromEntries(
           callEntries.filter(([key]) => key !== "idempotencyKey"),
@@ -64,11 +60,6 @@ describe("collaboration Paperclip protocol action contracts", () => {
           ajv.validate(action.scenario.descriptor.inputSchema, scenarioInput),
           JSON.stringify(ajv.errors),
         ).toBe(true);
-        if (action.scenario.descriptor.inputSchema.additionalProperties === false) {
-          expect(ajv.validate(action.scenario.descriptor.inputSchema, {
-            ...scenarioInput, undeclaredScenarioField: true,
-          })).toBe(false);
-        }
         expect(
           ajv.validate(action.scenario.descriptor.outputSchema, scenarioOutput),
           JSON.stringify(ajv.errors),

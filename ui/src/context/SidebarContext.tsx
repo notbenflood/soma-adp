@@ -8,6 +8,9 @@ import {
   type ReactNode,
 } from "react";
 
+import { useLocation, useNavigate } from "react-router-dom";
+import { MOBILE_SIDEBAR_PARAM } from "@/lib/mobile-launch";
+
 interface SidebarContextValue {
   // Mobile drawer + back-compat (existing behavior, unchanged).
   sidebarOpen: boolean;
@@ -36,9 +39,38 @@ const SidebarContext = createContext<SidebarContextValue | null>(null);
 
 const MOBILE_BREAKPOINT = 768;
 
-export function SidebarProvider({ children }: { children: ReactNode }) {
+export function RoutedSidebarProvider({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const open = new URLSearchParams(location.search).get(MOBILE_SIDEBAR_PARAM) === "1";
+
+  const setOpen = useCallback((next: boolean) => {
+    if (next === open) return;
+    const params = new URLSearchParams(location.search);
+    if (next) params.set(MOBILE_SIDEBAR_PARAM, "1");
+    else params.delete(MOBILE_SIDEBAR_PARAM);
+    navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash }, {
+      replace: !next,
+      state: location.state,
+      preventScrollReset: true,
+    });
+  }, [location.pathname, location.search, location.hash, location.state, navigate, open]);
+
+  return <SidebarProvider mobileOpen={open} setMobileOpen={setOpen}>{children}</SidebarProvider>;
+}
+
+export function SidebarProvider({ children, mobileOpen, setMobileOpen }: {
+  children: ReactNode;
+  mobileOpen?: boolean;
+  setMobileOpen?: (open: boolean) => void;
+}) {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < MOBILE_BREAKPOINT);
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= MOBILE_BREAKPOINT);
+  const [localOpen, setLocalOpen] = useState(() => window.innerWidth >= MOBILE_BREAKPOINT);
+  const sidebarOpen = isMobile ? mobileOpen ?? localOpen : localOpen;
+  const setSidebarOpen = useCallback((next: boolean) => {
+    if (isMobile && setMobileOpen) setMobileOpen(next);
+    else setLocalOpen(next);
+  }, [isMobile, setMobileOpen]);
 
   const [routeRequestsCollapsed, setRouteRequestsCollapsed] = useState(false);
   const [forceCollapsed, setForceCollapsed] = useState(false);
@@ -47,7 +79,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
     const onChange = (e: MediaQueryListEvent) => {
       setIsMobile(e.matches);
-      setSidebarOpen(!e.matches);
+      setLocalOpen(!e.matches);
     };
     mql.addEventListener("change", onChange);
     return () => mql.removeEventListener("change", onChange);
@@ -62,7 +94,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
   const toggleCollapsed = useCallback(() => {}, []);
   const setPeeking = useCallback((_next: boolean) => {}, []);
 
-  const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
+  const toggleSidebar = useCallback(() => setSidebarOpen(!sidebarOpen), [setSidebarOpen, sidebarOpen]);
 
   const value = useMemo<SidebarContextValue>(
     () => ({
@@ -83,6 +115,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     }),
     [
       sidebarOpen,
+      setSidebarOpen,
       setSidebarOpen,
       toggleSidebar,
       isMobile,

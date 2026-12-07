@@ -20,8 +20,7 @@
         "acpx",
         "openai_dot",
         "grok_bot",
-        "muse",
-        "cursor_cloud"
+        "muse"
       ]
     },
     "driver": {
@@ -33,8 +32,7 @@
         "acpx_runtime",
         "openai_dot_mcp",
         "grok_bot_mcp",
-        "muse_external",
-        "cursor_cloud_api"
+        "muse_external"
       ]
     },
     "model": {
@@ -170,18 +168,6 @@
         "xhigh",
         "max"
       ]
-    },
-    "grokEffort": {
-      "enum": [
-        "minimal",
-        "low",
-        "medium",
-        "high",
-        "xhigh"
-      ]
-    },
-    "grokDisableWebSearch": {
-      "type": "boolean"
     }
   },
   "allOf": [
@@ -328,19 +314,6 @@
             },
             "executionKind": {
               "const": "remote_service"
-            }
-          }
-        },
-        {
-          "properties": {
-            "provider": {
-              "const": "cursor_cloud"
-            },
-            "driver": {
-              "const": "cursor_cloud_api"
-            },
-            "executionKind": {
-              "const": "local_process"
             }
           }
         }
@@ -544,46 +517,6 @@
             "const": null
           }
         }
-      }
-    },
-    {
-      "if": {
-        "required": [
-          "grokEffort"
-        ]
-      },
-      "then": {
-        "properties": {
-          "provider": {
-            "const": "acpx"
-          },
-          "agent": {
-            "const": "grok"
-          }
-        },
-        "required": [
-          "agent"
-        ]
-      }
-    },
-    {
-      "if": {
-        "required": [
-          "grokDisableWebSearch"
-        ]
-      },
-      "then": {
-        "properties": {
-          "provider": {
-            "const": "acpx"
-          },
-          "agent": {
-            "const": "grok"
-          }
-        },
-        "required": [
-          "agent"
-        ]
       }
     }
   ],

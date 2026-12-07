@@ -30,15 +30,16 @@ export function openSkillPanelState(
 }
 
 export type TaskSidePanelTabPayload =
-  | { kind: "browser"; browserId: string }
-  | { kind: "plugin-panel"; pluginKey: string; slotId: string; entityId: string }
+  | { kind: "playwright-browser" }
   | { kind: "properties" }
   | { kind: "subtasks" }
+  | { kind: "activity" }
+  | { kind: "related-work" }
   | { kind: "artifacts" }
   | { kind: "agent-tasks" }
   | { kind: "attachment"; attachmentId: string }
   | { kind: "skill"; skillId: string }
-  | { kind: "issue-document"; documentKey: string; revisionId?: string; documentIssueId?: string }
+  | { kind: "issue-document"; documentKey: string }
   | {
       kind: "files-browser";
       query: string | null;
@@ -92,11 +93,9 @@ function parsePayload(value: unknown): TaskSidePanelTabPayload | null {
   const input = record(value);
   if (!input) return null;
   const kind = input.kind;
-  if (kind === "browser") return typeof input.browserId === "string" && /^[0-9a-f-]{36}$/i.test(input.browserId) ? { kind, browserId: input.browserId } : null;
-  if (kind === "plugin-panel") return [input.pluginKey, input.slotId, input.entityId].every(value => typeof value === "string" && value.length > 0)
-    ? { kind, pluginKey: input.pluginKey as string, slotId: input.slotId as string, entityId: input.entityId as string } : null;
+  if (kind === "playwright-browser") return { kind };
   if (kind === "properties") return { kind };
-  if (kind === "subtasks") return { kind };
+  if (kind === "subtasks" || kind === "activity" || kind === "related-work") return { kind };
   if (kind === "artifacts") return { kind };
   if (kind === "agent-tasks") return { kind };
   if (kind === "attachment") {
@@ -107,7 +106,7 @@ function parsePayload(value: unknown): TaskSidePanelTabPayload | null {
   }
   if (kind === "issue-document") {
     return typeof input.documentKey === "string" && input.documentKey.length > 0
-      ? { kind, documentKey: input.documentKey, ...(typeof input.revisionId === "string" ? { revisionId: input.revisionId } : {}), ...(typeof input.documentIssueId === "string" && input.documentIssueId ? { documentIssueId: input.documentIssueId } : {}) }
+      ? { kind, documentKey: input.documentKey }
       : null;
   }
   if (kind === "files-browser") {
@@ -231,6 +230,14 @@ export function taskPanelSubtasksTab(): SidePanelTabRecord<TaskSidePanelTabPaylo
 }
 
 /** Agent chats only: every task the conversation's agent has worked on. */
+export function taskPanelActivityTab(): SidePanelTabRecord<TaskSidePanelTabPayload> {
+  return { id: "activity", type: "activity", label: "Activity", closable: true, contentMode: "padded", payload: { kind: "activity" } };
+}
+
+export function taskPanelRelatedWorkTab(): SidePanelTabRecord<TaskSidePanelTabPayload> {
+  return { id: "related-work", type: "related-work", label: "Related work", closable: true, contentMode: "padded", payload: { kind: "related-work" } };
+}
+
 export function taskPanelAgentTasksTab(): SidePanelTabRecord<TaskSidePanelTabPayload> {
   return { id: "agent-tasks", type: "agent-tasks", label: "Tasks", closable: true, contentMode: "padded", payload: { kind: "agent-tasks" } };
 }
@@ -243,14 +250,14 @@ export function taskPanelSkillTab(skillId: string, label = "Skill"): SidePanelTa
   return { id: `skill:${skillId}`, type: "skill", label, closable: true, contentMode: "prose", payload: { kind: "skill", skillId } };
 }
 
-export function taskPanelDocumentTab(documentKey: string, label: string, revisionId?: string, documentIssueId?: string): SidePanelTabRecord<TaskSidePanelTabPayload> {
+export function taskPanelDocumentTab(documentKey: string, label: string): SidePanelTabRecord<TaskSidePanelTabPayload> {
   return {
-    id: `document:${documentIssueId ? `${documentIssueId}:` : ""}${documentKey}${revisionId ? `:${revisionId}` : ""}`,
+    id: `document:${documentKey}`,
     type: "issue-document",
     label,
     closable: true,
     contentMode: "prose",
-    payload: { kind: "issue-document", documentKey, ...(revisionId ? { revisionId } : {}), ...(documentIssueId ? { documentIssueId } : {}) },
+    payload: { kind: "issue-document", documentKey },
   };
 }
 
@@ -299,10 +306,6 @@ export function taskPanelAttachmentTab(attachmentId: string, title: string): Sid
   return { id: `attachment:${attachmentId}`, type: "attachment", label: title, closable: true, contentMode: "full-bleed", payload: { kind: "attachment", attachmentId } };
 }
 
-export function taskPanelBrowserTab(browserId: string): SidePanelTabRecord<TaskSidePanelTabPayload> {
-  return { id: `browser:${browserId}`, type: "browser", label: "Browser", closable: true, contentMode: "full-bleed", payload: { kind: "browser", browserId } };
-}
-
-export function taskPanelPluginTab(panel: { entityId: string; slot: { pluginKey: string; id: string; displayName: string } }): SidePanelTabRecord<TaskSidePanelTabPayload> {
-  return { id: `plugin:${panel.slot.pluginKey}:${panel.slot.id}:${panel.entityId}`, type: "plugin-panel", label: panel.slot.displayName, closable: true, contentMode: "padded", payload: { kind: "plugin-panel", pluginKey: panel.slot.pluginKey, slotId: panel.slot.id, entityId: panel.entityId } };
+export function taskPanelPlaywrightBrowserTab(): SidePanelTabRecord<TaskSidePanelTabPayload> {
+  return { id: "playwright-browser", type: "playwright-browser", label: "Browser", closable: true, contentMode: "full-bleed", payload: { kind: "playwright-browser" } };
 }

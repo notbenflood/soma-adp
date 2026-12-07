@@ -62,7 +62,7 @@ export async function runAccountingFlow(input: {
   }
   try {
     if (execution.profile.generation === "legacy") await prepareLegacyContinuationSkill(api, fixtures.company.id, fixtures.agent.id);
-    await api.patch("/api/instance/settings/experimental", { enableClassicTaskInterface: false });
+
     const createdTask = await createTaskThroughUi({ page, issuePrefix: fixtures.company.issuePrefix!, agentName: fixtures.agent.name,
       title: execution.task.buildTitle(nonce), prompt: execution.task.buildPrompt(nonce), workMode: "standard" });
     issue = await pollUntil({ label: "accounting task creation", deadlineAt: input.deadlineAt,

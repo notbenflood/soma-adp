@@ -7,7 +7,7 @@ import path from "node:path";
 import express from "express";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { agentWakeupRequests, agents, authUsers, caseHandoffs, companies, companyMemberships, createDb, heartbeatRunEvents, heartbeatRuns, issues } from "@paperclipai/db";
+import { agentWakeupRequests, agents, authUsers, caseHandoffs, companies, companyMemberships, createDb, heartbeatRunEvents, heartbeatRuns, issues, issueThreadInteractions } from "@paperclipai/db";
 import { actorMiddleware } from "../middleware/auth.js";
 import { errorHandler } from "../middleware/error-handler.js";
 import { caseRoutes } from "../routes/cases.js";
@@ -29,7 +29,7 @@ async function main() {
   const response = await fetch(base + '/api/cases/' + process.env.CASE_TEST_CASE_ID, { headers });
   const workflow = await response.json();
   if (!response.ok) throw new Error('case read failed ' + response.status + ': ' + JSON.stringify(workflow));
-  if (process.env.CASE_TEST_ROLE === 'triage') {
+  if (workflow.phase === 'triage') {
     if (process.env.CASE_TEST_BACKGROUND_WRITER) {
       const child = require('node:child_process').spawn(process.execPath, ['-e',
         "const fs=require('node:fs');setInterval(()=>fs.appendFileSync(process.argv[1],'write\\n'),20)",
@@ -55,7 +55,7 @@ async function main() {
       body: JSON.stringify({ caseId: workflow.id, taskId: workflow.workIssueId, phase: workflow.phase,
         handoffVersion: workflow.handoffVersion, fields: workflow.fields, runId: process.env.PAPERCLIP_RUN_ID }) });
     const completed = await fetch(base + '/api/issues/' + workflow.workIssueId, { method: 'PATCH', headers,
-      body: JSON.stringify({ status: 'done', comment: 'Verified the assembled process handoff fixture.' }) });
+      body: JSON.stringify({ status: "done", comment: 'Verified the assembled process handoff fixture.' }) });
     if (!completed.ok) throw new Error('completion failed ' + completed.status + ': ' + await completed.text());
   }
 }
@@ -104,7 +104,7 @@ describe("case handoff through actual legacy process and HTTP boundaries", () =>
   });
 
   it.each([false, true])("keeps the recipient stopped until the source process tree settles, then executes the same task (scratch failure=%s)", async scratchFailure => {
-    const companyId = randomUUID(), triage = randomUUID(), engineer = randomUUID(), userId = randomUUID();
+    const companyId = randomUUID(), triage = randomUUID(), userId = randomUUID();
     const writerDir = await mkdtemp(path.join(tmpdir(), "paperclip-case-legacy-writer-"));
     fixtureDirs.add(writerDir);
     const writerFile = path.join(writerDir, "writes.txt");
@@ -120,7 +120,6 @@ describe("case handoff through actual legacy process and HTTP boundaries", () =>
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: userId, membershipRole: "operator", status: "active" });
     await db.insert(agents).values([
       { id: triage, companyId, name: "Triage process", role: "ceo", status: "idle", adapterType: "process" },
-      { id: engineer, companyId, name: "Implementation process", role: "engineer", reportsTo: triage, status: "idle", adapterType: "process" },
     ]);
     let accepted: { receipt: { handoffId: string; taskId: string; state: string }; pid: number } | undefined;
     let observed: { taskId: string; caseId: string; phase: string; handoffVersion: number; runId: string } | undefined;
@@ -140,11 +139,9 @@ describe("case handoff through actual legacy process and HTTP boundaries", () =>
       workflow_document_text: "Triage researches the specification and hands the same task to implementation. Implementation saves the observed evidence.",
       toAgentId: triage, phase: "triage", instructions: "Research then hand this same task to implementation",
     });
-    for (const [id, role] of [[triage, "triage"], [engineer, "implementation"]] as const) {
-      await db.update(agents).set({ adapterConfig: { command: process.execPath, args: ["-e", childScript], timeoutSec: 20, graceSec: 1,
-        env: { CASE_TEST_API_URL: api, CASE_TEST_CASE_ID: initial.caseId, CASE_TEST_ROLE: role, CASE_TEST_RECIPIENT_ID: engineer,
-          ...(scratchFailure && role === "triage" ? { CASE_TEST_BACKGROUND_WRITER: writerFile } : {}) } } }).where(eq(agents.id, id));
-    }
+    await db.update(agents).set({ adapterConfig: { command: process.execPath, args: ["-e", childScript], timeoutSec: 20, graceSec: 1,
+      env: { CASE_TEST_API_URL: api, CASE_TEST_CASE_ID: initial.caseId, CASE_TEST_RECIPIENT_ID: triage,
+        ...(scratchFailure ? { CASE_TEST_BACKGROUND_WRITER: writerFile } : {}) } } }).where(eq(agents.id, triage));
     const delivery = caseHandoffDeliveryService(db, { heartbeat });
     await delivery.sweepPending();
     const waitUntil = async (predicate: () => boolean | Promise<boolean>, label: string, timeout = 10_000) => {
@@ -166,7 +163,7 @@ describe("case handoff through actual legacy process and HTTP boundaries", () =>
     process.kill(accepted!.pid, 0); // prove the provider process is still alive
     await delivery.sweepPending();
     expect(observed).toBeUndefined();
-    expect(await db.select().from(heartbeatRuns).where(and(eq(heartbeatRuns.agentId, engineer), eq(heartbeatRuns.companyId, companyId)))).toHaveLength(0);
+    expect(await db.select().from(heartbeatRuns).where(and(eq(heartbeatRuns.wakeupRequestId, outgoing.wakeupRequestId), eq(heartbeatRuns.companyId, companyId)))).toHaveLength(0);
     expect((await db.select().from(issues).where(eq(issues.id, initial.taskId)))[0]!.assigneeAgentId).toBe(triage);
     releaseSource!();
     await heartbeat.drainActiveRunExecutions();
@@ -184,7 +181,7 @@ describe("case handoff through actual legacy process and HTTP boundaries", () =>
         now: () => new Date(Date.now() + 61_000) }).sweepPending();
       expect(observed).toBeUndefined();
       expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, outgoing.id)))[0]?.state).toBe("awaiting_release");
-      expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, engineer))).toHaveLength(0);
+      expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, outgoing.wakeupRequestId))).toHaveLength(0);
       expect((await db.select().from(issues).where(eq(issues.id, initial.taskId)))[0]?.assigneeAgentId).toBe(triage);
       process.kill(-sourceRun.processGroupId!, "SIGKILL");
       await expect.poll(() => hasStoppedLocalProcessTree(finished)).toBe(true);
@@ -209,8 +206,12 @@ describe("case handoff through actual legacy process and HTTP boundaries", () =>
     expect(successor.contextSnapshot?.paperclipCase).toMatchObject({ phase: "implementation", handoffVersion: 2, taskId: initial.taskId,
       incomingHandoff: { instructions: expect.stringContaining("persisted specification canary") } });
     expect(await db.select().from(issues).where(eq(issues.companyId, companyId))).toHaveLength(1);
-    expect(await db.select().from(heartbeatRuns).where(and(eq(heartbeatRuns.companyId, companyId), eq(heartbeatRuns.agentId, triage)))).toHaveLength(1);
-    expect(await db.select().from(agentWakeupRequests).where(and(eq(agentWakeupRequests.companyId, companyId), eq(agentWakeupRequests.agentId, engineer), eq(agentWakeupRequests.reason, "case_handoff")))).toHaveLength(1);
+    expect(await db.select().from(heartbeatRuns).where(and(eq(heartbeatRuns.companyId, companyId), eq(heartbeatRuns.agentId, triage)))).toHaveLength(2);
+    expect(await db.select().from(agentWakeupRequests).where(and(eq(agentWakeupRequests.companyId, companyId), eq(agentWakeupRequests.id, outgoing.wakeupRequestId), eq(agentWakeupRequests.reason, "case_handoff")))).toHaveLength(1);
     expect((await db.select().from(issues).where(eq(issues.id, initial.taskId)))[0]!.status).toBe("done");
+    expect(await db.select().from(issueThreadInteractions).where(and(
+      eq(issueThreadInteractions.issueId, initial.taskId), eq(issueThreadInteractions.status, "pending"),
+      sql`${issueThreadInteractions.idempotencyKey} like 'task-acceptance:%'`,
+    ))).toHaveLength(0);
   }, 30_000);
 });

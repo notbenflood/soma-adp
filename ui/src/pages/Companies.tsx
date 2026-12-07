@@ -6,7 +6,6 @@ import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { useCloudInstance } from "../hooks/useCloudInstance";
 import { companiesApi } from "../api/companies";
 import { queryKeys } from "../lib/queryKeys";
-import { QueryErrorState } from "../components/QueryView";
 import { formatCents, relativeTime } from "../lib/utils";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -24,7 +23,7 @@ import {
   Check,
   X,
   Plus,
-  MoreHorizontal,
+  MoreVertical,
   Trash2,
   Users,
   CircleDot,
@@ -40,7 +39,6 @@ export function Companies() {
     setSelectedCompanyId,
     loading,
     error,
-    retryCompanies,
   } = useCompany();
   const { openOnboarding } = useDialogActions();
   const { setBreadcrumbs } = useBreadcrumbs();
@@ -120,11 +118,9 @@ export function Companies() {
         )}
       </div>
 
-      <div className="min-h-6">
+      <div className="h-6">
         {loading && <p className="text-sm text-muted-foreground">Loading organizations...</p>}
-        {error ? (
-          <QueryErrorState size="inline" error={error} action="load organizations" onRetry={() => void retryCompanies()} />
-        ) : null}
+        {error && <p className="text-sm text-destructive">{error.message}</p>}
       </div>
 
       <div className="grid gap-4">
@@ -143,7 +139,7 @@ export function Companies() {
               : 0;
 
           return (
-            <Card
+            <Card data-item-actions
               key={company.id}
               role="button"
               tabIndex={0}
@@ -226,13 +222,13 @@ export function Companies() {
                 {/* Three-dot menu */}
                 <div onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                    <DropdownMenuTrigger itemActions asChild>
                       <Button
                         variant="ghost"
                         size="icon-xs"
                         className="text-muted-foreground opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
                       >
-                        <MoreHorizontal className="h-4 w-4" />
+                        <MoreVertical className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">

@@ -1,10 +1,12 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { taskCollectionPreferencesStorageKey, TASK_COLLECTION_PREFERENCES_CHANGED, TASK_COLLECTION_PREFERENCES_VERSION } from "../lib/task-collection-preferences";
+import { loadSharedTaskView, sharesTaskCollectionView, taskCollectionPreferencesStorageKey, TASK_COLLECTION_PREFERENCES_CHANGED, TASK_COLLECTION_PREFERENCES_VERSION } from "../lib/task-collection-preferences";
 
 /** Subscribe the collection's fetching owner to its persisted filter control. */
 export function useShowAgentCreatedTasks(companyId: string | null, collectionKey: string): boolean {
   const getSnapshot = useCallback(() => {
     try {
+      const shared = sharesTaskCollectionView(collectionKey) ? loadSharedTaskView(companyId).filters?.showAgentCreatedTasks : undefined;
+      if (shared !== undefined) return shared;
       const key = taskCollectionPreferencesStorageKey({ companyId: companyId ?? "__unscoped__", collectionKey });
       const current = localStorage.getItem(key);
       const legacy = localStorage.getItem(companyId ? `${collectionKey}:${companyId}` : collectionKey);

@@ -6,9 +6,10 @@ Both are free-form, internally attributed records, not anonymous feedback.
 
 ## Agent entry points
 
-Skill-capable legacy adapters automatically receive `complain` and
-`suggestion-box` alongside the `paperclip` operational skill, including existing
-agents with empty optional-skill selections. The shared helper lives in that
+Skill-capable legacy adapters receive the required `paperclip` operational
+skill. The optional `complain` and `suggestion-box` skills are mounted only when
+explicitly selected for the agent, not for empty optional-skill selections.
+The shared helper lives in that
 operational skill at `scripts/submit-agent-commentary.mjs`. It reads the body
 from stdin and uses the existing `PAPERCLIP_API_URL`, `PAPERCLIP_API_KEY`,
 `PAPERCLIP_COMPANY_ID`, and `PAPERCLIP_RUN_ID`. The helper uses the existing

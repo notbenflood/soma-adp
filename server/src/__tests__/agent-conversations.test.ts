@@ -29,9 +29,9 @@ import {
   issues,
 } from "@paperclipai/db";
 import {
-  recoveryPostgresSupport as support,
-  startRecoveryPostgres,
-} from "./helpers/recovery-postgres.js";
+  getEmbeddedPostgresTestSupport,
+  startEmbeddedPostgresTestDatabase,
+} from "./helpers/embedded-postgres.js";
 import { issueService } from "../services/issues.js";
 import { documentService } from "../services/documents.js";
 import { getTaskPlanContext } from "../services/task-plan-context.js";
@@ -51,7 +51,6 @@ import {
   undeliveredConversationComments,
 } from "../services/agent-conversations.js";
 import { classifyIssueGraphLiveness } from "../services/recovery/issue-graph-liveness.js";
-import { NATIVE_STATUS_ARBITER_POLICY_VERSION } from "../services/native-runtime/status-arbiter.js";
 import { runningProcesses } from "../adapters/index.js";
 import {
   buildPaperclipTaskMarkdown,
@@ -59,15 +58,16 @@ import {
   heartbeatService,
 } from "../services/heartbeat.js";
 
+const support = await getEmbeddedPostgresTestSupport();
 (support.supported ? describe : describe.skip)(
   "persistent agent conversations",
   () => {
-    let database: Awaited<ReturnType<typeof startRecoveryPostgres>>;
+    let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
     let db: ReturnType<typeof createDb>;
     let companyId: string;
     let agentId: string;
     beforeAll(async () => {
-      database = await startRecoveryPostgres(
+      database = await startEmbeddedPostgresTestDatabase(
         "paperclip-agent-conversations-",
       );
       db = createDb(database.connectionString);
@@ -445,9 +445,9 @@ import {
       });
       const [interaction] = await db.insert(issueThreadInteractions).values({
         companyId, issueId: issue.id, kind: "request_confirmation", status: "rejected",
-        payload: { version: 1, prompt: "Approve the plan?", target: { type: "issue_document", key: "plan", documentId: document.id,
+        payload: { version: 1, target: { type: "issue_document", key: "plan", documentId: document.id,
           revisionId: document.latestRevisionId!, revisionNumber: document.latestRevisionNumber } },
-        result: { version: 1, outcome: "rejected", reason: "Include CHAT_REVIEW_MARKER in the revised plan." },
+        result: { outcome: "rejected", reason: "Include CHAT_REVIEW_MARKER in the revised plan." },
       }).returning();
       const input = { db, companyId, issueSummary: { ...issue, workMode: "planning" },
         contextSnapshot: { issueId: issue.id, conversationMode: true, interactionId: interaction!.id,
@@ -468,7 +468,7 @@ import {
         contextSnapshot: { issueId: issue.id, conversationMode: true } });
       expect(later?.planReviewContext).toBeNull();
       // An unrelated confirmation must not cause old plan context to be replayed.
-      await db.update(issueThreadInteractions).set({ payload: { version: 1, prompt: "Proceed?" } })
+      await db.update(issueThreadInteractions).set({ payload: { version: 1 } })
         .where(eq(issueThreadInteractions.id, interaction!.id));
       expect((await buildPaperclipWakePayload(input))?.planReviewContext).toBeNull();
     });
@@ -770,7 +770,7 @@ import {
       const succeeded = { ...run, contextSnapshot: prepared.context, status: "succeeded" };
       const [interaction] = await db.insert(issueThreadInteractions).values({
         companyId, issueId: chat.id, sourceRunId: run.id, createdByAgentId: agentId,
-        kind: "request_confirmation", status: "answered", payload: { version: 1, prompt: "Proceed?" },
+        kind: "request_confirmation", status: "answered", payload: { version: 1 },
       }).returning();
       expect(await settleConversationTurn(db, succeeded)).toBe(false);
       await db.update(issueThreadInteractions).set({ status: "pending", sourceRunId: null })
@@ -832,8 +832,8 @@ import {
         blockedByIssueIds: [blocker.id],
       });
       for (const state of [
-        { status: "in_review", conversationState: "waiting" as const },
-        { status: "blocked", conversationState: "active" as const },
+        { status: "in_review", conversationState: "waiting" },
+        { status: "blocked", conversationState: "active" },
       ]) {
         await db.update(issues).set(state).where(eq(issues.id, chat.id));
         for (const reason of ["issue_blockers_resolved", "issue_children_completed", "issue_unblock_requested"]) {
@@ -915,21 +915,19 @@ import {
       const answerRun = await runFor(chat.id, first.id, { source: "issue.interaction.respond", interactionId: question.id,
         interactionKind: "ask_user_questions", interactionStatus: "answered" });
       const prepared = await prepareConversationTurn(db, answerRun);
-      const preparedContext: Record<string, unknown> = prepared.context;
-      expect(preparedContext.wakeCommentId).toBe(first.id);
-      expect(preparedContext.conversationReplyBoundaryCommentId).toBe(["answered", "new-message"].includes(scenario) ? newer.id : first.id);
+      expect(prepared.context.wakeCommentId).toBe(first.id);
+      expect(prepared.context.conversationReplyBoundaryCommentId).toBe(["answered", "new-message"].includes(scenario) ? newer.id : first.id);
       // A retry reuses the frozen boundary, even if another message has arrived.
       if (scenario === "new-message") await svc.addComment(chat.id, "New instructions while you answer", { userId: "local-board" });
       const retry = await prepareConversationTurn(db, { ...answerRun, contextSnapshot: prepared.context });
-      const retryContext: Record<string, unknown> = retry.context;
-      expect(retryContext.conversationReplyBoundaryCommentId).toBe(preparedContext.conversationReplyBoundaryCommentId);
+      expect(retry.context.conversationReplyBoundaryCommentId).toBe(prepared.context.conversationReplyBoundaryCommentId);
       await svc.addComment(chat.id, "You chose Blue.", { agentId, runId: answerRun.id });
       expect(await settleConversationTurn(db, { ...answerRun, status: "succeeded", contextSnapshot: prepared.context })).toBe(true);
       const [settled] = await db.select().from(issues).where(eq(issues.id, chat.id));
       expect(settled.conversationState).toBe(scenario === "answered" ? "waiting" : "active");
-      expect(retryContext.conversationReplayThroughCommentId).toBe(preparedContext.conversationReplayThroughCommentId);
+      expect(retry.context.conversationReplayThroughCommentId).toBe(prepared.context.conversationReplayThroughCommentId);
       const replay = await conversationReplay(db, companyId, chat.id, first.id,
-        preparedContext.conversationReplayThroughCommentId as string);
+        prepared.context.conversationReplayThroughCommentId as string);
       if (["answered", "new-message"].includes(scenario)) {
         expect(replay).toContain("What is the capital of France?");
         expect(replay).toContain("Paris.");
@@ -1029,7 +1027,7 @@ describe("chat prompt policy", () => {
 
   it.each([true, false])("preserves rejected-plan changes in task markdown (includeDescription=%s)", (includeDescription) => {
     const prompt = buildPaperclipTaskMarkdown({
-      issue: { id: "chat", identifier: null, title: "Chat", workMode: "planning", conversationAgentId: "agent" },
+      issue: { id: "chat", title: "Chat", workMode: "planning", conversationAgentId: "agent" },
       interaction: { kind: "request_confirmation", status: "rejected" },
       planReview: { status: "rejected", reason: "Add CHAT_REVIEW_MARKER and a validation step." },
       acceptedPlanContinuation: true,
@@ -1073,7 +1071,7 @@ describe("chat prompt policy", () => {
 describe("native conversation finalization", () => {
   it("does not require execution completion or schedule a continuation after a successful chat turn", () => {
     const decision = {
-      policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
+      policyVersion: "paperclip.native-status-arbiter.v1",
       statusAction: "in_progress",
       toStatus: "in_progress",
       reasonCode: "completion_evidence_incomplete",

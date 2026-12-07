@@ -2,9 +2,12 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import request from "supertest";
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   activityLog,
+  agentSessionGoalActions,
+  agentTaskSessions,
+  agentWakeupRequests,
   agents,
   companies,
   createDb,
@@ -23,6 +26,23 @@ import {
   ISSUE_CREATE_IDEMPOTENCY_KEY_RETENTION_DAYS,
   issueService,
 } from "../services/issues.js";
+
+const { wakeup } = vi.hoisted(() => ({
+  wakeup: vi.fn<(agentId: string, options: {
+    reason: string;
+    contextSnapshot: { issueId: string; goalControlRequestId: string; runnerGoalControl: unknown };
+  }) => Promise<{ id: string } | null>>(),
+}));
+vi.mock("../services/heartbeat.js", async (load) => {
+  const actual = await load<typeof import("../services/heartbeat.js")>();
+  return {
+    ...actual,
+    heartbeatService: (...args: Parameters<typeof actual.heartbeatService>) => ({
+      ...actual.heartbeatService(...args),
+      wakeup,
+    }),
+  };
+});
 
 const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : describe.skip;
@@ -45,10 +65,14 @@ describeEmbeddedPostgres("issue create deduplication routes", () => {
   }, 20_000);
 
   afterEach(async () => {
+    wakeup.mockReset();
+    await db.delete(agentSessionGoalActions);
+    await db.delete(agentTaskSessions);
     await db.delete(activityLog);
     await db.delete(issueCreateIdempotencyKeys);
     await db.delete(issues);
     await db.delete(heartbeatRuns);
+    await db.delete(agentWakeupRequests);
     await db.delete(agents);
     await db.delete(companies);
   });
@@ -113,6 +137,103 @@ describeEmbeddedPostgres("issue create deduplication routes", () => {
       deduplicationReason: "idempotency_key",
     });
     expect(await db.select().from(issueCreateIdempotencyKeys)).toHaveLength(1);
+  });
+
+  async function initialGoalTask(adapterType: "paperclip_runner" | "codex_local" = "paperclip_runner") {
+    const companyId = await seedCompany();
+    const [agent] = await db.insert(agents).values({
+      companyId, name: "Goal agent", role: "engineer", status: "idle", adapterType,
+      adapterConfig: { provider: "codex" },
+    }).returning();
+    const app = createApp();
+    const body = {
+      title: "Verify release", assigneeAgentId: agent!.id, idempotencyKey: "create-goal",
+      initialRunnerGoal: { objective: "Verify the release", tokenBudget: 512 },
+    };
+    const send = (overrides: Record<string, unknown> = {}) =>
+      request(app).post(`/api/companies/${companyId}/issues`).send({ ...body, ...overrides });
+    return { app, body, companyId, send };
+  }
+
+  it("commits one Goal before waking the assignee and replays the same task", async () => {
+    const { app, companyId, body, send } = await initialGoalTask();
+    const path = `/api/companies/${companyId}/agents/${body.assigneeAgentId}/runner-goal-capability`;
+    const capability = await request(app).get(path).expect(200);
+    expect(capability.body).toMatchObject({ availability: "available", verified: false, actions: expect.arrayContaining(["set"]) });
+
+    wakeup.mockImplementation(async (agentId, { contextSnapshot: context }) => {
+      const [action] = await db.select().from(agentSessionGoalActions);
+      expect(action).toMatchObject({
+        status: "delivering", requestId: context.goalControlRequestId,
+        payloadJson: { agentId, ...body.initialRunnerGoal, action: "create", expectedRevision: 0 },
+      });
+      expect(context.runnerGoalControl).toEqual(action!.payloadJson);
+      expect(await db.select().from(issues).where(eq(issues.id, context.issueId))).toHaveLength(1);
+      return { id: "test-run" };
+    });
+
+    const responses = await Promise.all([send(), send()]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 201]);
+    const issueId = responses[0].body.id;
+    expect(responses[1].body.id).toBe(issueId);
+    await send({ initialRunnerGoal: { objective: "Different objective" } }).expect(409);
+    expect(wakeup).toHaveBeenCalledExactlyOnceWith(body.assigneeAgentId, expect.objectContaining({ reason: "goal_control" }));
+    const projected = await request(app).get(`/api/issues/${issueId}/runner-goal`).expect(200);
+    expect(projected.body).toMatchObject({ revision: 1, pendingAction: "starting", goal: null });
+    expect(await db.select().from(agentSessionGoalActions)).toHaveLength(1);
+  });
+
+  it("accepts a deferred Goal wake once when the task cannot run immediately", async () => {
+    const { companyId, send } = await initialGoalTask();
+    wakeup.mockImplementationOnce(async (agentId, { contextSnapshot }) => {
+      await db.insert(agentWakeupRequests).values({
+        companyId, agentId, source: "on_demand", reason: "issue_execution_deferred",
+        payload: { _paperclipWakeContext: contextSnapshot }, status: "deferred_issue_execution",
+        idempotencyKey: `goal_control:${contextSnapshot.goalControlRequestId}`,
+      });
+      return null;
+    });
+    const initial = await send().expect(201);
+    const replay = await send().expect(200);
+    expect(replay.body.id).toBe(initial.body.id);
+    expect(wakeup).toHaveBeenCalledOnce();
+    expect(await db.select().from(agentSessionGoalActions)).toMatchObject([{ status: "delivered" }]);
+  });
+
+  it("rolls back an unsupported initial Goal without a plain assignment wake", async () => {
+    const { send } = await initialGoalTask("codex_local");
+    await send().expect(422);
+    expect(await db.select().from(issues)).toHaveLength(0);
+    expect(await db.select().from(issueCreateIdempotencyKeys)).toHaveLength(0);
+    expect(wakeup).not.toHaveBeenCalled();
+  });
+
+  it("leaves a committed Goal retryable when the wake is refused", async () => {
+    const { send } = await initialGoalTask();
+    wakeup.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "test-run" });
+    const refused = await send().expect(422);
+    expect(refused.body).toMatchObject({ code: "goal_control_wake_skipped", issueId: expect.any(String) });
+    expect(await db.select().from(agentSessionGoalActions)).toMatchObject([{ status: "pending" }]);
+    const replay = await send().expect(200);
+    expect(replay.body.id).toBe(refused.body.issueId);
+    expect(await db.select().from(issues)).toHaveLength(1);
+    expect(await db.select().from(agentSessionGoalActions)).toHaveLength(1);
+  });
+
+  it("retries the saved Goal from the task without the original create request", async () => {
+    const { send } = await initialGoalTask();
+    wakeup.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "test-run" });
+    const refused = await send().expect(422);
+    const app = createApp();
+    const path = `/api/issues/${refused.body.issueId}/runner-goal`;
+    const pending = await request(app).get(path).expect(200);
+    expect(pending.body).toMatchObject({ initialGoalRetryable: true, pendingAction: "starting" });
+    const retried = await request(app).post(`${path}/retry-initial`).expect(200);
+    expect(retried.body).not.toHaveProperty("initialGoalRetryable");
+    await request(app).post(`${path}/retry-initial`).expect(409);
+    expect(wakeup).toHaveBeenCalledTimes(2);
+    expect(await db.select().from(issues)).toHaveLength(1);
+    expect(await db.select().from(agentSessionGoalActions)).toMatchObject([{ status: "delivered" }]);
   });
 
   it("expires old idempotency keys before replay lookup", async () => {

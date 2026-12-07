@@ -1,10 +1,12 @@
+import { taskFilterPresetsApi } from "../api/taskFilterPresets";
+import { defaultIssueFilterState } from "../lib/issue-filters";
 // @vitest-environment jsdom
 
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { Issue, Project } from "@paperclipai/shared";
+import type { Agent, Issue, Project } from "@paperclipai/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   IssuesList,
@@ -14,10 +16,7 @@ import {
 } from "./IssuesList";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useShowAgentCreatedTasks } from "../hooks/useShowAgentCreatedTasks";
-import { ApiError } from "../api/client";
-import { ConnectivityProvider, createConnectivityStore } from "../lib/connectivity";
-import { taskCollectionPreferencesStorageKey } from "../lib/task-collection-preferences";
-import { readIssueSortParams } from "../lib/issue-sort";
+import { loadSharedTaskView, saveSharedTaskView, taskCollectionPreferencesStorageKey } from "../lib/task-collection-preferences";
 
 const companyState = vi.hoisted(() => ({
   selectedCompanyId: "company-1",
@@ -127,7 +126,8 @@ async function act(callback: () => void | Promise<void>) {
   await result;
 }
 
-vi.mock("./IssueRow", () => ({
+vi.mock("./IssueRow", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./IssueRow")>(),
   IssueRow: ({
     issue,
     desktopMetaLeading,
@@ -370,7 +370,7 @@ describe("IssuesList", () => {
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({
       enableIsolatedWorkspaces: false,
       enableExternalObjects: false,
-      enableStreamlinedUi: true,
+
     });
     setDocumentScrollMetrics({ innerHeight: 600, scrollY: 0, scrollHeight: 2400 });
     mockExternalObjectsApi.getIssueSummaries.mockResolvedValue({ summaries: {} });
@@ -382,154 +382,133 @@ describe("IssuesList", () => {
     container.remove();
   });
 
-  it.each([[true, true], [true, false], [false, true], [false, false]])("defaults task and subtask lists to newest updates (streamlined=%s, nesting=%s)", async (streamlined, nesting) => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi: streamlined });
-    const items = [
-      createIssue({ id: "child-newest", parentId: "parent", updatedAt: new Date(5000) }),
-      createIssue({ id: "parent", parentId: null, updatedAt: new Date(1000) }),
-      createIssue({ id: "newest-root", parentId: null, updatedAt: new Date(3000) }),
-      createIssue({ id: "child-older", parentId: "parent", updatedAt: new Date(4000) }),
-    ].map(issue => ({ ...issue, title: issue.id }));
-    const { root, queryClient } = renderWithQueryClient(<IssuesList issues={items} agents={[]} projects={[]}
-      viewStateKey="default-update-sort" showChecklist onUpdateIssue={() => undefined} />, container);
-    try {
-      await waitForAssertion(() => expect(container.querySelectorAll('[data-testid="issue-row"]')).toHaveLength(4));
-      if (!nesting) {
-        act(() => container.querySelector<HTMLButtonElement>('button[title="Disable parent-child nesting"]')!.click());
-      }
-      await waitForAssertion(() => {
-        const rows = [...container.querySelectorAll('[data-testid="issue-row"]')];
-        expect(rows.map(row => row.querySelector("span")?.textContent)).toEqual(nesting
-          ? ["newest-root", "parent", "child-newest", "child-older"]
-          : ["child-newest", "child-older", "newest-root", "parent"]);
-        expect(rows.every(row => row.getAttribute("data-step"))).toBe(true);
-      });
-    } finally { act(() => root.unmount()); queryClient.clear(); }
-  });
-
-  it("waits for the initial tree but keeps loaded rows visible while new ancestors load", async () => {
-    const first = createIssue({ id: "child-one", parentId: "parent-one", title: "First nested task" });
-    const second = createIssue({ id: "child-two", parentId: "parent-two", title: "Second nested task" });
-    let resolveAncestors: (rows: Issue[]) => void = () => undefined;
-    mockIssuesApi.list.mockImplementation((_company, filters) => filters.ids && filters.projection === "index"
-      ? new Promise<Issue[]>((resolve) => { resolveAncestors = resolve; }) : Promise.resolve([]));
-    const view = (rows: Issue[]) => <IssuesList issues={rows} agents={[]} projects={[]}
-      viewStateKey="paperclip:test-issues" enableAgentCreatedVisibilityFilter rowPresentation="task"
-      onUpdateIssue={() => undefined} />;
-    const { root, queryClient } = renderWithQueryClient(view([first]), container);
-    await waitForAssertion(() => expect(mockIssuesApi.list).toHaveBeenCalledWith("company-1",
-      expect.objectContaining({ ids: ["parent-one"], projection: "index" }), expect.anything()));
-    expect(container.querySelector('[aria-label="Loading tasks"]')).not.toBeNull();
-    const parent = createIssue({ id: "parent-one", title: "First parent" });
-    await act(() => resolveAncestors([parent]));
-    await waitForAssertion(() => expect(container.textContent).toContain("First nested task"));
-    await act(() => root.render(<QueryClientProvider client={queryClient}><TooltipProvider>{view([first, second])}</TooltipProvider></QueryClientProvider>));
-    await waitForAssertion(() => expect(mockIssuesApi.list).toHaveBeenCalledWith("company-1",
-      expect.objectContaining({ ids: ["parent-one", "parent-two"], projection: "index" }), expect.anything()));
-    expect(container.textContent).toContain("First parent");
-    expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-    await act(() => resolveAncestors([parent, createIssue({ id: "parent-two", title: "Second parent" })]));
-    await waitForAssertion(() => expect(container.textContent).toContain("Second nested task"));
-    act(() => root.unmount());
-    queryClient.clear();
-  });
-
-  it.each([true, false])("URL sorting overrides saved sorting and handles direction clicks (streamlined=%s)", async (enableStreamlinedUi) => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi, enableExternalObjects: false });
-    localStorage.setItem("paperclip:test-issues:company-1", JSON.stringify({ sortField: "title", sortDir: "asc" }));
-    const issues = [
-      createIssue({ id: "older", title: "Alpha older task", createdAt: new Date("2026-01-01") }),
-      createIssue({ id: "newer", title: "Zulu newer task", createdAt: new Date("2026-02-01") }),
-    ];
-    const onSortChange = vi.fn();
-    const { root, queryClient } = renderWithQueryClient(<IssuesList issues={issues} agents={[]} projects={[]}
-      viewStateKey="paperclip:test-issues" sort={{ sortField: "created", sortDir: "desc" }}
-      onSortChange={onSortChange} onUpdateIssue={() => undefined} />, container);
-    const titles = () => [...container.querySelectorAll('[data-testid="issue-row"]')].map(row => row.textContent);
-    await waitForAssertion(() => expect(titles()[0]).toContain("Zulu newer task"));
-    await act(() => container.querySelector<HTMLButtonElement>('button[title="Sort"]')!.click());
-    await waitForAssertion(() => expect([...document.querySelectorAll("button")].some(button => button.textContent?.startsWith("Created"))).toBe(true));
-    await act(() => [...document.querySelectorAll("button")].find(button => button.textContent?.startsWith("Created"))!.click());
-    expect(onSortChange).toHaveBeenLastCalledWith({ sortField: "created", sortDir: "asc" });
-    await act(() => root.render(<QueryClientProvider client={queryClient}><TooltipProvider>
-      <IssuesList issues={issues} agents={[]} projects={[]} viewStateKey="paperclip:test-issues"
-        sort={{ sortField: "created", sortDir: "asc" }} onSortChange={onSortChange} onUpdateIssue={() => undefined} />
-    </TooltipProvider></QueryClientProvider>));
-    await waitForAssertion(() => expect(titles()[0]).toContain("Alpha older task"));
-    await act(() => root.unmount()); queryClient.clear();
-  });
-
-  it.each([true, false])("honors a Coordinator task-ID link in the other task interfaces (streamlined=%s)", async (enableStreamlinedUi) => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi });
-    const issues = [
-      createIssue({ id: "ten", identifier: "PAP-10", title: "Alpha", updatedAt: new Date("2026-03-01") }),
-      createIssue({ id: "two", identifier: "PAP-2", title: "Zulu", updatedAt: new Date("2026-01-01") }),
-    ];
-    const { root, queryClient } = renderWithQueryClient(<IssuesList issues={issues} agents={[]} projects={[]} viewStateKey="cross-interface-sort"
-      sort={readIssueSortParams(new URLSearchParams("sortField=taskId&sortDir=asc"))}
-      onUpdateIssue={() => undefined} />, container);
-    await waitForAssertion(() => expect([...container.querySelectorAll('[data-testid="issue-row"]')].map(row => row.textContent))
-      .toEqual([expect.stringContaining("Zulu"), expect.stringContaining("Alpha")]));
-    await act(() => root.unmount()); queryClient.clear();
-  });
-
-  it.each([true, false])("sorts shared status links by Monitoring display status (streamlined=%s)", async (enableStreamlinedUi) => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi });
-    const issues = [
-      createIssue({ id: "waiting", title: "Waiting for CI", status: "in_progress", displayStatus: "monitoring" }),
-      createIssue({ id: "working", title: "Active work", status: "in_progress" }),
-      createIssue({ id: "todo", title: "Next task", status: "todo" }),
-    ];
-    const { root, queryClient } = renderWithQueryClient(<IssuesList issues={issues} agents={[]} projects={[]} viewStateKey="monitoring-sort"
-      sort={readIssueSortParams(new URLSearchParams("sortField=status&sortDir=asc"))}
-      onUpdateIssue={() => undefined} />, container);
-    await waitForAssertion(() => expect([...container.querySelectorAll('[data-testid="issue-row"]')].map(row => row.textContent))
-      .toEqual([expect.stringContaining("Active work"), expect.stringContaining("Waiting for CI"), expect.stringContaining("Next task")]));
-    await act(() => root.unmount()); queryClient.clear();
-  });
-
-  it("uses the master list and legacy persistence when Streamlined UI is off", async () => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableIsolatedWorkspaces: false,
-      enableExternalObjects: false,
-      enableStreamlinedUi: false,
-    });
-    localStorage.setItem(
-      taskCollectionPreferencesStorageKey({
-        companyId: "company-1",
-        collectionKey: "paperclip:test-issues",
-      }),
-      JSON.stringify({
-        version: 1,
-        companyId: "company-1",
-        collectionKey: "paperclip:test-issues",
-        viewState: { viewMode: "board" },
-        columns: [],
-      }),
-    );
-
+  it.each([true])("shows the project icon to the left of the task group name (streamlined=%s)", async (streamlined) => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+    saveSharedTaskView("company-1", { groupBy: "project" });
+    const project = { id: "project-1", name: "Atlas", icon: "rocket" } as Project;
     const { root } = renderWithQueryClient(
       <IssuesList
-        issues={[createIssue({ id: "legacy-issue", title: "Master task row" })]}
-        isLoading={false}
+        issues={[createIssue({ projectId: project.id })]}
         agents={[]}
-        projects={[]}
-        viewStateKey="paperclip:test-issues"
-        rowPresentation="task"
-        toolbarPresentation="collection"
+        projects={[project]}
+        viewStateKey="paperclip:issues-view"
         onUpdateIssue={() => undefined}
       />,
       container,
     );
+    try {
+      await waitForAssertion(() => {
+        const group = [...container.querySelectorAll("button[aria-expanded]")]
+          .find((button) => button.textContent === "Atlas");
+        const tile = group?.lastElementChild?.previousElementSibling;
+        expect(tile?.querySelector(".lucide-rocket")).toBeTruthy();
+        expect(tile?.getAttribute("aria-hidden")).toBe("true");
+      });
+    } finally {
+      act(() => root.unmount());
+    }
+  });
 
+
+  it.each([{ initialStatuses: [] }, { initialStatuses: ["todo", "in_progress", "in_review", "blocked"] }])(
+    "restores changed status filters after remounting a preset view (%j)",
+    async ({ initialStatuses }) => {
+      const issues = [
+        createIssue({ id: "todo", title: "Open task", status: "todo" }),
+        createIssue({ id: "blocked", title: "Attention task", status: "blocked" }),
+      ];
+      const list = (
+        <IssuesList issues={issues} agents={[]} projects={[]}
+          viewStateKey="paperclip:test-issues" initialStatuses={initialStatuses}
+          onUpdateIssue={() => undefined} />
+      );
+      const first = renderWithQueryClient(list, container);
+      await waitForAssertion(() => {
+        expect(container.textContent).toContain("Open task");
+      });
+      const filterButton = Array.from(container.querySelectorAll("button"))
+        .find((button) => /^(Filter|Filters)/.test(button.title || button.textContent || ""));
+      expect(filterButton).toBeDefined();
+      await act(() => filterButton!.click());
+      const doneButton = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button'))
+        .find(button => button.textContent === "Needs Input");
+      expect(doneButton).toBeDefined();
+      await act(() => doneButton!.click());
+      await waitForAssertion(() => {
+        expect(container.textContent).not.toContain("Open task");
+        expect(container.textContent).toContain("Attention task");
+      });
+      await act(() => first.root.unmount());
+      // A new root models navigation away and back, or a reload.
+      const second = renderWithQueryClient(list, container);
+      await waitForAssertion(() => {
+        expect(container.textContent).not.toContain("Open task");
+        expect(container.textContent).toContain("Attention task");
+      });
+      await act(() => second.root.unmount());
+    },
+  );
+
+  it("seeds a new preset view but restores an explicitly cleared saved status filter", async () => {
+    const issues = [
+      createIssue({ id: "todo", title: "Open task", status: "todo" }),
+      createIssue({ id: "done", title: "Completed task", status: "done" }),
+    ];
+    const list = (
+      <IssuesList issues={issues} agents={[]} projects={[]}
+        viewStateKey="paperclip:test-issues:active" initialStatuses={["todo"]}
+        onUpdateIssue={() => undefined} />
+    );
+    const first = renderWithQueryClient(list, container);
     await waitForAssertion(() => {
-      const row = container.querySelector("[data-testid='issue-row']");
-      expect(row).not.toBeNull();
-      expect(row?.getAttribute("data-presentation")).toBeNull();
-      expect(container.querySelector("[data-testid='kanban-board']")).toBeNull();
+      expect(container.textContent).toContain("Open task");
+      expect(container.textContent).not.toContain("Completed task");
     });
+    await act(() => first.root.unmount());
+    localStorage.setItem("paperclip:test-issues:active:company-1", JSON.stringify({ statuses: [] }));
+    const second = renderWithQueryClient(list, container);
+    await waitForAssertion(() => {
+      expect(container.textContent).toContain("Open task");
+      expect(container.textContent).toContain("Completed task");
+    });
+    await act(() => second.root.unmount());
+  });
 
-    act(() => root.unmount());
+  it("keeps saved filters separate when switching between Tasks view collections", async () => {
+    localStorage.setItem("paperclip:issues-view:company-1", JSON.stringify({ statuses: ["done"] }));
+    const issues = [
+      createIssue({ id: "todo", title: "Open task", status: "todo" }),
+      createIssue({ id: "done", title: "Completed task", status: "done" }),
+    ];
+    for (const collection of ["all", "active", "all"]) {
+      const { root } = renderWithQueryClient(
+        <IssuesList issues={issues} agents={[]} projects={[]}
+          viewStateKey={collection === "all" ? "paperclip:issues-view" : "paperclip:issues-view:active"}
+          initialStatuses={collection === "all" ? [] : ["todo"]}
+          onUpdateIssue={() => undefined} />,
+        container,
+      );
+      await waitForAssertion(() => {
+        expect(container.textContent).toContain(collection === "all" ? "Completed task" : "Open task");
+        expect(container.textContent).not.toContain(collection === "all" ? "Open task" : "Completed task");
+      });
+      await act(() => root.unmount());
+    }
+  });
+
+  it("lets an explicit assignee link show completed tasks despite a status preset", async () => {
+    const { root } = renderWithQueryClient(
+      <IssuesList
+        issues={[createIssue({ title: "Assigned completed task", status: "done", assigneeAgentId: "agent-1" })]}
+        agents={[]} projects={[]} viewStateKey="paperclip:test-issues"
+        initialStatuses={["todo"]} initialAssignees={["agent-1"]}
+        onUpdateIssue={() => undefined} />,
+      container,
+    );
+    await waitForAssertion(() => {
+      expect(container.textContent).toContain("Assigned completed task");
+    });
+    await act(() => root.unmount());
   });
 
   it("forwards external-object summaries into issue rows", async () => {
@@ -601,6 +580,7 @@ describe("IssuesList", () => {
   });
 
   it("reserves a disclosure column after each ancestor guide in canonical task trees", async () => {
+    localStorage.setItem("paperclip:test-issues:company-1", JSON.stringify({ showChildTasks: true }));
     const parent = createIssue({ id: "parent", identifier: "PAP-1", title: "Parent task" });
     const child = createIssue({ id: "child", identifier: "PAP-2", parentId: parent.id, title: "Child task" });
     const { root } = renderWithQueryClient(
@@ -635,14 +615,15 @@ describe("IssuesList", () => {
         agents={[]}
         projects={[]}
         viewStateKey="paperclip:test-issues"
-        toolbarPresentation="collection"
         onUpdateIssue={() => undefined}
       />,
       container,
     );
 
     await waitForAssertion(() => {
-      expect(container.querySelector("[role='toolbar'][aria-label='Task controls']")).not.toBeNull();
+      const column = container.querySelector(".task-reading-column");
+      expect(column?.querySelector("[role='toolbar'][aria-label='Task controls']")).not.toBeNull();
+      expect(column?.querySelector("[data-issue-row-id]")).not.toBeNull();
     });
 
     act(() => root.unmount());
@@ -733,126 +714,6 @@ describe("IssuesList", () => {
     });
   });
 
-  it.each([false, true])("shows an owner-selected initial 429 with retry instead of an empty list (streamlined=%s)", async (streamlined) => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi: streamlined });
-    const container = document.createElement("div"); document.body.append(container);
-    const retry = vi.fn();
-    const { root, queryClient } = renderWithQueryClient(<IssuesList issues={[]} error={new ApiError("rate_limited", 429, null)} onRetry={retry} onUpdateIssue={() => {}} viewStateKey="chosen-read-error" />, container);
-    try {
-      await waitForAssertion(() => expect(container.querySelector('[data-query-view="error"]')).not.toBeNull());
-      expect(container.textContent).not.toContain("No tasks match");
-      const button = [...container.querySelectorAll("button")].find(button => button.textContent?.trim() === "Retry");
-      expect(button).toBeDefined();
-      await act(() => button!.click());
-      expect(retry).toHaveBeenCalledOnce();
-    } finally { await act(() => root.unmount()); queryClient.clear(); container.remove(); }
-  });
-
-  it.each([null, 429, 503])("offers retry after a settled external-status failure while reachable (%s)", async status => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi: true, enableExternalObjects: true });
-    localStorage.setItem("paperclip:test-issues:company-1", JSON.stringify({ externalObjectStatuses: ["failed"] }));
-    mockExternalObjectsApi.getIssueSummaries.mockRejectedValue(status === null ? new Error("Status lookup unavailable") : new ApiError("temporarily_unavailable", status, null));
-    const { root, queryClient } = renderWithQueryClient(<IssuesList
-      issues={[createIssue({ id: "issue-failed", title: "Matching task after retry" })]}
-      agents={[]} projects={[]} viewStateKey="paperclip:test-issues" rowPresentation="task"
-      onUpdateIssue={() => undefined}
-    />, container);
-    await waitForAssertion(() => expect(container.textContent).toContain("Unable to filter tasks by external status"));
-    expect(container.textContent).not.toContain("No tasks match");
-    expect(container.textContent).not.toContain("temporarily_unavailable");
-    expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-    mockExternalObjectsApi.getIssueSummaries.mockResolvedValue({ summaries: {
-      "issue-failed": { total: 1, byStatusCategory: { failed: 1 }, objects: [] },
-    } });
-    await act(() => Array.from(container.querySelectorAll('button')).find((button) => button.textContent === "Retry external statuses")!.click());
-    await waitForAssertion(() => expect(container.textContent).toContain("Matching task after retry"));
-    expect(container.textContent).not.toContain("Unable to filter tasks by external status");
-    expect(mockExternalObjectsApi.getIssueSummaries).toHaveBeenCalledTimes(2);
-    act(() => root.unmount());
-    queryClient.clear();
-  });
-
-  it("retries feature discovery before applying a saved external-status filter", async () => {
-    mockInstanceSettingsApi.getExperimental.mockRejectedValue(new ApiError("rate_limited", 429, null));
-    localStorage.setItem("paperclip:test-issues:company-1", JSON.stringify({ externalObjectStatuses: ["failed"] }));
-    mockExternalObjectsApi.getIssueSummaries.mockResolvedValue({ summaries: { "issue-failed": { total: 1, byStatusCategory: { failed: 1 }, objects: [] } } });
-    const { root, queryClient } = renderWithQueryClient(<IssuesList
-      issues={[createIssue({ id: "issue-failed", title: "Recovered filtered task" })]} agents={[]} projects={[]} viewStateKey="paperclip:test-issues"
-      onUpdateIssue={() => undefined}
-    />, container);
-    try {
-      const retry = () => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Retry external statuses");
-      await waitForAssertion(() => expect(retry()).toBeDefined());
-      expect(container.textContent).not.toContain("No tasks match");
-      mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi: true, enableExternalObjects: true });
-      await act(() => retry()!.click());
-      await waitForAssertion(() => expect(container.textContent).toContain("Recovered filtered task"));
-    } finally { act(() => root.unmount()); queryClient.clear(); }
-  });
-
-  it("keeps an initial external-status outage in a quiet loading state", async () => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi: true, enableExternalObjects: true });
-    localStorage.setItem("paperclip:test-issues:company-1", JSON.stringify({ externalObjectStatuses: ["failed"] }));
-    mockExternalObjectsApi.getIssueSummaries.mockRejectedValue(new ApiError("tenant_app_unavailable", 503, null));
-    const store = createConnectivityStore({ browserOnline: false });
-    const { root, queryClient } = renderWithQueryClient(<ConnectivityProvider store={store}><IssuesList
-      issues={[createIssue({ id: "issue-failed" })]} agents={[]} projects={[]} viewStateKey="paperclip:test-issues"
-      onUpdateIssue={() => undefined}
-    /></ConnectivityProvider>, container);
-    try {
-      await waitForAssertion(() => expect(mockExternalObjectsApi.getIssueSummaries).toHaveBeenCalledOnce());
-      await waitForAssertion(() => expect(container.querySelector('[aria-label="Loading tasks"]')).not.toBeNull());
-      expect(container.querySelector('[role="alert"]')).toBeNull();
-      expect(container.textContent).not.toContain("No tasks match");
-      expect(container.textContent).not.toContain("tenant_app_unavailable");
-    } finally { act(() => root.unmount()); queryClient.clear(); store.dispose(); }
-  });
-
-  it.each([429, 503])("retains filtered rows after a cached external-status %s", async status => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi: true, enableExternalObjects: true });
-    localStorage.setItem("paperclip:test-issues:company-1", JSON.stringify({ externalObjectStatuses: ["failed"] }));
-    mockExternalObjectsApi.getIssueSummaries.mockResolvedValue({ summaries: { "issue-failed": { total: 1, byStatusCategory: { failed: 1 }, objects: [] } } });
-    const { root, queryClient } = renderWithQueryClient(<IssuesList
-      issues={[createIssue({ id: "issue-failed", title: "Retained filtered task" })]} agents={[]} projects={[]} viewStateKey="paperclip:test-issues"
-      onUpdateIssue={() => undefined}
-    />, container);
-    try {
-      await waitForAssertion(() => expect(container.textContent).toContain("Retained filtered task"));
-      const row = container.querySelector('[data-issue-row-id="issue-failed"]');
-      expect(row).not.toBeNull();
-      mockExternalObjectsApi.getIssueSummaries.mockRejectedValue(new ApiError("temporarily_unavailable", status, null));
-      await queryClient.invalidateQueries({ queryKey: ["external-objects"] });
-      await waitForAssertion(() => expect(mockExternalObjectsApi.getIssueSummaries).toHaveBeenCalledTimes(2));
-      expect(container.textContent).toContain("Retained filtered task");
-      expect(container.querySelector('[data-issue-row-id="issue-failed"]')).toBe(row);
-      expect(container.querySelector('[role="alert"]')).toBeNull();
-    } finally { act(() => root.unmount()); queryClient.clear(); }
-  });
-
-  it("offers hierarchy retry after a reachable first-read 429 while keeping matching tasks", async () => {
-    const parent = createIssue({ id: "human-root", title: "Readable root task", createdByUserId: "person" });
-    let failed = true;
-    mockIssuesApi.list.mockImplementation(async (_company, filters) => {
-      if (filters.parentIds && failed) throw new ApiError("rate_limited", 429, null);
-      return [];
-    });
-    const { root, queryClient } = renderWithQueryClient(<IssuesList
-      issues={[parent]} agents={[]} projects={[]} viewStateKey="paperclip:test-tree"
-      enableAgentCreatedVisibilityFilter onUpdateIssue={() => undefined}
-    />, container);
-    try {
-      const retry = () => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Retry hierarchy");
-      await waitForAssertion(() => expect(retry()).toBeDefined());
-      expect(container.textContent).toContain(parent.title);
-      expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-      expect(container.textContent).not.toContain("rate_limited");
-      failed = false;
-      await act(() => retry()!.click());
-      await waitForAssertion(() => expect(retry()).toBeUndefined());
-      expect(container.textContent).toContain(parent.title);
-    } finally { act(() => root.unmount()); queryClient.clear(); }
-  });
-
   it("renders server search results instead of filtering the full issue list locally", async () => {
     const localIssue = createIssue({ id: "issue-local", identifier: "PAP-1", title: "Local issue" });
     const serverIssue = createIssue({ id: "issue-server", identifier: "PAP-2", title: "Server result" });
@@ -874,7 +735,7 @@ describe("IssuesList", () => {
     await waitForAssertion(() => {
       expect(mockIssuesApi.list).toHaveBeenCalledWith("company-1", {
         q: "server",
-        projection: undefined,
+        archiveState: "active",
         projectId: undefined,
         limit: 200,
       }, { signal: expect.any(AbortSignal) });
@@ -909,7 +770,7 @@ describe("IssuesList", () => {
     await waitForAssertion(() => {
       expect(mockIssuesApi.list).toHaveBeenCalledWith("company-1", {
         q: "server",
-        projection: undefined,
+        archiveState: "active",
         projectId: undefined,
         parentId: "parent-1",
         limit: 200,
@@ -1200,6 +1061,7 @@ describe("IssuesList", () => {
   });
 
   it("hides the workflow blocker chip when a sub-issue is blocked only by its previous sibling", async () => {
+    localStorage.setItem("paperclip:test-issues:company-1", JSON.stringify({ showChildTasks: true, sortField: "workflow", sortDir: "asc" }));
     const firstChild = createIssue({
       id: "issue-first-child",
       identifier: "PAP-1",
@@ -1347,6 +1209,7 @@ describe("IssuesList", () => {
   });
 
   it("uses hierarchical checklist step numbers when nested rows render inline", async () => {
+    localStorage.setItem("paperclip:test-issues:company-1", JSON.stringify({ showChildTasks: true, sortField: "workflow", sortDir: "asc" }));
     const firstRoot = createIssue({
       id: "issue-first-root",
       identifier: "PAP-1",
@@ -1467,6 +1330,74 @@ describe("IssuesList", () => {
     });
   });
 
+  it.each([true])("restores typed project search without leaking to another project (streamlined=%s)", async streamlined => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+    const list = (projectId: string, initialSearch?: string) => <IssuesList issues={[]} agents={[]} projects={[]}
+      projectId={projectId} viewStateKey="paperclip:project-issues-view" initialSearch={initialSearch} onUpdateIssue={() => undefined} />;
+    const first = renderWithQueryClient(list("p1"), container);
+    await waitForMicrotaskAssertion(() => expect(first.queryClient.getQueryState(["auth", "session"])?.status).toBe("success"));
+    // Settle the shell flag before typing: an async switch replaces the list.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')!;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => { setter.call(input, "Engineering"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
+    await act(async () => first.root.unmount());
+    const second = renderWithQueryClient(list("p1"), container);
+    await waitForAssertion(() => expect(container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')?.value).toBe("Engineering"));
+    await act(async () => second.root.unmount());
+    const other = renderWithQueryClient(list("p2"), container);
+    await waitForAssertion(() => expect(container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')?.value).toBe(""));
+    await act(async () => other.root.unmount());
+    const clear = renderWithQueryClient(list("p1", ""), container);
+    await waitForMicrotaskAssertion(() => expect(clear.queryClient.getQueryState(["auth", "session"])?.status).toBe("success"));
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')?.value).toBe("");
+    await act(async () => clear.root.unmount());
+    const cleared = renderWithQueryClient(list("p1"), container);
+    await waitForAssertion(() => expect(container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')?.value).toBe(""));
+    await act(async () => cleared.root.unmount());
+  });
+
+  it.each([true])("drops a pending search draft when project scope changes before debounce (streamlined=%s)", async streamlined => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+    const list = (projectId: string) => <IssuesList issues={[]} agents={[]} projects={[]}
+      projectId={projectId} viewStateKey="paperclip:project-issues-view" onUpdateIssue={() => undefined} />;
+    const first = renderWithQueryClient(list("p1"), container);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')!;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => { setter.call(input, "Engineering"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => first.root.render(<QueryClientProvider client={first.queryClient}><TooltipProvider>{list("p2")}</TooltipProvider></QueryClientProvider>));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')?.value).toBe("");
+    await act(async () => first.root.unmount());
+    const restored = renderWithQueryClient(list("p2"), container);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')?.value).toBe("");
+    await act(async () => restored.root.unmount());
+  });
+
+  it.each([true])("an explicit empty URL search supersedes a pending draft without losing focus (streamlined=%s)", async streamlined => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+    const list = (initialSearch?: string) => <IssuesList issues={[]} agents={[]} projects={[]}
+      viewStateKey="paperclip:test-issues" initialSearch={initialSearch} onUpdateIssue={() => undefined} />;
+    const first = renderWithQueryClient(list(), container);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')!;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => { input.focus(); setter.call(input, "Engineering"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => first.root.render(<QueryClientProvider client={first.queryClient}><TooltipProvider>{list("")}</TooltipProvider></QueryClientProvider>));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
+    expect(container.querySelector('input[aria-label="Search tasks"]')).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("");
+    await act(async () => first.root.unmount());
+    const restored = renderWithQueryClient(list(), container);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')?.value).toBe("");
+    await act(async () => restored.root.unmount());
+  });
+
   it("debounces search updates so typing does not notify the page on every keystroke", async () => {
     vi.useFakeTimers();
 
@@ -1578,8 +1509,8 @@ describe("IssuesList", () => {
     });
 
     mockIssuesApi.list.mockImplementation((_companyId, filters) => {
-      if (filters?.displayStatus === "backlog") return Promise.resolve([backlogIssue]);
-      if (filters?.displayStatus === "done") return Promise.resolve([doneIssue]);
+      if (filters?.status === "backlog") return Promise.resolve([backlogIssue]);
+      if (filters?.status === "done") return Promise.resolve([doneIssue]);
       return Promise.resolve([]);
     });
 
@@ -1597,13 +1528,13 @@ describe("IssuesList", () => {
 
     await waitForAssertion(() => {
       expect(mockIssuesApi.list).toHaveBeenCalledWith("company-1", expect.objectContaining({
-        displayStatus: "backlog",
+        status: "backlog",
         limit: 200,
         includeRoutineExecutions: true,
         includeAgentCreatedTasks: false,
       }), { signal: expect.any(AbortSignal) });
       expect(mockIssuesApi.list).toHaveBeenCalledWith("company-1", expect.objectContaining({
-        displayStatus: "done",
+        status: "done",
         limit: 200,
         includeRoutineExecutions: true,
         includeAgentCreatedTasks: false,
@@ -1640,7 +1571,7 @@ describe("IssuesList", () => {
     );
 
     mockIssuesApi.list.mockImplementation((_companyId, filters) => {
-      if (filters?.displayStatus === "backlog") return Promise.resolve(backlogIssues);
+      if (filters?.status === "backlog") return Promise.resolve(backlogIssues);
       return Promise.resolve([]);
     });
 
@@ -1744,7 +1675,7 @@ describe("IssuesList", () => {
     );
 
     mockIssuesApi.list.mockImplementation((_companyId, filters) => {
-      if (filters?.displayStatus === "backlog") return Promise.resolve(cappedBacklogIssues);
+      if (filters?.status === "backlog") return Promise.resolve(cappedBacklogIssues);
       return Promise.resolve([]);
     });
 
@@ -1798,8 +1729,8 @@ describe("IssuesList", () => {
     });
   });
 
-  it.each([true, false])("retains loaded context while revealing a large automated tree (streamlined=%s)", async (streamlined) => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi: streamlined });
+  it.each([true])("retains loaded context while revealing a large automated tree (streamlined=%s)", async (streamlined) => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
     const parent = createIssue({ id: "human-root", createdByUserId: "person", originKind: "manual" });
     const children = Array.from({ length: 250 }, (_, index) => createIssue({
       id: `automated-child-${index}`, title: `Automated child ${index}`,
@@ -1808,7 +1739,7 @@ describe("IssuesList", () => {
     let holdNextRead = false;
     let releaseRead: (() => void) | undefined;
     mockIssuesApi.list.mockImplementation(async (_companyId, filters) => {
-      if (!filters.parentIds?.includes(parent.id)) return [];
+      if (filters.parentId !== parent.id) return [];
       const rows = children.slice(filters.offset ?? 0, (filters.offset ?? 0) + filters.limit);
       if (holdNextRead) {
         holdNextRead = false;
@@ -1816,11 +1747,26 @@ describe("IssuesList", () => {
       }
       return rows;
     });
+    const list = (projectId: string, issues: Issue[]) => (
+      <IssuesList issues={issues.map((issue) => ({ ...issue, projectId }))} agents={[]} projects={[]}
+        viewStateKey="paperclip:project-issues-view" projectId={projectId}
+        enableAgentCreatedVisibilityFilter onUpdateIssue={() => undefined} />
+    );
     const { root } = renderWithQueryClient(
-      <IssuesList issues={[parent]} agents={[]} projects={[]} viewStateKey="paperclip:test-tree"
-        enableAgentCreatedVisibilityFilter onUpdateIssue={() => undefined} />,
+      list("project-1", [parent]),
       container,
     );
+    await waitForAssertion(() => expect(container.querySelectorAll("[data-testid='issue-row']")).toHaveLength(1));
+    expect(mockIssuesApi.list.mock.calls.some(([, filters]) => filters.parentId === parent.id)).toBe(false);
+    const filterButton = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => /^(Filter|Filters)/.test(button.title || button.textContent || ""),
+    );
+    expect(filterButton).toBeDefined();
+    await act(async () => filterButton!.click());
+    const childToggle = Array.from(document.body.querySelectorAll("label")).find((label) => label.textContent?.includes("Show child tasks"));
+    expect(childToggle).toBeDefined();
+    await act(async () => childToggle!.click());
+    expect(loadSharedTaskView("company-1").filters?.showChildTasks).toBe(true);
     await waitForAssertion(() => expect(container.querySelectorAll("[data-testid='issue-row']")).toHaveLength(100));
     holdNextRead = true;
     act(() => {
@@ -1838,7 +1784,13 @@ describe("IssuesList", () => {
       expect(container.textContent).toContain("Automated child 249");
     }, 60);
     act(() => root.unmount());
-  });
+
+    const secondParent = createIssue({ id: "second-root", title: "Second project root" });
+    const secondChild = createIssue({ id: "second-child", parentId: secondParent.id, title: "Second project child" });
+    const second = renderWithQueryClient(list("project-2", [secondParent, secondChild]), container);
+    await waitForAssertion(() => expect(container.textContent).toContain("Second project child"));
+    act(() => second.root.unmount());
+  }, 15_000);
 
   it("keeps rendering local issue batches while the user stays near the bottom", async () => {
     const manyIssues = Array.from({ length: 420 }, (_, index) =>
@@ -1983,6 +1935,7 @@ describe("IssuesList", () => {
   });
 
   it("skips deferred row sizing for expanded parent rows with visible children", async () => {
+    localStorage.setItem("paperclip:test-issues:company-1", JSON.stringify({ showChildTasks: true }));
     const parentIssue = createIssue({
       id: "issue-parent",
       identifier: "PAP-1",
@@ -2125,7 +2078,7 @@ describe("IssuesList", () => {
     );
 
     await waitForAssertion(() => {
-      expect(container.textContent).toContain("Todo");
+      expect(container.textContent).toContain("Up Next");
       expect(container.textContent).toContain("Done");
       expect(container.textContent).toContain("Alpha");
       expect(container.textContent).toContain("Beta");
@@ -2293,47 +2246,8 @@ describe("IssuesList", () => {
     });
   });
 
-  it.each([true, false])("filters the real list, exposes the checkbox, and scopes search and board reads (streamlined=%s)", async (streamlined) => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi: streamlined });
-    const routine = createIssue({ id: "routine-result", title: "Routine report", originKind: "routine_execution" });
-    const manual = createIssue({ id: "manual-result", title: "Manual report", originKind: "manual", createdByUserId: "person" });
-    mockIssuesApi.list.mockResolvedValue([routine, manual]);
-    const { root, queryClient } = renderWithQueryClient(<IssuesList
-      issues={[routine, manual]} agents={[]} projects={[]} viewStateKey="paperclip:test-issues"
-      routineTasksOnly enableAgentCreatedVisibilityFilter initialSearch="report"
-      onUpdateIssue={() => undefined}
-    />, container);
-    try {
-      await waitForAssertion(() => {
-        expect(container.textContent).toContain("Routine report");
-        expect(container.textContent).not.toContain("Manual report");
-        expect(mockIssuesApi.list).toHaveBeenCalledWith("company-1", expect.objectContaining({
-          q: "report", originKind: "routine_execution", includeRoutineExecutions: true, includeAgentCreatedTasks: true,
-        }), expect.anything());
-      });
-      const filterButton = () => Array.from(document.body.querySelectorAll("button")).find(button =>
-        button.title.startsWith("Filters:") || button.textContent?.includes("Filters:"));
-      await act(() => filterButton()!.click());
-      await waitForAssertion(() => {
-        const row = Array.from(document.body.querySelectorAll("label")).find(label => label.textContent === "Routine tasks");
-        expect(row?.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")).toBe("true");
-      });
-      await act(() => filterButton()!.click());
-      await act(() => container.querySelector<HTMLButtonElement>('[aria-label="Board view"]')!.click());
-      await waitForAssertion(() => {
-        const columns = mockIssuesApi.list.mock.calls.filter(([, filters]) => filters.displayStatus);
-        expect(columns).toHaveLength(8);
-        for (const [, filters] of columns) expect(filters).toMatchObject({
-          q: "report", originKind: "routine_execution", includeRoutineExecutions: true, includeAgentCreatedTasks: true,
-        });
-      });
-    } finally {
-      act(() => root.unmount()); queryClient.clear();
-    }
-  });
-
-  it.each([true, false])("keeps visibility controls and fetching preferences synchronized (streamlined=%s)", async (streamlined) => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableStreamlinedUi: streamlined });
+  it.each([true])("keeps visibility controls and fetching preferences synchronized (streamlined=%s)", async (streamlined) => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
     function PreferenceProbe() {
       const included = useShowAgentCreatedTasks("company-1", "paperclip:test-issues");
       return <span data-testid="creation-preference">{String(included)}</span>;
@@ -2379,14 +2293,14 @@ describe("IssuesList", () => {
 
     await waitForAssertion(() => {
       const toggle = Array.from(document.body.querySelectorAll("label")).find(
-        (label) => label.textContent?.includes("Show agent-created tasks"),
+        (label) => label.textContent?.includes("show agent-created tasks"),
       );
       expect(toggle).not.toBeUndefined();
     });
 
     await act(async () => {
       const toggle = Array.from(document.body.querySelectorAll("label")).find(
-        (label) => label.textContent?.includes("Show agent-created tasks"),
+        (label) => label.textContent?.includes("show agent-created tasks"),
       );
       toggle?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await Promise.resolve();
@@ -2405,12 +2319,102 @@ describe("IssuesList", () => {
     await waitForAssertion(() => {
       expect(container.textContent).not.toContain("Routine issue");
       expect(container.querySelector("[data-testid='creation-preference']")?.textContent).toBe("false");
-      const label = Array.from(document.body.querySelectorAll("label")).find((element) => element.textContent?.includes("Show agent-created tasks"));
+      const label = Array.from(document.body.querySelectorAll("label")).find((element) => element.textContent?.includes("show agent-created tasks"));
       const checkbox = label?.querySelector("[role='checkbox'], input[type='checkbox']");
       expect(checkbox).not.toBeNull();
       expect(checkbox instanceof HTMLInputElement ? checkbox.checked : checkbox?.getAttribute("aria-checked") === "true").toBe(false);
     });
     act(() => root.unmount());
+  });
+
+  it.each([
+    { streamlined: true, project: false }, { streamlined: false, project: false },
+    { streamlined: true, project: true }, { streamlined: false, project: true },
+  ])("remembers positive child visibility independently of nesting and preserves status/search (%j)", async ({ streamlined, project }) => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+    const collectionKey = project ? "paperclip:project-issues-view" : "paperclip:test-issues";
+    const savedView = { statuses: ["todo"], nestingEnabled: false, viewMode: "list" };
+    localStorage.setItem(`${collectionKey}:company-1`, JSON.stringify(savedView));
+    localStorage.setItem(taskCollectionPreferencesStorageKey({ companyId: "company-1", collectionKey }), JSON.stringify({ version: 1, companyId: "company-1", collectionKey, viewState: savedView, columns: [] }));
+    const tasks = [
+      createIssue({ id: "root", title: "Matching root", status: "todo", parentId: null }),
+      createIssue({ id: "child", title: "Matching orphan child", status: "todo", parentId: "missing-parent" }),
+      createIssue({ id: "grandchild", title: "Matching grandchild", status: "todo", parentId: "child" }),
+      createIssue({ id: "done-root", title: "Matching done root", status: "done", parentId: null }),
+    ];
+    const list = <IssuesList issues={project ? tasks.map(task => ({...task,projectId:"p1"})) : tasks} agents={[]} projects={[]} projectId={project ? "p1" : undefined}
+      viewStateKey={collectionKey} initialSearch="Matching" searchWithinLoadedIssues onUpdateIssue={() => undefined} />;
+    const toggle = async () => {
+      const button = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(button => /^(Filter|Filters)/.test(button.title || button.textContent || ""));
+      expect(button).toBeDefined(); await act(async () => button!.click());
+      const label = Array.from(document.body.querySelectorAll("label")).find(label => label.textContent?.includes("Show child tasks"));
+      expect(label).toBeDefined(); await act(async () => label!.click());
+    };
+    const first = renderWithQueryClient(list, container);
+    await waitForAssertion(() => expect(container.textContent).toContain("Matching root"));
+    expect(container.textContent).not.toContain("Matching orphan child");
+    await toggle();
+    await waitForAssertion(() => {
+      expect(container.textContent).toContain("Matching root");
+      expect(container.textContent).toContain("Matching orphan child");
+      expect(container.textContent).toContain("Matching grandchild");
+      expect(container.textContent).not.toContain("Matching done root");
+    });
+    await act(async () => first.root.unmount());
+    const restored = renderWithQueryClient(list, container);
+    await waitForAssertion(() => {
+      expect(container.textContent).toContain("Matching root");
+      expect(container.textContent).toContain("Matching orphan child");
+      expect(container.textContent).not.toContain("Matching done root");
+      expect(container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]')?.value).toBe("Matching");
+    });
+    await toggle();
+    await waitForAssertion(() => expect(container.textContent).not.toContain("Matching orphan child"));
+    await act(async () => restored.root.unmount());
+    const cleared = renderWithQueryClient(list, container);
+    await waitForAssertion(() => expect(container.textContent).not.toContain("Matching orphan child"));
+    await act(async () => cleared.root.unmount());
+  });
+
+  it.each([true])("hides archived tasks by default and remembers explicit archive visibility (%s)", async streamlined => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+    const tasks = [createIssue({ id: "active-task", title: "Visible active task" }), createIssue({ id: "archived-task", title: "Archived conversation task", archivedAt: new Date() })];
+    const list = <IssuesList issues={tasks} agents={[]} projects={[]} viewStateKey="paperclip:archive-test" searchWithinLoadedIssues onUpdateIssue={() => undefined} />;
+    const first = renderWithQueryClient(list, container);
+    await waitForAssertion(() => expect(container.textContent).toContain("Visible active task"));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    expect(container.textContent).not.toContain("Archived conversation task");
+    const button = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(button => /^(Filter|Filters)/.test(button.title || button.textContent || ""));
+    await act(async () => button!.click());
+    const archivedCheckbox = Array.from(document.body.querySelectorAll<HTMLLabelElement>('[data-filter-section="Status"] label'))
+      .find(label => label.textContent === "Archived")?.querySelector<HTMLButtonElement>('[role="checkbox"]');
+    expect(archivedCheckbox).toBeDefined();
+    await act(async () => archivedCheckbox!.click());
+    await waitForAssertion(() => {
+      expect(container.textContent).toContain("Archived conversation task");
+      expect(container.textContent).toContain("Visible active task");
+    });
+    await act(async () => first.root.unmount());
+    const restored = renderWithQueryClient(list, container);
+    await waitForAssertion(() => {
+      expect(container.textContent).toContain("Archived conversation task");
+      expect(container.textContent).toContain("Visible active task");
+    });
+    await act(async () => restored.root.unmount());
+  });
+
+  it.each([true])("applies a chosen default before opening Filters and after company hydration (streamlined=%s)", async streamlined => {
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+    mockAuthApi.getSession.mockResolvedValue({user:{id:"u1"}});
+    const preset = vi.spyOn(taskFilterPresetsApi, "list").mockImplementation(async company => ({presets:[{id:"custom",name:"Default",filters:{...defaultIssueFilterState,statuses:[company === "company-1" ? "todo" : "blocked"]}}],defaultPresetId:"custom"}));
+    const list = <IssuesList issues={[createIssue({id:"todo",title:"Default todo",status:"todo"}),createIssue({id:"blocked",title:"Default blocked",status:"blocked"})]} agents={[]} viewStateKey="preset-test" onUpdateIssue={()=>undefined} />;
+    const {root,queryClient} = renderWithQueryClient(list, container);
+    try {
+      await waitForAssertion(()=>{expect(container.textContent).toContain("Default todo");expect(container.textContent).not.toContain("Default blocked");});
+      companyState.selectedCompanyId="company-2";
+      await act(async()=>root.render(<QueryClientProvider client={queryClient}><TooltipProvider>{list}</TooltipProvider></QueryClientProvider>));
+      await waitForAssertion(()=>{expect(container.textContent).toContain("Default blocked");expect(container.textContent).not.toContain("Default todo");});
+    } finally {await act(async()=>root.unmount());queryClient.clear();preset.mockRestore();companyState.selectedCompanyId="company-1";}
   });
 
   it("blurs the search input on Enter without clearing the query", async () => {
@@ -2657,6 +2661,7 @@ describe("IssuesList", () => {
   });
 
   it("places separators around expanded nested rows in visible order", async () => {
+    localStorage.setItem("paperclip:test-issues:company-1", JSON.stringify({ showChildTasks: true }));
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
     const threeDaysAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3, 12);
@@ -2726,6 +2731,39 @@ describe("IssuesList", () => {
       root.unmount();
     });
   });
+  it.each([{streamlined:true,project:true},{streamlined:true,project:false}])("locks project scopes and hides only their redundant controls (%j)",async({streamlined,project})=>{
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+    const key="paperclip:scope-proof";const saved={projects:project?["other"]:[],groupBy:"project",viewMode:"list",statuses:[]};
+    localStorage.setItem(`${key}:company-1`,JSON.stringify(saved));
+    const {root}=renderWithQueryClient(<IssuesList issues={[createIssue({id:"inside",title:"Inside target project",projectId:"target"}),createIssue({id:"outside",title:"Outside other project",projectId:"other"})]} projects={[{id:"target",name:"Target"},{id:"other",name:"Other"}] as Project[]} agents={[]} projectId={project?"target":undefined} viewStateKey={key} onUpdateIssue={()=>undefined}/>,container);
+    await waitForAssertion(()=>expect(container.textContent).toContain("Inside target project"));
+    expect(container.textContent?.includes("Outside other project")).toBe(!project);
+    const newTask=[...container.querySelectorAll("button")].find(button=>button.textContent?.trim()==="New Task");expect(newTask?.querySelector(".lucide-square-pen")).not.toBeNull();
+    expect(newTask?.classList.contains("h-8")).toBe(true);expect(newTask?.classList.contains("text-muted-foreground")).toBe(true);expect(newTask?.classList.contains("hover:text-foreground")).toBe(true);expect(container.querySelector('[aria-label="Search tasks"]')?.classList.contains("h-8")).toBe(true);
+    const sort=container.querySelector('[title="Sort"]') as HTMLElement;
+    if(sort){await act(async()=>sort.click());expect([...document.body.querySelectorAll("button")].some(button=>button.querySelector("span")?.textContent==="Project")).toBe(false);}
+    const filters=[...container.querySelectorAll<HTMLButtonElement>("button")].find(button=>/^(Filter|Filters)/.test(button.title||button.textContent||""))!;
+    await act(async()=>filters.click());expect(!!document.body.querySelector('[data-filter-section="Projects"]')).toBe(!project);
+    await act(async()=>(container.querySelector('[title="Group"]') as HTMLElement).click());
+    const projectGroup=[...document.body.querySelectorAll("button")].find(button=>button.querySelector("span")?.textContent==="Project");expect(!!projectGroup).toBe(!project);
+    const columns=container.querySelector('[title="Columns"]') as HTMLElement;
+    await act(async()=>{columns.dispatchEvent(new MouseEvent("pointerdown",{bubbles:true,button:0}));});
+    const projectColumn=[...document.body.querySelectorAll('[role="menuitemcheckbox"]')].find(item=>item.textContent?.startsWith("Project"));expect(!!projectColumn).toBe(!project);
+    await act(async()=>root.unmount());
+  });
+  it.each([true])("keeps project search scope ahead of conflicting runtime filters (streamlined=%s)",async streamlined=>{
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});mockIssuesApi.list.mockResolvedValue([createIssue({id:"inside",title:"Inside scoped search",projectId:"target"}),createIssue({id:"outside",title:"Outside scoped search",projectId:"other"})]);
+    const {root}=renderWithQueryClient(<IssuesList issues={[]} agents={[]} projects={[]} projectId="target" viewStateKey="paperclip:project-scope-search" initialSearch="scope" searchFilters={{projectId:"other"} as never} onUpdateIssue={()=>undefined}/>,container);
+    await waitForAssertion(()=>expect(mockIssuesApi.list).toHaveBeenCalledWith("company-1",expect.objectContaining({projectId:"target"}),expect.anything()));
+    await waitForAssertion(()=>expect(container.textContent).toContain("Inside scoped search"));expect(container.textContent).not.toContain("Outside scoped search");await act(async()=>root.unmount());
+  });
+
+ it.each([true])("uses the shared Inbox zero presentation on project task emptiness (streamlined=%s)",async streamlined=>{
+  mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
+  const {root}=renderWithQueryClient(<IssuesList issues={[]} projects={[]} agents={[]} projectId="project" viewStateKey="paperclip:empty-project" onUpdateIssue={()=>undefined}/>,container);
+  await waitForAssertion(()=>expect(container.textContent).toContain("Inbox zero."));expect(container.querySelector(".lucide-inbox")?.parentElement?.className).toContain("bg-transparent");expect(container.textContent).not.toContain("No tasks match");expect(container.textContent).not.toContain("Create Task");await act(async()=>root.unmount());
+ });
+
 });
 
 describe("legacy issue age separators", () => {

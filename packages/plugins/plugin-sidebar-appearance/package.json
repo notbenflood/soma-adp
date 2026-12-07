@@ -1,0 +1,27 @@
+{
+  "name": "@paperclipai/plugin-sidebar-appearance",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Optional Balanced Smoke sidebar appearance for the native Paperclip shell.",
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "paperclipPlugin": {
+    "manifest": "./dist/manifest.js",
+    "worker": "./dist/worker.js",
+    "ui": "./dist/ui/"
+  },
+  "devDependencies": {
+    "@paperclipai/plugin-sdk": "workspace:*",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.18",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "react": "^19.2.8"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  }
+}

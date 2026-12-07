@@ -54,7 +54,7 @@ export interface TaskTitleEvidenceInput {
 /** Grade real call/result/receipt evidence and persisted state, never model prose. */
 export function gradeTaskTitle(input: TaskTitleEvidenceInput) {
   const initial = record(input.initial), final = record(input.final), submitted = record(input.submitted);
-  const provisional = input.prompt.trim().replace(/\s+/g, " ").slice(0, 120);
+  const provisional = input.prompt.trim().split(/\s+/, 4).join(" ").slice(0, 120).trimEnd();
   const checks: Array<{ id: string; passed: boolean; detail: string }> = [];
   const check = (id: string, passed: boolean, detail: string) => checks.push({ id, passed, detail });
   const starts = new Map<string, { name: string; input: Record<string, unknown>; position: number; index: number }>();
@@ -95,7 +95,7 @@ export function gradeTaskTitle(input: TaskTitleEvidenceInput) {
   } else {
     const title = typeof final.title === "string" ? final.title : "";
     check("descriptive-title", title.trim() === title && title.length >= 8 && title.length <= 120
-      && title !== provisional && !input.prompt.startsWith(title) && !title.includes("CHECKLIST-")
+      && title.split(/\s+/).length <= 4 && title !== provisional && !input.prompt.startsWith(title) && !title.includes("CHECKLIST-")
       && /(rotat|replac|renew|expir)/i.test(title) && /\b(api|keys?|credentials?)\b/i.test(title), "A concise title describes the key-rotation request instead of copying the prompt prefix or answer receipt.");
     const terminalIndex = input.events.findIndex(event => event.eventType === "run.terminal");
     const finishIndex = Math.min(

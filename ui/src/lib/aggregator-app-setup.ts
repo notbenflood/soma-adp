@@ -38,10 +38,7 @@ export function aggregatorSetupAgent(agents: SetupAgent[]) {
 export function aggregatorAppSetupTask(appName: string, route: AggregatorAppRoute, account?: Pick<ToolConnection, "id" | "name">, agents: SetupAgent[] = []) {
   const providerName = route.provider === "composio" ? "Composio" : "Arcade";
   const accountInstruction = account ? ` Use the saved connection "${account.name}" (connection ID ${account.id}).` : "";
-  const requiredAccess = route.provider === "composio"
-    ? "For Composio setup, request COMPOSIO_SEARCH_TOOLS as Allowed and COMPOSIO_MANAGE_CONNECTIONS as Ask first; request any additional tool only when it is needed."
-    : "For Arcade setup, identify and request only the discovery and app authorization tools needed for the requested app.";
-  const permissionInstruction = `Before using provider tools, call connections_search for ${providerName}, then connection_request with service "${route.provider}"${account ? `, connectionId "${account.id}"` : ""}${route.provider === "composio" ? ', and toolNames ["COMPOSIO_SEARCH_TOOLS", "COMPOSIO_MANAGE_CONNECTIONS"]' : ", and the exact indexed toolNames needed for discovery and app authorization"}. If this agent lacks access, connection_request creates an embedded Grant access card for the human. ${requiredAccess} Wait for that card's recorded outcome and leave the task in_review while waiting. Do not replace it with a generic permission question or ask the human to change settings manually. Do not change permissions yourself or request access for all agents. After acceptance, verify the tools are available, then follow the provider steps below.`;
+  const permissionInstruction = "Use the service tools and saved connection configured for this instance. If access is missing, tell the requester which account or permission is needed.";
   const agent = aggregatorSetupAgent(agents);
   return {
     navigateOnCreate: true,

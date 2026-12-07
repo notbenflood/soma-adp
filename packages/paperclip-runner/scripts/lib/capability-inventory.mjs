@@ -53,7 +53,6 @@ const legacyMcpFoldTargets = {
   paperclipListGoals: "eval:su-parent-goal-01",
   paperclipGetGoal: "eval:su-parent-goal-01",
   paperclipListApprovals: "eval:ap-approval-wake-01",
-  paperclipCreateApproval: "eval:ap-board-approval-01",
   paperclipGetApproval: "eval:ap-approval-wake-01",
   paperclipGetApprovalIssues: "eval:ap-approval-wake-01",
   paperclipListApprovalComments: "eval:ap-approval-deny-01",
@@ -70,8 +69,6 @@ const legacyMcpFoldTargets = {
   paperclipRestoreIssueDocumentRevision: "eval:dp-base-revision-01",
   paperclipLinkIssueApproval: "eval:ap-board-approval-01",
   paperclipUnlinkIssueApproval: "eval:ap-board-approval-01",
-  paperclipApprovalDecision: "eval:ap-approval-wake-01",
-  paperclipAddApprovalComment: "eval:ap-approval-deny-01",
   paperclipApiRequest: "eval:rf-api-404-report-01",
 };
 
@@ -247,7 +244,7 @@ export async function buildMcpInventory(repoRoot) {
 
 export function validateInventories(inventories) {
   const errors = [];
-  const expectedCounts = { capabilities: 166, evaluations: 106, legacyMcpAliases: 42 };
+  const expectedCounts = { capabilities: 164, evaluations: 106, legacyMcpAliases: 39 };
   const normativeNames = ["capabilities", "evaluations"];
   const normativeRows = new Map();
   const globalNormativeIds = new Set();

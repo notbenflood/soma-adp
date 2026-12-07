@@ -18,7 +18,7 @@ const LENGTH_PREFIX_BYTES = 4;
 function startFakeBroker(
   handler: (request: Record<string, unknown>) => unknown,
 ): { socketPath: string; server: net.Server } {
-  const socketPath = path.join(os.tmpdir(), `tsh-broker-${randomUUID()}.sock`);
+  const socketPath = path.join(os.tmpdir(), `b-${randomUUID().replaceAll("-", "").slice(0, 16)}.sock`);
   const server = net.createServer((socket) => {
     const chunks: Buffer[] = [];
     let expected = -1;

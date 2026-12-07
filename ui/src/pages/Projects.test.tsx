@@ -11,6 +11,7 @@ import { Projects } from "./Projects";
 
 const mockProjectsApi = vi.hoisted(() => ({
   list: vi.fn(),
+  update: vi.fn(),
 }));
 
 const mockResourceMembershipsApi = vi.hoisted(() => ({
@@ -18,6 +19,8 @@ const mockResourceMembershipsApi = vi.hoisted(() => ({
   updateProject: vi.fn(),
 }));
 
+const mockAccess = vi.hoisted(() => ({ allowed: true }));
+vi.mock("../api/access", () => ({ accessApi: { getCurrentBoardAccess: async () => ({ companyIds: mockAccess.allowed ? ["company-1"] : [] }) } }));
 const mockOpenNewProject = vi.hoisted(() => vi.fn());
 const mockSetBreadcrumbs = vi.hoisted(() => vi.fn());
 
@@ -121,6 +124,7 @@ describe("Projects", () => {
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
+    mockAccess.allowed = true;
     mockProjectsApi.list.mockResolvedValue([
       makeProject({
         id: "project-c",
@@ -256,4 +260,83 @@ describe("Projects", () => {
     expect(hiddenDescriptionLine).not.toBeNull();
     expect(hiddenDescriptionLine?.className).toContain("min-h-4");
   });
+  it.each([["house", "House"], ["tree-palm", "Palm tree"], ["triangle", "Triangle"], ["dog", "Dog face"], ["comet", "Comet"], ["plane", "Plane"], ["sailboat", "Sailboat"], ["hard-hat", "Hard hat"], ["utensils", "Fork and knife"], ["sun", "Sun"], ["moon", "Moon"]])("searches and saves %s with detail-cache consistency and denied-save feedback", async (icon, label) => {
+    queryClient.setQueryData(["projects", "detail", "alpha"], makeProject({ id: "project-a", icon: "folder" }));
+    mockProjectsApi.update.mockImplementation(async (id, patch) => makeProject({ id, ...patch }));
+    await renderProjects();
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Change project icon and color"]')!;
+    expect(trigger.className).toContain("bg-transparent");
+    await act(async () => trigger.click());
+    await vi.waitFor(() => expect(document.querySelector('[aria-label="Search icons..."]') ?? document.querySelector('input[placeholder="Search icons..."]')).not.toBeNull());
+    const search = document.querySelector<HTMLInputElement>('input[placeholder="Search icons..."]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, label);
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const option = document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    expect(option).not.toBeNull();
+    await act(async () => option.click());
+    await vi.waitFor(() => expect(mockProjectsApi.update).toHaveBeenCalled());
+    const [id] = mockProjectsApi.update.mock.calls[0];
+    await vi.waitFor(() => expect(queryClient.getQueryData<Project>(["projects", "detail", id])?.icon).toBe(icon));
+    expect(queryClient.getQueryData<Project>(["projects", "detail", "alpha"])?.icon).toBe(icon);
+    mockProjectsApi.update.mockRejectedValue(new Error("Permission denied"));
+    await act(async () => option.click());
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("Permission denied"));
+  });
+
+  it("uses gradient swatches with the existing icon picker and preserves the shape when changing color", async () => {
+    let project = makeProject({ icon: "rocket" });
+    mockProjectsApi.list.mockImplementation(async () => [project]);
+    mockProjectsApi.update.mockImplementation(async (_id, patch) => {
+      project = { ...project, ...patch };
+      return project;
+    });
+    await renderProjects();
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Change project icon and color"]')!;
+    const option = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    async function choose(label: string) {
+      await vi.waitFor(() => expect(option(label)?.disabled).toBe(false));
+      await act(() => option(label).click());
+    }
+
+    await act(() => trigger.click());
+    expect(option("rocket").getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelectorAll('[aria-label="Gradient colors"] button')).toHaveLength(20);
+    expect(document.querySelector('[aria-label="Solid colors"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="Project appearance mode"]')).toBeNull();
+
+    await choose("Ocean blue");
+    expect(mockProjectsApi.update).toHaveBeenLastCalledWith("project-a", { icon: "image:ocean-blue:rocket" }, "company-1");
+    await vi.waitFor(() => expect(trigger.querySelector('image[href="/project-images/ocean-blue.jpg"]')).not.toBeNull());
+
+    await choose("Lavender and honey");
+    expect(mockProjectsApi.update).toHaveBeenLastCalledWith("project-a", { icon: "image:lavender-honey:rocket" }, "company-1");
+    await vi.waitFor(() => expect(option("Lavender and honey").getAttribute("aria-pressed")).toBe("true"));
+
+    await choose("Full square");
+    expect(mockProjectsApi.update).toHaveBeenLastCalledWith("project-a", { icon: "image:lavender-honey" }, "company-1");
+    await vi.waitFor(() => expect(trigger.querySelector('img[src="/project-images/lavender-honey.jpg"]')).not.toBeNull());
+
+    await act(() => trigger.click());
+    await act(() => trigger.click());
+    expect(option("Full square").getAttribute("aria-pressed")).toBe("true");
+    expect(option("Lavender and honey").getAttribute("aria-pressed")).toBe("true");
+
+    await choose("Reset to neutral gray");
+    expect(mockProjectsApi.update).toHaveBeenLastCalledWith("project-a", { color: null, icon: "square" }, "company-1");
+    await vi.waitFor(() => expect(trigger.querySelector("span.bg-current")).not.toBeNull());
+    expect(option("Full square").getAttribute("aria-pressed")).toBe("true");
+
+    await choose("rocket");
+    expect(mockProjectsApi.update).toHaveBeenLastCalledWith("project-a", { icon: "rocket" }, "company-1");
+  });
+
+  it("keeps viewer icons plain without exposing edit controls", async () => {
+    mockAccess.allowed = false;
+    await renderProjects();
+    expect(container.querySelector('[aria-label="Change project icon and color"]')).toBeNull();
+    expect(mockProjectsApi.update).not.toHaveBeenCalled();
+  });
+
 });

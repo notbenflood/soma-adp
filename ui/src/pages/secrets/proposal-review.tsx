@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/select";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -24,6 +25,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToastActions } from "../../context/ToastContext";
 import { secretsApi } from "../../api/secrets";
+import { ApiError } from "../../api/client";
 import { queryKeys } from "../../lib/queryKeys";
 import {
   aliasFromConfigPath,
@@ -33,7 +35,6 @@ import {
 import { cn } from "../../lib/utils";
 import { copyTextToClipboard } from "../../lib/clipboard";
 import { SecretPathName } from "./SecretPathName";
-import { describeError } from "@/api/errors";
 
 /* -------------------------------------------------------------------------- */
 /* Presentation helpers (shared by the tab + agent-settings surfaces)         */
@@ -186,7 +187,9 @@ export function bindingSecretLabel(proposal: SecretProposalView): {
 }
 
 function readableError(error: unknown): string {
-  return describeError(error).body;
+  if (error instanceof ApiError) return error.message || `Request failed: ${error.status}`;
+  if (error instanceof Error) return error.message;
+  return "Something went wrong. Try again.";
 }
 
 /* -------------------------------------------------------------------------- */
@@ -461,7 +464,7 @@ function ApproveDialog({
                 {localConfigs.length > 0 ? (
                   <div className="space-y-1">
                     <Label htmlFor="approve-provider-config">Provider vault</Label>
-                    <select
+                    <NativeSelect
                       id="approve-provider-config"
                       value={draft.providerConfigId}
                       onChange={(event) =>
@@ -475,7 +478,7 @@ function ApproveDialog({
                           {config.displayName}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
                 ) : null}
 

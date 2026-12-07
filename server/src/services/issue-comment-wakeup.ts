@@ -1,5 +1,6 @@
 export function shouldWakeAssigneeForIssueComment(input: {
   selfComment: boolean;
+  humanFollowUpOnDoneIssue?: boolean;
   resumeRequested: boolean;
   commentCreatedByRunId?: string | null;
   issueAtCommentStart: {
@@ -23,6 +24,7 @@ export function shouldWakeAssigneeForIssueComment(input: {
   }
   return (
     input.reopened ||
+    (input.humanFollowUpOnDoneIssue === true && input.currentStatus === "done" && !sourceRunId) ||
     (input.currentStatus !== "done" && input.currentStatus !== "cancelled")
   );
 }

@@ -17,7 +17,7 @@ import {
   Hash,
   Home,
   Layers,
-  MoreHorizontal,
+  MoreVertical,
   MoveRight,
   Plus,
   Search,
@@ -573,7 +573,7 @@ function TreeBranch({
 
   return (
     <div>
-      <div
+      <div data-item-actions
         className={cn(
           "group grid grid-cols-(--gtc-folder-row-actions) items-center gap-2 rounded-md pr-2 text-sm transition-colors hover:bg-accent/40",
           active ? "bg-accent/60 text-foreground" : "text-muted-foreground",
@@ -626,14 +626,14 @@ function TreeBranch({
         <span className="text-right text-xs tabular-nums text-muted-foreground">{folder.itemCount}</span>
         {editable || canNest ? (
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            <DropdownMenuTrigger itemActions asChild>
               <Button
                 variant="ghost"
                 size="icon-sm"
                 className="h-6 w-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
                 aria-label={`Folder actions for ${label}`}
               >
-                <MoreHorizontal className="h-3.5 w-3.5" />
+                <MoreVertical className="h-3.5 w-3.5" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

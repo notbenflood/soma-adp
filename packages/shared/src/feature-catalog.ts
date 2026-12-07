@@ -82,13 +82,6 @@ export const INSTANCE_FEATURE_CATALOG: Record<InstanceFeatureKey, FeatureCatalog
     cloudDefault: false,
     selfHostedDefault: false,
   },
-  remoteWorkspaceStorageEnabled: {
-    title: "Remote workspace storage",
-    description: "Keep eligible new native sandbox workspaces remote when durable storage is configured, and save verified snapshots in object storage.",
-    tier: "managed",
-    cloudDefault: true,
-    selfHostedDefault: true,
-  },
   enableIsolatedWorkspacesByDefault: {
     title: "Isolated Workspaces By Default",
     description:
@@ -100,14 +93,6 @@ export const INSTANCE_FEATURE_CATALOG: Record<InstanceFeatureKey, FeatureCatalog
   enableStreamlinedLeftNavigation: {
     title: "Streamlined Left Navigation",
     description: "Use the streamlined main sidebar navigation layout.",
-    tier: "preference",
-    cloudDefault: true,
-    selfHostedDefault: true,
-  },
-  enableStreamlinedUi: {
-    title: "Streamlined UI",
-    description:
-      "Use the streamlined application shell, shared task collections, focused task detail layout, contextual navigation, and simplified main sidebar.",
     tier: "preference",
     cloudDefault: true,
     selfHostedDefault: true,
@@ -198,14 +183,6 @@ export const INSTANCE_FEATURE_CATALOG: Record<InstanceFeatureKey, FeatureCatalog
     cloudDefault: false,
     selfHostedDefault: false,
   },
-  enableCombinedInboxTasks: {
-    title: "Combined Inbox + Task List",
-    description:
-      "Inbox becomes a set of views inside Tasks: one Tasks row in the nav carries the unread badge, and a Views menu reaches every inbox and task view.",
-    tier: "managed",
-    cloudDefault: false,
-    selfHostedDefault: false,
-  },
   enableArtifactsV1: {
     title: "Artifacts V1",
     description:
@@ -219,14 +196,6 @@ export const INSTANCE_FEATURE_CATALOG: Record<InstanceFeatureKey, FeatureCatalog
     description:
       "Add the Conference Room team chat, the live activity feed, and the redesigned onboarding; restyles task threads as chat bubbles.",
     tier: "managed",
-    cloudDefault: false,
-    selfHostedDefault: false,
-  },
-  enableClassicTaskInterface: {
-    title: "Classic Task Interface",
-    description:
-      "Restore the pre-chat task detail page: the page-level header with inline description editor, the plain comment thread, and the fixed Properties sidebar. Chat-only features (streaming activity folding, inline plan/question cards, the three-mode composer) are unavailable in the classic view.",
-    tier: "preference",
     cloudDefault: false,
     selfHostedDefault: false,
   },

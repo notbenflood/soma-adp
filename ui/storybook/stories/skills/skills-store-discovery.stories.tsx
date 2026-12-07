@@ -291,7 +291,7 @@ function DiscoveryGridHarness({
       loading={false}
       error={null}
       totalCount={cards.length}
-      onCreate={() => {}}
+
       onImport={() => {}}
       onImportFromProject={() => {}}
       onBrowseDiscover={() => {

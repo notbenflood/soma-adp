@@ -13,6 +13,6 @@ describe("gitignore: .paperclip-runtime/", () => {
     ).trim();
     // Output format: <source>:<line>:<pattern>\t<path>
     // Asserts that the rule comes from .gitignore and matches .paperclip-runtime/
-    expect(output).toMatch(/^\.gitignore:\d+:\.paperclip-runtime\//);
+    expect(output).toMatch(/^(?:code\/)?\.gitignore:\d+:\.paperclip-runtime\//);
   });
 });

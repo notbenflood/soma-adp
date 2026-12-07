@@ -1,7 +1,5 @@
 import { nativeProviderCatalogFor } from "../../native-provider-catalogs.js";
-import { restConnectorFor } from "../../connectors/rest-registry.js";
 import { googleWorkspaceToolTarget } from "@paperclipai/shared";
-import { BROWSER_USE_TOOLS } from "@paperclipai/shared";
 import { isMemoryConnectorId } from "@paperclipai/shared";
 import { toolConnections } from "@paperclipai/db";
 import type { ToolRiskLevel } from "@paperclipai/shared";
@@ -134,9 +132,6 @@ export function classifyRisk(
     if (verbMatches(tool.name, "delete|remove|destroy|unpublish")) return "destructive";
     if (annotations.readOnlyHint === false || annotations.writeHint === true) return "write";
     return reviewedReads.has(tool.name) ? "read" : "write";
-  }
-  if (sourceTemplateKey === "browser-use-cloud") {
-    return BROWSER_USE_TOOLS.find(t => t.name === tool.name)?.annotations.readOnlyHint ? "read" : "destructive";
   }
   // Fireflies sharing, moving, and access revocation are mutations even when
   // a provider omits annotations or mistakenly advertises a read hint.
@@ -292,5 +287,5 @@ export function isGoogleWorkspaceToolAllowed(
 export function shouldQuarantineNewEntries(
   connection: typeof toolConnections.$inferSelect,
 ): boolean {
-  return Boolean(nativeProviderCatalogFor(connection) || restConnectorFor(connection)) || asRecord(connection.config).quarantineNewEntries === true;
+  return Boolean(nativeProviderCatalogFor(connection)) || asRecord(connection.config).quarantineNewEntries === true;
 }

@@ -177,12 +177,12 @@ describePostgres("agent action audit routes", () => {
   it("denies agents and board users without the audit permission", async () => {
     const { company, agent } = await seed();
     const agentResponse = await request(await createApp(db, {
-      type: "agent", agentId: agent.id, companyId: company.id, source: "agent_jwt",
+      type: "agent", agentId: agent.id, companyId: company.id, runId: null, source: "agent_jwt",
     })).get(`/api/companies/${company.id}/audit/agent-actions`);
     expect(agentResponse.status).toBe(403);
 
     const agentAllActorsResponse = await request(await createApp(db, {
-      type: "agent", agentId: agent.id, companyId: company.id, source: "agent_jwt",
+      type: "agent", agentId: agent.id, companyId: company.id, runId: null, source: "agent_jwt",
     })).get(`/api/companies/${company.id}/audit/agent-actions?actorScope=all`);
     expect(agentAllActorsResponse.status, JSON.stringify(agentAllActorsResponse.body)).toBe(200);
     expect(agentAllActorsResponse.body.items).toHaveLength(3);
@@ -292,7 +292,7 @@ describePostgres("agent action audit routes", () => {
     }
   });
 
-  it("merges historical case changes into filtered audit before privacy and cursor pagination", async () => {
+  it("merges company case changes before audit cursor pagination and detail redaction", async () => {
     const { company, agent, issue } = await seed();
     await db.update(issues).set({ visibility: "private", assigneeAgentId: agent.id }).where(eq(issues.id, issue.id));
     const [openCase, privateCase] = await db.insert(cases).values([
@@ -319,18 +319,19 @@ describePostgres("agent action audit routes", () => {
       items.push(...response.body.items);
       cursor = response.body.nextCursor;
     } while (cursor);
-    expect(items.map(item => item.id)).toEqual([mirroredHandoff.id, events[1].id, events[0].id]);
-    expect(items.every(item => item.entityId === openCase.id && item.agentId === null && item.details === null)).toBe(true);
-    expect(items[0].entity).toMatchObject({ case: { id: openCase.id, identifier: openCase.identifier, title: "Morning coffee" } });
+    expect(items.map(item => item.id)).toEqual([events[3].id, mirroredHandoff.id, events[1].id, events[0].id]);
+    expect(items.every(item => item.agentId === null && item.details === null)).toBe(true);
+    expect(items[0].entityId).toBe(privateCase.id);
+    expect(items[1].entity).toMatchObject({ case: { id: openCase.id, identifier: openCase.identifier, title: "Morning coffee" } });
     const scoped = await request(app).get(`/api/companies/${company.id}/audit/agent-actions?actorScope=all&entityType=case&entityId=${openCase.id}`);
     expect(scoped.status).toBe(200);
-    expect(scoped.body.items.map((item: { id: string }) => item.id)).toEqual(items.map(item => item.id));
+    expect(scoped.body.items.map((item: { id: string }) => item.id)).toEqual(items.filter(item => item.entityId === openCase.id).map(item => item.id));
     const byIdentifier = await request(app).get(`/api/companies/${company.id}/audit/agent-actions?actorScope=all&entityType=case&entityId=${openCase.identifier.toLowerCase()}`);
     expect(byIdentifier.status).toBe(200);
-    expect(byIdentifier.body.items.map((item: { id: string }) => item.id)).toEqual(items.map(item => item.id));
+    expect(byIdentifier.body.items.map((item: { id: string }) => item.id)).toEqual(items.filter(item => item.entityId === openCase.id).map(item => item.id));
     const hidden = await request(app).get(`/api/companies/${company.id}/audit/agent-actions?actorScope=all&entityType=case&entityId=${privateCase.id}`);
     expect(hidden.status).toBe(200);
-    expect(hidden.body).toMatchObject({ items: [], nextCursor: null });
+    expect(hidden.body).toMatchObject({ items: [{ id: events[3].id, agentId: null, details: null }], nextCursor: null });
     await request(app).get(`/api/companies/${company.id}/audit/agent-actions?actorScope=all&entityType=case&agentId=${agent.id}`).expect(403);
   });
 

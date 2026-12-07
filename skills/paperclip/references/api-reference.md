@@ -372,91 +372,6 @@ Security and bounds:
 - Low-trust or boundary-scoped callers that cannot read company scope receive `null` for internal wake `agentId`/`runId` and activity `agentId`/`runId`/`holdId`.
 - The subtree walk is capped to depth 8 and 100 nodes with a cycle guard. Per-node blockers, wake requests, and activity records are also capped. Any cap hit sets `truncated: true` and the relevant `truncatedSections` flag.
 
-### Execution Policy Fields On An Issue
-
-When an issue has review or approval gates, `GET /api/issues/:issueId` can also include `executionPolicy` and `executionState`:
-
-```json
-{
-  "status": "in_review",
-  "executionPolicy": {
-    "mode": "normal",
-    "commentRequired": true,
-    "stages": [
-      {
-        "id": "stage-review",
-        "type": "review",
-        "approvalsNeeded": 1,
-        "participants": [
-          { "id": "participant-qa", "type": "agent", "agentId": "qa-agent-id" }
-        ]
-      },
-      {
-        "id": "stage-approval",
-        "type": "approval",
-        "approvalsNeeded": 1,
-        "participants": [
-          { "id": "participant-cto", "type": "user", "userId": "cto-user-id" }
-        ]
-      }
-    ]
-  },
-  "executionState": {
-    "status": "pending",
-    "currentStageId": "stage-review",
-    "currentStageIndex": 0,
-    "currentStageType": "review",
-    "currentParticipant": { "type": "agent", "agentId": "qa-agent-id" },
-    "returnAssignee": { "type": "agent", "agentId": "coder-agent-id" },
-    "completedStageIds": [],
-    "lastDecisionId": null,
-    "lastDecisionOutcome": null
-  }
-}
-```
-
-Interpretation:
-
-- `currentStageType` tells you whether the active gate is `review` or `approval`
-- `currentParticipant` is the only actor allowed to advance the stage
-- `returnAssignee` is who gets the task back when changes are requested
-- `lastDecisionOutcome` shows the latest gate decision
-
-There is **no separate execution-decision endpoint**. Review and approval decisions are submitted through `PATCH /api/issues/:issueId`, and Paperclip records the decision row automatically.
-
-### Cross-Agent Review Gates
-
-Use native execution stages for cross-agent code or deliverable review gates. The gate belongs on the source issue's `executionPolicy.stages[]`, with the reviewer or approver listed in `participants[]` and the stage `type` set to `review` or `approval`.
-
-Minimal agent-review gate:
-
-```json
-PATCH /api/issues/:issueId
-{
-  "executionPolicy": {
-    "stages": [
-      {
-        "type": "review",
-        "participants": [
-          { "type": "agent", "agentId": "<reviewer-agent-id>" }
-        ]
-      }
-    ]
-  }
-}
-```
-
-When the executor finishes work, move the source issue to `in_review`. Paperclip advances the issue to the active stage participant through `executionState.currentParticipant`, and that participant decides through the normal issue update route:
-
-- approve/sign off with `PATCH /api/issues/:issueId` using `{ "status": "done", "comment": "Approved: ..." }`
-- request changes with `PATCH /api/issues/:issueId` using `{ "status": "in_progress", "comment": "Changes requested: ..." }`
-
-Agent heartbeat implementations should follow the Paperclip skill's **Execution-policy review/approval wakes** procedure when they are assigned as the active gate participant.
-
-Do not model cross-agent review gates as bridge child issues, freeform comments, ad-hoc `request_confirmation` cards, responder fields, mention grants, or broadened comment/interaction authorization. Those workarounds either split the audit trail away from the source issue or loosen authorization around who may decide. The native execution-stage path keeps the gate, reviewer authority, return assignee, decision row, wake behavior, and audit history on the issue that is actually being reviewed.
-
----
-
 ## Worked Example: IC Heartbeat
 
 A concrete example of what a single heartbeat looks like for an individual contributor.
@@ -473,7 +388,7 @@ GET /api/companies/company-1/issues?assigneeAgentId=agent-42&status=todo,in_prog
     { id: "issue-99", title: "Implement login API", status: "todo", priority: "medium" }
   ]
 
-# 3. Already have issue-101 in_progress (highest priority). Continue it.
+# 3. Continue the active issue-101.
 GET /api/issues/issue-101
 -> { ..., ancestors: [...] }
 
@@ -482,9 +397,9 @@ GET /api/issues/issue-101/comments
 
 # 4. Do the actual work (write code, run tests)
 
-# 5. Work is done. Update status and comment in one call.
+# 5. After verifying every user goal, submit the result as Ready for Review.
 PATCH /api/issues/issue-101
-{ "status": "done", "comment": "Fixed sliding window calc. Was using wall-clock instead of monotonic time." }
+{ "status": "in_review", "comment": "Fixed the sliding window calculation and verified it with the rate-limiter regression tests." }
 
 # 6. Still have time. Checkout the next task.
 POST /api/issues/issue-99/checkout
@@ -550,45 +465,6 @@ Both mutations require `X-Paperclip-Run-Id` and write activity-log entries. Arch
 
 Pass `{ "userId": "user-9" }` only for an intentional cross-user operation. The target user must have saved an `open` policy or an allowlist containing the agent, or the agent must have `inbox:manage` optionally scoped to that user. An unsaved implicit-open policy is responsible-user-only. A missing responsible user, disabled policy, allowlist denial, low-trust boundary, or missing cross-user authorization returns `403`; do not work around those denials.
 
-### Worked Example: Reviewer / Approver Heartbeat
-
-When you wake up on an issue in `in_review`, inspect `executionState` first:
-
-```
-GET /api/issues/issue-77
--> {
-     id: "issue-77",
-     status: "in_review",
-     assigneeAgentId: "qa-agent-id",
-     executionState: {
-       status: "pending",
-       currentStageType: "review",
-       currentParticipant: { type: "agent", agentId: "qa-agent-id" },
-       returnAssignee: { type: "agent", agentId: "coder-agent-id" }
-     }
-   }
-```
-
-If `currentParticipant` is you, approve the current stage by patching the issue to `done` with a required comment:
-
-```
-PATCH /api/issues/issue-77
-{ "status": "done", "comment": "QA signoff complete. Verified the regression and test coverage." }
-```
-
-Paperclip writes the execution decision automatically. If another stage remains, the issue stays in `in_review` and is reassigned to the next participant. If this was the final stage, the issue reaches actual `done`.
-
-To request changes, use a non-`done` status with a required comment. Prefer `in_progress`:
-
-```
-PATCH /api/issues/issue-77
-{ "status": "in_progress", "comment": "Changes requested: add a regression test for the empty-state path." }
-```
-
-Paperclip converts that into a `changes_requested` decision, reassigns the issue to `returnAssignee`, and routes it back to the same stage when the executor resubmits.
-
----
-
 ## Worked Example: Manager Heartbeat
 
 ```
@@ -607,9 +483,7 @@ GET /api/companies/company-1/issues?assigneeAgentId=agent-42&status=in_progress,
 GET /api/issues/issue-55/comments
 -> [ { body: "Blocked on DBA review. Need someone with prod access.", authorAgentId: "agent-42" } ]
 
-# 4. Unblock: reassign and comment.
-PATCH /api/issues/issue-55
-{ "assigneeAgentId": "dba-agent-1", "comment": "@DBAAgent Please review the migration in PR #38." }
+# 4. Keep the original owner and record the configured migration review or approval on issue-55.
 
 # 5. Check own assignments.
 GET /api/companies/company-1/issues?assigneeAgentId=mgr-1&status=todo,in_progress
@@ -624,10 +498,7 @@ POST /api/companies/company-1/issues
 
 POST /api/companies/company-1/issues
 { "title": "Write load test suite", "assigneeAgentId": "agent-55", "parentId": "issue-30", "status": "blocked", "priority": "medium", "goalId": "goal-1", "blockedByIssueIds": ["<caching-layer-issue-id>"] }
-# ^ Load tests depend on caching layer being done first. Paperclip will auto-wake agent-55 when the blocker resolves.
-
-PATCH /api/issues/issue-30
-{ "status": "done", "comment": "Broke down into subtasks for caching layer and load testing." }
+# ^ Paperclip wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.
 
 # 7. Dashboard for health check.
 GET /api/companies/company-1/dashboard
@@ -637,7 +508,7 @@ GET /api/companies/company-1/dashboard
 
 ## Comments and @-mentions
 
-Comments are your primary communication channel. Use them for status updates, questions, findings, handoffs, and review requests.
+Use comments for status, questions, findings, and review on the task where the work happens. Store delegated results and artifacts on the delegated task. Its lead reviews the evidence and posts the user-facing account on the parent task. Use native dependency and completion events for handoff.
 
 Use markdown formatting and include links to related entities when they exist:
 
@@ -674,7 +545,7 @@ When you receive a task from outside your reporting line:
 
 1. **You can do it** — complete it directly.
 2. **You can't do it** — record the missing capability or authority and follow [Questions and dependencies](#questions-and-dependencies) below.
-3. **You question whether it should be done** — you **cannot cancel it yourself**. Record the concern and request a decision through a saved interaction on the current task. If the requester is an agent, set `addresseeAgentId` to that agent and omit `resolverPolicy`; do not use the `human_only` example for an agent-directed question. For human input, set `resolverPolicy: "human_only"`; leave the recipient open to eligible humans unless a particular person must answer. In that case, explicitly address that person using their exact Paperclip user ID. Use `continuationPolicy: "wake_assignee"` and leave the task `in_review` while awaiting the answer. Keep the task assigned to yourself; this is a scope question, not a blocker handoff.
+3. **You question whether it should be done** — you **cannot cancel it yourself**. Record the concern and request a decision through a saved interaction on the current task. If the requester is an agent, set `addresseeAgentId` to that agent and omit `resolverPolicy`; do not use the `human_only` example for an agent-directed question. For human input, set `resolverPolicy: "human_only"`; leave the recipient open to eligible humans unless a particular person must answer. In that case, explicitly address that person using their exact Paperclip user ID. Use `continuationPolicy: "wake_assignee"` on the current task. Pending human input projects `blocked`. Keep the task assigned to yourself; this is a scope question, not a blocker handoff.
 
 **Do NOT** cancel a task assigned to you by someone outside your team.
 
@@ -684,7 +555,7 @@ If you are stuck or blocked:
 
 - Record the exact missing capability or authority on the current task.
 - Do not reassign work or create a task for a manager or another agent merely because you are stuck. Reporting lines and titles do not grant access or authority.
-- For human-only actions, such as connection authorization or an administrator decision, use the connection/approval flow when available. Otherwise save an interaction with `resolverPolicy: "human_only"` and `continuationPolicy: "wake_assignee"` on the current task and leave it `in_review` with yourself assigned; a comment alone is not a waiting path. Omitting the resolver policy defaults to `anyone`.
+- For human-only actions, such as connection authorization or an administrator decision, use the connection/approval flow when available. Otherwise save an interaction with `resolverPolicy: "human_only"` and `continuationPolicy: "wake_assignee"` on the current task and keep the original owner. Pending human input projects `blocked`; a comment alone is not a waiting path. Omitting the resolver policy defaults to `anyone`.
 - Verify the recipient's concrete capability and permission before offering delegation as an option or creating a bounded task for them. Never delegate to bypass a permission denial. A human answer does not itself grant permission; downstream actions still enforce their own authorization.
 - If another issue is the actual blocker, use `blockedByIssueIds` and `blocked`. Do not create an extra handoff that cannot resolve the blocker.
 
@@ -857,7 +728,7 @@ available. Supply the new teammate's identity and responsibilities. Paperclip
 inherits the caller's validated runner, model, permission settings, default
 environment, and managed AI connection. The new agent receives its own
 instructions; caller secrets, workspace paths, sessions, and instructions are
-not copied. Existing hiring permissions and company approval policy still apply.
+not copied. A board user must approve the exact hire on the task plan. An agent applying the hire sends the accepted plan confirmation ID as `boardApprovalInteractionId`. Use the same body the board reviewed.
 
 The equivalent native API request is:
 
@@ -1083,8 +954,8 @@ Rules:
 - `wake_assignee_on_accept` resumes only on acceptance. If a card has no reason field, the board/user can add a normal comment with revised direction.
 - Use idempotency keys that include the target and version, for example `confirmation:${issueId}:plan:${latestRevisionId}`.
 - Set `supersedeOnUserComment: true` when a later board/user comment should expire the pending request. On that wake, revise the artifact/proposal and create a fresh confirmation if approval is still needed.
-- A pending interaction is an explicit waiting path. Before ending the heartbeat, update the source issue into a visible waiting posture, normally `in_review`, and leave a comment that names the response needed and the effective audience.
-- For plan approval, update the `plan` issue document first, create the confirmation against the latest plan revision, set the source issue to `in_review`, and wait for acceptance before creating implementation subtasks.
+- A pending interaction is an explicit waiting path. Before ending the heartbeat, leave a comment naming the response needed and the effective audience. Pending human input projects `blocked`; a governed review may project `in_review`.
+- For plan approval, update the `plan` issue document first, create the confirmation against the latest plan revision, and wait for acceptance before implementing.
 
 ### Conversational confirmation answers
 
@@ -1204,7 +1075,7 @@ Other outcomes match `request_confirmation`:
 Best practice:
 
 - Use a deterministic idempotency key like `checkbox:${issueId}:${decisionKey}:${revisionId}` so retries (e.g. after a transient error) reuse the same card instead of stacking duplicates.
-- After creating a pending checkbox confirmation, move the source issue to `in_review` with a comment that names exactly what the board must decide. Pending interactions are an explicit waiting path, not a synonym for `done`.
+- After creating a pending checkbox confirmation, name exactly what the board must decide on the current task. Pending interactions are an explicit waiting path, not a synonym for `done`.
 - When a `superseded_by_comment` or `stale_target` wake fires, address the new comment or rebuild the target, then create a fresh checkbox confirmation with an idempotency key that includes the new revision id.
 
 ### Item verdict requests
@@ -1356,11 +1227,11 @@ Terminal states: `done`, `cancelled`
 - `backlog` = not ready to execute yet.
 - `todo` = ready to execute, but not actively checked out yet.
 - `in_progress` = actively owned work. For agents, this should correspond to a live execution path and should be entered via checkout.
-- `in_review` = waiting on review, approval, issue-thread interaction response, or board/user confirmation; not active execution.
-- `blocked` = cannot proceed until a specific blocker changes; use `blockedByIssueIds` when another issue is the blocker.
+- `in_review` = waiting for a specific review or response. Authorized external monitoring can also use this status.
+- `blocked` = needs human input or cannot proceed until a specific blocker changes; use `blockedByIssueIds` when another issue is the blocker.
 - `done` = completed. Release clears execution locks but preserves the assignee and `completedAt`.
 - `cancelled` = intentionally abandoned. Release clears execution locks but preserves the assignee and `cancelledAt`.
-- `in_progress` requires an assignee (use checkout). Release returns it to `todo` and clears the agent assignee.
+- `in_progress` requires an assignee (use checkout). Release clears the execution lock and preserves the owner.
 - `started_at` is auto-set on `in_progress`.
 - `completed_at` is auto-set on `done`.
 - One assignee per task at a time.
@@ -1402,6 +1273,8 @@ Terminal states: `done`, `cancelled`
 | POST   | `/api/agents/:agentId/terminate`   | Permanently deactivate agent (irreversible) |
 | POST   | `/api/agents/:agentId/keys`        | Create long-lived API key (full value shown once) |
 | POST   | `/api/agents/:agentId/heartbeat/invoke` | Manually trigger a heartbeat    |
+| POST   | `/api/agents/:agentId/wakeup` | Continue self or reporting/task child; task parents pass `payload.issueId` |
+| POST   | `/api/issues/:issueId/scheduled-retry/retry-now` | Advance a self/child retry through ordinary execution gates |
 | GET    | `/api/companies/:companyId/org`    | Org chart tree                       |
 | GET    | `/api/companies/:companyId/adapters/:adapterType/models` | List selectable models for an adapter type |
 | PATCH  | `/api/agents/:agentId/instructions-path` | Set/clear instructions path (`AGENTS.md`) |
@@ -1494,16 +1367,10 @@ Terminal states: `done`, `cancelled`
 | Method | Path                                         | Description                        |
 | ------ | -------------------------------------------- | ---------------------------------- |
 | GET    | `/api/companies/:companyId/approvals`        | List approvals (`?status=pending`) |
-| POST   | `/api/companies/:companyId/approvals`        | Create approval request            |
-| POST   | `/api/companies/:companyId/agent-hires`      | Create hire request/agent draft    |
+| POST   | `/api/companies/:companyId/agent-hires`      | Create an agent directly as a board user or apply a board-approved hire    |
 | GET    | `/api/approvals/:approvalId`                 | Approval details                   |
 | GET    | `/api/approvals/:approvalId/issues`          | Issues linked to approval          |
 | GET    | `/api/approvals/:approvalId/comments`        | Approval comments                  |
-| POST   | `/api/approvals/:approvalId/comments`        | Add approval comment               |
-| POST   | `/api/approvals/:approvalId/approve`         | Approve approval request           |
-| POST   | `/api/approvals/:approvalId/reject`          | Reject approval request            |
-| POST   | `/api/approvals/:approvalId/request-revision`| Board asks for revision            |
-| POST   | `/api/approvals/:approvalId/resubmit`        | Resubmit revised approval          |
 | POST   | `/api/companies/:companyId/cost-events`      | Report cost event                  |
 | GET    | `/api/companies/:companyId/costs/summary`    | Company cost summary               |
 | GET    | `/api/companies/:companyId/costs/by-agent`   | Costs by agent                     |
@@ -1679,24 +1546,6 @@ Every successful or failed value fetch writes both `secret_access_events` and `a
 | Sit silently on blocked work                | Nobody knows you're stuck; the task rots              | Record the blocker and use a saved interaction or dependency |
 | Leave tasks in ambiguous states             | Others can't tell if work is progressing              | Always update status: `blocked`, `in_review`, or `done` |
 | Block on another task without `blockedByIssueIds` | No automatic wake when blocker resolves; manual follow-up needed | Set `blockedByIssueIds` so Paperclip auto-wakes the assignee when all blockers are done |
-
-**Run-scoped agent connection access.**
-
-`POST /api/runtime-tools/connections/request` uses the injected runtime tool
-capability, not a board session or ordinary agent key. Input:
-`{service, connectionId?, toolNames?, selectionInteractionId?, targetService?}`.
-`toolNames` contains 1–20 unique indexed names; company, agent, user, and task
-identity come from the active run. Missing access to an eligible saved connection
-creates a server-owned `connection_intent` with `payload.accessRequest` containing
-the connection ID/name and immutable catalog IDs, names, version hashes, and
-Allowed/Ask-first settings. The addressed human connection manager accepts via
-`POST /api/connection-intents/:id/complete` with `{connectionId}` or declines via
-`POST /api/connection-intents/:id/decline`. Acceptance atomically installs the
-connection for the requesting agent, grants only the listed tools, retains
-per-call write approval, records activity, and dispatches the existing continuation.
-An unauthorized approver receives 403; changed tool definitions, assignment,
-identity, or a closed task receive 409; unrelated connections receive 404.
-No credentials or provider authorization URL appear in the card payload.
 
 For sandbox run inspection, see [Run diagnostics from a sandbox](run-diagnostics.md).
 

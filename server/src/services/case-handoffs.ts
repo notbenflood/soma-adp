@@ -13,7 +13,7 @@ import { authorizationService, type AuthorizationActor } from "./authorization.j
 import { assertActorCanReadCase, assertCaseTrustedForExecution, canActorReceiveCase, retainCaseAccessSource } from "./case-access.js";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "./delivery-work-notifications.js";
 import { instanceSettingsService } from "./instance-settings.js";
-import { issueService } from "./issues.js";
+import { assertTaskOwnerUnchanged, issueService } from "./issues.js";
 import { documentService } from "./documents.js";
 import { applyCaseWorkflow, captureCaseWorkflow } from "./case-workflows.js";
 import type { CurrentCloudOwnerAuthority } from "./cloud-tenant-authority.js";
@@ -243,6 +243,7 @@ export function caseHandoffService(db: Db) {
     if (row.destinationKind !== "agent" || !row.toAgentId) throw conflict("Only agent handoffs can transfer a task");
     if (caseRow.workIssueId !== issue.id || caseRow.handoffVersion !== row.version || issue.statusVersion !== row.expectedIssueStatusVersion || issue.responsibleUserId !== row.responsibleUserId ||
         issue.assigneeAgentId !== row.fromAgentId || issue.assigneeUserId) throw conflict("Handoff was superseded by a newer task decision");
+    assertTaskOwnerUnchanged(issue, { assigneeAgentId: row.toAgentId, assigneeUserId: null });
     await assertCaseTrustedForExecution(tx, caseRow);
     await eligible(tx, issue);
     const sourceAuthorizer = await assertCaseHandoffDispatchAuthority(tx, row, issue, caseRow);
@@ -397,6 +398,7 @@ export function caseHandoffService(db: Db) {
           if (!issue) throw notFound("Task not found");
           if (input.expectedIssueStatusVersion === undefined) throw unprocessable("expectedIssueStatusVersion is required for an existing task");
           if (issue.statusVersion !== input.expectedIssueStatusVersion) throw conflict("Task changed; reload before handing off");
+          assertTaskOwnerUnchanged(issue, { assigneeAgentId: input.toAgentId, assigneeUserId: null });
           await eligible(tx, issue);
           if (actor.type === "agent" && (issue.assigneeAgentId !== actor.agentId || issue.assigneeUserId)) throw forbidden("Agents may hand off only their own task");
           if (actor.type === "agent" && issue.executionRunId && issue.executionRunId !== source?.id) throw conflict("Another run owns this task");

@@ -18,7 +18,6 @@ import type {
   NativeExecutionInputV6,
   NativeExecutionInputV8,
   NativeExecutionInputV9,
-  NativeExecutionInputV10,
   MuseBindingSnapshot,
   DotBindingSnapshot,
   NativeExecutionInputV7,
@@ -58,6 +57,8 @@ export interface BuildNativeExecutionInput {
   };
   taskPrompt: string;
   initialCommunicationGuidance?: string | null;
+  /** Current operator policy, available for bootstrap and verified continuation. */
+  sharedCommunicationGuidance?: string | null;
   /** Bounded, redacted background restored only after a fresh provider bootstrap. */
   freshSessionHandoff?: string | null;
   /**
@@ -74,6 +75,7 @@ export interface BuildNativeExecutionInput {
   resumedSession?: boolean;
   previousTurn?: {
     runId: string;
+    policyMayBeRetained?: boolean;
     task: { title: string; description: string | null };
     githubReviewConfigurationKeys?: string[];
     nativeExecutionInput?: {
@@ -96,23 +98,19 @@ export interface BuildNativeExecutionInput {
     branchName: string | null;
   };
   normalizedSessionId: string | null;
-  provider?: "cursor_cloud" | "codex" | "opencode" | "claude_managed" | "aws_agentcore" | "acpx" | "openai_dot" | "grok_bot" | "muse";
+  provider?: "codex" | "opencode" | "claude_managed" | "aws_agentcore" | "acpx" | "openai_dot" | "grok_bot" | "muse";
   museBinding?: MuseBindingSnapshot;
   dotBinding?: DotBindingSnapshot;
   acpxAgent?: NativeAcpxAgent;
-  homeMode?: "isolated" | "preconfigured";
+  homeMode?: "isolated" | "preconfigured" | "shared";
   codexApprovalPolicy?: NativeCodexApprovalPolicy;
   codexReasoningEffort?: string;
-  codexWebSearch?: "disabled";
   opencodePermissionMode?: NativeOpenCodePermissionMode;
   acpxPermissionMode?: NativeAcpxPermissionMode;
   acpxSessionMode?: "agent" | "plan" | "ask";
   piThinkingLevel?: "off" | "low" | "high" | "max";
   claudeEffort?: "low" | "medium" | "high" | "xhigh" | "max";
-  grokEffort?: "minimal" | "low" | "medium" | "high" | "xhigh";
-  grokDisableWebSearch?: boolean;
   model?: string | null;
-  cursorCloud?: import("../../vendor/paperclip-runner/index.js").NativeCursorCloudConfig;
   managedProfile?: Extract<
     NativeExecutionInputV5["provider"],
     { kind: "claude_managed" }
@@ -142,11 +140,11 @@ export interface BuildNativeExecutionInput {
 }
 export function buildNativeExecutionInput(input: BuildNativeExecutionInput & { provider: "muse"; museBinding: MuseBindingSnapshot }): NativeExecutionInputV8;
 export function buildNativeExecutionInput(input: BuildNativeExecutionInput & { provider: "openai_dot" | "grok_bot"; dotBinding: DotBindingSnapshot }): NativeExecutionInputV6;
-export function buildNativeExecutionInput(input: BuildNativeExecutionInput & { provider?: Exclude<BuildNativeExecutionInput["provider"], "openai_dot" | "grok_bot" | "muse"> }): NativeExecutionInputV5 | NativeExecutionInputV7 | NativeExecutionInputV9 | NativeExecutionInputV10;
-export function buildNativeExecutionInput(input: BuildNativeExecutionInput): NativeExecutionInputV5 | NativeExecutionInputV6 | NativeExecutionInputV7 | NativeExecutionInputV8 | NativeExecutionInputV9 | NativeExecutionInputV10;
-export function buildNativeExecutionInput(input: BuildNativeExecutionInput): NativeExecutionInputV5 | NativeExecutionInputV6 | NativeExecutionInputV7 | NativeExecutionInputV8 | NativeExecutionInputV9 | NativeExecutionInputV10 {
-  if (input.issue.workMode !== "standard" && input.issue.workMode !== "planning" && input.issue.workMode !== "ask" && input.issue.workMode !== "skill_test") {
-    throw new Error("native_execution_input_invalid: issue work mode must be standard, planning, ask, or skill_test");
+export function buildNativeExecutionInput(input: BuildNativeExecutionInput & { provider?: Exclude<BuildNativeExecutionInput["provider"], "openai_dot" | "grok_bot" | "muse"> }): NativeExecutionInputV5 | NativeExecutionInputV7 | NativeExecutionInputV9;
+export function buildNativeExecutionInput(input: BuildNativeExecutionInput): NativeExecutionInputV5 | NativeExecutionInputV6 | NativeExecutionInputV7 | NativeExecutionInputV8 | NativeExecutionInputV9;
+export function buildNativeExecutionInput(input: BuildNativeExecutionInput): NativeExecutionInputV5 | NativeExecutionInputV6 | NativeExecutionInputV7 | NativeExecutionInputV8 | NativeExecutionInputV9 {
+  if (input.issue.workMode !== "standard" && input.issue.workMode !== "planning" && input.issue.workMode !== "ask") {
+    throw new Error("native_execution_input_invalid: issue work mode must be standard, planning, or ask");
   }
   const mode = resolvePaperclipRunnerCursorMode(input.provider, input.acpxAgent, input.acpxSessionMode);
   const piThinkingLevel = resolvePaperclipRunnerPiThinkingLevel(input.provider, input.acpxAgent, input.piThinkingLevel);
@@ -212,6 +210,7 @@ export function buildNativeExecutionInput(input: BuildNativeExecutionInput): Nat
   const assignmentPrompt = caseMarkdown && !input.taskPrompt.includes(caseMarkdown)
     ? caseMarkdown + input.taskPrompt : input.taskPrompt;
   const { taskContextNote, wakePrompt } = selectPaperclipPromptSections({
+    paperclipSharedCommunicationGuidance: input.sharedCommunicationGuidance,
     paperclipTaskMarkdownAssignment: assignmentPrompt,
     paperclipWake: bootstrapWakePayload,
     conversationMode: input.conversationMode,
@@ -248,6 +247,16 @@ export function buildNativeExecutionInput(input: BuildNativeExecutionInput): Nat
     ? verifiedCompletionSources(input.turnContext, input.completionContract.sources ?? [])
     : [];
   const previousExecution = input.previousTurn?.nativeExecutionInput;
+  const sharedPolicy = input.sharedCommunicationGuidance?.trim();
+  // The previous successful Codex turn either received this policy or retained
+  // the same policy from its own verified continuation. Compaction breaks that
+  // assumption. Preserve full bootstrap input for an actual fresh launch.
+  const retainsSharedPolicy = (input.provider === undefined || input.provider === "codex") &&
+    input.previousTurn?.policyMayBeRetained === true && !!sharedPolicy &&
+    input.normalizedSessionId != null && previousExecution?.session.normalizedSessionId === input.normalizedSessionId &&
+    previousExecution.binding.runId === input.previousTurn.runId &&
+    previousExecution.binding.companyId === input.companyId && previousExecution.binding.agentId === input.agentId &&
+    previousExecution.binding.issueId === input.issue.id && previousExecution.task.prompt.includes(sharedPolicy);
   const previousCaseProjection = previousExecution && input.previousTurn && input.normalizedSessionId &&
     previousExecution.binding.companyId === input.companyId &&
     previousExecution.binding.agentId === input.agentId &&
@@ -257,11 +266,11 @@ export function buildNativeExecutionInput(input: BuildNativeExecutionInput): Nat
       ? readCaseProjectionMarker(previousExecution) : null;
   const workflowCase = input.caseContext && previousCaseProjection
     ? projectCaseContinuation(input.caseContext, previousCaseProjection) : null;
+  const explicitHomeMode = input.homeMode === "preconfigured" || input.homeMode === "shared";
   const prepared = {
-    schema: input.grokEffort !== undefined || input.grokDisableWebSearch !== undefined ? "paperclip.native-execution-input.v10"
-      : input.claudeEffort !== undefined ? "paperclip.native-execution-input.v9"
-      : input.homeMode === "preconfigured" ? "paperclip.native-execution-input.v7" : "paperclip.native-execution-input.v5",
-    ...(input.grokEffort !== undefined || input.grokDisableWebSearch !== undefined || input.claudeEffort !== undefined || input.homeMode === "preconfigured" ? { homeMode: input.homeMode ?? "isolated" } : {}),
+    schema: input.claudeEffort !== undefined ? "paperclip.native-execution-input.v9"
+      : explicitHomeMode ? "paperclip.native-execution-input.v7" : "paperclip.native-execution-input.v5",
+    ...(input.claudeEffort !== undefined || explicitHomeMode ? { homeMode: input.homeMode ?? "isolated" } : {}),
     ...((input.initialCommunicationGuidance || input.freshSessionHandoff) ? {
       initialCommunicationGuidance: [input.initialCommunicationGuidance, input.freshSessionHandoff].filter(Boolean).join("\n\n"),
     } : {}),
@@ -272,6 +281,7 @@ export function buildNativeExecutionInput(input: BuildNativeExecutionInput): Nat
         previousIssue: input.previousTurn.task,
         previousGitHubReviewConfigurationKeys: input.previousTurn.githubReviewConfigurationKeys,
         allowExternalChat: true,
+        sharedCommunicationGuidance: retainsSharedPolicy ? null : input.sharedCommunicationGuidance,
         issue: input.issue,
         // A stored paperclipCase alone does not prove that the provider ever
         // received it. Old/unknown projections take the full bootstrap path.
@@ -310,7 +320,7 @@ export function buildNativeExecutionInput(input: BuildNativeExecutionInput): Nat
     },
     session: {
       normalizedSessionId: input.normalizedSessionId,
-      driverKind: input.provider === "cursor_cloud" ? "cursor_cloud_api" : input.provider === "opencode"
+      driverKind: input.provider === "opencode"
         ? "opencode_server"
         : input.provider === "claude_managed"
           ? "claude_managed_agents_api"
@@ -320,9 +330,11 @@ export function buildNativeExecutionInput(input: BuildNativeExecutionInput): Nat
             ? "acpx_runtime"
             : "codex_app_server",
       protocolVersion: 1,
-      lifecyclePolicy: input.lifecyclePolicy ?? { mode: "per_turn", idleTimeoutMs: null },
+      lifecyclePolicy: input.homeMode === "shared"
+        ? { mode: "per_turn", idleTimeoutMs: null }
+        : input.lifecyclePolicy ?? { mode: "per_turn", idleTimeoutMs: null },
     },
-    provider: input.provider === "cursor_cloud" ? { kind: "cursor_cloud", model: input.model, cursorCloud: input.cursorCloud } : input.provider === "claude_managed"
+    provider: input.provider === "claude_managed"
       ? {
           kind: "claude_managed",
           model: input.model,
@@ -346,8 +358,6 @@ export function buildNativeExecutionInput(input: BuildNativeExecutionInput): Nat
           ...(mode === undefined ? {} : { mode }),
           ...(piThinkingLevel === undefined ? {} : { piThinkingLevel }),
           ...(input.claudeEffort === undefined ? {} : { claudeEffort: input.claudeEffort }),
-          ...(input.grokEffort === undefined ? {} : { grokEffort: input.grokEffort }),
-          ...(input.grokDisableWebSearch === undefined ? {} : { grokDisableWebSearch: input.grokDisableWebSearch }),
           profile: {
             driverKind: acpxProfile!.driverKind,
             protocolVersion: acpxProfile!.protocolVersion,
@@ -372,7 +382,6 @@ export function buildNativeExecutionInput(input: BuildNativeExecutionInput): Nat
             model: input.model ?? null,
             approvalPolicy: input.codexApprovalPolicy ?? "never",
             ...(input.codexReasoningEffort ? { reasoningEffort: input.codexReasoningEffort } : {}),
-            ...(input.codexWebSearch ? { webSearch: input.codexWebSearch } : {}),
           },
     completionContract: {
       id: input.completionContract.id,
@@ -397,7 +406,7 @@ export function buildNativeExecutionInput(input: BuildNativeExecutionInput): Nat
     schema: "paperclip.native-execution-input.v6", provider: { kind: input.provider, model: null, binding: input.dotBinding },
     workspace: { access: "none", cwd: null, repoUrl: null, repoRef: null, branchName: null },
     session: { ...prepared.session, driverKind: input.provider === "grok_bot" ? "grok_bot_mcp" : "openai_dot_mcp", lifecyclePolicy: { mode: "per_turn", idleTimeoutMs: null } }
-  } : prepared) as NativeExecutionInputV5 | NativeExecutionInputV6 | NativeExecutionInputV7 | NativeExecutionInputV8 | NativeExecutionInputV9 | NativeExecutionInputV10;
+  } : prepared) as NativeExecutionInputV5 | NativeExecutionInputV6 | NativeExecutionInputV7 | NativeExecutionInputV8 | NativeExecutionInputV9;
 }
 
 

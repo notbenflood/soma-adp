@@ -4,11 +4,6 @@ Product map: [Secrets, personal credentials, and proposals](../feature-map/secre
 
 Feature ID: `secrets`.
 
-The agent **Secrets** page shows inline environment variables alongside company
-and user secret references. Inline values stay redacted on configuration reads.
-This presentation uses the existing agent configuration APIs and permissions;
-it does not grant another agent access to those values.
-
 Source revision: `3bbc2104b65caf9f7763938a01260a5673e12f7a`.
 
 Review depth and executed proof are separate. The operation records enumerate the named behavior and access boundaries. Their evidence states describe the reviewed sources; run results and environment limits belong in the PR or verification artifacts. A listed API or source test does not establish a live authorized journey. Follow the [map contract](../README.md).
@@ -409,6 +404,22 @@ Evidence: `source-only` — Reviewed at `3bbc2104b65caf9f7763938a01260a5673e12f7
 Verification: `not-run` — env-only/API-only/both plus generic secret field on eligible adapter, compare harmless equality/length result without returning dummy, manifest IDs/version/outcome and redacted logs/errors; unbind/disable/rotate and fresh run behavior; denied consumer/path/foreign/allowlist/version. Do not claim rotation/removal retracts already projected process/model bytes.
 
 Gaps: The enumerated source contract is reviewed; live verification remains not-run for the named actors, surfaces and dependencies. No broader provider/runtime qualification is claimed.
+
+### `1password-project-tool-projection`
+
+API: `not-applicable` for configuration. An instance operator sets `secrets.onePassword` in the instance config. Task runs call the already approved local stdio tool through the gateway.
+
+Agent access: `restricted` to using the approved tool on a running task in a configured project. The tool process receives the selected values in its environment. The value lookup is private to the server.
+
+Policy: Match the live run, task, company, project, tool connection, approved command template, and environment allowlist. Projects inherit the company Shared vault and can select their own vault if configured. Resolve the selected item and field through the pinned active service-account grant. Validate scope and grant again before process start. Missing configuration, field, project, or grant blocks the call. Project values are fetched per invocation and literal echoes are redacted before returning the tool result.
+
+The optional `secrets.localStdioProjectScopes` rule also restricts owner-managed local tools by company, template, and current open task. The gateway checks scope before approval, replay, credential lookup, and dispatch. Resource and prompt discovery skip out-of-scope connections. Saved approvals can resume for an open task that still belongs to the configured project. [Operator configuration](../../docs/deploy/secrets.md#project-scope-for-shared-local-tools)
+
+Evidence: `source-only` — [Resolver](../../server/src/services/connectors/onepassword/project-credentials.ts) and [stdio gateway](../../server/src/services/tool-gateway.ts).
+
+Verification: `not-run` against a live vault. [Gateway fixtures](../../server/src/__tests__/onepassword-connection.test.ts) exercise an actual stdio subprocess with an SDK fixture.
+
+Gaps: Live provider authentication and field delivery remain unverified.
 
 ### `responsible-user-personal-projection`
 

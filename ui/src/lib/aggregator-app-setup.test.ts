@@ -47,4 +47,10 @@ describe("aggregator setup task assignee", () => {
     }
     expect(agents.map(({ id }) => id)).toEqual(["b", "a"]);
   });
+  it("routes generated setup tasks through the configured connection", () => {
+    const task = aggregatorAppSetupTask("Circleback", { provider: "composio", toolkit: "circleback", logoUrl: "", docsUrl: "" });
+    expect(task.description).toContain("the service tools and saved connection configured for this instance");
+    expect(task.description).not.toMatch(/connections_search|connection_request/);
+  });
+
 });

@@ -2,6 +2,7 @@
 
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Issue } from "@paperclipai/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -11,6 +12,7 @@ import {
 } from "./TaskDetailRelationsPanel";
 
 vi.mock("@/lib/router", () => ({
+  useActiveCompanyPrefix: () => "PAP",
   Link: ({
     to,
     children,
@@ -39,7 +41,10 @@ describe("task-detail relation panels", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
-    root = createRoot(container);
+    const client = new QueryClient();
+    const reactRoot = createRoot(container);
+    // Task rows host the row menu, which needs a query client.
+    root = { render: (node) => reactRoot.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>), unmount: () => reactRoot.unmount() } as Root;
   });
 
   afterEach(() => {
@@ -70,7 +75,9 @@ describe("task-detail relation panels", () => {
     expect(firstLink?.textContent).toContain("Completed setup");
     expect(firstLink?.textContent).toContain("PAP-2");
 
-    flushSync(() => container.querySelector<HTMLButtonElement>("button")!.click());
+    const add = Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => !button.getAttribute("aria-label")?.startsWith("Actions for"))!;
+    flushSync(() => add.click());
     expect(onAdd).toHaveBeenCalledOnce();
   });
 

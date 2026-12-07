@@ -1,0 +1,42 @@
+name: One open pull request
+
+'on':
+  pull_request_target:
+    types: [opened, reopened]
+  workflow_dispatch:
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: one-open-pull-request
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Keep the oldest pull request open
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          open_prs=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" --jq '.[].number')
+          if [[ -z "$open_prs" ]]; then
+            echo 'No open pull requests.'
+            exit 0
+          fi
+
+          numbers=()
+          while IFS= read -r number; do
+            [[ "$number" =~ ^[1-9][0-9]*$ ]] || exit 1
+            numbers+=("$number")
+          done < <(printf '%s\n' "$open_prs" | sort -n -u)
+
+          echo "Keeping #${numbers[0]} open."
+          for number in "${numbers[@]:1}"; do
+            gh api --method PATCH "repos/$GH_REPO/pulls/$number" -f state=closed --silent
+            echo "Closed #$number. Its branch was preserved."
+          done

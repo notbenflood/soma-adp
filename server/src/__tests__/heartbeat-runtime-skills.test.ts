@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { promises as fs } from "node:fs";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   agents,
   companies,
@@ -24,10 +24,10 @@ import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
 } from "./helpers/embedded-postgres.js";
-import { skillInstallationMaintenance } from "../services/skill-installation-maintenance.js";
 import { companySkillService } from "../services/company-skills.ts";
 import { heartbeatService } from "../services/heartbeat.ts";
 import { instanceSettingsService } from "../services/instance-settings.ts";
+import { skillVersionCachePaths } from "../services/skill-version-cache.ts";
 import { registerServerAdapter, unregisterServerAdapter } from "../adapters/index.ts";
 
 const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
@@ -115,6 +115,7 @@ describeEmbeddedPostgres("heartbeat runtime skill version pins", () => {
   afterEach(async () => {
     // Terminal status precedes trailing writes; drain them before truncating the fixture.
     await heartbeatService(db).drainActiveRunExecutions();
+    vi.unstubAllEnvs();
     capturedRuns.length = 0;
     await instanceSettingsService(db).updateExperimental({ enableBetaSkills: false });
     await db.execute(sql.raw(`
@@ -148,11 +149,16 @@ describeEmbeddedPostgres("heartbeat runtime skill version pins", () => {
     await tempDb?.cleanup();
   });
 
-  it.each(["local_path", "catalog"] as const)("snapshots changed installed %s files for new executions and keeps resume versions", async (sourceType) => {
+  it.each([
+    { sourceType: "local_path", sharedRoot: false },
+    { sourceType: "catalog", sharedRoot: false },
+    { sourceType: "local_path", sharedRoot: true },
+  ] as const)("snapshots changed $sourceType files for new executions and keeps resume versions (shared root: $sharedRoot)", async ({ sourceType, sharedRoot }) => {
     const companyId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: 'Local skill snapshots', issuePrefix: 'LSK' });
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'paperclip-local-snapshot-'));
     cleanupDirs.add(directory);
+    if (sharedRoot) vi.stubEnv("PAPERCLIP_SKILLS_ROOT", directory);
     const [project] = await db.insert(projects).values({ companyId, name: 'Approved local workspace' }).returning();
     await db.insert(projectWorkspaces).values({ companyId, projectId: project!.id, name: 'Local skill workspace', sourceType: 'local_path', cwd: directory, isPrimary: true });
     await fs.mkdir(path.join(directory, 'references'));
@@ -160,28 +166,20 @@ describeEmbeddedPostgres("heartbeat runtime skill version pins", () => {
     await fs.writeFile(path.join(directory, 'references/marker.txt'), 'v1\n');
     const skills = companySkillService(db);
     const imported = await skills.importFromSource(companyId, directory);
-    const key = imported.imported[0]!.key;
-    if (sourceType === "catalog") {
-      await db.update(companySkills).set({ sourceType }).where(eq(companySkills.key, key));
-      const result = await skillInstallationMaintenance(db).installations({ id: imported.imported[0]!.id, apply: true, writersStopped: true });
-      expect(result.results[0]!.status).toBe("converted");
-    }
+    const { id: skillId, key } = imported.imported[0]!;
+    if (sourceType === "catalog") await db.update(companySkills).set({ sourceType }).where(eq(companySkills.key, key));
     const selected = { snapshotLatest: true, onlyKeys: new Set([key]) };
     const [first] = await skills.listRuntimeSkillEntries(companyId, selected);
     expect(first!.versionId).toBeTruthy();
+    expect(first).toMatchObject({
+      sourceStatus: "available",
+      source: skillVersionCachePaths(companyId, skillId, first!.versionId!).directory,
+    });
     expect(await fs.readFile(path.join(first!.source, 'references/marker.txt'), 'utf8')).toBe('v1\n');
 
     // A reference-only change must be discovered even when SKILL.md is unchanged.
     await fs.writeFile(path.join(directory, 'references/marker.txt'), 'v2\n');
     if (sourceType === "local_path") await skills.importFromSource(companyId, directory);
-    else {
-      const [beforeUpdate] = await skills.listRuntimeSkillEntries(companyId, selected);
-      expect(beforeUpdate!.versionId).toBe(first!.versionId);
-      const saved = (await skills.getVersion(companyId, imported.imported[0]!.id, first!.versionId!))!;
-      await skills.createVersion(companyId, imported.imported[0]!.id, {}, null, {
-        fileInventory: saved.fileInventory.map(file => file.path === "references/marker.txt" ? { ...file, content: "v2\n" } : file),
-      });
-    }
     const [latest] = await skills.listRuntimeSkillEntries(companyId, selected);
     expect(latest!.versionId).not.toBe(first!.versionId);
     expect(await fs.readFile(path.join(latest!.source, 'references/marker.txt'), 'utf8')).toBe('v2\n');

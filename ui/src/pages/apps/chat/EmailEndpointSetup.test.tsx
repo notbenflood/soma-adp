@@ -156,7 +156,7 @@ describe("AgentMail two-step setup", () => {
     await vi.waitFor(() => expect(container.querySelector<HTMLSelectElement>("select")?.value).toBe("organization-account"));
     expect(container.querySelector('input[type="password"]')).toBeNull();
     await click("Continue");
-    await vi.waitFor(() => expect(container.querySelector<HTMLSelectElement>("#email-domain")?.value).toBe("paperclip.example"));
+    await vi.waitFor(() => expect(container.querySelector<HTMLSelectElement>("#email-domain + select")?.value).toBe("paperclip.example"));
     await fill("#email-name", "ralph-mail");
     await click("Create email address");
     expect(mocks.setup).toHaveBeenCalledWith("company", expect.objectContaining({
@@ -348,11 +348,11 @@ describe("AgentMail two-step setup", () => {
     ] });
     await mount();
     await click("Continue");
-    await vi.waitFor(() => expect(container.querySelector<HTMLSelectElement>("#email-domain")?.value).toBe("paperclip.example"));
+    await vi.waitFor(() => expect(container.querySelector<HTMLSelectElement>("#email-domain + select")?.value).toBe("paperclip.example"));
     expect(container.querySelector("#email-domain")?.closest("details")).toBeNull();
     expect(container.querySelector('option[value="pending.example"]')).toBeNull();
     await act(async () => {
-      const select = container.querySelector<HTMLSelectElement>("#email-domain")!;
+      const select = container.querySelector<HTMLSelectElement>("#email-domain + select")!;
       select.value = "agentmail.to";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
@@ -361,7 +361,7 @@ describe("AgentMail two-step setup", () => {
     client.clear();
     root = createRoot(container);
     await mount();
-    await vi.waitFor(() => expect(container.querySelector<HTMLSelectElement>("#email-domain")?.value).toBe("agentmail.to"));
+    await vi.waitFor(() => expect(container.querySelector<HTMLSelectElement>("#email-domain + select")?.value).toBe("agentmail.to"));
   });
 
   it("shows lookup failures without mislabeling the address taken or blocking creation", async () => {
@@ -509,9 +509,7 @@ describe("AgentMail two-step setup", () => {
     await mount();
     await vi.waitFor(() => expect(button(addressMode === "new" ? "Create email address" : "Connect email address").disabled).toBe(false));
     await click(addressMode === "new" ? "Create email address" : "Connect email address");
-    // A 502 from the provider is transient, so the shared copy replaces the server text.
-    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("temporarily unavailable"));
-    expect(container.textContent).not.toContain("Could not create runtime key");
+    await vi.waitFor(() => expect(container.textContent).toContain("Could not create runtime key"));
     await vi.waitFor(() => expect(button("Finish connecting").disabled).toBe(false));
     await act(async () => root.unmount());
     client.clear();
@@ -541,8 +539,8 @@ describe("AgentMail two-step setup", () => {
     await vi.waitFor(() => expect(button("Finish connecting").disabled).toBe(false));
     await click("Choose a different address");
     expect(container.querySelector<HTMLInputElement>("#email-name")?.readOnly).toBe(false);
-    expect(container.querySelector<HTMLSelectElement>("#email-domain")?.disabled).toBe(false);
-    expect(container.querySelector<HTMLSelectElement>("#email-domain")?.value).toBe("paperclip.example");
+    expect(container.querySelector<HTMLSelectElement>("#email-domain + select")?.disabled).toBe(false);
+    expect(container.querySelector<HTMLSelectElement>("#email-domain + select")?.value).toBe("paperclip.example");
     await fill("#email-name", "another-address");
     const nextSearch = container.querySelector('[data-testid="location"]')!.getAttribute("data-search")!;
     const nextRequestId = new URLSearchParams(nextSearch).get("setupId")!;
@@ -581,29 +579,13 @@ describe("AgentMail two-step setup", () => {
     expect(mocks.setup).not.toHaveBeenCalled();
   });
 
-  it("keeps email setup usable when the inbox list refetch fails transiently", async () => {
-    await mount(false);
-    await fill('input[type="password"]', "private-test-key");
-    await vi.waitFor(() => expect(button("Continue").disabled).toBe(false));
-    mocks.listInboxes.mockRejectedValue(new ApiError("Paperclip is restarting.", 503, { error: "tenant_app_unavailable" }));
-    await act(async () => {
-      await client.refetchQueries({ queryKey: ["email-inboxes", "company"] });
-    });
-    expect(mocks.listInboxes).toHaveBeenCalledTimes(2);
-    expect(button("Continue").disabled).toBe(false);
-    expect(container.querySelector('[data-query-view="error"]')).toBeNull();
-    expect(container.textContent).not.toContain("Paperclip is restarting.");
-    expect(container.textContent).not.toContain("tenant_app_unavailable");
-  });
-
   it("retries loading setup progress without losing the entered key or reloading", async () => {
-    mocks.listInboxes.mockRejectedValueOnce(new ApiError("Request failed: 500", 500, { error: "internal_error" }));
+    mocks.listInboxes.mockRejectedValueOnce(new Error("Service unavailable"));
     await mount(false);
     await fill('input[type="password"]', "private-test-key");
-    await vi.waitFor(() => expect(container.textContent).toContain("Couldn't load email setup progress"));
-    expect(container.textContent).not.toContain("internal_error");
+    await vi.waitFor(() => expect(container.textContent).toContain("Could not load email setup progress"));
     expect(button("Continue").disabled).toBe(true);
-    await click("Retry");
+    await click("Retry loading inboxes");
     await vi.waitFor(() => expect(button("Continue").disabled).toBe(false));
     expect(container.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe("private-test-key");
     await click("Continue");

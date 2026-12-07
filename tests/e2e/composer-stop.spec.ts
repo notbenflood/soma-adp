@@ -187,7 +187,7 @@ for (const adapter of ["process", "paperclip_runner"] as const) {
     try {
       await json(
         await request.patch("/api/instance/settings/experimental", {
-          data: { enableClassicTaskInterface: false, enableNativeRunner: true },
+          data: { enableNativeRunner: true },
         }),
       );
       async function agent(name: string) {
@@ -380,16 +380,7 @@ for (const adapter of ["process", "paperclip_runner"] as const) {
         ).toEqual([]);
       }
       await menu(page, "Resume subtree");
-      const resumeWake = page.getByRole("dialog").getByRole("checkbox");
-      if (adapter === "process") {
-        // Stopped legacy work is blocked pending reconciliation. Removing the
-        // pause must not promise or request a wake through that recovery gate.
-        await expect(resumeWake).toHaveAccessibleName("Wake affected agents (0)");
-        await expect(resumeWake).toBeDisabled();
-        await expect(resumeWake).not.toBeChecked();
-      } else {
-        await resumeWake.check();
-      }
+      await page.getByRole("dialog").getByRole("checkbox").check();
       await page
         .getByRole("dialog")
         .getByRole("button", { name: "Resume subtree", exact: true })
@@ -488,8 +479,7 @@ for (const adapter of ["process", "paperclip_runner"] as const) {
       });
       await request.patch("/api/instance/settings/experimental", {
         data: {
-          enableClassicTaskInterface:
-            originalSettings.enableClassicTaskInterface,
+
           enableNativeRunner: originalSettings.enableNativeRunner,
         },
       });

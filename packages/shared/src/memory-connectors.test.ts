@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MEMORY_CONNECTOR_IDS, isMemoryConnectorId } from "./memory-connectors.js";
-import { getConnectableAppDefinition, credentialConfigPath } from "./app-definitions.js";
+import { getConnectableAppDefinition, credentialConfigPath } from "./connection-metadata.js";
 import { INSTANCE_FEATURE_CATALOG } from "./feature-catalog.js";
 import { instanceExperimentalSettingsSchema, patchInstanceExperimentalSettingsSchema } from "./validators/instance.js";
 

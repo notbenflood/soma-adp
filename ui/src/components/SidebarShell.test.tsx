@@ -47,6 +47,15 @@ describe("SidebarShell", () => {
     return container.querySelector('[role="separator"]') as HTMLDivElement | null;
   }
 
+  it.each([SidebarShell])("exposes only the actual panel as the optional appearance surface", (Shell) => {
+    act(() => root.render(<Shell open><aside data-sidebar-layer="base">Native content</aside></Shell>));
+    expect(panel().dataset.sidebarSurface).toBe("primary");
+    expect(spacer().dataset.sidebarSurface).toBeUndefined();
+    expect(spacer().dataset.sidebarShell).toBe("primary");
+    expect(container.querySelectorAll('[data-sidebar-surface="primary"]')).toHaveLength(1);
+    expect(panel().querySelector('[data-sidebar-layer="base"]')?.textContent).toBe("Native content");
+  });
+
   it("uses a persisted width when expanded", () => {
     window.localStorage.setItem("test.sidebar.width", "320");
 

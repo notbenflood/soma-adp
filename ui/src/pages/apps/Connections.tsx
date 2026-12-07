@@ -18,7 +18,6 @@ import { useToast } from "@/context/ToastContext";
 import { queryKeys } from "@/lib/queryKeys";
 import { toolsApi } from "@/api/tools";
 import { accessApi } from "@/api/access";
-import { useQueryView } from "@/components/QueryView";
 import { buildCompanyUserProfileMap } from "@/lib/company-members";
 import {
   AlertDialog,
@@ -52,7 +51,6 @@ import {
   connectionOwnerProfile,
   type ConnectionOwnerProfile,
 } from "./connection-owner";
-import { describeError } from "@/api/errors";
 
 const BROWSE_HREF = "/apps";
 
@@ -164,10 +162,6 @@ export function Connections() {
     queryKey: ["cloud-connector", "enrollment"],
     queryFn: () => toolsApi.getCloudConnectorEnrollment(),
   });
-  const galleryView = useQueryView(galleryQuery);
-  const applicationsView = useQueryView(applicationsQuery);
-  const connectionsView = useQueryView(connectionsQuery);
-  const connectorEnrollmentView = useQueryView(connectorEnrollmentQuery);
   const startConnectorEnrollment = useMutation({
     mutationFn: () => toolsApi.startCloudConnectorEnrollment(selectedCompanyId!, selectedCompany?.name),
     onSuccess: (status) => {
@@ -175,7 +169,7 @@ export function Connections() {
     },
     onError: (error) => pushToast({
       title: "Couldn’t reach Paperclip Cloud",
-      body: describeError(error).body,
+      body: error instanceof Error ? error.message : "Try again in a moment.",
       tone: "error",
     }),
   });
@@ -204,7 +198,7 @@ export function Connections() {
     onError: (error) =>
       pushToast({
         title: "Couldn't delete the connection",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Please try again.",
         tone: "error",
       }),
   });
@@ -313,15 +307,14 @@ export function Connections() {
     return <div className="p-6 text-sm text-muted-foreground">Select an organization to manage apps.</div>;
   }
 
-  const loading = applicationsQuery.isLoading || connectionsQuery.isLoading || galleryQuery.isLoading
-    || [applicationsView, connectionsView, galleryView].some((view) => view.kind === "reconnecting");
+  const loading = applicationsQuery.isLoading || connectionsQuery.isLoading || galleryQuery.isLoading;
 
   return (
     <div className="max-w-5xl space-y-5">
-      {!(connectorEnrollmentQuery.isLoading || connectorEnrollmentView.kind === "reconnecting") ? (
+      {!connectorEnrollmentQuery.isLoading ? (
         <CloudConnectorEnrollmentBanner
           status={connectorEnrollmentQuery.data}
-          unavailable={connectorEnrollmentView.kind === "error"}
+          unavailable={connectorEnrollmentQuery.isError}
           busy={startConnectorEnrollment.isPending}
           onEnable={() => {
             const verificationUrl = connectorEnrollmentQuery.data?.verificationUrl;

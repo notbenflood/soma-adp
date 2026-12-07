@@ -1,3 +1,4 @@
+import { NativeSelect } from "./ui/select";
 // @vitest-environment jsdom
 
 import { act } from "react";
@@ -44,7 +45,7 @@ vi.mock("./SecretBindingPicker", () => ({
     onChange: (next: { secretId: string } | null) => void;
     disabled?: boolean;
   }) => (
-    <select
+    <NativeSelect
       data-testid="secret-binding-picker"
       value={value?.secretId ?? ""}
       onChange={(event) => {
@@ -55,7 +56,7 @@ vi.mock("./SecretBindingPicker", () => ({
     >
       <option value="">none</option>
       <option value="11111111-1111-4111-8111-111111111111">existing-secret</option>
-    </select>
+    </NativeSelect>
   ),
 }));
 
@@ -162,7 +163,7 @@ describe("JsonSchemaForm secret-ref rendering", () => {
     });
 
     const picker = container.querySelector<HTMLSelectElement>(
-      '[data-testid="secret-binding-picker"]',
+      '[data-testid="secret-binding-picker"] + select',
     );
     expect(picker).not.toBeNull();
 
@@ -258,7 +259,7 @@ describe("JsonSchemaForm secret-ref rendering", () => {
     expect(advancedButton).toBeUndefined();
 
     // Both fields render in the flat layout: the secret picker (rendered as
-    // a <select> stub) for apiKey and a text input for region.
+    // a native select stub) for apiKey and a text input for region.
     expect(
       container.querySelector('[data-testid="secret-binding-picker"]'),
     ).not.toBeNull();

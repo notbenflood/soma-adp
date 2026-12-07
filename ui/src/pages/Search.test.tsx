@@ -550,10 +550,10 @@ describe("Search page", () => {
     });
   });
 
-  it("auto-redirects an exact identifier match to the issue root, dropping any deep-link suffix", async () => {
+  it.each(["PAP-3366", "PAP-3366.2.1", "SC2-4.1"])("auto-redirects exact identifier %s, dropping any deep-link suffix", async (identifier) => {
     searchApiMock.search.mockResolvedValueOnce({
-      query: "PAP-3366",
-      normalizedQuery: "pap-3366",
+      query: identifier,
+      normalizedQuery: identifier.toLowerCase(),
       scope: "all",
       limit: 20,
       offset: 0,
@@ -575,8 +575,8 @@ describe("Search page", () => {
           id: "issue-3366",
           type: "issue",
           score: 1300,
-          title: "PAP-3366 Continuation summary",
-          href: "/PAP/issues/PAP-3366#document-continuation-summary",
+          title: `${identifier} Continuation summary`,
+          href: `/PAP/issues/${identifier}#document-continuation-summary`,
           matchedFields: ["identifier", "document"],
           sourceLabel: "Document",
           snippet: "Continuation summary excerpt",
@@ -590,7 +590,7 @@ describe("Search page", () => {
           ],
           issue: {
             id: "issue-3366",
-            identifier: "PAP-3366",
+            identifier: identifier,
             title: "Continuation summary",
             status: "in_progress",
             priority: "medium",
@@ -604,10 +604,10 @@ describe("Search page", () => {
       ],
     });
 
-    const { root } = renderSearch("/search?q=PAP-3366", container);
+    const { root } = renderSearch(`/search?q=${identifier}`, container);
 
     await waitForAssertion(() => {
-      expect(navigateMock).toHaveBeenCalledWith("/PAP/issues/PAP-3366", { replace: true });
+      expect(navigateMock).toHaveBeenCalledWith(`/PAP/issues/${identifier}`, { replace: true });
     });
 
     flushSync(() => {
@@ -812,7 +812,7 @@ describe("Search page", () => {
     const removeButton = await (async () => {
       let button: HTMLButtonElement | null = null;
       await waitForAssertion(() => {
-        button = container.querySelector<HTMLButtonElement>('button[aria-label="Remove filter Status: Blocked"]');
+        button = container.querySelector<HTMLButtonElement>('button[aria-label="Remove filter Status: Needs Input"]');
         expect(button).not.toBeNull();
       });
       return button!;
@@ -962,7 +962,7 @@ describe("Search page", () => {
     const removeButton = await (async () => {
       let button: HTMLButtonElement | null = null;
       await waitForAssertion(() => {
-        button = container.querySelector<HTMLButtonElement>('button[aria-label="Remove filter Status: Todo"]');
+        button = container.querySelector<HTMLButtonElement>('button[aria-label="Remove filter Status: Up Next"]');
         expect(button).not.toBeNull();
       });
       return button!;

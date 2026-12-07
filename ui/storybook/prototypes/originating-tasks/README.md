@@ -10,11 +10,9 @@ components backed by local fixtures.
 
 ## Membership
 
-- With Ancestors shows the production Tasks panel with a root task and immediate
-  parent above Subtasks. Ancestors Only, Ancestors Narrow and With Ancestors Light
-  cover a task without children, a narrow panel and light mode. Ancestors are
-  linked in root-to-parent order and collapse independently. The task detail
-  response already includes the chain; no additional ancestor query is needed.
+- With Ancestors, Parent Only and With Ancestors Light verify the immediate
+  parent in Properties → Relationships. The detail response includes the
+  ancestor chain used to resolve the parent.
 
 - Subtasks includes the existing subtask tree, regardless of creator or run.
 - Project and No project groups contain tasks created by runs originating from

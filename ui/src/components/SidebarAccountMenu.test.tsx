@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../lib/queryKeys";
 import { SidebarAccountMenu } from "./SidebarAccountMenu";
-import { SidebarAccountMenu as ProductionSidebarAccountMenu } from "./SidebarAccountMenu.production";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const mockAuthApi = vi.hoisted(() => ({
@@ -39,8 +38,10 @@ vi.mock("@/api/access", async (importOriginal) => {
   };
 });
 
+const footerState = vi.hoisted(() => ({ companyId: "company-1" as string | null, mobile: false, collapsed: false }));
 vi.mock("@/context/CompanyContext", () => ({
   useOptionalCompany: () => ({ selectedCompanyId: "company-1" }),
+  useCompany: () => ({ selectedCompanyId: footerState.companyId }),
 }));
 
 vi.mock("@/lib/browserNavigation", () => ({
@@ -63,7 +64,9 @@ vi.mock("@/lib/router", () => ({
 
 vi.mock("../context/SidebarContext", () => ({
   useSidebar: () => ({
-    isMobile: false,
+    isMobile: footerState.mobile,
+    collapsed: footerState.collapsed,
+    peeking: false,
     setSidebarOpen: mockSetSidebarOpen,
   }),
 }));
@@ -128,6 +131,7 @@ describe("SidebarAccountMenu", () => {
   let container: HTMLDivElement;
 
   beforeEach(() => {
+    Object.assign(footerState, {companyId: "company-1", mobile: false, collapsed: false});
     container = document.createElement("div");
     document.body.appendChild(container);
     mockAuthApi.getSession.mockResolvedValue({
@@ -155,7 +159,7 @@ describe("SidebarAccountMenu", () => {
     vi.unstubAllGlobals();
   });
 
-  describe.each([SidebarAccountMenu, ProductionSidebarAccountMenu])("staging commit (%#)", (AccountMenu) => {
+  describe.each([SidebarAccountMenu])("staging commit (%#)", (AccountMenu) => {
     const commit = "8751e2de4626ff5e7355fe28b30509991cfff920";
 
     it.each([
@@ -168,6 +172,7 @@ describe("SidebarAccountMenu", () => {
       vi.stubGlobal("location", new URL(`https://${hostname}`));
       mockHealthApi.get.mockResolvedValue({ status: "ok", commit });
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(queryKeys.health, { status: "ok" });
       // Production must stay hidden even if the shared cache contains a commit.
       queryClient.setQueryData(queryKeys.health, { status: "ok", commit });
       const root = createRoot(container);
@@ -275,6 +280,7 @@ describe("SidebarAccountMenu", () => {
   it("shares the nav background without separator borders", async () => {
     const root = createRoot(container);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(queryKeys.health, { status: "ok" });
 
     await act(async () => {
       root.render(
@@ -300,67 +306,23 @@ describe("SidebarAccountMenu", () => {
     expect(accountTrigger?.classList).not.toContain("hover:bg-background");
 
     const feedbackButton = container.querySelector<HTMLAnchorElement>(
-      'a[aria-label="Share feedback"]',
+      'a[aria-label="Settings"]',
     );
-    expect(feedbackButton?.getAttribute("href")).toBe("https://paperclip.ing/feedback");
-    expect(feedbackButton?.getAttribute("target")).toBe("_blank");
+    expect(feedbackButton?.getAttribute("href")).toBe("/company/settings");
+    expect(feedbackButton?.hasAttribute("target")).toBe(false);
     expect(feedbackButton?.classList).toContain("text-muted-foreground/50");
     expect(feedbackButton?.classList).not.toContain("text-border");
     expect(feedbackButton?.classList).not.toContain("text-muted-foreground");
     expect(feedbackButton?.classList).toContain("hover:bg-sidebar-accent");
     expect(feedbackButton?.classList).toContain("hover:text-sidebar-accent-foreground");
     expect(feedbackButton?.classList).not.toContain("hover:bg-background");
-    expect(feedbackButton?.querySelector("svg")?.classList).toContain("lucide-flag");
+    expect(feedbackButton?.querySelector("svg")?.classList).toContain("lucide-settings");
     expect(feedbackButton?.getAttribute("data-slot")).toBe("tooltip-trigger");
     expect(feedbackButton?.hasAttribute("title")).toBe(false);
 
     await act(async () => root.unmount());
   });
 
-  it("keeps the classic feedback control visible beside the profile trigger", async () => {
-    const root = createRoot(container);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-    await act(async () => {
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <TooltipProvider>
-            <ProductionSidebarAccountMenu deploymentMode="local_trusted" />
-          </TooltipProvider>
-        </QueryClientProvider>,
-      );
-    });
-    await flushReact();
-
-    const accountTrigger = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Open account menu"]',
-    );
-    expect(accountTrigger?.classList).toContain("rounded-lg");
-    expect(accountTrigger?.classList).toContain("hover:bg-accent/50");
-
-    const feedbackButton = container.querySelector<HTMLAnchorElement>(
-      'a[aria-label="Share feedback"]',
-    );
-    expect(feedbackButton?.getAttribute("href")).toBe("https://paperclip.ing/feedback");
-    expect(feedbackButton?.getAttribute("target")).toBe("_blank");
-    expect(feedbackButton?.classList).toContain("text-muted-foreground/50");
-    expect(feedbackButton?.classList).not.toContain("text-border");
-    expect(feedbackButton?.classList).not.toContain("text-muted-foreground");
-    expect(feedbackButton?.classList).toContain("hover:bg-accent/50");
-    expect(feedbackButton?.querySelector("svg")?.classList).toContain("lucide-flag");
-    expect(feedbackButton?.getAttribute("data-slot")).toBe("tooltip-trigger");
-
-    await act(async () => {
-      accountTrigger?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flushReact();
-
-    const popover = document.body.querySelector('[data-slot="popover-content"]');
-    expect(popover?.textContent).not.toContain("Feedback");
-    expect(popover?.querySelector('a[href="https://paperclip.ing/feedback"]')).toBeNull();
-
-    await act(async () => root.unmount());
-  });
 
   it("keeps authenticated self-hosted sign-out on the local auth flow", async () => {
     const root = createRoot(container);
@@ -384,7 +346,7 @@ describe("SidebarAccountMenu", () => {
     await flushReact();
     await flushReact();
 
-    expect(container.querySelector('a[aria-label="Share feedback"]')).not.toBeNull();
+    expect(container.querySelector('a[aria-label="Settings"]')).not.toBeNull();
     expect(container.textContent).toContain("Jane Example");
     expect(container.textContent).not.toContain("jane@example.com");
 
@@ -396,7 +358,7 @@ describe("SidebarAccountMenu", () => {
     });
     await flushReact();
 
-    expect(document.body.textContent).toContain("Settings");
+    expect(document.body.querySelector('[aria-label="Settings"]')).not.toBeNull();
     expect(document.body.textContent).not.toContain("Instance settings");
     expect(document.body.textContent).toContain("Documentation");
 
@@ -430,7 +392,7 @@ describe("SidebarAccountMenu", () => {
     expect(inviteLink?.querySelector("svg")?.classList).toContain("lucide-user-plus");
     expect(inviteLink?.hasAttribute("target")).toBe(false);
     const menuOrder = popover?.textContent ?? "";
-    expect(menuOrder.indexOf("Settings")).toBeLessThan(menuOrder.indexOf("Invite"));
+    expect(popover?.querySelector('a[href="/company/settings"]')).toBeNull();
     expect(menuOrder.indexOf("Invite")).toBeLessThan(menuOrder.indexOf("Documentation"));
 
     // Documentation still appears before the theme toggle.
@@ -444,11 +406,11 @@ describe("SidebarAccountMenu", () => {
     expect(popover?.textContent).not.toContain("Paperclip v");
     expect(document.body.textContent).toContain("jane@example.com");
     expect(document.body.querySelector('[data-slot="popover-content"]')?.className)
-      .toContain("w-(--profile-popover-width)");
+      .toContain("w-(--radix-popover-trigger-width)");
     expect(document.body.querySelector('[data-slot="popover-content"]')?.className)
       .toContain("rounded-xl");
     expect(document.body.querySelector('[data-slot="popover-content"]')?.className)
-      .not.toContain("min-h-");
+      .toContain("min-h-(--profile-popover-min-height)");
     expect(document.body.querySelector('a[href="/company/settings"]')?.className)
       .not.toContain("bg-muted");
     expect(document.body.textContent).not.toContain("Manage company and instance settings.");
@@ -472,7 +434,7 @@ describe("SidebarAccountMenu", () => {
     });
   });
 
-  it.each([SidebarAccountMenu, ProductionSidebarAccountMenu])("hides cloud feedback and signs out through the harness (%#)", async (AccountMenu) => {
+  it.each([SidebarAccountMenu])("hides cloud feedback and signs out through the harness (%#)", async (AccountMenu) => {
     const root = createRoot(container);
     const onOpenChange = vi.fn();
     const queryClient = new QueryClient({
@@ -505,7 +467,7 @@ describe("SidebarAccountMenu", () => {
     });
     await flushReact();
 
-    expect(container.querySelector('a[aria-label="Share feedback"]')).toBeNull();
+    expect(container.querySelector('a[aria-label="Settings"]')).not.toBeNull();
 
     // Cloud manages invitations in the stack's People settings, reached with a
     // same-tab top-level navigation rather than the in-app router.
@@ -539,7 +501,7 @@ describe("SidebarAccountMenu", () => {
     });
   });
 
-  it.each([SidebarAccountMenu, ProductionSidebarAccountMenu])("offers no cloud invite shortcut to members below stack admin (%#)", async (AccountMenu) => {
+  it.each([SidebarAccountMenu])("offers no cloud invite shortcut to members below stack admin (%#)", async (AccountMenu) => {
     const root = createRoot(container);
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -581,7 +543,7 @@ describe("SidebarAccountMenu", () => {
     });
   });
 
-  it.each([SidebarAccountMenu, ProductionSidebarAccountMenu])("never falls back to in-app invites when cloud stack metadata is missing (%#)", async (AccountMenu) => {
+  it.each([SidebarAccountMenu])("never falls back to in-app invites when cloud stack metadata is missing (%#)", async (AccountMenu) => {
     const root = createRoot(container);
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -622,7 +584,7 @@ describe("SidebarAccountMenu", () => {
     });
   });
 
-  it.each([SidebarAccountMenu, ProductionSidebarAccountMenu])("hides the invite shortcut when the operator hides invites (%#)", async (AccountMenu) => {
+  it.each([SidebarAccountMenu])("hides the invite shortcut when the operator hides invites (%#)", async (AccountMenu) => {
     const root = createRoot(container);
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -647,6 +609,7 @@ describe("SidebarAccountMenu", () => {
     const popover = document.body.querySelector('[data-slot="popover-content"]');
     expect(popover?.textContent).not.toContain("Invite");
     expect(popover?.querySelector('a[href="/company/settings/members?tab=invites"]')).toBeNull();
+    expect(popover?.querySelector('a[href="/company/settings"]')).toBeNull();
     // The settings-independent entries stay put.
     expect(popover?.querySelector('a[aria-label="View profile"]')).not.toBeNull();
     expect(popover?.textContent).toContain("Documentation");
@@ -656,7 +619,7 @@ describe("SidebarAccountMenu", () => {
     });
   });
 
-  it.each([SidebarAccountMenu, ProductionSidebarAccountMenu])("offers no self-hosted invite shortcut to members without the invite grant (%#)", async (AccountMenu) => {
+  it.each([SidebarAccountMenu])("offers no self-hosted invite shortcut to members without the invite grant (%#)", async (AccountMenu) => {
     const root = createRoot(container);
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -753,6 +716,36 @@ describe("SidebarAccountMenu", () => {
     await act(async () => {
       root.unmount();
     });
+  });
+
+  it.each([SidebarAccountMenu])("uses a single native footer Settings link in expanded, rail, mobile and forced-expanded states (%#)", async AccountMenu => {
+    const root = createRoot(container);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(queryKeys.health, { status: "ok", hiddenSettings: ["company.members"] });
+    for (const mode of ["expanded", "rail", "mobile", "settings"]) {
+      footerState.mobile = mode === "mobile"; footerState.collapsed = mode === "rail" || mode === "settings";
+      await act(async () => root.render(<QueryClientProvider client={client}><TooltipProvider><AccountMenu open forceExpanded={mode === "settings"} /></TooltipProvider></QueryClientProvider>));
+      await flushReact();
+      const gear = container.querySelector<HTMLAnchorElement>('a[aria-label="Settings"]');
+      const anchor = container.querySelector('[data-slot="popover-anchor"]');
+      expect(anchor?.contains(gear)).toBe(true);
+      expect(anchor?.contains(container.querySelector('[aria-label="Open account menu"]'))).toBe(true);
+      const content = document.querySelector('[data-slot="popover-content"]');
+      expect(anchor?.contains(content)).toBe(false);
+      expect(content?.getAttribute("data-align")).toBe(mode === "rail" ? "start" : "center");
+      expect(gear?.getAttribute("href")).toBe("/company/settings");
+      expect(gear?.querySelector(".lucide-settings")).not.toBeNull();
+      expect(gear?.hasAttribute("target")).toBe(false);
+      expect(container.querySelector('[aria-label="Share feedback"]')).toBeNull();
+      expect(document.querySelector('[data-slot="popover-content"] a[href="/company/settings"]')).toBeNull();
+      expect(gear?.parentElement?.classList.contains("flex-col")).toBe(mode === "rail");
+      if (mode !== "rail") { expect(container.firstElementChild?.classList).toContain("px-2"); expect(gear?.parentElement?.classList).not.toContain("px-2"); }
+      if (mode === "mobile") { await act(async () => gear?.click()); expect(mockSetSidebarOpen).toHaveBeenCalledWith(false); }
+    }
+    footerState.companyId = null;
+    await act(async () => root.render(<QueryClientProvider client={client}><TooltipProvider><AccountMenu /></TooltipProvider></QueryClientProvider>));
+    expect(container.querySelector('a[aria-label="Settings"]')).toBeNull();
+    await act(async () => root.unmount()); client.clear();
   });
 
 });

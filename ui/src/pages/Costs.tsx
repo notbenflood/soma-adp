@@ -935,18 +935,12 @@ export function Costs({
                     Hard-stop spend limits for agents and projects. Provider subscription quota stays separate and appears under Providers.
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="grid gap-3 px-5 pb-5 pt-0 md:grid-cols-4">
+                <CardContent className="grid gap-3 px-5 pb-5 pt-0 md:grid-cols-3">
                   <MetricTile
                     label="Active incidents"
                     value={String(activeBudgetIncidents.length)}
                     subtitle="Open soft or hard threshold crossings"
                     icon={ReceiptText}
-                  />
-                  <MetricTile
-                    label="Pending approvals"
-                    value={String(budgetData?.pendingApprovalCount ?? 0)}
-                    subtitle="Budget override approvals awaiting board action"
-                    icon={ArrowUpRight}
                   />
                   <MetricTile
                     label="Paused agents"

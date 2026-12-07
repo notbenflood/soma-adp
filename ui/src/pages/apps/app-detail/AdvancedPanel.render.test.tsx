@@ -3,7 +3,7 @@
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getAppStoreDefinition } from "@paperclipai/shared";
+import { getConnectableAppDefinition } from "@paperclipai/shared";
 import { DangerZone } from "./AdvancedPanel";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -74,7 +74,7 @@ describe("DangerZone", () => {
           createdAt: new Date("2026-09-12T00:00:00Z"),
           updatedAt: new Date("2026-09-12T00:00:00Z"),
         }}
-        galleryEntry={getAppStoreDefinition("anthropic")!}
+        galleryEntry={getConnectableAppDefinition("anthropic")!}
         removing={false}
         onRemove={onRemove}
       />,

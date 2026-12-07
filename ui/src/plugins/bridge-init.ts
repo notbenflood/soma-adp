@@ -1,3 +1,6 @@
+import { NativeSelect } from "@/components/ui/select";
+import type { PluginSelectProps } from "@paperclipai/plugin-sdk/ui";
+import { useTaskNavigation } from "./task-navigation";
 /**
  * Plugin bridge initialization.
  *
@@ -565,6 +568,14 @@ function PluginSdkStatusBadge({ label, status }: PluginStatusBadgeProps) {
   );
 }
 
+function PluginSdkSelect({ options, onValueChange, ...props }: PluginSelectProps) {
+  return createElement(
+    NativeSelect,
+    { ...props, onChange: event => onValueChange?.(event.currentTarget.value) },
+    options.map(option => createElement("option", { key: option.value, value: option.value }, option.label)),
+  );
+}
+
 type PluginDataTableColumn = {
   key: string;
   header: string;
@@ -690,6 +701,7 @@ export function initPluginBridge(
       useHostContext,
       useHostLocation,
       useHostNavigation,
+      useTaskNavigation,
       usePluginStream,
       usePluginToast,
       copyTextToClipboard,
@@ -711,6 +723,7 @@ export function initPluginBridge(
       MetricCard: PluginSdkMetricCard,
       StatusBadge: PluginSdkStatusBadge,
       DataTable: PluginSdkDataTable,
+      PluginSelect: PluginSdkSelect,
       KeyValueList: PluginSdkKeyValueList,
       JsonTree: PluginSdkJsonTree,
       Spinner: PluginSdkSpinner,

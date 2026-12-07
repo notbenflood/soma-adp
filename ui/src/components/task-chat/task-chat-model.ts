@@ -1,6 +1,5 @@
 /**
- * Normalized presentation model for the chat-style task thread (the default
- * task view; the classic legacy view sits behind enableClassicTaskInterface).
+ * Normalized presentation model for the chat-style task thread.
  *
  * This is a deliberately small, protocol-agnostic model that the new render
  * layer consumes. Two producers feed it:
@@ -13,17 +12,12 @@
  * CSS motion tokens in ui/src/index.css.
  */
 import type {
-  Issue,
-  TaskBrowser,
   IssueAttachment,
   IssueCommentMetadata,
   IssueCommentPresentation,
   IssueDocument,
   IssueDocumentSummary,
   IssueWorkProduct,
-  DecisionHistoryItem,
-  ConversationTaskHandoff,
-  AttentionItem,
 } from "@paperclipai/shared";
 import type {
   PaperclipQuestionResponse,
@@ -166,7 +160,6 @@ export interface TaskChatMessageItem {
    */
   presentation?: IssueCommentPresentation | null;
   metadata?: IssueCommentMetadata | null;
-  chatMessage?: IssueCommentMetadata["chatMessage"];
   /** Agent that owns the source run, used to build run-detail links in metadata rows. */
   runAgentId?: string | null;
   /** Raw comment timestamp (ISO) — the collapsed system row shows relative time. */
@@ -557,14 +550,6 @@ export interface TaskChatTurnItem {
   };
 }
 
-export interface TaskChatTaskCreatedItem {
-  id: string;
-  kind: "task_created";
-  task: Pick<Issue, "id" | "identifier" | "title" | "status">;
-  isSubtask: boolean;
-  timestamp: string;
-}
-
 export interface TaskChatProjectCreatedItem {
   id: string;
   kind: "project_created";
@@ -586,20 +571,7 @@ export interface TaskChatSkillCreatedItem {
   timestamp: string;
 }
 
-export interface TaskChatBrowserItem {
-  id: string;
-  kind: "browser";
-  browser: TaskBrowser;
-  label: string;
-  timestamp: string;
-}
-
 export type TaskChatItem =
-  | { id: string; kind: "pending_question"; question: AttentionItem }
-  | { id: string; kind: "decision_receipt"; receipt: DecisionHistoryItem }
-  | { id: string; kind: "task_handoff"; handoff: ConversationTaskHandoff; animateEntry?: boolean }
-  | TaskChatBrowserItem
-  | TaskChatTaskCreatedItem
   | TaskChatProjectCreatedItem
   | TaskChatSkillCreatedItem
   | TaskChatMessageItem

@@ -1,3 +1,6 @@
+import { PROJECT_TASK_SETTINGS_DESTINATIONS } from "@/lib/project-task-navigation";
+import { useCompanyNavigationSlot } from "@/plugins/slots";
+import { useCompany } from "@/context/CompanyContext";
 import { PageTabBar } from "@/components/PageTabBar";
 import { Tabs } from "@/components/ui/tabs";
 import { useCloudInstance } from "@/hooks/useCloudInstance";
@@ -7,6 +10,7 @@ import { useLocation, useNavigate } from "@/lib/router";
 
 const items = [
   { value: "general", label: "General", href: "/company/settings" },
+  { value: "archived-chats", label: "Archived chats", href: "/company/settings/archived-chats" },
   { value: "export", label: "Export", href: "/company/export" },
   { value: "import", label: "Import", href: "/company/import" },
   { value: "members", label: "Members", href: "/company/settings/members" },
@@ -20,7 +24,7 @@ const items = [
   { value: "instance-adapters", label: "Adapters", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/adapters` },
 ] as const;
 
-type CompanySettingsTab = (typeof items)[number]["value"];
+type CompanySettingsTab = (typeof items)[number]["value"] | (typeof PROJECT_TASK_SETTINGS_DESTINATIONS)[number]["value"];
 
 /** Tab values suppressed when their page is operator-hidden. */
 const hiddenSettingKeyByTab: Partial<Record<CompanySettingsTab, string>> = {
@@ -37,6 +41,9 @@ const hiddenSettingKeyByTab: Partial<Record<CompanySettingsTab, string>> = {
 };
 
 export function getCompanySettingsTab(pathname: string): CompanySettingsTab {
+  const destination = PROJECT_TASK_SETTINGS_DESTINATIONS.find(item => pathname.endsWith(item.href));
+  if (destination) return destination.value;
+  if (pathname.includes("/company/settings/archived-chats")) return "archived-chats";
   if (pathname.includes("/company/settings/connections")) {
     return "connections";
   }
@@ -105,7 +112,9 @@ export function CompanySettingsNav() {
   // tab is suppressed there rather than dead-ending.
   const isCloud = Boolean(useCloudInstance());
   const activeTab = getCompanySettingsTab(location.pathname);
-  const visibleItems = items.filter((item) => {
+  const { selectedCompanyId } = useCompany();
+  const navigationSlot = useCompanyNavigationSlot(selectedCompanyId);
+  const visibleItems = [...items, ...(navigationSlot ? PROJECT_TASK_SETTINGS_DESTINATIONS : [])].filter((item) => {
     if (item.value === "import" && isCloud) return false;
     const hiddenKey = hiddenSettingKeyByTab[item.value];
     return !hiddenKey || !hiddenSettings.has(hiddenKey);

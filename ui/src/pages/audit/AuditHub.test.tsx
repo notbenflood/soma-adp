@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+vi.mock("@/plugins/slots", async (importOriginal) => ({ ...await importOriginal<object>(), useCompanyNavigationSlot: () => null }));
+
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

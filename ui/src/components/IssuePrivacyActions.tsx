@@ -14,11 +14,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { issuesApi } from "@/api/issues";
-import { describeError } from "@/api/errors";
 import { useToastActions } from "@/context/ToastContext";
 import { queryKeys } from "@/lib/queryKeys";
 import { cn } from "@/lib/utils";
-import { useQueryView } from "./QueryView";
 import { IssueShareSheet, type ShareSheetImplicitPrincipal } from "./IssueShareSheet";
 
 const MENU_ITEM_CLASS =
@@ -64,14 +62,13 @@ export function IssuePrivacyActions({
     queryFn: () => issuesApi.privacyConstraints(issue.id),
     enabled: canManage && isPrivate,
   });
-  const constraintsView = useQueryView(constraintsQuery);
-  const publicBlockedReason = constraintsView.kind === "error"
+  const publicBlockedReason = constraintsQuery.isError
     ? "Couldn't check task privacy. Retry before making this task public."
-    : constraintsView.kind === "loading" || constraintsView.kind === "reconnecting" || constraintsView.isFetching
+    : !constraintsQuery.data || constraintsQuery.isFetching
       ? "Checking task privacy…"
-      : constraintsView.data?.publicBlockedBy === "parent"
+      : constraintsQuery.data.publicBlockedBy === "parent"
         ? "Move this task out of its private parent before making it public."
-        : constraintsView.data?.publicBlockedBy === "project"
+        : constraintsQuery.data.publicBlockedBy === "project"
           ? "Move this task out of its private project before making it public."
           : null;
 
@@ -92,7 +89,7 @@ export function IssuePrivacyActions({
       });
     },
     onError: (error) => {
-      pushToast({ title: "Couldn't change visibility", body: describeError(error).body, tone: "error" });
+      pushToast({ title: "Couldn't change visibility", body: (error as Error).message, tone: "error" });
     },
   });
 
@@ -139,9 +136,9 @@ export function IssuePrivacyActions({
             </button>,
             publicBlockedReason,
           )}
-          {canManage && constraintsView.kind === "error" ? (
+          {canManage && constraintsQuery.isError ? (
             <button type="button" className={MENU_ITEM_CLASS} onClick={() => {
-              constraintsView.retry();
+              void constraintsQuery.refetch();
             }}>Retry access check</button>
           ) : null}
         </>

@@ -16,6 +16,7 @@ interface InlineEntitySelectorProps {
   options: InlineEntityOption[];
   placeholder: string;
   noneLabel: string;
+  allowNone?: boolean;
   /** Keep the no-selection action before the selected and recent choices. */
   noneAtTop?: boolean;
   /** Keep the no-selection action after the project choices. */
@@ -74,6 +75,7 @@ export const InlineEntitySelector = forwardRef<HTMLButtonElement, InlineEntitySe
       options,
       placeholder,
       noneLabel,
+      allowNone = true,
       noneAtTop = false,
       noneAtEnd = false,
       searchPlaceholder,
@@ -107,11 +109,11 @@ export const InlineEntitySelector = forwardRef<HTMLButtonElement, InlineEntitySe
     const isPointerDownRef = useRef(false);
 
     const allOptions = useMemo<InlineEntityOption[]>(() => {
-      const baseOptions = [{ id: "", label: noneLabel, searchText: noneLabel }, ...options];
+      const baseOptions = allowNone ? [{ id: "", label: noneLabel, searchText: noneLabel }, ...options] : options;
       const ordered = orderItemsBySelectedAndRecent(baseOptions, value, recentOptionIds);
-      if (noneAtTop) return [baseOptions[0]!, ...ordered.filter((option) => option.id)];
-      return noneAtEnd ? [...ordered.filter((option) => option.id), baseOptions[0]!] : ordered;
-    }, [noneAtEnd, noneAtTop, noneLabel, options, recentOptionIds, value]);
+      if (noneAtTop && allowNone) return [baseOptions[0]!, ...ordered.filter((option) => option.id)];
+      return noneAtEnd && allowNone ? [...ordered.filter((option) => option.id), baseOptions[0]!] : ordered;
+    }, [allowNone, noneAtEnd, noneAtTop, noneLabel, options, recentOptionIds, value]);
 
     const filteredOptions = useMemo(() => {
       const term = query.trim().toLowerCase();

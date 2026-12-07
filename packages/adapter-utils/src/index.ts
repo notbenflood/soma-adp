@@ -12,6 +12,7 @@ export type {
   AdapterRuntimeMcpServer,
   AdapterRuntimeMcpAccess,
   AdapterExecutionContext,
+  AdapterManagedSubscriptionRefresh,
   AdapterRuntimeToolAccess,
   AdapterRuntimeToolDelivery,
   AdapterEnvironmentCheckLevel,

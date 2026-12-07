@@ -181,16 +181,16 @@ describeEmbeddedPostgres("stale issue execution lock routes", () => {
   });
 
   it.each([
-    { status: "done" as const, title: "Done release preserves owner", completedAt: new Date(), retainAssignee: true },
-    { status: "cancelled" as const, title: "Cancelled release preserves owner", cancelledAt: new Date(), retainAssignee: true },
+    { status: "done" as const, title: "Done release preserves owner", completedAt: new Date() },
+    { status: "cancelled" as const, title: "Cancelled release preserves owner", cancelledAt: new Date() },
     { status: "in_review" as const, title: "In review release preserves status" },
     { status: "blocked" as const, title: "Blocked release preserves status" },
-    { status: "backlog" as const, title: "Backlog release relinquishes ownership" },
-    { status: "todo" as const, title: "Todo release relinquishes ownership" },
+    { status: "backlog" as const, title: "Backlog release preserves status" },
+    { status: "todo" as const, title: "Todo release preserves status" },
     { status: "in_progress" as const, title: "Active release requeues work", expectedStatus: "todo" },
   ])(
     "$title and clears execution locks",
-    async ({ status, title, completedAt, cancelledAt, retainAssignee, expectedStatus = status }) => {
+    async ({ status, title, completedAt, cancelledAt, expectedStatus = status }) => {
       const { companyId, agentId, currentRunId } = await seedCompanyAgentAndRuns();
       const issueId = randomUUID();
       await db.insert(issues).values({
@@ -213,8 +213,7 @@ describeEmbeddedPostgres("stale issue execution lock routes", () => {
         .send();
 
       expect(res.status, JSON.stringify(res.body)).toBe(200);
-      const expectedAssignee = retainAssignee ? agentId : null;
-      expect(res.body).toMatchObject({ status: expectedStatus, assigneeAgentId: expectedAssignee });
+      expect(res.body).toMatchObject({ status: expectedStatus, assigneeAgentId: agentId });
 
       const row = await db
         .select({
@@ -232,7 +231,7 @@ describeEmbeddedPostgres("stale issue execution lock routes", () => {
         .then((rows) => rows[0]);
       expect(row).toEqual({
         status: expectedStatus,
-        assigneeAgentId: expectedAssignee,
+        assigneeAgentId: agentId,
         checkoutRunId: null,
         executionRunId: null,
         executionAgentNameKey: null,
@@ -246,16 +245,14 @@ describeEmbeddedPostgres("stale issue execution lock routes", () => {
         action: "issue.released", companyId, agentId, runId: currentRunId,
       }));
 
-      if (retainAssignee) {
-        // Repeated cleanup, including by the board, must not erase attribution.
-        const retried = await request(createApp(boardActor(companyId)))
-          .post(`/api/issues/${issueId}/release`)
-          .send();
-        expect(retried.status, JSON.stringify(retried.body)).toBe(200);
-        expect(retried.body).toMatchObject({ status, assigneeAgentId: agentId, checkoutRunId: null, executionRunId: null });
-        const [saved] = await db.select().from(issues).where(eq(issues.id, issueId));
-        expect(saved).toMatchObject(row);
-      }
+      // Repeated cleanup, including by the board, must not erase attribution.
+      const retried = await request(createApp(boardActor(companyId)))
+        .post(`/api/issues/${issueId}/release`)
+        .send();
+      expect(retried.status, JSON.stringify(retried.body)).toBe(200);
+      expect(retried.body).toMatchObject({ status: expectedStatus, assigneeAgentId: agentId, checkoutRunId: null, executionRunId: null });
+      const [saved] = await db.select().from(issues).where(eq(issues.id, issueId));
+      expect(saved).toMatchObject(row);
     },
   );
 
@@ -294,7 +291,7 @@ describeEmbeddedPostgres("stale issue execution lock routes", () => {
       .then((rows) => rows[0]);
     expect(row).toEqual({
       status: "todo",
-      assigneeAgentId: null,
+      assigneeAgentId: agentId,
       checkoutRunId: null,
       executionRunId: null,
       executionLockedAt: null,
@@ -479,9 +476,17 @@ describeEmbeddedPostgres("stale issue execution lock routes", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.issue).toMatchObject({
       id: issueId,
-      assigneeAgentId: null,
+      assigneeAgentId: agentId,
       checkoutRunId: null,
       executionRunId: null,
+      executionLockedAt: null,
+    });
+    const [saved] = await db.select().from(issues).where(eq(issues.id, issueId));
+    expect(saved).toMatchObject({
+      assigneeAgentId: agentId,
+      checkoutRunId: null,
+      executionRunId: null,
+      executionAgentNameKey: null,
       executionLockedAt: null,
     });
     expect(res.body.previous).toEqual({

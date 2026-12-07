@@ -1,12 +1,11 @@
-import { useCurrentAccountGuard } from "../hooks/useAccountBoundMutation";
+import { useChatSendOnEnter } from "@/lib/chat-preferences";
 import { resolveIssueChatHumanAuthor } from "@/lib/issue-chat-human-author";
 import { useCurrentWorkspaceRetry, useWorkspaceBaseRefRecovery, useWorkspaceRetry } from "./WorkspaceBaseRefRecovery";
 import { WorkspaceBaseRefRecoveryNotice } from "./WorkspaceBaseRefRecoveryNotice";
 import { DispositionRecoveryNotice, useDispositionRecoverySnapshot } from "./DispositionRecoveryNotice";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { TaskChatRunnerTurn } from "./task-chat/TaskChatRunnerTurn";
-import { useRunnerSubmission } from "@/hooks/useRunnerSubmission";
-import type { ComposerRunSettings } from "./task-chat/composer-run-settings";
+import { supportsComposerModel, type ComposerRunSettings } from "./task-chat/composer-run-settings";
 import { ComposerRunSettingsPicker } from "./task-chat/ComposerRunSettingsPicker";
 import { ComposerAddMenu, ComposerModeChip } from "./task-chat/ComposerAddMenu";
 import { TaskChatPausedTakeover, type TaskComposerPause } from "./task-chat/TaskChatPausedTakeover";
@@ -77,20 +76,12 @@ import {
   loadDraftAttachments,
   saveDraftAttachments,
   loadDraftSubmission,
-  replayableRequest,
   saveDraftSubmission,
   clearDraftSubmission,
   settleDraftSubmission,
   type ComposerDraftSubmission,
-  type ComposerSendRequest,
 } from "../lib/composer-draft";
 import { CommentSubmissionUnknownError } from "../lib/comment-submit-result";
-import { classifySendFailure, type SendOutcome } from "../lib/pending-send";
-import { useAutoResend } from "../hooks/useDurableSubmit";
-import { useDraftOwner } from "../hooks/useDraftOwner";
-import { useRequestOwnerBinding } from "../hooks/useRequestOwnerBinding";
-import { PendingSendNotice } from "./PendingSendNotice";
-import { describeError } from "../api/errors";
 import {
   buildIssueChatMessages,
   formatDurationWords,
@@ -245,7 +236,6 @@ import {
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  RotateCw,
   AlertTriangle,
   ArrowRight,
   Brain,
@@ -255,7 +245,7 @@ import {
   Copy,
   Hammer,
   Loader2,
-  MoreHorizontal,
+  MoreVertical,
   Paperclip,
   PauseCircle,
   Search,
@@ -293,7 +283,7 @@ interface IssueChatMessageContext {
   stoppingRunLabel?: string;
   stopRunVariant?: "stop" | "pause";
   runFinalizationActions?: readonly IssueChatRunFinalizationAction[];
-  onInterruptQueued?: (runId: string | null) => Promise<IssueQueuedCommentQueue | void>;
+  onInterruptQueued?: (runId: string | null) => Promise<void>;
   onCancelQueued?: (commentId: string) => void;
   onDeleteComment?: (commentId: string) => Promise<void> | void;
   onImageClick?: (src: string) => void;
@@ -525,6 +515,7 @@ export interface IssueChatComposerHandle {
 interface IssueChatComposerProps {
   onSend: IssueChatThreadProps["onAdd"];
   confirmedSubmissionIds: ReadonlySet<string>;
+  onReviewConversation?: () => Promise<void>;
   onStop?: () => Promise<void>;
   stopPending?: boolean;
   stopScope?: "leaf" | "subtree";
@@ -556,8 +547,6 @@ interface IssueChatThreadProps {
   interruption?: import("@paperclipai/shared").TaskInterruptionPresentation | null;
   retryPreparing?: boolean;
   /** Browser sessions are placed chronologically by the default task thread. */
-  browsers?: import("@paperclipai/shared").TaskBrowser[];
-  onOpenBrowser?: (browserId: string) => void;
   hasOlderComments?: boolean;
   comments: IssueChatComment[];
   interactions?: IssueThreadInteraction[];
@@ -573,8 +562,7 @@ interface IssueChatThreadProps {
   /**
    * Work-mode switch history from the activity feed. Only the chat-style
    * TaskChatThread consumes this to tag each agent reply with the mode its
-   * request ran under; this thread — the classic task view behind
-   * enableClassicTaskInterface — ignores it.
+   * request ran under.
    */
   workModeChanges?: IssueWorkModeChange[];
   liveRuns?: LiveRunForIssue[];
@@ -636,6 +624,7 @@ interface IssueChatThreadProps {
     clientRequestId?: string,
     runSettings?: ComposerRunSettings,
   ) => Promise<void>;
+  onReviewConversation?: () => Promise<void>;
   onCancelRun?: () => Promise<void>;
   stopPending?: boolean;
   stopScope?: "leaf" | "subtree";
@@ -681,7 +670,7 @@ interface IssueChatThreadProps {
   transcriptsByRunId?: ReadonlyMap<string, readonly IssueChatTranscriptEntry[]>;
   hasOutputForRun?: (runId: string) => boolean;
   includeSucceededRunsWithoutOutput?: boolean;
-  onInterruptQueued?: (runId: string | null) => Promise<IssueQueuedCommentQueue | void>;
+  onInterruptQueued?: (runId: string | null) => Promise<void>;
   onCancelQueued?: (commentId: string) => void;
   /** Authoritative PRP queue. The classic thread intentionally ignores it. */
   queuedCommentQueue?: IssueQueuedCommentQueue | null;
@@ -998,11 +987,6 @@ type ComposerAttachmentItem = {
   inline: boolean;
   contentPath?: string;
   error?: string;
-  /**
-   * The picked file, kept after a failed upload so the chip can offer Retry.
-   * Uploads are not deduped by the server, so they never resend on their own.
-   */
-  file?: File;
 };
 
 function hasFilePayload(evt: ReactDragEvent<HTMLDivElement>) {
@@ -1050,17 +1034,6 @@ function parseReassignment(
     return assigneeUserId ? { assigneeAgentId: null, assigneeUserId } : null;
   }
   return null;
-}
-
-function shouldImplicitlyReopenComment(
-  issueStatus: string | undefined,
-  assigneeValue: string,
-) {
-  const resumesToTodo =
-    issueStatus === "done" ||
-    issueStatus === "cancelled" ||
-    issueStatus === "blocked";
-  return resumesToTodo && assigneeValue.startsWith("agent:");
 }
 
 function isUnassignedReassignValue(value: string): boolean {
@@ -2495,7 +2468,7 @@ function IssueChatAssistantMessage({
         </TooltipContent>
       </Tooltip>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger itemActions asChild>
           <Button
             variant="ghost"
             size="icon-xs"
@@ -2503,7 +2476,7 @@ function IssueChatAssistantMessage({
             title="More actions"
             aria-label="More actions"
           >
-            <MoreHorizontal className="h-3.5 w-3.5" />
+            <MoreVertical className="h-3.5 w-3.5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -2562,7 +2535,7 @@ function IssueChatAssistantMessage({
   // blue bubble in IssueChatUserMessage). See PAP-95 rev 6.
   if (isGenuineComment) {
     return (
-      <div id={anchorId}>
+      <div id={anchorId} data-item-actions>
         <div className="group flex flex-col items-start py-1.5">
           {/* Icon + name together in a header ABOVE the bubble (PAP-95 rev 7). */}
           <div className="mb-1 flex items-center gap-1.5 px-1">
@@ -2639,7 +2612,7 @@ function IssueChatAssistantMessage({
   }
 
   return (
-    <div id={anchorId}>
+    <div id={anchorId} data-item-actions>
       <div className="flex items-start gap-2.5 py-1.5">
         {agentAvatar}
 
@@ -4664,6 +4637,7 @@ const IssueChatComposer = forwardRef<
   {
     onSend,
     confirmedSubmissionIds,
+    onReviewConversation,
     onStop,
     stopPending,
     stopScope = "leaf",
@@ -4691,6 +4665,7 @@ const IssueChatComposer = forwardRef<
   forwardedRef,
 ) {
   const stopControl = useComposerStop(onStop, stopPending);
+  const sendOnEnter = useChatSendOnEnter();
   const restoredRecovery = useMemo(() => {
     const key = sharedDraftKey && loadDraftRecoveryKey(sharedDraftKey);
     return key ? { sourceKey: sharedDraftKey!, key, persisted: true } : null;
@@ -4706,13 +4681,11 @@ const IssueChatComposer = forwardRef<
   // the stored draft. The effect below handles subsequent task-key changes.
   const [body, setBody] = useState(() => (draftKey ? loadDraft(draftKey) : ""));
   const [submitting, setSubmitting] = useState(false);
+  const [reviewError, setReviewError] = useState(false);
   const [uncertainSubmission, setUncertainSubmission] =
     useState<ComposerDraftSubmission | null>(() =>
       draftKey ? loadDraftSubmission(draftKey) : null,
     );
-  // Attempts this composer resent and saw confirmed; they settle exactly like
-  // a receipt that arrives through the thread.
-  const [resentSubmissionIds, setResentSubmissionIds] = useState<ReadonlySet<string>>(() => new Set());
   const mountedTaskKey = useRef(draftKey);
   useEffect(() => {
     mountedTaskKey.current = draftKey;
@@ -4724,20 +4697,12 @@ const IssueChatComposer = forwardRef<
   const bodyRef = useRef(body);
   bodyRef.current = body;
   const reconciledSubmissionRef = useRef<{ draftKey: string | undefined; attemptId: string } | null>(null);
-  // Only the account that made a request may replay it.
-  const draftOwner = useDraftOwner();
-  const isCurrentAccount = useCurrentAccountGuard();
   const pendingDraftRef = useRef<{
     draftKey: string;
     attemptId: string;
     submittedBody: string;
     submittedAttachmentIds: string[];
-    request: ComposerSendRequest;
-    requestOwner?: string;
   } | null>(null);
-  const markRequestUnbound = useRequestOwnerBinding({
-    draftKey, owner: draftOwner, uncertainSubmission, setUncertainSubmission, pendingDraftRef,
-  });
   function changeBody(update: string | ((current: string) => string)) {
     const value = typeof update === "function" ? update(bodyRef.current) : update;
     bodyRef.current = value;
@@ -4754,8 +4719,6 @@ const IssueChatComposer = forwardRef<
       attemptId: pending.attemptId, reviewed: false,
       nextDraftOffset: pending.submittedBody.length + (value ? 2 : 0),
       submittedAttachmentIds: pending.submittedAttachmentIds,
-      request: pending.request,
-      requestOwner: pending.requestOwner,
     });
   }
   const submittingRef = useRef(submitting);
@@ -4805,6 +4768,9 @@ const IssueChatComposer = forwardRef<
   const [reassignTarget, setReassignTarget] = useState(
     effectiveSuggestedAssigneeValue,
   );
+  const canChooseAssignee = enableReassign && reassignOptions.length > 0;
+  const assignedAgentId = currentAssigneeValue.startsWith("agent:") ? currentAssigneeValue.slice(6) : "";
+  const canChooseModel = supportsComposerModel(agentMap?.get(assignedAgentId));
   const [runSettings, setRunSettings] = useState<ComposerRunSettings | null>(null);
   useEffect(() => setRunSettings(null), [draftKey, currentAssigneeValue]);
   const [noAssigneeDialogOpen, setNoAssigneeDialogOpen] = useState(false);
@@ -4871,10 +4837,7 @@ const IssueChatComposer = forwardRef<
   // A server receipt for this exact request settles a restored submission.
   // Text equality is not delivery proof: users may intentionally repeat text.
   useEffect(() => {
-    if (
-      !uncertainSubmission ||
-      !(confirmedSubmissionIds.has(uncertainSubmission.attemptId) || resentSubmissionIds.has(uncertainSubmission.attemptId))
-    ) return;
+    if (!uncertainSubmission || !confirmedSubmissionIds.has(uncertainSubmission.attemptId)) return;
     const { attemptId } = uncertainSubmission;
     const reconciled = reconciledSubmissionRef.current;
     if (reconciled && reconciled.draftKey === draftKey && reconciled.attemptId === attemptId) return;
@@ -4918,48 +4881,7 @@ const IssueChatComposer = forwardRef<
     setBody(nextDraft);
     bodyRef.current = nextDraft;
     setComposerAttachments(nextAttachments);
-  }, [confirmedSubmissionIds, draftKey, resentSubmissionIds, sharedDraftKey, uncertainSubmission]);
-
-  async function resendUncertainSubmission(): Promise<SendOutcome> {
-    if (!isCurrentAccount()) return "pending";
-    const submission = uncertainSubmission;
-    const request = replayableRequest(submission, draftOwner);
-    if (!submission || !request) return "rejected";
-    const taskKey = draftKey;
-    const args = [
-      request.body,
-      request.reopen,
-      request.reassignment,
-      request.attachmentIds,
-      submission.attemptId,
-    ] as const;
-    try {
-      if (request.runSettings) await onSend(...args, request.runSettings as unknown as ComposerRunSettings);
-      else await onSend(...args);
-    } catch (error) {
-      if (!isCurrentAccount()) return "pending";
-      const failure = classifySendFailure(error);
-      if (failure === "rejected") {
-        // A definitive answer: the text is already back in the editor.
-        if (taskKey) clearDraftSubmission(taskKey, submission.attemptId);
-        if (mountedTaskKey.current === taskKey) setUncertainSubmission(null);
-      }
-      return failure;
-    }
-    if (mountedTaskKey.current === taskKey) {
-      setResentSubmissionIds((current) => new Set([...current, submission.attemptId]));
-    } else if (taskKey) {
-      settleDraftSubmission(taskKey, submission.attemptId);
-    }
-    return "sent";
-  }
-
-  const resendSourceId = useId();
-  const autoResend = useAutoResend({
-    sourceId: `issue-chat-composer:${resendSourceId}`,
-    active: Boolean(replayableRequest(uncertainSubmission, draftOwner)) && !submitting,
-    resend: resendUncertainSubmission,
-  });
+  }, [confirmedSubmissionIds, draftKey, sharedDraftKey, uncertainSubmission]);
 
   useEffect(() => {
     if (
@@ -5042,7 +4964,7 @@ const IssueChatComposer = forwardRef<
     const trimmed = body.trim();
     if (
       (!trimmed && attachedFiles.length === 0) ||
-      submitting ||
+      submittingRef.current ||
       uploadUnsettled ||
       uncertainSubmission
     )
@@ -5066,7 +4988,7 @@ const IssueChatComposer = forwardRef<
     const trimmed = body.trim();
     if (
       (!trimmed && attachedFiles.length === 0) ||
-      submitting ||
+      submittingRef.current ||
       uploadUnsettled ||
       uncertainSubmission
     )
@@ -5076,12 +4998,6 @@ const IssueChatComposer = forwardRef<
       enableReassign && reassignTarget !== currentAssigneeValue;
     const reassignment = hasReassignment
       ? (parseReassignment(reassignTarget) ?? undefined)
-      : undefined;
-    const reopen = shouldImplicitlyReopenComment(
-      issueStatus,
-      hasReassignment ? reassignTarget : currentAssigneeValue,
-    )
-      ? true
       : undefined;
     const submittedBody = [
       trimmed,
@@ -5114,12 +5030,11 @@ const IssueChatComposer = forwardRef<
 
     const workModeChanged = pendingWorkMode !== resolvedIssueWorkMode;
     if (draftKey) saveDraft(draftKey, trimmed);
+    submittingRef.current = true;
     setSubmitting(true);
     bodyRef.current = "";
     setBody("");
     let attemptId: string | null = null;
-    let request: ComposerSendRequest | null = null;
-    const requestOwner = draftOwner;
     try {
       if (workModeChanged && onWorkModeChange) {
         await onWorkModeChange(pendingWorkMode);
@@ -5131,28 +5046,18 @@ const IssueChatComposer = forwardRef<
         return;
       }
       attemptId = crypto.randomUUID();
-      if (requestOwner === undefined) markRequestUnbound(attemptId);
-      // The exact request is stored before it is sent, so a lost response or
-      // an outage can resend it with the same ID instead of losing it.
-      request = {
-        body: submittedBody,
-        ...(reopen === undefined ? {} : { reopen }),
-        ...(reassignment ? { reassignment } : {}),
-        ...(attachmentIds.length ? { attachmentIds } : {}),
-        ...(runSettings ? { runSettings: runSettings as unknown as Record<string, unknown> } : {}),
-      };
       if (draftKey) {
         saveDraft(draftKey, trimmed);
-        saveDraftSubmission(draftKey, { attemptId, reviewed: false, request, requestOwner });
-        pendingDraftRef.current = { draftKey, attemptId, submittedBody: trimmed, submittedAttachmentIds: attachmentIds, request, requestOwner };
+        saveDraftSubmission(draftKey, { attemptId, reviewed: false });
+        pendingDraftRef.current = { draftKey, attemptId, submittedBody: trimmed, submittedAttachmentIds: attachmentIds };
         changeBody(bodyRef.current);
       }
       // assistant-ui thread.append is fire-and-forget. Await the actual Board
       // mutation; it already owns optimistic echo and durable error handling.
       const sendPromise = runSettings
-        ? onSend(submittedBody, reopen, reassignment,
+        ? onSend(submittedBody, undefined, reassignment,
             attachmentIds.length ? attachmentIds : undefined, attemptId, runSettings)
-        : onSend(submittedBody, reopen, reassignment,
+        : onSend(submittedBody, undefined, reassignment,
             attachmentIds.length ? attachmentIds : undefined, attemptId);
       queueViewportRestore(viewportSnapshot);
       await sendPromise;
@@ -5170,15 +5075,11 @@ const IssueChatComposer = forwardRef<
     } catch (error) {
       if (mountedTaskKey.current !== draftKey) return;
       const nextDraft = bodyRef.current;
-      // Not delivered, or not known to be: keep it and resend with the same
-      // ID when the connection allows. The server dedupes by that ID.
-      if (attemptId && request && classifySendFailure(error) === "pending") {
+      if (attemptId && error instanceof CommentSubmissionUnknownError) {
         const uncertain = {
           attemptId, reviewed: false,
           nextDraftOffset: trimmed.length + (nextDraft ? 2 : 0),
           submittedAttachmentIds: attachmentIds,
-          request,
-          requestOwner,
         };
         setUncertainSubmission(uncertain);
         if (draftKey && loadDraftSubmission(draftKey)?.attemptId === attemptId)
@@ -5190,6 +5091,7 @@ const IssueChatComposer = forwardRef<
       setBody(restoredBody);
     } finally {
       if (pendingDraftRef.current?.attemptId === attemptId) pendingDraftRef.current = null;
+      submittingRef.current = false;
       setSubmitting(false);
       queueViewportRestore(viewportSnapshot);
     }
@@ -5281,21 +5183,12 @@ const IssueChatComposer = forwardRef<
             ? {
                 ...item,
                 status: "error",
-                error: describeError(err, { action: "upload the file" }).body,
-                file,
+                error: err instanceof Error ? err.message : "Upload failed",
               }
             : item,
         ),
       );
     }
-  }
-
-  /** Retry a failed upload from its kept file; only ever on an explicit click. */
-  function retryUpload(attachment: ComposerAttachmentItem) {
-    const file = attachment.file;
-    if (!file) return;
-    setComposerAttachments((current) => current.filter((item) => item.id !== attachment.id));
-    void attachFile(file);
   }
 
   async function handleAttachFile(evt: ChangeEvent<HTMLInputElement>) {
@@ -5515,19 +5408,67 @@ const IssueChatComposer = forwardRef<
         </p>
       ) : null}
       {uncertainSubmission ? (
-        <PendingSendNotice
-          className="mb-3"
-          noun="comment"
-          persisted={Boolean(draftKey && loadDraftSubmission(draftKey)?.attemptId === uncertainSubmission.attemptId && replayableRequest(loadDraftSubmission(draftKey), draftOwner))}
-          resending={autoResend.resending}
-          stalled={autoResend.stalled}
-          onResendNow={replayableRequest(uncertainSubmission, draftOwner) ? autoResend.resendNow : undefined}
-          onCancel={() => {
-            // Stop resending; the text stays in the editor to edit or send again.
-            if (draftKey) clearDraftSubmission(draftKey, uncertainSubmission.attemptId);
-            setUncertainSubmission(null);
-          }}
-        />
+        <div
+          role="alert"
+          className="mb-3 space-y-2 rounded-md border border-border bg-muted p-3 text-sm"
+        >
+          <p>
+            We couldn’t confirm whether this comment was saved. It may already
+            be in the conversation. Review it before starting another draft.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              setReviewError(false);
+              try {
+                if (!onReviewConversation)
+                  throw new Error("Review unavailable");
+                await onReviewConversation();
+                if (mountedTaskKey.current !== draftKey) return;
+                const reviewed = { ...uncertainSubmission, reviewed: true };
+                setUncertainSubmission(reviewed);
+                if (
+                  draftKey &&
+                  loadDraftSubmission(draftKey)?.attemptId ===
+                    reviewed.attemptId
+                )
+                  saveDraftSubmission(draftKey, reviewed);
+              } catch {
+                setReviewError(true);
+              }
+            }}
+          >
+            Review conversation
+          </Button>
+          {reviewError ? (
+            <p>Couldn’t refresh the conversation. Try reviewing it again.</p>
+          ) : null}
+          {uncertainSubmission.reviewed ? (
+            <>
+              <p>
+                Discarding this draft does not remove any saved comment or
+                uploaded file.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (draftKey)
+                    clearDraft(draftKey, uncertainSubmission.attemptId);
+                  bodyRef.current = "";
+                  setBody("");
+                  setComposerAttachments([]);
+                  setUncertainSubmission(null);
+                }}
+              >
+                Discard draft and start new
+              </Button>
+            </>
+          ) : null}
+        </div>
       ) : null}
       <MarkdownEditor
         ref={editorRef}
@@ -5536,6 +5477,7 @@ const IssueChatComposer = forwardRef<
         onChange={changeBody}
         placeholder="Reply"
         mentions={mentions}
+        submitOnEnter={sendOnEnter}
         onSubmit={handleSubmit}
         imageUploadHandler={
           canAcceptFiles
@@ -5613,18 +5555,6 @@ const IssueChatComposer = forwardRef<
                 <span className="shrink-0 text-muted-foreground">
                   {statusLabel}
                 </span>
-                {attachment.status === "error" && attachment.file ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Retry ${attachment.name}`}
-                    disabled={!!uncertainSubmission}
-                    onClick={() => retryUpload(attachment)}
-                  >
-                    <RotateCw className="h-3.5 w-3.5" aria-hidden />
-                  </Button>
-                ) : null}
                 {!attachment.inline || attachment.status !== "attached" ? (
                   <Button
                     type="button"
@@ -5673,17 +5603,21 @@ const IssueChatComposer = forwardRef<
             testId="issue-chat-composer-work-mode-chip" />
         </div>
 
-        {enableReassign && reassignOptions.length > 0 && companyId && agentMap ? (
+        {(canChooseAssignee || canChooseModel) && companyId && agentMap ? (
           <ComposerRunSettingsPicker
             companyId={companyId}
-            assigneeValue={reassignTarget}
+            assigneeValue={canChooseAssignee ? reassignTarget : currentAssigneeValue}
             currentAssigneeValue={currentAssigneeValue}
             options={reassignOptions}
             agents={agentMap}
             overrides={assigneeAdapterOverrides}
             settings={runSettings}
             onSettingsChange={setRunSettings}
-            onAssigneeChange={selectAssignee}
+            planning={canToggleWorkMode && !uncertainSubmission ? {
+              active: pendingWorkMode === "planning",
+              toggle: () => setPendingWorkMode(pendingWorkMode === "planning" ? "standard" : "planning"),
+            } : undefined}
+            onAssigneeChange={canChooseAssignee ? selectAssignee : undefined}
             triggerRef={reassignTriggerRef}
             renderAssigneeIdentity={(value) => {
               const selected = value.startsWith("agent:") ? agentMap.get(value.slice(6)) : null;
@@ -5757,6 +5691,7 @@ const IssueChatComposer = forwardRef<
             size="sm"
             disabled={!canSubmit}
             onClick={() => void handleSubmit()}
+            title={sendOnEnter ? "Send (Enter); Shift+Enter for newline" : "Send (⌘/Ctrl+Enter)"}
           >
             {submitting ? "Posting..." : "Send"}
           </Button>
@@ -5856,6 +5791,7 @@ export function IssueChatThread({
   userProfileMap,
   onVote,
   onAdd,
+  onReviewConversation,
   onCancelRun,
   stopPending,
   stopScope,
@@ -6154,39 +6090,47 @@ export function IssueChatThread({
     return true;
   }
 
-  const {
-    pending: submissionPending,
-    takingLonger: submissionTakingLonger,
-    begin: beginSubmission,
-    reject: rejectSubmission,
-    blocked: startupBlocked,
-  } = useRunnerSubmission({
-    issueId,
-    agentId: issueAssigneeAgentId,
-    agent: agentMap?.get(issueAssigneeAgentId ?? ""),
-    blocked: Boolean(composerPause),
-    comments,
-    issueStatus,
-    runId: displayLiveRuns[0]?.id ?? null,
-    linkedRuns,
-    interruption,
-    onRefresh: onRefreshLatestComments,
-  });
+  const [submissionPending, setSubmissionPending] = useState(false);
+  const [submissionTakingLonger, setSubmissionTakingLonger] = useState(false);
+  const submissionRequestId = useRef<string | null>(null);
+  useEffect(() => {
+    const confirmed = submissionRequestId.current && comments.some(comment =>
+      comment.clientRequestId === submissionRequestId.current && !("clientStatus" in comment && comment.clientStatus));
+    // The previous intent's projection cannot acknowledge this submission.
+    if (isRunning || confirmed) {
+      setSubmissionPending(false);
+      setSubmissionTakingLonger(false);
+    }
+  }, [isRunning, comments, submissionPending]);
+  useEffect(() => {
+    if (!submissionPending) return;
+    const timer = window.setTimeout(() => {
+      setSubmissionTakingLonger(true);
+      void onRefreshLatestComments?.();
+    }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, [submissionPending, onRefreshLatestComments]);
   const sendComposerComment = useCallback<IssueChatThreadProps["onAdd"]>(
     async (body, reopen, reassignment, attachmentIds, clientRequestId, runSettings) => {
       pendingSubmitScrollRef.current = true;
-      clientRequestId ??= crypto.randomUUID();
-      const attempt = beginSubmission(clientRequestId);
+      if (issueAssigneeAgentId) {
+        submissionRequestId.current = clientRequestId ?? null;
+        setSubmissionPending(true);
+        setSubmissionTakingLonger(false);
+      }
       try {
         await (runSettings
           ? onAdd(body, reopen, reassignment, attachmentIds, clientRequestId, runSettings)
           : onAdd(body, reopen, reassignment, attachmentIds, clientRequestId));
+        setSubmissionPending(false);
+        setSubmissionTakingLonger(false);
       } catch (error) {
-        rejectSubmission(attempt, error);
+        setSubmissionPending(error instanceof CommentSubmissionUnknownError);
+        setSubmissionTakingLonger(error instanceof CommentSubmissionUnknownError);
         throw error;
       }
     },
-    [onAdd, beginSubmission, rejectSubmission],
+    [onAdd, issueAssigneeAgentId],
   );
   const runtime = usePaperclipIssueRuntime({
     messages,
@@ -6715,7 +6659,7 @@ export function IssueChatThread({
                     />
                   ))
                 )}
-                {!isRunning && !startupBlocked && issueAssigneeAgentId && (submissionPending || retryPreparing || interruption?.state === "working") ? (
+                {!isRunning && issueAssigneeAgentId && (submissionPending || retryPreparing || interruption?.state === "working") ? (
                   <TaskChatRunnerTurn items={[]} status="queued" startedAtMs={null}
                     agent={agentMap?.get(issueAssigneeAgentId)}
                     agentName={agentMap?.get(issueAssigneeAgentId)?.name}
@@ -6854,6 +6798,7 @@ export function IssueChatThread({
               <IssueChatComposer
                 ref={composerRef}
                 onSend={sendComposerComment}
+                onReviewConversation={onReviewConversation}
                 onImageUpload={imageUploadHandler}
                 onAttachImage={onAttachImage}
                 draftKey={draftKey}

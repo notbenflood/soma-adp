@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+vi.mock("./plugins/slots", async (importOriginal) => ({ ...await importOriginal<object>(), useCompanyNavigationSlot: () => null }));
+
 // Regression guard for PAP-13002: the experimental Cases UI emits *unprefixed*
 // links (`/cases`, `/cases/:id`) — the same global-unprefixed pattern Routines
 // uses. Those only resolve if `cases` and `cases/:caseIdentifier` are registered

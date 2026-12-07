@@ -1,8 +1,7 @@
-import { describeError } from "../api/errors";
 import { AgentIdentity } from "@/components/AgentIdentity";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "@/lib/router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams, useSearchParams } from "@/lib/router";
+import { useQuery } from "@tanstack/react-query";
 import { approvalsApi } from "../api/approvals";
 import { agentsApi } from "../api/agents";
 import { useCompany } from "../context/CompanyContext";
@@ -13,7 +12,6 @@ import { Identity } from "../components/Identity";
 import { approvalLabel, typeIcon, defaultTypeIcon, ApprovalPayloadRenderer } from "../components/ApprovalPayload";
 import { PageSkeleton } from "../components/PageSkeleton";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { CheckCircle2, ChevronRight, Sparkles } from "lucide-react";
 import type { ApprovalComment } from "@paperclipai/shared";
 import { MarkdownBody } from "../components/MarkdownBody";
@@ -22,11 +20,7 @@ export function ApprovalDetail() {
   const { approvalId } = useParams<{ approvalId: string }>();
   const { selectedCompanyId, setSelectedCompanyId } = useCompany();
   const { setBreadcrumbs } = useBreadcrumbs();
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const queryClient = useQueryClient();
-  const [commentBody, setCommentBody] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [showRawPayload, setShowRawPayload] = useState(false);
 
   const { data: approval, isLoading } = useQuery({
@@ -67,89 +61,16 @@ export function ApprovalDetail() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: "Approvals", href: "/approvals" },
+      { label: "Approval record" },
       { label: approval?.id?.slice(0, 8) ?? approvalId ?? "Approval" },
     ]);
   }, [setBreadcrumbs, approval, approvalId]);
-
-  const refresh = () => {
-    if (!approvalId) return;
-    queryClient.invalidateQueries({ queryKey: queryKeys.approvals.detail(approvalId) });
-    queryClient.invalidateQueries({ queryKey: queryKeys.approvals.comments(approvalId) });
-    queryClient.invalidateQueries({ queryKey: queryKeys.approvals.issues(approvalId) });
-    if (approval?.companyId) {
-      queryClient.invalidateQueries({ queryKey: queryKeys.approvals.list(approval.companyId) });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.approvals.list(approval.companyId, "pending"),
-      });
-      queryClient.invalidateQueries({ queryKey: queryKeys.agents.list(approval.companyId) });
-    }
-  };
-
-  const approveMutation = useMutation({
-    mutationFn: () => approvalsApi.approve(approvalId!),
-    onSuccess: () => {
-      setError(null);
-      refresh();
-      navigate(`/approvals/${approvalId}?resolved=approved`, { replace: true });
-    },
-    onError: (err) => setError(describeError(err, { action: "approve this request" }).body),
-  });
-
-  const rejectMutation = useMutation({
-    mutationFn: () => approvalsApi.reject(approvalId!),
-    onSuccess: () => {
-      setError(null);
-      refresh();
-    },
-    onError: (err) => setError(describeError(err, { action: "reject this request" }).body),
-  });
-
-  const revisionMutation = useMutation({
-    mutationFn: () => approvalsApi.requestRevision(approvalId!),
-    onSuccess: () => {
-      setError(null);
-      refresh();
-    },
-    onError: (err) => setError(describeError(err, { action: "request a revision" }).body),
-  });
-
-  const resubmitMutation = useMutation({
-    mutationFn: () => approvalsApi.resubmit(approvalId!),
-    onSuccess: () => {
-      setError(null);
-      refresh();
-    },
-    onError: (err) => setError(describeError(err, { action: "resubmit this request" }).body),
-  });
-
-  const addCommentMutation = useMutation({
-    mutationFn: () => approvalsApi.addComment(approvalId!, commentBody.trim()),
-    onSuccess: () => {
-      setCommentBody("");
-      setError(null);
-      refresh();
-    },
-    onError: (err) => setError(err instanceof Error ? err.message : "Comment failed"),
-  });
-
-  const deleteAgentMutation = useMutation({
-    mutationFn: (agentId: string) => agentsApi.remove(agentId),
-    onSuccess: () => {
-      setError(null);
-      refresh();
-      navigate("/approvals");
-    },
-    onError: (err) => setError(err instanceof Error ? err.message : "Delete failed"),
-  });
 
   if (isLoading) return <PageSkeleton variant="detail" />;
   if (!approval) return <p className="text-sm text-muted-foreground">Approval not found.</p>;
 
   const payload = approval.payload as Record<string, unknown>;
   const linkedAgentId = typeof payload.agentId === "string" ? payload.agentId : null;
-  const isActionable = approval.status === "pending" || approval.status === "revision_requested";
-  const isBudgetApproval = approval.type === "budget_override_required";
   const TypeIcon = typeIcon[approval.type] ?? defaultTypeIcon;
   const showApprovedBanner = searchParams.get("resolved") === "approved" && approval.status === "approved";
   const primaryLinkedIssue = linkedIssues?.[0] ?? null;
@@ -193,9 +114,9 @@ export function ApprovalDetail() {
               size="sm"
               variant="outline"
               className="border-green-400 dark:border-green-600/50 text-green-800 dark:text-green-100 hover:bg-green-100 dark:hover:bg-green-900/30"
-              onClick={() => navigate(resolvedCta.to)}
+              asChild
             >
-              {resolvedCta.label}
+              <Link to={resolvedCta.to}>{resolvedCta.label}</Link>
             </Button>
           </div>
         </div>
@@ -239,7 +160,6 @@ export function ApprovalDetail() {
             <p className="text-xs text-muted-foreground">Decision note: {approval.decisionNote}</p>
           )}
         </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
         {linkedIssues && linkedIssues.length > 0 && (
           <div className="pt-2 border-t border-border/60">
             <p className="text-xs text-muted-foreground mb-1.5">Linked Tasks</p>
@@ -262,67 +182,6 @@ export function ApprovalDetail() {
             </p>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-2">
-          {isActionable && !isBudgetApproval && (
-            <>
-              <Button
-                size="sm"
-                className="bg-green-700 hover:bg-green-600 text-white"
-                onClick={() => approveMutation.mutate()}
-                disabled={approveMutation.isPending}
-              >
-                Approve
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => rejectMutation.mutate()}
-                disabled={rejectMutation.isPending}
-              >
-                Reject
-              </Button>
-            </>
-          )}
-          {isBudgetApproval && approval.status === "pending" && (
-            <p className="text-sm text-muted-foreground">
-              Resolve this budget stop from the budget controls on <Link to="/costs" className="underline underline-offset-2">/costs</Link>.
-            </p>
-          )}
-          {approval.status === "pending" && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => revisionMutation.mutate()}
-              disabled={revisionMutation.isPending}
-            >
-              Request revision
-            </Button>
-          )}
-          {approval.status === "revision_requested" && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => resubmitMutation.mutate()}
-              disabled={resubmitMutation.isPending}
-            >
-              Mark resubmitted
-            </Button>
-          )}
-          {approval.status === "rejected" && approval.type === "hire_agent" && linkedAgentId && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-destructive border-destructive/40"
-              onClick={() => {
-                if (!window.confirm("Delete this disapproved agent? This cannot be undone.")) return;
-                deleteAgentMutation.mutate(linkedAgentId);
-              }}
-              disabled={deleteAgentMutation.isPending}
-            >
-              Delete disapproved agent
-            </Button>
-          )}
-        </div>
       </div>
 
       <div className="border border-border rounded-lg p-4 space-y-3">
@@ -348,21 +207,6 @@ export function ApprovalDetail() {
               <MarkdownBody className="text-sm">{comment.body}</MarkdownBody>
             </div>
           ))}
-        </div>
-        <Textarea
-          value={commentBody}
-          onChange={(e) => setCommentBody(e.target.value)}
-          placeholder="Add a comment..."
-          rows={3}
-        />
-        <div className="flex justify-end">
-          <Button
-            size="sm"
-            onClick={() => addCommentMutation.mutate()}
-            disabled={!commentBody.trim() || addCommentMutation.isPending}
-          >
-            {addCommentMutation.isPending ? "Posting…" : "Post comment"}
-          </Button>
         </div>
       </div>
     </div>

@@ -133,7 +133,7 @@ describeEmbeddedPostgres("private project route visibility", { concurrent: false
     await tempDb?.cleanup();
   });
 
-  it("omits private projects from non-member lists and returns 404 on direct fetch", async () => {
+  it("includes legacy private projects for company viewers without project grants", async () => {
     const companyId = randomUUID();
     const privateProjectId = randomUUID();
     const memberUserId = "project-member";
@@ -171,8 +171,8 @@ describeEmbeddedPostgres("private project route visibility", { concurrent: false
     const outsiderApp = createApp(db, actorFor("project-outsider"));
     const outsiderList = await request(outsiderApp).get(`/api/companies/${companyId}/projects`);
     expect(outsiderList.status).toBe(200);
-    expect(outsiderList.body.map((project: { id: string }) => project.id)).not.toContain(privateProjectId);
-    await request(outsiderApp).get(`/api/projects/${privateProjectId}`).expect(404);
+    expect(outsiderList.body.map((project: { id: string }) => project.id)).toContain(privateProjectId);
+    await request(outsiderApp).get(`/api/projects/${privateProjectId}`).expect(200);
 
     const memberApp = createApp(db, actorFor(memberUserId));
     const memberList = await request(memberApp).get(`/api/companies/${companyId}/projects`);

@@ -121,6 +121,70 @@ describe("codex_local stderr fallback error derivation", () => {
     vi.clearAllMocks();
   });
 
+  it("tries the newest older Sol after an explicit rejection on a new task", async () => {
+    const model = "gpt-6.2-sol";
+    const sessionId = "fallback-thread";
+    const ctx = buildContext({ model });
+    const output = (events: Record<string, unknown>[]) => events.map((event) => JSON.stringify(event)).join("\n");
+    runAdapterExecutionTargetProcess.mockResolvedValueOnce({
+      exitCode: 1, signal: null, timedOut: false, stderr: "",
+      stdout: output([
+        { type: "thread.started", thread_id: "rejected-thread" },
+        { type: "turn.failed", error: { message: `The '${model}' model is not supported when using Codex with a ChatGPT account.` } },
+      ]),
+    }).mockResolvedValueOnce({
+      exitCode: 0, signal: null, timedOut: false, stderr: "",
+      stdout: output([
+        { type: "thread.started", thread_id: sessionId },
+        { type: "turn.completed", usage: { input_tokens: 10, output_tokens: 2 } },
+      ]),
+    });
+
+    expect(await execute(ctx as never)).toMatchObject({
+      exitCode: 0, model: "gpt-6.1-sol", sessionId,
+      resultJson: { requestedModel: model, effectiveModel: "gpt-6.1-sol" },
+    });
+    const [first, fallback] = runAdapterExecutionTargetProcess.mock.calls;
+    expect(runAdapterExecutionTargetProcess).toHaveBeenCalledTimes(2);
+    expect(first?.[3]).toContain(model);
+    expect(fallback?.[3]).toContain("gpt-6.1-sol");
+    expect(fallback?.[4]?.stdin).toBe(first?.[4]?.stdin);
+  });
+
+  it("keeps the requested model when refreshing the catalog stalls", async () => {
+    mockFailedProcess("failed to refresh models: timed out\nModel metadata for `gpt-6.2-sol` not found");
+    const result = await execute(buildContext({ model: "gpt-6.2-sol" }) as never);
+    expect(result.model).toBe("gpt-6.2-sol");
+    expect(runAdapterExecutionTargetProcess).toHaveBeenCalledOnce();
+  });
+
+  it("does not replay a turn after Codex starts an item", async () => {
+    runAdapterExecutionTargetProcess.mockResolvedValueOnce({
+      exitCode: 1, signal: null, timedOut: false, stderr: "",
+      stdout: [
+        { type: "item.started", item: { type: "command_execution", id: "item-1" } },
+        { type: "error", message: "The 'gpt-6.2-sol' model is not supported when using Codex with a ChatGPT account." },
+      ].map((event) => JSON.stringify(event)).join("\n"),
+    });
+    const result = await execute(buildContext({ model: "gpt-6.2-sol" }) as never);
+    expect(result.model).toBe("gpt-6.2-sol");
+    expect(runAdapterExecutionTargetProcess).toHaveBeenCalledOnce();
+  });
+
+  it("preserves a missing saved thread without resending its turn into a new thread", async () => {
+    const sessionId = "missing-thread";
+    const ctx = buildContext();
+    const sessionParams = { sessionId };
+    Object.assign(ctx.runtime, { sessionId, sessionParams, sessionDisplayId: sessionId });
+    mockFailedProcess(`Error: no rollout found for thread id ${sessionId}`);
+    expect(await execute(ctx as never)).toMatchObject({
+      exitCode: 1, errorCode: "codex_session_unavailable", errorFamily: null,
+      sessionId, sessionParams, sessionDisplayId: sessionId, clearSession: false,
+    });
+    expect(runAdapterExecutionTargetProcess).toHaveBeenCalledOnce();
+    expect(runAdapterExecutionTargetProcess.mock.calls[0]?.[3]).toEqual(expect.arrayContaining(["resume", sessionId]));
+  });
+
   it("skips the benign YOLO approvals warning and surfaces the real stderr error", async () => {
     mockFailedProcess(
       [
@@ -148,6 +212,33 @@ describe("codex_local stderr fallback error derivation", () => {
     const result = await execute(buildContext() as never);
 
     expect(result.errorMessage).toBe("Error: stream disconnected before completion");
+  });
+
+  it("rejects oversized formatted stdin before starting a Codex process", async () => {
+    const result = await execute(buildContext({ promptTemplate: "🧪".repeat(1_048_577) }) as never);
+    expect(result).toMatchObject({
+      errorCode: "codex_input_too_large",
+      errorMessage: expect.stringContaining("1,048,577 characters. Codex allows 1,048,576"),
+      clearSession: false,
+    });
+    expect(runAdapterExecutionTargetProcess).not.toHaveBeenCalled();
+  });
+
+  it("passes exactly the Codex limit of Unicode characters without changing the input", async () => {
+    mockFailedProcess("test provider boundary");
+    const promptTemplate = "🧪".repeat(1_048_576);
+    await execute(buildContext({ promptTemplate }) as never);
+    expect(runAdapterExecutionTargetProcess).toHaveBeenCalledOnce();
+    expect(runAdapterExecutionTargetProcess.mock.calls[0]?.[4]?.stdin === promptTemplate).toBe(true);
+  });
+
+  it("surfaces a rejected oversized turn as an input error rather than a transient crash", async () => {
+    mockFailedProcess('Error: turn/start failed: Input exceeds the maximum length of 1048576 characters. (code -32602), data: {"input_error_code":"input_too_large","max_chars":1048576,"actual_chars":1278633}');
+    const result = await execute(buildContext() as never);
+    expect(result.errorCode).toBe("codex_input_too_large");
+    expect(result.errorMessage).toContain("1,278,633 characters. Codex allows 1,048,576");
+    expect(result.errorFamily).toBeNull();
+    expect(runAdapterExecutionTargetProcess).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to the first non-empty stderr line when every line is benign", async () => {

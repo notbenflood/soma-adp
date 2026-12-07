@@ -89,9 +89,9 @@ test("Skills and Artifacts use their shared production controls with local previ
   await expect(scan).toBeDisabled();
   await preview.getByRole("button", { name: "Complete simulated scan", exact: true }).click();
   await expect(scan).toBeEnabled();
-  await preview.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Create new skill", exact: true }).click();
-  await expect(preview.getByRole("status")).toContainText("Create skill requested");
+  await preview.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import from path or URL", exact: true }).click();
+  await expect(preview.getByRole("status")).toContainText("Import skill requested");
   await preview.getByRole("button", { name: "New folder", exact: true }).click();
   await expect(preview.getByRole("status")).toContainText("New folder requested");
   preview = await openToolbars(page, "artifacts");

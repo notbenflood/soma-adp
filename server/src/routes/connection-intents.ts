@@ -2,14 +2,10 @@ import { connectionIntentDeliveryService } from "../services/connection-intent-d
 import { Router, type Request } from "express";
 import type { Db } from "@paperclipai/db";
 import {
-  CONNECTION_REQUEST_TOOL_DESCRIPTION,
-  CONNECTIONS_SEARCH_TOOL_DESCRIPTION,
   completeConnectionIntentSchema,
-  connectionRequestInputSchema,
-  connectionsSearchInputSchema,
   declineConnectionIntentSchema,
 } from "@paperclipai/shared";
-import { forbidden, unauthorized } from "../errors.js";
+import { forbidden, notFound, unauthorized } from "../errors.js";
 import { verifyRuntimeToolsToken } from "../runtime-tools-token.js";
 import { connectionIntentService } from "../services/connection-intents.js";
 import { logActivity } from "../services/activity-log.js";
@@ -23,26 +19,13 @@ function bearer(req: Request) {
   return /^Bearer\s+/i.test(value) ? value.replace(/^Bearer\s+/i, "").trim() : "";
 }
 
-function runtimeClaims(req: Request) {
-  const claims = verifyRuntimeToolsToken(bearer(req));
-  if (!claims) throw unauthorized("Runtime tools token is missing, invalid, or expired");
-  return claims;
-}
-
-function resultContent(value: unknown) {
-  return {
-    content: [{ type: "text", text: JSON.stringify(value) }],
-    structuredContent: value,
-  };
-}
-
-export { RUNTIME_CONNECTION_TOOL_DEFINITIONS } from "../services/connection-tool-definitions.js";
-import { RUNTIME_CONNECTION_TOOL_DEFINITIONS } from "../services/connection-tool-definitions.js";
-
-/** Public, token-authenticated routes mounted before the general actor middleware. */
+/**
+ * Public, token-authenticated routes mounted before the general actor middleware.
+ * The connections catalog search/request runtime tools were removed (VAR-25);
+ * agents use the shared SSD tools instead.
+ */
 export function runtimeConnectionIntentRoutes(db: Db) {
   const router = Router();
-  const service = connectionIntentService(db);
 
   router.post("/runtime-tools/github/credentials", async (req, res) => {
     // This capability is never accepted as board/session authentication.
@@ -57,84 +40,6 @@ export function runtimeConnectionIntentRoutes(db: Db) {
     }));
   });
 
-  router.get("/mcp/runtime-tools", async (req, res) => {
-    await service.validate(runtimeClaims(req));
-    res.set("Allow", "POST").status(405).end();
-  });
-
-  router.post("/mcp/runtime-tools", async (req, res) => {
-    const claims = runtimeClaims(req);
-    // Streamable HTTP lifecycle calls are token uses too. Revalidate the bound
-    // run before initialize/list as well as before an actual tool call so an
-    // ended heartbeat cannot keep probing the endpoint with a once-valid token.
-    await service.validate(claims);
-    const request = req.body as { jsonrpc?: string; id?: unknown; method?: string; params?: unknown };
-    const id = request.id ?? null;
-    if (request.method === "initialize") {
-      res.json({
-        jsonrpc: "2.0",
-        id,
-        result: {
-          protocolVersion: "2025-03-26",
-          capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "paperclip-runtime-tools", version: "1" },
-        },
-      });
-      return;
-    }
-    if (request.method === "notifications/initialized") {
-      res.status(202).end();
-      return;
-    }
-    if (request.method === "tools/list") {
-      res.json({
-        jsonrpc: "2.0",
-        id,
-        result: {
-          tools: RUNTIME_CONNECTION_TOOL_DEFINITIONS,
-        },
-      });
-      return;
-    }
-    if (request.method === "tools/call") {
-      const params = request.params && typeof request.params === "object"
-        ? request.params as { name?: unknown; arguments?: unknown }
-        : {};
-      const name = typeof params.name === "string" ? params.name : "";
-      if (name === "connections_search") {
-        const input = connectionsSearchInputSchema.parse(params.arguments ?? {});
-        const result = await service.search(claims, input.query, { retryProviderChoice: input.retryProviderChoice });
-        res.json({ jsonrpc: "2.0", id, result: resultContent(result) });
-        return;
-      }
-      if (name === "connection_request") {
-        const input = connectionRequestInputSchema.parse(params.arguments ?? {});
-        const result = await service.request(claims, input.service, { selectionInteractionId: input.selectionInteractionId, targetService: input.targetService, connectionId: input.connectionId, toolNames: input.toolNames });
-        res.json({ jsonrpc: "2.0", id, result: resultContent(result) });
-        return;
-      }
-      res.status(404).json({
-        jsonrpc: "2.0",
-        id,
-        error: { code: -32601, message: `Unknown tool: ${name || "missing"}` },
-      });
-      return;
-    }
-    res.status(404).json({
-      jsonrpc: "2.0",
-      id,
-      error: { code: -32601, message: `Unknown method: ${request.method ?? "missing"}` },
-    });
-  });
-
-  router.post("/runtime-tools/connections/search", async (req, res) => {
-    const input = connectionsSearchInputSchema.parse(req.body ?? {});
-    res.json(await service.search(runtimeClaims(req), input.query, { retryProviderChoice: input.retryProviderChoice }));
-  });
-  router.post("/runtime-tools/connections/request", async (req, res) => {
-    const input = connectionRequestInputSchema.parse(req.body ?? {});
-    res.json(await service.request(runtimeClaims(req), input.service, { selectionInteractionId: input.selectionInteractionId, targetService: input.targetService, connectionId: input.connectionId, toolNames: input.toolNames }));
-  });
   return router;
 }
 
@@ -164,6 +69,9 @@ export function connectionIntentBoardRoutes(db: Db, heartbeat: Heartbeat) {
     assertBoard(req);
     const loaded = await service.loadIntent(req.params.interactionId as string);
     assertCompanyAccess(req, loaded.issue.companyId);
+    if (loaded.interaction.payload.purpose !== "ai") {
+      throw notFound("The built-in connections catalog has been removed.");
+    }
     const userId = req.actor.userId ?? "local-board";
     if (loaded.interaction.addresseeUserId !== userId) {
       throw forbidden("Only the addressed user can act on this connection request");

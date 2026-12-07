@@ -112,7 +112,7 @@ export function DispositionRecoveryNotice({ snapshot, createdAt, defaultExpanded
             {requested ? "Retry requested" : historical ? "Agent needed attention" : "Agent needs attention"}
           </h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            {requested ? `The task was returned to To do for ${agentName}.` : descriptionFor(snapshot)}
+            {requested ? `The task was returned to Up Next for ${agentName}.` : descriptionFor(snapshot)}
           </p>
         </div>
         {unavailableReason && !requested ? (

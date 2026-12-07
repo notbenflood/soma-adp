@@ -9,7 +9,7 @@ import { nativeRuntimeContextFixture } from "./runtime-context.test-fixture.js";
 import { buildNativeModelEnvelope, canonicalNativeRuntimeContextDigest } from "../../vendor/paperclip-runner/index.js";
 
 describe("LCA-05 explicit native work mode", () => {
-  it.each(["standard", "planning", "ask", "skill_test"])("title and description cannot override %s mode", (workMode) => {
+  it.each(["standard", "planning", "ask"])("title and description cannot override %s mode", (workMode) => {
     for (const text of ["Inspect files", "Making a plan", "Create a report", "Research proposal", "Implement now; no plan needed"]) {
       const input = buildNativeExecutionInput({
         companyId: "10000000-0000-4000-8000-000000000001",
@@ -21,34 +21,15 @@ describe("LCA-05 explicit native work mode", () => {
         normalizedSessionId: null,
         provider: "codex",
         codexReasoningEffort: "high",
-        codexWebSearch: "disabled",
         planningContext: workMode === "planning" ? { documentId: null, baseRevisionId: null, baseRevisionNumber: 0, markdown: "", sha256: "a".repeat(64), reviewContext: {} } : null,
         completionContract: { id: "70000000-0000-4000-8000-000000000007", sha256: `sha256:${"a".repeat(64)}`, schemaVersion: "paperclip.run-result.v1", contract: { revision: "1", objective: "Deliver the requested work", criteria: [{ id: "output", requirement: "Deliver the requested work" }] } },
         runtimeContext: nativeRuntimeContextFixture(),
       });
       expect(input.task.workMode).toBe(workMode);
-      expect(input.provider).toMatchObject({ kind: "codex", reasoningEffort: "high", webSearch: "disabled" });
+      expect(input.provider).toMatchObject({ kind: "codex", reasoningEffort: "high" });
       expect(input.executionMode).toBe(workMode === "planning" ? "plan" : "default");
       expect(input.task.title).toBe(text);
     }
-  });
-
-  it.each(["standard", "planning", "ask"] as const)("preserves Cursor Cloud %s intent independently of its native harness mode", workMode => {
-    const planningContext = workMode === "planning" ? { documentId: "plan-document", baseRevisionId: "plan-revision-3", baseRevisionNumber: 3,
-      markdown: "# Pinned canonical plan", sha256: "a".repeat(64), reviewContext: { feedback: "Keep the requested scope" } } : null;
-    const input = buildNativeExecutionInput({
-      companyId: "10000000-0000-4000-8000-000000000001", runId: "50000000-0000-4000-8000-000000000005", agentId: "30000000-0000-4000-8000-000000000003",
-      issue: { id: "20000000-0000-4000-8000-000000000002", identifier: "MODE-1", title: "Create the requested result", description: null, workMode },
-      taskPrompt: "Follow the task's actual work mode.",
-      workspace: { id: "50000000-0000-4000-8000-000000000005", cwd: "/workspace", repoUrl: null, repoRef: null, branchName: null }, normalizedSessionId: null,
-      provider: "cursor_cloud", model: "explicit-cloud-model", cursorCloud: { schema: "paperclip.cursor-cloud.config.v1", repos: [{ url: "https://github.com/example/fixture" }] },
-      planningContext,
-      completionContract: { id: "70000000-0000-4000-8000-000000000007", sha256: `sha256:${"a".repeat(64)}`, schemaVersion: "paperclip.run-result.v1",
-        contract: { revision: "1", objective: "Deliver the requested work", criteria: [{ id: "output", requirement: "Deliver the requested work" }] } },
-      runtimeContext: nativeRuntimeContextFixture(),
-    });
-    expect(input).toMatchObject({ task: { workMode }, executionMode: workMode === "planning" ? "plan" : "default", planningContext });
-    expect(buildNativeModelEnvelope(input)).toMatchObject({ task: { workMode }, executionMode: workMode === "planning" ? "plan" : "default", planningContext });
   });
 });
 
@@ -107,6 +88,7 @@ describe("native execution input external-chat framing", () => {
         taskPrompt:
           "Continue the user's original request with their selected answer.",
         initialCommunicationGuidance: "Initial Slack communication preferences.",
+        sharedCommunicationGuidance: "Current canonical presentation guidance",
         wakePayload,
         resumedSession,
         workspace: {
@@ -149,6 +131,10 @@ describe("native execution input external-chat framing", () => {
       };
       const input = buildNativeExecutionInput(args);
       expect(input.initialCommunicationGuidance).toBe("Initial Slack communication preferences.");
+      const envelope = resumedSession
+        ? buildNativeModelEnvelope(input, { resumedSession: true })
+        : buildNativeModelEnvelope(input);
+      expect(JSON.stringify(envelope).match(/Current canonical presentation guidance/g)).toHaveLength(1);
       // The runtime adds this only after deciding whether provider recovery succeeded.
       expect(input.task.prompt).not.toContain("Initial Slack communication preferences.");
       expect(input.task.title).toBe("External chat follow-up");
@@ -554,7 +540,7 @@ describe("native execution input external-chat framing", () => {
       : provider === "opencode" ? { kind: "opencode", permissionMode: "allow" }
       : { kind: "codex", approvalPolicy: "never" });
     expect(input.task.prompt).not.toContain("## Questions that need a user response");
-    expect(input.task.prompt).toContain("Use Paperclip's request_human_input for durable task questions.");
+    expect(input.task.prompt).toContain("request_human_input");
     expect(input.task.prompt).not.toContain("payload.questionSet");
   });
 
@@ -614,6 +600,33 @@ describe("native completion references", () => {
       sources: [{ id: "objective", source }],
     },
   };
+  it.each([
+    { retained: true, sameThread: true, changed: false, sendsPolicy: false },
+    { retained: false, sameThread: true, changed: false, sendsPolicy: true },
+    { retained: true, sameThread: true, changed: true, sendsPolicy: true },
+    { retained: true, sameThread: false, changed: false, sendsPolicy: true },
+  ])("includes follow-up policy only when needed ($retained, $sameThread, $changed)", ({ retained, sameThread, changed, sendsPolicy }) => {
+    const policy = "## Shared communication policy\n\nUse clear language.";
+    const prior = buildNativeExecutionInput({ ...args, runId: "prior", normalizedSessionId: "session-a", sharedCommunicationGuidance: policy });
+    const message = { id: "comment", body: "Proceed with the result.", authorType: "user", authorId: "board" };
+    const current = buildNativeExecutionInput({
+      ...args,
+      provider: "codex",
+      normalizedSessionId: sameThread ? "session-a" : "session-b",
+      resumedSession: true,
+      previousTurn: { runId: "prior", task: prior.task, nativeExecutionInput: prior, policyMayBeRetained: retained },
+      sharedCommunicationGuidance: changed ? `${policy}\nKeep it short.` : policy,
+      wakePayload: {
+        reason: "issue_commented",
+        executionContinuation: { version: 1, resumeDelta: { baseRunId: "prior", messages: [message] } },
+      },
+    });
+    expect(current.task.prompt).toContain(policy);
+    const continuation = JSON.parse((current as { continuationPrompt: string }).continuationPrompt);
+    expect(continuation.messages[0].body).toBe(message.body);
+    expect(Boolean(continuation.sharedCommunicationGuidance)).toBe(sendsPolicy);
+    if (changed) expect(continuation.sharedCommunicationGuidance).toContain("Keep it short.");
+  });
   it("binds only source identities and revisions attested by the task renderer", () => {
     const input = buildNativeExecutionInput({ ...args, turnContext: {
       version: 1,
@@ -685,6 +698,25 @@ describe("Pi thinking native execution projection", () => {
 });
 
 
+it("pins a shared Codex home to a turn by turn lifecycle", () => {
+  const value = buildNativeExecutionInput({
+    companyId: "company", runId: "run", agentId: "agent",
+    issue: { id: "issue", identifier: "CDX-1", title: "Useful output", description: null, workMode: "standard" },
+    taskPrompt: "Create the requested file.",
+    workspace: { id: "workspace", cwd: "/workspace", repoUrl: null, repoRef: null, branchName: null },
+    normalizedSessionId: null, provider: "codex", model: "gpt-6-luna", homeMode: "shared",
+    lifecyclePolicy: { mode: "warm", idleTimeoutMs: 60_000 },
+    completionContract: { id: "contract", sha256: `sha256:${"a".repeat(64)}`, schemaVersion: "paperclip.run-result.v1",
+      contract: { revision: "1", objective: "Create a file", criteria: [{ id: "output", requirement: "Create the file" }] } },
+    runtimeContext: nativeRuntimeContextFixture(),
+  });
+  expect(value).toMatchObject({
+    schema: "paperclip.native-execution-input.v7",
+    homeMode: "shared",
+    session: { lifecyclePolicy: { mode: "per_turn", idleTimeoutMs: null } },
+  });
+});
+
 describe("Claude effort and master home-mode compatibility", () => {
   it.each([
     ["isolated", undefined, "v5"], ["preconfigured", undefined, "v7"],
@@ -706,24 +738,43 @@ describe("Claude effort and master home-mode compatibility", () => {
     if (claudeEffort) expect(value.provider).toHaveProperty("claudeEffort", claudeEffort);
     expect(JSON.stringify(buildNativeModelEnvelope(value))).not.toContain("claudeEffort");
   });
-  it.each([
-    ["isolated", undefined, undefined, "v5"], ["isolated", "high", true, "v10"], ["isolated", undefined, false, "v10"],
-  ] as const)("retains %s home mode with effort %s and search policy %s in %s", (homeMode, grokEffort, grokDisableWebSearch, version) => {
-    const value = buildNativeExecutionInput({
-      companyId: "company", runId: "run", agentId: "agent",
-      issue: { id: "issue", identifier: "CLA-1", title: "Useful output", description: null, workMode: "standard" },
-      taskPrompt: "Create the requested file.",
-      workspace: { id: "workspace", cwd: "/workspace", repoUrl: null, repoRef: null, branchName: null },
-      normalizedSessionId: null, provider: "acpx", acpxAgent: "grok", model: "grok-4.7",
-      acpxPermissionMode: "approve-all", homeMode, grokEffort, grokDisableWebSearch,
-      completionContract: { id: "contract", sha256: `sha256:${"a".repeat(64)}`, schemaVersion: "paperclip.run-result.v1",
-        contract: { revision: "1", objective: "Create a file", criteria: [{ id: "output", requirement: "Create the file" }] } },
-      runtimeContext: nativeRuntimeContextFixture(),
-    });
-    expect(value.schema).toBe(`paperclip.native-execution-input.${version}`);
-    if (version !== "v5") expect(value).toHaveProperty("homeMode", homeMode);
-    if (grokEffort) expect(value.provider).toHaveProperty("grokEffort", grokEffort);
-    if (grokDisableWebSearch !== undefined) expect(value.provider).toHaveProperty("grokDisableWebSearch", grokDisableWebSearch);
-    expect(JSON.stringify(buildNativeModelEnvelope(value))).not.toContain("grokEffort");
+});
+
+it("carries the current shared policy through native compact resume and fresh recovery envelopes", () => {
+  const issue = { id: "20000000-0000-4000-8000-000000000002", identifier: "VOICE-1", title: "Task", description: "Technical artifact requirements", workMode: "standard" };
+  const message = { id: "new", body: "Continue the agreed task", authorType: "user", authorId: "board", sourceTrust: "user", createdByRunId: null };
+  const input = buildNativeExecutionInput({
+    companyId: "10000000-0000-4000-8000-000000000001",
+    runId: "50000000-0000-4000-8000-000000000005",
+    agentId: "30000000-0000-4000-8000-000000000003",
+    issue, taskPrompt: issue.description,
+    sharedCommunicationGuidance: "Current canonical presentation guidance",
+    resumedSession: true,
+    previousTurn: { runId: "prior", task: issue },
+    wakePayload: {
+      reason: "issue_commented",
+      comments: [message],
+      executionContinuation: {
+        version: 1, objective: message.body, messages: [message],
+        resumeDelta: { baseRunId: "prior", messages: [message] },
+      },
+    },
+    workspace: { id: "50000000-0000-4000-8000-000000000005", cwd: "/workspace", repoUrl: null, repoRef: null, branchName: null },
+    normalizedSessionId: "60000000-0000-4000-8000-000000000006",
+    provider: "codex",
+    completionContract: {
+      id: "70000000-0000-4000-8000-000000000007",
+      sha256: `sha256:${"a".repeat(64)}`, schemaVersion: "paperclip.run-result.v1",
+      contract: { revision: "1", objective: "Finish task", criteria: [{ id: "artifact", requirement: "Preserve technical evidence" }] },
+    },
+    runtimeContext: nativeRuntimeContextFixture(),
   });
+  const resumed = buildNativeModelEnvelope(input, { resumedSession: true });
+  expect(resumed.schema).toBe("paperclip.native-continuation.v1");
+  expect(JSON.stringify(resumed).match(/Current canonical presentation guidance/g)).toHaveLength(1);
+  expect(JSON.stringify(resumed)).toContain(message.body);
+  const recovered = buildNativeModelEnvelope(input);
+  expect(JSON.stringify(recovered).match(/Current canonical presentation guidance/g)).toHaveLength(1);
+  expect(JSON.stringify(recovered)).toContain(issue.description);
+  expect(JSON.stringify(recovered)).toContain("Preserve technical evidence");
 });

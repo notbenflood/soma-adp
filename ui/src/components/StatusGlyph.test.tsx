@@ -17,7 +17,6 @@ const STATUS_ICON_CLASS: Record<string, string> = {
   backlog: "lucide-circle-dashed",
   todo: "lucide-circle",
   in_progress: "lucide-task-progress-spinner",
-  monitoring: "lucide-clock",
   in_review: "lucide-circle-dot",
   done: "lucide-circle-check",
   blocked: "lucide-circle-minus",
@@ -65,10 +64,19 @@ describe("StatusGlyph", () => {
     }
   });
 
-  it("animates only in-progress task icons and respects reduced motion", () => {
+  it("exposes activity separately from workflow and animates the native fallback only for observed work", () => {
     for (const status of Object.keys(taskStatusIconVar)) {
       const html = renderToStaticMarkup(<StatusGlyph status={status} />);
-      expect(html.includes("motion-safe:animate-spin")).toBe(status === "in_progress");
+      expect(html).toContain('data-slot="task-status-glyph"');
+      expect(html).toContain(`data-task-status="${status}"`);
+      expect(html).not.toContain("data-task-working");
+      expect(html).not.toContain("motion-safe:animate-spin");
+    }
+    const working = renderToStaticMarkup(<StatusGlyph status="in_progress" working />);
+    expect(working).toContain('data-task-working="true"');
+    expect(working).toContain("motion-safe:animate-spin");
+    for (const status of ["backlog", "todo", "in_review", "done", "blocked", "cancelled"]) {
+      expect(renderToStaticMarkup(<StatusGlyph status={status} working />)).not.toContain("data-task-working");
     }
   });
 
@@ -81,6 +89,31 @@ describe("StatusGlyph", () => {
     const spinner = renderToStaticMarkup(<StatusGlyph status="in_progress" />);
     expect(spinner).toContain('pathLength="100"');
     expect(spinner).toContain('stroke-dasharray="80 20"');
+  });
+
+  it.each(["sm", "md", "lg"] as const)("draws the sidebar ring and unread center in one SVG at %s", size => {
+    const html = renderToStaticMarkup(<StatusGlyph status="in_review" size={size} unread />);
+    const overlay = html.split('data-slot="task-status-ring"')[1].split("</svg>")[0];
+    expect(overlay).toContain('data-part="ring" cx="50%" cy="50%"');
+    expect(overlay).toContain('<circle cx="50%" cy="50%" r="15.625%"');
+  });
+
+  it("exposes the unread marker and label without changing the glyph size", () => {
+    const unread = renderToStaticMarkup(<StatusGlyph status="blocked" title="Blocked" size="sm" unread />);
+    expect(unread).toContain('data-task-unread="true"');
+    expect(unread).toContain('aria-label="Blocked · Unread"');
+    expect(unread).toContain('width="14"');
+    expect(unread).toContain('data-slot="task-status-unread"');
+    expect(unread).toContain("inset-0 m-auto");
+    for (const status of ["done", "cancelled"]) {
+      const terminal = renderToStaticMarkup(<StatusGlyph status={status} title={status} unread />);
+      expect(terminal).toContain('data-slot="task-status-unread"');
+      expect(terminal).toContain("right-0 top-0");
+      expect(terminal).toContain(STATUS_ICON_CLASS[status]);
+    }
+    const read = renderToStaticMarkup(<StatusGlyph status="blocked" title="Blocked" />);
+    expect(read).not.toContain("data-task-unread");
+    expect(read).not.toContain("task-status-unread");
   });
 
   it("gives todo the plain circle (not a compound circle icon)", () => {
@@ -109,4 +142,8 @@ describe("StatusGlyph", () => {
     expect(labelled).toContain('aria-label="Todo"');
     expect(labelled).toContain("<title>Todo</title>");
   });
+});
+
+it("renders Ready for Review with the existing In Progress blue icon token", () => {
+  expect(taskStatusIconVar.in_review).toBe(taskStatusIconVar.in_progress);
 });

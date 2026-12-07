@@ -1,14 +1,15 @@
 import { applyPendingMigrations } from "@paperclipai/db";
 import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createPublicMcpTransfers } from "../services/public-mcp/file-transfers.js";
 import { projectRoutes } from "../routes/projects.js";
 import { agentRoutes } from "../routes/agents.js";
+import { companySkillService } from "../services/company-skills.js";
 import { companySkillRoutes } from "../routes/company-skills.js";
 import { MAX_ATTACHMENT_BYTES } from "../attachment-types.js";
-import { mcpAttachmentUploads, mcpFileTickets, principalPermissionGrants, heartbeatRuns, issueAccessGrants } from "@paperclipai/db";
+import { mcpAttachmentUploads, mcpFileTickets, principalPermissionGrants, heartbeatRuns } from "@paperclipai/db";
 import { createHmac, createHash, randomBytes, randomUUID } from "node:crypto";
 import express, { type Request } from "express";
 import request from "supertest";
@@ -53,6 +54,7 @@ describe("public MCP configuration", () => {
     expect(publicMcpConfig({ PAPERCLIP_PUBLIC_URL: "http://localhost:3100" })?.resource).toBe("http://localhost:3100/mcp/paperclip");
     expect(publicMcpConfig({}, "https://paperclip.example")?.origin).toBe("https://paperclip.example");
     expect(publicMcpConfig({ PAPERCLIP_PUBLIC_MCP_ENABLED: "true" })).toBeNull();
+    expect(publicMcpCapabilities.map((c) => c.name)).not.toContain("paperclip_create_skill");
     expect(publicMcpCapabilities.map((c) => c.name)).not.toEqual(expect.arrayContaining(["run_tool", "call_api"]));
   });
 });
@@ -581,13 +583,13 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
     // Capture the existing scheduling boundary without launching a paid/local agent.
     const wake = vi.spyOn(assignmentWakeups, "queueIssueAssignmentWakeup").mockResolvedValue(null);
     try {
-      const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Researcher", role: "researcher", adapterType: "process", status: "idle" }).returning();
+      const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Researcher", role: "researcher", adapterType: "process", status: "idle", runtimeConfig: { heartbeat: { wakeOnDemand: false } } }).returning();
       const api = express.Router(); api.use(boardMutationGuard());
       api.use(issueRoutes(db, createStorageService(createLocalDiskStorageProvider("/tmp/paperclip-public-mcp-unused-storage"))));
       api.use(activityRoutes(db));
       const execute = createPublicMcpExecutor(db, oauth, createMcpApiDispatch(api));
       const args = { companyId: f.company.id, requestId: randomUUID(), title: "Write a durable report", description: "Research the supplied material", assigneeAgentId: agent!.id };
-      const result: Record<string, unknown> = await execute(f.tokens.access_token, "paperclip_create_task", args);
+      const result = await execute(f.tokens.access_token, "paperclip_create_task", args);
       expect(result).toHaveProperty("task");
       const task = result.task as { id: string; status: string };
       expect(task.status).toBe("todo");
@@ -595,11 +597,12 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
       expect(await db.select().from(issues).where(eq(issues.companyId, f.company.id))).toHaveLength(1);
       expect(wake).toHaveBeenCalledTimes(1);
       expect(wake.mock.calls[0]?.[0]).toMatchObject({ requestedByActorType: "user", requestedByActorId: f.actor.userId });
-      // Avoid starting execution when adding feedback; the existing route accepts a completed task without reopening it.
-      await db.update(issues).set({ status: "done", assigneeAgentId: null }).where(eq(issues.id, task.id));
+      await db.update(issues).set({ status: "done" }).where(eq(issues.id, task.id));
       const commentArgs = { companyId: f.company.id, taskId: task.id, requestId: randomUUID(), body: "Please include the source citations." };
       const feedback = await execute(f.tokens.access_token, "paperclip_add_comment", commentArgs);
       expect(feedback).toHaveProperty("comment.authorUserId", f.actor.userId);
+      expect((await db.select().from(issues).where(eq(issues.id, task.id)))[0])
+        .toMatchObject({ status: "done", assigneeAgentId: agent!.id });
       expect(await execute(f.tokens.access_token, "paperclip_add_comment", commentArgs)).toEqual(feedback);
       expect(await db.select().from(issueComments).where(eq(issueComments.issueId, task.id))).toHaveLength(1);
       await documentService(db).upsertIssueDocument({ issueId: task.id, key: "report", title: "Research report", format: "markdown", body: "A concrete durable result.", createdByUserId: f.actor.userId });
@@ -616,7 +619,7 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
       // Human assignment to a paused agent is deliberate and allowed by existing routes.
       // Creating its queued task must neither unpause the agent nor claim execution started.
       await db.update(agents).set({ status: "paused" }).where(eq(agents.id, agent!.id));
-      const paused: Record<string, unknown> = await execute(f.tokens.access_token, "paperclip_create_task", { ...args, requestId: randomUUID(), title: "Wait for the paused researcher" });
+      const paused = await execute(f.tokens.access_token, "paperclip_create_task", { ...args, requestId: randomUUID(), title: "Wait for the paused researcher" });
       expect(paused).toHaveProperty("task.status", "todo");
       expect(paused.scheduling).toContain("does not guarantee execution has started");
       expect((await db.select().from(agents).where(eq(agents.id, agent!.id)))[0]?.status).toBe("paused");
@@ -669,53 +672,69 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
     const transfers = createPublicMcpTransfers(db, oauth, dispatch, storage);
     const execute = createPublicMcpExecutor(db, oauth, dispatch, transfers);
     const [issue] = await db.insert(issues).values({ companyId: f.company.id, title: "Work", status: "backlog" }).returning();
-    const call = (name: string, a: Record<string, unknown> = {}): Promise<Record<string, unknown>> => execute(f.tokens.access_token, name, { companyId: f.company.id, ...a });
+    const call = (name: string, a: Record<string, unknown> = {}) => execute(f.tokens.access_token, name, { companyId: f.company.id, ...a });
     return { ...f, issue: issue!, call, dispatch, transfers, storage, cleanup: () => rm(storageDir, { recursive: true, force: true }) };
   }
 
-  async function makePrivate(f: Awaited<ReturnType<typeof expandedFixture>>) {
-    const owner = randomUUID();
-    await db.insert(authUsers).values({ id: owner, name: "Private owner", email: owner + "@example.com", createdAt: new Date(), updatedAt: new Date() });
-    await db.insert(companyMemberships).values({ companyId: f.company.id, principalType: "user", principalId: owner, membershipRole: "member", status: "active" });
-    await db.update(issues).set({ visibility: "private", privacyRootIssueId: f.issue.id, responsibleUserId: owner, createdByUserId: owner }).where(eq(issues.id, f.issue.id));
-    return owner;
-  }
-
-  it("hides private tasks from assistant search, reads, edits and file-link creation", async () => {
-    const f = await expandedFixture();
+  it("opens historical private tasks within the token company and fences foreign reads, edits, and uploads", async () => {
+    const f = await expandedFixture(), foreign = await fixture();
     try {
-      await makePrivate(f);
-      expect(await f.call("paperclip_search_tasks")).toMatchObject({ tasks: [] });
+      await db.update(issues).set({ visibility: "private", privacyRootIssueId: f.issue.id }).where(eq(issues.id, f.issue.id));
+      const [foreignTask] = await db.insert(issues).values({ companyId: foreign.company.id, title: "Foreign work canary" }).returning();
+      await documentService(db).upsertIssueDocument({ issueId: f.issue.id, key: "plan", title: "Local plan", format: "markdown", body: "Current plan" });
+      const listing = await f.call("paperclip_search_tasks");
+      expect(listing.tasks).toEqual([expect.objectContaining({ id: f.issue.id })]);
+      expect(await f.call("paperclip_read_task", { taskId: f.issue.id })).toHaveProperty("task.id", f.issue.id);
+      expect(await f.call("paperclip_list_deliverables", { taskId: f.issue.id })).toHaveProperty("deliverables");
+      expect(await f.call("paperclip_list_document_revisions", { taskId: f.issue.id, key: "plan" })).toHaveProperty("revisions");
+      expect(await f.call("paperclip_update_task", { taskId: f.issue.id, requestId: randomUUID(), changes: { title: "Same company edit" } }))
+        .toHaveProperty("task.title", "Same company edit");
+      const upload = { requestId: randomUUID(), filename: "data.txt", contentType: "text/plain", byteSize: 2, sha256: createHash("sha256").update("hi").digest("hex") };
+      expect(await f.call("paperclip_get_upload_url", { ...upload, taskId: f.issue.id })).toHaveProperty("uploadId");
       for (const name of ["paperclip_read_task", "paperclip_list_deliverables", "paperclip_list_document_revisions"]) {
-        await expect(f.call(name, { taskId: f.issue.id, ...(name === "paperclip_list_document_revisions" ? { key: "plan" } : {}) })).rejects.toMatchObject({ status: 404 });
+        await expect(f.call(name, { taskId: foreignTask!.id, ...(name === "paperclip_list_document_revisions" ? { key: "plan" } : {}) }))
+          .rejects.toMatchObject({ status: 404 });
       }
-      expect(await f.call("paperclip_update_task", { taskId: f.issue.id, requestId: randomUUID(), changes: { title: "Unauthorized edit" } })).toMatchObject({ outcome: "rejected", status: 404 });
-      await expect(f.call("paperclip_get_upload_url", { taskId: f.issue.id, requestId: randomUUID(), filename: "data.txt", contentType: "text/plain", byteSize: 2, sha256: createHash("sha256").update("hi").digest("hex") })).rejects.toThrow();
-      expect((await db.select().from(issues).where(eq(issues.id, f.issue.id)))[0]?.title).toBe("Work");
-      expect(await db.select().from(mcpAttachmentUploads).where(eq(mcpAttachmentUploads.taskId, f.issue.id))).toHaveLength(0);
+      await expect(f.call("paperclip_search_tasks", { companyId: foreign.company.id })).rejects.toThrow("Company");
+      expect(await f.call("paperclip_update_task", { taskId: foreignTask!.id, requestId: randomUUID(), changes: { title: "Unauthorized edit" } }))
+        .toMatchObject({ outcome: "rejected", status: 404 });
+      await expect(f.call("paperclip_get_upload_url", { ...upload, taskId: foreignTask!.id })).rejects.toMatchObject({ status: 404 });
+      expect((await db.select().from(issues).where(eq(issues.id, foreignTask!.id)))[0]?.title).toBe("Foreign work canary");
+      expect(await db.select().from(mcpAttachmentUploads).where(eq(mcpAttachmentUploads.taskId, foreignTask!.id))).toEqual([]);
     } finally { await f.cleanup(); }
   });
 
-  it("revokes existing assistant upload and download links when private task sharing is removed", async () => {
+  it.each(["membership", "connection"] as const)("revokes existing assistant upload and download links after %s revocation", async revoked => {
     const f = await expandedFixture();
     try {
-      const owner = await makePrivate(f);
-      const [grant] = await db.insert(issueAccessGrants).values({ issueId: f.issue.id, subjectType: "user", subjectId: f.actor.userId!, source: "explicit", grantedByUserId: owner }).returning();
-      const bytes = Buffer.from("Private attachment");
-      const args = { taskId: f.issue.id, filename: "private.txt", contentType: "text/plain", byteSize: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+      const bytes = Buffer.from("Scoped attachment");
+      const args = { taskId: f.issue.id, filename: "scoped.txt", contentType: "text/plain", byteSize: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
       const app = express(); app.use(f.transfers.router);
       const uploadedUrl = new URL((await f.call("paperclip_get_upload_url", { ...args, requestId: randomUUID() })).url as string);
-      const uploaded = await request(app).put(uploadedUrl.pathname + uploadedUrl.search).set("Content-Type", args.contentType).send(bytes);
-      expect(uploaded.status).toBe(200);
+      const uploaded = await request(app).put(uploadedUrl.pathname + uploadedUrl.search).set("Content-Type", args.contentType).send(bytes).expect(200);
       const download = new URL((await f.call("paperclip_get_download_url", { attachmentId: uploaded.body.attachment.id })).url as string);
       const pending = await f.call("paperclip_get_upload_url", { ...args, requestId: randomUUID() });
       const pendingUrl = new URL(pending.url as string);
-      expect((await request(app).get(download.pathname + download.search)).status).toBe(200);
-      await db.update(issueAccessGrants).set({ revokedAt: new Date() }).where(eq(issueAccessGrants.id, grant!.id));
-      expect((await request(app).get(download.pathname + download.search)).status).not.toBe(200);
-      expect((await request(app).put(pendingUrl.pathname + pendingUrl.search).set("Content-Type", args.contentType).send(bytes)).status).toBe(403);
+      await request(app).get(download.pathname + download.search).expect(200);
+
+      const authorization = vi.spyOn(oauth, "authorizeGrant").mockRejectedValueOnce(new Error("Fixture transient failure"));
+      try {
+        const transient = await request(app).get(download.pathname + download.search).expect(503);
+        expect(transient.body).toMatchObject({ error: "transfer_unavailable" });
+        expect(JSON.stringify(transient.body)).not.toContain("Fixture transient failure");
+      } finally { authorization.mockRestore(); }
+
+      if (revoked === "membership") {
+        await db.update(companyMemberships).set({ status: "inactive" }).where(eq(companyMemberships.id, f.membership.id));
+      } else {
+        await oauth.revokeToken(f.tokens.access_token, f.client.client_id);
+      }
+      const deniedDownload = await request(app).get(download.pathname + download.search).expect(403);
+      const deniedUpload = await request(app).put(pendingUrl.pathname + pendingUrl.search).set("Content-Type", args.contentType).send(bytes).expect(403);
+      expect(deniedDownload.body).toMatchObject({ error: "transfer_unavailable" });
+      expect(deniedUpload.body).toEqual(deniedDownload.body);
       expect((await db.select().from(mcpAttachmentUploads).where(eq(mcpAttachmentUploads.id, pending.uploadId as string)))[0]?.attachmentId).toBeNull();
-      await expect(f.call("paperclip_get_download_url", { attachmentId: uploaded.body.attachment.id })).rejects.toThrow();
+      await expect(f.call("paperclip_get_download_url", { attachmentId: uploaded.body.attachment.id })).rejects.toBeInstanceOf(McpOAuthError);
     } finally { await f.cleanup(); }
   });
 
@@ -740,13 +759,26 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
       const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Worker" }).returning();
       const [run] = await db.insert(heartbeatRuns).values({ companyId: f.company.id, agentId: agent!.id, status, runtimeMode: "native", nativeIssueId: f.issue.id }).returning();
       await db.update(issues).set({ assigneeAgentId: agent!.id, executionRunId: run!.id, status: "in_progress" }).where(eq(issues.id, f.issue.id));
-      for (const changes of [{ status: "done" }, { status: "blocked", unblockDescriptor: { owner: "board", action: "Supply data" } }, { assigneeAgentId: null }, { status: "cancelled" }]) {
+      for (const changes of [{ status: "done" }, { status: "blocked", unblockDescriptor: { owner: "board", action: "Supply data" } }, { status: "cancelled" }]) {
         expect(await f.call("paperclip_update_task", { taskId: f.issue.id, requestId: randomUUID(), changes })).toMatchObject({ outcome: "rejected", status: 409, code: "MCP_ACTIVE_EXECUTION" });
       }
+      const dispatch = vi.fn(f.dispatch);
+      const execute = createPublicMcpExecutor(db, oauth, dispatch, f.transfers);
+      for (const changes of [{ assigneeAgentId: null }, { assigneeUserId: null },
+        { assigneeAgentId: randomUUID() }, { assigneeUserId: f.actor.userId }]) {
+        const requestId = randomUUID();
+        await expect(execute(f.tokens.access_token, "paperclip_update_task", {
+          companyId: f.company.id, taskId: f.issue.id, requestId, changes,
+        })).rejects.toThrow(/Unrecognized key/);
+        expect(await db.select().from(mcpMutationReceipts).where(eq(mcpMutationReceipts.requestId, requestId))).toEqual([]);
+      }
+      expect(dispatch).not.toHaveBeenCalled();
+      expect((await db.select().from(issues).where(eq(issues.id, f.issue.id)))[0])
+        .toMatchObject({ assigneeAgentId: agent!.id, assigneeUserId: null, executionRunId: run!.id, status: "in_progress" });
       expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, run!.id)))[0]?.status).toBe(status);
       expect(await f.call("paperclip_update_task", { taskId: f.issue.id, requestId: randomUUID(), changes: { title: "Clarified title" } })).toHaveProperty("task.title", "Clarified title");
       await db.update(heartbeatRuns).set({ status: "succeeded" }).where(eq(heartbeatRuns.id, run!.id));
-      await db.update(issues).set({ assigneeAgentId: null, executionRunId: null, status: "backlog" }).where(eq(issues.id, f.issue.id));
+      await db.update(issues).set({ executionRunId: null, status: "backlog" }).where(eq(issues.id, f.issue.id));
       const [second] = await db.insert(issues).values({ companyId: f.company.id, title: "Dependent", status: "backlog" }).returning();
       expect(await f.call("paperclip_update_task", { taskId: second!.id, requestId: randomUUID(), changes: { blockedByIssueIds: [f.issue.id] } })).toHaveProperty("task.id", second!.id);
       const cycle = await f.call("paperclip_update_task", { taskId: f.issue.id, requestId: randomUUID(), changes: { blockedByIssueIds: [second!.id] } });
@@ -832,27 +864,43 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
 
   it("version-checks agent instructions and skill files through the real domain services", async () => {
     const f = await expandedFixture(true);
+    const previousHome = process.env.PAPERCLIP_HOME;
+    const managedHome = await realpath(await mkdtemp(join(tmpdir(), "paperclip-mcp-managed-home-")));
+    process.env.PAPERCLIP_HOME = managedHome;
+    const previousSkillRoot = process.env.PAPERCLIP_SKILLS_ROOT;
+    process.env.PAPERCLIP_SKILLS_ROOT = join(managedHome, "visible-skills");
     try {
       const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Writer", adapterType: "codex_local", adapterConfig: { instructionsBundleMode: "managed" } }).returning();
       const input = { agentId: agent!.id, requestId: randomUUID(), file: { path: "AGENTS.md", content: "First instructions", baseRevisionId: null } };
-      expect(await f.call("paperclip_update_agent_instructions", input)).toHaveProperty("instructions.content", "First instructions");
+      const initial = await f.call("paperclip_update_agent_instructions", input);
+      expect(initial, JSON.stringify(initial)).toHaveProperty("instructions.content", "First instructions");
       const current = await f.call("paperclip_read_agent_instructions", { agentId: agent!.id });
       const instructions = current.instructions as { revision: { id: string } };
       expect(instructions.revision.id).toBeTruthy();
       expect(await f.call("paperclip_update_agent_instructions", { ...input, requestId: randomUUID(), file: { ...input.file, content: "New instructions", baseRevisionId: instructions.revision.id } })).toHaveProperty("instructions.content", "New instructions");
       expect(await f.call("paperclip_update_agent_instructions", { ...input, requestId: randomUUID() })).toMatchObject({ outcome: "rejected", status: 409 });
       expect(await f.call("paperclip_list_agent_instruction_revisions", { agentId: agent!.id })).toHaveProperty("revisions");
-      const created = await f.call("paperclip_create_skill", { requestId: randomUUID(), skill: { name: "Source review", markdown: "# Source review\nReview citations carefully." } });
-      expect(created).toHaveProperty("skill.id");
-      const skill = created.skill as { id: string; currentVersionId: string };
-      expect(skill.currentVersionId).toBeTruthy();
+      const fixture = join(managedHome, "visible-skills", "engineering", "source-review");
+      await mkdir(fixture, { recursive: true });
+      await writeFile(join(fixture, "SKILL.md"), "---\nname: source-review\ndescription: Review source citations.\n---\nReview citations carefully.");
+      const skillService = companySkillService(db);
+      const { imported: [skill] } = await skillService.importFromSource(f.company.id, fixture);
+      if (!skill) throw new Error("Skill import failed");
+      const version = await skillService.createVersion(f.company.id, skill.id, {}, { type: "system" });
       const read = await f.call("paperclip_read_skill_file", { skillId: skill.id });
       const file = read.file as { content: string };
-      const write = { skillId: skill.id, requestId: randomUUID(), file: { path: "SKILL.md", content: file.content + "\nPreserve source links.", expectedVersionId: skill.currentVersionId } };
+      const write = { skillId: skill.id, requestId: randomUUID(), file: { path: "SKILL.md", content: file.content + "\nPreserve source links.", expectedVersionId: version.id } };
       expect(await f.call("paperclip_write_skill_file", write)).toHaveProperty("file.versionId");
       expect(await f.call("paperclip_write_skill_file", { ...write, requestId: randomUUID() })).toMatchObject({ outcome: "rejected", status: 409 });
       expect(await f.call("paperclip_update_skill", { skillId: skill.id, requestId: randomUUID(), changes: { tagline: "Check sources" } })).toHaveProperty("skill.tagline", "Check sources");
-    } finally { await f.cleanup(); }
+    } finally {
+      if (previousHome === undefined) delete process.env.PAPERCLIP_HOME;
+      else process.env.PAPERCLIP_HOME = previousHome;
+      if (previousSkillRoot === undefined) delete process.env.PAPERCLIP_SKILLS_ROOT;
+      else process.env.PAPERCLIP_SKILLS_ROOT = previousSkillRoot;
+      await rm(managedHome, { recursive: true, force: true });
+      await f.cleanup();
+    }
   });
 
   it("completes OAuth and concurrent upload retries with a one-connection pool", async () => {

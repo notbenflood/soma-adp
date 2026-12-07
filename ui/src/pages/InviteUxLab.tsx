@@ -2,6 +2,7 @@
 // user ruling). The bg-[...gradient...] / shadow-[...] literals in this demo/UX-lab page
 // are deliberate one-off decoration, reverted from --gradient-extract-*/--shadow-extract-*
 // tokens; the file is on the check-token-gates allowlist in ui/src/index.css.
+import { NativeSelect } from "@/components/ui/select";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -337,11 +338,11 @@ function AgentRequestPreview() {
       </label>
       <label className="block text-sm">
         <span className="mb-1 block text-zinc-400">Adapter type</span>
-        <select className={fieldClassName} defaultValue="codex_local" disabled>
+        <NativeSelect className={fieldClassName} defaultValue="codex_local" disabled>
           <option value="codex_local">Codex</option>
           <option value="claude_local">Claude Code</option>
           <option value="cursor">Cursor</option>
-        </select>
+        </NativeSelect>
       </label>
       <label className="block text-sm">
         <span className="mb-1 block text-zinc-400">Capabilities</span>

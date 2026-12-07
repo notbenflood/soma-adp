@@ -1,3 +1,4 @@
+import { NativeSelect } from "./ui/select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { KeyRound, Plus, ServerCog, Trash2, Variable } from "lucide-react";
 import type {
@@ -285,7 +286,7 @@ export function AgentSecretAccessEditor({
           ))}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">No company secret references are bound to this agent yet.</p>
+        <p className="text-sm text-muted-foreground">No secrets are bound to this agent yet.</p>
       )}
 
       {/* Pending binding proposals targeting this agent (PAP-14731). */}
@@ -440,8 +441,8 @@ export function AgentSecretAccessEditor({
                           ) : null}
                         </PopoverContent>
                       </Popover>
-                      <select
-                        className="h-9 shrink-0 rounded-md border border-border bg-background px-2 text-xs outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                      <NativeSelect
+                        className="h-9 w-auto shrink-0 rounded-md border border-border bg-background px-2 text-xs outline-none disabled:cursor-not-allowed disabled:opacity-60"
                         value={row.version === undefined ? "latest" : String(row.version)}
                         onChange={(event) => {
                           const raw = event.target.value;
@@ -464,7 +465,7 @@ export function AgentSecretAccessEditor({
                               );
                             })
                           : null}
-                      </select>
+                      </NativeSelect>
                     </div>
                     <button
                       type="button"

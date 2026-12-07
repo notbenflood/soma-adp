@@ -21,7 +21,6 @@
 import {
   Component,
   createElement,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -40,8 +39,6 @@ import type {
 } from "@paperclipai/shared";
 import { pluginsApi, type PluginUiContribution } from "@/api/plugins";
 import { authApi } from "@/api/auth";
-import { describeError, isTransientError } from "@/api/errors";
-import { queryViewKind } from "@/components/QueryView";
 import { queryKeys } from "@/lib/queryKeys";
 import { cn } from "@/lib/utils";
 import {
@@ -94,6 +91,21 @@ export function resolveRouteSidebarSlot(
   return sidebarMatches[0] ?? null;
 }
 
+/** Company navigation is opt-in and unambiguous; conflicts restore the stock shell. */
+export function resolveCompanyNavigationSlot(slots: ResolvedPluginSlot[]): ResolvedPluginSlot | null {
+  const matches = slots.filter(slot => slot.type === "companyNavigation");
+  return matches.length === 1 ? matches[0]! : null;
+}
+
+const failedCompanyNavigation = new Set<string>();
+
+export function useCompanyNavigationSlot(companyId: string | null) {
+  usePluginRegistrySubscription();
+  const { slots } = usePluginSlots({ slotTypes: ["companyNavigation"], companyId, enabled: !!companyId });
+  const slot = resolveCompanyNavigationSlot(slots);
+  return companyId && slot && !failedCompanyNavigation.has(`${slot.pluginId}:${slot.pluginVersion}`) && resolveRegisteredComponent(slot) ? slot : null;
+}
+
 type PluginSlotComponentProps = {
   slot: ResolvedPluginSlot;
   context: PluginSlotContext;
@@ -111,25 +123,15 @@ export type RegisteredPluginComponent =
 
 type SlotFilters = {
   slotTypes: PluginUiSlotType[];
-  taskSidePanel?: boolean;
   entityType?: PluginUiSlotEntityType | null;
   companyId?: string | null;
   enabled?: boolean;
 };
 
 type UsePluginSlotsResult = {
-  /** The last loaded slots. Kept through a transient failure so chrome never disappears. */
   slots: ResolvedPluginSlot[];
-  /** True while nothing has loaded yet, including while reconnecting after an outage. */
   isLoading: boolean;
-  /**
-   * Readable copy for a non-transient failure (`describeError`), or null. A
-   * transient failure never sets this: outlets collapse or render the last
-   * loaded slots, and the app-level connection banner explains the outage.
-   */
   errorMessage: string | null;
-  error: unknown;
-  retry: () => void;
 };
 
 /**
@@ -163,6 +165,11 @@ function usePluginRegistrySubscription(): void {
 
 function requiresEntityType(slotType: PluginUiSlotType): boolean {
   return slotType === "detailTab" || slotType === "taskDetailView" || slotType === "contextMenuItem" || slotType === "commentAnnotation" || slotType === "commentContextMenuItem" || slotType === "projectSidebarItem" || slotType === "toolbarButton";
+}
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  return "Unknown error";
 }
 
 /**
@@ -339,8 +346,8 @@ function getShimBlobUrl(specifier: "react" | "react-dom" | "react-dom/client" | 
       source = `
         const RD = globalThis.__paperclipPluginBridge__?.reactDom;
         export default RD;
-        const { createRoot, hydrateRoot, createPortal, flushSync } = RD ?? {};
-        export { createRoot, hydrateRoot, createPortal, flushSync };
+        const { createRoot, hydrateRoot, createPortal, flushSync, unstable_batchedUpdates } = RD ?? {};
+        export { createRoot, hydrateRoot, createPortal, flushSync, unstable_batchedUpdates };
       `;
       break;
     case "sdk-ui":
@@ -351,10 +358,11 @@ function getShimBlobUrl(specifier: "react" | "react-dom" | "react-dom/client" | 
             throw new Error('Paperclip plugin UI runtime is not initialized for "' + name + '". Ensure the host loaded the plugin bridge before rendering this UI module.');
           };
         }
-        const { usePluginData, usePluginAction, useHostContext, useHostLocation, useHostNavigation, usePluginStream, usePluginToast, copyTextToClipboard } = SDK;
+        const { usePluginData, usePluginAction, useHostContext, useHostLocation, useHostNavigation, useTaskNavigation, usePluginStream, usePluginToast, copyTextToClipboard } = SDK;
         const MetricCard = SDK.MetricCard ?? missing("MetricCard");
         const StatusBadge = SDK.StatusBadge ?? missing("StatusBadge");
         const DataTable = SDK.DataTable ?? missing("DataTable");
+        const PluginSelect = SDK.PluginSelect ?? missing("PluginSelect");
         const TimeseriesChart = SDK.TimeseriesChart ?? missing("TimeseriesChart");
         const MarkdownBlock = SDK.MarkdownBlock ?? missing("MarkdownBlock");
         const MarkdownEditor = SDK.MarkdownEditor ?? missing("MarkdownEditor");
@@ -369,7 +377,7 @@ function getShimBlobUrl(specifier: "react" | "react-dom" | "react-dom/client" | 
         const AssigneePicker = SDK.AssigneePicker ?? missing("AssigneePicker");
         const ProjectPicker = SDK.ProjectPicker ?? missing("ProjectPicker");
         const ManagedRoutinesList = SDK.ManagedRoutinesList ?? missing("ManagedRoutinesList");
-        export { usePluginData, usePluginAction, useHostContext, useHostLocation, useHostNavigation, usePluginStream, usePluginToast, copyTextToClipboard, MetricCard, StatusBadge, DataTable, TimeseriesChart, MarkdownBlock, MarkdownEditor, KeyValueList, ActionBar, LogView, JsonTree, Spinner, ErrorBoundary, FileTree, IssuesList, AssigneePicker, ProjectPicker, ManagedRoutinesList };
+        export { usePluginData, usePluginAction, useHostContext, useHostLocation, useHostNavigation, useTaskNavigation, usePluginStream, usePluginToast, copyTextToClipboard, MetricCard, StatusBadge, DataTable, PluginSelect, TimeseriesChart, MarkdownBlock, MarkdownEditor, KeyValueList, ActionBar, LogView, JsonTree, Spinner, ErrorBoundary, FileTree, IssuesList, AssigneePicker, ProjectPicker, ManagedRoutinesList };
       `;
       break;
   }
@@ -656,18 +664,11 @@ function usePluginModuleLoader(contributions: PluginUiContribution[] | undefined
  */
 export function usePluginSlots(filters: SlotFilters): UsePluginSlotsResult {
   const queryEnabled = filters.enabled ?? true;
-  const query = useQuery({
+  const { data, isLoading: isQueryLoading, error } = useQuery({
     queryKey: queryKeys.plugins.uiContributions,
     queryFn: () => pluginsApi.listUiContributions(),
     enabled: queryEnabled,
   });
-  const { data, isLoading: isQueryLoading, error, refetch } = query;
-  // One failed fetch backs every outlet on the page, so an outage must not
-  // fan out into red boxes: only a real (non-transient) failure is reported.
-  const viewKind = queryViewKind(query);
-  const retry = useCallback(() => {
-    void refetch();
-  }, [refetch]);
 
   const slotTypesKey = useMemo(() => [...filters.slotTypes].sort().join("|"), [filters.slotTypes]);
 
@@ -677,7 +678,6 @@ export function usePluginSlots(filters: SlotFilters): UsePluginSlotsResult {
     for (const contribution of data ?? []) {
       for (const slot of contribution.slots) {
         if (!allowedTypes.has(slot.type)) continue;
-        if (filters.taskSidePanel && !slot.taskSidePanel) continue;
         if (requiresEntityType(slot.type)) {
           if (!filters.entityType) continue;
           if (!slot.entityTypes?.includes(filters.entityType)) continue;
@@ -700,7 +700,7 @@ export function usePluginSlots(filters: SlotFilters): UsePluginSlotsResult {
       return a.displayName.localeCompare(b.displayName);
     });
     return rows;
-  }, [data, filters.entityType, filters.taskSidePanel, slotTypesKey]);
+  }, [data, filters.entityType, slotTypesKey]);
 
   // A replacement surface must not disappear while an unrelated plugin loads.
   const contributions = useMemo(() => {
@@ -709,19 +709,12 @@ export function usePluginSlots(filters: SlotFilters): UsePluginSlotsResult {
   }, [data, slots]);
   usePluginModuleLoader(contributions);
   const modulesLoaded = contributions ? aggregateLoadState(contributions) === "loaded" : true;
-  // Plugin chrome never shows red for a transient failure, even one that
-  // outlasts the retry policy while the server is reachable: with nothing
-  // loaded the outlets stay collapsed, and the next mount or focus refetches.
-  const transientFailure = viewKind === "error" && isTransientError(error);
-  const reportedError = viewKind === "error" && !transientFailure ? error : null;
-  const isLoading = queryEnabled && (isQueryLoading || viewKind === "reconnecting" || transientFailure || !modulesLoaded);
+  const isLoading = queryEnabled && (isQueryLoading || !modulesLoaded);
 
   return {
     slots,
     isLoading,
-    errorMessage: reportedError ? describeError(reportedError).body : null,
-    error: reportedError,
-    retry,
+    errorMessage: error ? getErrorMessage(error) : null,
   };
 }
 
@@ -744,6 +737,10 @@ class PluginSlotErrorBoundary extends Component<PluginSlotErrorBoundaryProps, Pl
   }
 
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
+    if (this.props.slot.type === "companyNavigation") {
+      failedCompanyNavigation.add(`${this.props.slot.pluginId}:${this.props.slot.pluginVersion}`);
+      notifyRegistryListeners();
+    }
     // Keep plugin failures isolated while preserving actionable diagnostics.
     console.error("Plugin slot render failed", {
       pluginKey: this.props.slot.pluginKey,
@@ -926,28 +923,39 @@ type PluginSlotOutletProps = {
   entityType?: PluginUiSlotEntityType | null;
   className?: string;
   itemClassName?: string;
+  errorClassName?: string;
   missingBehavior?: "hidden" | "placeholder";
+  /**
+   * `hidden` suppresses the inline error and keeps rendering the last loaded
+   * slots, so ambient chrome (the sidebar) stays quiet while the server is
+   * unreachable.
+   */
+  errorBehavior?: "inline" | "hidden";
 };
 
-/**
- * Renders the plugin slots for a host location. An outlet never shows a
- * fetch error: while the contributions cannot be loaded it renders the last
- * loaded slots, or nothing if none have loaded yet. Failures are reported on
- * the plugin settings pages, where someone can act on them.
- */
 export function PluginSlotOutlet({
   slotTypes,
   context,
   entityType,
   className,
   itemClassName,
+  errorClassName,
   missingBehavior = "hidden",
+  errorBehavior = "inline",
 }: PluginSlotOutletProps) {
-  const { slots } = usePluginSlots({
+  const { slots, errorMessage } = usePluginSlots({
     slotTypes,
     entityType,
     companyId: context.companyId,
   });
+
+  if (errorMessage && errorBehavior === "inline") {
+    return (
+      <div className={cn("rounded-md border border-destructive/30 bg-destructive/5 px-2 py-1 text-xs text-destructive", errorClassName)}>
+        Plugin extensions unavailable: {errorMessage}
+      </div>
+    );
+  }
 
   if (slots.length === 0) return null;
 
@@ -975,6 +983,7 @@ export function PluginSlotOutlet({
  * @internal
  */
 export function _resetPluginModuleLoader(): void {
+  failedCompanyNavigation.clear();
   pluginLoadStates.clear();
   inflightImports.clear();
   registry.clear();

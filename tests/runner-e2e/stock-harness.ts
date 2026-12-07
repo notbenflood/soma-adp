@@ -179,7 +179,7 @@ export function stockHarnessSourceDigest() {
       .map(file => `../../packages/paperclip-runner/generated/capability/${file}`),
     "../../server/src/onboarding-assets/default/AGENTS.md",
     "../../packages/adapter-utils/src/server-utils.ts",
-    "../../packages/shared/src/connection-intent-guidance.ts",
+    "../../server/src/services/connection-intents.ts",
   ]) hash.update(source).update(readFileSync(new URL(source, import.meta.url)));
   hash.update(JSON.stringify(stockHarnessSkillSources()));
   return hash.digest("hex");

@@ -10,6 +10,26 @@ import {
 } from "./parse.js";
 
 describe("parseCodexJsonl", () => {
+  it("keeps a resumed model refusal eligible for retry when the only items are model advisories", () => {
+    const rejection = "The 'gpt-6.2-sol' model is not supported when using Codex with a ChatGPT account.";
+    const advisory = (message: string) => ({ type: "item.completed", item: { type: "error", message } });
+    const events = [
+      { type: "thread.started", thread_id: "thread_123" },
+      advisory("This session was recorded with model `gpt-6.1-sol` but is resuming with `gpt-6.2-sol`. Consider switching back."),
+      advisory("Model metadata for `gpt-6.2-sol` not found. Defaulting to fallback metadata."),
+      { type: "turn.started" },
+    ];
+    const failure = { type: "turn.failed", error: { message: rejection } };
+
+    expect(parseCodexJsonl([...events, failure].map(event => JSON.stringify(event)).join("\n"))).toMatchObject({
+      sawProviderWork: false,
+      usageReported: false,
+      errorMessage: rejection,
+    });
+    const action = { type: "item.started", item: { type: "command_execution" } };
+    expect(parseCodexJsonl([...events, action, failure].map(event => JSON.stringify(event)).join("\n")).sawProviderWork).toBe(true);
+  });
+
   it.each(["turn.failed", "error", "turn.completed"])("does not invent zero usage for %s without counters", (type) => {
     expect(parseCodexJsonl(JSON.stringify({ type }))).toMatchObject({
       sawProtocolTerminalEvent: true, usageReported: false, usageComplete: false,
@@ -49,6 +69,7 @@ describe("parseCodexJsonl", () => {
       errorMessage: "resume failed",
       sawProtocolEvent: true,
       sawProtocolTerminalEvent: true,
+      sawProviderWork: true,
       usageReported: true,
       usageComplete: false,
     });
@@ -87,6 +108,7 @@ describe("parseCodexJsonl", () => {
       errorMessage: null,
       sawProtocolEvent: true,
       sawProtocolTerminalEvent: true,
+      sawProviderWork: true,
       usageReported: true,
       usageComplete: true,
     });

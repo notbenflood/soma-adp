@@ -2,6 +2,14 @@ import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// These route-unit fixtures isolate event/receipt behavior. Real database
+// acceptance, descendant and live-run fences stay covered by their integration suites.
+const mockAssertTaskCompletionAllowed = vi.hoisted(() => vi.fn(async (_db: unknown, _companyId: string, _issueId: string) => undefined));
+vi.mock("../services/task-status-reconciliation.js", async () => ({
+  ...await vi.importActual<typeof import("../services/task-status-reconciliation.js")>("../services/task-status-reconciliation.js"),
+  assertTaskCompletionAllowed: mockAssertTaskCompletionAllowed,
+}));
+
 const mockIssueService = vi.hoisted(() => ({
   getById: vi.fn(),
   getByIdForUpdate: vi.fn(),
@@ -23,6 +31,7 @@ const mockDbSelectWhere = vi.hoisted(() => vi.fn(() => ({
         id: "22222222-2222-4222-8222-222222222222",
         companyId: "company-1",
         agentId: "agent-1",
+        status: "running",
         contextSnapshot: { issueId: "11111111-1111-4111-8111-111111111111" },
         permissions: null,
       }]).then(onFulfilled, onRejected),
@@ -32,6 +41,7 @@ const mockDbSelectWhere = vi.hoisted(() => vi.fn(() => ({
       id: "22222222-2222-4222-8222-222222222222",
       companyId: "company-1",
       agentId: "agent-1",
+      status: "running",
       contextSnapshot: { issueId: "11111111-1111-4111-8111-111111111111" },
       permissions: null,
     }]).then(onFulfilled, onRejected),
@@ -170,15 +180,17 @@ describe("issue telemetry routes", () => {
     vi.doUnmock("../middleware/index.js");
     registerModuleMocks();
     vi.clearAllMocks();
+    mockAssertTaskCompletionAllowed.mockReset().mockResolvedValue(undefined);
     mockGetTelemetryClient.mockReturnValue({ track: vi.fn() });
     mockIssueService.getById.mockResolvedValue(makeIssue("todo"));
     mockIssueService.getByIdForUpdate.mockImplementation(async () => mockIssueService.getById());
     mockIssueService.getWakeableParentAfterChildCompletion.mockResolvedValue(null);
     mockIssueService.listWakeableBlockedDependents.mockResolvedValue([]);
-    mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({
-      ...makeIssue("todo"),
-      ...patch,
-    }));
+    mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => {
+      const updated = { ...await mockIssueService.getById(), ...patch };
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
+    });
     mockDbSelect.mockImplementation(() => ({ from: mockDbSelectFrom }));
     mockDbSelectFrom.mockImplementation(() => ({ where: mockDbSelectWhere }));
     mockDbSelectWhere.mockImplementation(() => ({
@@ -188,6 +200,7 @@ describe("issue telemetry routes", () => {
             id: "22222222-2222-4222-8222-222222222222",
             companyId: "company-1",
             agentId: "agent-1",
+            status: "running",
             contextSnapshot: { issueId: "11111111-1111-4111-8111-111111111111" },
             permissions: null,
           }]).then(onFulfilled, onRejected),
@@ -197,6 +210,7 @@ describe("issue telemetry routes", () => {
           id: "22222222-2222-4222-8222-222222222222",
           companyId: "company-1",
           agentId: "agent-1",
+          status: "running",
           contextSnapshot: { issueId: "11111111-1111-4111-8111-111111111111" },
           permissions: null,
         }]).then(onFulfilled, onRejected),
@@ -206,6 +220,7 @@ describe("issue telemetry routes", () => {
   }, 60_000);
 
   it("emits task-completed telemetry with the agent role, adapter type, and model", async () => {
+    mockIssueService.getById.mockResolvedValue({ ...makeIssue("todo"), parentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" });
     mockAgentService.getById.mockResolvedValue({
       id: "agent-1",
       companyId: "company-1",
@@ -225,6 +240,7 @@ describe("issue telemetry routes", () => {
       .send({ status: "done" });
 
     expect(res.status).toBe(200);
+    expect(mockAssertTaskCompletionAllowed).not.toHaveBeenCalled();
     await vi.waitFor(() => {
       expect(mockTrackAgentTaskCompleted).toHaveBeenCalledWith(expect.anything(), {
         agentRole: "engineer",
@@ -249,6 +265,7 @@ describe("issue telemetry routes", () => {
       .send({ status: "done" });
 
     expect(res.status).toBe(200);
+    expect(mockAssertTaskCompletionAllowed).toHaveBeenCalledWith(expect.anything(), "company-1", "11111111-1111-4111-8111-111111111111");
     expect(mockTrackAgentTaskCompleted).not.toHaveBeenCalled();
     expect(mockAgentService.getById).not.toHaveBeenCalled();
   });

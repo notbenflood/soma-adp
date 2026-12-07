@@ -1,27 +1,13 @@
 import { posix } from "node:path";
 import {
   codexCliVersionAtLeast,
-  DEFAULT_CODEX_LOCAL_MODEL,
+  codexModelFallbackCandidates,
   minimumCodexCliVersionForModel,
-  models,
-  normalizeCodexModel,
 } from "@paperclipai/adapter-codex-local";
 import type { AdapterExecutionTarget } from "@paperclipai/adapter-utils/execution-target";
 import type { CommandManagedRuntimeRunner } from "@paperclipai/adapter-utils/command-managed-runtime";
 import { createNativeSshCommandRunner } from "./native-ssh-command-runner.js";
 import { isSupportedRemoteCodexVersion, parseCodexCliVersion } from "./codex-runtime-compatibility.js";
-
-/** Newest older model in the same class first, then the stable Runner default. */
-export function codexModelFallbackCandidates(requestedModel: string): string[] {
-  const requested = normalizeCodexModel(requestedModel);
-  const identity = /^gpt-(\d+(?:\.\d+)?)-(astra|sol|terra|luna)$/.exec(requested);
-  const sameClass = identity ? models.flatMap(({ id }) => {
-    const candidate = /^gpt-(\d+(?:\.\d+)?)-(astra|sol|terra|luna)$/.exec(id);
-    return candidate && candidate[2] === identity[2] && Number(candidate[1]) < Number(identity[1])
-      ? [id] : [];
-  }) : [];
-  return [...new Set([...sameClass, DEFAULT_CODEX_LOCAL_MODEL])].filter((model) => model !== requested);
-}
 
 export function compatibleCodexModel(model: string | null, version: string | null): string | null {
   if (!version || !isSupportedRemoteCodexVersion(version)) return model;
@@ -34,11 +20,8 @@ export function compatibleCodexModel(model: string | null, version: string | nul
 }
 
 export function selectCodexModelFallback(requestedModel: string, compatible: (model: string) => boolean): string | null {
-  for (const candidate of codexModelFallbackCandidates(requestedModel)) {
-    if (compatible(candidate)) return candidate;
-  }
   // Keep the verifier's existing actionable failure when no candidate is safe.
-  return null;
+  return codexModelFallbackCandidates(requestedModel).find((candidate) => compatible(candidate)) ?? null;
 }
 
 export function parseRemoteExecutableCandidate(stdout: string): string | null {

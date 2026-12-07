@@ -336,15 +336,16 @@ describeEmbeddedPostgres("built-in agents", () => {
 
   it("freezes Codex built-in execution in the reviewed hire through service restart", async () => {
     const companyId = await seedCompany({ requireApproval: true });
-    const result = await builtInAgentService(db).provision(companyId, "briefs", { adapterType: "codex_local", adapterConfig: { model: "gpt-5.4" } }, { requestedByUserId: "board-user" });
-    expect(result.approval?.payload).toMatchObject({ adapterType: "paperclip_runner", adapterConfig: { provider: "codex", model: "gpt-5.4" } });
+    const result = await builtInAgentService(db).provision(companyId, "briefs", { adapterType: "codex_local", adapterConfig: { model: "gpt-5.4" } });
+    expect(result.approval).toBeNull();
+    expect(result.state.agent).toMatchObject({ status: "pending_approval", adapterType: "paperclip_runner", adapterConfig: { provider: "codex", model: "gpt-5.4" } });
     runnerTarget.platform = "win32";
     runnerTarget.architecture = "x64";
     await reconcileBuiltInAgentsOnStartup(db);
-    await approvalService(db).approve(result.approval!.id, "board-user");
+    await approvalService(db).approveHire(result.state.agentId!, "board-user");
     const approved = await builtInAgentService(db).get(companyId, "briefs");
-    expect(approved.agent?.adapterType).toBe(result.approval!.payload.adapterType);
-    expect(approved.agent?.adapterConfig).toEqual(result.approval!.payload.adapterConfig);
+    expect(approved.agent?.adapterType).toBe(result.state.agent?.adapterType);
+    expect(approved.agent?.adapterConfig).toEqual(result.state.agent?.adapterConfig);
   });
 
   it("records the human who enabled a built-in agent and leaves automatic creation unattributed", async () => {
@@ -359,7 +360,19 @@ describeEmbeddedPostgres("built-in agents", () => {
     expect(automatic.state.agent?.createdByUserId).toBeNull();
   });
 
-  it("routes policy-gated built-in provisioning through a pending hire approval", async () => {
+  it("provisions directly for a board user even if the legacy approval setting is on", async () => {
+    const companyId = await seedCompany({ requireApproval: true });
+    const result = await builtInAgentService(db).provision(companyId, "briefs", {
+      adapterType: "process",
+      adapterConfig: { command: "echo safe" },
+    }, { requestedByUserId: "board-user" });
+
+    expect(result.state.agent).toMatchObject({ status: "paused", createdByUserId: "board-user" });
+    expect(result.approval).toBeNull();
+    expect(await db.select().from(approvals).where(eq(approvals.companyId, companyId))).toHaveLength(0);
+  });
+
+  it("preserves behavior for existing legacy pending hire approvals", async () => {
     const companyId = await seedCompany();
     const builtIns = builtInAgentService(db);
 
@@ -367,7 +380,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       adapterType: "process",
       adapterConfig: { command: "echo safe" },
       budgetMonthlyCents: 5000,
-    }, { requestedByUserId: "board-user" });
+    });
 
     expect(result.state).toMatchObject({
       status: "pending_approval",
@@ -380,27 +393,23 @@ describeEmbeddedPostgres("built-in agents", () => {
         budgetMonthlyCents: 5000,
       },
     });
-    expect(result.approval).toMatchObject({
+    expect(result.approval).toBeNull();
+    const [legacy] = await db.insert(approvals).values({
       companyId,
       type: "hire_agent",
       status: "pending",
-      requestedByUserId: "board-user",
-      requestedByAgentId: null,
       payload: {
-        name: "Briefs Agent",
-        role: "general",
+        agentId: result.state.agentId,
         adapterType: "process",
         adapterConfig: { command: "echo safe" },
         budgetMonthlyCents: 5000,
-        agentId: result.state.agentId,
         sourceBuiltInAgentKey: "briefs",
-        featureKeys: ["briefs"],
       },
-    });
+    }).returning();
 
     const rowsBeforeApproval = await db.select().from(agents).where(eq(agents.companyId, companyId));
     expect(rowsBeforeApproval).toHaveLength(1);
-    expect(rowsBeforeApproval[0]).toMatchObject({ status: "pending_approval", createdByUserId: "board-user" });
+    expect(rowsBeforeApproval[0]).toMatchObject({ status: "pending_approval", createdByUserId: null });
 
     await expect(builtIns.requireBuiltInAgent(companyId, "briefs")).rejects.toMatchObject({
       status: 412,
@@ -438,7 +447,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       })
       .where(eq(agents.id, result.state.agentId!));
 
-    await approvalService(db).approve(result.approval!.id, "board-user", "Approved built-in agent");
+    await approvalService(db).approve(legacy.id, "board-user", "Approved built-in agent");
 
     await expect(builtIns.get(companyId, "briefs")).resolves.toMatchObject({
       status: "ready",
@@ -818,10 +827,9 @@ describeEmbeddedPostgres("built-in agents", () => {
     };
 
     // The Reflection Coach is opt-in, so it's enabled on demand. With board
-    // approval required, provisioning it must leave a pending agent + a
-    // hire_agent approval rather than an active agent.
+    // approval required, provisioning stages an agent for direct board approval.
     const provisioned = await builtInAgentService(db).provision(companyId, "reflection-coach");
-    expect(provisioned.approval).not.toBeNull();
+    expect(provisioned.approval).toBeNull();
     const state = await builtInAgentService(db).get(companyId, "reflection-coach");
     expect(state).toMatchObject({
       status: "pending_approval",
@@ -838,23 +846,7 @@ describeEmbeddedPostgres("built-in agents", () => {
     });
     expect(state.resources.map((resource) => resource.stockStatus)).toEqual(["missing", "missing", "missing"]);
 
-    const allApprovals = await db.select().from(approvals).where(eq(approvals.companyId, companyId));
-    const approval = allApprovals.find(
-      (row) => (row.payload as { agentId?: string } | null)?.agentId === state.agentId,
-    )!;
-    expect(approval).toMatchObject({
-      type: "hire_agent",
-      status: "pending",
-      payload: {
-        agentId: state.agentId,
-        sourceBuiltInAgentKey: "reflection-coach",
-        featureKeys: ["reflection-coach"],
-        reportsTo: root.id,
-        permissions: expect.objectContaining({
-          builtInMutationPolicy: mutationPolicy,
-        }),
-      },
-    });
+    expect(await db.select().from(approvals).where(eq(approvals.companyId, companyId))).toHaveLength(0);
 
     const pendingReconcile = await reconcileBuiltInAgentsOnStartup(db);
     expect(pendingReconcile.pendingApprovals).toBe(1);
@@ -873,7 +865,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       "missing",
     ]);
 
-    await approvalService(db).approve(approval.id, "board-user", "Approved Reflection Coach");
+    await approvalService(db).approveHire(state.agentId!, "board-user", "Approved Reflection Coach");
     const approvedState = await builtInAgentService(db).get(companyId, "reflection-coach");
     expect(approvedState).toMatchObject({
       agent: {
@@ -893,7 +885,7 @@ describeEmbeddedPostgres("built-in agents", () => {
     const agentRows = await db.select().from(agents).where(eq(agents.companyId, companyId));
     expect(agentRows.filter((row) => readBuiltInAgentMarker(row.metadata)?.key === "reflection-coach")).toHaveLength(1);
     const approvalRows = await db.select().from(approvals).where(eq(approvals.companyId, companyId));
-    expect(approvalRows).toHaveLength(1);
+    expect(approvalRows).toHaveLength(0);
   });
 
   it("automatically upgrades untouched stock instructions while preserving personal files", async () => {
@@ -1158,7 +1150,8 @@ describeEmbeddedPostgres("built-in agents", () => {
         metadata: withBuiltInAgentMarker({}, { key: "briefs", featureKeys: ["briefs"] }),
       },
     ]);
-    const approval = await approvalService(db).create(companyId, {
+    const [approval] = await db.insert(approvals).values({
+      companyId,
       type: "hire_agent",
       requestedByAgentId: null,
       requestedByUserId: null,
@@ -1168,7 +1161,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       decidedByUserId: null,
       decidedAt: null,
       updatedAt: new Date(),
-    });
+    }).returning();
     return { olderId, newerId, approvalId: approval!.id };
   }
 
@@ -1231,7 +1224,7 @@ describeEmbeddedPostgres("built-in agents", () => {
     });
   });
 
-  it("makes concurrent board-gated provisioning resolve to a single pending agent and approval", async () => {
+  it("makes concurrent board-gated provisioning resolve to a single pending agent without an approval record", async () => {
     const companyId = await seedCompany({ requireApproval: true });
     const svc = builtInAgentService(db);
 
@@ -1248,23 +1241,8 @@ describeEmbeddedPostgres("built-in agents", () => {
       rows.filter((row) => row.status !== "terminated" && readBuiltInAgentMarker(row.metadata)?.key === "briefs"),
     ).toHaveLength(1);
 
-    const openApprovals = await db
-      .select()
-      .from(approvals)
-      .where(and(eq(approvals.companyId, companyId), eq(approvals.status, "pending")));
-    const briefsApprovals = openApprovals.filter(
-      (row) => (row.payload as { sourceBuiltInAgentKey?: string } | null)?.sourceBuiltInAgentKey === "briefs",
-    );
-    expect(briefsApprovals).toHaveLength(1);
-    // The winner returns its freshly created approval; the loser returns the
-    // same approval or null (if it re-resolves before that row commits), never
-    // a second one.
-    expect(results.some((result) => result.approval?.id === briefsApprovals[0]!.id)).toBe(true);
-    for (const result of results) {
-      if (result.approval) {
-        expect(result.approval.id).toBe(briefsApprovals[0]!.id);
-      }
-    }
+    expect(await db.select().from(approvals).where(eq(approvals.companyId, companyId))).toHaveLength(0);
+    expect(results.every((result) => result.approval === null)).toBe(true);
   });
 
   it("self-heals duplicates during startup reconciliation without aborting later companies", async () => {
@@ -1680,7 +1658,8 @@ describeEmbeddedPostgres("built-in agents", () => {
       priority: "medium",
       identifier: `${issuePrefix(companyId)}-43`,
       issueNumber: 43,
-      assigneeUserId: "board-user",
+      assigneeAgentId: coach.id,
+      responsibleUserId: "board-user",
       createdByAgentId: coach.id,
     });
     const acceptedInstructions = `${originalInstructions}\nWhen finishing, name the exact verification command.\n`;

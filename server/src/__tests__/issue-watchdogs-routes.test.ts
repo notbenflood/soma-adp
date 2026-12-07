@@ -378,6 +378,26 @@ describeEmbeddedPostgres("issue watchdog routes", () => {
     expect(activityRows.map((row) => row.action)).toContain("issue.watchdog_created");
   });
 
+  it("does not evaluate a saved watchdog on an ordinary task edit", async () => {
+    const companyId = await seedCompany();
+    const watchdogAgentId = await seedAgent(companyId);
+    const issueId = await seedIssue(companyId);
+    await db.insert(issueWatchdogs).values({ companyId, issueId, watchdogAgentId });
+
+    await request(createApp(companyId))
+      .patch(`/api/issues/${issueId}`)
+      .send({ title: "Edited task title" })
+      .expect(200);
+
+    const [watchdog] = await db.select().from(issueWatchdogs).where(eq(issueWatchdogs.issueId, issueId));
+    const reviewTasks = await db.select({ id: issues.id }).from(issues).where(and(
+      eq(issues.companyId, companyId),
+      eq(issues.originKind, "task_watchdog"),
+    ));
+    expect(watchdog).toMatchObject({ triggerCount: 0, watchdogIssueId: null });
+    expect(reviewTasks).toEqual([]);
+  });
+
   it("does not create an immediate watchdog review for a newly assigned issue", async () => {
     const companyId = await seedCompany();
     const workerAgentId = await seedAgent(companyId, { name: "Worker" });

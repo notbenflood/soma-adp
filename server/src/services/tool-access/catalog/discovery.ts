@@ -6,12 +6,10 @@ import { createOAuthDiscovery } from "../oauth/discovery.js";
 import { oauthConfig } from "../oauth/metadata.js";
 import { projectedConnectionHeaders } from "../connection-methods.js";
 import { nativeProviderCatalogFor } from "../../native-provider-catalogs.js";
-import { restConnectorFor } from "../../connectors/rest-registry.js";
 import { GOOGLE_WORKSPACE_SERVICES, googleWorkspaceServiceGranted, googleWorkspaceToolName, googleWorkspaceGrantedScopes, isGoogleWorkspaceToolGranted, type GoogleWorkspaceService } from "@paperclipai/shared";
+import { googleWorkspaceContactTools } from "./google-workspace-contacts.js";
 import { isInsufficientConnectionScope, INSUFFICIENT_CONNECTION_SCOPE_MESSAGE } from "../../connection-permission-errors.js";
 import { mcpDiscoveryHttpFailure, withMcpConnectionFailure } from "../../mcp-connection-failure.js";
-import { BROWSER_USE_TOOLS } from "@paperclipai/shared";
-import { browserUseClient, isBrowserUseConnection } from "../../browser-use-client.js";
 import { COGNEE_STDIO_TEMPLATE, cogneeCloudUrl } from "../../cognee-connection.js";
 import { isMemoryConnectorId } from "@paperclipai/shared";
 import { and, eq } from "drizzle-orm";
@@ -79,8 +77,11 @@ export function createToolCatalogDiscovery(db: Db, { now, audit, secrets, creden
     if (connection.config.sourceTemplateKey === "google-workspace" && !workspaceEndpoint) {
       const grant = await vaultGrantForConnection(connection, actor);
       const scopes = googleWorkspaceGrantedScopes(grant);
+      const contactTools = googleWorkspaceContactTools.filter(tool => isGoogleWorkspaceToolGranted(tool.name, scopes));
       const services = (Object.keys(GOOGLE_WORKSPACE_SERVICES) as GoogleWorkspaceService[])
-        .filter((service) => googleWorkspaceServiceGranted(service, scopes));
+        .filter(service => googleWorkspaceServiceGranted(service, scopes))
+        .filter(service => service !== "people" || ["search_contacts", "search_directory_people", "get_user_profile"]
+          .some(tool => isGoogleWorkspaceToolGranted(googleWorkspaceToolName("people", tool), scopes)));
       // One credential authority, no child connections or implied service grants.
       const catalogs = await Promise.allSettled(services.map(async (service) => {
         const profile = GOOGLE_WORKSPACE_CONNECTOR_PROFILES[GOOGLE_WORKSPACE_SERVICES[service]];
@@ -98,14 +99,14 @@ export function createToolCatalogDiscovery(db: Db, { now, audit, secrets, creden
       }
       const currentGrant = await vaultGrantForConnection(connection, actor);
       if (!currentGrant) throw unprocessable("OAuth authorization must be reconnected", { code: "oauth_reauthorization_required" });
-      if (catalogs.length > 0 && catalogs.every((catalog) => catalog.status === "rejected")) {
+      if (contactTools.length === 0 && catalogs.length > 0 && catalogs.every((catalog) => catalog.status === "rejected")) {
         throw new HttpError(502, `Google services unavailable: ${unavailableServices.join(", ")}. Retry refreshing actions.`,
           { code: "google_workspace_services_unavailable" });
       }
       // A service's authentication retry may have refreshed into a narrower
       // grant. Never publish actions using the pre-refresh permission snapshot.
       const currentScopes = googleWorkspaceGrantedScopes(currentGrant);
-      return catalogs.flatMap((catalog) => catalog.status === "fulfilled" ? catalog.value : [])
+      return [...contactTools, ...catalogs.flatMap((catalog) => catalog.status === "fulfilled" ? catalog.value : [])]
         .filter((tool) => isGoogleWorkspaceToolGranted(tool.name, currentScopes));
     }
     const endpoint = workspaceEndpoint ?? await resolvedRemoteEndpoint(connection, actor);
@@ -427,22 +428,11 @@ export function createToolCatalogDiscovery(db: Db, { now, audit, secrets, creden
     assertSupportedConnection(connection);
     await assertConnectorConnectionSetupEnabled(connection);
     if (connection.connectionPurpose === "ai") throw unprocessable("AI connections provide runtime authentication, not tool actions");
-    const restConnector = restConnectorFor(connection);
-    if (restConnector) {
-      const headers = credentialHeaders ?? await resolveCredentialHeaders(connection, actor);
-      await restConnector.client(connection, headers, (url, init) => requestRemoteHttpEndpoint(new URL(url), init)).probe();
-      return restConnector.tools;
-    }
     const nativeProvider = nativeProviderCatalogFor(connection);
     if (nativeProvider) {
       const headers = credentialHeaders ?? await resolveCredentialHeaders(connection, actor);
       await nativeProvider.probe(connection, headers, (url, init) => requestRemoteHttpEndpoint(new URL(url), init));
       return nativeProvider.tools;
-    }
-    if (isBrowserUseConnection(connection)) {
-      const headers = credentialHeaders ?? await resolveCredentialHeaders(connection, actor);
-      await browserUseClient(headers, (url, init) => requestRemoteHttpEndpoint(new URL(url), init), connection.id).probe();
-      return BROWSER_USE_TOOLS;
     }
     if (isAgentMailConnection(connection)) {
       await validateAgentMailConnection(connection);

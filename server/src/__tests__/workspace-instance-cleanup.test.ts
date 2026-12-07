@@ -39,7 +39,7 @@ function createRecorderDouble() {
   const recorder: WorkspaceOperationRecorder = {
     attachExecutionWorkspaceId: async () => {},
     recordOperation: async (input) => {
-      const result = await input.run(async () => {});
+      const result = await input.run();
       operations.push({
         status: result.status ?? "succeeded",
         metadata: input.metadata ?? null,

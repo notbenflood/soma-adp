@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/select";
 import { type FormEvent, useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ToolMcpGatewayWithTokens, ToolProfileWithDetails } from "@paperclipai/shared";
@@ -15,7 +16,6 @@ import {
 import { useToast } from "@/context/ToastContext";
 import { allowedToolsLabel } from "./gateway-helpers";
 import { gatewaysQueryKey } from "./NewGatewayDialog";
-import { describeError } from "@/api/errors";
 
 export function EditGatewayDialog({
   companyId,
@@ -59,7 +59,7 @@ export function EditGatewayDialog({
     onError: (error) => {
       pushToast({
         title: "Gateway was not updated",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : String(error),
         tone: "error",
       });
     },
@@ -87,7 +87,7 @@ export function EditGatewayDialog({
           </label>
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-muted-foreground">Access profile</span>
-            <select
+            <NativeSelect
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               value={profileId}
               onChange={(event) => setProfileId(event.target.value)}
@@ -98,7 +98,7 @@ export function EditGatewayDialog({
                   {profile.name} — {allowedToolsLabel(profile)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-muted-foreground">Description (optional)</span>

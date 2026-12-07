@@ -14,37 +14,9 @@ import type { ExecutionContinuationEnvelope } from "@paperclipai/shared";
 import { sanitizeQuarantinedCommentForHigherTrust } from "./source-trust.js";
 import { hasConversationContinuationPolicy } from "./conversation-continuation.js";
 import { queuedCommentIdsFromWakePayload } from "./issue-queued-comment-queue.js";
-import { queuedInteractionId } from "./queued-interaction-response.js";
 import { childReviewOutcomes } from "./native-runtime/child-review-outcomes.js";
 import { isCompletedOnboardingHandoffWake } from "./chat-completion-delivery.js";
 import { githubRecoveryReceipts } from "./chat-channels/github/recovery-receipts.js";
-import { readTaskRetryIntent } from "./task-retry.js";
-
-const savedRecordOperations = new Set([
-  "PUT /api/issues/{id}/documents/{key}",
-  "POST /api/issues/{id}/comments",
-  "PATCH /api/issues/{id}",
-]);
-
-/** Project duplicate saved content, never the original execution receipt or user input. */
-function continuationApiResult(operationId: string, result: unknown, companyId: string): unknown {
-  const response = object(result);
-  const data = object(response.data);
-  if (!savedRecordOperations.has(operationId) || response.operationId !== operationId
-    || response.ok !== true || typeof response.status !== "number" || response.status < 200 || response.status >= 300
-    || data.companyId !== companyId || !z.string().uuid().safeParse(data.id).success) return result;
-  const serialized = JSON.stringify(data);
-  if (Buffer.byteLength(serialized) <= 4 * 1024) return result;
-  const reference: Record<string, unknown> = {};
-  for (const key of ["id", "companyId", "issueId", "key", "latestRevisionId", "latestRevisionNumber",
-    "identifier", "status", "statusVersion", "createdAt", "updatedAt"]) {
-    const value = data[key];
-    if (value === null || typeof value === "string" && value.length <= 256
-      || typeof value === "number" && Number.isSafeInteger(value)) reference[key] = value;
-  }
-  return { ...response, data: { ...reference, contentOmitted: true,
-    contentSha256: `sha256:${createHash("sha256").update(serialized).digest("hex")}` } };
-}
 
 export class StaleExecutionContinuationError extends Error {
   constructor(readonly code: "continuation_task_ownership_changed") {
@@ -59,28 +31,6 @@ const object = (v: unknown): Record<string, unknown> =>
     : {};
 const string = (v: unknown) =>
   typeof v === "string" && v.length > 0 ? v : null;
-const historyResult = sql<Record<string, unknown> | null>`case
-  when jsonb_typeof(${heartbeatRuns.resultJson}) = 'object' then (
-    select coalesce(jsonb_object_agg(field.key, case
-      when field.key = 'apiToolReceipts' and jsonb_typeof(field.value) = 'object' then (
-        select coalesce(jsonb_object_agg(receipt.key, (
-          select jsonb_object_agg(detail.key, detail.value)
-          from jsonb_each(receipt.value) as detail(key, value)
-          where detail.key in ('state', 'operationId', 'result')
-        )), '{}'::jsonb)
-        from jsonb_each(field.value) as receipt(key, value)
-        where receipt.value->'state' = '"completed"'::jsonb
-          and jsonb_typeof(receipt.value->'operationId') = 'string'
-      )
-      when field.key = 'workspaceRestoreRecovery' and jsonb_typeof(field.value) = 'object' then (
-        select coalesce(jsonb_object_agg(detail.key, detail.value), '{}'::jsonb)
-        from jsonb_each(field.value) as detail(key, value)
-        where detail.key = 'schema'
-      )
-      else field.value end), '{}'::jsonb)
-    from jsonb_each(${heartbeatRuns.resultJson}) as field(key, value)
-    where field.key in ('apiToolReceipts', 'conversationContinuation', 'workspaceRestoreFailure', 'workspaceRestoreRecovery')
-  ) else ${heartbeatRuns.resultJson} end`;
 export function continuationOriginCommentIds(context: unknown): string[] {
   const c = object(context);
   const prior = object(c.executionContinuation);
@@ -191,6 +141,45 @@ export async function currentContinuationOrigins(
   ];
 }
 
+async function isHumanReplyOnClosedTask(
+  db: Db,
+  issue: typeof issues.$inferSelect,
+  agentId: string,
+  runId: string | undefined,
+  context: Record<string, unknown>,
+) {
+  const commentId = string(context.wakeCommentId);
+  if (!runId || context.wakeReason !== "issue_commented" || !commentId || !z.uuid().safeParse(commentId).success) return false;
+  const [receipt] = await db.select({ id: issueComments.id }).from(heartbeatRuns)
+    .innerJoin(agentWakeupRequests, eq(agentWakeupRequests.id, heartbeatRuns.wakeupRequestId))
+    .innerJoin(issueComments, and(
+      eq(issueComments.id, commentId), eq(issueComments.issueId, issue.id),
+      eq(issueComments.companyId, issue.companyId), isNull(issueComments.deletedAt),
+      isNull(issueComments.createdByRunId), isNull(issueComments.authorAgentId),
+      isNotNull(issueComments.authorUserId),
+    ))
+    .where(and(eq(heartbeatRuns.id, runId), eq(heartbeatRuns.companyId, issue.companyId),
+      eq(heartbeatRuns.agentId, agentId), eq(agentWakeupRequests.companyId, issue.companyId),
+      eq(agentWakeupRequests.agentId, agentId), eq(agentWakeupRequests.requestedByActorType, "user"),
+      sql`${agentWakeupRequests.payload}->>'issueId' = ${issue.id}`,
+      or(eq(agentWakeupRequests.reason, "issue_commented"), issue.status === "done" ? and(
+        eq(agentWakeupRequests.reason, "issue_execution_promoted"),
+        sql`${agentWakeupRequests.payload}->'_paperclipWakeContext'->>'wakeReason' = 'issue_commented'`,
+      ) : undefined),
+      or(eq(issueComments.authorUserId, agentWakeupRequests.requestedByActorId),
+        sql`exists (
+          select 1 from ${agentWakeupRequests} merged
+          where merged.company_id = ${issue.companyId} and merged.agent_id = ${agentId}
+            and merged.status = 'coalesced' and merged.reason = 'issue_commented'
+            and merged.requested_by_actor_type = 'user'
+            and merged.requested_by_actor_id = ${issueComments.authorUserId}
+            and merged.payload->>'commentId' = ${commentId}
+            and merged.payload->>'coalescedIntoWakeupRequestId' = ${agentWakeupRequests.id}::text
+        )`),
+      sql`${agentWakeupRequests.payload}->>'commentId' = ${commentId}`));
+  return Boolean(receipt);
+}
+
 /** Re-read task scope at dispatch, including messages already delivered to an earlier provider session. */
 export async function buildExecutionContinuation(input: {
   db: Db;
@@ -212,11 +201,12 @@ export async function buildExecutionContinuation(input: {
   if (
     !issue ||
     issue.assigneeAgentId !== input.agentId ||
-    issue.status === "cancelled" ||
-    (issue.status === "done" && !await isCompletedOnboardingHandoffWake(db, {
+    ((issue.status === "cancelled" || issue.status === "done") &&
+      !await isHumanReplyOnClosedTask(db, issue, input.agentId, input.runId, input.context) &&
+      !(issue.status === "done" && await isCompletedOnboardingHandoffWake(db, {
       companyId, issueId, agentId: input.agentId,
       reason: string(input.context.wakeReason), contextSnapshot: input.context,
-    }))
+    })))
   )
     throw new StaleExecutionContinuationError("continuation_task_ownership_changed");
   const rows = await db
@@ -247,44 +237,25 @@ export async function buildExecutionContinuation(input: {
   );
   const explicitContinuation = object(input.context.explicitUserContinuation);
   const explicitUserSource = string(explicitContinuation.previousRunId);
-  const interruptedSource = string(input.context.interruptedRunId);
   const resumeSourceRunId =
     explicitUserSource ??
     string(input.context.retryOfRunId) ??
     string(input.context.previousRunId) ??
-    interruptedSource;
+    string(input.context.interruptedRunId);
   const producerRunId = triggerInteraction?.sourceRunId ?? null;
-  const requestedSourceRunId = resumeSourceRunId ?? producerRunId;
+  const sourceRunId = resumeSourceRunId ?? producerRunId;
   const loadRun = async (id: string) => (await db
     .select({ context: heartbeatRuns.contextSnapshot, result: heartbeatRuns.resultJson })
     .from(heartbeatRuns)
     .where(and(eq(heartbeatRuns.companyId, companyId), eq(heartbeatRuns.id, id)))
   )[0];
-  const candidate = requestedSourceRunId ? await loadRun(requestedSourceRunId) : null;
+  const candidate = sourceRunId ? await loadRun(sourceRunId) : null;
   // An interaction producer is provenance. Explicit resume history must still
   // belong to this task, and only task-scoped content can enter the envelope.
   const sourceRun = object(candidate?.context).issueId === issueId ? candidate : null;
-  // interruptedRunId is a best-effort hint written when a run is interrupted.
-  // After a cross-issue reassign it can name another task's run or a deleted
-  // row. Unlike an explicit user resume or a retry chain, a hint that does
-  // not resolve to this task must not fail the whole wake: degrade to "no
-  // resume source" and continue.
-  const staleInterruptedSource =
-    interruptedSource !== null
-    && resumeSourceRunId === interruptedSource
-    && explicitUserSource === null
-    && string(input.context.retryOfRunId) === null
-    && string(input.context.previousRunId) === null
-    && sourceRun === null;
-  // A degraded hint falls back to the interaction producer so interaction
-  // wakes keep their source attribution.
-  const sourceRunId = staleInterruptedSource ? (producerRunId ?? null) : requestedSourceRunId;
-  if (
-    !staleInterruptedSource
-    && ((requestedSourceRunId && !candidate) || (resumeSourceRunId && !sourceRun))
-  )
+  if ((sourceRunId && !candidate) || (resumeSourceRunId && !sourceRun))
     throw new Error(explicitUserSource ? "continuation_user_authorization_missing" : "continuation_source_context_missing");
-  const producer = producerRunId === requestedSourceRunId ? candidate
+  const producer = producerRunId === sourceRunId ? candidate
     : producerRunId ? await loadRun(producerRunId) : null;
   if (producerRunId && !producer) throw new Error("continuation_source_context_missing");
   const producerIssueId = string(object(producer?.context).issueId);
@@ -385,7 +356,7 @@ export async function buildExecutionContinuation(input: {
       ? { kind: "description" as const, id: issue.id, revision: hashObjectiveSource(issue.description) }
       : { kind: "title" as const, id: issue.id, revision: hashObjectiveSource(issue.title) };
   const priorRuns = await db
-    .select({ id: heartbeatRuns.id, result: historyResult, status: heartbeatRuns.status, errorCode: heartbeatRuns.errorCode, runtimeMode: heartbeatRuns.runtimeMode, retryOfRunId: heartbeatRuns.retryOfRunId })
+    .select({ id: heartbeatRuns.id, result: heartbeatRuns.resultJson, status: heartbeatRuns.status, errorCode: heartbeatRuns.errorCode, runtimeMode: heartbeatRuns.runtimeMode, retryOfRunId: heartbeatRuns.retryOfRunId })
     .from(heartbeatRuns)
     .where(
       and(
@@ -407,7 +378,7 @@ export async function buildExecutionContinuation(input: {
                 runId: run.id,
                 receiptId,
                 operationId: value.operationId,
-                result: continuationApiResult(value.operationId, value.result, companyId),
+                result: value.result,
               },
             ]
           : [];
@@ -444,29 +415,7 @@ export async function buildExecutionContinuation(input: {
     // Admission records the board operator's authority separately from the
     // message author. At dispatch, prove that exact queue was adopted by this
     // run; caller-supplied continuation context cannot grant this authority.
-    const queueIntentId = z.string().guid().safeParse(explicitContinuation.queuedCommentInterruptId);
-    const nativeQueuedContinuation = predecessor?.runtimeMode === "native" && ["cancelled", "failed"].includes(predecessor.status);
-    const [recordedQueue] = nativeQueuedContinuation && input.runId && queueIntentId.success ? await db.select().from(agentWakeupRequests).where(and(
-      eq(agentWakeupRequests.id, queueIntentId.data), eq(agentWakeupRequests.companyId, companyId),
-      eq(agentWakeupRequests.agentId, input.agentId), eq(agentWakeupRequests.status, "coalesced"),
-      eq(agentWakeupRequests.runId, input.runId), sql`${agentWakeupRequests.payload}->>'issueId' = ${issueId}`,
-    )) : [];
-    const taskRetryId = string(explicitContinuation.taskRetryRequestId);
-    const [taskRetryWake] = taskRetryId && z.string().guid().safeParse(taskRetryId).success
-      ? await db.select().from(agentWakeupRequests).where(and(
-        eq(agentWakeupRequests.companyId, companyId), eq(agentWakeupRequests.id, taskRetryId),
-        eq(agentWakeupRequests.agentId, input.agentId), eq(agentWakeupRequests.reason, "task_retry"),
-        eq(agentWakeupRequests.requestedByActorType, "user"), eq(agentWakeupRequests.status, "coalesced"),
-        sql`${agentWakeupRequests.payload}->>'issueId' = ${issueId}`,
-        input.runId ? eq(agentWakeupRequests.runId, input.runId) : undefined,
-      )) : [];
-    const taskRetry = readTaskRetryIntent(taskRetryWake?.payload);
-    const retryAuthorization = taskRetry && taskRetry.generationId === taskRetryWake?.id
-      && taskRetry.actorId === taskRetryWake.requestedByActorId
-      ? object(object(taskRetryWake.payload?.taskRetry).continuation) : {};
-    const continuationAuthorizations = [...reconciliations.map(row => object(row.evidence.explicitUserContinuation)),
-      ...(recordedQueue ? [object(object(recordedQueue.payload?.queuedCommentInterrupt).continuation)] : []),
-      retryAuthorization]
+    const continuationAuthorizations = reconciliations.map(row => object(row.evidence.explicitUserContinuation))
       .filter(value => value.previousRunId === explicitUserSource &&
         (!input.runId || value.runId === input.runId) &&
         value.commentId === explicitContinuation.commentId &&
@@ -484,20 +433,23 @@ export async function buildExecutionContinuation(input: {
         sql`${agentWakeupRequests.payload}->'queuedCommentInterrupt' is not null`,
         input.runId ? eq(agentWakeupRequests.runId, input.runId) : undefined,
       )) : [];
+    const taskRetryId = string(explicitContinuation.taskRetryRequestId);
+    const [taskRetryWake] = taskRetryId && z.string().guid().safeParse(taskRetryId).success
+      ? await db.select().from(agentWakeupRequests).where(and(
+        eq(agentWakeupRequests.companyId, companyId), eq(agentWakeupRequests.id, taskRetryId),
+        eq(agentWakeupRequests.agentId, input.agentId), eq(agentWakeupRequests.reason, "task_retry"),
+        eq(agentWakeupRequests.requestedByActorType, "user"), eq(agentWakeupRequests.status, "coalesced"),
+        sql`${agentWakeupRequests.payload}->>'issueId' = ${issueId}`,
+        input.runId ? eq(agentWakeupRequests.runId, input.runId) : undefined,
+      )) : [];
     const authorization = continuationAuthorizations.find(value => taskRetryId
           ? value.taskRetryRequestId === taskRetryId && taskRetryWake?.runId === value.runId &&
             taskRetryWake.requestedByActorId === value.actorId &&
-            object(taskRetryWake.payload?.taskRetry).sourceRunId === value.previousRunId
+            object(taskRetryWake.payload?.taskRetry).sourceRunId === (value.taskRetryObservedRunId ?? value.previousRunId)
           : failedRunId
           ? value.failedRunId === failedRunId && retryWakes.some(wake =>
               wake.runId === value.runId && wake.requestedByActorId === value.actorId &&
               priorRuns.some(run => run.id === wake.runId && run.retryOfRunId === failedRunId))
-          : value.interactionId
-          ? interactions.some(interaction => interaction.id === value.interactionId && interaction.id === triggerInteraction?.id &&
-              ["accepted", "answered", "rejected"].includes(interaction.status) &&
-              interruptQueues.some(queue => queue.id === value.queuedCommentInterruptId && queue.runId === value.runId &&
-                object(queue.payload?.queuedCommentInterrupt).actorId === value.actorId &&
-                queuedInteractionId(queue.payload) === interaction.id && queue.payload?.interactionStatus === interaction.status))
           : rows.some(comment => comment.id === value.commentId &&
               comment.authorType === "user" &&
               (!("commentUpdatedAt" in value || "commentBodyHash" in value || value.automaticRetry) || (
@@ -519,7 +471,7 @@ export async function buildExecutionContinuation(input: {
     if (!predecessor || !authorization || explicitUserSource !== sourceRunId)
       throw new Error("continuation_user_authorization_missing");
   }
-  const interruptedRunId = explicitUserSource ?? (staleInterruptedSource ? undefined : interruptedSource) ?? (lastTerminal && lastTerminal.status !== "succeeded" &&
+  const interruptedRunId = explicitUserSource ?? string(input.context.interruptedRunId) ?? (lastTerminal && lastTerminal.status !== "succeeded" &&
     (hasConversationContinuationPolicy(lastTerminal.result) ||
       lastTerminal.status === "interrupted" || lastTerminal.errorCode === "process_lost")
     ? lastTerminal.id : undefined);

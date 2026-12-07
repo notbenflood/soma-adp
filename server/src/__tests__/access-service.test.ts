@@ -1,10 +1,7 @@
-import { startToolHealthWorker } from "./helpers/tool-health-worker.js";
-import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
-  applyPendingMigrations,
   agents,
   companySecretBindings,
   companySecrets,
@@ -31,8 +28,7 @@ import { accessService } from "../services/access.js";
 import { grantsForHumanRole } from "../services/company-member-roles.js";
 import { backfillPrincipalAccessCompatibility } from "../services/principal-access-compatibility.js";
 
-const externalTestDatabaseUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_ACCESS_TEST_DATABASE_URL");
-const embeddedPostgresSupport = externalTestDatabaseUrl ? { supported: true } : await getEmbeddedPostgresTestSupport();
+const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : describe.skip;
 
 async function createCompanyWithOwner(db: ReturnType<typeof createDb>) {
@@ -65,9 +61,8 @@ describeEmbeddedPostgres("access service", () => {
   let tempDb: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | null = null;
 
   beforeAll(async () => {
-    if (!externalTestDatabaseUrl) tempDb = await startEmbeddedPostgresTestDatabase("paperclip-access-service-");
-    if (externalTestDatabaseUrl) await applyPendingMigrations(externalTestDatabaseUrl);
-    db = createDb(externalTestDatabaseUrl ?? tempDb!.connectionString);
+    tempDb = await startEmbeddedPostgresTestDatabase("paperclip-access-service-");
+    db = createDb(tempDb.connectionString);
   }, 20_000);
 
   afterEach(async () => {
@@ -90,7 +85,6 @@ describeEmbeddedPostgres("access service", () => {
   });
 
   afterAll(async () => {
-    await db?.$client.end({ timeout: 1 });
     await tempDb?.cleanup();
   });
 
@@ -131,7 +125,7 @@ describeEmbeddedPostgres("access service", () => {
     expect(unchanged.status).toBe("active");
   });
 
-  it("archives members, clears grants, and reassigns open issues without deleting history", async () => {
+  it("archives members and clears grants while preserving task ownership and status", async () => {
     const { company, owner } = await createCompanyWithOwner(db);
     const member = await db
       .insert(companyMemberships)
@@ -173,11 +167,12 @@ describeEmbeddedPostgres("access service", () => {
       .then((rows) => rows[0]!);
 
     const access = accessService(db);
-    const result = await access.archiveMember(company.id, member.id, {
+    await expect(access.archiveMember(company.id, member.id, {
       reassignment: { assigneeUserId: owner.principalId },
-    });
+    })).rejects.toMatchObject({ status: 409 });
+    const result = await access.archiveMember(company.id, member.id);
 
-    expect(result?.reassignedIssueCount).toBe(1);
+    expect(result?.reassignedIssueCount).toBe(0);
     const archived = await db
       .select()
       .from(companyMemberships)
@@ -191,13 +186,13 @@ describeEmbeddedPostgres("access service", () => {
       .where(eq(principalPermissionGrants.principalId, member.principalId));
     expect(remainingGrants).toHaveLength(0);
 
-    const reassignedIssue = await db
+    const preservedIssue = await db
       .select()
       .from(issues)
       .where(eq(issues.id, openIssue.id))
       .then((rows) => rows[0]!);
-    expect(reassignedIssue.assigneeUserId).toBe(owner.principalId);
-    expect(reassignedIssue.status).toBe("todo");
+    expect(preservedIssue.assigneeUserId).toBe(member.principalId);
+    expect(preservedIssue.status).toBe("in_progress");
 
     const historicalIssue = await db
       .select()
@@ -272,7 +267,7 @@ describeEmbeddedPostgres("access service", () => {
       companyId: company.id,
       applicationKey: `instance-access-${randomUUID()}`,
       name: "Instance access app",
-      type: "mcp_http",
+      type: "mcp",
       status: "active",
     }).returning().then((rows) => rows[0]!);
     const connection = await db.insert(toolConnections).values({
@@ -314,7 +309,7 @@ describeEmbeddedPostgres("access service", () => {
   });
 
   it("revokes personal connection access and destroys user-scoped secrets when membership is archived", async () => {
-    const { company, owner } = await createCompanyWithOwner(db);
+    const { company } = await createCompanyWithOwner(db);
     const member = await db.insert(companyMemberships).values({
       companyId: company.id,
       principalType: "user",
@@ -333,7 +328,7 @@ describeEmbeddedPostgres("access service", () => {
       companyId: company.id,
       applicationKey: `app-${randomUUID()}`,
       name: "Personal mail",
-      type: "mcp_http",
+      type: "mcp",
       status: "active",
     }).returning().then((rows) => rows[0]!);
     const connection = await db.insert(toolConnections).values({
@@ -348,7 +343,6 @@ describeEmbeddedPostgres("access service", () => {
       credentialPolicy: "per_user",
       status: "active",
       enabled: true,
-      healthCheckedAt: new Date(),
     }).returning().then((rows) => rows[0]!);
     const definition = await db.insert(userSecretDefinitions).values({
       companyId: company.id,
@@ -379,15 +373,7 @@ describeEmbeddedPostgres("access service", () => {
       agentId: agent.id,
       createdByUserId: member.principalId,
     });
-    const health = await startToolHealthWorker(db, company.id);
-    try {
-      await health.expectDeadline(connection.healthCheckedAt!.getTime() + 900_000);
-      await accessService(db).archiveMember(company.id, member.id, {
-        reassignment: { assigneeUserId: owner.principalId },
-      });
-      await health.expectDeadline(null);
-      await health.expectQuiet();
-    } finally { await health.stop(); }
+    await accessService(db).archiveMember(company.id, member.id);
 
     expect(await db.select().from(connectionGrantDelegations)).toHaveLength(0);
     expect(await db.select().from(connectionGrantMembers)).toHaveLength(0);
@@ -407,7 +393,7 @@ describeEmbeddedPostgres("access service", () => {
   });
 
   it("retains a personal credential while another member grant still uses it", async () => {
-    const { company, owner } = await createCompanyWithOwner(db);
+    const { company } = await createCompanyWithOwner(db);
     const [departing, surviving] = await db.insert(companyMemberships).values([
       {
         companyId: company.id,
@@ -428,7 +414,7 @@ describeEmbeddedPostgres("access service", () => {
       companyId: company.id,
       applicationKey: `shared-personal-${randomUUID()}`,
       name: "Shared personal app",
-      type: "mcp_http",
+      type: "mcp",
       status: "active",
     }).returning().then((rows) => rows[0]!);
     const connection = await db.insert(toolConnections).values({
@@ -478,9 +464,7 @@ describeEmbeddedPostgres("access service", () => {
       },
     ]).returning();
 
-    await accessService(db).archiveMember(company.id, departing!.id, {
-      reassignment: { assigneeUserId: owner.principalId },
-    });
+    await accessService(db).archiveMember(company.id, departing!.id);
 
     expect(await db.select().from(companySecrets).where(eq(companySecrets.id, secret.id)))
       .toHaveLength(1);
@@ -493,7 +477,7 @@ describeEmbeddedPostgres("access service", () => {
   });
 
   it("keeps a mixed connection active when an unaffected organization credential survives", async () => {
-    const { company, owner } = await createCompanyWithOwner(db);
+    const { company } = await createCompanyWithOwner(db);
     const departing = await db.insert(companyMemberships).values({
       companyId: company.id,
       principalType: "user",
@@ -505,7 +489,7 @@ describeEmbeddedPostgres("access service", () => {
       companyId: company.id,
       applicationKey: `mixed-${randomUUID()}`,
       name: "Mixed credential app",
-      type: "mcp_http",
+      type: "mcp",
       status: "active",
     }).returning().then((rows) => rows[0]!);
     const definition = await db.insert(userSecretDefinitions).values({
@@ -560,9 +544,7 @@ describeEmbeddedPostgres("access service", () => {
       credentialSecretRefs: [organizationRef],
     }).returning().then((rows) => rows[0]!);
 
-    await accessService(db).archiveMember(company.id, departing.id, {
-      reassignment: { assigneeUserId: owner.principalId },
-    });
+    await accessService(db).archiveMember(company.id, departing.id);
 
     expect(await db.select().from(companySecrets).where(eq(companySecrets.id, personalSecret.id)))
       .toHaveLength(0);
@@ -583,7 +565,7 @@ describeEmbeddedPostgres("access service", () => {
   });
 
   it("keeps a sole organization audience dormant until its member is reactivated", async () => {
-    const { company, owner } = await createCompanyWithOwner(db);
+    const { company } = await createCompanyWithOwner(db);
     const departing = await db.insert(companyMemberships).values({
       companyId: company.id,
       principalType: "user",
@@ -595,7 +577,7 @@ describeEmbeddedPostgres("access service", () => {
       companyId: company.id,
       applicationKey: `shared-org-${randomUUID()}`,
       name: "Shared organization app",
-      type: "mcp_http",
+      type: "mcp",
       status: "active",
     }).returning().then((rows) => rows[0]!);
     const connection = await db.insert(toolConnections).values({
@@ -649,9 +631,7 @@ describeEmbeddedPostgres("access service", () => {
       subjectId: departing.principalId,
     });
 
-    await accessService(db).archiveMember(company.id, departing.id, {
-      reassignment: { assigneeUserId: owner.principalId },
-    });
+    await accessService(db).archiveMember(company.id, departing.id);
 
     expect(await db.select().from(companySecrets).where(eq(companySecrets.id, secret.id)))
       .toHaveLength(1);
@@ -692,7 +672,7 @@ describeEmbeddedPostgres("access service", () => {
       companyId: company.id,
       applicationKey: `app-${randomUUID()}`,
       name: "Personal mail",
-      type: "mcp_http",
+      type: "mcp",
       status: "active",
     }).returning().then((rows) => rows[0]!);
     const connection = await db.insert(toolConnections).values({
@@ -754,7 +734,7 @@ describeEmbeddedPostgres("access service", () => {
       companyId: company.id,
       applicationKey: `app-${randomUUID()}`,
       name: "Personal shared credentials",
-      type: "mcp_http",
+      type: "mcp",
       status: "active",
     }).returning().then((rows) => rows[0]!);
     const definitions = await db.insert(userSecretDefinitions).values([

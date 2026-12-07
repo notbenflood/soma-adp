@@ -6,7 +6,6 @@ import { settledPreviewReply as settledReply } from "./settled-preview-reply";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { Agent, FeedbackVoteValue, IssueWorkMode } from "@paperclipai/shared";
-import { useStreamlinedUiEnabled } from "../../hooks/useStreamlinedUiEnabled";
 import { Button } from "../ui/button";
 import { NativeSelect } from "../ui/select";
 import { useScrollbarWhileScrolling } from "../side-panel/use-scrollbar-while-scrolling";
@@ -18,7 +17,6 @@ import { TaskChatComposer } from "../task-chat/TaskChatComposer";
 import { TaskChatComposerDock } from "../task-chat/TaskChatComposerDock";
 import { TaskChatProtocolCard } from "../task-chat/TaskChatProtocolCard";
 import { TaskChatBubbleActions } from "../task-chat/TaskChatBubbleActions";
-import { TaskChatPresentationProvider } from "../task-chat/presentation-mode";
 import { parseCssTimeMs } from "../task-chat/motion-tokens";
 import { isTerminalRunStatus, paperclipRunnerFinalResponse, transcriptToTaskChatItems } from "../task-chat/transcript-adapter";
 import type { TaskChatItem, TaskChatMessageItem, TaskChatRuntimeRequestDecision, TaskChatRuntimeRequestItem } from "../task-chat/task-chat-model";
@@ -41,7 +39,6 @@ export default function DesignSandboxTaskThread({
   const aliased = THREAD_PREVIEW_ALIASES[requested] ?? requested;
   const selected = aliased === "all" || THREAD_PREVIEW_CASES.some(item => item.id === aliased) ? aliased : "saved";
   const [generation, setGeneration] = useState(0);
-  const { enabled: streamlined } = useStreamlinedUiEnabled();
   const viewport = useRef<HTMLDivElement>(null);
   const onScroll = useScrollbarWhileScrolling();
   const choose = (value: string) => setParams(current => {
@@ -52,7 +49,7 @@ export default function DesignSandboxTaskThread({
   const cases = selected === "all" ? THREAD_PREVIEW_CASES : THREAD_PREVIEW_CASES.filter(item => item.id === selected);
   useEffect(() => { if (viewport.current) viewport.current.scrollTop = 0; }, [selected]);
 
-  if (previewMode === "playback" && selected !== "saved") return <TaskChatPresentationProvider mode={streamlined ? "streamlined" : "production"}><ConversationPlayback header={header} agentName={agentName} agent={agent} onShowSavedThread={() => choose("saved")} /></TaskChatPresentationProvider>;
+  if (previewMode === "playback" && selected !== "saved") return <ConversationPlayback header={header} agentName={agentName} agent={agent} onShowSavedThread={() => choose("saved")} />;
 
   return <div className="flex min-h-0 flex-1 flex-col" data-testid="sandbox-task-thread" data-preview-state={selected}>
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-background py-2 text-xs">
@@ -70,17 +67,17 @@ export default function DesignSandboxTaskThread({
         <span className="text-muted-foreground">Production renderers · synthetic data · preview actions stay local</span>
       </> : null}
     </div>
-    {selected === "saved" ? children : <TaskChatPresentationProvider mode={streamlined ? "streamlined" : "production"}>
+    {selected === "saved" ? children :
       <div ref={viewport} onScroll={onScroll} className={`scrollbar-while-scrolling flex min-h-0 flex-1 flex-col ${selected === "all" ? "overflow-y-auto" : ""}`} data-testid="sandbox-thread-viewport">
         {selected === "all" ? <div className="mx-auto w-full max-w-(--tc-shell-max-w) pt-3">{header}</div> : null}
-        {cases.map(example => <PreviewCase key={`${selected}:${example.id}:${generation}`} example={example} header={header} agentName={agentName} agent={agent} replay={selected !== "all"} streamlined={streamlined} />)}
+        {cases.map(example => <PreviewCase key={`${selected}:${example.id}:${generation}`} example={example} header={header} agentName={agentName} agent={agent} replay={selected !== "all"} />)}
       </div>
-    </TaskChatPresentationProvider>}
+    }
   </div>;
 }
 
-function PreviewCase({ example, header, agentName, agent, replay, streamlined }: {
-  example: ThreadPreviewCase; header: ReactNode; agentName: string; agent?: Agent; replay: boolean; streamlined: boolean;
+function PreviewCase({ example, header, agentName, agent, replay }: {
+  example: ThreadPreviewCase; header: ReactNode; agentName: string; agent?: Agent; replay: boolean;
 }) {
   const scenario = useMemo(() => example.build(), [example]);
   const startedAt = useRef(Date.now() - 40_000);
@@ -147,7 +144,7 @@ function PreviewCase({ example, header, agentName, agent, replay, streamlined }:
         {failed ? <TaskChatThreadView items={[{ id: "synthetic-run-stop", kind: "marker", variant: "interrupted", tone: status === "cancelled" ? "neutral" : "error", collapsible: true, label: status === "cancelled" ? "Run cancelled" : status === "timed_out" ? "Run timed out" : "Run failed", detail: status === "cancelled" ? "The synthetic run was stopped; no saved task was changed." : "Synthetic provider failure: the test process stopped before a final reply was available." }]} scroll={false} /> : null}
       </TaskChatShimmerScope>}
     </> : null} />
-    {showComposer ? <TaskChatComposerDock mobile={false} streamlined={streamlined}>
+    {showComposer ? <TaskChatComposerDock mobile={false}>
       <TaskChatComposer
         agentMap={agentMap} modelAgents={agent ? new Map([[agent.id, agent]]) : undefined} currentAssigneeValue={`agent:${agent?.id ?? "synthetic-agent"}`}
         enableReassign reassignOptions={[{ id: `agent:${agent?.id ?? "synthetic-agent"}`, label: agentName }]}

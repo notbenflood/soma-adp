@@ -18,7 +18,7 @@ import {
   writeDevServerRestartRequest,
 } from "../dev-server-status.js";
 
-const tempDirs: string[] = [];
+const tempDirs = [];
 
 function createTempStatusFile(payload: unknown) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "paperclip-dev-status-"));

@@ -2,6 +2,9 @@ import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import {
   buildInventories,
+  buildMcpInventory,
+  buildSkillInventory,
+  decodeInventory,
   encodeInventory,
   renderContractModule,
   renderDocumentation,
@@ -15,7 +18,8 @@ const evalCandidates = [
   resolve(repoRoot, "../paperclip-evals/paperclip-skill-optimization"),
   resolve(repoRoot, "../../../../paperclip-evals/paperclip-skill-optimization"),
 ];
-const evalRoot = process.env.PAPERCLIP_EVALS_ROOT
+const sourceOnly = process.argv.includes("--source-only");
+const evalRoot = sourceOnly ? null : process.env.PAPERCLIP_EVALS_ROOT
   ?? (await (async () => {
     for (const candidate of evalCandidates) {
       if (await access(candidate).then(() => true, () => false)) return candidate;
@@ -30,7 +34,13 @@ const outputPaths = {
   documentation: resolve(packageRoot, "docs/capability-contract.md"),
 };
 
-const inventories = await buildInventories({ repoRoot, evalRoot });
+// The checked-in evaluation inventory remains canonical when only source
+// capabilities changed. This mode does not invent or refresh evaluation results.
+const inventories = sourceOnly ? {
+  capabilities: await buildSkillInventory(repoRoot),
+  evaluations: decodeInventory(await readFile(outputPaths.evaluations, "utf8")),
+  legacyMcpAliases: await buildMcpInventory(repoRoot),
+} : await buildInventories({ repoRoot, evalRoot });
 const inventorySchema = JSON.parse(await readFile(resolve(packageRoot, "spec/capability/inventory.schema.json"), "utf8"));
 const errors = [
   ...validateInventorySchema(inventories, inventorySchema),

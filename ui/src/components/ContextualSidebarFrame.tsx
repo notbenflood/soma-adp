@@ -1,7 +1,6 @@
 import { ChevronLeft, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useCompany } from "@/context/CompanyContext";
-import { useSidebar } from "@/context/SidebarContext";
 import { useNavigate } from "@/lib/router";
 import {
   readContextualSidebarOrigin,
@@ -9,6 +8,29 @@ import {
 } from "@/lib/shell-navigation";
 import { cn } from "@/lib/utils";
 import { SidebarNavExpandedProvider } from "./SidebarNavItem";
+import { primarySidebarStyles } from "./primary-sidebar-styles";
+
+/** One native container/header owner for app and Settings navigation. */
+export function SidebarFrame({ header, expanded = false, surface, className, children }: {
+  header?: ReactNode;
+  expanded?: boolean;
+  surface?: ContextualSidebarSurface;
+  className?: string;
+  children: ReactNode;
+}) {
+  const content = (
+    <aside data-sidebar-layer="base" data-contextual-sidebar={surface}
+      className={cn("flex h-full min-h-0 w-full flex-col", className)}>
+      {header ? <div data-sidebar-frame-header="" className={primarySidebarStyles.header}>{header}</div> : null}
+      {children}
+    </aside>
+  );
+  return expanded ? <SidebarNavExpandedProvider>{content}</SidebarNavExpandedProvider> : content;
+}
+
+export function SidebarNavigation({ className, ...props }: ComponentProps<"nav">) {
+  return <nav className={cn(primarySidebarStyles.nav, className)} {...props} />;
+}
 
 export function ContextualSidebarFrame({
   surface,
@@ -29,7 +51,6 @@ export function ContextualSidebarFrame({
 }) {
   const navigate = useNavigate();
   const { selectedCompany } = useCompany();
-  const { isMobile, setSidebarOpen } = useSidebar();
 
   function goBack() {
     navigate(readContextualSidebarOrigin({
@@ -37,15 +58,10 @@ export function ContextualSidebarFrame({
       companyPrefix: selectedCompany?.issuePrefix,
       fallbackTo,
     }));
-    if (isMobile) setSidebarOpen(false);
   }
 
   return (
-    <SidebarNavExpandedProvider>
-      <aside
-        data-contextual-sidebar={surface}
-        className={cn("flex h-full min-h-0 w-full flex-col bg-muted", className)}
-      >
+    <SidebarFrame expanded surface={surface} className={cn("bg-muted", className)}>
         {showHeader ? (
           <div className="flex shrink-0 flex-col gap-1 px-3 py-3">
             <button
@@ -64,7 +80,6 @@ export function ContextualSidebarFrame({
           </div>
         ) : null}
         {children}
-      </aside>
-    </SidebarNavExpandedProvider>
+    </SidebarFrame>
   );
 }

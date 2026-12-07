@@ -85,7 +85,7 @@ export function SidePanelTab({
       style={appearance === "default" && hasStableWidth ? { width: stableWidth.width } : undefined}
       className={cn(
         appearance === "streamlined-task"
-          ? "group/side-panel-tab relative flex h-7 w-full min-w-0 items-center rounded-md border border-transparent"
+          ? "group/side-panel-tab relative flex h-7 min-w-0 items-center rounded-md border border-transparent"
           : "group/side-panel-tab relative flex h-(--side-panel-tab-height) min-w-0 shrink-0 items-center rounded-(--side-panel-tab-radius) border border-transparent",
         "side-panel-tab-motion",
         active
@@ -123,8 +123,8 @@ export function SidePanelTab({
             className={cn(
               appearance === "streamlined-task"
                 ? cn(
-                    "flex h-full w-full min-w-0 items-center rounded-md pl-(--side-panel-streamlined-tab-padding-left) text-sm font-medium outline-none",
-                    closable ? "pr-6" : "pr-1.5",
+                    "flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pl-2 text-sm font-medium outline-none",
+                    closable && onClose ? "pr-0.5" : "pr-2",
                   )
                 : "flex h-full w-full min-w-0 items-center gap-1.5 rounded-(--side-panel-tab-radius) py-1.5 pl-2 text-xs font-medium outline-none",
               appearance === "default" && (closable && (!hasStableWidth || active) ? "pr-7" : "pr-2.5"),
@@ -132,13 +132,13 @@ export function SidePanelTab({
               dragHandleProps?.className,
             )}
           >
-            {icon && appearance === "default" ? <span className="flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5">{icon}</span> : null}
+            {icon ? <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5">{icon}</span> : null}
             <span
               ref={labelRef}
               data-truncated={labelIsTruncated ? "true" : undefined}
               className={cn(
                 appearance === "streamlined-task"
-                  ? "min-w-0 flex-auto overflow-hidden whitespace-nowrap text-left"
+                  ? "min-w-0 overflow-hidden whitespace-nowrap text-left"
                   : "overflow-hidden whitespace-nowrap",
                 appearance === "default" && (
                   closable && hasStableWidth && !active
@@ -148,9 +148,7 @@ export function SidePanelTab({
                 labelIsTruncated && "side-panel-tab-label-fade",
               )}
             >
-              {appearance === "streamlined-task" ? (
-                <span data-side-panel-tab-label-content className="inline-block">{label}</span>
-              ) : label}
+              {label}
             </span>
             {status ? (
               <span className={cn(
@@ -179,13 +177,13 @@ export function SidePanelTab({
             onClose();
           }}
           className={cn(
-            "side-panel-tab-close-motion absolute flex items-center justify-center text-muted-foreground outline-none hover:text-foreground",
+            "side-panel-tab-close-motion flex items-center justify-center text-muted-foreground outline-none hover:text-foreground",
             appearance === "streamlined-task"
               ? cn(
-                  "right-0.5 top-1/2 z-20 size-5 -translate-y-1/2 rounded-full hover:bg-accent focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60",
+                  "mr-0.5 size-5 shrink-0 rounded-full hover:bg-accent focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60",
                   active ? "opacity-100" : "opacity-0 group-hover/side-panel-tab:opacity-100",
                 )
-              : "right-1 size-6 rounded-lg hover:bg-background/70 focus-visible:ring-2 focus-visible:ring-ring/60",
+              : "absolute right-1 size-6 rounded-lg hover:bg-background/70 focus-visible:ring-2 focus-visible:ring-ring/60",
           )}
         >
           <X className={appearance === "streamlined-task" ? "size-3.5" : "size-3"} aria-hidden />

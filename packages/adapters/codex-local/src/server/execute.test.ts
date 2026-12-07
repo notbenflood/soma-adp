@@ -58,6 +58,7 @@ vi.mock("@paperclipai/adapter-utils/execution-target", async () => {
 });
 
 import { execute } from "./execute.js";
+import { sessionCodec } from "./index.js";
 
 // Mirror the sandbox core's restore closure: capture the assets `execute()`
 // declares, then during teardown invoke each asset's `restore` with an injected
@@ -118,7 +119,7 @@ describe("codex execute — outbound auth copy-back restore contribution", () =>
     );
   }
 
-  async function runTeardown(input: { sandboxAuth: string; hostAuth: string; onProviderStopped?: () => Promise<void>; withIdentity?: boolean; env?: Record<string, string> }) {
+  async function runTeardown(input: { sandboxAuth: string; hostAuth: string; onProviderStopped?: () => Promise<void>; withIdentity?: boolean; priorHome?: "same" | "different" | "missing"; managedConnection?: boolean; connectorDigest?: string; env?: Record<string, string> }) {
     const rootDir = await mkdtemp(
       path.join(os.tmpdir(), "paperclip-codex-copyback-e2e-"),
     );
@@ -138,13 +139,15 @@ describe("codex execute — outbound auth copy-back restore contribution", () =>
     sandboxAuthFixture.bytes = Buffer.from(input.sandboxAuth, "utf8");
 
     const commandArgs: string[] = [];
+    const logs: string[] = [];
+    let invocationHome: unknown;
     const executionResult = await execute({
       runId: "run-copyback-e2e",
       ...(input.withIdentity ? {
         authToken: "assigned-run-token",
         agentIdentity: { keyId: "sha256:test", publicKeyPem: "public", privateKeyPem: "private" },
       } : {}),
-      onMeta: async meta => { commandArgs.push(...(meta.commandArgs ?? [])); },
+      onMeta: async meta => { commandArgs.push(...(meta.commandArgs ?? [])); invocationHome = meta.env?.CODEX_HOME; },
       onProviderStopped: input.onProviderStopped,
       agent: {
         id: "agent-1",
@@ -153,10 +156,23 @@ describe("codex execute — outbound auth copy-back restore contribution", () =>
         adapterType: "codex_local",
         adapterConfig: {},
       },
-      runtime: { sessionId: null, sessionParams: null, sessionDisplayId: null, taskKey: null },
+      runtime: {
+        sessionId: input.priorHome ? "previous-thread" : null,
+        sessionParams: input.priorHome ? {
+          sessionId: "previous-thread",
+          cwd: workspaceDir,
+          ...(input.priorHome === "missing" ? {} : {
+            codexHome: input.priorHome === "same" ? sharedHostHome : path.join(rootDir, "deleted-provider-home"),
+          }),
+        } : null,
+        sessionDisplayId: null,
+        taskKey: null,
+      },
       config: {
         command: "codex",
         engine: "cli",
+        ...(input.managedConnection ? { managedAiConnection: { sessionIdentity: "fixture-account" } } : {}),
+        ...(input.connectorDigest ? { paperclipConnectorSkillDigest: input.connectorDigest } : {}),
         // External CODEX_HOME (outside the managed company tree) so no managed
         // seeding rewrites auth.json before teardown; equals the shared host home.
         env: { CODEX_HOME: sharedHostHome, ...input.env },
@@ -167,7 +183,7 @@ describe("codex execute — outbound auth copy-back restore contribution", () =>
           source: "project_primary",
         },
       },
-      executionTransport: {
+      ...(input.priorHome ? {} : { executionTransport: {
         remoteExecution: {
           host: "127.0.0.1",
           port: 2222,
@@ -178,17 +194,55 @@ describe("codex execute — outbound auth copy-back restore contribution", () =>
           knownHosts: "[127.0.0.1]:2222 ssh-ed25519 AAAA",
           strictHostKeyChecking: true,
         },
-      },
-      onLog: async () => {},
+      } }),
+      onLog: async (_stream, chunk) => { logs.push(chunk); },
     });
 
     return {
       commandArgs,
+      logs,
+      invocationHome,
+      sharedHostHome,
       finalHostAuth: await readFile(hostAuthPath, "utf8"),
       finalHostMode: (await lstat(hostAuthPath)).mode & 0o777,
       executionResult,
     };
   }
+
+  it("does not resume or retain a thread whose provider home changed", async () => {
+    const result = await runTeardown({ sandboxAuth: "{}", hostAuth: "{}", priorHome: "different", managedConnection: true });
+    expect(result.commandArgs).not.toContain("resume");
+    expect(result.commandArgs).not.toContain("previous-thread");
+    expect(result.executionResult.sessionParams).toBeNull();
+    expect(result.executionResult.clearSession).toBe(true);
+    expect(result.logs.join("")).toContain("different or unrecorded provider home");
+  });
+
+  it("starts pre-upgrade managed connection sessions fresh when their provider home is unknown", async () => {
+    const result = await runTeardown({ sandboxAuth: "{}", hostAuth: "{}", priorHome: "missing", managedConnection: true });
+    expect(result.commandArgs).not.toContain("resume");
+    expect(result.executionResult.clearSession).toBe(true);
+  });
+
+  it("resumes a thread in its retained provider home and records the home again", async () => {
+    const result = await runTeardown({ sandboxAuth: "{}", hostAuth: "{}", priorHome: "same", managedConnection: true });
+    expect(result.commandArgs).toContain("resume");
+    expect(result.commandArgs).toContain("previous-thread");
+    expect(result.executionResult.sessionParams).toMatchObject({ sessionId: "previous-thread", codexHome: expect.stringContaining("shared-codex-home") });
+    expect(sessionCodec.deserialize(sessionCodec.serialize(result.executionResult.sessionParams ?? null)))
+      .toMatchObject({ sessionId: "previous-thread", codexHome: expect.stringContaining("shared-codex-home") });
+  });
+
+  it("preserves pre-upgrade unmanaged sessions", async () => {
+    const result = await runTeardown({ sandboxAuth: "{}", hostAuth: "{}", priorHome: "missing" });
+    expect(result.commandArgs).toContain("resume");
+  });
+
+  it("keeps managed connector credentials in the supplied temporary home", async () => {
+    const result = await runTeardown({ sandboxAuth: "{}", hostAuth: "{}", priorHome: "missing", managedConnection: true, connectorDigest: "a".repeat(64) });
+    expect(result.invocationHome).toBe(result.sharedHostHome);
+    expect(result.logs.join("")).not.toContain("connector-runtimes");
+  });
 
   it.each([true, false])("delivers configured service tokens to CLI shells while isolating host and provider credentials (identity: %s)", async (withIdentity) => {
     vi.stubEnv("DATABASE_URL", "postgres://operator:host-password@host/private");

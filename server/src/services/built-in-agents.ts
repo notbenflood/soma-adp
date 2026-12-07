@@ -7,13 +7,12 @@ import { fileURLToPath } from "node:url";
 import { readPaperclipSkillSyncPreference, writePaperclipSkillSyncPreference } from "@paperclipai/adapter-utils/server-utils";
 import { and, desc, eq, ne } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
-import { activityLog, agents, builtInManagedResources, companies, issueThreadInteractions, issues, routines, routineTriggers, fileStorageDb } from "@paperclipai/db";
-import { agentHarnessType, paperclipRunnerProfileForHarness, agentRunner, syncRoutineVariablesWithTemplate, type AgentRunnerChoice } from "@paperclipai/shared";
+import { activityLog, agents, builtInManagedResources, companies, issueThreadInteractions, issues, routines, routineTriggers } from "@paperclipai/db";
+import { agentHarnessType, agentRunner, syncRoutineVariablesWithTemplate, type AgentRunnerChoice } from "@paperclipai/shared";
 import type { Agent, Approval, CompanySkill, PermissionKey, Routine, RoutineTrigger, RoutineVariable } from "@paperclipai/shared";
 import { conflict, HttpError, notFound, unprocessable } from "../errors.js";
 import { logActivity } from "./activity-log.js";
 import { adoptAgentFiles, agentFilePath, fileHash, readAgentFile, snapshotAgentFiles } from "./agent-file-store.js";
-import { invalidateAgentFileProjection, persistDurableAgentFiles } from "./agent-file-durability.js";
 import { assertInstructionPathSafe, instructionBytes, materializeInstructionBytes } from "./agent-instruction-files.js";
 import { agentInstructionRevisionService } from "./agent-instruction-revisions.js";
 import type { AuthorizationActor } from "./authorization.js";
@@ -995,7 +994,7 @@ export function builtInAgentService(db: Db) {
       // Persist only the pending operation's baseline hashes before touching
       // files. If a write or DB commit fails, the next reconciliation can accept
       // already-applied bytes and retry. This is not instruction revision history.
-      const prepared = await fileStorageDb(db).transaction(async (tx) => {
+      const prepared = await db.transaction(async (tx) => {
         const [current] = await tx.select().from(agents).where(and(eq(agents.companyId, agent.companyId), eq(agents.id, agent.id))).for("update");
         if (!current) throw notFound("Built-in agent not found");
         if (agentInstructionsBundleMode(current) !== "managed") return false;
@@ -1025,7 +1024,7 @@ export function builtInAgentService(db: Db) {
         } else {
           const previousFiles: Record<string, string | null> = {};
           for (const file of previousPaths) {
-            try { previousFiles[file] = (await readAgentFile(root, agentFilePath(file)))?.toString("utf8") ?? null; }
+            try { previousFiles[file] = (await instructionsSvc.readFile(current, file)).content; }
             catch { previousFiles[file] = null; }
           }
           if (stockHash(previousFiles) !== latest.stockHash) return false;
@@ -1045,7 +1044,7 @@ export function builtInAgentService(db: Db) {
         return true;
       });
       if (!prepared) return currentState;
-      return fileStorageDb(db).transaction(async (tx) => {
+      return db.transaction(async (tx) => {
         const [current] = await tx.select().from(agents).where(and(eq(agents.companyId, agent.companyId), eq(agents.id, agent.id))).for("update");
         if (!current) throw notFound("Built-in agent not found");
         if (agentInstructionsBundleMode(current) !== "managed") return currentState;
@@ -1062,12 +1061,10 @@ export function builtInAgentService(db: Db) {
           const nextHash = incoming[file] ? fileHash(incoming[file]) : null;
           if (hash !== baseHash && hash !== nextHash) return currentState;
         }
-        await invalidateAgentFileProjection(root);
         for (const [file, bytes] of Object.entries(incoming)) await materializeInstructionBytes(root, file, bytes);
         for (const file of Object.keys(pending.baseHashes)) {
           if (!(file in incoming)) await fs.rm(await assertInstructionPathSafe(root, file), { force: true });
         }
-        await persistDurableAgentFiles(tx, current, root);
         await upsertManagedResourceBinding({ companyId: agent.companyId, bundleKey: definition.key,
           resourceKind: "instructions", resourceKey: "AGENTS.md", resourceId: agent.id,
           stockVersion: bundle.stockVersion, stockHash: stock,
@@ -1765,7 +1762,7 @@ export function builtInAgentService(db: Db) {
         const adapterConfig = resolvedInput.adapterConfig ?? existing.adapterConfig;
         assertAdapterAllowed(definition, adapterType, adapterConfig);
         const selectedHarness = agentHarnessType(adapterType, adapterConfig);
-        const sameQualifiedHarness = Boolean(paperclipRunnerProfileForHarness(selectedHarness))
+        const sameQualifiedHarness = ["codex_local", "claude_local", "opencode_local", "pi_local"].includes(selectedHarness)
           && agentHarnessType(existing.adapterType, existing.adapterConfig) === selectedHarness;
         const runner = resolvedInput.runner ?? (sameQualifiedHarness && existing.metadata?.paperclipBuiltInSetupRequired !== true
           ? agentRunner(existing.adapterType) : undefined);
@@ -1879,6 +1876,10 @@ export function builtInAgentService(db: Db) {
     await assertKnownBuiltInAgentModel(definition, input);
 
     const existing = await findSingleAgent(companyId, definition);
+    if (actor.requestedByUserId && !actor.requestedByAgentId && existing?.status !== "pending_approval") {
+      const state = await ensure(companyId, key, input, { createdByUserId: actor.requestedByUserId });
+      return { state, approval: null };
+    }
     if (existing) {
       if (existing.status === "pending_approval") {
         if (hasProvisionSetupInput(input)) {
@@ -1944,10 +1945,8 @@ export function builtInAgentService(db: Db) {
         lastHeartbeatAt: null,
       }, { allowBuiltInAgentMetadata: true, createdByUserId: actor.requestedByUserId ?? null }) as Agent;
     } catch (error) {
-      // Lost the provisioning race: a concurrent writer inserted the row (and
-      // its own hire approval) first, and the partial unique index rejected
-      // ours before we created a paired approval. Re-resolve to the winner and
-      // return its pending state + open approval instead of surfacing the 23505.
+      // A concurrent request may already have staged this built-in agent.
+      // Reuse that pending row and return any legacy approval attached to it.
       if (isBuiltInAgentMarkerConflict(error)) {
         const winner = await findSingleAgent(companyId, definition);
         if (winner) {
@@ -1960,35 +1959,7 @@ export function builtInAgentService(db: Db) {
       throw error;
     }
 
-    const approval = await approvalSvc.create(companyId, {
-      type: "hire_agent",
-      requestedByAgentId: actor.requestedByAgentId ?? null,
-      requestedByUserId: actor.requestedByUserId ?? null,
-      status: "pending",
-      payload: {
-        name: pending.name,
-        role: pending.role,
-        title: pending.title,
-        icon: pending.icon,
-        reportsTo: pending.reportsTo,
-        capabilities: pending.capabilities,
-        adapterType: pending.adapterType,
-        adapterConfig: pending.adapterConfig,
-        runtimeConfig: pending.runtimeConfig,
-        permissions: pending.permissions,
-        budgetMonthlyCents: pending.budgetMonthlyCents,
-        metadata: pending.metadata,
-        agentId: pending.id,
-        sourceBuiltInAgentKey: definition.key,
-        featureKeys: definition.featureKeys,
-      },
-      decisionNote: null,
-      decidedByUserId: null,
-      decidedAt: null,
-      updatedAt: new Date(),
-    }) as Approval;
-
-    return { state: await state(definition, pending), approval };
+    return { state: await state(definition, pending), approval: null };
   }
 
   async function list(companyId: string) {
@@ -2108,7 +2079,7 @@ export function builtInAgentService(db: Db) {
       if (!shouldProvision) continue;
       if (company.requireBoardApprovalForNewAgents) {
         const result = await provision(companyId, definition.key);
-        if (result.approval) pendingApprovals += 1;
+        if (result.state.status === "pending_approval") pendingApprovals += 1;
       } else {
         await ensure(companyId, definition.key);
       }

@@ -26,8 +26,7 @@ const mockAgentService = vi.hoisted(() => ({
 }));
 
 const mockExecutionWorkspaceService = vi.hoisted(() => ({
-  getById: vi.fn(() => { throw new Error("Task routes must not inspect a workspace"); }),
-  getStoredById: vi.fn(),
+  getById: vi.fn(),
 }));
 
 const mockFeedbackService = vi.hoisted(() => ({
@@ -231,7 +230,7 @@ describe("issue workspace command authorization", () => {
       companyId: "company-1",
       permissions: null,
     });
-    mockExecutionWorkspaceService.getStoredById.mockResolvedValue(null);
+    mockExecutionWorkspaceService.getById.mockResolvedValue(null);
     mockFeedbackService.listIssueVotesForUser.mockResolvedValue([]);
     mockFeedbackService.saveIssueVote.mockResolvedValue({
       vote: null,

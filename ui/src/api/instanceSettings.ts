@@ -17,6 +17,13 @@ export const instanceSettingsApi = {
     api.get<InstanceGeneralSettings>("/instance/settings/general"),
   updateGeneral: (patch: PatchInstanceGeneralSettings) =>
     api.patch<InstanceGeneralSettings>("/instance/settings/general", patch),
+  getRuntimeSources: () => api.get<{
+    skillsRoot: { path: string; available: boolean } | null;
+    linkedProjectWorkspacesDisabledByServer: boolean;
+    remoteLinkedProjectWorkspacesDisabledByServer: boolean;
+  }>("/instance/settings/runtime-sources"),
+  getSharedCommunication: () =>
+    api.get<{ guidance: string }>("/instance/settings/shared-communication"),
   getExperimental: () =>
     api.get<InstanceExperimentalSettingsWithManaged>("/instance/settings/experimental"),
   updateExperimental: (patch: PatchInstanceExperimentalSettings) =>

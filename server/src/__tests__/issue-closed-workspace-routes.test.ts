@@ -21,8 +21,7 @@ const mockIssueService = vi.hoisted(() => ({
 }));
 
 const mockExecutionWorkspaceService = vi.hoisted(() => ({
-  getById: vi.fn(() => { throw new Error("Task routes must not inspect a workspace"); }),
-  getStoredById: vi.fn(),
+  getById: vi.fn(),
   reopenClosedIsolatedExecutionWorkspaceForIssue: vi.fn(),
   clearReopenPendingConsumptionForUnconsumedReopen: vi.fn(async () => ({ cleared: true })),
   refreshReopenPendingConsumption: vi.fn(async () => ({ refreshed: true })),
@@ -89,7 +88,8 @@ function registerServiceMocks() {
     heartbeatService: () => mockHeartbeatService,
   }));
 
-  vi.doMock("../services/issues.js", () => ({
+  vi.doMock("../services/issues.js", async () => ({
+    ...await vi.importActual<typeof import("../services/issues.js")>("../services/issues.js"),
     issueService: () => mockIssueService,
   }));
 
@@ -245,7 +245,7 @@ describe("closed isolated workspace issue routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIssueService.getById.mockResolvedValue(makeIssue());
-    mockExecutionWorkspaceService.getStoredById.mockResolvedValue(makeClosedWorkspace());
+    mockExecutionWorkspaceService.getById.mockResolvedValue(makeClosedWorkspace());
     mockExecutionWorkspaceService.refreshReopenPendingConsumption.mockResolvedValue({ refreshed: true });
     // The guard reopens a closed isolated workspace and lets the request
     // continue. The default is a successful reopen.
@@ -354,6 +354,24 @@ describe("closed isolated workspace issue routes", () => {
     expect(res.body.error).toBe(message);
     expect(mockIssueService.addComment).not.toHaveBeenCalled();
     expect(mockIssueService.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a different owner before reopening a closed workspace", async () => {
+    await mockAccessService.decide.withImplementation(async ({ action }) => ({
+      allowed: ["issue:read", "project:read", "tasks:assign"].includes(action),
+      action,
+      reason: "allow_test_assignment",
+      explanation: "The board operator can assign unowned tasks.",
+    }), async () => {
+      const res = await request(createApp())
+        .post(`/api/issues/${issueId}/checkout`)
+        .send({ agentId: nextWorkspaceId, expectedStatuses: ["todo"] })
+        .expect(409);
+      expect(res.body.details).toMatchObject({ code: "task_owner_permanent" });
+    });
+
+    expect(mockExecutionWorkspaceService.reopenClosedIsolatedExecutionWorkspaceForIssue).not.toHaveBeenCalled();
+    expect(mockIssueService.checkout).not.toHaveBeenCalled();
   });
 
   it("does not reopen the workspace when a checkout fails the run-id gate", async () => {
@@ -498,9 +516,13 @@ describe("closed isolated workspace issue routes", () => {
   });
 
   it("still allows non-comment board updates so the issue can be moved to a new workspace", async () => {
-    mockIssueService.update.mockResolvedValue({
+    mockIssueService.update.mockImplementation(async () => {
+      const updated = {
       ...makeIssue(),
       executionWorkspaceId: nextWorkspaceId,
+    };
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
     });
 
     const res = await request(createApp())

@@ -8,7 +8,7 @@ import { companies, agents, createDb, startEmbeddedPostgresTestDatabase, type Db
 import { createHeartbeatRunState } from "../server/src/services/heartbeat/run-state.js";
 
 type Query = { sql: string; params: unknown[] };
-const baselineRef = process.argv.find(arg => arg.startsWith("--baseline-ref="))?.slice(15) ?? "origin/master";
+const baselineRef = process.argv.find(arg => arg.startsWith("--baseline-ref="))?.slice(15) ?? "origin/main";
 const baselineRevision = execFileSync("git", ["rev-parse", "--verify", `${baselineRef}^{commit}`], { encoding: "utf8" }).trim();
 const keepAlive = setInterval(() => {}, 1000);
 let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | undefined;

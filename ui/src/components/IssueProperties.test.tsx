@@ -18,7 +18,6 @@ import { getLastProjectId } from "../lib/recent-projects";
 import { IssueProperties } from "./IssueProperties";
 import { applyOptimisticIssueFieldUpdate } from "../lib/optimistic-issue-comments";
 import { queryKeys } from "../lib/queryKeys";
-import { ApiError } from "../api/client";
 
 const mockAgentsApi = vi.hoisted(() => ({
   list: vi.fn(),
@@ -47,10 +46,6 @@ const mockIssuesApi = vi.hoisted(() => ({
   upsertWatchdog: vi.fn(),
   deleteWatchdog: vi.fn(),
   unarchiveFromInbox: vi.fn(),
-}));
-
-const mockRoutinesApi = vi.hoisted(() => ({
-  get: vi.fn(),
 }));
 
 const mockAuthApi = vi.hoisted(() => ({
@@ -95,10 +90,6 @@ vi.mock("../api/issues", () => ({
   issuesApi: mockIssuesApi,
 }));
 
-vi.mock("../api/routines", () => ({
-  routinesApi: mockRoutinesApi,
-}));
-
 vi.mock("../api/auth", () => ({
   authApi: mockAuthApi,
 }));
@@ -112,6 +103,7 @@ vi.mock("../api/instanceSettings", () => ({
 }));
 
 vi.mock("../context/ToastContext", () => ({
+  useOptionalToastActions: () => null,
   useToastActions: () => ({ pushToast: vi.fn() }),
 }));
 
@@ -161,6 +153,7 @@ vi.mock("./AgentIconPicker", () => ({
 }));
 
 vi.mock("@/lib/router", () => ({
+  useActiveCompanyPrefix: () => "PAP",
   Link: ({
     children,
     to,
@@ -223,6 +216,11 @@ function findRowTrigger(container: HTMLElement, label: string): HTMLButtonElemen
   const labelSpan = container.querySelector(`[data-property-label="${label}"]`);
   const row = labelSpan?.closest('[data-property-row="true"]');
   return ((row?.querySelector(`button[aria-label="Edit ${label.toLowerCase()}"]`) ?? row?.querySelector("button")) as HTMLButtonElement | null) ?? undefined;
+}
+
+function findSectionTrigger(container: HTMLElement, title: string) {
+  return Array.from(container.querySelectorAll<HTMLButtonElement>('button[data-slot="property-section-label"]'))
+    .find((trigger) => trigger.textContent?.trim() === title);
 }
 
 async function waitForAssertion(assertion: () => void, attempts = 20) {
@@ -637,7 +635,6 @@ describe("IssueProperties", () => {
     document.body.appendChild(container);
     mockAgentsApi.list.mockResolvedValue([]);
     mockAgentsApi.adapterModels.mockResolvedValue([]);
-    mockRoutinesApi.get.mockReset();
     mockProjectsApi.list.mockResolvedValue([]);
     mockExecutionWorkspacesApi.list.mockResolvedValue([]);
     mockExecutionWorkspacesApi.controlRuntimeCommands.mockReset();
@@ -674,7 +671,7 @@ describe("IssueProperties", () => {
     });
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({
       enableTaskWatchdogs: false,
-      enableStreamlinedUi: true,
+
     });
   });
 
@@ -711,6 +708,99 @@ describe("IssueProperties", () => {
 
     act(() => root.unmount());
   });
+
+  it("opens Work and Relationships by default and lets users toggle each section", async () => {
+    const workspace = createExecutionWorkspace();
+    const root = renderProperties(container, {
+      issue: createIssue({ executionWorkspaceId: workspace.id, currentExecutionWorkspace: workspace }),
+      childIssues: [],
+      onUpdate: vi.fn(),
+      sidePanelContentOnly: true,
+    });
+    const sections = Array.from(container.querySelectorAll('[data-slot="property-section-label"]'), (label) => label.textContent?.trim());
+    expect(sections).toEqual(["Work", "Relationships", "Execution"]);
+    const work = findSectionTrigger(container, "Work")!;
+    expect(work.getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelector('[data-property-label="Status"]')).not.toBeNull();
+    await act(async () => work.click());
+    expect(work.getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector('[data-property-label="Status"]')).toBeNull();
+    await act(async () => work.click());
+    expect(work.getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelector('[data-property-label="Status"]')).not.toBeNull();
+    expect(container.querySelector('[data-property-label="Folder"]')).toBeNull();
+    expect(container.querySelector('[data-property-label="Created"]')).toBeNull();
+
+    for (const [title, row, initiallyOpen] of [["Relationships", "Parent", true], ["Execution", "Watchdog", false]] as const) {
+      const toggle = findSectionTrigger(container, title)!;
+      expect(toggle.getAttribute("aria-expanded")).toBe(String(initiallyOpen));
+      expect(Boolean(findRowTrigger(container, row))).toBe(initiallyOpen);
+      await act(async () => toggle.click());
+      expect(toggle.getAttribute("aria-expanded")).toBe(String(!initiallyOpen));
+      expect(Boolean(findRowTrigger(container, row))).toBe(!initiallyOpen);
+      await act(async () => toggle.click());
+      expect(toggle.getAttribute("aria-expanded")).toBe(String(initiallyOpen));
+      expect(Boolean(findRowTrigger(container, row))).toBe(initiallyOpen);
+    }
+    act(() => root.unmount());
+  });
+
+  it("puts Tasks last with the same collapsible heading as Execution", async () => {
+    const root = renderProperties(container, {
+      issue: createIssue(),
+      onUpdate: vi.fn(),
+      sidePanelContentOnly: true,
+      tasksSection: { content: <p>Follow-up task</p>, defaultOpen: true },
+    });
+    const sections = Array.from(container.querySelectorAll('[data-slot="property-section-label"]'), (label) => label.textContent?.trim());
+    expect(sections).toEqual(["Work", "Relationships", "Execution", "Tasks"]);
+    const tasks = findSectionTrigger(container, "Tasks")!;
+    const execution = findSectionTrigger(container, "Execution")!;
+    expect(tasks.className).toBe(execution.className);
+    expect(tasks.querySelector("svg")?.classList.value).toBe(execution.querySelector("svg")?.classList.value);
+    expect(tasks.closest("[data-property-section]")?.parentElement).toBe(execution.closest("[data-property-section]")?.parentElement);
+    expect(tasks.getAttribute("aria-expanded")).toBe("true");
+    expect(container.textContent).toContain("Follow-up task");
+    await act(async () => tasks.click());
+    expect(tasks.getAttribute("aria-expanded")).toBe("false");
+    expect(container.textContent).not.toContain("Follow-up task");
+    act(() => root.unmount());
+  });
+
+  it.each(["Follow-up task", "Could not load tasks"])(
+    "opens Tasks when %s arrives and respects subsequent manual toggles",
+    async (result) => {
+      const props = { issue: createIssue(), onUpdate: vi.fn(), sidePanelContentOnly: true };
+      const loading = { defaultOpen: false, content: <p>Loading tasks</p> };
+      const settled = { defaultOpen: true, content: <p>{result}</p> };
+      const { root, queryClient } = renderPropertiesWithQueryClient(container, { ...props, tasksSection: loading });
+      const update = (tasksSection: typeof loading) => act(async () => {
+        root.render(
+          <QueryClientProvider client={queryClient}>
+            <IssueProperties {...props} tasksSection={tasksSection} />
+          </QueryClientProvider>,
+        );
+      });
+      const tasks = findSectionTrigger(container, "Tasks")!;
+      expect(tasks.getAttribute("aria-expanded")).toBe("false");
+
+      await update(settled);
+      expect(tasks.getAttribute("aria-expanded")).toBe("true");
+      expect(container.textContent).toContain(result);
+
+      await act(async () => tasks.click());
+      await update(loading);
+      await update(settled);
+      expect(tasks.getAttribute("aria-expanded")).toBe("false");
+      expect(container.textContent).not.toContain(result);
+
+      await act(async () => tasks.click());
+      await update(loading);
+      expect(tasks.getAttribute("aria-expanded")).toBe("true");
+      expect(container.textContent).toContain("Loading tasks");
+      act(() => root.unmount());
+    },
+  );
 
   it("stacks property chips vertically and aligns each label with the first chip", async () => {
     const blockedBy = Array.from({ length: 3 }, (_, index) => (createRelation(`blocker-${index + 1}`, `BLOCK-${index + 1}`, `Blocker ${index + 1}`))) as NonNullable<Issue["blockedBy"]>;
@@ -870,56 +960,10 @@ describe("IssueProperties", () => {
     act(() => root.unmount());
   });
 
-  it("restores master's production property styling when Streamlined UI is off", async () => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableTaskWatchdogs: false,
-      enableStreamlinedUi: false,
-      enableClassicTaskInterface: false,
-    });
-
-    const root = renderProperties(container, {
-      issue: createIssue(),
-      childIssues: [],
-      onUpdate: vi.fn(),
-      inline: true,
-    });
-    await waitForAssertion(() => {
-      expect(container.querySelector(".task-detail-properties")).toBeNull();
-      expect(container.querySelector('[role="tab"]')).toBeNull();
-    });
-    expect(container.textContent).toContain("Status");
-    expect(container.textContent).toContain("Triage");
-
-    act(() => root.unmount());
-  });
-
-  it("restores master's plain Properties pane header when Streamlined UI is off", async () => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableTaskWatchdogs: false,
-      enableStreamlinedUi: false,
-      enableClassicTaskInterface: false,
-    });
-    const headerSlot = document.createElement("div");
-    headerSlot.id = "properties-pane-header-slot";
-    document.body.appendChild(headerSlot);
-
-    const root = renderProperties(container, {
-      issue: createIssue(),
-      childIssues: [],
-      onUpdate: vi.fn(),
-    });
-    await waitForAssertion(() => {
-      expect(headerSlot.textContent).toBe("Properties");
-      expect(headerSlot.querySelector('[role="tab"]')).toBeNull();
-      expect(container.querySelector(".task-detail-properties")).toBeNull();
-    });
-
-    act(() => root.unmount());
-  });
 
   it("does not show a Plan tab for a planning-mode issue without a plan document", async () => {
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableClassicTaskInterface: false,
+
     });
     const root = renderProperties(container, {
       issue: createIssue({ workMode: "planning" }),
@@ -966,7 +1010,7 @@ describe("IssueProperties", () => {
       latestRevisionId: "revision-evidence",
     } satisfies IssueDocument;
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableClassicTaskInterface: false,
+
     });
     mockIssuesApi.getDocument.mockResolvedValue(planDocument);
     mockIssuesApi.listDocuments.mockResolvedValue([planDocument, artifactDocument]);
@@ -1151,145 +1195,7 @@ describe("IssueProperties", () => {
     act(() => root.unmount());
   });
 
-  it("links a routine-created task back to its source routine under Relationships", async () => {
-    mockRoutinesApi.get.mockResolvedValue({ id: "routine-1", title: "Nightly triage" });
-    const root = renderProperties(container, {
-      issue: createIssue({ originKind: "routine_execution", originId: "routine-1" }),
-      childIssues: [],
-      onUpdate: vi.fn(),
-      inline: true,
-    });
-
-    await waitForAssertion(() => {
-      const row = container
-        .querySelector('[data-property-label="Routine"]')
-        ?.closest('[data-property-row="true"]');
-      const link = row?.querySelector("a");
-      expect(link?.getAttribute("href")).toBe("/routines/routine-1");
-      expect(link?.textContent).toContain("Nightly triage");
-    });
-    expect(mockRoutinesApi.get).toHaveBeenCalledWith("routine-1");
-
-    act(() => root.unmount());
-  });
-
-  it("omits the Routine row while the source routine is still loading", async () => {
-    mockRoutinesApi.get.mockReturnValue(new Promise(() => {}));
-    const root = renderProperties(container, {
-      issue: createIssue({ originKind: "routine_execution", originId: "routine-1" }),
-      childIssues: [],
-      onUpdate: vi.fn(),
-      inline: true,
-    });
-    await flush();
-
-    expect(mockRoutinesApi.get).toHaveBeenCalledWith("routine-1");
-    expect(container.querySelector('[data-property-label="Routine"]')).toBeNull();
-
-    act(() => root.unmount());
-  });
-
-  it("omits the Routine row when the source routine no longer exists", async () => {
-    mockRoutinesApi.get.mockRejectedValue(new ApiError("Not found", 404, null));
-    const root = renderProperties(container, {
-      issue: createIssue({ originKind: "routine_execution", originId: "routine-gone" }),
-      childIssues: [],
-      onUpdate: vi.fn(),
-      inline: true,
-    });
-
-    await waitForAssertion(() => {
-      expect(mockRoutinesApi.get).toHaveBeenCalledWith("routine-gone");
-    });
-    await flush();
-    expect(container.querySelector('[data-property-label="Routine"]')).toBeNull();
-
-    act(() => root.unmount());
-  });
-
-  it("omits the Routine row for tasks not created by a routine", async () => {
-    const root = renderProperties(container, {
-      issue: createIssue(),
-      childIssues: [],
-      onUpdate: vi.fn(),
-      inline: true,
-    });
-    await flush();
-
-    expect(container.querySelector('[data-property-label="Routine"]')).toBeNull();
-    expect(mockRoutinesApi.get).not.toHaveBeenCalled();
-
-    act(() => root.unmount());
-  });
-
-  it("groups the assignee picker and gates a live-run reassign behind an interrupt confirm", async () => {
-    const minimalAgent = (id: string, name: string) =>
-      ({
-        id,
-        name,
-        role: "",
-        title: null,
-        icon: null,
-        status: "active",
-        orgChainHealth: { status: "ok" },
-      } as unknown as Parameters<typeof mockAgentsApi.list.mockResolvedValue>[0][number]);
-    mockAgentsApi.list.mockResolvedValue([minimalAgent("agent-1", "ClaudeCoder"), minimalAgent("agent-2", "QA")]);
-    const onUpdate = vi.fn();
-    const root = renderProperties(container, {
-      issue: createIssue({ assigneeAgentId: "agent-1" }),
-      childIssues: [],
-      onUpdate,
-      inline: true,
-      hasActiveRun: true,
-    });
-    await flush();
-
-    // Wait for the agents query to resolve so the current assignee renders.
-    let trigger: HTMLButtonElement | undefined;
-    await waitForAssertion(() => {
-      trigger = Array.from(container.querySelectorAll("button")).find((b) =>
-        b.textContent?.includes("ClaudeCoder"),
-      );
-      expect(trigger).toBeTruthy();
-    });
-    await act(async () => {
-      trigger!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flush();
-
-    // Live-run banner + grouped section headers are present.
-    expect(container.querySelector("[data-testid='assignee-running-banner']")?.textContent).toContain(
-      "ClaudeCoder is running",
-    );
-    expect(container.textContent).toContain("Agents");
-    expect(container.textContent).toContain("Board users");
-
-    // Picking a different agent mid-run stages a confirm rather than applying.
-    const qaOption = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.trim() === "QA",
-    );
-    expect(qaOption).toBeTruthy();
-    await act(async () => {
-      qaOption!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flush();
-    expect(container.querySelector("[data-testid='interrupt-assign-confirm']")).not.toBeNull();
-    expect(onUpdate).not.toHaveBeenCalled();
-
-    // Confirming applies the reassignment.
-    const confirmBtn = container.querySelector<HTMLButtonElement>(
-      "[data-testid='interrupt-assign-confirm-action']",
-    )!;
-    await act(async () => {
-      confirmBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flush();
-    expect(onUpdate).toHaveBeenCalledWith({ assigneeAgentId: "agent-2", assigneeUserId: null });
-
-    act(() => root.unmount());
-  });
-
-  it("filters the no-assignee option with assignee search", async () => {
+  it("shows the fixed agent owner without a reassignment control during a live run", async () => {
     mockAgentsApi.list.mockResolvedValue([
       {
         id: "agent-1",
@@ -1301,44 +1207,47 @@ describe("IssueProperties", () => {
         orgChainHealth: { status: "ok" },
       } as unknown as Parameters<typeof mockAgentsApi.list.mockResolvedValue>[0][number],
     ]);
+    const onUpdate = vi.fn();
     const root = renderProperties(container, {
-      issue: createIssue(),
+      issue: createIssue({ assigneeAgentId: "agent-1" }),
+      childIssues: [],
+      onUpdate,
+      inline: true,
+      hasActiveRun: true,
+    });
+
+    await waitForAssertion(() => {
+      expect(container.querySelector('a[href$="/agents/agent-1"]')?.textContent).toContain("ClaudeCoder");
+    });
+    expect(Array.from(container.querySelectorAll("button")).some(
+      (button) => button.textContent?.includes("ClaudeCoder"),
+    )).toBe(false);
+    expect(container.querySelector('[data-testid="interrupt-assign-confirm"]')).toBeNull();
+    expect(onUpdate).not.toHaveBeenCalled();
+
+    act(() => root.unmount());
+  });
+
+  it("shows legacy unassigned tasks without a reassignment control", async () => {
+    const root = renderProperties(container, {
+      issue: createIssue({ assigneeAgentId: null, assigneeUserId: null }),
       childIssues: [],
       onUpdate: vi.fn(),
+      inline: true,
     });
     await flush();
 
-    const searchInput = container.querySelector(
-      'input[placeholder="Search assignees..."]',
-    ) as HTMLInputElement | null;
-    expect(searchInput).not.toBeNull();
-
-    await act(async () => {
-      const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      nativeSetter?.call(searchInput, "no");
-      searchInput!.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await flush();
-
-    expect(container.textContent).toContain("No assignee");
-    expect(container.textContent).not.toContain("No matches.");
-
-    await act(async () => {
-      const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      nativeSetter?.call(searchInput, "zzzz");
-      searchInput!.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await flush();
-
-    expect(container.textContent).not.toContain("No assignee");
-    expect(container.textContent).toContain("No matches.");
+    expect(container.textContent).toContain("Unassigned");
+    expect(Array.from(container.querySelectorAll("button")).some(
+      (button) => button.textContent?.includes("Unassigned"),
+    )).toBe(false);
 
     act(() => root.unmount());
   });
 
   it("exposes the add-subtask action from the relationships picker", async () => {
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableClassicTaskInterface: true,
+
     });
     const onAddSubIssue = vi.fn();
     const root = renderProperties(container, {
@@ -1464,7 +1373,7 @@ describe("IssueProperties", () => {
     expect(container.querySelector('[aria-label="Remove PAP-2 as blocker"]')).toBe(remove);
     expect(link?.textContent).toContain("in_progress");
     expect(onUpdate).not.toHaveBeenCalled();
-    expect(container.querySelector('[aria-expanded="true"]')).toBeNull();
+    expect(findRowTrigger(container, "Blocked by")?.getAttribute("aria-expanded")).not.toBe("true");
     act(() => root.unmount());
   });
 
@@ -1729,74 +1638,25 @@ describe("IssueProperties", () => {
     act(() => root.unmount());
   });
 
-  it("collapses long blocking and related task lists until the more button is clicked", async () => {
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-      enableTaskWatchdogs: false,
-      enableClassicTaskInterface: true,
-    });
-    const blocking = Array.from({ length: 7 }, (_, index) => (createRelation(`blocking-${index + 1}`, `BLOCKING-${index + 1}`, `Blocking issue ${index + 1}`))) as NonNullable<Issue["blocks"]>;
-    const relatedIssues = Array.from({ length: 7 }, (_, index) => ({
-      id: `related-${index + 1}`,
-      identifier: `RELATED-${index + 1}`,
-      title: `Related issue ${index + 1}`,
-      status: "todo" as const,
-      priority: "medium" as const,
-      assigneeAgentId: null,
-      assigneeUserId: null,
-    }));
+  it("collapses a long blocking list until the more button is clicked", async () => {
+    const blocks = Array.from({ length: 7 }, (_, index) =>
+      createRelation(`blocking-${index + 1}`, `BLOCKING-${index + 1}`, `Blocking issue ${index + 1}`),
+    ) as NonNullable<Issue["blocks"]>;
     const root = renderProperties(container, {
-      issue: createIssue({
-        blocks: blocking,
-        relatedWork: {
-          outbound: relatedIssues.map((issue) => ({
-            issue,
-            mentionCount: 1,
-            sources: [{ kind: "description", sourceRecordId: null, label: "description", matchedText: issue.identifier }],
-          })),
-          inbound: [],
-        },
-      }),
+      issue: createIssue({ blocks }),
       childIssues: [],
       onUpdate: vi.fn(),
       inline: true,
     });
-    await flush();
-
-    await waitForAssertion(() => {
-      expect(container.textContent).toContain("RELATED-5");
-    });
-    expect(container.textContent).toContain("BLOCKING-5");
+    await waitForAssertion(() => expect(container.textContent).toContain("BLOCKING-5"));
     expect(container.textContent).not.toContain("BLOCKING-6");
-    expect(container.textContent).not.toContain("RELATED-6");
-    expect(
-      Array.from(container.querySelectorAll("button")).filter((button) =>
-        button.textContent?.trim() === "Show 2 more",
-      ),
-    ).toHaveLength(2);
-
-    const expandBlocking = Array.from(container.querySelectorAll("button")).find((button) =>
+    const expand = Array.from(container.querySelectorAll("button")).find((button) =>
       button.textContent?.trim() === "Show 2 more",
     );
-    expect(expandBlocking).not.toBeUndefined();
-    await act(async () => {
-      expandBlocking!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-
+    expect(expand).toBeDefined();
+    await act(async () => expand!.click());
     expect(container.textContent).toContain("BLOCKING-6");
     expect(container.textContent).toContain("BLOCKING-7");
-    expect(container.textContent).not.toContain("RELATED-6");
-
-    const expandRelated = Array.from(container.querySelectorAll("button")).find((button) =>
-      button.textContent?.trim() === "Show 2 more",
-    );
-    expect(expandRelated).not.toBeUndefined();
-    await act(async () => {
-      expandRelated!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-
-    expect(container.textContent).toContain("RELATED-6");
-    expect(container.textContent).toContain("RELATED-7");
-
     act(() => root.unmount());
   });
 
@@ -2244,7 +2104,7 @@ describe("IssueProperties", () => {
   it("hides related task references already covered by blockers, blocking, and sub-issues", async () => {
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({
       enableTaskWatchdogs: false,
-      enableClassicTaskInterface: true,
+
     });
     const root = renderProperties(container, {
       issue: createIssue({
@@ -2367,18 +2227,15 @@ describe("IssueProperties", () => {
     act(() => root.unmount());
   });
 
-  it.each([
-    { name: "Copilot", acpxAgent: "copilot", provider: "github", method: "api_key", model: "gpt-5.6-luna", label: "Copilot Luna" },
-    { name: "Antigravity", acpxAgent: "antigravity", provider: "google", method: "subscription", model: "gemini-exact", label: "Personal Gemini" },
-  ] as const)("discovers $name overrides with the assignee connection and environment", async ({ acpxAgent, provider, method, model, label }) => {
-    const binding = { provider, method, mode: "shared", connectionId: "11111111-1111-4111-8111-111111111111", grantId: "33333333-3333-4333-8333-333333333333" };
-    mockAgentsApi.list.mockResolvedValue([{ id: "agent-1", name: acpxAgent, role: "engineer", status: "active",
+  it("discovers Copilot overrides with the assignee connection and environment", async () => {
+    const binding = { provider: "github", method: "api_key", mode: "shared", connectionId: "11111111-1111-4111-8111-111111111111", grantId: "33333333-3333-4333-8333-333333333333" };
+    mockAgentsApi.list.mockResolvedValue([{ id: "agent-1", name: "Copilot", role: "engineer", status: "active",
       adapterType: "paperclip_runner", defaultEnvironmentId: "daytona-1",
-      adapterConfig: { provider: "acpx", acpxAgent, model },
+      adapterConfig: { provider: "acpx", acpxAgent: "copilot", model: "gpt-5.6-luna" },
       runtimeConfig: { aiConnection: binding } }]);
-    mockAgentsApi.adapterModels.mockResolvedValue([{ id: model, label }]);
+    mockAgentsApi.adapterModels.mockResolvedValue([{ id: "gpt-5.6-luna", label: "Copilot Luna" }]);
     const { root, queryClient } = renderPropertiesWithQueryClient(container, {
-      issue: createIssue({ assigneeAgentId: "agent-1", assigneeAdapterOverrides: { adapterConfig: { model } } }),
+      issue: createIssue({ assigneeAgentId: "agent-1", assigneeAdapterOverrides: { adapterConfig: { model: "gpt-5.6-luna" } } }),
       childIssues: [], onUpdate: vi.fn(), inline: true,
     });
     await flush();
@@ -2388,7 +2245,7 @@ describe("IssueProperties", () => {
     expect(modelTrigger).toBeDefined();
     await act(async () => modelTrigger!.click());
     await waitForAssertion(() => expect(mockAgentsApi.adapterModels).toHaveBeenCalledWith("company-1", "paperclip_runner", {
-      environmentId: "daytona-1", provider: "acpx", acpxAgent, agentId: "agent-1", aiConnection: binding,
+      environmentId: "daytona-1", provider: "acpx", acpxAgent: "copilot", agentId: "agent-1", aiConnection: binding,
     }));
     await act(async () => { await queryClient.invalidateQueries({ type: "active" }, { cancelRefetch: false }); });
     expect(mockAgentsApi.adapterModels).toHaveBeenCalledTimes(1);
@@ -2751,118 +2608,6 @@ describe("IssueProperties", () => {
     act(() => root.unmount());
   });
 
-  it("renders reviewer and approver controls for a monitor-only execution policy", async () => {
-    const policy = {
-      monitor: {
-        nextCheckAt: "2026-10-08T16:00:00.000Z",
-        notes: "Check pull request",
-        scheduledBy: "assignee",
-        kind: "external_service",
-        serviceName: "github-pr",
-      },
-    } as IssueExecutionPolicy;
-    const root = renderProperties(container, {
-      issue: createIssue({ executionPolicy: policy }),
-      childIssues: [],
-      onUpdate: vi.fn(),
-    });
-    await flush();
-
-    expect(findRowTrigger(container, "Reviewers")?.textContent).toContain("None");
-    expect(findRowTrigger(container, "Approvers")?.textContent).toContain("None");
-    expect(container.querySelector('[data-testid="monitor-row-trigger"]')).not.toBeNull();
-
-    act(() => root.unmount());
-  });
-
-  it("shows a run review action after reviewers are configured and starts execution explicitly when clicked", async () => {
-    const onUpdate = vi.fn();
-    const root = renderProperties(container, {
-      issue: createIssue({
-        executionPolicy: createExecutionPolicy(reviewPolicyStages()),
-      }),
-      childIssues: [],
-      onUpdate,
-    });
-    await flush();
-
-    const runReviewButton = Array.from(container.querySelectorAll("button"))
-      .find((button) => button.textContent?.includes("Run review now"));
-    expect(runReviewButton).not.toBeUndefined();
-
-    await act(async () => {
-      runReviewButton!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-
-    expect(onUpdate).toHaveBeenCalledWith({ status: "in_review" });
-
-    act(() => root.unmount());
-  });
-
-  it("shows a run approval action when approval is the next runnable stage", async () => {
-    const root = renderProperties(container, {
-      issue: createIssue({
-        executionPolicy: createExecutionPolicy({
-          stages: [
-            {
-              id: "00000000-0000-4000-8000-000000000011",
-              type: "approval",
-              approvalsNeeded: 1,
-              participants: [{ id: "00000000-0000-4000-8000-000000000014", type: "user", agentId: null, userId: "user-1" }],
-            },
-          ],
-        }),
-      }),
-      childIssues: [],
-      onUpdate: vi.fn(),
-    });
-    await flush();
-
-    expect(container.textContent).toContain("Run approval now");
-    expect(container.textContent).not.toContain("Run review now");
-
-    act(() => root.unmount());
-  });
-
-  it("keeps the run review action available after changes are requested", async () => {
-    const root = renderProperties(container, {
-      issue: createIssue({
-        status: "in_progress",
-        executionPolicy: createExecutionPolicy(reviewPolicyStages()),
-        executionState: createExecutionState(),
-      }),
-      childIssues: [],
-      onUpdate: vi.fn(),
-    });
-    await flush();
-
-    expect(container.textContent).toContain("Run review now");
-
-    act(() => root.unmount());
-  });
-
-  it("hides the run action while an execution stage is already pending", async () => {
-    const root = renderProperties(container, {
-      issue: createIssue({
-        status: "in_review",
-        executionPolicy: createExecutionPolicy(reviewPolicyStages()),
-        executionState: createExecutionState({
-          status: "pending",
-          currentStageType: "review",
-          lastDecisionOutcome: null,
-        }),
-      }),
-      childIssues: [],
-      onUpdate: vi.fn(),
-    });
-    await flush();
-
-    expect(container.textContent).not.toContain("Run review now");
-    expect(container.textContent).not.toContain("Run approval now");
-
-    act(() => root.unmount());
-  });
-
   it("renders monitor controls and clears an existing monitor", async () => {
     const dateNowSpy = vi.spyOn(Date, "now").mockReturnValue(new Date("2026-04-11T10:00:00.000Z").getTime());
     const onUpdate = vi.fn();
@@ -2957,7 +2702,7 @@ describe("IssueProperties", () => {
     });
     await flush();
 
-    expect(container.textContent).toContain("Reviewers");
+    expect(container.textContent).not.toContain("Reviewers");
     expect(container.textContent).not.toContain("Execution policy unavailable");
     const monitorTrigger = container.querySelector('[data-testid="monitor-row-trigger"]')?.closest("button");
     expect(monitorTrigger).toBeTruthy();
@@ -3035,7 +2780,6 @@ describe("IssueProperties", () => {
     };
 
     renderMonitor(createIssue({
-      status: "in_progress",
       executionPolicy: createExecutionPolicy({ monitor: { ...baseMonitorState, serviceName: "vercel-deploy" } }),
       executionState: createExecutionState({ monitor: baseMonitorState }),
       monitorAttemptCount: 1,
@@ -3049,7 +2793,6 @@ describe("IssueProperties", () => {
     expect(monitorRowText()).toContain("Today, 4:08 PM · Attempt 1");
 
     renderMonitor(createIssue({
-      status: "in_progress",
       executionPolicy: createExecutionPolicy({ monitor: { ...baseMonitorState, nextCheckAt: at(252) } }),
       executionState: createExecutionState({ monitor: { ...baseMonitorState, nextCheckAt: at(132) } }),
       monitorNextCheckAt: new Date(at(192)),
@@ -3059,7 +2802,6 @@ describe("IssueProperties", () => {
     expect(monitorRowText()).toContain("Today, 4:08 PM");
 
     renderMonitor(createIssue({
-      status: "in_progress",
       executionPolicy: createExecutionPolicy({ monitor: { ...baseMonitorState, serviceName: "vercel-deploy" } }),
       executionState: createExecutionState({ monitor: { ...baseMonitorState, attemptCount: 3 } }),
       monitorAttemptCount: 3,
@@ -3068,7 +2810,6 @@ describe("IssueProperties", () => {
     expect(monitorRowText()).toContain("Attempt 3");
 
     renderMonitor(createIssue({
-      status: "in_progress",
       executionPolicy: createExecutionPolicy({ monitor: { ...baseMonitorState, nextCheckAt: at(0) } }),
       executionState: createExecutionState({ monitor: { ...baseMonitorState, nextCheckAt: at(0) } }),
     }));
@@ -3077,7 +2818,6 @@ describe("IssueProperties", () => {
     expect(monitorRowText()).toContain("checking momentarily…");
 
     renderMonitor(createIssue({
-      status: "in_progress",
       executionPolicy: createExecutionPolicy({ monitor: { ...baseMonitorState, nextCheckAt: at(-18) } }),
       executionState: createExecutionState({ monitor: { ...baseMonitorState, nextCheckAt: at(-18) } }),
     }));
@@ -3086,17 +2826,6 @@ describe("IssueProperties", () => {
     expect(monitorRowText()).toContain("Today, 1:38 PM · fires on next tick");
 
     renderMonitor(createIssue({
-      status: "blocked",
-      executionPolicy: createExecutionPolicy({ monitor: { ...baseMonitorState, nextCheckAt: at(-18) } }),
-      executionState: createExecutionState({ monitor: { ...baseMonitorState, nextCheckAt: at(-18) } }),
-    }));
-    await flush();
-    expect(monitorRowText()).toContain("Automatic checks paused");
-    expect(monitorRowText()).toContain("Check now to request a manual check");
-    expect(monitorRowText()).not.toMatch(/overdue|next tick/i);
-
-    renderMonitor(createIssue({
-      status: "in_progress",
       executionPolicy: createExecutionPolicy(),
       executionState: createExecutionState({ monitor: {
         ...baseMonitorState,

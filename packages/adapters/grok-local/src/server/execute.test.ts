@@ -188,7 +188,7 @@ describe("grok_local execute", () => {
     const result = await execute(second);
     const args = runProcessMock.mock.calls[1][3] as string[];
     expect(args[args.indexOf("--resume") + 1]).toBe("existing-session");
-    expect(runProcessMock.mock.calls[1][4].env.PAPERCLIP_RUNTIME_TOOLS_MCP_URL).toBe("https://example.test/current-tools/mcp");
+    expect(runProcessMock.mock.calls[1][4].env.PAPERCLIP_RUNTIME_TOOLS_MCP_URL).toBeUndefined();
     expect(result.sessionParams?.sessionId).toBe("existing-session");
   });
 

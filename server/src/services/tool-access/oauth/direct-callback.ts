@@ -1,5 +1,3 @@
-import { notifyIssueReviewState } from "../../issue-review-state-notifications.js";
-import { notifyToolConnectionHealth } from "../../tool-connection-health-notifications.js";
 import { credentialScope } from "./client-settings.js";
 import { withoutOAuthRefreshLease } from "./refresh-leases.js";
 import type { ActorInfo } from "../types.js";
@@ -8,6 +6,7 @@ import { createOAuthClientProtocol, storedOAuthTokenEndpointAuthMethod } from ".
 import { normalizeOAuthProviderError, oauthProviderErrorMessage } from "./provider-errors.js";
 import { oauthConfig, normalizeOauthScopes, resolveGrantedOauthScopes } from "./metadata.js";
 import { connectionMethodForConnection } from "../connection-methods.js";
+import { googleWorkspaceAccount, verifyGoogleWorkspaceAccount, withoutGoogleWorkspaceIdentityScopes } from "./google-workspace-account.js";
 import { googleWorkspaceEffectiveScopes, isGoogleWorkspaceScopeGrant } from "@paperclipai/shared";
 import { emitConnectionUpdated } from "../../connector-telemetry.js";
 import { and, eq, ne } from "drizzle-orm";
@@ -149,11 +148,15 @@ export function createDirectOAuthCallback(db: Db, dependencies: Dependencies) {
       code: input.code,
       resource: endpoints.resource,
     });
-    if (sourceTemplateKey === "google-workspace" && !isGoogleWorkspaceScopeGrant(normalizeOauthScopes(token.scope))) {
-      throw unprocessable("Google did not return a supported permission grant. Reconnect and choose the Google services you want to use.", { code: "oauth_scope_grant_invalid" });
-    }
     if (sourceTemplateKey === "google-workspace") {
-      token.scope = googleWorkspaceEffectiveScopes(authorizedScopes, normalizeOauthScopes(token.scope)).join(" ");
+      const workspaceAccount = googleWorkspaceAccount(connection.config);
+      const tokenScopes = normalizeOauthScopes(token.scope);
+      const serviceScopes = workspaceAccount ? withoutGoogleWorkspaceIdentityScopes(tokenScopes) : tokenScopes;
+      if (!isGoogleWorkspaceScopeGrant(serviceScopes)) {
+        throw unprocessable("Google did not return a supported permission grant. Reconnect and choose the Google services you want to use.", { code: "oauth_scope_grant_invalid" });
+      }
+      if (workspaceAccount) await verifyGoogleWorkspaceAccount(workspaceAccount.email, token.accessToken);
+      token.scope = googleWorkspaceEffectiveScopes(authorizedScopes, serviceScopes).join(" ");
       if (!token.scope) throw unprocessable("Google did not grant any selected service permissions", { code: "oauth_scope_grant_invalid" });
     }
     const connectedAt = now();
@@ -272,7 +275,6 @@ export function createDirectOAuthCallback(db: Db, dependencies: Dependencies) {
               // different scopes. The connection-level list is whichever callback ran last,
               // so it is the wrong baseline for anyone else's refresh.
               requestedScopes: authorizedScopes,
-              consentedAt: connectedAt.toISOString(),
               tokenType: token.tokenType,
               refreshedAt: connectedAt.toISOString(),
             },
@@ -334,7 +336,6 @@ export function createDirectOAuthCallback(db: Db, dependencies: Dependencies) {
             },
           },
         };
-        await notifyToolConnectionHealth(tx, connection);
         const [updatedConnection] = await tx
           .update(toolConnections)
           .set({
@@ -375,19 +376,18 @@ export function createDirectOAuthCallback(db: Db, dependencies: Dependencies) {
             updatedAt: new Date(),
           })
           .where(eq(toolApplications.id, connection.applicationId));
-        const linkedInteraction = stateRow.interactionId
+        const linkedInteractionKind = stateRow.interactionId
           ? await tx
-              .select({ kind: issueThreadInteractions.kind, issueId: issueThreadInteractions.issueId })
+              .select({ kind: issueThreadInteractions.kind })
               .from(issueThreadInteractions)
               .where(eq(issueThreadInteractions.id, stateRow.interactionId))
               .limit(1)
-              .then((rows) => rows[0] ?? null)
+              .then((rows) => rows[0]?.kind ?? null)
           : null;
         if (
           stateRow.interactionId &&
-          linkedInteraction?.kind === "request_confirmation"
+          linkedInteractionKind === "request_confirmation"
         ) {
-          await notifyIssueReviewState(tx, { companyId: connection.companyId, issueId: linkedInteraction.issueId });
           await tx
             .update(issueThreadInteractions)
             .set({
@@ -615,7 +615,6 @@ export function createDirectOAuthCallback(db: Db, dependencies: Dependencies) {
           },
         },
       };
-      await notifyToolConnectionHealth(tx, connection);
       const [updatedConnection] = await tx
         .update(toolConnections)
         .set({

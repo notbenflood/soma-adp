@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -71,7 +72,6 @@ import {
   writeStoredImportJob,
 } from "../lib/import-job-watch";
 import { Badge } from "@/components/ui/badge";
-import { describeError } from "@/api/errors";
 
 // ── Import-specific helpers ───────────────────────────────────────────
 
@@ -697,7 +697,8 @@ function AdapterPickerList({
                     {agent.name}
                   </span>
                   <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" />
-                  <select
+                  <NativeSelect
+                    aria-label={`Adapter for ${agent.name}`}
                     className="min-w-0 flex-1 rounded-md border border-border bg-transparent px-2 py-1 text-xs outline-none focus:border-foreground"
                     value={selectedType}
                     onChange={(e) => onChangeAdapter(agent.slug, e.target.value)}
@@ -710,7 +711,7 @@ function AdapterPickerList({
                     {!adapterOptions.some((option) => option.value === selectedType) && (
                       <option value={selectedType}>{agent.adapterChoice === "openai_dot" ? "OpenAI Dot (experimental)" : `${getAdapterLabel(selectedType)} (${agentHarnessType(agent.adapterType, agent.adapterConfig)})`}</option>
                     )}
-                  </select>
+                  </NativeSelect>
                   <button
                     type="button"
                     className={cn(
@@ -1103,6 +1104,7 @@ export function CompanyImport() {
   const { data: experimentalSettings } = useQuery({
     queryKey: queryKeys.instance.experimentalSettings,
     queryFn: () => instanceSettingsApi.getExperimental(),
+    retry: false,
   });
   const runnerInstalled = availableAdapterTypes?.has("paperclip_runner") === true;
   const nativeRunnerAvailable = runnerInstalled && experimentalSettings?.enableNativeRunner === true;
@@ -1245,7 +1247,7 @@ export function CompanyImport() {
       pushToast({
         tone: "error",
         title: "Preview failed",
-        body: describeError(err).body,
+        body: err instanceof Error ? err.message : "Failed to preview import.",
       });
     },
   });
@@ -1399,7 +1401,7 @@ export function CompanyImport() {
       pushToast({
         tone: "error",
         title: "Import failed",
-        body: describeError(err).body,
+        body: err instanceof Error ? err.message : "Failed to apply import.",
       });
     },
   });
@@ -1453,7 +1455,7 @@ export function CompanyImport() {
       pushToast({
         tone: "error",
         title: "Package read failed",
-        body: describeError(err).body,
+        body: err instanceof Error ? err.message : "Failed to read folder.",
       });
     }
   }
@@ -1662,7 +1664,7 @@ export function CompanyImport() {
         }
         nextActivated.add(item.key);
       } catch (err) {
-        nextFailures[item.key] = describeError(err).body;
+        nextFailures[item.key] = err instanceof Error ? err.message : "Activation failed.";
       }
     }
     setActivatedKeys(nextActivated);
@@ -2092,7 +2094,8 @@ export function CompanyImport() {
         )}
 
         <Field label="Target" hint="Import into this organization or create a new one.">
-          <select
+          <NativeSelect
+            aria-label="Target"
             className="w-full rounded-md border border-border bg-transparent px-2.5 py-1.5 text-sm outline-none"
             value={targetMode}
             disabled={importMutation.isPending}
@@ -2105,7 +2108,7 @@ export function CompanyImport() {
             <option value="existing">
               Existing company: {selectedCompany?.name}
             </option>
-          </select>
+          </NativeSelect>
         </Field>
 
         {targetMode === "new" && (
@@ -2130,7 +2133,8 @@ export function CompanyImport() {
           label="Collision strategy"
           hint="Board imports can rename, skip, or replace matching organization content."
         >
-          <select
+          <NativeSelect
+            aria-label="Collision strategy"
             className="w-full rounded-md border border-border bg-transparent px-2.5 py-1.5 text-sm outline-none"
             value={collisionStrategy}
             disabled={importMutation.isPending}
@@ -2142,7 +2146,7 @@ export function CompanyImport() {
             <option value="rename">Rename on conflict</option>
             <option value="skip">Skip on conflict</option>
             <option value="replace">Replace existing</option>
-          </select>
+          </NativeSelect>
         </Field>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -2179,13 +2183,15 @@ export function CompanyImport() {
             </p>
           </div>
         )}
-        {previewMutation.isError && // query-error-ok: mutation outcome for the upload the user just started, not a read
+        {previewMutation.isError &&
           !previewMutation.isPending &&
           previewMutation.variables === previewGenerationRef.current && (
           <div className="mt-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2.5">
             <p className="text-xs text-destructive">
               Preview failed:{" "}
-              {describeError(previewMutation.error).body}{" "}
+              {previewMutation.error instanceof Error
+                ? previewMutation.error.message
+                : "the request did not complete."}{" "}
               Retry, or re-export the package without large attachments to shrink it.
             </p>
           </div>
@@ -2275,11 +2281,13 @@ export function CompanyImport() {
               </p>
             </div>
           )}
-          {importMutation.isError && !importMutation.isPending && ( // query-error-ok: mutation outcome for the import the user just started, not a read
+          {importMutation.isError && !importMutation.isPending && (
             <div className="mx-5 mt-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2.5">
               <p className="text-xs text-destructive">
                 Import failed:{" "}
-                {describeError(importMutation.error).body}{" "}
+                {importMutation.error instanceof Error
+                  ? importMutation.error.message
+                  : "the request did not complete."}{" "}
                 Nothing may have been created, or the import stopped partway — check the target company
                 before retrying.
               </p>

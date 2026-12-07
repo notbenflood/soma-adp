@@ -1,22 +1,21 @@
+import { PROVIDER_METADATA_FIXTURES as APP_DEFINITIONS, SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "./__fixtures__/connection-metadata.js";
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { APP_DEFINITIONS } from "./app-definitions.generated.js";
+
 import {
-  APP_STORE_DEFINITIONS,
-  APP_STORE_HIDDEN_SLUGS,
-  CONNECTABLE_APP_DEFINITIONS,
+
   appSupportsCatalogSetup,
+  connectionManagementDefinitions,
   getAvailableConnectionMethod,
   getAvailableConnectionMethods,
   getAppDefinitionForUrl,
   getConnectableAppDefinition,
-  getAppStoreDefinition,
   getRecommendedConnectionMethod,
   recommendedDefaultsForApp,
   resolveConnectionMethodServerUrl,
-} from "./app-definitions.js";
+} from "./connection-metadata.js";
 import {
   GOOGLE_WORKSPACE_CONNECTOR_PROFILE_IDS,
   GOOGLE_WORKSPACE_CONNECTOR_PROFILES,
@@ -230,21 +229,9 @@ const GOOGLE_WORKSPACE_PROFILE_EXPECTATIONS = [
   writeTools: readonly string[];
 }>;
 describe("AppDefinition catalog", () => {
-  it("offers 1Password service-account setup with official instructions and a vaulted token", () => {
-    const app = getAppStoreDefinition("1password")!;
-    expect(app.name).toBe("1Password");
-    expect(app.methods).toHaveLength(1);
-    expect(app.methods[0]).toMatchObject({ key: "service-account", transport: "rest_api", auth: "api_key",
-      credentialFields: [{ key: "authorization", label: "Paste your 1Password Service Account token", type: "password", secret: true, required: true }],
-      keyPlacement: { location: "header", name: "Authorization", prefix: "Bearer " }, riskTier: "S4" });
-    expect(app.methods[0]!.guidanceMd).toContain("https://www.1password.dev/service-accounts/get-started#create-a-service-account");
-    expect(app.methods[0]!.tenantFields ?? []).toHaveLength(0);
-  });
-  it("namespaces Browser Use's hosted service as browser-use-cloud", () => {
-    expect(CONNECTABLE_APP_DEFINITIONS.find(app => app.slug === "browser-use-cloud"))
-      .toMatchObject({ name: "Browser Use Cloud", methods: [{ key: "cloud-v4", transport: "rest_api" }] });
-    expect(APP_DEFINITIONS.some(app => app.slug === "browser-use")).toBe(false);
-    expect(getAppDefinitionForUrl("https://cloud.browser-use.com/agents")?.slug).toBe("browser-use-cloud");
+  it("does not list the retired hosted browser connector", () => {
+    expect(CONNECTABLE_APP_DEFINITIONS.some(app => app.slug === "browser-use-cloud")).toBe(false);
+    expect(getAppDefinitionForUrl("https://cloud.browser-use.com/agents")).toBeNull();
   });
   it("offers Anthropic runtime authentication without the unsupported REST tool method", () => {
     const anthropic = APP_DEFINITIONS.find((app) => app.slug === "anthropic")!;
@@ -257,9 +244,9 @@ describe("AppDefinition catalog", () => {
     expect(() => appDefinitionsSchema.parse(APP_DEFINITIONS)).not.toThrow());
   it("lists model providers as regular tagged catalog entries", () => {
     const slugs = ["openai", "anthropic", "openrouter", "xai", "google", "bedrock", "responses-api", "messages-api", "chat-completions-api", "local"];
-    expect(APP_STORE_DEFINITIONS.filter(app => app.tags?.includes("model-provider")).map(app => app.slug).sort()).toEqual(slugs.sort());
+    expect(CONNECTABLE_APP_DEFINITIONS.filter(app => app.tags?.includes("model-provider")).map(app => app.slug).sort()).toEqual(slugs.sort());
     for (const slug of slugs) {
-      const app = APP_STORE_DEFINITIONS.find(app => app.slug === slug)!;
+      const app = CONNECTABLE_APP_DEFINITIONS.find(app => app.slug === slug)!;
       expect(app.methods.some(method => method.purpose === "ai" && method.transport === "runtime_auth")).toBe(true);
     }
   });
@@ -315,8 +302,8 @@ describe("AppDefinition catalog", () => {
         (entry) => !connectableSlugs.has(entry.slug),
       ),
     ).toEqual([]);
-    for (const entry of BLOCKED_MCP_PROVIDERS.filter(entry => entry.slug !== "vercel"))
-      expect(getAppStoreDefinition(entry.slug)).toBeNull();
+    for (const entry of BLOCKED_MCP_PROVIDERS.filter((entry) => entry.slug !== "monday"))
+      expect(getConnectableAppDefinition(entry.slug)).toBeNull();
   });
   it("separates GitHub tools from the review bot without changing the provider identity", () => {
     const github = getConnectableAppDefinition("github")!;
@@ -478,7 +465,7 @@ describe("AppDefinition catalog", () => {
     }
   });
   it("offers Fireflies browser sign-in and a vaulted bearer key on the same official MCP endpoint", () => {
-    const app = APP_STORE_DEFINITIONS.find((entry) => entry.slug === "fireflies")!;
+    const app = CONNECTABLE_APP_DEFINITIONS.find((entry) => entry.slug === "fireflies")!;
     expect(getAppDefinitionForUrl("https://api.fireflies.ai/mcp")?.slug).toBe("fireflies");
     expect(app.methods.map((method) => method.key)).toEqual(["mcp-oauth", "mcp-api-key"]);
     expect(app.methods[0]).toMatchObject({
@@ -506,7 +493,6 @@ describe("AppDefinition catalog", () => {
       "mcp-oauth",
     ]);
     expect(app.redirectConstraints).toBe("https-or-loopback-http");
-    expect(APP_STORE_HIDDEN_SLUGS.has("enterpret")).toBe(false);
     expect(app.availability?.available).not.toBe(false);
     expect(app.ownershipAvailability?.dcr).not.toBe(false);
     expect(getAvailableConnectionMethods(app).map((method) => method.key)).toEqual([
@@ -563,9 +549,8 @@ describe("AppDefinition catalog", () => {
   });
 
   it("exposes Make with its reviewed browser OAuth and MCP token alternatives", () => {
-    const app = APP_STORE_DEFINITIONS.find((entry) => entry.slug === "make");
+    const app = CONNECTABLE_APP_DEFINITIONS.find((entry) => entry.slug === "make");
     expect(app).toBeTruthy();
-    expect(APP_STORE_HIDDEN_SLUGS.has("make")).toBe(false);
     expect(CONNECTABLE_APP_DEFINITIONS.some((entry) => entry.slug === "make")).toBe(true);
     expect(getAvailableConnectionMethods(app!).map((method) => method.key)).toEqual([
       "mcp-oauth",
@@ -873,48 +858,26 @@ describe("AppDefinition catalog", () => {
       );
     }
   });
-  it("withholds unverified and reserved providers from the app store without deleting their definitions", () => {
-    expect([...APP_STORE_HIDDEN_SLUGS].sort()).toEqual([
-      "beehiiv",
-      "brex",
-      "candid",
-      "clickup",
-      "coda",
-      "egnyte",
-      "embat",
-      "kernel",
-      "klaviyo",
-      "local-falcon",
-      "manufact",
-      "monday",
-      "oreilly",
-      "planetscale",
-      "razorpay",
-      "sanity",
-      "similarweb",
-      "ticket-tailor",
-      "ticktick",
-      "xero",
-    ]);
-    expect(APP_STORE_DEFINITIONS).toHaveLength(88);
-    const connectableSlugs = new Set(
-      CONNECTABLE_APP_DEFINITIONS.map((entry) => entry.slug),
-    );
-    const storeSlugs = new Set(
-      APP_STORE_DEFINITIONS.map((entry) => entry.slug),
-    );
-    for (const slug of APP_STORE_HIDDEN_SLUGS) {
-      expect(connectableSlugs.has(slug), slug).toBe(true);
-      expect(storeSlugs.has(slug), slug).toBe(false);
-    }
+  it("returns saved accounts and supported built-in connector setup", () => {
+    const definitions = connectionManagementDefinitions(["gmail", "slack", "anthropic", "not-a-provider"]);
+    expect(definitions.some((app) => app.slug === "gmail")).toBe(true);
+    expect(definitions.some((app) => app.slug === "slack")).toBe(true);
+    expect(definitions.some((app) => app.slug === "jira")).toBe(true);
+    expect(definitions.some((app) => app.slug === "anthropic")).toBe(true);
+    expect(connectionManagementDefinitions([]).some((app) => app.slug === "anthropic")).toBe(false);
+    const freshToolSetups = connectionManagementDefinitions([])
+      .filter((app) => !app.methods.some((method) => method.purpose === "ai"))
+      .map((app) => app.slug);
+    expect(freshToolSetups).toEqual(expect.arrayContaining(["1password", "google-workspace", "notion"]));
+    expect(freshToolSetups).not.toContain("oauth-generic");
   });
-  it("ships matching local artwork for every store-visible provider", () => {
+  it("retains matching artwork for saved-account metadata", () => {
     const uiPublic = path.resolve(
       path.dirname(fileURLToPath(import.meta.url)),
       "../../../ui/public",
     );
     const manifest = JSON.parse(
-      fs.readFileSync(path.join(uiPublic, "brands/apps/manifest.json"), "utf8"),
+      fs.readFileSync(path.resolve(uiPublic, "../../scripts/connection-brand-assets.json"), "utf8"),
     ) as {
       providers: Array<{
         slug: string;
@@ -923,16 +886,17 @@ describe("AppDefinition catalog", () => {
         darkAsset?: string;
       }>;
     };
-    const visible = manifest.providers.filter((entry) => entry.catalogVisible);
-    expect(visible).toHaveLength(APP_STORE_DEFINITIONS.length);
+    expect(fs.existsSync(path.join(uiPublic, "brands/apps/manifest.json"))).toBe(false);
+    const visible = manifest.providers.filter((entry) => CONNECTABLE_APP_DEFINITIONS.some((app) => app.slug === entry.slug));
+    expect(visible).toHaveLength(CONNECTABLE_APP_DEFINITIONS.length);
     expect(new Set(visible.map((entry) => entry.slug))).toHaveProperty(
       "size",
       visible.length,
     );
-    expect(new Set(APP_STORE_DEFINITIONS.map((entry) => entry.slug))).toEqual(
+    expect(new Set(CONNECTABLE_APP_DEFINITIONS.map((entry) => entry.slug))).toEqual(
       new Set(visible.map((entry) => entry.slug)),
     );
-    for (const app of APP_STORE_DEFINITIONS) {
+    for (const app of CONNECTABLE_APP_DEFINITIONS) {
       const provenance = visible.find((entry) => entry.slug === app.slug)!;
       expect(provenance).toBeTruthy();
       expect(provenance.localAsset).toBe(app.branding.logoUrl);
@@ -963,16 +927,12 @@ describe("AppDefinition catalog", () => {
       expect(appSupportsCatalogSetup(definitions.get(candidate.slug))).toBe(
         true,
       );
-    for (const blocked of BLOCKED_MCP_PROVIDERS) {
-      // MCP client eligibility does not apply to Vercel's reviewed REST adapter.
-      if (blocked.slug === "vercel") {
-        expect(getAppStoreDefinition(blocked.slug)?.methods).toMatchObject([{ key: "rest-api-key", transport: "rest_api" }]);
-      } else expect(getAppStoreDefinition(blocked.slug)).toBeNull();
-    }
+    for (const blocked of BLOCKED_MCP_PROVIDERS.filter((entry) => entry.slug !== "monday"))
+      expect(getConnectableAppDefinition(blocked.slug)).toBeNull();
   });
   it("keeps all Google Workspace profiles aligned with their app, endpoint, scopes, ownership, risk, and write policy", () => {
     expect(GOOGLE_WORKSPACE_CONNECTOR_PROFILE_IDS).toEqual(
-      [...GOOGLE_WORKSPACE_PROFILE_EXPECTATIONS.map((entry) => entry.profile), "workspace.all"],
+      [...GOOGLE_WORKSPACE_PROFILE_EXPECTATIONS.map((entry) => entry.profile), "tasks.read", "tasks.write", "contacts.write", "workspace.all"],
     );
     expect(Object.keys(GOOGLE_WORKSPACE_CONNECTOR_PROFILES)).toEqual([
       ...GOOGLE_WORKSPACE_CONNECTOR_PROFILE_IDS,
@@ -1112,7 +1072,7 @@ describe("AppDefinition catalog", () => {
   });
   it("connects Braintrust US and EU with discovered OAuth or a vaulted bearer key", () => {
     const braintrust = getConnectableAppDefinition("braintrust")!;
-    expect(getAppStoreDefinition("braintrust")).toBe(braintrust);
+    expect(getConnectableAppDefinition("braintrust")).toBe(braintrust);
     expect(braintrust).toMatchObject({
       name: "Braintrust",
       categories: ["developer", "data"],
@@ -1186,7 +1146,7 @@ describe("AppDefinition catalog", () => {
       branding: { logoUrl: "/brands/apps/neon.png" },
     });
     expect(neon.branding.darkLogoUrl).toBeUndefined();
-    expect(APP_STORE_DEFINITIONS.some((app) => app.slug === "neon")).toBe(true);
+    expect(CONNECTABLE_APP_DEFINITIONS.some((app) => app.slug === "neon")).toBe(true);
     expect(neon.methods.map((candidate) => candidate.key)).toEqual([
       "mcp-oauth",
       "mcp-api-key",
@@ -1260,7 +1220,7 @@ describe("AppDefinition catalog", () => {
       branding: { logoUrl: "/brands/apps/ditto.png" },
       redirectConstraints: "https-or-loopback-http",
     });
-    expect(APP_STORE_DEFINITIONS.some((app) => app.slug === "ditto")).toBe(true);
+    expect(CONNECTABLE_APP_DEFINITIONS.some((app) => app.slug === "ditto")).toBe(true);
     expect(ditto.methods.map((method) => method.key)).toEqual(["mcp-oauth", "mcp-api-key"]);
     const [oauth, apiKey] = ditto.methods;
     expect(oauth).toMatchObject({
@@ -1308,7 +1268,6 @@ describe("AppDefinition catalog", () => {
       docsUrl: "https://unikraft.com/docs/api/platform/v1",
       branding: { logoUrl: "/brands/apps/unikraft.svg" },
     });
-    expect(APP_STORE_DEFINITIONS.some((app) => app.slug === "unikraft")).toBe(true);
     expect(CONNECTABLE_APP_DEFINITIONS.some((app) => app.slug === "unikraft")).toBe(true);
     expect(unikraft.methods.map((method) => method.key)).toEqual(["api-token"]);
     const [method] = unikraft.methods;
@@ -1341,7 +1300,7 @@ describe("AppDefinition catalog", () => {
       branding: { logoUrl: "/brands/apps/gauge.png" },
       redirectConstraints: "https-or-loopback-http",
     });
-    expect(APP_STORE_DEFINITIONS.some((app) => app.slug === "gauge")).toBe(true);
+    expect(CONNECTABLE_APP_DEFINITIONS.some((app) => app.slug === "gauge")).toBe(true);
     expect(gauge.methods.map((method) => method.key)).toEqual(["mcp-oauth", "mcp-api-key"]);
     const [oauth, apiKey] = gauge.methods;
     expect(oauth).toMatchObject({
@@ -1394,7 +1353,7 @@ describe("AppDefinition catalog", () => {
     // there is no browser sign-in method and no OAuth redirect constraint.
     expect(superagent.redirectConstraints).toBeUndefined();
     expect(superagent.branding.darkLogoUrl).toBeUndefined();
-    expect(APP_STORE_DEFINITIONS.some((app) => app.slug === "superagent")).toBe(true);
+    expect(CONNECTABLE_APP_DEFINITIONS.some((app) => app.slug === "superagent")).toBe(true);
     expect(superagent.methods).toHaveLength(1);
     const [apiKey] = superagent.methods;
     expect(apiKey).toMatchObject({
@@ -1443,13 +1402,14 @@ describe("AppDefinition catalog", () => {
       ),
     ).sort();
     expect(required).toEqual([
+      "1password:service-account:vaultId",
       "clickhouse:mcp-oauth:serviceId",
       "honcho:mcp-api-key:workspaceId",
       "make:mcp-api-token:zone",
       "shopify:storefront-mcp:storeDomain",
       "shopify:ucp-commerce:storeDomain",
-      "supabase:management-api:projectRef",
-      "vercel:rest-api-key:teamId",
+      "supabase:mcp-api-key:projectRef",
+      "supabase:mcp-oauth:projectRef",
     ]);
   });
   it("limits Vercel Connect setup to the reviewed pilot methods", () => {
@@ -1491,7 +1451,8 @@ describe("AppDefinition catalog", () => {
       )?.review.principalModes,
     ).toEqual(["app"]);
     expect(
-      APP_DEFINITIONS.find((app) => app.slug === "vercel")?.methods.some(method => method.credentialSources?.vercelConnect),
+      APP_DEFINITIONS.find((app) => app.slug === "vercel")?.availability
+        ?.available,
     ).toBe(false);
   });
 });
@@ -1499,7 +1460,7 @@ describe("AppDefinition catalog", () => {
 
 describe("Railway provider", () => {
   it("matches only the hosted endpoint and exposes one vault-backed OAuth method", () => {
-    const app = APP_STORE_DEFINITIONS.find((entry) => entry.slug === "railway")!;
+    const app = CONNECTABLE_APP_DEFINITIONS.find((entry) => entry.slug === "railway")!;
     expect(getAppDefinitionForUrl("https://mcp.railway.com")?.slug).toBe("railway");
     for (const url of ["https://mcp.railway.com/path", "https://mcp.railway.com.evil.test", "http://mcp.railway.com"]) expect(getAppDefinitionForUrl(url)?.slug).not.toBe("railway");
     expect(app.methods).toHaveLength(1);
@@ -1508,31 +1469,6 @@ describe("Railway provider", () => {
   });
 });
 
-
-describe("Deployment connectors", () => {
-  it("offers Supabase account-level MCP and project-scoped configuration", () => {
-    const app = getAppStoreDefinition("supabase")!;
-    expect(app.methods.map(method => method.key)).toEqual(["mcp-oauth", "mcp-api-key", "management-api"]);
-    for (const method of app.methods.filter(method => method.transport === "mcp_remote")) {
-      expect(method.tenantFields?.find(field => field.key === "projectRef")).toMatchObject({ advanced: true });
-      expect(method.tenantFields?.find(field => field.key === "projectRef")?.required).not.toBe(true);
-    }
-    expect(app.methods.find(method => method.key === "management-api")).toMatchObject({
-      transport: "rest_api", auth: "api_key", defaults: { serverUrl: "https://api.supabase.com/v1" },
-      tenantFields: [expect.objectContaining({ key: "projectRef", required: true })],
-    });
-  });
-  it("offers Vercel deployment setup independently of MCP eligibility", () => {
-    const app = getAppStoreDefinition("vercel")!;
-    expect(app.availability?.available).toBe(true);
-    expect(getAvailableConnectionMethods(app)).toMatchObject([{
-      key: "rest-api-key", auth: "api_key", transport: "rest_api", riskTier: "S4",
-      defaults: { serverUrl: "https://api.vercel.com" },
-      tenantFields: [expect.objectContaining({ key: "teamId", required: true })],
-    }]);
-    expect(getAvailableConnectionMethod(app, "mcp-oauth")).toBeNull();
-  });
-});
 
 describe("tool method permission review", () => {
   const audit = JSON.parse(fs.readFileSync(new URL("../../../doc/connections/tool-method-permission-reviews.json", import.meta.url), "utf8")) as {
@@ -1574,7 +1510,7 @@ it("validates native pool catalog entries without inventing an authentication me
   expect(appDefinitionSchema.parse(entry)).toEqual(entry);
   expect(entry.methods).toEqual([]);
   expect(appDefinitionSchema.safeParse({ ...entry, aiConnectionRouter: undefined }).success).toBe(false);
-  expect(appDefinitionSchema.safeParse({ ...entry, methods: APP_STORE_DEFINITIONS[0]!.methods }).success).toBe(false);
+  expect(appDefinitionSchema.safeParse({ ...entry, methods: CONNECTABLE_APP_DEFINITIONS[0]!.methods }).success).toBe(false);
   expect(appDefinitionSchema.safeParse({ ...entry, categories: ["developer"] }).success).toBe(false);
 });
 

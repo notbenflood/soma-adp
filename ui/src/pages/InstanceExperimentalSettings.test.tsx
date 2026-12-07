@@ -10,7 +10,6 @@ import type {
   InstanceExperimentalSettingsWithManaged,
 } from "@paperclipai/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "@/api/client";
 import { InstanceExperimentalSettings } from "./InstanceExperimentalSettings";
 import { queryKeys } from "../lib/queryKeys";
 
@@ -22,8 +21,6 @@ const mockInstanceSettingsApi = vi.hoisted(() => ({
 vi.mock("@/api/instanceSettings", () => ({
   instanceSettingsApi: mockInstanceSettingsApi,
 }));
-
-vi.mock("@/components/CoordinatorWorkspaceSetting", () => ({ CoordinatorWorkspaceSetting: () => null }));
 
 vi.mock("@/context/CompanyContext", () => ({
   useCompany: () => ({ selectedCompany: { id: "butter", issuePrefix: "BUT" } }),
@@ -80,13 +77,11 @@ function defaultExperimentalSettings(): InstanceExperimentalSettingsPayload {
   return {
     enableEnvironments: false,
     enableNativeRunner: false,
-    remoteWorkspaceStorageEnabled: false,
     enableAiConnectionRouters: false,
     enableManagedSandboxOnly: false,
     enableIsolatedWorkspaces: false,
     enableIsolatedWorkspacesByDefault: false,
     enableStreamlinedLeftNavigation: true,
-    enableStreamlinedUi: true,
     enableApps: true,
     enableMcpAggregators: true,
     enablePublicMcp: false,
@@ -99,10 +94,8 @@ function defaultExperimentalSettings(): InstanceExperimentalSettingsPayload {
     enablePaperclipNotebook: false,
     enableCases: false,
     enableAgentChat: false,
-    enableCombinedInboxTasks: false,
     enableArtifactsV1: false,
     enableConferenceRoomChat: false,
-    enableClassicTaskInterface: false,
     enableIssuePlanDecompositions: false,
     enableExperimentalFileViewer: false,
     enableExternalObjects: false,
@@ -245,18 +238,14 @@ describe("InstanceExperimentalSettings — Conference Room Chat card (PAP-11233)
     }
   });
 
-  it("defaults Combined Inbox + Task List off and persists an explicit toggle in both directions", async () => {
+  it("omits shell and combined inbox switches even when an older server returns false", async () => {
+    const legacyPreferences = { enableStreamlinedUi: false, enableCombinedInboxTasks: false, enableClassicTaskInterface: true };
+    currentExperimentalSettings = { ...currentExperimentalSettings, ...legacyPreferences };
     await renderPage();
-    const selector = 'button[aria-label="Toggle combined inbox and task list experimental setting"]';
-    expect(container.textContent).toContain("Combined Inbox + Task List");
-    expect(container.textContent).not.toContain("Agent Chat v2");
-    expect(container.querySelector(selector)?.getAttribute("aria-checked")).toBe("false");
-    for (const enabled of [true, false]) {
-      await act(() => container.querySelector<HTMLButtonElement>(selector)!.click());
-      await flushReact();
-      expect(mockInstanceSettingsApi.updateExperimental).toHaveBeenLastCalledWith({ enableCombinedInboxTasks: enabled });
-      expect(container.querySelector(selector)?.getAttribute("aria-checked")).toBe(String(enabled));
-    }
+    expect(container.querySelector(STREAMLINED_TOGGLE_SELECTOR)).toBeNull();
+    expect(container.querySelector(CLASSIC_TASK_INTERFACE_TOGGLE_SELECTOR)).toBeNull();
+    expect(container.querySelector('button[aria-label="Toggle combined inbox and task list experimental setting"]')).toBeNull();
+    expect(mockInstanceSettingsApi.updateExperimental).not.toHaveBeenCalled();
   });
 
   it("does not offer a retired MCP aggregators toggle", async () => {
@@ -352,32 +341,6 @@ describe("InstanceExperimentalSettings — Conference Room Chat card (PAP-11233)
     expect(mockInstanceSettingsApi.updateExperimental).not.toHaveBeenCalled();
   });
 
-  it("renders and patches the Streamlined UI experimental toggle on and off", async () => {
-    await renderPage();
-
-    expect(container.textContent).toContain("Streamlined UI");
-    expect(container.textContent).toContain(
-      "Use the simplified main sidebar, shared Tasks and Inbox presentation, focused task detail layout, and contextual navigation across Agents, Routines, Skills, and Settings.",
-    );
-
-    const toggle = container.querySelector<HTMLButtonElement>(STREAMLINED_TOGGLE_SELECTOR);
-    expect(toggle?.getAttribute("aria-checked")).toBe("true");
-
-    await act(() => toggle?.click());
-    await flushReact();
-    expect(mockInstanceSettingsApi.updateExperimental).toHaveBeenLastCalledWith({
-      enableStreamlinedUi: false,
-    });
-    expect(toggle?.getAttribute("aria-checked")).toBe("false");
-
-    await act(() => toggle?.click());
-    await flushReact();
-    expect(mockInstanceSettingsApi.updateExperimental).toHaveBeenLastCalledWith({
-      enableStreamlinedUi: true,
-    });
-    expect(toggle?.getAttribute("aria-checked")).toBe("true");
-  });
-
   it("does not render a Task Watchdogs toggle because watchdogs are always enabled", async () => {
     await renderPage();
 
@@ -416,74 +379,12 @@ describe("InstanceExperimentalSettings — Conference Room Chat card (PAP-11233)
     expect(toggle?.getAttribute("aria-checked")).toBe("true");
   });
 
-  it("renders and patches the Classic Task Interface experimental toggle on and off", async () => {
+  it("omits the retired Decisions toggle even when the saved flag is enabled", async () => {
+    currentExperimentalSettings.enableDecisions = true;
     await renderPage();
 
-    expect(container.textContent).toContain("Classic Task Interface");
-    expect(container.textContent).toContain(
-      "Restores the previous task detail page",
-    );
-    expect(container.textContent).toContain(
-      "Switching takes effect immediately. No task data is affected.",
-    );
-
-    const toggle = container.querySelector<HTMLButtonElement>(
-      CLASSIC_TASK_INTERFACE_TOGGLE_SELECTOR,
-    );
-    expect(toggle?.getAttribute("aria-checked")).toBe("false");
-
-    await act(async () => {
-      toggle?.click();
-    });
-    await flushReact();
-
-    expect(mockInstanceSettingsApi.updateExperimental).toHaveBeenCalledWith({
-      enableClassicTaskInterface: true,
-    });
-    expect(toggle?.getAttribute("aria-checked")).toBe("true");
-
-    flushSync(() => {
-      root?.unmount();
-    });
-    root = null;
-    container.textContent = "";
-    await renderPage();
-
-    const enabledToggle = container.querySelector<HTMLButtonElement>(
-      CLASSIC_TASK_INTERFACE_TOGGLE_SELECTOR,
-    );
-    expect(enabledToggle?.getAttribute("aria-checked")).toBe("true");
-
-    await act(async () => {
-      enabledToggle?.click();
-    });
-    await flushReact();
-
-    expect(mockInstanceSettingsApi.updateExperimental).toHaveBeenLastCalledWith({
-      enableClassicTaskInterface: false,
-    });
-  });
-
-  it("renders and patches the Decisions experimental toggle", async () => {
-    await renderPage();
-
-    expect(container.textContent).toContain("Decisions");
-    expect(container.textContent).toContain(
-      "Show the Decisions item in the main sidebar",
-    );
-
-    const toggle = container.querySelector<HTMLButtonElement>(DECISIONS_TOGGLE_SELECTOR);
-    expect(toggle?.getAttribute("aria-checked")).toBe("false");
-
-    await act(async () => {
-      toggle?.click();
-    });
-    await flushReact();
-
-    expect(mockInstanceSettingsApi.updateExperimental).toHaveBeenCalledWith({
-      enableDecisions: true,
-    });
-    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+    expect(container.querySelector(DECISIONS_TOGGLE_SELECTOR)).toBeNull();
+    expect(mockInstanceSettingsApi.updateExperimental).not.toHaveBeenCalled();
   });
 
   it("renders and patches the fast responses experimental toggle", async () => {
@@ -1061,7 +962,7 @@ describe("InstanceExperimentalSettings — card ordering and headings (PAP-393)"
     expect(sections.at(-2)?.textContent).toContain("Smoke Lab");
     expect(sections.at(-2)?.textContent).toContain("Task Plan Decomposition");
     expect(sections.at(-1)?.textContent).toContain("These features are going to be removed.");
-    expect(sections.at(-1)?.textContent).toContain("Classic Task Interface");
+    expect(sections.at(-1)?.textContent).not.toContain("Classic Task Interface");
     expect(sections.at(-1)?.textContent).toContain("Goals Sidebar Link");
   });
 
@@ -1071,7 +972,7 @@ describe("InstanceExperimentalSettings — card ordering and headings (PAP-393)"
 
     for (const section of container.querySelectorAll("section")) {
       const titles = [...section.querySelectorAll("h3")].map((heading) => heading.textContent ?? "");
-      expect(titles.length).toBeGreaterThan(1);
+      expect(titles.length).toBeGreaterThan(0);
       expect(titles).toEqual([...titles].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })));
     }
   });
@@ -1216,79 +1117,5 @@ describe("InstanceExperimentalSettings — operator-hidden cards", () => {
 
     expect(container.textContent).toContain("Enable Environments");
     expect(container.textContent).toContain("Beta skills");
-  });
-});
-
-describe("InstanceExperimentalSettings — read resilience", () => {
-  let container: HTMLDivElement;
-  let root: Root | null = null;
-  let queryClient: QueryClient;
-
-  async function renderPage() {
-    root = createRoot(container);
-    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    flushSync(() => {
-      root!.render(
-        <QueryClientProvider client={queryClient}>
-          <MemoryRouter initialEntries={["/BUT/company/settings/instance/experimental"]}>
-            <InstanceExperimentalSettings />
-          </MemoryRouter>
-        </QueryClientProvider>,
-      );
-    });
-    await flushReact();
-  }
-
-  beforeEach(() => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    mockInstanceSettingsApi.getExperimental.mockResolvedValue(defaultExperimentalSettings());
-  });
-
-  afterEach(() => {
-    flushSync(() => {
-      root?.unmount();
-    });
-    root = null;
-    queryClient.clear();
-    container.remove();
-    vi.clearAllMocks();
-  });
-
-  it("keeps loaded toggles on screen when a refetch fails transiently", async () => {
-    await renderPage();
-    expect(container.textContent).toContain("Enable Environments");
-
-    mockInstanceSettingsApi.getExperimental.mockRejectedValue(
-      new ApiError("Paperclip is restarting.", 503, { error: "tenant_app_unavailable" }),
-    );
-    await queryClient.invalidateQueries({ queryKey: queryKeys.instance.experimentalSettings });
-    await flushReact();
-
-    expect(mockInstanceSettingsApi.getExperimental).toHaveBeenCalledTimes(2);
-    expect(queryClient.getQueryState(queryKeys.instance.experimentalSettings)?.status).toBe("error");
-    expect(container.textContent).toContain("Enable Environments");
-    expect(container.querySelector('[data-query-view="error"]')).toBeNull();
-    expect(container.textContent).not.toContain("Paperclip is restarting.");
-    expect(container.textContent).not.toContain("tenant_app_unavailable");
-  });
-
-  it("shows readable copy and a Retry button when settings fail to load", async () => {
-    mockInstanceSettingsApi.getExperimental.mockRejectedValueOnce(new ApiError("Boom", 500, { error: "Boom" }));
-    await renderPage();
-
-    expect(container.textContent).toContain("Couldn't load experimental settings");
-    expect(container.querySelector('[data-query-view="error"]')).not.toBeNull();
-    expect(container.textContent).not.toContain("Enable Environments");
-
-    const retryButton = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Retry",
-    );
-    expect(retryButton).toBeDefined();
-    await act(() => retryButton!.click());
-    await flushReact();
-
-    expect(container.textContent).toContain("Enable Environments");
-    expect(container.querySelector('[data-query-view="error"]')).toBeNull();
   });
 });

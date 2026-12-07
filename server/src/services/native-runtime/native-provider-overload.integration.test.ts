@@ -1,16 +1,13 @@
+import { deliverPendingChildHandbacks } from "../recovery/child-run-handback.js";
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { agents, agentWakeupRequests, companies, completionContracts, createDb, environmentLeases, heartbeatRuns, issueComments, issueRecoveryActions, issues, nativeRunFinalizations, statusDecisionEffects, statusDecisions } from "@paperclipai/db";
 import type { ControlPlanePort, NativeExecutionInputV1, PrpEvent, PrpTerminalState } from "@paperclipai/paperclip-runner";
 import { startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
-import { CONTROL_PLANE_CONFORMANCE_RESULT } from "../../vendor/paperclip-runner/testing.js";
+import { CONTROL_PLANE_CONFORMANCE_RESULT, CONTROL_PLANE_CONFORMANCE_TERMINAL } from "../../vendor/paperclip-runner/testing.js";
 
 const provider = vi.hoisted(() => ({ execute: vi.fn() }));
-const sentry = vi.hoisted(() => ({ captureRunFailure: vi.fn() }));
-vi.mock("../../sentry.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../sentry.js")>()), captureRunFailure: sentry.captureRunFailure,
-}));
 vi.mock("../../vendor/paperclip-runner/index.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../vendor/paperclip-runner/index.js")>()), executeNativeSession: provider.execute,
 }));
@@ -24,16 +21,12 @@ import { heartbeatService } from "../heartbeat.js";
 import { createPostgresWakeQueueAdapter } from "../../modules/wake-queue/adapters/postgres.js";
 import { createReleaseIssueExecution } from "../../modules/wake-queue/application/use-cases.js";
 import { buildExecutionContinuation } from "../execution-continuation.js";
-import { waitForPendingRunFailureReports } from "../run-failure-report.js";
-import { projectTaskInterruption } from "../task-interruption-presentation.js";
 
 describe("durable native provider capacity retry", () => {
   let temporary: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
   let db: ReturnType<typeof createDb>;
   const companyId = randomUUID(), agentId = randomUUID(), otherAgentId = randomUUID();
-  const providerDisplayMessage = "Distinctive upstream explanation for the task display only.";
   beforeAll(async () => {
-    vi.stubEnv("PAPERCLIP_SENTRY_RUN_FAILURES", "unexpected");
     temporary = await startEmbeddedPostgresTestDatabase("native-capacity-retry-");
     db = createDb(temporary.connectionString);
     await db.insert(companies).values({ id: companyId, name: "Capacity regression", issuePrefix: "CAP" });
@@ -42,9 +35,9 @@ describe("durable native provider capacity retry", () => {
       { id: otherAgentId, companyId, name: "New owner", status: "active", adapterType: "paperclip_runner" },
     ]);
   });
-  afterAll(async () => { vi.unstubAllEnvs(); await temporary?.cleanup(); });
+  afterAll(async () => { await temporary?.cleanup(); });
 
-  async function acceptCapacityFailure(runId: string, issueId: string, mutateOwner = false) {
+  async function acceptCapacityFailure(runId: string, issueId: string, mutateOwner = false, beforeReplay?: () => Promise<void>, incompleteSuccess = false) {
     const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
     const [run] = await db.update(heartbeatRuns).set({ status: "running", runtimeMode: "native", nativeIssueId: issueId, error: null, errorCode: null }).where(eq(heartbeatRuns.id, runId)).returning();
     await db.update(issues).set({ executionRunId: runId }).where(eq(issues.id, issueId));
@@ -62,16 +55,16 @@ describe("durable native provider capacity retry", () => {
       interactionResponses: [], credentialBindings: [],
     };
     await db.update(heartbeatRuns).set({ runnerProfileJson: { nativeExecutionInput: execution } }).where(eq(heartbeatRuns.id, runId));
-    const providerFailure = { schema: "paperclip.provider-failure.v1", provider: "openai", phase: "turn",
-      category: "overloaded", message: providerDisplayMessage, retryability: "transient" };
     const event: PrpEvent = {
       schema: "paperclip.prp.event.v1", runId, normalizedSessionId: native.normalizedSessionId, turnId: native.turnId,
-      sourceInstanceId: native.runnerInstanceId, sourceEventId: "overload", sourceSeq: 1, sourceKind: "runner", eventType: "turn.failed", schemaVersion: 1, priority: 0, emittedAt: new Date().toISOString(),
-      payload: { status: "failed", error: { codexErrorInfo: "serverOverloaded", message: NATIVE_PROVIDER_OVERLOADED_MESSAGE, providerFailure } },
+      sourceInstanceId: native.runnerInstanceId, sourceEventId: "overload", sourceSeq: 1, sourceKind: "runner", eventType: incompleteSuccess ? "turn.completed" : "turn.failed", schemaVersion: 1, priority: 0, emittedAt: new Date().toISOString(),
+      payload: incompleteSuccess ? { status: "completed" } : { status: "failed", error: { codexErrorInfo: "serverOverloaded", message: NATIVE_PROVIDER_OVERLOADED_MESSAGE } },
     };
-    const terminal: PrpTerminalState = { schema: "paperclip.prp.terminal.v1", turnTerminalState: "failed", runTerminalState: "failed", reportedWorkDisposition: "needs_review" };
-    const result = { ...CONTROL_PLANE_CONFORMANCE_RESULT, reportedWorkDisposition: "needs_review" as const,
-      summary: "I started investigating the task.", completionClaim: { ...CONTROL_PLANE_CONFORMANCE_RESULT.completionClaim, contractRevision: contractInput.revision } };
+    const terminal: PrpTerminalState = incompleteSuccess ? { ...CONTROL_PLANE_CONFORMANCE_TERMINAL, reportedWorkDisposition: "yielded" } : { schema: "paperclip.prp.terminal.v1", turnTerminalState: "failed", runTerminalState: "failed", reportedWorkDisposition: "needs_review" };
+    const result = { ...CONTROL_PLANE_CONFORMANCE_RESULT, reportedWorkDisposition: incompleteSuccess ? "yielded" as const : "needs_review" as const,
+      ...(incompleteSuccess ? { continuation: { kind: "same_agent" as const, summary: "Continue unfinished review", idempotencyKey: "unfinished-child" } } : {}),
+      summary: "I started investigating the task.", completionClaim: { ...CONTROL_PLANE_CONFORMANCE_RESULT.completionClaim, contractRevision: contractInput.revision,
+        ...(incompleteSuccess ? { objectiveSatisfied: false, remainingWork: [{ description: "Finish the review", blocksCompletion: true }] } : {}) } };
     provider.execute.mockReset().mockImplementation(async (options: { controlPlane: ControlPlanePort }) => {
       await options.controlPlane.openRun({ identity: { companyId, issueId, runId, agentId, sessionId: native.normalizedSessionId }, backendKind: "mock", sourceInstanceId: native.runnerInstanceId });
       await options.controlPlane.appendEvent(event);
@@ -80,20 +73,17 @@ describe("durable native provider capacity retry", () => {
     });
     const unexpected = async () => { throw new Error("Unexpected provider call"); };
     const adapter = await executePaperclipNativeSession({ db, execution, runnerInstanceId: native.runnerInstanceId, backend: { descriptor: unexpected, openSession: unexpected } });
-    expect(adapter).toMatchObject({ errorCode: "native_provider_overloaded", errorMessage: NATIVE_PROVIDER_OVERLOADED_MESSAGE });
+    if (!incompleteSuccess) expect(adapter).toMatchObject({ errorCode: "native_provider_overloaded", errorMessage: NATIVE_PROVIDER_OVERLOADED_MESSAGE });
     const [persisted] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
     expect(persisted.errorCode).toBeNull(); // Restart before adapter metadata is saved.
-    expect(await readPersistedNativeProviderFailure(db, persisted, native.turnId, terminal)).toMatchObject({ errorCode: "native_provider_overloaded" });
+    if (!incompleteSuccess) expect(await readPersistedNativeProviderFailure(db, persisted, native.turnId, terminal)).toMatchObject({ errorCode: "native_provider_overloaded" });
     expect(await readPersistedNativeProviderFailure(db, { ...persisted, runnerProfileJson: null }, native.turnId, terminal)).toBeNull();
     expect(await readPersistedNativeProviderFailure(db, persisted, "different-turn", terminal)).toBeNull();
     if (mutateOwner) await db.update(issues).set({ assigneeAgentId: otherAgentId, executionRunId: null }).where(eq(issues.id, issueId));
+    await beforeReplay?.();
     for (let replay = 0; replay < 2; replay++) await finalizeNativeRun({ db, runId, workspaceFinalizeStatus: "succeeded", projectRunStatus: true });
     expect(provider.execute).toHaveBeenCalledTimes(1);
-    expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId)))[0]).toMatchObject({ status: "failed", error: NATIVE_PROVIDER_OVERLOADED_MESSAGE, errorCode: "native_provider_overloaded" });
-    const [recoveredRun] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
-    expect(recoveredRun.resultJson).toMatchObject({ providerFailure });
-    expect(projectTaskInterruption(issue, { run: recoveredRun, paused: false, approval: false }))
-      .toMatchObject({ providerFailure });
+    expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId)))[0]).toMatchObject(incompleteSuccess ? { status: "succeeded", error: null, errorCode: null } : { status: "failed", error: NATIVE_PROVIDER_OVERLOADED_MESSAGE, errorCode: "native_provider_overloaded" });
     expect(await db.select().from(statusDecisions).where(eq(statusDecisions.runId, runId))).toHaveLength(1);
   }
 
@@ -109,16 +99,10 @@ describe("durable native provider capacity retry", () => {
     });
     for (let failure = 0; failure <= 2; failure++) {
       const before = Date.now();
-      sentry.captureRunFailure.mockClear();
       await acceptCapacityFailure(runId, issueId);
-      await waitForPendingRunFailureReports();
       const successors = await db.select().from(heartbeatRuns).where(and(eq(heartbeatRuns.companyId, companyId), eq(heartbeatRuns.retryOfRunId, runId)));
       if (failure === 2) {
         expect(successors).toHaveLength(0);
-        // Exhaustion ends automatic recovery, so Sentry receives the failure.
-        expect(sentry.captureRunFailure).toHaveBeenCalledOnce();
-        expect(sentry.captureRunFailure.mock.calls[0]![0]).toMatchObject({ runId, runStatus: "failed" });
-        expect(JSON.stringify(sentry.captureRunFailure.mock.calls)).not.toContain(providerDisplayMessage);
         expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]).toMatchObject({ status: "blocked", unblockDescriptor: { action: expect.stringContaining("Automatic retries exhausted") } });
         break;
       }
@@ -127,8 +111,6 @@ describe("durable native provider capacity retry", () => {
       expect(retry).toMatchObject({ status: "scheduled_retry", scheduledRetryAttempt: failure + 1, scheduledRetryReason: "native_provider_overloaded", error: NATIVE_PROVIDER_OVERLOADED_MESSAGE,
         contextSnapshot: { issueId, forceFreshSession: true, executionRetryAccounting: { version: 1, failureRetries: failure + 1, maxTurnContinuations: 0 } } });
       expect(retry.contextSnapshot).not.toHaveProperty("wakeCommentId");
-      // The scheduled retry owns recovery; this failure stays out of Sentry.
-      expect(sentry.captureRunFailure).not.toHaveBeenCalled();
       expect(retry.scheduledRetryAt!.getTime() - before).toBeGreaterThanOrEqual(60_000 * 2 ** failure);
       expect(retry.scheduledRetryAt!.getTime() - Date.now()).toBeLessThanOrEqual(60_000 * 2 ** failure);
       const wakes = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.runId, retry.id));
@@ -144,6 +126,68 @@ describe("durable native provider capacity retry", () => {
     }
     expect(unexpected).not.toHaveBeenCalled();
   });
+
+  it("returns an overloaded child to its parent once without a timed model retry", async () => {
+    const parentId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
+    await db.insert(issues).values({ id: parentId, companyId, title: "Manager", status: "blocked", assigneeAgentId: otherAgentId });
+    await db.insert(issues).values({ id: issueId, companyId, parentId, title: "Child capacity task", status: "in_progress", assigneeAgentId: agentId });
+    await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, contextSnapshot: { issueId } });
+    await acceptCapacityFailure(runId, issueId);
+    expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, runId))).toHaveLength(0);
+    const wakes = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.idempotencyKey, `child-run-handback:${runId}`));
+    expect(wakes).toHaveLength(1);
+    expect(wakes[0]).toMatchObject({ agentId: otherAgentId, payload: { issueId: parentId, childIssueId: issueId, childRunId: runId } });
+    expect(wakes[0]).toMatchObject({ reason: "issue_commented", payload: { commentId: expect.any(String), _paperclipWakeContext: { wakeCommentId: expect.any(String) } } });
+    expect(await db.select().from(issueComments).where(eq(issueComments.issueId, parentId))).toHaveLength(1);
+    const [decision] = await db.select().from(statusDecisions).where(eq(statusDecisions.runId, runId));
+    expect(await db.select().from(statusDecisionEffects).where(eq(statusDecisionEffects.decisionId, decision.id))).toMatchObject([{ effectKind: "schedule_retry", targetType: "child_parent_handback" }]);
+  });
+
+  it("returns a successful but unfinished child response to its parent without an automatic continuation", async () => {
+    const parentId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
+    await db.insert(issues).values({ id: parentId, companyId, title: "Incomplete review manager", status: "blocked", assigneeAgentId: otherAgentId });
+    await db.insert(issues).values({ id: issueId, companyId, parentId, title: "Incomplete review child", status: "in_progress", assigneeAgentId: agentId });
+    await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, contextSnapshot: { issueId } });
+    await acceptCapacityFailure(runId, issueId, false, undefined, true);
+    const wakes = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.idempotencyKey, `child-run-handback:${runId}`));
+    expect(wakes).toHaveLength(1);
+    expect(wakes[0]).toMatchObject({ agentId: otherAgentId, reason: "issue_commented", payload: { issueId: parentId, childIssueId: issueId, childRunId: runId } });
+    expect(await db.select().from(agentWakeupRequests).where(and(eq(agentWakeupRequests.companyId, companyId), eq(agentWakeupRequests.agentId, agentId))))
+      .not.toContainEqual(expect.objectContaining({ payload: expect.objectContaining({ issueId }) }));
+    expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, runId))).toHaveLength(0);
+    expect(await db.select().from(issueComments).where(eq(issueComments.issueId, parentId))).toHaveLength(1);
+    const [decision] = await db.select().from(statusDecisions).where(eq(statusDecisions.runId, runId));
+    expect(await db.select().from(statusDecisionEffects).where(eq(statusDecisionEffects.decisionId, decision.id)))
+      .toContainEqual(expect.objectContaining({ effectKind: "enqueue_continuation", targetType: "child_parent_handback" }));
+  });
+
+  it("replays contended child handback without deadlock, duplicate parent work or a child retry", async () => {
+    const parentId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
+    await db.insert(issues).values({ id: parentId, companyId, title: "Contended manager", status: "blocked", assigneeAgentId: otherAgentId });
+    await db.insert(issues).values({ id: issueId, companyId, parentId, title: "Contended child", status: "in_progress", assigneeAgentId: agentId });
+    await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, contextSnapshot: { issueId } });
+    await acceptCapacityFailure(runId, issueId, false, async () => {
+      // A separate connection holds the same fence as the recovery handback.
+      // Finalization must roll back promptly instead of waiting while it owns
+      // the child's issue row, which the handback may itself need to update.
+      await db.transaction(async tx => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`child-run-handback:${runId}`}, 0))`);
+        const failed = await finalizeNativeRun({ db, runId, workspaceFinalizeStatus: "succeeded", projectRunStatus: true });
+        expect(failed).toMatchObject({ phase: "retryable_failure", failureCode: "side_effect_planning_failed" });
+        expect((await db.select().from(nativeRunFinalizations).where(eq(nativeRunFinalizations.runId, runId)))[0])
+          .toMatchObject({ phase: "retryable_failure", failureDetail: { message: "child_handback_in_progress" } });
+        expect(await db.select().from(statusDecisions).where(eq(statusDecisions.runId, runId))).toHaveLength(0);
+        expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.idempotencyKey, `child-run-handback:${runId}`))).toHaveLength(0);
+        expect(await db.select().from(issueComments).where(eq(issueComments.issueId, parentId))).toHaveLength(0);
+        expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, runId))).toHaveLength(0);
+        expect(provider.execute).toHaveBeenCalledTimes(1);
+      });
+    });
+    expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.idempotencyKey, `child-run-handback:${runId}`))).toHaveLength(1);
+    expect(await db.select().from(issueComments).where(eq(issueComments.issueId, parentId))).toHaveLength(1);
+    expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, runId))).toHaveLength(0);
+    expect(provider.execute).toHaveBeenCalledTimes(1);
+  }, 10_000);
 
   it("uses failed-run history without lending a resumed task's consumed continuation receipt", async () => {
     const issueId = randomUUID(), runId = randomUUID(), olderRunId = randomUUID(), commentId = randomUUID();
@@ -190,15 +234,58 @@ describe("durable native provider capacity retry", () => {
 
   it("does not retry or change the task after reassignment", async () => {
     const issueId = randomUUID(), runId = randomUUID();
-    await db.insert(issues).values({ id: issueId, companyId, title: "Reassigned capacity task", status: "in_progress", assigneeAgentId: agentId, responsibleUserId: "capacity-owner" });
+    // Ownership is permanent once set; this task starts unassigned so the
+    // mutateOwner step below is a legal first assignment to otherAgentId.
+    await db.insert(issues).values({ id: issueId, companyId, title: "Reassigned capacity task", status: "in_progress", assigneeAgentId: null, responsibleUserId: "capacity-owner" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, responsibleUserId: "capacity-owner", contextSnapshot: { issueId } });
-    sentry.captureRunFailure.mockClear();
     await acceptCapacityFailure(runId, issueId, true);
-    await waitForPendingRunFailureReports();
     expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, runId))).toHaveLength(0);
-    // No retry owns this failure, so it remains reportable.
-    expect(sentry.captureRunFailure).toHaveBeenCalledOnce();
     expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]).toMatchObject({ status: "in_progress", assigneeAgentId: otherAgentId });
     expect((await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.companyId, companyId))).filter(wake => wake.payload?.issueId === issueId)).toHaveLength(0);
   });
+  it.each([false, true])("replays the real materializer child intent without a duplicate generic wake: incompleteSuccess=%s", async incompleteSuccess => {
+    const parentId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
+    await db.insert(issues).values({ id: parentId, companyId, title: "Materialized outbox manager", status: "blocked", assigneeAgentId: otherAgentId });
+    await db.insert(issues).values({ id: issueId, companyId, parentId, title: "Materialized child", status: "in_progress", assigneeAgentId: agentId });
+    await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, contextSnapshot: { issueId } });
+    await acceptCapacityFailure(runId, issueId, false, undefined, incompleteSuccess);
+    const idempotencyKey = `child-run-handback:${runId}`;
+    const [intent] = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.idempotencyKey, idempotencyKey));
+    // This receipt and its decision/result lineage were produced by the real
+    // native finalizer above. Do not add a synthetic childRunStatus to it.
+    expect(intent.payload?.childRunStatus).toBeUndefined();
+    const duplicateWake = vi.fn(async () => { throw new Error("duplicate generic parent wake"); });
+    await deliverPendingChildHandbacks(db, duplicateWake);
+    expect(duplicateWake).not.toHaveBeenCalled();
+    const [pending] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
+    expect(pending.resultJson?.childRunHandback).toMatchObject({ state: "pending" });
+    const dispatchCrash = vi.fn(async (input: { companyId: string; idempotencyKey: string }) => {
+      // This suite intentionally retains other real native intents. Fault only
+      // this scenario's exact delivery, while leaving those earlier rows alone.
+      if (input.idempotencyKey === idempotencyKey) throw new Error("native dispatcher interrupted");
+    });
+    await expect(deliverPendingChildHandbacks(db, duplicateWake, dispatchCrash)).rejects.toThrow("native dispatcher interrupted");
+    const [stillPending] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
+    expect(stillPending.resultJson?.childRunHandback).toMatchObject({ state: "pending" });
+    // Exercise acknowledgement loss after the existing dispatcher committed
+    // its admission. The assembled queue's claim/admission behavior is covered
+    // separately; here the real materializer's receipt must deduplicate replay.
+    const ackLost = vi.fn(async (input: { companyId: string; idempotencyKey: string }) => {
+      if (input.idempotencyKey !== idempotencyKey) return;
+      expect(input).toEqual({ companyId, idempotencyKey });
+      await db.update(agentWakeupRequests).set({ status: "coalesced" }).where(eq(agentWakeupRequests.id, intent.id));
+      throw new Error("native dispatcher acknowledgement lost");
+    });
+    await expect(deliverPendingChildHandbacks(db, duplicateWake, ackLost)).rejects.toThrow("native dispatcher acknowledgement lost");
+    await deliverPendingChildHandbacks(db, duplicateWake);
+    await deliverPendingChildHandbacks(db, duplicateWake);
+    expect(duplicateWake).not.toHaveBeenCalled();
+    expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.idempotencyKey, idempotencyKey))).toHaveLength(1);
+    expect(await db.select().from(issueComments).where(eq(issueComments.issueId, parentId))).toHaveLength(1);
+    expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, runId))).toHaveLength(0);
+    const [settled] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
+    expect(settled.resultJson?.childRunHandback).toMatchObject({ state: "dispatched" });
+    expect(provider.execute).toHaveBeenCalledTimes(1);
+  });
+
 });

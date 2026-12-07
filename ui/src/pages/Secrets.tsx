@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,7 +22,7 @@ import {
   Link2,
   Lock,
   Loader2,
-  MoreHorizontal,
+  MoreVertical,
   Plus,
   RefreshCw,
   Search,
@@ -76,7 +77,6 @@ import {
 } from "../lib/secret-delivery";
 import { queryKeys } from "../lib/queryKeys";
 import { EmptyState } from "../components/EmptyState";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -130,7 +130,6 @@ import {
   UserSecretChip,
 } from "./secrets/user-secret-presentation";
 import type { MyUserSecretEntry } from "../api/secrets";
-import { describeError } from "@/api/errors";
 
 type CreateMode = "managed" | "external";
 // "value" writes a new secret value (for external references: through to the
@@ -264,7 +263,9 @@ function isAwsDiscoveryAccessDenied(error: unknown): boolean {
 }
 
 function readableErrorMessage(error: unknown): string {
-  return describeError(error).body;
+  if (error instanceof ApiError) return error.message || `Request failed: ${error.status}`;
+  if (error instanceof Error) return error.message;
+  return "Unexpected error";
 }
 
 function providerVaultFormFromConfig(config: CompanySecretProviderConfig): ProviderVaultForm {
@@ -774,6 +775,7 @@ export function Secrets() {
     queryFn: () => secretsApi.providerHealth(selectedCompanyId!),
     enabled: Boolean(selectedCompanyId),
     refetchInterval: 60_000,
+    retry: false,
   });
 
   const providerConfigsQuery = useQuery({
@@ -782,6 +784,7 @@ export function Secrets() {
       : ["secret-provider-configs", "__disabled__"],
     queryFn: () => secretsApi.providerConfigs(selectedCompanyId!),
     enabled: Boolean(selectedCompanyId),
+    retry: false,
   });
 
   const proposalsQuery = useQuery({
@@ -791,15 +794,6 @@ export function Secrets() {
     queryFn: () => secretsApi.listProposals(selectedCompanyId!, "pending"),
     enabled: Boolean(selectedCompanyId) && !hideProposalsTab,
   });
-
-  const secretsView = useQueryView(secretsQuery);
-  const userDefinitionsView = useQueryView(userDefinitionsQuery);
-  const providerConfigsView = useQueryView(providerConfigsQuery);
-  const secretsListLoading =
-    secretsQuery.isPending ||
-    userDefinitionsQuery.isPending ||
-    secretsView.kind === "reconnecting" ||
-    userDefinitionsView.kind === "reconnecting";
 
   const secrets = secretsQuery.data ?? EMPTY_SECRETS;
   const userDefinitions = userDefinitionsQuery.data ?? EMPTY_USER_SECRET_DEFINITIONS;
@@ -1182,7 +1176,7 @@ export function Secrets() {
       invalidateAll([updated.id]);
     },
     onError: (error) => {
-      setRotateError(describeError(error).body);
+      setRotateError(error instanceof Error ? error.message : "Rotate failed");
     },
   });
 
@@ -1206,7 +1200,7 @@ export function Secrets() {
     onError: (error) => {
       pushToast({
         title: "Status update failed",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Try again",
         tone: "error",
       });
     },
@@ -1222,7 +1216,7 @@ export function Secrets() {
     onError: (error) => {
       pushToast({
         title: "Status update failed",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Try again",
         tone: "error",
       });
     },
@@ -1239,7 +1233,7 @@ export function Secrets() {
     onError: (error) => {
       pushToast({
         title: "Delete failed",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Try again",
         tone: "error",
       });
     },
@@ -1257,7 +1251,7 @@ export function Secrets() {
     onError: (error) => {
       pushToast({
         title: "Delete failed",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Try again",
         tone: "error",
       });
     },
@@ -1288,7 +1282,7 @@ export function Secrets() {
       invalidateAll();
     },
     onError: (error) => {
-      setVaultError(describeError(error).body);
+      setVaultError(error instanceof ApiError ? error.message : (error as Error).message);
     },
   });
 
@@ -1319,7 +1313,7 @@ export function Secrets() {
     onError: (error) => {
       pushToast({
         title: "Disable failed",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Try again",
         tone: "error",
       });
     },
@@ -1339,7 +1333,7 @@ export function Secrets() {
     onError: (error) => {
       pushToast({
         title: "Remove failed",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Try again",
         tone: "error",
       });
     },
@@ -1354,7 +1348,7 @@ export function Secrets() {
     onError: (error) => {
       pushToast({
         title: "Default update failed",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Try again",
         tone: "error",
       });
     },
@@ -1369,7 +1363,7 @@ export function Secrets() {
     onError: (error) => {
       pushToast({
         title: "Health check failed",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Try again",
         tone: "error",
       });
     },
@@ -1503,7 +1497,7 @@ export function Secrets() {
       .catch((error) =>
         pushToast({
           title: "Copy failed",
-          body: describeError(error).body,
+          body: error instanceof Error ? error.message : "Unable to copy link",
           tone: "error",
         }),
       );
@@ -1515,7 +1509,7 @@ export function Secrets() {
       .catch((error) =>
         pushToast({
           title: "Copy failed",
-          body: describeError(error).body,
+          body: error instanceof Error ? error.message : "Unable to copy secret key",
           tone: "error",
         }),
       );
@@ -1525,14 +1519,14 @@ export function Secrets() {
     const name = row.kind === "company" ? row.secret.name : row.definition.name;
     return (
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger itemActions asChild>
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label={`Actions for ${name}`}
             onClick={(event) => event.stopPropagation()}
           >
-            <MoreHorizontal className="h-4 w-4" />
+            <MoreVertical className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
@@ -1960,20 +1954,24 @@ export function Secrets() {
             </div>
           ) : null}
           <div>
-            {secretsView.kind === "error" || userDefinitionsView.kind === "error" ? (
-              <div className="py-4">
-                <QueryErrorState
-                  error={secretsView.kind === "error" ? secretsQuery.error : userDefinitionsQuery.error}
-                  action="load secrets"
-                  onRetry={() => {
-                    secretsView.retry();
-                    userDefinitionsView.retry();
+            {secretsQuery.isError || userDefinitionsQuery.isError ? (
+              <div className="text-sm text-destructive flex items-center gap-2 py-4">
+                <AlertCircle className="h-4 w-4" /> Failed to load secrets:{" "}
+                {((secretsQuery.error ?? userDefinitionsQuery.error) as Error).message}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    void secretsQuery.refetch();
+                    void userDefinitionsQuery.refetch();
                   }}
-                  retrying={secretsView.isFetching || userDefinitionsView.isFetching}
-                />
+                >
+                  Retry
+                </Button>
               </div>
             ) : unifiedRows.length === 0 &&
-              !secretsListLoading &&
+              !secretsQuery.isPending &&
+              !userDefinitionsQuery.isPending &&
               !(showFolderView && folderPath) ? (
               <EmptyState
                 icon={KeyRound}
@@ -2001,7 +1999,7 @@ export function Secrets() {
                 ) : null}
 
                 {folderRows.length === 0 && secretRows.length === 0 ? (
-                  secretsListLoading ? (
+                  secretsQuery.isPending || userDefinitionsQuery.isPending ? (
                     <div className="space-y-2 py-2" aria-hidden="true" data-testid="secrets-loading-skeleton">
                       {[0, 1, 2, 3].map((index) => (
                         <div key={index} className="h-14 animate-pulse rounded-md bg-muted/40" />
@@ -2055,6 +2053,7 @@ export function Secrets() {
                       return (
                         <div
                           key={row.id}
+                          data-item-actions
                           role="row"
                           className={cn(
                             "grid cursor-pointer grid-cols-(--gtc-54) items-center gap-3 border-b border-border/60 px-3 py-3 hover:bg-accent/40",
@@ -2135,6 +2134,7 @@ export function Secrets() {
                     return (
                       <div
                         key={row.id}
+                        data-item-actions
                         className={cn(
                           "cursor-pointer rounded-md border border-border bg-background p-3 hover:bg-accent/30",
                           row.kind === "company" && selectedSecretId === row.secret.id && "bg-accent/60",
@@ -2211,10 +2211,9 @@ export function Secrets() {
           <ProviderVaultsTab
             providers={providers}
             providerConfigs={providerConfigs}
-            loading={providerConfigsQuery.isPending || providerConfigsView.kind === "reconnecting"}
-            error={providerConfigsView.kind === "error" ? providerConfigsQuery.error : null}
-            onRetry={providerConfigsView.retry}
-            retrying={providerConfigsView.isFetching}
+            loading={providerConfigsQuery.isPending}
+            error={providerConfigsQuery.error}
+            onRetry={() => providerConfigsQuery.refetch()}
             onCreate={openCreateVault}
             onEdit={openEditVault}
             onDisable={(config) => disableVaultMutation.mutate(config.id)}
@@ -2247,7 +2246,7 @@ export function Secrets() {
           if (!open && (selectedSecret || selectedDefinition)) setDetailSelection(null);
         }}
       >
-        <SheetContent className="w-full sm:max-w-xl flex flex-col gap-0">
+        <SheetContent data-item-actions className="w-full sm:max-w-xl flex flex-col gap-0">
           {selectedSecret ? (
             <>
               <SheetHeader className="space-y-3">
@@ -2296,9 +2295,9 @@ export function Secrets() {
                   <Link2 className="h-3.5 w-3.5 mr-1" /> Copy link
                 </Button>
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
+                  <DropdownMenuTrigger itemActions asChild>
                     <Button variant="outline" size="sm" aria-label={`More actions for ${selectedSecret.name}`}>
-                      <MoreHorizontal className="mr-1 h-3.5 w-3.5" /> More
+                      <MoreVertical className="mr-1 h-3.5 w-3.5" /> More
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
@@ -2430,9 +2429,9 @@ export function Secrets() {
                   {selectedDefinitionMyEntry?.secret ? "Update my value" : "Set my value"}
                 </Button>
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
+                  <DropdownMenuTrigger itemActions asChild>
                     <Button variant="outline" size="sm" aria-label={`More actions for ${selectedDefinition.name}`}>
-                      <MoreHorizontal className="mr-1 h-3.5 w-3.5" /> More
+                      <MoreVertical className="mr-1 h-3.5 w-3.5" /> More
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
@@ -2811,7 +2810,7 @@ export function Secrets() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="text-xs font-medium" htmlFor="new-secret-provider">Provider</label>
-                  <select
+                  <NativeSelect
                     id="new-secret-provider"
                     className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm outline-none"
                     value={createForm.provider}
@@ -2848,7 +2847,7 @@ export function Secrets() {
                             : ""}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                   {createProviderBlockReason ? (
                     <p className="mt-1 flex items-center gap-1 text-(length:--text-micro) text-destructive">
                       <AlertCircle className="h-3 w-3" />
@@ -2860,7 +2859,7 @@ export function Secrets() {
                 </div>
                 <div>
                   <label className="text-xs font-medium" htmlFor="new-secret-vault">Provider vault</label>
-                  <select
+                  <NativeSelect
                     id="new-secret-vault"
                     className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm outline-none"
                     value={createForm.providerConfigId}
@@ -2879,7 +2878,7 @@ export function Secrets() {
                         </option>
                       );
                     })}
-                  </select>
+                  </NativeSelect>
                   {selectedCreateProviderConfig ? (
                     <ProviderVaultInlineWarning config={selectedCreateProviderConfig} />
                   ) : null}
@@ -2952,7 +2951,7 @@ export function Secrets() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-medium" htmlFor="vault-provider">Provider</label>
-                <select
+                <NativeSelect
                   id="vault-provider"
                   className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm outline-none disabled:opacity-60"
                   value={vaultForm.provider}
@@ -2969,7 +2968,7 @@ export function Secrets() {
                       {providerLabel(providers, provider)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               <div>
                 <label className="text-xs font-medium" htmlFor="vault-name">Display name</label>
@@ -2984,7 +2983,7 @@ export function Secrets() {
               </div>
               <div>
                 <label className="text-xs font-medium" htmlFor="vault-status">Status</label>
-                <select
+                <NativeSelect
                   id="vault-status"
                   className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm outline-none"
                   value={vaultForm.status}
@@ -3006,7 +3005,7 @@ export function Secrets() {
                   </option>
                   <option value="coming_soon">Coming soon</option>
                   <option value="disabled">Disabled</option>
-                </select>
+                </NativeSelect>
               </div>
               <label className="flex items-center gap-2 pt-6 text-sm">
                 <input
@@ -3095,7 +3094,7 @@ export function Secrets() {
           ) : null}
           <div>
             <label className="text-xs font-medium" htmlFor="rotate-secret-vault">Provider vault</label>
-            <select
+            <NativeSelect
               id="rotate-secret-vault"
               className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm outline-none"
               value={rotateProviderConfigId}
@@ -3112,7 +3111,7 @@ export function Secrets() {
                   </option>
                 );
               })}
-            </select>
+            </NativeSelect>
             {selectedRotateProviderConfig ? (
               <ProviderVaultInlineWarning config={selectedRotateProviderConfig} />
             ) : (
@@ -3535,15 +3534,12 @@ export function ProviderVaultsTab({
   onHealthCheck,
   onImportSecrets,
   pendingActionId,
-  retrying = false,
 }: {
   providers: SecretProviderDescriptor[];
   providerConfigs: CompanySecretProviderConfig[];
   loading: boolean;
-  /** The query error when the vault list could not load; null while data (even stale) is available. */
   error: unknown;
   onRetry: () => void;
-  retrying?: boolean;
   onCreate: (provider: SecretProvider) => void;
   onEdit: (config: CompanySecretProviderConfig) => void;
   onDisable: (config: CompanySecretProviderConfig) => void;
@@ -3564,8 +3560,11 @@ export function ProviderVaultsTab({
 
   if (error) {
     return (
-      <div className="py-4">
-        <QueryErrorState error={error} action="load provider vaults" onRetry={onRetry} retrying={retrying} />
+      <div className="py-4 text-sm text-destructive flex items-center gap-2">
+        <AlertCircle className="h-4 w-4" /> Failed to load provider vaults: {(error as Error).message}
+        <Button variant="ghost" size="sm" onClick={onRetry}>
+          Retry
+        </Button>
       </div>
     );
   }
@@ -4200,12 +4199,9 @@ function CoverageInline({
     queryFn: () => secretsApi.userSecretDefinitionCoverage(companyId, definitionId),
     staleTime: 30_000,
   });
-  const coverageView = useQueryView(coverageQuery);
   const summary = coverageQuery.data;
-  if (coverageQuery.isPending || coverageView.kind === "reconnecting") {
-    return <span className="text-muted-foreground">Loading…</span>;
-  }
-  if (coverageView.kind === "error") return <span className="text-destructive">Coverage unavailable</span>;
+  if (coverageQuery.isPending) return <span className="text-muted-foreground">Loading…</span>;
+  if (coverageQuery.isError) return <span className="text-destructive">Coverage unavailable</span>;
   return (
     <span className="inline-flex min-w-0 items-center gap-1 text-muted-foreground">
       <Users className="h-3 w-3" />
@@ -4276,11 +4272,10 @@ function UserSecretCoverageTab({
     queryFn: () => secretsApi.userSecretDefinitionCoverage(companyId, definitionId),
     staleTime: 30_000,
   });
-  const coverageView = useQueryView(coverageQuery);
-  if (coverageQuery.isPending || coverageView.kind === "reconnecting") {
+  if (coverageQuery.isPending) {
     return <div className="py-6 text-center text-xs text-muted-foreground">Loading…</div>;
   }
-  if (coverageView.kind === "error" || !coverageQuery.data) {
+  if (coverageQuery.isError) {
     return <div className="py-6 text-center text-xs text-destructive">Coverage unavailable.</div>;
   }
   const summary: UserSecretCoverageSummary = coverageQuery.data;
@@ -4406,7 +4401,6 @@ function AgentAccessSection({
     queryFn: () => agentsApi.list(companyId),
     staleTime: 30_000,
   });
-  const agentsView = useQueryView(agentsQuery);
   const agents = useMemo(
     () => (agentsQuery.data ?? []).filter((agent) => agent.status !== "terminated"),
     [agentsQuery.data],
@@ -4519,9 +4513,9 @@ function AgentAccessSection({
           ? "Add here to inject this secret as an environment variable at run start. API-access grants (fetched on demand, no env var) are managed from each agent's Secret access settings and shown below."
           : "These agents resolve the responsible user's value as an environment variable at run start."}
       </p>
-      {agentsQuery.isPending || agentsView.kind === "reconnecting" ? (
+      {agentsQuery.isPending ? (
         <p className="mt-2 text-(length:--text-micro) text-muted-foreground">Loading agents…</p>
-      ) : agentsView.kind === "error" ? (
+      ) : agentsQuery.isError ? (
         <p className="mt-2 text-(length:--text-micro) text-muted-foreground">
           Agent list unavailable. Manage access from each agent&apos;s configuration instead.
         </p>

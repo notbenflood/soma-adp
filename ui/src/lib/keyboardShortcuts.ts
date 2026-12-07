@@ -6,6 +6,8 @@ export const KEYBOARD_SHORTCUT_TEXT_INPUT_SELECTOR = [
   "[contenteditable='plaintext-only']",
   "[role='textbox']",
   "[role='combobox']",
+  "[role='listbox']",
+  "[role='menu']",
 ].join(", ");
 
 const PAGE_SEARCH_SHORTCUT_SELECTOR = "[data-page-search-target='true']";

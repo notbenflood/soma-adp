@@ -101,7 +101,7 @@ describe("SidePanelTabs", () => {
     expect(separators[0]?.parentElement?.querySelector('[data-side-panel-tab-target="inactive-two"]')).not.toBeNull();
   });
 
-  it("highlights the active Streamlined tab and lets capped tabs shrink together", () => {
+  it("renders icons and dividers with a compact close button beside each label", () => {
     act(() => {
       root.render(
         <TooltipProvider>
@@ -123,8 +123,11 @@ describe("SidePanelTabs", () => {
     const tabs = container.querySelectorAll<HTMLButtonElement>('[role="tab"]');
     expect(tabs).toHaveLength(2);
     expect(tabs[0]?.className).toContain("text-sm");
-    expect(tabs[0]?.querySelector("svg")).toBeNull();
-    expect(container.querySelectorAll('[data-side-panel-tab-separator="true"]')).toHaveLength(0);
+    expect(tabs[0]?.querySelector(".lucide-sliders-horizontal")).not.toBeNull();
+    expect(tabs[1]?.querySelector(".lucide-file-text")).not.toBeNull();
+    const separators = container.querySelectorAll('[data-side-panel-tab-separator="true"]');
+    expect(separators).toHaveLength(1);
+    expect(separators[0]?.parentElement?.contains(tabs[1]!)).toBe(true);
 
     const propertiesWrapper = container.querySelector<HTMLElement>('[data-side-panel-tab-wrapper="properties"]');
     expect(propertiesWrapper?.className).toContain("h-7");
@@ -136,26 +139,25 @@ describe("SidePanelTabs", () => {
     expect(propertiesWrapper?.style.width).toBe("");
     expect(propertiesWrapper?.parentElement?.className)
       .toContain("mx-0.75");
-    expect(propertiesWrapper?.parentElement?.className).toContain("side-panel-streamlined-tab");
+    expect(propertiesWrapper?.parentElement?.className).toContain("w-max");
     expect(propertiesWrapper?.parentElement?.className).toContain("shrink");
     expect(propertiesWrapper?.parentElement?.className).not.toContain("shrink-0");
     expect(propertiesWrapper?.parentElement?.className)
       .toContain("max-w-(--side-panel-streamlined-tab-max-width)");
 
-    const planLabel = container.querySelector<HTMLElement>('[data-side-panel-tab-target="document:plan"] span');
+    const planLabel = Array.from(tabs[1]!.children).find((child) => child.textContent === "Implementation plan");
     expect(planLabel?.className).toContain("text-left");
-    expect(planLabel?.className).toContain("flex-auto");
-    expect(tabs[0]?.className).toContain("pl-(--side-panel-streamlined-tab-padding-left)");
-    expect(tabs[0]?.className).toContain("pr-6");
+    expect(tabs[0]?.className).toContain("pr-0.5");
     const tabList = container.querySelector<HTMLElement>('[role="tablist"]');
     expect(tabList?.className).toContain("overflow-x-auto");
     expect(tabList?.className).not.toContain("overflow-hidden");
     expect(tabList?.firstElementChild?.className).toContain("w-full");
     expect(tabList?.firstElementChild?.className).toContain("justify-start");
-    expect((tabList?.firstElementChild as HTMLElement)?.style.getPropertyValue("--side-panel-streamlined-tab-count")).toBe("2");
     const planCloseButton = container.querySelector<HTMLButtonElement>('button[aria-label="Close Implementation plan"]');
     expect(planCloseButton?.className).toContain("opacity-0");
-    expect(planCloseButton?.className).toContain("right-0.5");
+    expect(planCloseButton?.previousElementSibling).toBe(tabs[1]);
+    expect(planCloseButton?.className).toContain("shrink-0");
+    expect(planCloseButton?.className).not.toContain("absolute");
     expect(planCloseButton?.className).toContain("rounded-full");
     expect(planCloseButton?.className).toContain("hover:bg-accent");
     expect(planCloseButton?.className).toContain("side-panel-tab-close-motion");
@@ -170,7 +172,7 @@ describe("SidePanelTabs", () => {
     expect(addButton?.className).toContain("hover:bg-accent");
   });
 
-  it("keeps a lone Streamlined tab at the preferred minimum and below the cap", () => {
+  it("keeps a lone tab at its content width with a minimum and maximum", () => {
     act(() => {
       root.render(
         <TooltipProvider>
@@ -200,8 +202,8 @@ describe("SidePanelTabs", () => {
     )?.parentElement;
     expect(tabTrack?.className).toContain("w-full");
     expect(tabTrack?.className).toContain("justify-start");
-    expect(propertiesWrapper?.className).not.toContain("w-max");
-    expect(propertiesWrapper?.className).toContain("side-panel-streamlined-tab");
+    expect(propertiesWrapper?.className).toContain("w-max");
+    expect(propertiesWrapper?.className).toContain("min-w-(--side-panel-streamlined-tab-collapse-floor)");
     expect(propertiesWrapper?.className).toContain("max-w-(--side-panel-streamlined-tab-max-width)");
     expect(propertiesWrapper?.className).not.toContain("flex-1");
   });

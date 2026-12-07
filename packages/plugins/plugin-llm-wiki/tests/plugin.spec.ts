@@ -387,6 +387,11 @@ beforeEach(() => {
         { "data-testid": "plugin-issues-list" },
         `Issues table · ${props.projectId ?? "no-project"} · ${props.filters?.originKindPrefix ?? "no-origin-filter"}`,
       ),
+      PluginSelect: ({ defaultValue, options, "aria-label": label }: {
+        defaultValue?: string;
+        options: readonly { value: string; label: string }[];
+        "aria-label": string;
+      }) => createElement("button", { type: "button", "aria-label": label }, options.find((option) => option.value === defaultValue)?.label),
       MarkdownBlock: ({ content }: { content: string }) => createElement("div", { "data-testid": "markdown-block" }, content),
       MarkdownEditor: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => createElement("textarea", {
         "data-testid": "markdown-editor",
@@ -1243,6 +1248,8 @@ Duplicate headings receive stable suffixes.
 
     const markup = renderWikiPage();
 
+    expect(markup).toContain('aria-label="Min source age before processing">15 min');
+    expect(markup).toContain('aria-label="Stale window threshold">72 h');
     expect(markup).toContain("Agent execution");
     expect(markup).toContain("Assigned maintainer");
     expect(markup).toContain("Wiki Maintainer · claude local");

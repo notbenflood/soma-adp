@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyRunLiveness } from "../services/run-liveness.ts";
+import { classifyRunLiveness, EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON } from "../services/run-liveness.ts";
 
 const baseInput = {
   runStatus: "succeeded",
@@ -18,6 +18,26 @@ const baseInput = {
 };
 
 describe("run liveness classifier", () => {
+  const operatorStop = { source: "operator", expected: true, initiator: { type: "user", id: "board-user" },
+    reason: "Cancelled by a board operator", recordedAt: "2026-11-05T16:54:45.693Z" };
+  it("leaves expected operator cancellation without a failure or inferred task outcome", () => {
+    const result = classifyRunLiveness({ ...baseInput, runStatus: "cancelled", errorCode: "cancelled",
+      resultJson: { cancellation: operatorStop, summary: "Next action: continue implementing" } });
+    expect(result).toMatchObject({ livenessState: null, livenessReason: EXPECTED_OPERATOR_CANCELLATION_LIVENESS_REASON,
+      actionability: "unknown", nextAction: null, lastUsefulActionAt: null });
+  });
+  it.each([
+    { ...operatorStop, expected: false },
+    { ...operatorStop, source: "provider" },
+    { ...operatorStop, initiator: { type: "agent" } },
+    { expected: true, source: "operator", initiator: { type: "user" } },
+  ])("keeps unexpected or unverified cancellation classified as failed (%j)", cancellation => {
+    expect(classifyRunLiveness({ ...baseInput, runStatus: "cancelled", resultJson: { cancellation } }).livenessState).toBe("failed");
+  });
+  it("does not let stop metadata mask an actual failed run", () => {
+    expect(classifyRunLiveness({ ...baseInput, runStatus: "failed", resultJson: { cancellation: operatorStop } }).livenessState).toBe("failed");
+  });
+
   it("classifies text-only future work as plan_only", () => {
     const classification = classifyRunLiveness({
       ...baseInput,

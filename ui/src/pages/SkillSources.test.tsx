@@ -3,10 +3,10 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SkillSource } from '@paperclipai/shared';
 import { SkillSources } from './SkillSources';
-import { ApiError } from '@/api/client';
+import { instanceSettingsApi } from '@/api/instanceSettings';
 import { skillSourcesApi } from '@/api/skillSources';
+import { ApiError } from '@/api/client';
 import { sourceFixture } from '../../storybook/fixtures/githubSkillSources';
 
 const context = vi.hoisted(() => ({ navigate: vi.fn(), breadcrumbs: vi.fn(), sourceId: 'new', streamlinedEnabled: true }));
@@ -17,8 +17,8 @@ vi.mock('@/lib/router', () => ({
   useNavigate: () => context.navigate,
   useParams: () => ({ sourceId: context.sourceId }),
 }));
+vi.mock('@/api/instanceSettings', () => ({ instanceSettingsApi: { getRuntimeSources: vi.fn() } }));
 vi.mock('@/api/skillSources', () => ({ skillSourcesApi: { list: vi.fn(), projectRepositories: vi.fn(), adoptProject: vi.fn(), settings: vi.fn(), branches: vi.fn(), repositories: vi.fn(), discoverStream: vi.fn(), create: vi.fn(), select: vi.fn(), refresh: vi.fn(), disconnect: vi.fn() } }));
-vi.mock('@/hooks/useStreamlinedUiEnabled', () => ({ useStreamlinedUiEnabled: () => ({ enabled: context.streamlinedEnabled, loaded: true }) }));
 
 const repos = {
   connections: [{ id: 'personal', name: 'Personal' }, { id: 'shared', name: 'Engineering' }],
@@ -29,11 +29,6 @@ const repos = {
   ],
 };
 const discovery = { repositoryId: '1', repositoryUrl: 'https://github.com/acme/team-skills', fullName: 'acme/team-skills', trackingRef: 'feature/new-skills', commitSha: 'a'.repeat(40), candidates: [], warnings: [] };
-const connectedSource: SkillSource = {
-  id: 'source-1', companyId: 'company-1', repositoryId: '1', repositoryUrl: 'https://github.com/acme/team-skills', fullName: 'acme/team-skills',
-  trackingRef: 'HEAD', connectionId: 'shared', excludedFolders: [], enabled: true, revision: 1,
-  lastAttemptAt: null, lastSuccessAt: null, lastScanCommit: null, lastError: null, entries: [],
-};
 let root: Root;
 let host: HTMLDivElement;
 let client: QueryClient;
@@ -56,6 +51,11 @@ beforeEach(() => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+  vi.mocked(instanceSettingsApi.getRuntimeSources).mockResolvedValue({
+    skillsRoot: null,
+    linkedProjectWorkspacesDisabledByServer: false,
+    remoteLinkedProjectWorkspacesDisabledByServer: false,
+  });
   vi.mocked(skillSourcesApi.list).mockResolvedValue([]);
   vi.mocked(skillSourcesApi.projectRepositories).mockResolvedValue([]);
   vi.mocked(skillSourcesApi.repositories).mockResolvedValue(structuredClone(repos));
@@ -71,6 +71,19 @@ afterEach(async () => {
 });
 
 describe('GitHub skill source import', () => {
+  it('shows the read-only local runtime source when available', async () => {
+    context.sourceId = '';
+    vi.mocked(instanceSettingsApi.getRuntimeSources).mockResolvedValue({
+      skillsRoot: { path: '/configured/skills', available: true },
+      linkedProjectWorkspacesDisabledByServer: false,
+      remoteLinkedProjectWorkspacesDisabledByServer: false,
+    });
+    await mount();
+    expect(host.textContent).toContain('Local runtime source');
+    expect(host.textContent).toContain('/configured/skills');
+    expect(host.textContent).toContain('Managed by server config.');
+  });
+
   it('keeps the Skills views available while managing Sources', async () => {
     context.sourceId = '';
     await mount();
@@ -382,10 +395,10 @@ describe('GitHub skill source import', () => {
     await act(async () => menu.click()); await flush();
     return source;
   }
-  it('requires a keep-or-delete choice and cancellation leaves the source intact', async () => {
+  it('provides pause guidance and cancellation leaves the source intact', async () => {
     await openRemoval();
-    expect(button('Disconnect source').disabled).toBe(true);
-    expect(document.querySelector('[role="radio"][tabindex="0"]')?.textContent).toContain('Keep editable copies');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('turn off automatic updates');
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Keep editable copies');
     expect(skillSourcesApi.disconnect).not.toHaveBeenCalled();
     await act(async () => button('Cancel').click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -397,82 +410,41 @@ describe('GitHub skill source import', () => {
       vi.mocked(skillSourcesApi.list).mockResolvedValue([]);
       return { id: source.id, copiedCount: 0, deletedCount: 2 };
     });
-    const choice = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(el => el.textContent?.startsWith('Delete skills'))!;
-    await act(async () => choice.click());
+
     await act(async () => button('Remove source').click()); await flush(); await flush();
     expect(skillSourcesApi.disconnect).toHaveBeenCalledWith('company-1', source.id, { revision: source.revision, skills: 'delete' });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(document.body.textContent).not.toContain('acme/team-skills');
   });
-  it('reloads a stale confirmation and requires a new choice for the updated skill count', async () => {
+  it('reloads a stale confirmation and requires confirmation for the updated skill count', async () => {
     const source = await openRemoval();
     vi.mocked(skillSourcesApi.disconnect).mockRejectedValueOnce(new ApiError('Source changed. Reload before disconnecting.', 409, {}));
-    await act(async () => document.querySelector<HTMLButtonElement>('[role="radio"]')!.click());
+
     await act(async () => button('Disconnect source').click()); await flush();
     expect(button('Disconnect source').disabled).toBe(true);
     vi.mocked(skillSourcesApi.list).mockResolvedValue([{ ...source, revision: source.revision + 1, entries: source.entries.slice(0, 1) }]);
     await act(async () => button('Reload source').click()); await flush(); await flush();
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('1 imported skill');
     expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull();
-    expect(button('Disconnect source').disabled).toBe(true);
-    await act(async () => document.querySelector<HTMLButtonElement>('[role="radio"]')!.click());
+    expect(button('Disconnect source').disabled).toBe(false);
+
     vi.mocked(skillSourcesApi.disconnect).mockImplementation(async () => {
       vi.mocked(skillSourcesApi.list).mockResolvedValue([]);
-      return { id: source.id, copiedCount: 1, deletedCount: 0 };
+      return { id: source.id, copiedCount: 0, deletedCount: 1 };
     });
     await act(async () => button('Disconnect source').click()); await flush(); await flush();
-    expect(skillSourcesApi.disconnect).toHaveBeenLastCalledWith('company-1', source.id, { revision: source.revision + 1, skills: 'copy' });
+    expect(skillSourcesApi.disconnect).toHaveBeenLastCalledWith('company-1', source.id, { revision: source.revision + 1, skills: 'delete' });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
-  it('sends the keep-copy choice and keeps failures in the confirmation for retry', async () => {
+  it('keeps a disconnect failure in the confirmation for retry', async () => {
     const source = await openRemoval();
     vi.mocked(skillSourcesApi.disconnect).mockRejectedValue(new Error('Source changed. Reload before disconnecting.'));
-    const choice = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(el => el.textContent?.startsWith('Keep editable copies'))!;
-    await act(async () => choice.click());
+
     await act(async () => button('Disconnect source').click()); await flush();
-    expect(skillSourcesApi.disconnect).toHaveBeenCalledWith('company-1', source.id, { revision: source.revision, skills: 'copy' });
+    expect(skillSourcesApi.disconnect).toHaveBeenCalledWith('company-1', source.id, { revision: source.revision, skills: 'delete' });
     expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('Source changed');
     expect(button('Disconnect source').disabled).toBe(false);
     expect(document.querySelector('section[aria-label="acme/team-skills"]')).not.toBeNull();
-    const other = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(el => el.textContent?.startsWith('Delete skills'))!;
-    await act(async () => other.click()); await flush();
-    expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull();
   });
 
-});
-
-describe('Skill sources list read resilience', () => {
-  it('keeps loaded sources visible when a refetch fails during an outage', async () => {
-    context.sourceId = '';
-    vi.mocked(skillSourcesApi.list).mockResolvedValue([connectedSource]);
-    await mount();
-    expect(document.body.textContent).toContain('acme/team-skills');
-
-    vi.mocked(skillSourcesApi.list).mockRejectedValue(new ApiError('Paperclip is restarting.', 503, { error: 'tenant_app_unavailable' }));
-    await act(async () => { await client.invalidateQueries(); });
-    await flush(); await flush();
-
-    expect(skillSourcesApi.list).toHaveBeenCalledTimes(2);
-    expect(document.body.textContent).toContain('acme/team-skills');
-    expect(document.querySelector('[data-query-view="error"]')).toBeNull();
-    expect(document.body.textContent).not.toContain('Paperclip is restarting.');
-  });
-  it('shows readable copy and a Retry button when the sources list fails to load', async () => {
-    context.sourceId = '';
-    vi.mocked(skillSourcesApi.list).mockRejectedValueOnce(new ApiError('Boom', 500, { error: 'Boom' })).mockResolvedValue([connectedSource]);
-    await mount();
-
-    const errorState = document.querySelector('[data-query-view="error"]');
-    expect(errorState?.textContent).toContain("Couldn't load skill sources");
-    expect(errorState?.textContent).toContain('Boom');
-    expect(document.body.textContent).not.toContain('No repositories added yet');
-    expect(button('Retry')).toBeTruthy();
-
-    await act(async () => button('Retry').click());
-    await flush(); await flush();
-
-    expect(skillSourcesApi.list).toHaveBeenCalledTimes(2);
-    expect(document.body.textContent).toContain('acme/team-skills');
-    expect(document.querySelector('[data-query-view="error"]')).toBeNull();
-  });
 });

@@ -11,7 +11,6 @@ const EMPTY_ARCHIVED_ISSUE_IDS: ReadonlySet<string> = new Set();
 
 type InboxArchiveGuardState = {
   issueIds: ReadonlySet<string>;
-  tokens: Map<string, symbol>;
   listeners: Set<() => void>;
   confirmationTimers: Map<string, ReturnType<typeof setTimeout>>;
   maximumTimers: Map<string, ReturnType<typeof setTimeout>>;
@@ -37,7 +36,6 @@ function getInboxArchiveGuard(companyId: string): InboxArchiveGuardState {
 
   const created: InboxArchiveGuardState = {
     issueIds: EMPTY_ARCHIVED_ISSUE_IDS,
-    tokens: new Map(),
     listeners: new Set(),
     confirmationTimers: new Map(),
     maximumTimers: new Map(),
@@ -62,17 +60,12 @@ function clearArchiveGuardTimer(
 
 export function beginLocalInboxArchive(companyId: string, issueId: string) {
   const state = getInboxArchiveGuard(companyId);
-  const token = Symbol();
-  state.tokens.set(issueId, token);
   clearArchiveGuardTimer(state.confirmationTimers, issueId);
   clearArchiveGuardTimer(state.maximumTimers, issueId);
 
   const issueIds = new Set(state.issueIds);
   issueIds.add(issueId);
   publishInboxArchiveGuard(state, issueIds);
-  return () => {
-    if (state.tokens.get(issueId) === token) clearLocalInboxArchive(companyId, issueId);
-  };
 }
 
 export function boundLocalInboxArchive(companyId: string, issueId: string) {
@@ -98,7 +91,6 @@ export function confirmLocalInboxArchive(companyId: string, issueId: string) {
 export function clearLocalInboxArchive(companyId: string, issueId: string) {
   const state = inboxArchiveGuards.get(companyId);
   if (!state) return;
-  state.tokens.delete(issueId);
   clearArchiveGuardTimer(state.confirmationTimers, issueId);
   clearArchiveGuardTimer(state.maximumTimers, issueId);
   if (!state.issueIds.has(issueId)) {
@@ -237,6 +229,8 @@ export function restoreIssueToInboxCaches(
 
 export function invalidateInboxIssueQueries(queryClient: QueryClient, companyId: string) {
   return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["archived-chats", companyId] }),
+    queryClient.invalidateQueries({ queryKey: ["task-navigation", companyId] }),
     ...inboxIssueQueryPrefixes(companyId).map((queryKey) =>
       queryClient.invalidateQueries({ queryKey }),
     ),

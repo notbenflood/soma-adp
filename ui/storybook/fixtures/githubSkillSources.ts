@@ -150,10 +150,6 @@ export function installFixtures(empty: boolean, needsConnection: boolean, option
     companySkillsApi.testInputs = async () => [];
     companySkillsApi.testRuns = async () => [];
     companySkillsApi.testRunTemplates = async () => [];
-    companySkillsApi.forkPrecheck = async (_companyId, id) => {
-      const skill = detail(id);
-      return { skillId: id, original: { id, name: skill.name, slug: skill.slug, sourceType: skill.sourceType, sourceLocator: skill.sourceLocator, sourceRef: skill.sourceRef }, agentUsageCount: skill.attachedAgentCount, usedByAgents: skill.usedByAgents, existingForks: [] };
-    };
     foldersApi.list = async () => ({ kind: 'skill', folders: [], allCount: sourceSkills().length, unfiledCount: sourceSkills().length });
     agentsApi.list = async () => structuredClone(demoAgents);
     agentsApi.skills = async id => ({ adapterType: 'codex_local', supported: true, mode: 'persistent', desiredSkills: (assigned.get(id) ?? []).map(entry => entry.key), desiredSkillEntries: assigned.get(id) ?? [], entries: [], warnings: [] });

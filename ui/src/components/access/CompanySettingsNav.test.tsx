@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+vi.mock("@/context/CompanyContext", () => ({ useCompany: () => ({ selectedCompanyId: "company-1" }) }));
+vi.mock("@/plugins/slots", async (importOriginal) => ({ ...await importOriginal<object>(), useCompanyNavigationSlot: () => navigationUiState.enabled ? { id: "tree" } : null }));
+
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "@/lib/queryKeys";
 import { CompanySettingsNav, getCompanySettingsTab } from "./CompanySettingsNav";
 
+const navigationUiState = vi.hoisted(() => ({ enabled: false }));
 let currentPathname = "/company/settings";
 const navigateMock = vi.hoisted(() => vi.fn());
 const pageTabBarMock = vi.hoisted(() => vi.fn());
@@ -51,9 +55,13 @@ async function act(callback: () => void | Promise<void>) {
 }
 
 describe("CompanySettingsNav", () => {
+  it("recognizes Archived chats within company-prefixed Settings routes", () => {
+    expect(getCompanySettingsTab("/PAP/company/settings/archived-chats")).toBe("archived-chats");
+  });
   let container: HTMLDivElement;
 
   beforeEach(() => {
+    navigationUiState.enabled = false;
     container = document.createElement("div");
     document.body.appendChild(container);
     currentPathname = "/company/settings";
@@ -131,6 +139,7 @@ describe("CompanySettingsNav", () => {
         value: "members",
         items: [
           { value: "general", label: "General" },
+          { value: "archived-chats", label: "Archived chats" },
           { value: "export", label: "Export" },
           { value: "import", label: "Import" },
           { value: "members", label: "Members" },
@@ -173,6 +182,7 @@ describe("CompanySettingsNav", () => {
     );
     expect(renderedValues).toEqual([
       "general",
+      "archived-chats",
       "export",
       "import",
       "members",
@@ -229,4 +239,14 @@ describe("CompanySettingsNav", () => {
       root.unmount();
     });
   });
+  it("exposes all organization management destinations as tabs in the tree experience", async () => {
+    navigationUiState.enabled = true;
+    const container = document.createElement("div"), root = createRoot(container);
+    await act(async () => renderNav(root));
+    const values = pageTabBarMock.mock.calls.at(-1)?.[0]?.items.map((item: { value: string }) => item.value);
+    expect(values).toEqual(expect.arrayContaining(["projects", "agents", "skills", "connectors", "org"]));
+    for (const value of ["timeline", "costs", "activity", "commentary"]) expect(values).not.toContain(value);
+    await act(async () => root.unmount());
+  });
+
 });

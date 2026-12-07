@@ -21,7 +21,7 @@ describe("task views registry (PAP-670)", () => {
   it("routes My-work views to the inbox surface with a tab, and organization views to the task list with statuses", () => {
     const [myWork, organization] = TASK_VIEW_GROUPS;
 
-    expect(myWork.views.map((view) => view.inboxTab)).toEqual(["mine", "unread", "blocked", "recent", "all"]);
+    expect(myWork.views.map((view) => view.inboxTab)).toEqual(["mine", "blocked", "recent", "all"]);
     for (const view of myWork.views) {
       expect(view.surface).toBe("inbox");
       expect(view.statuses).toBeUndefined();
@@ -33,7 +33,7 @@ describe("task views registry (PAP-670)", () => {
       expect(Array.isArray(view.statuses)).toBe(true);
     }
     expect(taskView("all").statuses).toEqual([]);
-    expect(taskView("active").statuses).toEqual(["todo", "in_progress", "monitoring", "in_review", "blocked"]);
+    expect(taskView("active").statuses).toEqual(["todo", "in_progress", "in_review", "blocked"]);
     expect(taskView("backlog").statuses).toEqual(["backlog"]);
     expect(taskView("done").statuses).toEqual(["done", "cancelled"]);
   });
@@ -58,7 +58,7 @@ describe("task views registry (PAP-670)", () => {
   it("maps the retired /inbox/* tabs onto views — /inbox/all becomes Everything, not All tasks", () => {
     expect(taskViewForInboxTab("mine")).toBe("mine");
     expect(taskViewForInboxTab("recent")).toBe("recent");
-    expect(taskViewForInboxTab("unread")).toBe("unread");
+    expect(taskViewForInboxTab("unread")).toBe("mine");
     expect(taskViewForInboxTab("blocked")).toBe("blocked");
     expect(taskViewForInboxTab("all")).toBe("everything");
     expect(taskViewForInboxTab("requests")).toBe(DEFAULT_TASK_VIEW);

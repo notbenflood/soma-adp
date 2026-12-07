@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Agent } from "@paperclipai/shared";
-import { buildAgentUpdatePatch, type AgentConfigOverlay } from "./agent-config-patch";
+import { buildAgentUpdatePatch, buildAgentAdapterConfigForTest, type AgentConfigOverlay } from "./agent-config-patch";
 
 function makeAgent(): Agent {
   return {
@@ -59,6 +59,23 @@ function makeOverlay(patch?: Partial<AgentConfigOverlay>): AgentConfigOverlay {
 }
 
 describe("buildAgentUpdatePatch", () => {
+  it("tests the native switch config that Save submits, without old CLI engine or command", () => {
+    const agent = makeAgent();
+    agent.adapterType = "codex_local";
+    agent.adapterConfig = {
+      command: "/installed/bin/codex", engine: "cli", model: "gpt-6.1-sol",
+      cwd: "/work", env: { CODEX_HOME: "/managed/home" },
+      dangerouslyBypassApprovalsAndSandbox: true,
+    };
+    const overlay = makeOverlay({ adapterType: "paperclip_runner", adapterConfig: { provider: "codex", model: "gpt-6.1-sol" } });
+    const preview = buildAgentAdapterConfigForTest(agent, overlay);
+    expect(preview).toEqual(buildAgentUpdatePatch(agent, overlay).adapterConfig);
+    expect(preview).toEqual({ provider: "codex", model: "gpt-6.1-sol", cwd: "/work", env: { CODEX_HOME: "/managed/home" } });
+    expect(preview).not.toHaveProperty("engine");
+    expect(preview).not.toHaveProperty("command");
+    expect(preview).not.toHaveProperty("dangerouslyBypassApprovalsAndSandbox");
+  });
+
   it("merges the agent-scoped provider trace debug setting into runtime config", () => {
     const patch = buildAgentUpdatePatch(
       makeAgent(),

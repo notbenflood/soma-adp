@@ -1539,10 +1539,6 @@ function commandForOperation(
       };
     case "request_review":
       return { kind: "request_review", summary: requireString(input.summary) };
-    case "create_skill":
-      return { kind: "create_skill", name: requireString(input.name),
-        slug: typeof input.slug === "string" ? input.slug : undefined,
-        description: requireString(input.description), markdown: requireString(input.markdown) };
     case "update_skill":
       return { kind: "update_skill", skillId: requireString(input.skillId),
         expectedVersionId: requireString(input.expectedVersionId), markdown: requireString(input.markdown) };

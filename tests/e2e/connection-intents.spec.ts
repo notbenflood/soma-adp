@@ -180,7 +180,7 @@ test("AgentMail request shows a durable inline key card in agent chat", async ({
   const settings = await json(await request.get("/api/instance/settings/experimental"));
   try {
     await json(await request.patch("/api/instance/settings/experimental", { data: {
-      enableAgentChat: true, enableChatConnectors: true, enableClassicTaskInterface: false,
+      enableAgentChat: true, enableChatConnectors: true,
     } }));
     const seed = await newCompany(request);
     const agent = await createAgent(request, seed.companyId, "Email requester");
@@ -220,7 +220,7 @@ if (result.state !== "needs_user_action") throw new Error("Expected an inline ca
     await expect(form.locator("input")).toHaveCount(1);
     await expect(form.getByLabel("API key")).toHaveAttribute("type", "password");
     await expect(form.getByRole("link", { name: "Get an AgentMail API key" })).toHaveAttribute("href", "https://console.agentmail.to/dashboard/api-keys");
-    await expect(form.locator('[role="radiogroup"], [role="combobox"], select')).toHaveCount(0);
+    await expect(form.locator('[role="radiogroup"], [role="combobox"], select:not([aria-hidden="true"])')).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(form.getByRole("button", { name: "Connect AgentMail" })).toBeDisabled();
     const card = page.getByTestId("connection-intent-focus-target");
@@ -240,7 +240,7 @@ if (result.state !== "needs_user_action") throw new Error("Expected an inline ca
   } finally {
     await json(await request.patch("/api/instance/settings/experimental", { data: {
       enableAgentChat: settings.enableAgentChat, enableChatConnectors: settings.enableChatConnectors,
-      enableClassicTaskInterface: settings.enableClassicTaskInterface,
+
     } }));
   }
 });

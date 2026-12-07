@@ -7,7 +7,6 @@ import { useCompany } from "@/context/CompanyContext";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { queryKeys } from "@/lib/queryKeys";
 import { toolsApi } from "@/api/tools";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppLogo } from "./AppLogo";
@@ -75,9 +74,6 @@ export function AppNotConnected() {
     queryFn: () => toolsApi.listConnectionGrants(previousConnection!.id),
     enabled: !!previousConnection && !!activeTab,
   });
-  const applicationsView = useQueryView(applicationsQuery);
-  const connectionsView = useQueryView(connectionsQuery);
-  const grantsView = useQueryView(grantsQuery);
 
   const appName = application?.name ?? "App";
   useEffect(() => {
@@ -102,22 +98,7 @@ export function AppNotConnected() {
   if (!applicationId || !activeTab) {
     return <Navigate to={applicationId ? appApplicationTabHref(applicationId, "permissions") : "/apps"} replace />;
   }
-  const loadFailure = [applicationsView, connectionsView].find((view) => view.kind === "error");
-  if (loadFailure) {
-    return (
-      <QueryErrorState
-        size="page"
-        error={loadFailure.error}
-        action="load this app"
-        onRetry={loadFailure.retry}
-        retrying={loadFailure.isFetching}
-      />
-    );
-  }
-  if (
-    applicationsQuery.isLoading || connectionsQuery.isLoading
-    || applicationsView.kind === "reconnecting" || connectionsView.kind === "reconnecting"
-  ) {
+  if (applicationsQuery.isLoading || connectionsQuery.isLoading) {
     return (
       <div className="max-w-3xl space-y-3">
         <Skeleton className="h-10 w-64" />
@@ -166,9 +147,9 @@ export function AppNotConnected() {
         && grantsQuery.data?.capabilities.canConnectAsCurrentUser,
       )
       : grantsQuery.data?.capabilities.canConfigure === true);
-  const reconnectUnavailableMessage = grantsQuery.isLoading || grantsView.kind === "reconnecting"
+  const reconnectUnavailableMessage = grantsQuery.isLoading
     ? "Checking who can reconnect this identity…"
-    : grantsView.kind === "error"
+    : grantsQuery.isError
       ? "We couldn't verify who can reconnect this identity. Reload the page to try again."
       : previousConnection?.credentialPolicy === "per_user"
         && retainedPersonalUserId !== grantsQuery.data?.currentUserId

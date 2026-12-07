@@ -7,6 +7,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { User } from "lucide-react";
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cn } from "../lib/utils";
 import { roleLabels } from "./agent-config-primitives";
 
@@ -18,6 +19,7 @@ export function ReportsToPicker({
   excludeAgentIds = [],
   disabledEmptyLabel = "Reports to: N/A (CEO)",
   chooseLabel = "Reports to...",
+  triggerLabel = "Reports to",
 }: {
   agents: Agent[];
   value: string | null;
@@ -26,12 +28,17 @@ export function ReportsToPicker({
   excludeAgentIds?: string[];
   disabledEmptyLabel?: string;
   chooseLabel?: string;
+  triggerLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const exclude = new Set(excludeAgentIds);
   const rows = agents.filter(
     (a) => a.status !== "terminated" && !exclude.has(a.id),
   );
+  function select(id: string | null) {
+    onChange(id);
+    setOpen(false);
+  }
   const current = value ? agents.find((a) => a.id === value) : null;
   const terminatedManager = current?.status === "terminated";
   const unknownManager = Boolean(value && !current);
@@ -47,6 +54,7 @@ export function ReportsToPicker({
             disabled && "opacity-60 cursor-not-allowed",
           )}
           disabled={disabled}
+          aria-label={triggerLabel + (current ? ` ${current.name}` : "")}
         >
           {unknownManager ? (
             <>
@@ -75,51 +83,34 @@ export function ReportsToPicker({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-48 p-1" align="start">
-        <button
-          type="button"
-          className={cn(
-            "flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded hover:bg-accent/50",
-            value === null && "bg-accent",
-          )}
-          onClick={() => {
-            onChange(null);
-            setOpen(false);
-          }}
-        >
-          No manager
-        </button>
+      <PopoverContent className="w-72 max-w-[calc(100vw-2rem)] p-0" align="start">
         {terminatedManager && (
-          <div className="flex min-w-0 items-center gap-2 overflow-hidden px-2 py-1.5 text-xs text-muted-foreground border-b border-border mb-0.5">
-            <AgentAvatar agent={current} size={16} className="shrink-0 h-3 w-3"/>
-            <span className="min-w-0 truncate">
-              Current: {current.name} (terminated)
-            </span>
-          </div>
+          <p className="border-b px-3 py-2 text-xs text-muted-foreground">Current manager: {current.name} (terminated)</p>
         )}
         {unknownManager && (
-          <div className="px-2 py-1.5 text-xs text-muted-foreground border-b border-border mb-0.5">
-            Saved manager is missing from this organization. Choose a new manager or clear.
-          </div>
+          <p className="border-b px-3 py-2 text-xs text-muted-foreground">The saved manager is missing. Choose another agent or clear it.</p>
         )}
-        {rows.map((a) => (
-          <button
-            type="button"
-            key={a.id}
-            className={cn(
-              "flex items-center gap-2 w-full min-w-0 px-2 py-1.5 text-xs rounded hover:bg-accent/50 overflow-hidden",
-              a.id === value && "bg-accent",
-            )}
-            onClick={() => {
-              onChange(a.id);
-              setOpen(false);
-            }}
-          >
-            <AgentAvatar agent={a} size={16} className="shrink-0 h-3 w-3 text-muted-foreground"/>
-            <span className="min-w-0 truncate">{a.name}</span>
-            <span className="text-muted-foreground ml-auto shrink-0">{roleLabels[a.role] ?? a.role}</span>
-          </button>
-        ))}
+        <Command>
+          <CommandInput aria-label="Search managers" placeholder="Search managers…" />
+          <CommandList>
+            <CommandEmpty>No matching agents.</CommandEmpty>
+            <CommandItem value="no-manager" keywords={["none", "board"]} onSelect={() => select(null)}>
+              No manager
+            </CommandItem>
+            {rows.map((a) => (
+              <CommandItem
+                key={a.id}
+                value={a.id}
+                keywords={[a.name, a.title ?? "", roleLabels[a.role] ?? a.role]}
+                onSelect={() => select(a.id)}
+              >
+                <AgentAvatar agent={a} size={16} className="shrink-0" />
+                <span className="min-w-0 truncate">{a.name}</span>
+                <span className="ml-auto min-w-0 max-w-32 truncate text-xs text-muted-foreground">{a.title || roleLabels[a.role] || a.role}</span>
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
       </PopoverContent>
     </Popover>
   );

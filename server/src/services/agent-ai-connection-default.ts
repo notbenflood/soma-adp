@@ -1,5 +1,6 @@
 import {
   AI_PROVIDERS,
+  aiRoutingHarness,
   aiRuntimeConnectionBindingSchema,
   isAiConnectionCompatible,
   type AiConnectionBinding,
@@ -24,6 +25,7 @@ export function defaultAiConnectionForHire(
   config: Record<string, unknown>,
   managerBinding: unknown,
 ): AiRuntimeConnectionBinding | undefined {
+  if (aiRoutingHarness(adapterType, config.provider, config.acpxAgent) === "claude_local") return undefined;
   const compatible = (binding: AiConnectionBinding) =>
     isAiConnectionCompatible(binding, adapterType, config.model, config.provider, config.acpxAgent);
   const inherited = aiRuntimeConnectionBindingSchema.safeParse(managerBinding);

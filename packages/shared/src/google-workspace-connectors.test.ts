@@ -1,30 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { getConnectableAppDefinition } from "./app-definitions.js";
+import { getConnectableAppDefinition } from "./connection-metadata.js";
 import {
   GOOGLE_WORKSPACE_CONNECTOR_PROFILES as profiles, GOOGLE_WORKSPACE_SERVICES,
   googleWorkspaceGrantedScopes, googleWorkspaceToolTarget, isGoogleWorkspaceToolGranted,
   googleWorkspaceServiceGranted, isGoogleWorkspaceScopeGrant,
-  googleWorkspaceSelectedScopes, googleWorkspaceEffectiveScopes, GOOGLE_WORKSPACE_DEFAULT_SELECTION,
-  googleWorkspaceDraftRequestedScopes,
+  googleWorkspaceSelectedScopes, googleWorkspaceEffectiveScopes, googleWorkspaceSelectionForScopes, GOOGLE_WORKSPACE_DEFAULT_SELECTION,
 } from "./google-workspace-connectors.js";
 
 const scope = (value: string) => `https://www.googleapis.com/auth/${value}`;
 
 describe("combined Google Workspace consent", () => {
-  it("restores draft intent only for its exact identity and current service scopes", () => {
-    const binding = { companyId: "company", connectionId: "connection", actorType: "user", actorId: "owner",
-      grantKind: "user" as const, subjectId: "owner" };
-    const draft = { version: 1, ...binding, requestedScopes: [scope("gmail.readonly")] };
-    expect(googleWorkspaceDraftRequestedScopes(draft, binding)).toEqual([scope("gmail.readonly")]);
-    for (const field of ["companyId", "connectionId", "actorType", "actorId", "grantKind", "subjectId"] as const) {
-      expect(googleWorkspaceDraftRequestedScopes({ ...draft, [field]: "different" }, binding)).toBeNull();
-    }
-    for (const requestedScopes of [[], [scope("chat.messages.readonly")], [scope("contacts.readonly")], [scope("gmail.send")], "gmail.readonly"]) {
-      expect(googleWorkspaceDraftRequestedScopes({ ...draft, requestedScopes }, binding)).toBeNull();
-    }
-    expect(googleWorkspaceDraftRequestedScopes(undefined, binding)).toBeNull();
-  });
-
   it("defaults to Gmail, combined Drive, and Calendar write scopes without Chat or People", () => {
     const selected = googleWorkspaceSelectedScopes(GOOGLE_WORKSPACE_DEFAULT_SELECTION);
     expect(selected).toHaveLength(9);
@@ -44,15 +29,49 @@ describe("combined Google Workspace consent", () => {
     expect(googleWorkspaceEffectiveScopes([scope("documents")], [scope("documents.readonly")])).toEqual([scope("documents.readonly")]);
   });
   it("requests the existing union with one profile and preserves legacy definitions", () => {
-    const expected = [...new Set(Object.entries(profiles).filter(([key]) => key !== "workspace.all" && key !== "gmail.archive").flatMap(([, value]) => value.scopes))];
+    const expected = [...new Set(Object.entries(profiles).filter(([key]) => !["workspace.all", "gmail.archive", "tasks.read", "tasks.write", "contacts.write"].includes(key)).flatMap(([, value]) => value.scopes))];
     expect(profiles["workspace.all"].scopes).toEqual(expected);
     expect(expected).toHaveLength(21);
     expect(expected).not.toContain(scope("gmail.modify"));
     const app = getConnectableAppDefinition("google-workspace")!;
     expect(app.methods).toHaveLength(2);
     expect(app.methods.filter((method) => method.connectorProfile)).toHaveLength(1);
-    for (const method of app.methods) expect(method.defaults?.scopesHint).toEqual(expected.filter(scope => !/chat|contacts|directory|userinfo|\/calendar.readonly$/.test(scope)));
-    for (const profile of Object.values(GOOGLE_WORKSPACE_SERVICES)) expect(getConnectableAppDefinition(profiles[profile].appSlug)).not.toBeNull();
+    const existingScopes = expected.filter(scope => !/chat|contacts|directory|userinfo|\/calendar.readonly$/.test(scope));
+    for (const method of app.methods) expect(method.defaults?.scopesHint).toEqual(method.connectorProfile
+      ? existingScopes : [...existingScopes, scope("tasks.readonly"), scope("tasks"), scope("contacts.readonly"), scope("contacts")]);
+    for (const profile of Object.values(GOOGLE_WORKSPACE_SERVICES).filter(profile => profile !== "tasks.write")) {
+      expect(getConnectableAppDefinition(profiles[profile].appSlug)).not.toBeNull();
+    }
+  });
+
+  it("keeps combined Tasks and Contacts read-only and routed to their official MCP endpoints", () => {
+    const selection = { tasks: "read", contacts: "read" } as const;
+    const scopes = googleWorkspaceSelectedScopes(selection);
+    expect(scopes).toEqual([scope("contacts.readonly"), scope("tasks.readonly")]);
+    expect(googleWorkspaceSelectionForScopes(scopes)).toEqual(selection);
+    expect(isGoogleWorkspaceScopeGrant(scopes)).toBe(true);
+    expect(googleWorkspaceToolTarget("tasks__list_task_lists")?.serverUrl).toBe("https://tasksmcp.googleapis.com/mcp/v1self");
+    expect(isGoogleWorkspaceToolGranted("tasks__list_tasks", scopes)).toBe(true);
+    expect(isGoogleWorkspaceToolGranted("people__search_contacts", scopes)).toBe(true);
+    expect(isGoogleWorkspaceToolGranted("people__search_directory_people", scopes)).toBe(false);
+    expect(isGoogleWorkspaceToolGranted("tasks__create_task", scopes)).toBe(false);
+    expect(isGoogleWorkspaceToolGranted("people__create_contact", scopes)).toBe(false);
+  });
+
+  it("grants reviewed Tasks and Contacts writes only with the matching read/write scopes", () => {
+    const selection = { tasks: "write", contacts: "write" } as const;
+    const scopes = googleWorkspaceSelectedScopes(selection);
+    expect(scopes).toEqual([scope("contacts"), scope("tasks")]);
+    expect(googleWorkspaceSelectionForScopes(scopes)).toEqual(selection);
+    expect(isGoogleWorkspaceScopeGrant(scopes)).toBe(true);
+    expect(isGoogleWorkspaceToolGranted("tasks__list_task_lists", scopes)).toBe(true);
+    expect(isGoogleWorkspaceToolGranted("tasks__complete_task", scopes)).toBe(true);
+    expect(isGoogleWorkspaceToolGranted("people__update_contact", scopes)).toBe(true);
+    expect(isGoogleWorkspaceToolGranted("people__update_contact", [scope("tasks")])).toBe(false);
+    expect(googleWorkspaceToolTarget("people__update_contact")?.write).toBe(true);
+    expect(googleWorkspaceToolTarget("tasks__delete_task")).toBeNull();
+    expect(googleWorkspaceToolTarget("people__delete_contact")).toBeNull();
+    expect(googleWorkspaceEffectiveScopes([scope("tasks.readonly")], [scope("tasks")])).toEqual([scope("tasks.readonly")]);
   });
 
   it("accepts a nonempty subset but not missing or unrequested permissions", () => {

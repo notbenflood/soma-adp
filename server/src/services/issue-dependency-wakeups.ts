@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import type { Db } from "@paperclipai/db";
 import { agentWakeupRequests } from "@paperclipai/db";
@@ -173,6 +173,7 @@ function wakeCoversIssueBlockersResolvedReadyState(
   wake: {
     status: string;
     idempotencyKey: string | null;
+    dependencyReadyStateKey: string | null;
     requestedAt: Date;
   },
   keys: {
@@ -183,11 +184,10 @@ function wakeCoversIssueBlockersResolvedReadyState(
   },
 ): boolean {
   const idempotencyKey = wake.idempotencyKey;
-  if (!idempotencyKey) return false;
-
-  if (idempotencyKey === keys.cycleKey) {
+  if (idempotencyKey === keys.cycleKey || wake.dependencyReadyStateKey === keys.cycleKey) {
     return IDEMPOTENT_DEPENDENCY_WAKE_STATUS_SET.has(wake.status);
   }
+  if (!idempotencyKey) return false;
 
   if (idempotencyKey === keys.oldStateKey) {
     if (IN_FLIGHT_DEPENDENCY_WAKE_STATUS_SET.has(wake.status)) return true;
@@ -209,7 +209,8 @@ function wakeCoversIssueBlockersResolvedReadyState(
  *
  * - The cycle-aware state key matches a wake in any idempotent status
  *   (including `completed`). This suppresses a duplicate for the SAME ready
- *   state, including the current blocked cycle.
+ *   state, including the current blocked cycle. A native child completion can
+ *   cover that state while retaining a separate key for the revision delivered.
  * - The old no-cycle state key matches in-flight statuses (deploy overlap),
  *   or a `completed` wake whose `requestedAt` is at or after the current
  *   `blockedTransitionAt` (same cycle). A completed old-key wake from a
@@ -244,18 +245,26 @@ export async function findExistingIssueBlockersResolvedWakeForReadyState(
   const lookupKeys = [...new Set([cycleKey, oldStateKey, ...legacyKeyList])];
   const blockedTransitionAt = parseWakeCycleDate(input.blockedTransitionAt);
 
+  const dependencyReadyStateKey = sql<string | null>`${agentWakeupRequests.payload}->>'dependencyReadyStateKey'`;
   const rows = await db
     .select({
       id: agentWakeupRequests.id,
       status: agentWakeupRequests.status,
       idempotencyKey: agentWakeupRequests.idempotencyKey,
+      dependencyReadyStateKey,
       requestedAt: agentWakeupRequests.requestedAt,
     })
     .from(agentWakeupRequests)
     .where(
       and(
         eq(agentWakeupRequests.companyId, input.companyId),
-        inArray(agentWakeupRequests.idempotencyKey, lookupKeys),
+        or(
+          inArray(agentWakeupRequests.idempotencyKey, lookupKeys),
+          and(
+            eq(agentWakeupRequests.reason, "issue_children_completed"),
+            eq(dependencyReadyStateKey, cycleKey),
+          ),
+        ),
       ),
     );
 

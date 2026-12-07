@@ -1,6 +1,7 @@
+import { BreadcrumbProvider } from "../context/BreadcrumbContext";
+import { BreadcrumbBar } from "../components/BreadcrumbBar";
 // @vitest-environment jsdom
 
-import { ApiError } from "../api/client";
 import { queryKeys } from "../lib/queryKeys";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Project } from "@paperclipai/shared";
@@ -12,6 +13,7 @@ import { ProjectDetail } from "./ProjectDetail";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const headerState = vi.hoisted(() => ({ real: false, mobile: false }));
 const mockProjectsApi = vi.hoisted(() => ({
   get: vi.fn(),
   list: vi.fn(),
@@ -59,7 +61,7 @@ vi.mock("../api/assets", () => ({ assetsApi: mockAssetsApi }));
 vi.mock("../api/resourceMemberships", () => ({ resourceMembershipsApi: mockResourceMembershipsApi }));
 
 vi.mock("@/lib/router", () => ({
-  Link: ({ children, to }: { children?: ReactNode; to: string }) => <a href={to}>{children}</a>,
+  Link: ({ children, to, className }: { children?: ReactNode; to: string; className?:string }) => <a href={to} className={className}>{children}</a>,
   Navigate: ({ to }: { to: string }) => <div data-testid="navigate">{to}</div>,
   useLocation: () => ({ pathname: mockLocation.pathname, search: mockLocation.search, hash: "", state: null }),
   useNavigate: () => mockNavigate,
@@ -75,7 +77,11 @@ vi.mock("../context/CompanyContext", () => ({
 }));
 vi.mock("../context/PanelContext", () => ({ usePanel: () => ({ closePanel: vi.fn() }) }));
 vi.mock("../context/ToastContext", () => ({ useToastActions: () => ({ pushToast: vi.fn() }) }));
-vi.mock("../context/BreadcrumbContext", () => ({ useBreadcrumbs: () => ({ setBreadcrumbs: mockSetBreadcrumbs }) }));
+vi.mock("../context/BreadcrumbContext", async original => {
+ const actual=await original<typeof import("../context/BreadcrumbContext")>();
+ return {...actual,useBreadcrumbActions:()=>headerState.real?actual.useBreadcrumbActions():({setBreadcrumbs:mockSetBreadcrumbs,registerBreadcrumbHeader:vi.fn()}),BreadcrumbHeader:(props:any)=>headerState.real?<actual.BreadcrumbHeader {...props}/>:<div data-testid="project-header-contribution">{props.children}</div>};
+});
+vi.mock("../context/SidebarContext",()=>({useSidebar:()=>({isMobile:headerState.mobile,toggleSidebar:vi.fn()})}));
 vi.mock("@/plugins/slots", () => ({
   PluginSlotMount: (props: unknown) => {
     mockPluginSlotMount(props);
@@ -84,7 +90,7 @@ vi.mock("@/plugins/slots", () => ({
   PluginSlotOutlet: () => null,
   usePluginSlots: mockUsePluginSlots,
 }));
-vi.mock("@/plugins/launchers", () => ({ PluginLauncherOutlet: () => null }));
+vi.mock("@/plugins/launchers", () => ({ usePluginLaunchers:()=>({launchers:[]}),PluginLauncherOutlet: () => null }));
 vi.mock("../components/ProjectProperties", () => ({
   ProjectProperties: ({ onFieldUpdate }: { onFieldUpdate: (field: string, data: Record<string, unknown>) => void }) => <div data-testid="project-properties"><input aria-label="Unsaved project field" /><button onClick={() => onFieldUpdate("visibility", { visibility: "open" })}>Open project through autosave</button></div>,
 }));
@@ -106,8 +112,8 @@ vi.mock("../components/SummarySlotCard", () => ({
   },
 }));
 vi.mock("../components/PageTabBar", () => ({
-  PageTabBar: ({ items }: { items: Array<{ value: string; label: string }> }) => (
-    <div>{items.map((item) => <button key={item.value}>{item.label}</button>)}</div>
+  PageTabBar: ({ items, onValueChange }: { items: Array<{ value: string; label: string }>; onValueChange?:(value:string)=>void }) => (
+    <div role="tablist">{items.map((item) => <button role="tab" onClick={()=>onValueChange?.(item.value)} key={item.value}>{item.label}</button>)}</div>
   ),
 }));
 vi.mock("../components/IssuesList", () => ({
@@ -185,6 +191,7 @@ describe("ProjectDetail", () => {
   let container: HTMLDivElement;
 
   beforeEach(() => {
+    headerState.real=false;headerState.mobile=false;
     container = document.createElement("div");
     document.body.appendChild(container);
     mockLocation.pathname = "/projects/project-1/plugin-operations";
@@ -265,22 +272,6 @@ describe("ProjectDetail", () => {
     queryClient.clear();
   });
 
-  it.each(["issues", "plugin-operations"])("removes cached %s after a real task-list denial", async tab => {
-    mockLocation.pathname = `/projects/project-1/${tab}`;
-    const read = tab === "issues" ? mockIssuesApi.listAll : mockIssuesApi.list;
-    read.mockResolvedValue([{ id: "private-task", companyId: "company-1" }]);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    root = createRoot(container);
-    try {
-      await act(() => root!.render(<QueryClientProvider client={client}><ProjectDetail /></QueryClientProvider>));
-      await vi.waitFor(() => expect(mockIssuesList.mock.calls.at(-1)?.[0]).toMatchObject({ issues: [{ id: "private-task" }] }));
-      read.mockRejectedValue(new ApiError("forbidden", 403, null));
-      await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.issues.list("company-1") }); });
-      await vi.waitFor(() => expect(container.textContent).toContain("You don’t have permission to do that."));
-      expect(container.querySelector('[data-testid="issues-list"]')).toBeNull();
-    } finally { client.clear(); }
-  });
-
   it("shows managed plugin affordances and filters the operations tab by plugin origin", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -297,6 +288,10 @@ describe("ProjectDetail", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
+    const header=container.querySelector('[data-slot="project-title-navigation"]');
+    expect(header?.className).toContain("flex-wrap");expect(header?.textContent).toContain("Managed Project");
+    for(const tab of ["Tasks","Configuration","Budget"]) expect(header?.textContent).toContain(tab);
+    expect(header?.querySelector('[aria-label^="Star "]')).toBeNull();
     expect(container.textContent).toContain("Managed by Missions");
     expect(container.textContent).toContain("Project summary card");
     expect(mockSummarySlotCard).toHaveBeenCalledWith(expect.objectContaining({
@@ -312,11 +307,13 @@ describe("ProjectDetail", () => {
     expect(mockIssuesApi.list).toHaveBeenCalledWith("company-1", {
       projectId: "project-1",
       originKindPrefix: "plugin:paperclip.missions",
+      archiveState: "active",
     });
   });
 
-  it("keeps Timeline out of the project task-list controls", async () => {
+  it.each([true])("selects the matching task-row layout (streamlined=%s)", async (streamlined) => {
     mockLocation.pathname = "/projects/project-1/issues";
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     await act(async () => {
@@ -333,10 +330,42 @@ describe("ProjectDetail", () => {
     });
 
     const props = mockIssuesList.mock.calls.at(-1)?.[0];
-    expect(props).toEqual(expect.objectContaining({ projectId: "project-1" }));
+    expect(props).toEqual(expect.objectContaining({
+      projectId: "project-1",
+      rowPresentation: streamlined ? "task" : "legacy",
+    }));
     expect(props).not.toHaveProperty("projectTimelineHref");
   });
 
+
+  it("offers the requested native icons in the existing picker and persists their canonical keys",async()=>{
+    mockProjectsApi.get.mockResolvedValue(project({icon:"building-2",color:"#2563eb"}));mockProjectsApi.update.mockResolvedValue(project({icon:"building-2",color:"#2563eb"}));const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+    await act(async()=>{root=createRoot(container);root.render(<QueryClientProvider client={client}><ProjectDetail/></QueryClientProvider>);});
+    await act(async()=>{await new Promise(resolve=>setTimeout(resolve,0));await new Promise(resolve=>setTimeout(resolve,0));});
+    const trigger=container.querySelector('[aria-label="Change project icon and color"]') as HTMLElement;
+    expect(trigger.style.color).toBe("rgb(37, 99, 235)");expect(trigger.className).toContain("bg-transparent");expect(trigger.className).toContain("border-0");expect(trigger.querySelector(".lucide-pencil")?.getAttribute("class")).toContain("group-hover/project-header-icon:block");expect(trigger.querySelector(".lucide-pencil")?.getAttribute("class")).toContain("group-focus-visible/project-header-icon:block");
+    expect(trigger.querySelector('[class*="bg-muted"]')).toBeNull();
+    await act(async()=>trigger.click());
+    for(const [label,icon] of [["Commercial buildings","building-2"],["House","house"],["Cash","dollar-sign"],["Waves","waves"]]) expect(document.body.querySelector(`[aria-label="${label}"] .lucide-${icon}`)).not.toBeNull();
+    expect(document.body.querySelector('[aria-label="Commercial buildings"]')?.getAttribute("aria-pressed")).toBe("true");
+    await act(async()=>(document.body.querySelector('[aria-label="Commercial buildings"]') as HTMLElement).click());
+    expect(mockProjectsApi.update).toHaveBeenCalledWith("project-1",{icon:"building-2"},"company-1");
+    expect((document.body.querySelector('[aria-label="Commercial buildings"] svg') as SVGElement).style.color).toBe(trigger.style.color);
+  });
+
+  it.each([{production:false,mobile:false},{production:false,mobile:true}])("mounts exactly one editable project header in the actual shell and cleans up route/company transitions (%j)",async({production,mobile})=>{
+    headerState.real=true;headerState.mobile=mobile;mockLocation.pathname="/projects/project-1/issues";
+    const client=new QueryClient({defaultOptions:{queries:{retry:false}}}),Bar=production?BreadcrumbBar:BreadcrumbBar;
+    const render=(projectPage=true)=>root!.render(<QueryClientProvider client={client}><BreadcrumbProvider><div data-testid="shell"><Bar/></div><main>{projectPage?<ProjectDetail/>:<p>Task page</p>}</main></BreadcrumbProvider></QueryClientProvider>);
+    await act(async()=>{root=createRoot(container);render();});await act(async()=>{await new Promise(resolve=>setTimeout(resolve,0));await new Promise(resolve=>setTimeout(resolve,0));});
+    const shell=container.querySelector('[data-testid="shell"]')!;
+    expect(shell.querySelector('[data-slot="project-title-navigation"]')).not.toBeNull();expect(container.querySelector('main [data-slot="project-title-navigation"]')).toBeNull();expect(container.querySelectorAll('[data-slot="project-title-navigation"]')).toHaveLength(1);expect(container.querySelectorAll('[role="tablist"]')).toHaveLength(1);
+    expect(shell.querySelector('a[href="/projects"]')).not.toBeNull();
+    for(const token of ["text-sm","font-semibold","uppercase","tracking-wider","text-foreground"])expect(shell.querySelector('a[href="/projects"]')?.classList.contains(token)).toBe(true);expect(!!shell.querySelector('[aria-label="Open sidebar"]')).toBe(mobile);
+    await act(async()=>[...shell.querySelectorAll<HTMLButtonElement>("button")].find(button=>button.textContent==="Budget")!.click());expect(mockNavigate).toHaveBeenCalledWith("/projects/project-1/budget");
+    mockCompanyContext.selectedCompanyId="company-2";await act(async()=>render());expect(shell.querySelector('[data-slot="project-title-navigation"]')).toBeNull();
+    mockCompanyContext.selectedCompanyId="company-1";mockLocation.pathname="/issues/task";await act(async()=>render(false));expect(shell.querySelector('[data-slot="project-title-navigation"]')).toBeNull();expect(container.querySelectorAll('[role="tablist"]')).toHaveLength(0);
+  });
   describe("plugin detail-tab deep links", () => {
     const PLUGIN_TAB = "plugin:paperclipai.plugin-llm-wiki:project-knowledge";
     const knowledgeSlot = {

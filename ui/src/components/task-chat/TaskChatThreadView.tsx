@@ -1,11 +1,8 @@
-import { TaskBrowserActivity } from "../task-side-panel/TaskBrowserActivity";
 import { TaskChatProjectCreatedCard } from "./TaskChatProjectCreatedCard";
 import { TaskChatSkillCreatedCard } from "./TaskChatSkillCreatedCard";
-import { TaskChatTaskCreatedCard } from "./TaskChatTaskCreatedCard";
 import { useMemo, type ReactNode } from "react";
 import type { IssueAttachment } from "@paperclipai/shared";
 import { cn } from "@/lib/utils";
-import { useStreamlinedTaskChatPresentation } from "./presentation-mode";
 import type {
   TaskChatInteractionItem,
   TaskChatItem,
@@ -20,21 +17,15 @@ import { TaskChatStatusPill } from "./TaskChatStatusPill";
 import { TaskChatToolCard } from "./TaskChatToolCard";
 import { TaskChatUsageReadout } from "./TaskChatUsageReadout";
 import { TaskChatRunnerActivityGroup } from "./TaskChatRunnerActivityGroup";
-import { TaskChatActivityPhase } from "./TaskChatActivityPhase";
 import { TaskChatThinking } from "./TaskChatThinking";
-import { TaskMessageScroller, type ScrollingHistory } from "./TaskMessageScroller";
+import { TaskMessageScroller } from "./TaskMessageScroller";
 import { TaskChatProtocolCard } from "./TaskChatProtocolCard";
-import { TaskChatProtocolActivityRow } from "./TaskChatProtocolActivityRow";
 import { TaskChatPlanPreviewCard } from "./TaskChatPlanPreviewCard";
 import { compactAdjacentErrors } from "./adjacent-errors";
-import { CoordinatorChatTaskHandoff } from "@/components/coordinator/CoordinatorChatTaskHandoffs";
-import { CoordinatorChatDecisionReceipt } from "@/components/coordinator/CoordinatorChatDecisionReceipts";
-import { CoordinatorChatPendingQuestion } from "@/components/coordinator/CoordinatorChatPendingQuestions";
 
 const EMPTY_ATTACHMENTS: IssueAttachment[] = [];
 
 interface TaskChatThreadViewProps {
-  scrollingHistory?: ScrollingHistory;
   items: TaskChatItem[];
   /**
    * Content rendered above the first message INSIDE the scroll viewport (the
@@ -81,7 +72,6 @@ interface TaskChatThreadViewProps {
   scroll?: boolean;
   attachments?: IssueAttachment[];
   onOpenSkill?: (skillId: string, name: string) => void;
-  onOpenBrowser?: (browserId: string) => void;
 }
 
 function renderItem(
@@ -103,16 +93,10 @@ function renderItem(
   retryFailedRunId?: string | null,
   attachments: IssueAttachment[] = [],
   onOpenSkill?: (skillId: string, name: string) => void,
-  onOpenBrowser?: (browserId: string) => void,
 ) {
   switch (item.kind) {
-    case "pending_question": return <CoordinatorChatPendingQuestion item={item.question} />;
-    case "task_handoff": return <CoordinatorChatTaskHandoff handoff={item.handoff} animateEntry={item.animateEntry} />;
-    case "decision_receipt": return <CoordinatorChatDecisionReceipt receipt={item.receipt} />;
-    case "browser": return <TaskBrowserActivity browser={item.browser} label={item.label} onOpen={onOpenBrowser} />;
     case "project_created": return <TaskChatProjectCreatedCard item={item} />;
     case "skill_created": return <TaskChatSkillCreatedCard item={item} onOpen={onOpenSkill} />;
-    case "task_created": return <TaskChatTaskCreatedCard item={item} />;
     case "message": {
       // Compute the actions once: the bubble renders them for a runless reply
       // (footer = actions + timestamp), while an attached turn hands them to
@@ -152,7 +136,6 @@ function renderItem(
               undefined,
               attachments,
               onOpenSkill,
-              onOpenBrowser,
             )
           }
         />
@@ -257,7 +240,6 @@ function renderItem(
               undefined,
               attachments,
               onOpenSkill,
-              onOpenBrowser,
             )
           }
         />
@@ -306,7 +288,6 @@ export function taskChatItemSpacingClass(
  * TaskChatItem[] onto the primitives inside the auto-follow scroller.
  */
 export function TaskChatThreadView({
-  scrollingHistory,
   items,
   header,
   onApprovalDecision,
@@ -325,9 +306,7 @@ export function TaskChatThreadView({
   scroll = true,
   attachments = EMPTY_ATTACHMENTS,
   onOpenSkill,
-  onOpenBrowser,
 }: TaskChatThreadViewProps) {
-  const streamlined = useStreamlinedTaskChatPresentation();
   const { items: visibleItems, retryMarkers } = useMemo(() => compactAdjacentErrors(items), [items]);
   const retryableMarkerId =
     onRetryFailedRun || onTryAgainNoLiveExecutionPath
@@ -354,17 +333,14 @@ export function TaskChatThreadView({
         renderQueuedAction, onRuntimeRequestDecision, "classic",
         runRetry ?? onTryAgainNoLiveExecutionPath,
         runRetry ? retryFailedRunId === runId : tryAgainNoLiveExecutionPathPending,
-        retryableMarkerId, onRetryFailedRun, retryFailedRunId, attachments, onOpenSkill, onOpenBrowser,
+        retryableMarkerId, onRetryFailedRun, retryFailedRunId, attachments, onOpenSkill,
       );
     };
-    const renderedItems = streamlined
-      ? visibleItems.map((item) => ({ item, content: renderVisibleItem(item) }))
-          .filter((entry) => entry.content !== null)
-      : [];
+    const renderedItems = visibleItems.map((item) => ({ item, content: renderVisibleItem(item) }))
+          .filter((entry) => entry.content !== null);
     return (
       <>
-        {streamlined
-          ? renderedItems.map(({ item, content }, index) => (
+        {renderedItems.map(({ item, content }, index) => (
               <div
                 key={
                   item.kind === "message" ? (item.renderKey ?? item.id) : item.id
@@ -384,60 +360,40 @@ export function TaskChatThreadView({
               >
                 {content}
               </div>
-            ))
-          : visibleItems.map((item, index) => (
-              <div
-                key={
-                  item.kind === "message" ? (item.renderKey ?? item.id) : item.id
-                }
-                data-conversation-typography=""
-                data-thread-anchor={
-                  item.kind === "message" ? (item.renderKey ?? item.id) : item.id
-                }
-                id={item.kind === "message" ? `comment-${item.id}` : undefined}
-                className={cn(
-                  index > 0 &&
-                    item.kind === "interaction" &&
-                    item.interaction.status !== "pending" &&
-                    "-mt-3",
-                )}
-              >
-                {renderVisibleItem(item)}
-              </div>
             ))}
       </>
     );
   }, [
-    visibleItems, retryMarkers, streamlined, onApprovalDecision, onRuntimeRequestDecision,
+    visibleItems, retryMarkers, onApprovalDecision, onRuntimeRequestDecision,
     renderInteraction, renderBrief, renderMessageActions, renderQueuedAction,
     onTryAgainNoLiveExecutionPath, tryAgainNoLiveExecutionPathPending,
-    retryableMarkerId, onRetryFailedRun, retryFailedRunId, attachments, onOpenSkill, onOpenBrowser,
+    retryableMarkerId, onRetryFailedRun, retryFailedRunId, attachments, onOpenSkill,
   ]);
   const body = (
     <div
       className={cn(
         "paperclip-mobile-thread mx-auto flex w-full max-w-(--tc-shell-max-w) flex-col px-1 py-3 md:px-4 md:py-4",
-        streamlined ? "md:px-0" : "gap-5",
+        "md:px-0",
         className,
       )}
     >
       {header ? (
         <div
-          className={cn("flex flex-col gap-6", streamlined ? "pb-4" : "pb-2")}
+          className={cn("flex flex-col gap-6", "pb-4")}
           data-testid="task-chat-thread-header"
         >
           {header}
         </div>
       ) : null}
       {history}
-      {tail ? <div data-conversation-typography="" className={streamlined ? "mt-4" : undefined}>{tail}</div> : null}
+      {tail ? <div data-conversation-typography="" className={"mt-4"}>{tail}</div> : null}
     </div>
   );
 
   if (!scroll) return body;
 
   return (
-    <TaskMessageScroller contentKey={contentKey ?? taskChatContentKey(items)} scrollingHistory={scrollingHistory}>
+    <TaskMessageScroller contentKey={contentKey ?? taskChatContentKey(items)}>
       {body}
     </TaskMessageScroller>
   );
@@ -445,7 +401,7 @@ export function TaskChatThreadView({
 
 // Cheap content signature so streaming growth (text lengthening without the
 // item count changing) still advances the auto-follow key. Shared by the
-// shared message scroller on desktop and mobile (TaskChatThread).
+// desktop scroller above and the mobile window-scroll follow (TaskChatThread).
 function signatureOf(it: TaskChatItem): number {
   if (it.kind === "message") return it.text.length + (it.attachedTurn ? 1 : 0);
   if (it.kind === "thinking") return it.lines.reduce((n, l) => n + l.length, 0);

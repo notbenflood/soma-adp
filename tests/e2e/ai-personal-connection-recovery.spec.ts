@@ -10,7 +10,7 @@ test("a ready agent with a missing personal key offers Claude setup in chat and 
   const original = await json(await request.get("/api/instance/settings/experimental"));
   const company = await json(await request.post("/api/companies", { data: { name: `Personal AI recovery ${Date.now()}` } }));
   try {
-    await json(await request.patch("/api/instance/settings/experimental", { data: { enableAgentChat: true, enableClassicTaskInterface: false } }));
+    await json(await request.patch("/api/instance/settings/experimental", { data: { enableAgentChat: true } }));
     const definition = await json(await request.post(`/api/companies/${company.id}/user-secret-definitions`, {
       data: { key: "ANTHROPIC_API_KEY", name: "ANTHROPIC_API_KEY for onboarding" },
     }));

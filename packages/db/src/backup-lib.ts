@@ -259,44 +259,20 @@ function hasBackupTransforms(opts: RunDatabaseBackupOptions): boolean {
     Object.keys(opts.nullifyColumns ?? {}).length > 0;
 }
 
-function formatPostgresArrayElement(value: unknown): string {
-  if (value === null || value === undefined) return "NULL";
-  if (Array.isArray(value)) return formatPostgresArrayLiteral(value);
-  const raw = value instanceof Date
-    ? value.toISOString()
-    : typeof value === "object"
-      ? JSON.stringify(value)
-      : String(value);
-  if (raw.length === 0 || /^null$/i.test(raw) || /[{}\s,"\\]/.test(raw)) {
-    return `"${raw.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
-  }
-  return raw;
-}
-
-function formatPostgresArrayLiteral(value: unknown[]): string {
-  return `{${value.map(formatPostgresArrayElement).join(",")}}`;
-}
-
-function formatSqlValue(
+/** Values are PostgreSQL text output, never decoded through JS Date/JSON/number. */
+function formatSqlTextValue(
   rawValue: unknown,
   columnName: string | undefined,
   nullifiedColumns: Set<string>,
-  dataType?: string,
 ): string {
-  const val = columnName && nullifiedColumns.has(columnName) ? null : rawValue;
-  if (val === null || val === undefined) return "NULL";
-  if (dataType === "json" || dataType === "jsonb") {
-    return formatSqlLiteral(JSON.stringify(val));
+  if ((columnName && nullifiedColumns.has(columnName)) || rawValue === null) return "NULL";
+  if (typeof rawValue !== "string") {
+    throw new Error("Expected PostgreSQL text output while serializing backup data");
   }
-  if (dataType === "bytea" && val instanceof Uint8Array) {
-    return `decode('${Buffer.from(val).toString("hex")}', 'hex')`;
-  }
-  if (typeof val === "boolean") return val ? "true" : "false";
-  if (typeof val === "number") return String(val);
-  if (val instanceof Date) return formatSqlLiteral(val.toISOString());
-  if (Array.isArray(val)) return formatSqlLiteral(formatPostgresArrayLiteral(val));
-  if (typeof val === "object") return formatSqlLiteral(JSON.stringify(val));
-  return formatSqlLiteral(String(val));
+  // The INSERT target performs its native input conversion. In particular,
+  // JSON null remains distinct from SQL NULL, and numeric/timestamp precision,
+  // bytea bytes and array quoting do not pass through lossy JS representations.
+  return formatSqlLiteral(rawValue);
 }
 
 function appendCapturedStderr(previous: string, chunk: Buffer | string): string {
@@ -591,6 +567,12 @@ export async function runDatabaseBackup(opts: RunDatabaseBackupOptions): Promise
     }
 
     await sql`SELECT 1`;
+    // Text output must be unambiguous and retain full floating-point precision,
+    // even when the source database has customized display settings.
+    await sql.unsafe("SET DateStyle = 'ISO, YMD'");
+    await sql.unsafe("SET IntervalStyle = 'postgres'");
+    await sql.unsafe("SET TimeZone = 'UTC'");
+    await sql.unsafe("SET extra_float_digits = 3");
 
     const emit = (line: string) => writer.emit(line);
     const emitStatement = (statement: string) => {
@@ -608,6 +590,10 @@ export async function runDatabaseBackup(opts: RunDatabaseBackupOptions): Promise
     emitStatement("SET LOCAL session_replication_role = replica;");
     emitStatement("SET LOCAL client_min_messages = warning;");
     emitStatement("SET LOCAL check_function_bodies = false;");
+    emitStatement("SET LOCAL DateStyle = 'ISO, YMD';");
+    emitStatement("SET LOCAL IntervalStyle = 'postgres';");
+    emitStatement("SET LOCAL TimeZone = 'UTC';");
+    emitStatement("SET LOCAL extra_float_digits = 3;");
     emit("");
 
     const allTables = await sql<TableDefinition[]>`
@@ -965,8 +951,8 @@ export async function runDatabaseBackup(opts: RunDatabaseBackupOptions): Promise
       if (excludedTableNames.has(currentTableKey) || (count[0]?.n ?? 0) === 0) continue;
 
       // Get column info for this table
-      const cols = await sql<{ column_name: string; data_type: string; udt_schema: string; udt_name: string }[]>`
-        SELECT column_name, data_type, udt_schema, udt_name
+      const cols = await sql<{ column_name: string; data_type: string }[]>`
+        SELECT column_name, data_type
         FROM information_schema.columns
         WHERE table_schema = ${schema_name} AND table_name = ${tablename}
         ORDER BY ordinal_position
@@ -996,19 +982,17 @@ export async function runDatabaseBackup(opts: RunDatabaseBackupOptions): Promise
         continue;
       }
 
-      const binaryArray = (column: (typeof cols)[number]) => column.data_type === "ARRAY"
-        && column.udt_schema === "pg_catalog" && column.udt_name === "_bytea";
-      const projection = cols.some(binaryArray) ? cols.map(column => binaryArray(column)
-        ? `${quoteIdentifier(column.column_name)}::text AS ${quoteIdentifier(column.column_name)}`
-        : quoteIdentifier(column.column_name)).join(", ") : "*";
+      const textualProjection = cols
+        .map((column) => `${quoteIdentifier(column.column_name)}::text`)
+        .join(", ");
       const rowCursor = sql
-        .unsafe(`SELECT ${projection} FROM ${qualifiedTableName}`)
+        .unsafe(`SELECT ${textualProjection} FROM ${qualifiedTableName}`)
         .values()
         .cursor(BACKUP_DATA_CURSOR_ROWS) as AsyncIterable<unknown[][]>;
       for await (const rows of rowCursor) {
         for (const row of rows) {
           const values = row.map((rawValue, index) =>
-            formatSqlValue(rawValue, cols[index]?.column_name, nullifiedColumns, cols[index]?.data_type),
+            formatSqlTextValue(rawValue, cols[index]?.column_name, nullifiedColumns),
           );
           emitStatement(`INSERT INTO ${qualifiedTableName} (${colNames})${overrideIdentity ? " OVERRIDING SYSTEM VALUE" : ""} VALUES (${values.join(", ")});`);
         }

@@ -1,8 +1,11 @@
 import { requiresExecutionReconciliation } from "@paperclipai/shared";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { ExternalObjectSummary, Issue, IssueRecoveryAction } from "@paperclipai/shared";
-import { Link } from "@/lib/router";
-import { Archive, Flag, CircleAlert } from "lucide-react";
+import { Link, useActiveCompanyPrefix } from "@/lib/router";
+import { applyCompanyPrefix } from "../lib/company-routes";
+import { TaskRowMenu } from "./TaskRowMenu";
+import { TaskForkDialog } from "./TaskForkDialog";
+import { Archive, ChevronRight, Flag } from "lucide-react";
 import {
   createIssueDetailPath,
   rememberIssueDetailLocationState,
@@ -32,6 +35,38 @@ export type IssueRowPresentation = "legacy" | "task";
 export type IssueRowAppearance = "default" | "refreshed";
 export type IssueRowDensity = "comfortable" | "compact";
 
+export function TaskRowDisclosure({
+  expanded,
+  onToggle,
+  hideSpacerOnMobile,
+}: {
+  expanded: boolean;
+  onToggle?: (event: MouseEvent<HTMLButtonElement>) => void;
+  hideSpacerOnMobile?: boolean;
+}) {
+  if (!onToggle) {
+    return (
+      <span
+        data-slot="task-row-disclosure-spacer"
+        className={cn("h-4 w-4 shrink-0", hideSpacerOnMobile && "hidden sm:block")}
+        aria-hidden="true"
+      />
+    );
+  }
+  return (
+    <button
+      type="button"
+      data-slot="icon-button"
+      className="inline-flex h-4 w-4 shrink-0 items-center justify-center"
+      aria-label={expanded ? "Collapse sub-tasks" : "Expand sub-tasks"}
+      aria-expanded={expanded}
+      onClick={onToggle}
+    >
+      <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", expanded && "rotate-90")} />
+    </button>
+  );
+}
+
 export interface IssueRowProps {
   issue: Issue;
   issueLinkState?: unknown;
@@ -42,8 +77,6 @@ export interface IssueRowProps {
   appearance?: IssueRowAppearance;
   /** Refreshed task rows share their anatomy at either density. */
   density?: IssueRowDensity;
-  /** Reserve collection geometry while optional diagnostics arrive. */
-  stableLayout?: boolean;
   /** Opt-in complete column contract for refreshed task lists. */
   columnValues?: TaskRowColumnValues;
   /** Interactive disclosure or selection control before the canonical status glyph. */
@@ -137,7 +170,6 @@ export function IssueRow({
   presentation = "legacy",
   appearance = "default",
   density = "comfortable",
-  stableLayout = false,
   columnValues,
   leadingControl,
   statusSlot,
@@ -171,7 +203,8 @@ export function IssueRow({
   const visibleColumns = useTaskListColumns();
   const { hoveredCell, onMouseMove: handleCellHover, clearHoveredCell } = useCellMarqueeHover();
   const [titleFocused, setTitleFocused] = useState(false);
-
+  const [forkOpen, setForkOpen] = useState(false);
+  const companyPrefix = useActiveCompanyPrefix();
   const issuePathId = issue.identifier ?? issue.id;
   const identifier = issue.identifier ?? issue.id.slice(0, 8);
   // Refreshed task rows communicate unread state through title typography alone.
@@ -211,6 +244,9 @@ export function IssueRow({
   );
   const selectedStatusClass = selected ? "!text-muted-foreground !border-muted-foreground" : undefined;
   const detailState = withIssueDetailHeaderSeed(issueLinkState, issue);
+  const taskHref = applyCompanyPrefix(createIssueDetailPath(issuePathId), companyPrefix);
+  const taskMenu = <span data-slot="task-row-menu" className="relative z-10 ml-auto shrink-0 self-center"><TaskRowMenu issue={issue} href={taskHref} onArchive={onArchive} archiveDisabled={archiveDisabled} onFork={() => setForkOpen(true)} /></span>;
+  const forkDialog = <TaskForkDialog issue={issue} href={taskHref} open={forkOpen} onOpenChange={setForkOpen} />;
   const hasChecklistStep = checklistStepNumber !== null;
   const checklistStep = hasChecklistStep ? (
     <span className="shrink-0 font-mono text-xs text-muted-foreground" aria-hidden="true">
@@ -221,7 +257,10 @@ export function IssueRow({
   // The row already carries the issue's own scheduled retry, so the chip can tell a retry the
   // scheduler is actually running from one whose due time simply passed.
   const recoveryIndicator = issue.interruption?.responsibility === "system" && issue.interruption.state !== "resolved"
-    ? null
+    ? <span className="text-xs text-muted-foreground" data-testid="issue-row-interruption">
+        {issue.interruption.state === "working" ? "Thinking"
+          : issue.interruption.state === "retry_scheduled" ? "Trying again soon" : "Retry available"}
+      </span>
     : recoveryAction && !requiresExecutionReconciliation(recoveryAction.cause)
     ? renderRecoveryChip(recoveryAction, selected, { scheduledRetry: issue.scheduledRetry ?? null })
     : null;
@@ -239,8 +278,8 @@ export function IssueRow({
   if (presentation === "task") {
     const isUnread = unreadState === "visible" || unreadState === "fading";
     const refreshed = appearance === "refreshed";
-    const statusLabel = getStatusIconLabel(issue.status, issue.externalConversationState, issue.blockerAttention, issue.displayStatus);
-    const statusIcon = <StatusIcon status={issue.status} displayStatus={issue.displayStatus} externalConversationState={issue.externalConversationState} blockerAttention={issue.blockerAttention} size="md" className={selectedStatusClass} />;
+    const statusLabel = getStatusIconLabel(issue.status, issue.externalConversationState, issue.blockerAttention);
+    const statusIcon = <StatusIcon unread={issue.isUnreadForMe} status={issue.status} externalConversationState={issue.externalConversationState} blockerAttention={issue.blockerAttention} size="md" className={selectedStatusClass} />;
     const status = statusSlot ?? (refreshed ? (
       <Tooltip>
         <TooltipTrigger asChild>
@@ -293,16 +332,15 @@ export function IssueRow({
           onMouseMove={refreshed ? handleCellHover : undefined}
           onMouseLeave={refreshed ? () => { clearHoveredCell(); setTitleFocused(false); } : undefined}
           role={refreshed && columnValues ? "row" : undefined}
+          data-item-actions=""
           data-slot="task-row"
-          data-issue-id={issue.id}
-          data-issue-row-details={issue.id}
           data-unread={isUnread ? "true" : undefined}
           data-appearance={refreshed ? "refreshed" : undefined}
           data-density={refreshed ? density : undefined}
           data-columns={refreshed && columnValues ? "all" : undefined}
           data-status-hidden={refreshed && columnValues && !visibleColumns.includes("task") ? "true" : undefined}
           data-title-hidden={refreshed && columnValues && !visibleColumns.includes("task") ? "true" : undefined}
-          style={refreshed ? { "--task-row-depth": treeGuides } as CSSProperties : undefined}
+          style={{ "--task-row-depth": treeGuides } as CSSProperties}
           data-selected={selected ? "true" : undefined}
           data-current-step={checklistCurrentStep ? "true" : undefined}
           className={cn(
@@ -312,7 +350,6 @@ export function IssueRow({
             selected ? "bg-accent/50 hover:bg-accent/50" : "hover:bg-accent/50",
             checklistCurrentStep && "bg-primary/5",
             refreshed && "task-row-refreshed",
-            stableLayout && !refreshed && "task-row-stable",
             className,
           )}
         >
@@ -380,21 +417,7 @@ export function IssueRow({
               >
                 {issue.title}{titleSuffix}
               </span>}
-              {stableLayout ? (
-                <span data-slot="task-row-recovery">
-                  <span className="hidden sm:inline">{recoveryIndicator}</span>
-                  {recoveryIndicator ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span tabIndex={0} aria-label="Task recovery status" className="relative z-10 inline-flex text-muted-foreground sm:hidden">
-                          <CircleAlert className="h-4 w-4" />
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>{recoveryIndicator}</TooltipContent>
-                    </Tooltip>
-                  ) : null}
-                </span>
-              ) : recoveryIndicator}
+              {recoveryIndicator}
               {mobileTitleMeta ? (
                 <span className="ml-auto shrink-0 whitespace-nowrap text-right text-xs text-muted-foreground sm:hidden">
                   {mobileTitleMeta}
@@ -417,19 +440,15 @@ export function IssueRow({
               <>
                 <TaskRowColumnCells identifier={identifier} values={columnValues} />
                 {actions ? <span data-slot="task-row-actions" className="flex shrink-0 items-center gap-1">{actions}</span> : null}
-                {onArchive ? <InboxArchiveButton onArchive={onArchive} disabled={archiveDisabled} compact /> : null}
               </>
             ) : (
               <>
-                {stableLayout ? (
-                  <span data-slot="task-row-external"><ExternalObjectStatusSummary summary={externalObjectSummary} compact /></span>
-                ) : externalObjectSummary ? (
+                {externalObjectSummary ? (
                   <ExternalObjectStatusSummary summary={externalObjectSummary} compact />
                 ) : null}
                 {metadata ? <span data-slot="task-row-metadata" data-marquee-cell={refreshed ? "metadata" : undefined} className="min-w-0">{refreshed ? <CellMarquee cell="metadata">{metadata}</CellMarquee> : metadata}</span> : null}
                 {desktopTrailing}
                 {actions ? <span data-slot="task-row-actions" className="flex shrink-0 items-center gap-1">{actions}</span> : null}
-                {onArchive ? <InboxArchiveButton onArchive={onArchive} disabled={archiveDisabled} compact /> : null}
                 {showIdentifier ? (
                   <span data-slot="task-row-identifier" data-marquee-cell={refreshed ? "identifier" : undefined} className="w-20 shrink-0 text-right font-mono text-xs text-muted-foreground">
                     {refreshed ? <CellMarquee cell="identifier">{identifier}</CellMarquee> : identifier}
@@ -443,6 +462,8 @@ export function IssueRow({
               </>
             )}
           </span>
+          {taskMenu}
+          {forkDialog}
         </div>
       </HoveredCellContext.Provider>
     );
@@ -450,8 +471,10 @@ export function IssueRow({
 
   return (
     <div
-      data-issue-row-details={issue.id}
       onMouseEnter={onMouseEnter}
+      data-item-actions=""
+      data-task-reading-row=""
+      style={{ "--task-row-depth": treeGuides } as CSSProperties}
       className={cn(
         // No color transition on the row band: hover/selection must snap
         // instantly. A fade (transition-colors) leaves a trail of fading bands
@@ -487,7 +510,7 @@ export function IssueRow({
         <span className="sr-only">Open {identifier}: {issue.title}</span>
       </Link>
       <span className="flex shrink-0 items-center gap-1 pt-px sm:hidden">
-        {mobileLeading ?? <StatusIcon status={issue.status} displayStatus={issue.displayStatus} externalConversationState={issue.externalConversationState} blockerAttention={issue.blockerAttention} size="md" className={selectedStatusClass} />}
+        {mobileLeading ?? <StatusIcon unread={issue.isUnreadForMe} status={issue.status} externalConversationState={issue.externalConversationState} blockerAttention={issue.blockerAttention} size="md" className={selectedStatusClass} />}
         {parkedBlockerIndicator}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1 sm:contents">
@@ -530,7 +553,7 @@ export function IssueRow({
               // chevron column so the line lands under the parent's status
               // column; stretched past the row padding so consecutive rows
               // read as one continuous line.
-              <span key={`guide-${level}`} aria-hidden="true" className="relative hidden w-4 shrink-0 self-stretch sm:block">
+              <span key={`guide-${level}`} data-slot="task-row-tree-guide" aria-hidden="true" className="relative hidden w-4 shrink-0 self-stretch sm:block">
                 {/* The connector drops from under the ancestor's STATUS icon,
                     not its chevron: the status column sits one level (w-4 slot
                     + gap-2 = 2rem) right of this guide slot's left edge.
@@ -560,10 +583,10 @@ export function IssueRow({
           {desktopMetaLeading ?? (
             <>
               <span className="hidden shrink-0 items-center gap-1 sm:inline-flex">
-                <StatusIcon status={issue.status} displayStatus={issue.displayStatus} externalConversationState={issue.externalConversationState} blockerAttention={issue.blockerAttention} size="md" className={selectedStatusClass} />
+                <StatusIcon unread={issue.isUnreadForMe} status={issue.status} externalConversationState={issue.externalConversationState} blockerAttention={issue.blockerAttention} size="md" className={selectedStatusClass} />
               </span>
               {checklistStep}
-              <span className="shrink-0 font-mono text-xs text-muted-foreground">
+              <span data-slot="task-row-identifier" className="shrink-0 font-mono text-xs text-muted-foreground">
                 {identifier}
               </span>
               {parkedBlockerIndicator}
@@ -580,19 +603,18 @@ export function IssueRow({
         </span>
       </span>
       {(onArchive || desktopTrailing || trailingMeta || externalObjectSummary) ? (
-        <span className="ml-auto hidden shrink-0 items-center gap-2 sm:order-3 sm:flex sm:gap-3">
-          {onArchive ? (
-            <InboxArchiveButton onArchive={onArchive} disabled={archiveDisabled} />
-          ) : null}
+        <span data-slot="task-row-trailing" className="ml-auto hidden shrink-0 items-center gap-2 sm:order-3 sm:flex sm:gap-3">
           {externalObjectSummary ? (
             <ExternalObjectStatusSummary summary={externalObjectSummary} compact />
           ) : null}
           {desktopTrailing}
           {trailingMeta ? (
-            <span className="text-xs text-muted-foreground">{trailingMeta}</span>
+            <span className="min-w-0 truncate text-xs text-muted-foreground">{trailingMeta}</span>
           ) : null}
         </span>
       ) : null}
+      {taskMenu}
+      {forkDialog}
       {showUnreadDot ? (
         // Inbox rows reserve a mobile gutter on both read and unread rows. The
         // full control stays inside overflow-clipping row containers while its

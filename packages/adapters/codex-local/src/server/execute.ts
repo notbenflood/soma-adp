@@ -4,6 +4,9 @@ import { prepareCodexObservabilityProfile, selectedCodexProfile, replaceCodexPro
 import { createProviderStoppedBoundary } from "@paperclipai/adapter-utils/provider-stopped-boundary";
 import { createUsageCheckpointLog } from "@paperclipai/adapter-utils/usage-checkpoint";
 import { createHash } from "node:crypto";
+import { codexHistoryFailureMessage, codexHistoryFailureMetadata, importCodexCheckpointRollout, withCodexHistory } from "./codex-history.js";
+import { nativeCodexProtocol } from "./native-app-server.js";
+import { codexExecConfigArgs, prepareNativeCodexSettings } from "./native-settings.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,6 +61,7 @@ import {
   DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
   DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE,
   joinPromptSections,
+  resolvePaperclipInstanceRootForAdapter,
 } from "@paperclipai/adapter-utils/server-utils";
 import {
   parseLocalProcessFilesystemScope,
@@ -98,7 +102,7 @@ import {
 import { prepareCodexRuntimeConfig } from "./runtime-config.js";
 import { resolveCodexDesiredSkillNames } from "./skills.js";
 import { buildCodexExecArgs } from "./codex-args.js";
-import { SANDBOX_INSTALL_COMMAND } from "../index.js";
+import { CODEX_CHATGPT_MODEL_REJECTION_RE, codexModelFallbackCandidates, normalizeCodexModel, SANDBOX_INSTALL_COMMAND } from "../index.js";
 import {
   CODEX_OUTPUT_INACTIVITY_MONITOR_SIGTERM_GRACE_MS,
   createCodexOutputInactivityMonitor,
@@ -112,6 +116,7 @@ import {
 } from "./process-activity-monitor.js";
 import {
   createCodexAcpExecutor,
+  resolveCodexExecutionEngine,
   resolveCodexExecutionEngineForRun,
 } from "./acp.js";
 import { codexShellEnvironmentKeys } from "@paperclipai/adapter-utils/codex-shell-environment";
@@ -576,23 +581,152 @@ export async function ensureCodexSkillsInjected(
 }
 
 export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExecutionResult> {
-  const providerStop = createProviderStoppedBoundary(ctx.onProviderStopped);
-  const engineSelection = await resolveCodexExecutionEngineForRun(ctx);
-  if (engineSelection.unavailableReason) {
+  const managed = parseObject(ctx.config.managedAiConnection);
+  const home = asString(parseObject(ctx.config.env).CODEX_HOME, "");
+  const taskKey = asString(ctx.runtime?.taskKey, "");
+  const hasCheckpointScope = Boolean(home && asString(managed.sessionIdentity, "") && taskKey);
+  const target = hasCheckpointScope ? readAdapterExecutionTarget({
+    executionTarget: ctx.executionTarget, legacyRemoteExecution: ctx.executionTransport?.remoteExecution,
+  }) : null;
+  const managedHistory = hasCheckpointScope && !adapterExecutionTargetIsRemote(target);
+  const extraArgs = [...asStringArray(ctx.config.extraArgs), ...asStringArray(ctx.config.args)];
+  // App Server can open a task directory without exec's Git check.
+  const nativeEligible = managedHistory && managed.provider === "openai" && managed.method === "subscription" &&
+    resolveCodexExecutionEngine(ctx.config).engine === "cli" &&
+    !ctx.config.managedAiRouting && extraArgs.every(arg => arg === "--skip-git-repo-check");
+  const prior = parseObject(ctx.runtime?.sessionParams);
+  const savedNativeHome = asString(prior.nativeCodexHome, "");
+  if (savedNativeHome && !nativeEligible) throw new Error("The saved native Codex thread requires its original local subscription and launch settings");
+  if (!savedNativeHome) {
+    const engineSelection = await resolveCodexExecutionEngineForRun(ctx);
+    if (engineSelection.unavailableReason) {
+      return {
+        exitCode: 1,
+        signal: null,
+        timedOut: false,
+        errorCode: "adapter_engine_unavailable",
+        errorMessage: engineSelection.unavailableReason,
+        resultJson: {
+          executionRecovery: { kind: "bootstrap", providerWorkStarted: false },
+        },
+      };
+    }
+    if (engineSelection.engine === "acp") return executeCodexAcp(ctx);
+    if (!managedHistory) return executeCli(ctx);
+  }
+  const workspace = parseObject(ctx.context.paperclipWorkspace);
+  const configuredCwd = asString(ctx.config.cwd, "");
+  const effectiveWorkspaceCwd = target?.workspaceRealization?.mode === "in_place" ? target.workspaceRealization.authoritativeRoot
+    : workspace.source === "agent_home" && configuredCwd ? "" : asString(workspace.cwd, "");
+  const cwd = effectiveWorkspaceCwd || configuredCwd || process.cwd();
+  const scope = JSON.stringify([ctx.agent.companyId, ctx.agent.id, taskKey, path.resolve(cwd),
+    [workspace.workspaceId, workspace.repoUrl, workspace.repoRef, workspace.worktreePath, workspace.strategy],
+    adapterExecutionTargetSessionIdentity(target), managed.sessionIdentity]);
+  const scopeId = createHash("sha256").update(scope).digest("hex");
+  const priorId = asString(prior.sessionId, ctx.runtime.sessionId ?? "");
+  const forceFresh = ctx.context.forceFreshSession === true;
+  const sessionId = forceFresh || fallbackModeUsesFreshSession(readCodexTransientFallbackMode(ctx.context)) || prior.codexHistoryScope !== scopeId
+    ? null : priorId || null;
+  const configuredHome = asString(process.env.CODEX_HOME, "");
+  const command = process.env.PAPERCLIP_CODEX_APP_SERVER_COMMAND?.trim() || "";
+  const nativeHostConfigured = path.isAbsolute(configuredHome) &&
+    path.parse(path.resolve(configuredHome)).root !== path.resolve(configuredHome) && path.isAbsolute(command);
+  const configuredCommand = asString(ctx.config.command, "codex");
+  const installedCommand = path.join(process.env.PAPERCLIP_HOME ?? "", "runtime", "node_modules", ".bin", "codex");
+  const standardCommand = configuredCommand === "codex" || configuredCommand === command ||
+    (path.isAbsolute(installedCommand) && configuredCommand === installedCommand);
+  const nativeDefault = nativeHostConfigured && nativeEligible && standardCommand;
+  const useNativeHome = Boolean(savedNativeHome) || (nativeDefault && (!priorId || Boolean(sessionId) || forceFresh));
+  if (nativeDefault && !useNativeHome) {
+    await ctx.onLog("stdout", "[paperclip] Kept the existing Codex execution path for a thread without a matching checkpoint.\n");
+  }
+  if (useNativeHome) {
+    if (!nativeHostConfigured) throw new Error("Shared Codex resume requires the operator's Codex home and executable");
+    const nativeHome = await fs.realpath(configuredHome);
+    if (savedNativeHome && savedNativeHome !== nativeHome) {
+      throw new Error("The saved Codex thread belongs to another native home");
+    }
+    if (!sessionId && priorId && !forceFresh) {
+      throw new Error("The existing Codex session has no verified checkpoint for this task and credential");
+    }
+    if (sessionId && !savedNativeHome) {
+      try {
+        await importCodexCheckpointRollout({
+          root: path.join(resolvePaperclipInstanceRootForAdapter({ env: process.env }), "runtime", "codex-history"),
+          scope, sessionId, codexHome: nativeHome,
+        });
+      } catch (error) {
+        const history = codexHistoryFailureMetadata(error);
+        return { exitCode: 1, signal: null, timedOut: false, errorCode: "codex_history_unavailable",
+          errorMessage: codexHistoryFailureMessage(history), sessionId: ctx.runtime.sessionId,
+          sessionParams: ctx.runtime.sessionParams, sessionDisplayId: ctx.runtime.sessionDisplayId, clearSession: false,
+          resultJson: { codexHistoryFailure: history } };
+      }
+    }
+    const prepared = sessionId
+      ? { ...ctx, runtime: { ...ctx.runtime, sessionParams: { ...prior, codexHome: nativeHome } } }
+      : ctx;
+    const result = await executeCli(prepared, undefined, { home: nativeHome, command });
+    if (!result.sessionParams || !result.sessionId || result.exitCode !== 0) {
+      return { ...result, sessionId: ctx.runtime.sessionId, sessionParams: ctx.runtime.sessionParams,
+        sessionDisplayId: ctx.runtime.sessionDisplayId, clearSession: false };
+    }
     return {
-      exitCode: 1,
-      signal: null,
-      timedOut: false,
-      errorCode: "adapter_engine_unavailable",
-      errorMessage: engineSelection.unavailableReason,
-      resultJson: {
-        executionRecovery: { kind: "bootstrap", providerWorkStarted: false },
-      },
+      ...result,
+      sessionParams: { ...result.sessionParams, codexHistoryScope: scopeId, nativeCodexHome: nativeHome },
     };
   }
-  if (engineSelection.engine === "acp") {
-    return executeCodexAcp(ctx);
+  let stopped = false;
+  let attemptedResult: AdapterExecutionResult | undefined;
+  let providerFailure: unknown;
+  try {
+    return await withCodexHistory({
+      root: path.join(resolvePaperclipInstanceRootForAdapter({ env: process.env }), "runtime", "codex-history"),
+      home, scope, sessionId,
+    }, async history => {
+      const prepared = { ...ctx, runtime: { ...ctx.runtime, sessionParams: history.restored ? { ...prior, codexHome: home } : ctx.runtime.sessionParams },
+        onProviderStopped: async () => { stopped = true; await ctx.onProviderStopped?.(); } };
+      let result: AdapterExecutionResult;
+      try { result = await executeCli(prepared, history.replayFromCheckpoint); } catch (error) { providerFailure = error; throw error; }
+      attemptedResult = result;
+      if (result.errorCode === "codex_input_too_large" || result.errorCode === "codex_session_unavailable" || result.errorCode === "codex_model_unavailable") {
+        // There is no new provider turn to save.
+        return { ...result, sessionId: ctx.runtime.sessionId, sessionParams: ctx.runtime.sessionParams,
+          sessionDisplayId: ctx.runtime.sessionDisplayId, clearSession: false };
+      }
+      const nextId = asString(result.sessionParams?.sessionId, result.sessionId ?? "");
+      if (nextId) {
+        if (!stopped) throw new Error("codex_history_provider_not_stopped");
+        await history.checkpoint(nextId);
+        await Promise.resolve().then(() => ctx.onLog("stdout", `[paperclip] Codex history checkpoint committed (${history.restored ? "restored provider session" : "new provider session"}).\n`)).catch(() => {});
+        return { ...result, sessionParams: { ...result.sessionParams, codexHistoryScope: scopeId },
+          ...(history.warnings.length ? { resultJson: { ...parseObject(result.resultJson), codexHistoryWarnings: history.warnings } } : {}) };
+      }
+      return result;
+    });
+  } catch (error) {
+    if (providerFailure) throw providerFailure;
+    const historyFailure = codexHistoryFailureMetadata(error);
+    await Promise.resolve().then(() => ctx.onLog("stderr", `[paperclip] Codex history failed (${historyFailure.phase}/${historyFailure.reason}).\n`)).catch(() => {});
+    // A failed checkpoint must never publish a new durable session pointer or
+    // clear the last committed one. The credential owner's cleanup is unchanged.
+    return { ...attemptedResult, exitCode: 1, signal: attemptedResult?.signal ?? null, timedOut: attemptedResult?.timedOut ?? false, errorCode: "codex_history_unavailable",
+      errorMessage: codexHistoryFailureMessage(historyFailure),
+      resultJson: { ...parseObject(attemptedResult?.resultJson), codexHistoryFailure: historyFailure },
+      sessionId: ctx.runtime.sessionId, sessionParams: ctx.runtime.sessionParams, clearSession: false };
   }
+}
+
+function codexInputSizeMessage(actual: number, max: number) {
+  return `Request too large: ${actual.toLocaleString("en-US")} characters. Codex allows ${max.toLocaleString("en-US")}. Shorten the task brief or move supporting text into a file.`;
+}
+
+async function executeCli(
+  ctx: AdapterExecutionContext,
+  replayFromCheckpoint?: () => Promise<void>,
+  native?: { home: string; command: string },
+): Promise<AdapterExecutionResult> {
+  const providerStop = createProviderStoppedBoundary(ctx.onProviderStopped);
 
   const { runId, agent, runtime, config, context, onLog, onMeta, onEvent, onSpawn, authToken } = ctx;
 
@@ -602,7 +736,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       ? DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE
       : DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
   );
-  const command = asString(config.command, "codex");
+  const command = native?.command ?? asString(config.command, "codex");
   const model = asString(config.model, "");
 
   const workspaceContext = parseObject(context.paperclipWorkspace);
@@ -661,7 +795,9 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
   const desiredSet = new Set(desiredSkillNames);
   // An explicit inventory is the server's authorized execution selection. Include
   // empty inventories: revocation must not fall back to a previously populated home.
-  let runtimeSkillDigest = Array.isArray(config.paperclipRuntimeSkills)
+  // A managed AI connection supplies its own credential-owner home (and Codex
+  // history is scoped to it); never replace that home with a generated skill home.
+  let runtimeSkillDigest = config.managedAiConnection ? null : Array.isArray(config.paperclipRuntimeSkills)
     ? createHash("sha256").update(JSON.stringify({ connectorSkillDigest,
       skills: codexSkillEntries.filter(entry => desiredSet.has(entry.key))
         .map(entry => [entry.key, entry.source]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
@@ -1048,7 +1184,8 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         ? {
             workspaceDir: effectiveExecutionCwd,
             filesystemScope,
-            managedPaths: [{ path: effectiveCodexHome, access: "rw" }],
+            managedPaths: [{ path: effectiveCodexHome, access: "rw" },
+              ...(native ? [{ path: native.home, access: "rw" as const }] : [])],
             extraPaths: parseLocalProcessSandboxExtraPaths(config.filesystemExtraPaths),
             pathAliases: targetWorkspaceRealization?.mode === "copy"
               ? targetWorkspaceRealization.pathAliases
@@ -1126,16 +1263,31 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     const runtimeSessionParams = parseObject(runtime.sessionParams);
     const runtimeSessionId = asString(runtimeSessionParams.sessionId, runtime.sessionId ?? "");
     const runtimeSessionCwd = asString(runtimeSessionParams.cwd, "");
+    const runtimeSessionHome = asString(runtimeSessionParams.codexHome, "");
+    const executionCodexHome = native?.home ?? remoteCodexHome ?? effectiveCodexHome;
+    // Managed AI connections use disposable credential homes. A thread id
+    // cannot be resumed in a new home after its rollout/index was removed.
+    // Older unmanaged sessions retain their existing upgrade behavior.
+    const canResumeHome = runtimeSessionHome.length > 0
+      ? path.resolve(runtimeSessionHome) === path.resolve(executionCodexHome)
+      : !config.managedAiConnection;
     const runtimeRemoteExecution = parseObject(runtimeSessionParams.remoteExecution);
     const canResumeSession =
       runtimeSessionId.length > 0 &&
+      canResumeHome &&
       (runtimeSessionCwd.length === 0 || path.resolve(runtimeSessionCwd) === path.resolve(effectiveExecutionCwd)) &&
       adapterExecutionTargetSessionMatches(runtimeRemoteExecution, runtimeExecutionTarget);
     const codexTransientFallbackMode = readCodexTransientFallbackMode(context);
     const forceSaferInvocation = fallbackModeUsesSaferInvocation(codexTransientFallbackMode);
-    const forceFreshSession = fallbackModeUsesFreshSession(codexTransientFallbackMode);
+    const legacyFreshRetry = fallbackModeUsesFreshSession(codexTransientFallbackMode);
+    const forceFreshSession = context.forceFreshSession === true || legacyFreshRetry;
     const sessionId = canResumeSession && !forceFreshSession ? runtimeSessionId : null;
-    if (executionTargetIsRemote && runtimeSessionId && !canResumeSession) {
+    if (runtimeSessionId && !canResumeHome) {
+      await onLog(
+        "stdout",
+        "[paperclip] Codex session belongs to a different or unrecorded provider home; starting a fresh session with task handoff. Durable continuity requires a retained provider home.\n",
+      );
+    } else if (executionTargetIsRemote && runtimeSessionId && !canResumeSession) {
       await onLog(
         "stdout",
         `[paperclip] Codex session "${runtimeSessionId}" does not match the current remote execution identity and will not be resumed in "${effectiveExecutionCwd}". Starting a fresh remote session.\n`,
@@ -1149,7 +1301,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     const instructionsFilePath = asString(config.instructionsFilePath, "").trim();
     const instructionsDir = instructionsFilePath ? `${path.dirname(instructionsFilePath)}/` : "";
     let instructionsPrefix = "";
-    if (instructionsFilePath) {
+    if (instructionsFilePath && !sessionId) {
       try {
         const instructionsContents = await fs.readFile(instructionsFilePath, "utf8");
         instructionsPrefix =
@@ -1179,14 +1331,14 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     const continuationSummary = parseObject(context.paperclipContinuationSummary);
     const continuationSummaryBody = asString(continuationSummary.body, "").trim() || null;
     const codexFallbackHandoffNote =
-      forceFreshSession
+      legacyFreshRetry
         ? buildCodexTransientHandoffNote({
             previousSessionId: runtimeSessionId || runtime.sessionId || null,
             fallbackMode: codexTransientFallbackMode ?? "fresh_session",
             continuationSummaryBody,
           })
         : "";
-    const runAttempt = async (resumeSessionId: string | null) => {
+    const runAttempt = async (resumeSessionId: string | null, fallbackModel?: string) => {
       await hydrateFreshSessionHandoff(ctx, { resumedSession: Boolean(resumeSessionId) });
       const renderedBootstrapPrompt =
         !resumeSessionId && bootstrapPromptTemplate.trim().length > 0
@@ -1197,58 +1349,25 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         includeCommunicationGuidance: false,
       });
       const shouldUseResumeDeltaPrompt = Boolean(resumeSessionId) && wakePrompt.length > 0;
-      const promptInstructionsPrefix = shouldUseResumeDeltaPrompt ? "" : instructionsPrefix;
-      const commandNotes = (() => {
-        if (!instructionsFilePath) {
-          const notes = [repoAgentsNote];
-          if (forceSaferInvocation) {
-            notes.push("Codex transient fallback requested safer invocation settings for this retry.");
-          }
-          if (forceFreshSession) {
-            notes.push("Codex transient fallback forced a fresh session with a continuation handoff.");
-          }
-          return notes;
-        }
-        if (instructionsPrefix.length > 0) {
-          if (shouldUseResumeDeltaPrompt) {
-            const notes = [
-              `Loaded agent instructions from ${instructionsFilePath}`,
-              "Skipped stdin instruction reinjection because an existing Codex session is being resumed with a wake delta.",
-              repoAgentsNote,
-            ];
-            if (forceSaferInvocation) {
-              notes.push("Codex transient fallback requested safer invocation settings for this retry.");
-            }
-            if (forceFreshSession) {
-              notes.push("Codex transient fallback forced a fresh session with a continuation handoff.");
-            }
-            return notes;
-          }
-          const notes = [
+      const commandNotes = [repoAgentsNote];
+      if (instructionsFilePath && !resumeSessionId) {
+        if (instructionsPrefix) {
+          commandNotes.unshift(
             `Loaded agent instructions from ${instructionsFilePath}`,
             `Prepended instructions + path directive to stdin prompt (relative references from ${instructionsDir}).`,
-            repoAgentsNote,
-          ];
-          if (forceSaferInvocation) {
-            notes.push("Codex transient fallback requested safer invocation settings for this retry.");
-          }
-          if (forceFreshSession) {
-            notes.push("Codex transient fallback forced a fresh session with a continuation handoff.");
-          }
-          return notes;
+          );
+        } else {
+          commandNotes.unshift(`Configured instructionsFilePath ${instructionsFilePath}, but file could not be read; continuing without injected instructions.`);
         }
-        const notes = [
-          `Configured instructionsFilePath ${instructionsFilePath}, but file could not be read; continuing without injected instructions.`,
-          repoAgentsNote,
-        ];
-        if (forceSaferInvocation) {
-          notes.push("Codex transient fallback requested safer invocation settings for this retry.");
-        }
-        if (forceFreshSession) {
-          notes.push("Codex transient fallback forced a fresh session with a continuation handoff.");
-        }
-        return notes;
-      })();
+      } else if (instructionsFilePath && shouldUseResumeDeltaPrompt) {
+        commandNotes.unshift("Skipped stdin instruction reinjection because an existing Codex session is being resumed with a wake delta.");
+      }
+      if (forceSaferInvocation) {
+        commandNotes.push("Codex transient fallback requested safer invocation settings for this retry.");
+      }
+      if (legacyFreshRetry) {
+        commandNotes.push("Codex transient fallback forced a fresh session with a continuation handoff.");
+      }
       if (executionTargetIsSandbox) {
         commandNotes.push(
           "Added --skip-git-repo-check for sandbox execution because Codex requires an explicit trust bypass in headless remote workspaces.",
@@ -1262,7 +1381,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         : renderTemplate(promptTemplate, templateData);
       const sessionHandoffNote = asString(context.paperclipSessionHandoffMarkdown, "").trim();
       const prompt = joinPromptSections([
-        promptInstructionsPrefix,
+        instructionsPrefix,
         renderedBootstrapPrompt,
         selectInitialCommunicationGuidance(context, { resumedSession: Boolean(resumeSessionId) }),
         wakePrompt,
@@ -1273,7 +1392,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       ]);
       const promptMetrics = {
         promptChars: prompt.length,
-        instructionsChars: promptInstructionsPrefix.length,
+        instructionsChars: instructionsPrefix.length,
         bootstrapPromptChars: renderedBootstrapPrompt.length,
         wakePromptChars: wakePrompt.length,
         sessionHandoffChars: sessionHandoffNote.length,
@@ -1281,7 +1400,11 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         heartbeatPromptChars: renderedPrompt.length,
       };
       const execArgs = buildCodexExecArgs(
-        forceSaferInvocation ? { ...config, fastMode: false } : config,
+        {
+          ...config,
+          ...(forceSaferInvocation ? { fastMode: false } : {}),
+          ...(fallbackModel ? { model: fallbackModel } : {}),
+        },
         {
           resumeSessionId,
           skipGitRepoCheck: executionTargetIsSandbox,
@@ -1295,6 +1418,22 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       const shellKeys = codexShellEnvironmentKeys(env, envConfigStrings, Boolean(ctx.agentIdentity));
       args.unshift("-c", "features.shell_snapshot=false", "-c", 'shell_environment_policy.inherit="all"', "-c", "shell_environment_policy.ignore_default_excludes=true",
         "-c", `shell_environment_policy.include_only=${JSON.stringify(shellKeys)}`);
+      const nativeSettings = native ? await prepareNativeCodexSettings({
+        nativeHome: native.home,
+        credentialHome: effectiveCodexHome,
+        skillsRoot: codexSkillsDir,
+        gateways: managedMcpGateways,
+        apiBaseUrl: paperclipBaseEnv.PAPERCLIP_API_URL,
+        networkAccess: env.PAPERCLIP_RUNNER_NETWORK_ACCESS !== "disabled",
+        bypass: args.includes("--dangerously-bypass-approvals-and-sandbox"),
+      }) : undefined;
+      const protocol = nativeSettings ? nativeCodexProtocol({
+        settings: nativeSettings, cwd: effectiveExecutionCwd, prompt, resumeSessionId, model: execArgs.model,
+        refreshManagedSubscription: ctx.refreshManagedSubscription, signal: ctx.signal,
+      }) : undefined;
+      const commandArgs = nativeSettings ? [
+        ...codexExecConfigArgs(args), ...nativeSettings.args, "app-server",
+      ] : args;
       const commandNotesWithFastMode =
         execArgs.fastModeIgnoredReason == null
           ? commandNotes
@@ -1305,7 +1444,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
           command: resolvedCommand,
           cwd: effectiveExecutionCwd,
           commandNotes: commandNotesWithFastMode,
-          commandArgs: args.map((value, idx) => {
+          commandArgs: native ? ["app-server"] : args.map((value, idx) => {
             if (idx === args.length - 1 && value !== "-") return `<prompt ${prompt.length} chars>`;
             return value;
           }),
@@ -1314,6 +1453,20 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
           promptMetrics,
           context,
         });
+      }
+
+      // Codex exec decodes the formatted stdin into a single text item.
+      let inputChars = 0;
+      for (const _character of prompt.replace(/^\uFEFF/, "")) inputChars++;
+      if (inputChars > 1_048_576) {
+        const stderr = codexInputSizeMessage(inputChars, 1_048_576);
+        return {
+          proc: { exitCode: 1, signal: null, timedOut: false, stdout: "", stderr, errorCode: "codex_input_too_large" },
+          rawStderr: stderr,
+          parsed: parseCodexJsonl(""),
+          pricingContext,
+          monitor: { fired: false as const },
+        };
       }
 
       let monitorFired = false;
@@ -1388,14 +1541,16 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       const consumeAccounting = createCodexJsonlParser();
       const accountingLog = createUsageCheckpointLog(onLog, ctx.onUsage, stdout => {
         const parsed = consumeAccounting(stdout);
-        return { usage: parsed.usageReported ? parsed.usage : undefined, costStatus: parsed.usageComplete ? undefined : "unpriced", usageBasis: "per_run", provider: "openai", biller, billingType, model, pricingContext, costUsd: null, complete: parsed.usageComplete };
+        return { usage: parsed.usageReported ? parsed.usage : undefined, costStatus: parsed.usageComplete ? undefined : "unpriced", usageBasis: "per_run", provider: "openai", biller, billingType, model: fallbackModel ?? model, pricingContext, costUsd: null, complete: parsed.usageComplete };
       });
       try {
-        const proc = await runAdapterExecutionTargetProcess(runId, runtimeExecutionTarget, command, args, {
+        const proc = await runAdapterExecutionTargetProcess(runId, runtimeExecutionTarget, command, commandArgs, {
           onProcessStopped: providerStop.beginInvocation(),
           cwd,
-          env,
-          stdin: prompt,
+          env: nativeSettings ? { ...env, ...nativeSettings.env } : env,
+          stdin: protocol ? undefined : prompt,
+          protocol,
+          terminalResultCleanup: protocol ? { hasTerminalResult: () => protocol.completed } : undefined,
           timeoutSec,
           graceSec,
           onSpawn: wrappedOnSpawn,
@@ -1416,13 +1571,17 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         });
         await accountingLog.flush();
         const cleanedStderr = stripCodexRolloutNoise(proc.stderr);
+        const parsed = parseCodexJsonl(proc.stdout);
         return {
           proc: {
             ...proc,
+            ...((protocol && proc.terminalResultCleanup?.stopped && protocol.completed)
+              ? { signal: null, exitCode: parsed.errorMessage ? 1 : 0 }
+              : { exitCode: protocol && (!protocol.completed || parsed.errorMessage) && proc.exitCode === 0 ? 1 : proc.exitCode }),
             stderr: cleanedStderr,
           },
           rawStderr: proc.stderr,
-          parsed: parseCodexJsonl(proc.stdout),
+          parsed,
           pricingContext,
           monitor: monitorFired
             ? {
@@ -1457,8 +1616,6 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
           | { fired: false }
           | { fired: true; terminationSignal: NodeJS.Signals | null; elapsedMsSinceLastEvent: number; timeoutMs: number };
       },
-      clearSessionOnMissingSession = false,
-      isRetry = false,
     ): AdapterExecutionResult => {
       if (attempt.monitor?.fired) {
         const errorMessage = formatOutputInactivityMonitorErrorMessage(attempt.monitor.elapsedMsSinceLastEvent);
@@ -1493,7 +1650,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
             },
           },
           summary: attempt.parsed.summary,
-          clearSession: clearSessionOnMissingSession,
+          clearSession: false,
         };
       }
       if (attempt.proc.timedOut) {
@@ -1512,11 +1669,11 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
           costUsd: null,
           pricingContext: attempt.pricingContext,
           errorMessage: `Timed out after ${timeoutSec}s`,
-          clearSession: clearSessionOnMissingSession,
+          clearSession: false,
         };
       }
 
-      const canFallbackToRuntimeSession = !isRetry && !forceFreshSession;
+      const canFallbackToRuntimeSession = canResumeSession && !forceFreshSession;
       const resolvedSessionId =
         attempt.parsed.sessionId ??
         (canFallbackToRuntimeSession ? (runtimeSessionId ?? runtime.sessionId ?? null) : null);
@@ -1524,6 +1681,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         ? ({
           sessionId: resolvedSessionId,
           cwd: effectiveExecutionCwd,
+          codexHome: executionCodexHome,
           ...(executionTargetIsRemote
             ? {
                 remoteExecution: adapterExecutionTargetSessionIdentity(runtimeExecutionTarget),
@@ -1564,8 +1722,16 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
           stderr: attempt.proc.stderr,
           errorMessage: fallbackErrorMessage,
         });
+      const sizeRejection = (attempt.proc.exitCode ?? 0) !== 0
+        ? /turn\/start[^\n]*"input_error_code"\s*:\s*"input_too_large"[^\n]*/.exec(attempt.proc.stderr)?.[0]
+        : undefined;
+      const inputTooLarge = attempt.proc.errorCode === "codex_input_too_large" || Boolean(sizeRejection);
+      const actualChars = sizeRejection?.match(/"actual_chars"\s*:\s*(\d+)/)?.[1];
+      const maxChars = sizeRejection?.match(/"max_chars"\s*:\s*(\d+)/)?.[1];
+      const inputSizeError = actualChars && maxChars ? codexInputSizeMessage(Number(actualChars), Number(maxChars)) : null;
       const transientUpstream =
         (attempt.proc.exitCode ?? 0) !== 0 &&
+        !inputTooLarge &&
         !authRefreshFailure &&
         !providerQuota &&
         isCodexTransientUpstreamError({
@@ -1574,6 +1740,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
           errorMessage: fallbackErrorMessage,
         });
       const harnessCrash =
+        !inputTooLarge &&
         !authRefreshFailure &&
         !providerQuota &&
         !transientUpstream &&
@@ -1595,13 +1762,15 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         errorMessage:
           (attempt.proc.exitCode ?? 0) === 0
             ? null
-            : fallbackErrorMessage,
+            : inputSizeError ?? fallbackErrorMessage,
         errorCode:
           // Forward the transport-level error code from the run-disposition
           // seam first. A lost duplex control channel surfaces the typed
           // `duplex_channel_lost` code before any provider classification.
           attempt.proc.errorCode
             ? attempt.proc.errorCode
+            : inputTooLarge
+            ? "codex_input_too_large"
             : authRefreshFailure
             ? authRefreshFailure
             : providerQuota
@@ -1615,9 +1784,9 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         retryNotBefore: transientRetryNotBefore ? transientRetryNotBefore.toISOString() : null,
         usage: attempt.parsed.usageReported ? attempt.parsed.usage : undefined,
         usageBasis: attempt.parsed.usageBasis,
-        sessionId: resolvedSessionId,
-        sessionParams: resolvedSessionParams,
-        sessionDisplayId: resolvedSessionId,
+        sessionId: inputTooLarge ? runtime.sessionId : resolvedSessionId,
+        sessionParams: inputTooLarge ? runtime.sessionParams : resolvedSessionParams,
+        sessionDisplayId: inputTooLarge ? runtime.sessionDisplayId : resolvedSessionId,
         provider: "openai",
         biller,
         model,
@@ -1633,40 +1802,83 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
           ...(providerQuota && transientRetryNotBefore ? { providerQuotaRetryNotBefore: transientRetryNotBefore.toISOString() } : {}),
         },
         summary: attempt.parsed.summary,
-        clearSession: Boolean((clearSessionOnMissingSession || forceFreshSession) && !resolvedSessionId),
+        clearSession: !inputTooLarge && Boolean((forceFreshSession || !canResumeHome) && !resolvedSessionId),
       };
     };
 
     let executionError: unknown = null;
     try {
-      const initial = await runAttempt(sessionId);
+      const requestedModel = normalizeCodexModel(model);
+      let effectiveModel = requestedModel;
+      let initial = await runAttempt(sessionId);
+      const modelRejectedBeforeWork = () => {
+        const rejection = CODEX_CHATGPT_MODEL_REJECTION_RE.exec(initial.parsed.errorMessage ?? initial.rawStderr);
+        return Boolean(effectiveModel) && rejection?.[1] === effectiveModel &&
+          !initial.proc.timedOut && !initial.proc.signal && !initial.monitor.fired &&
+          (initial.proc.exitCode ?? 0) !== 0 && !initial.parsed.sawProviderWork &&
+          !initial.parsed.usageReported && !ctx.signal?.aborted;
+      };
+      // Remote bridges settle an invocation separately. A local retry can
+      // reuse the current run boundary without settling a remote run twice.
+      let rejected = modelRejectedBeforeWork();
+      const fallbacks = !native && rejected && !executionTargetIsRemote && (!sessionId || replayFromCheckpoint)
+        ? codexModelFallbackCandidates(requestedModel)
+        : [];
+      for (const fallbackModel of fallbacks) {
+        // A model catalog warning is not a rejection. Retry only when Codex
+        // explicitly rejects the current model before emitting any work.
+        if (!rejected) break;
+        await onLog("stdout", `[paperclip] Codex rejected ${effectiveModel} before work. Requested model ${requestedModel}, trying ${fallbackModel}.\n`);
+        if (sessionId) await replayFromCheckpoint?.();
+        initial = await runAttempt(sessionId, fallbackModel);
+        effectiveModel = fallbackModel;
+        rejected = modelRejectedBeforeWork();
+      }
+      let result = toResult(initial);
+      if (rejected) {
+        result = {
+          ...result,
+          errorCode: "codex_model_unavailable",
+          errorFamily: null,
+          retryNotBefore: null,
+          sessionId: runtime.sessionId,
+          sessionParams: runtime.sessionParams,
+          sessionDisplayId: runtime.sessionDisplayId,
+          clearSession: false,
+        };
+      }
       if (
         sessionId &&
         !initial.proc.timedOut &&
         !initial.proc.signal &&
         // A started session can emit stale-rollout warnings for other threads.
-        // After Ctrl-C those warnings must not restart the cancelled turn.
         !initial.parsed.sessionId &&
         (initial.proc.exitCode ?? 0) !== 0 &&
-        isCodexUnknownSessionError(initial.proc.stdout, initial.rawStderr)
+        isCodexUnknownSessionError("", `${initial.parsed.errorMessage ?? ""}\n${initial.rawStderr}`
+          .split(/\r?\n/).filter((line) => line.includes(sessionId)).join("\n"))
       ) {
-        await onLog(
-          "stdout",
-          `[paperclip] Codex resume session "${sessionId}" is unavailable; retrying with a fresh session.\n`,
-        );
-        const retry = await runAttempt(null);
-        const retryResult = toResult(retry, true, true);
-        if (retryResult.errorMessage) {
-          executionError = new Error(retryResult.errorMessage);
-        }
-        return retryResult;
+        result = {
+          ...result,
+          errorCode: "codex_session_unavailable",
+          errorFamily: null,
+          retryNotBefore: null,
+          errorMessage: `Codex could not resume saved thread ${sessionId}. Restore its provider history or explicitly start a new session.`,
+          sessionId: runtime.sessionId ?? sessionId,
+          sessionParams: runtime.sessionParams,
+          sessionDisplayId: runtime.sessionDisplayId ?? sessionId,
+          clearSession: false,
+        };
       }
 
-      const result = toResult(initial, false, false);
       if (result.errorMessage) {
         executionError = new Error(result.errorMessage);
       }
-      return result;
+      if (effectiveModel === requestedModel) return result;
+      return {
+        ...result,
+        model: effectiveModel,
+        resultJson: { ...parseObject(result.resultJson), requestedModel, effectiveModel },
+      };
     } catch (error) {
       executionError = error;
       throw error;

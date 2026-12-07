@@ -6,16 +6,17 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   FileTree as SdkFileTree,
   ManagedRoutinesList as SdkManagedRoutinesList,
   MarkdownBlock as SdkMarkdownBlock,
   MarkdownEditor as SdkMarkdownEditor,
+  PluginSelect as SdkPluginSelect,
   type FileTreeNode as SdkFileTreeNode,
 } from "../../../packages/plugins/sdk/src/ui/components";
-import { SidebarProvider, useSidebar } from "@/context/SidebarContext";
+import { RoutedSidebarProvider, SidebarProvider, useSidebar } from "@/context/SidebarContext";
 import {
   PluginBridgeContext,
   resolveHostNavigationHref,
@@ -129,12 +130,15 @@ describe("useHostNavigation mobile drawer behavior", () => {
     }
   }
 
-  it("closes the sidebar drawer on mobile after a same-origin navigate()", () => {
+  it("opens a task from the routed mobile sidebar with a single navigation", async () => {
     setViewport(390);
 
     let nav: ReturnType<typeof useHostNavigation> | null = null;
     let sidebar: ReturnType<typeof useSidebar> | null = null;
+    let pathname = "";
+    let search = "";
     function Probe() {
+      ({ pathname, search } = useLocation());
       nav = useHostNavigation();
       sidebar = useSidebar();
       return null;
@@ -144,13 +148,13 @@ describe("useHostNavigation mobile drawer behavior", () => {
     document.body.appendChild(container);
     const root = createRoot(container);
 
-    act(() => {
+    await React.act(async () => {
       root.render(
         React.createElement(
           MemoryRouter,
-          { initialEntries: ["/PAP/wiki"] },
+          { initialEntries: ["/PAP/new-thread?sidebar=1"] },
           React.createElement(
-            SidebarProvider,
+            RoutedSidebarProvider,
             null,
             React.createElement(
               PluginBridgeContext.Provider,
@@ -163,13 +167,18 @@ describe("useHostNavigation mobile drawer behavior", () => {
     });
 
     expect(sidebar!.isMobile).toBe(true);
-    act(() => sidebar!.setSidebarOpen(true));
     expect(sidebar!.sidebarOpen).toBe(true);
 
-    act(() => nav!.navigate("/wiki?section=ingest"));
+    const preventDefault = vi.fn();
+    await React.act(async () => {
+      nav!.linkProps("/issues/PAP-1?tab=activity#comment").onClick(clickEvent({ preventDefault }));
+    });
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(pathname).toBe("/PAP/issues/PAP-1");
+    expect(search).toBe("?tab=activity");
     expect(sidebar!.sidebarOpen).toBe(false);
 
-    act(() => root.unmount());
+    await React.act(async () => root.unmount());
     container.remove();
   });
 
@@ -316,6 +325,49 @@ describe("plugin SDK markdown component bridge", () => {
     expect(renderToStaticMarkup(React.createElement(SdkManagedRoutinesList, {
       routines: [{ key: "lint", title: "Run lint", status: "active" }],
     }))).toContain("Run lint");
+  });
+});
+
+describe("plugin SDK select bridge", () => {
+  it("passes an empty choice through the host menu without submitting the form", async () => {
+    initPluginBridge(React, ReactDOM);
+    HTMLElement.prototype.scrollIntoView ??= () => {};
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const onValueChange = vi.fn();
+    const onSubmit = vi.fn();
+    function Fixture() {
+      const [value, setValue] = React.useState("current");
+      return React.createElement(
+        "form",
+        { onSubmit },
+        React.createElement(SdkPluginSelect, {
+          "aria-label": "Project",
+          value,
+          options: [{ value: "current", label: "Current project" }, { value: "", label: "No project" }],
+          onValueChange: next => {
+            onValueChange(next);
+            setValue(next);
+          },
+        }),
+      );
+    }
+    try {
+      act(() => root.render(React.createElement(Fixture)));
+      const trigger = host.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+      trigger.focus();
+      act(() => trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
+      const empty = document.querySelector<HTMLElement>('[role="option"][data-value=""]')!;
+      expect(empty).not.toBeNull();
+      act(() => empty.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith("");
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(trigger.textContent).toBe("No project");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
   });
 });
 

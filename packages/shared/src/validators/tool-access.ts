@@ -240,8 +240,6 @@ export const connectionGrantSchema = z.object({
       managementUrl: z.string().url().max(2000).optional(),
       appSlug: z.string().regex(/^[a-z0-9-]{1,100}$/).optional(),
       lastAccessRefreshAt: z.string().datetime().optional(),
-      bindingSync: z.object({ id: z.string().uuid(), removeInstallationIds: z.array(z.string().regex(/^[1-9][0-9]{0,30}$/)).max(100) }).optional(),
-      continuityRetry: z.object({ at: z.string().datetime(), attempts: z.number().int().min(1).max(16), revision: z.string().max(2000) }).optional(),
       lastWebhookAt: z.string().datetime().optional(),
       webhookHealth: z.enum(["pending", "healthy", "unhealthy"]).optional(),
     }).optional(),
@@ -417,10 +415,18 @@ export const googleWorkspaceServiceSelectionSchema = z.object({
   gmail: z.enum(["read", "write"]).optional(),
   drive: z.enum(["read", "write"]).optional(),
   calendar: z.enum(["read", "write"]).optional(),
+  tasks: z.enum(["read", "write"]).optional(),
+  contacts: z.enum(["read", "write"]).optional(),
 }).strict().refine(value => Object.keys(value).length > 0, "Select at least one Google service");
+
+export const googleWorkspaceAccountBindingSchema = z.object({
+  projectId: z.string().uuid(),
+  email: z.string().trim().email().max(254).toLowerCase(),
+}).strict();
 
 export const connectToolAppSchema = z.object({
   workspaceServices: googleWorkspaceServiceSelectionSchema.optional(),
+  workspaceAccount: googleWorkspaceAccountBindingSchema.optional(),
   agentInstructions: connectionAgentInstructionsSchema.nullable().optional(),
   galleryKey: z.string().trim().min(1).max(120).optional(),
   connectionMethodKey: z.string().trim().min(1).max(120).optional(),
@@ -452,6 +458,10 @@ export const connectToolAppSchema = z.object({
 }).superRefine((value, ctx) => {
   if (value.workspaceServices && value.galleryKey !== "google-workspace") {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["workspaceServices"], message: "Service selection requires Google Workspace" });
+  }
+  if (value.workspaceAccount && (value.galleryKey !== "google-workspace"
+    || value.connectionMethodKey !== "customer-workspace-oauth" || (value.grantKind && value.grantKind !== "organization"))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["workspaceAccount"], message: "A project account requires a customer-owned Google Workspace organization connection." });
   }
   if (value.configValues) rejectSensitiveConfigKeys(value.configValues, ctx, ["configValues"]);
   if (value.credentialValues) rejectUnsafeHeaderCredentials(value.credentialValues, ctx, ["credentialValues"]);

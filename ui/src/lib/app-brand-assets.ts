@@ -1,3 +1,4 @@
+import { getConnectableAppDefinition } from "@paperclipai/shared";
 export type AppBrandManifestProvider = {
   slug: string;
   provider: string;
@@ -16,7 +17,6 @@ export type LocalAppBrandAssets = {
   dark?: string;
 };
 
-let manifestPromise: Promise<AppBrandManifest> | null = null;
 
 function normalizedProviderKey(value: string): string {
   return value
@@ -27,37 +27,8 @@ function normalizedProviderKey(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function isManifest(value: unknown): value is AppBrandManifest {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<AppBrandManifest>;
-  return candidate.schemaVersion === 1 && Array.isArray(candidate.providers)
-    && candidate.providers.every((provider) => provider && typeof provider === "object"
-      && typeof provider.slug === "string" && typeof provider.provider === "string"
-      && isLocalAssetPath(provider.localAsset)
-      && (provider.darkAsset === undefined || isLocalAssetPath(provider.darkAsset))
-      && (provider.aliases === undefined || (Array.isArray(provider.aliases)
-        && provider.aliases.every((alias) => typeof alias === "string"))));
-}
-
-function isLocalAssetPath(value: unknown): value is string {
+export function isLocalAppBrandAssetPath(value: unknown): value is string {
   return typeof value === "string" && /^\/brands\/apps\/[a-z0-9-]+\.(svg|png)$/.test(value);
-}
-
-async function loadManifest(): Promise<AppBrandManifest> {
-  if (!manifestPromise) {
-    manifestPromise = fetch("/brands/apps/manifest.json", { credentials: "same-origin" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`App brand manifest request failed (${response.status})`);
-        const value: unknown = await response.json();
-        if (!isManifest(value)) throw new Error("App brand manifest is invalid");
-        return value;
-      })
-      .catch((error) => {
-        manifestPromise = null;
-        throw error;
-      });
-  }
-  return manifestPromise;
 }
 
 export function resolveLocalAppBrandAssets(
@@ -70,17 +41,26 @@ export function resolveLocalAppBrandAssets(
     candidate.slug === key || normalizedProviderKey(candidate.provider) === key
       || candidate.aliases?.some((alias) => normalizedProviderKey(alias) === key),
   );
-  if (!provider || !isLocalAssetPath(provider.localAsset)) return null;
+  if (!provider || !isLocalAppBrandAssetPath(provider.localAsset)) return null;
   return {
     light: provider.localAsset,
-    dark: isLocalAssetPath(provider.darkAsset) ? provider.darkAsset : provider.localAsset,
+    dark: isLocalAppBrandAssetPath(provider.darkAsset) ? provider.darkAsset : provider.localAsset,
   };
 }
 
-export async function loadLocalAppBrandAssets(providerName: string): Promise<LocalAppBrandAssets | null> {
-  return resolveLocalAppBrandAssets(await loadManifest(), providerName);
-}
+// Spelling aliases for exact saved-account/AI branding, never provider discovery.
+const aliases = new Map([
+  ["amazon-bedrock", "bedrock"], ["grok", "xai"], ["o-reilly", "oreilly"],
+  ["telem-ai", "telem"], ["you-com", "youcom"], ["monday-com", "monday"],
+  ["local-endpoint", "local"], ["huggingface", "hugging-face"], ["gcal", "google-calendar"],
+  ["google-contacts", "google-people"], ["workspace-search", "google-workspace-search"],
+  ["teams", "microsoft-teams"], ["jam", "jam-dev"],
+]);
 
-export function resetAppBrandManifestCacheForTests() {
-  manifestPromise = null;
+export async function loadLocalAppBrandAssets(providerName: string): Promise<LocalAppBrandAssets | null> {
+  const key = normalizedProviderKey(providerName);
+  if (!key) return null;
+  const branding = getConnectableAppDefinition(aliases.get(key) ?? key)?.branding;
+  if (!branding || !isLocalAppBrandAssetPath(branding.logoUrl)) return null;
+  return { light: branding.logoUrl, dark: isLocalAppBrandAssetPath(branding.darkLogoUrl) ? branding.darkLogoUrl : branding.logoUrl };
 }

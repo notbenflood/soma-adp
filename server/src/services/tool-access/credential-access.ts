@@ -1,4 +1,3 @@
-import { connectionActorUserId } from "./actor.js";
 import type { ActorInfo } from "./types.js";
 import { oauthConfig } from "./oauth/metadata.js";
 import { remoteEndpoint } from "./connection-methods.js";
@@ -40,7 +39,7 @@ export function createConnectionCredentialAccess(db: Db, { secrets, audit, verce
     actor?: ActorInfo,
   ): Promise<typeof connectionGrants.$inferSelect | null> {
     const actorUserId =
-      connectionActorUserId(actor);
+      actor?.actorType === "user" ? (actor.actorId ?? null) : null;
     if (actorUserId) {
       const [personal] = await db
         .select()

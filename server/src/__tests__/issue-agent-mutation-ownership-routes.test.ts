@@ -5,9 +5,7 @@ import { getTableName, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../errors.js";
-import type { LogActivityInput } from "../services/activity-log.js";
 import { hoistModuleGraph } from "./helpers/hoist-module-graph.js";
-import { inboxBlockedActivity } from "../../../tests/runner-e2e/product-journeys/inbox-triage-fixture.js";
 
 const issueId = "11111111-1111-4111-8111-111111111111";
 const companyId = "22222222-2222-4222-8222-222222222222";
@@ -18,9 +16,11 @@ const recoveryActionId = "77777777-7777-4777-8777-777777777777";
 
 const mockIssueService = vi.hoisted(() => ({
   addComment: vi.fn(),
+  findOpenAncestorCreatedByAgent: vi.fn(async () => null),
   assertCheckoutOwner: vi.fn(),
   create: vi.fn(),
   createChild: vi.fn(),
+  findOpenAncestorCreatedByAgent: vi.fn(async () => null),
   decomposeAcceptedPlan: vi.fn(),
   getAttachmentById: vi.fn(),
   getByIdentifier: vi.fn(),
@@ -57,7 +57,7 @@ const mockCompanyService = vi.hoisted(() => ({
 }));
 
 const mockBudgetService = vi.hoisted(() => ({
-  getInvocationBlock: vi.fn(async (): Promise<unknown> => null),
+  getInvocationBlock: vi.fn(async () => null),
 }));
 
 const mockProjectService = vi.hoisted(() => ({
@@ -94,20 +94,16 @@ const mockIssueThreadInteractionService = vi.hoisted(() => ({
 const mockIssueApprovalService = vi.hoisted(() => ({
   link: vi.fn(),
   unlink: vi.fn(),
-  listApprovalsForIssue: vi.fn(async (): Promise<unknown[]> => []),
+  listApprovalsForIssue: vi.fn(async () => []),
 }));
 const mockIssueRecoveryActionService = vi.hoisted(() => ({
-  getActiveForIssue: vi.fn(async (): Promise<unknown> => null),
+  getActiveForIssue: vi.fn(async () => null),
   listActiveForIssues: vi.fn(async () => new Map()),
-  resolveActiveForIssue: vi.fn(async (): Promise<unknown> => null),
+  resolveActiveForIssue: vi.fn(async () => null),
 }));
 const mockTaskWatchdogService = vi.hoisted(() => ({
   getActiveForIssue: vi.fn(async () => null),
-  revalidateMutationScope: vi.fn(async (): Promise<{
-    allowed: boolean;
-    reason?: string;
-    classification: { state: string; stopFingerprint?: string; liveIssueIds?: string[] };
-  }> => ({
+  revalidateMutationScope: vi.fn(async () => ({
     allowed: true,
     classification: { state: "stopped", stopFingerprint: "task_watchdog_stop:test" },
   })),
@@ -123,9 +119,9 @@ const mockTaskWatchdogService = vi.hoisted(() => ({
 const mockHeartbeatService = vi.hoisted(() => ({
   wakeup: vi.fn(async () => undefined),
   reportRunActivity: vi.fn(async () => undefined),
-  getRun: vi.fn(async (): Promise<unknown> => null),
-  getActiveRunForAgent: vi.fn(async (): Promise<unknown> => null),
-  cancelRun: vi.fn(async (): Promise<unknown> => null),
+  getRun: vi.fn(async () => null),
+  getActiveRunForAgent: vi.fn(async () => null),
+  cancelRun: vi.fn(async () => null),
   resumeTaskRetry: vi.fn(async () => undefined),
 }));
 const mockRunnerGoalService = vi.hoisted(() => ({
@@ -164,14 +160,13 @@ const mockExternalObjectService = vi.hoisted(() => ({
   syncDocumentSafely: vi.fn(async () => undefined),
   syncIssueSafely: vi.fn(async () => undefined),
 }));
-const mockIssueTreeControlService = vi.hoisted(() => ({ getActivePauseHoldGate: vi.fn(async (): Promise<unknown> => null) }));
-const mockLogActivity = vi.hoisted(() => vi.fn(async (_db: unknown, _input: LogActivityInput) => undefined));
+const mockIssueTreeControlService = vi.hoisted(() => ({ getActivePauseHoldGate: vi.fn(async () => null) }));
+const mockLogActivity = vi.hoisted(() => vi.fn(async () => undefined));
 const mockObserveCrossIssueInfluence = vi.hoisted(() => vi.fn(async () => null));
 
 const mockRetryWorkspaceExport = vi.hoisted(() => vi.fn());
 const mockRequestWorkspaceRecovery = vi.hoisted(() => vi.fn());
 const mockRequestTaskRetry = vi.hoisted(() => vi.fn());
-const mockOnboardingFirstTaskDependenciesAllowed = vi.hoisted(() => vi.fn(async () => undefined));
 const mockGetExperimental = vi.hoisted(() => vi.fn());
 const mockResumeWorkspaceFinalization = vi.hoisted(() => vi.fn());
 
@@ -183,10 +178,6 @@ function registerRouteMocks() {
     }) };
   });
   vi.doMock("../services/task-retry.js", () => ({ requestTaskRetry: mockRequestTaskRetry }));
-  vi.doMock("../services/onboarding-first-task-admission.js", async () => ({
-    ...await vi.importActual<typeof import("../services/onboarding-first-task-admission.js")>("../services/onboarding-first-task-admission.js"),
-    assertOnboardingFirstTaskDependenciesAllowed: mockOnboardingFirstTaskDependenciesAllowed,
-  }));
   vi.doMock("../services/task-interruption-presentation.js", () => ({
     taskInterruptionPresentation: vi.fn(async () => null),
     taskInterruptionPresentations: vi.fn(async () => new Map()),
@@ -362,7 +353,6 @@ function createRunContextDb(
   runId: string = ownerRunId,
   chatBindings: Array<{ id: string; companyId: string; issueId: string; state: string }> = [],
   emptyWakeQueue = false,
-  humanInboxFixture?: { userId: string },
 ) {
   const chatBindingQueries: ReturnType<PgDialect["sqlToQuery"]>[] = [];
   const runRows = Array.isArray(runAgentOrRows)
@@ -372,13 +362,15 @@ function createRunContextDb(
         companyId,
         agentId: runAgentOrRows,
         agentCompanyId: companyId,
-        contextSnapshot,
+        status: "running",
+        contextSnapshot: { issueId, ...contextSnapshot },
       }];
   const firstRun = runRows[0] ?? {};
   const runAgentId = typeof firstRun.agentId === "string" ? firstRun.agentId : ownerAgentId;
   const runAgentCompanyId = typeof firstRun.agentCompanyId === "string" ? firstRun.agentCompanyId : companyId;
-  const rowsForSelection = async (selection: Record<string, unknown>, chatBindingQuery = false, settledRecoveryQuery = false) => {
+  const rowsForSelection = async (selection: Record<string, unknown>, chatBindingQuery = false, settledRecoveryQuery = false, runQuery = false) => {
     if (chatBindingQuery) return chatBindings;
+    if (runQuery) return runRows;
     // An unknown selector has no settled recovery receipt. Returning the
     // generic issue fixture here would invent an unrelated replay row.
     if (settledRecoveryQuery) return [];
@@ -392,19 +384,19 @@ function createRunContextDb(
     }
     return [{ id: runAgentId, companyId: runAgentCompanyId, permissions: {}, role: "engineer", reportsTo: null }];
   };
-  const buildQuery = (selection: Record<string, unknown>, chatBindingQuery = false, settledRecoveryQuery = false) => {
+  const buildQuery = (selection: Record<string, unknown>, chatBindingQuery = false, settledRecoveryQuery = false, runQuery = false) => {
     const whereResult = {
       orderBy: vi.fn(async () => []),
       limit: vi.fn(() => ({
-        then: async (resolve: (limitedRows: unknown[]) => unknown) => resolve(await rowsForSelection(selection, chatBindingQuery, settledRecoveryQuery)),
+        then: async (resolve: (limitedRows: unknown[]) => unknown) => resolve(await rowsForSelection(selection, chatBindingQuery, settledRecoveryQuery, runQuery)),
         for: vi.fn(() => ({
-          then: async (resolve: (lockedRows: unknown[]) => unknown) => resolve(await rowsForSelection(selection, chatBindingQuery, settledRecoveryQuery)),
+          then: async (resolve: (lockedRows: unknown[]) => unknown) => resolve(await rowsForSelection(selection, chatBindingQuery, settledRecoveryQuery, runQuery)),
         })),
       })),
       for: vi.fn(() => ({
-        then: async (resolve: (selectedRows: unknown[]) => unknown) => resolve(await rowsForSelection(selection, chatBindingQuery, settledRecoveryQuery)),
+        then: async (resolve: (selectedRows: unknown[]) => unknown) => resolve(await rowsForSelection(selection, chatBindingQuery, settledRecoveryQuery, runQuery)),
       })),
-      then: async (resolve: (selectedRows: unknown[]) => unknown) => resolve(await rowsForSelection(selection, chatBindingQuery, settledRecoveryQuery)),
+      then: async (resolve: (selectedRows: unknown[]) => unknown) => resolve(await rowsForSelection(selection, chatBindingQuery, settledRecoveryQuery, runQuery)),
     };
     const query = {
       innerJoin: vi.fn(() => query),
@@ -417,20 +409,9 @@ function createRunContextDb(
   };
   const dbStub = {
     chatBindingQueries,
-    transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback(dbStub),
+    transaction: async (callback: (tx: typeof dbStub) => Promise<unknown>) => callback(dbStub),
     select: vi.fn((selection: Record<string, unknown> = {}) => ({
       from: vi.fn((table: Parameters<typeof getTableName>[0]) => {
-        if (humanInboxFixture && getTableName(table) === "issue_approvals") {
-          // This disposable human task has no pending approval. A generic
-          // selected-ID row would invent one and bypass the real route guard.
-          return { innerJoin: vi.fn(() => ({ where: vi.fn(() => ({ limit: vi.fn(async () => []) })) })) };
-        }
-        if (humanInboxFixture && getTableName(table) === "company_memberships") {
-          return { where: vi.fn((condition: SQL) => ({ limit: vi.fn(async () =>
-            new PgDialect().sqlToQuery(condition).params.includes(humanInboxFixture.userId)
-              ? [{ id: "inbox-member" }] : []),
-          })) };
-        }
         if (getTableName(table) === "case_handoffs") return emptyCaseHandoffQuery();
         if (emptyWakeQueue && getTableName(table) === "agent_wakeup_requests") {
           return buildQuery({}, false, true);
@@ -438,7 +419,7 @@ function createRunContextDb(
         if (getTableName(table) === "issue_thread_interactions") {
           return { where: vi.fn(() => ({ limit: vi.fn(async () => []) })) };
         }
-        return buildQuery(selection, getTableName(table) === "chat_conversations", getTableName(table) === "issue_recovery_actions");
+        return buildQuery(selection, getTableName(table) === "chat_conversations", getTableName(table) === "issue_recovery_actions", getTableName(table) === "heartbeat_runs");
       }),
     })),
     insert: vi.fn(() => ({ values: vi.fn(async () => undefined) })),
@@ -1113,7 +1094,6 @@ describe("agent issue mutation checkout ownership", () => {
     ]);
     expect(mockAccessService.decide).toHaveBeenCalledWith(expect.objectContaining({ action: "issue:read" }));
     expect(mockIssueService.listComments).toHaveBeenCalledWith(issueId, {
-      companyId,
       afterCommentId: null,
       order: "desc",
       limit: null,
@@ -1158,16 +1138,12 @@ describe("agent issue mutation checkout ownership", () => {
 
     const res = await request(await createApp(peerActor()))
       .patch(`/api/issues/${issueId}`)
-      .send({ status: "done" });
+      .send({ title: "Peer field update" });
 
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(mockIssueService.update).toHaveBeenCalledWith(
-      issueId,
-      expect.objectContaining({ status: "done" }),
-      expect.anything(),
-      undefined,
-      expect.any(Array),
-    );
+    expect(mockIssueService.update.mock.calls[0]?.slice(0, 2)).toEqual([
+      issueId, expect.objectContaining({ title: "Peer field update" }),
+    ]);
   });
 
   it("denies cross-company agents before comment authorization is evaluated", async () => {
@@ -1782,10 +1758,11 @@ describe("agent issue mutation checkout ownership", () => {
 
   it("allows same-company agent mutations on unassigned in-progress issues", async () => {
     mockIssueService.getById.mockResolvedValue(makeIssue({ assigneeAgentId: null }));
-    mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({
-      ...makeIssue({ assigneeAgentId: null }),
-      ...patch,
-    }));
+    mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => {
+      const updated = { ...makeIssue({ assigneeAgentId: null }), ...patch };
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
+    });
 
     const res = await request(await createApp(peerActor())).patch(`/api/issues/${issueId}`).send({ title: "Claimable update" });
 
@@ -1850,32 +1827,6 @@ describe("agent issue mutation checkout ownership", () => {
       }),
     );
   });
-
-  it.each(["bare blocked update", "human-owned inbox fixture"] as const)(
-    "applies the production blocked contract to the %s", async kind => {
-      const actor = boardActor();
-      const existing = makeIssue({ status: "in_progress", assigneeAgentId: null, assigneeUserId: actor.userId });
-      mockIssueService.getById.mockResolvedValue(existing);
-      mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...existing, ...patch }));
-      const db = createRunContextDb({}, ownerAgentId, ownerRunId, [], false, { userId: actor.userId });
-      const payload = kind === "bare blocked update" ? { status: "blocked" } : inboxBlockedActivity(actor.userId);
-
-      const res = await request(await createApp(actor, db)).patch(`/api/issues/${issueId}`).send(payload);
-
-      if (kind === "bare blocked update") {
-        expect(res.status, JSON.stringify(res.body)).toBe(422);
-        expect(res.body.error).toBe("Entering blocked requires unresolved blockers, a pending interaction/approval, or unblockDescriptor");
-        expect(mockIssueService.update).not.toHaveBeenCalled();
-      } else {
-        expect(res.status, JSON.stringify(res.body)).toBe(200);
-        expect(res.body).toMatchObject({ status: "blocked", unblockDescriptor: {
-          owner: { userId: actor.userId }, action: "Review the QA inbox task before continuing.",
-        } });
-        expect(mockIssueService.update).toHaveBeenCalledWith(issueId, expect.objectContaining(payload));
-      }
-      expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
-    },
-  );
 
   it("rejects peer-agent status updates that would clear a recovery action they do not own", async () => {
     mockIssueService.getById.mockResolvedValue(
@@ -1981,7 +1932,10 @@ describe("agent issue mutation checkout ownership", () => {
     },
   );
 
-  it("rejects recovery-owner reassignment of an independently agent-owned source", async () => {
+  it("rejects a recovery-owner PATCH that tries to reassign ownership, before any recovery check runs", async () => {
+    // Task ownership is permanent: assigneeAgentId/assigneeUserId are rejected
+    // at the route schema for every actor, so the recovery-authority check
+    // below is never reached.
     mockIssueService.getById.mockResolvedValue(
       makeIssue({ status: "blocked", assigneeAgentId: ownerAgentId }),
     );
@@ -1989,17 +1943,12 @@ describe("agent issue mutation checkout ownership", () => {
       id: recoveryActionId,
       ownerAgentId: peerAgentId,
     });
-    mockAgentService.resolveByReference.mockResolvedValue({
-      ambiguous: false,
-      agent: makeAgent(peerAgentId),
-    });
 
     const res = await request(await createApp(peerActor()))
       .patch(`/api/issues/${issueId}`)
       .send({ assigneeAgentId: peerAgentId });
 
-    expect(res.status, JSON.stringify(res.body)).toBe(403);
-    expect(res.body.details?.code).toBe("recovery_source_authority_required");
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
     expect(mockIssueService.update).not.toHaveBeenCalled();
   });
 
@@ -2051,6 +2000,49 @@ describe("agent issue mutation checkout ownership", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(403);
     expect(res.body.details?.code).toBe("review_policy_denied");
     expect(mockIssueService.update).not.toHaveBeenCalled();
+  });
+
+  it.each(["restored", "false_positive"])("requires ordinary task completion instead of %s recovery resolution", async outcome => {
+    const sourceIssue = makeIssue({ responsibleUserId: "board-user" });
+    mockIssueService.getById.mockResolvedValue(sourceIssue);
+    mockIssueRecoveryActionService.getActiveForIssue.mockResolvedValue({
+      id: recoveryActionId, ownerAgentId, ownerType: "agent", status: "active",
+      kind: "deliberate_wait_without_target", cause: "deliberate_wait_without_target",
+      evidence: {}, wakePolicy: { type: "bounded_owner_disposition_repair" },
+    });
+    const db = createRunContextDb();
+    const res = await request(await createApp(ownerActor(), db))
+      .post(`/api/issues/${issueId}/recovery-actions/resolve`)
+      .send({ actionId: recoveryActionId, outcome, sourceIssueStatus: "done" });
+    expect(res.status, JSON.stringify(res.body)).toBe(outcome === "false_positive" ? 403 : 422);
+    if (outcome === "restored") {
+      expect(res.body.details?.code).toBe("root_completion_requires_task_update");
+      expect(res.body.error).toContain("PATCH /api/issues/{issueId}");
+    } else {
+      expect(res.body.error).toBe("Board access required");
+    }
+    expect(mockIssueService.update).not.toHaveBeenCalled();
+    expect(mockIssueRecoveryActionService.resolveActiveForIssue).not.toHaveBeenCalled();
+    expect(db.insert).not.toHaveBeenCalled();
+    expect(sourceIssue).toMatchObject({ status: "in_progress", assigneeAgentId: ownerAgentId });
+  });
+
+  it.each(["board root", "agent child"])("preserves %s completion through recovery resolution", async kind => {
+    const sourceIssue = makeIssue({
+      responsibleUserId: "board-user",
+      ...(kind === "agent child" ? { parentId: "88888888-8888-4888-8888-888888888888" } : {}),
+    });
+    mockIssueService.getById.mockResolvedValue(sourceIssue);
+    mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...sourceIssue, ...patch }));
+    mockIssueRecoveryActionService.getActiveForIssue.mockResolvedValue({
+      id: recoveryActionId, ownerAgentId, ownerType: "agent", status: "active", evidence: {},
+    });
+    const res = await request(await createApp(kind === "board root" ? boardActor() : ownerActor()))
+      .post(`/api/issues/${issueId}/recovery-actions/resolve`)
+      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "done" });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(mockIssueService.update).toHaveBeenCalledWith(issueId, expect.objectContaining({ status: "done" }), expect.anything(), expect.any(Array), expect.any(Array));
+    expect(mockIssueRecoveryActionService.resolveActiveForIssue).toHaveBeenCalledTimes(1);
   });
 
   it("allows a recovery owner to record a receipt without mutating a board-owned source", async () => {
@@ -2841,341 +2833,20 @@ describe("agent issue mutation checkout ownership", () => {
     expect(mockIssueService.update).not.toHaveBeenCalled();
   });
 
-  it("uses the authorization decision path for assignment changes", async () => {
-    const decide = vi.fn(async (_input: { action: string }) => ({
-      allowed: false,
-      action: "tasks:assign",
-      reason: "deny_policy_restricted",
-      explanation: "Target agent requires approval before task assignment.",
-    }));
-    decide.mockImplementation(async (input: { action: string }) => ({
-      allowed: input.action === "issue:read" || input.action === "issue:mutate",
-      action: input.action,
-      reason:
-        input.action === "issue:read" || input.action === "issue:mutate"
-          ? "allow_self"
-          : "deny_policy_restricted",
-      explanation:
-        input.action === "issue:read" || input.action === "issue:mutate"
-          ? "Allowed because the actor owns the assigned issue."
-          : "Target agent requires approval before task assignment.",
-    }));
-    (mockAccessService as any).decide = decide;
+  it("rejects any PATCH attempt to change assigneeAgentId, even for the current owner", async () => {
+    // Ownership is permanent: the route schema rejects assigneeAgentId/assigneeUserId
+    // outright, so there is no "tasks:assign" authorization decision left to reach
+    // for an existing issue's PATCH path. Reassignment now only happens by delegating
+    // a new child task (see case-handoffs.test.ts for that authorization path).
     mockIssueService.getById.mockResolvedValue(makeIssue({ assigneeAgentId: ownerAgentId }));
-    mockAgentService.resolveByReference.mockResolvedValue({
-      ambiguous: false,
-      agent: makeAgent(peerAgentId),
-    });
 
     const app = await createApp(ownerActor());
     const res = await request(app)
       .patch(`/api/issues/${issueId}`)
       .send({ assigneeAgentId: peerAgentId });
 
-    expect(res.status).toBe(403);
-    expect(res.body.error).toContain("requires approval");
-    expect(decide).toHaveBeenCalledWith(expect.objectContaining({
-      action: "tasks:assign",
-      resource: expect.objectContaining({
-        type: "issue",
-        companyId,
-        issueId,
-        assigneeAgentId: peerAgentId,
-      }),
-    }));
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
     expect(mockIssueService.update).not.toHaveBeenCalled();
-  });
-
-  describe("human self-handoff", () => {
-    const runningRun = {
-      id: ownerRunId,
-      companyId,
-      agentId: ownerAgentId,
-      runtimeMode: "legacy",
-      status: "running",
-      contextSnapshot: { issueId },
-    };
-    const handoff = {
-      assigneeAgentId: null,
-      assigneeUserId: "board-user",
-      status: "in_review",
-    };
-    const handoffApp = (actor: Record<string, unknown>) => createApp(actor,
-      createRunContextDb({}, ownerAgentId, ownerRunId, [], true));
-
-    beforeEach(() => {
-      mockIssueService.getById.mockResolvedValue(makeIssue({
-        status: "in_review",
-        executionRunId: ownerRunId,
-      }));
-      mockHeartbeatService.getRun.mockResolvedValue(runningRun);
-      mockHeartbeatService.cancelRun.mockResolvedValue({ ...runningRun, status: "cancelled" });
-      mockAgentService.resolveByReference.mockImplementation(async (_companyId: string, id: string) => ({
-        ambiguous: false,
-        agent: await mockAgentService.getById(id),
-      }));
-    });
-
-    it.each(["in_progress", "in_review"])("persists a human handoff from %s without waiting for its own slow shutdown", async status => {
-      mockIssueService.getById.mockResolvedValue(makeIssue({ status, executionRunId: ownerRunId }));
-      mockHeartbeatService.cancelRun.mockRejectedValue(new Error("Execution is still stopping; termination has not been verified."));
-
-      const res = await request(handoffApp({ ...ownerActor(), source: "agent_jwt" }))
-        .patch(`/api/issues/${issueId}`).send(handoff);
-
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(res.body).toMatchObject(handoff);
-      expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
-      expect(mockIssueService.update.mock.calls[0]?.[1]).toMatchObject({
-        ...handoff,
-        actorRunId: ownerRunId,
-        actorRunStopId: null,
-      });
-      expect(mockLogActivity.mock.calls.find(call => call[1].action === "issue.updated")?.[1]).toMatchObject({
-        action: "issue.updated",
-        runId: ownerRunId,
-        details: handoff,
-      });
-      expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
-    });
-
-    it("recognizes the caller when the active run is resolved without an issue execution lock", async () => {
-      mockIssueService.getById.mockResolvedValue(makeIssue({ status: "in_review" }));
-      mockHeartbeatService.getActiveRunForAgent.mockResolvedValue(runningRun);
-      const res = await request(handoffApp({ ...ownerActor(), source: "agent_jwt" }))
-        .patch(`/api/issues/${issueId}`).send(handoff);
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(res.body).toMatchObject(handoff);
-      expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
-    });
-
-    it.each(["edit", "complete", "reclaim"])("rejects the outgoing run's later %s after handing the task to a human", async action => {
-      const app = handoffApp({ ...ownerActor(), source: "agent_jwt" });
-      const handedOff = await request(app).patch(`/api/issues/${issueId}`).send(handoff);
-      expect(handedOff.status, JSON.stringify(handedOff.body)).toBe(200);
-      mockIssueService.getById.mockResolvedValue(makeIssue(handoff));
-      mockIssueService.update.mockClear();
-
-      const res = await request(app).patch(`/api/issues/${issueId}`).send(
-        action === "edit" ? { title: "Late outgoing edit" } :
-          action === "complete" ? { status: "done" } :
-            { assigneeAgentId: ownerAgentId, assigneeUserId: null },
-      );
-
-      expect(res.status, JSON.stringify(res.body)).toBe(403);
-      expect(res.body.details).toMatchObject({ code: "issue_handed_off" });
-      expect(mockIssueService.update).not.toHaveBeenCalled();
-      expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
-    });
-
-    it("keeps a queued human response with its current agent", async () => {
-      const res = await request(createApp({ ...ownerActor(), source: "agent_jwt" }))
-        .patch(`/api/issues/${issueId}`).send(handoff);
-      expect(res.status, JSON.stringify(res.body)).toBe(409);
-      expect(res.body.code).toBe("interaction_response_queued");
-      expect(mockIssueService.update).not.toHaveBeenCalled();
-      expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
-    });
-
-    it("retains assignment permission checks for a different human recipient", async () => {
-      mockAccessService.decide.mockImplementation(async (input: { action: string }) => ({
-        allowed: input.action !== "tasks:assign",
-        action: input.action,
-        reason: "deny_policy_restricted",
-        explanation: "Assignment requires approval.",
-      }));
-      const res = await request(handoffApp({ ...ownerActor(), source: "agent_jwt" }))
-        .patch(`/api/issues/${issueId}`).send({ ...handoff, assigneeUserId: "another-user" });
-      expect(res.status, JSON.stringify(res.body)).toBe(403);
-      expect(mockIssueService.update).not.toHaveBeenCalled();
-      expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
-    });
-
-    it.each(["board", "agent_key", "other_run", "native", "other_issue", "other_agent", "other_company"])(
-      "still requires a verified stop for %s reassignment", async scenario => {
-        let actor: Record<string, unknown> = { ...ownerActor(), source: "agent_jwt" };
-        if (scenario === "board") actor = boardActor();
-        if (scenario === "agent_key") actor = ownerActor();
-        const run = {
-          ...runningRun,
-          ...(scenario === "other_run" ? { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } : {}),
-          ...(scenario === "native" ? { runtimeMode: "native" } : {}),
-          ...(scenario === "other_issue" ? { contextSnapshot: { issueId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } } : {}),
-          ...(scenario === "other_agent" ? { agentId: peerAgentId } : {}),
-          ...(scenario === "other_company" ? { companyId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } : {}),
-        };
-        mockHeartbeatService.getRun.mockResolvedValue(run);
-        mockHeartbeatService.cancelRun.mockRejectedValue(new Error("Execution is still stopping; termination has not been verified."));
-
-        const res = await request(handoffApp(actor)).patch(`/api/issues/${issueId}`).send(handoff);
-
-        expect(res.status, JSON.stringify(res.body)).toBe(500);
-        expect(mockHeartbeatService.cancelRun).toHaveBeenCalledWith(run.id, "Cancelled before issue reassignment",
-          expect.objectContaining({ errorCode: "issue_reassigned" }));
-        expect(mockIssueService.update).not.toHaveBeenCalled();
-      },
-    );
-
-    it.each(["agent", "unassigned"])("still stops the outgoing run before an %s handoff", async target => {
-      const res = await request(handoffApp({ ...ownerActor(), source: "agent_jwt" }))
-        .patch(`/api/issues/${issueId}`).send({
-          assigneeAgentId: target === "agent" ? peerAgentId : null,
-          assigneeUserId: null,
-        });
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(mockHeartbeatService.cancelRun).toHaveBeenCalledTimes(1);
-      expect(mockHeartbeatService.cancelRun.mock.invocationCallOrder[0])
-        .toBeLessThan(mockIssueService.update.mock.invocationCallOrder[0]!);
-    });
-  });
-
-  describe("native run changing its own task status", () => {
-    const nativeRun = {
-      id: ownerRunId,
-      companyId,
-      agentId: ownerAgentId,
-      runtimeMode: "native",
-      status: "running",
-      contextSnapshot: { issueId },
-    };
-    const runActor = () => ({ ...ownerActor(), source: "agent_jwt" });
-
-    beforeEach(() => {
-      mockIssueService.getById.mockResolvedValue(makeIssue({ executionRunId: ownerRunId, checkoutRunId: ownerRunId }));
-      mockHeartbeatService.getRun.mockResolvedValue(nativeRun);
-    });
-
-    it.each([
-      ["in_review", {}],
-      ["in_review", { assigneeAgentId: ownerAgentId }],
-      ["done", {}],
-      ["blocked", {}],
-      ["todo", { blockedByIssueIds: [] }],
-      ["blocked", { blockedByIssueIds: ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"] }],
-    ])("rejects %s before it releases the run's own execution lock (%j)", async (status, extra) => {
-      const res = await request(createApp(runActor())).patch(`/api/issues/${issueId}`).send({ status, ...extra });
-
-      expect(res.status, JSON.stringify(res.body)).toBe(409);
-      expect(res.body.details).toMatchObject({ code: "native_run_status_reported_by_finish", requestedStatus: status });
-      expect(res.body.error).toContain("paperclip_finish");
-      expect(mockIssueService.update).not.toHaveBeenCalled();
-      expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
-    });
-
-    it("still lets the run edit other fields of its task", async () => {
-      const res = await request(createApp(runActor())).patch(`/api/issues/${issueId}`).send({ title: "Renamed by its run" });
-
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(mockIssueService.update).toHaveBeenCalledTimes(1);
-    });
-
-    it.each(["in_review", "done"])("rejects recovery resolution changing its own task to %s", async status => {
-      mockIssueRecoveryActionService.getActiveForIssue.mockResolvedValue({
-        id: recoveryActionId,
-        ownerAgentId,
-        evidence: { runId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
-      });
-
-      const app = createApp(runActor());
-      const res = await request(app).post(`/api/issues/${issueId}/recovery-actions/resolve`)
-        .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: status });
-
-      expect(res.status, JSON.stringify(res.body)).toBe(409);
-      expect(res.body.details).toMatchObject({ code: "native_run_status_reported_by_finish", requestedStatus: status });
-      expect(mockIssueService.update).not.toHaveBeenCalled();
-      expect(mockIssueRecoveryActionService.resolveActiveForIssue).not.toHaveBeenCalled();
-      expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
-
-      const edit = await request(app).patch(`/api/issues/${issueId}`).send({ title: "Continue authorized work" });
-      expect(edit.status, JSON.stringify(edit.body)).toBe(200);
-    });
-
-    it.each(["native", "legacy", "board"])("preserves permitted %s recovery resolution", async kind => {
-      mockIssueRecoveryActionService.getActiveForIssue.mockResolvedValue({ id: recoveryActionId, ownerAgentId });
-      if (kind === "legacy") mockHeartbeatService.getRun.mockResolvedValue({ ...nativeRun, runtimeMode: "legacy" });
-      if (kind === "native") mockIssueService.getById.mockResolvedValue(makeIssue({
-        status: "in_review", executionRunId: ownerRunId, checkoutRunId: ownerRunId,
-      }));
-
-      const res = await request(createApp(kind === "board" ? boardActor() : runActor()))
-        .post(`/api/issues/${issueId}/recovery-actions/resolve`)
-        .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "in_review" });
-
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(mockIssueRecoveryActionService.resolveActiveForIssue).toHaveBeenCalledTimes(1);
-      expect(mockIssueService.update).toHaveBeenCalledTimes(kind === "native" ? 0 : 1);
-    });
-
-    it.each([
-      ["a legacy run", { runtimeMode: "legacy" }, {}],
-      ["a native run that no longer owns execution", {}, { executionRunId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", checkoutRunId: null }],
-      ["a native run that is no longer running", { status: "failed" }, {}],
-    ])("leaves the status change to the existing rules for %s", async (_label, runOverrides, issueOverrides) => {
-      mockHeartbeatService.getRun.mockResolvedValue({ ...nativeRun, ...runOverrides });
-      mockIssueService.getById.mockResolvedValue(makeIssue({ executionRunId: ownerRunId, checkoutRunId: ownerRunId, ...issueOverrides }));
-
-      const res = await request(createApp(runActor())).patch(`/api/issues/${issueId}`).send({ status: "in_review" });
-
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(res.body).toMatchObject({ status: "in_review" });
-      expect(mockIssueService.update).toHaveBeenCalledTimes(1);
-      expect(mockIssueService.update.mock.calls[0]?.[1]).toMatchObject({ status: "in_review" });
-    });
-
-    it("does not intercept a native run handing its task to a human", async () => {
-      // A native handoff still stops the outgoing run first; confirm that stop
-      // so the request reaches the update instead of the stop-unconfirmed 409.
-      mockHeartbeatService.cancelRun.mockResolvedValue({ ...nativeRun, status: "cancelled" });
-      const handoff = { assigneeAgentId: null, assigneeUserId: "board-user", status: "in_review" };
-
-      const res = await request(createApp(runActor(), createRunContextDb({}, ownerAgentId, ownerRunId, [], true)))
-        .patch(`/api/issues/${issueId}`).send(handoff);
-
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(res.body).toMatchObject(handoff);
-      expect(mockHeartbeatService.cancelRun).toHaveBeenCalledWith(ownerRunId, expect.anything(), expect.anything());
-      expect(mockIssueService.update).toHaveBeenCalledTimes(1);
-      expect(mockHeartbeatService.cancelRun.mock.invocationCallOrder[0])
-        .toBeLessThan(mockIssueService.update.mock.invocationCallOrder[0]!);
-      expect(mockIssueService.update.mock.calls[0]?.[1]).toMatchObject(handoff);
-    });
-
-    it("does not intercept a native conversation reply moving to review", async () => {
-      mockIssueService.getById.mockResolvedValue(makeIssue({ executionRunId: ownerRunId, checkoutRunId: ownerRunId,
-        conversationAgentId: ownerAgentId, conversationUserId: "board-user" }));
-
-      const res = await request(createApp(runActor())).patch(`/api/issues/${issueId}`).send({ status: "in_review" });
-
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(res.body).toMatchObject({ status: "in_review" });
-      expect(mockIssueService.update).toHaveBeenCalledTimes(1);
-      expect(mockIssueService.update.mock.calls[0]?.[1]).toMatchObject({ status: "in_review" });
-    });
-
-    it("keeps the dependency rule's error for a blocker it rejects", async () => {
-      const { HttpError: CurrentHttpError } = await vi.importActual<typeof import("../errors.js")>("../errors.js");
-      mockOnboardingFirstTaskDependenciesAllowed.mockRejectedValueOnce(
-        new CurrentHttpError(400, "Remove the onboarding task from blockedByIssueIds.", { code: "onboarding_first_task_parent_blocker" }));
-
-      const res = await request(createApp(runActor())).patch(`/api/issues/${issueId}`)
-        .send({ status: "blocked", blockedByIssueIds: ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"] });
-
-      expect(res.status, JSON.stringify(res.body)).toBe(400);
-      expect(res.body.details).toMatchObject({ code: "onboarding_first_task_parent_blocker" });
-      expect(mockOnboardingFirstTaskDependenciesAllowed).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-        companyId, actorAgentId: ownerAgentId, actorRunId: ownerRunId, blockedByIssueIds: ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"],
-      }));
-      expect(mockIssueService.update).not.toHaveBeenCalled();
-    });
-
-    it("does not intercept a board user changing the status", async () => {
-      const res = await request(createApp(boardActor())).patch(`/api/issues/${issueId}`).send({ status: "in_review" });
-
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(res.body).toMatchObject({ status: "in_review" });
-      expect(mockIssueService.update).toHaveBeenCalledTimes(1);
-      expect(mockIssueService.update.mock.calls[0]?.[1]).toMatchObject({ status: "in_review" });
-    });
   });
 
   describe("task watchdog scope grants", () => {
@@ -3206,7 +2877,8 @@ describe("agent issue mutation checkout ownership", () => {
         id: watchdogRunId,
         companyId,
         agentId: peerAgentId,
-        contextSnapshot: { taskWatchdog: { watchedIssueId, stopFingerprint: "task_watchdog_stop:test" } },
+        status: "running",
+        contextSnapshot: { issueId: watchdogReportIssueId, taskWatchdog: { watchedIssueId, stopFingerprint: "task_watchdog_stop:test" } },
       }];
       const watchdogRows = options.watchdogRows ?? [{
         id: "dddddddd-dddd-4ddd-8ddd-ddddddddddde",
@@ -3231,8 +2903,8 @@ describe("agent issue mutation checkout ownership", () => {
         if (keys.includes("agentCompanyId")) return runRows;
         return [{ id: peerAgentId, companyId, permissions: {}, role: "engineer", reportsTo: null }];
       };
-      const buildQuery = (selection: Record<string, unknown>) => {
-        const rows = rowsForSelection(selection);
+      const buildQuery = (selection: Record<string, unknown>, suppliedRows?: Record<string, unknown>[]) => {
+        const rows = suppliedRows ?? rowsForSelection(selection);
         const whereResult = {
           orderBy: vi.fn(async () => []),
           limit: vi.fn(() => ({
@@ -3471,23 +3143,17 @@ describe("agent issue mutation checkout ownership", () => {
       );
     });
 
-    it("lets a watchdog run reassign a watched issue to an active same-company agent", async () => {
+    it("rejects a watchdog run's attempt to reassign a watched issue, before the watchdog grant is even consulted", async () => {
+      // Ownership is permanent: assigneeAgentId is rejected at the route schema
+      // for every actor, including a watchdog run with an otherwise-valid grant.
       denyBaseBoundary();
       mockIssueService.getById.mockResolvedValue(makeIssue({ assigneeAgentId: ownerAgentId }));
-      mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({
-        ...makeIssue({ assigneeAgentId: ownerAgentId }),
-        ...patch,
-      }));
-      mockAgentService.resolveByReference.mockResolvedValue({ ambiguous: false, agent: makeAgent(peerAgentId) });
 
       const app = await createApp(watchdogActor(), createWatchdogDb());
       const res = await request(app).patch(`/api/issues/${issueId}`).send({ assigneeAgentId: peerAgentId });
 
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(mockIssueService.update).toHaveBeenCalledWith(
-        issueId,
-        expect.objectContaining({ assigneeAgentId: peerAgentId }),
-      );
+      expect(res.status, JSON.stringify(res.body)).toBe(400);
+      expect(mockIssueService.update).not.toHaveBeenCalled();
     });
 
     it("still denies a watchdog run mutating an issue outside the watched subtree", async () => {
@@ -3509,8 +3175,24 @@ describe("agent issue mutation checkout ownership", () => {
     });
 
     it("still enforces normal assignment guards for watchdog reassignment", async () => {
+      // Ownership is permanent, so a watchdog run can no longer pivot the watched
+      // issue's own assignee via PATCH: the route schema rejects it before any
+      // authorization decision runs, regardless of the watchdog grant.
+      mockIssueService.getById.mockResolvedValue(makeIssue({ assigneeAgentId: ownerAgentId }));
+
+      const pivotAttempt = await request(await createApp(watchdogActor(), createWatchdogDb()))
+        .patch(`/api/issues/${issueId}`)
+        .send({ assigneeAgentId: peerAgentId });
+
+      expect(pivotAttempt.status, JSON.stringify(pivotAttempt.body)).toBe(400);
+      expect(mockIssueService.update).not.toHaveBeenCalled();
+
+      // The supported way to hand watched work to a different owner is delegating
+      // a new child task. That still goes through the normal tasks:assign policy,
+      // which the watchdog grant does not widen.
       // Base boundary denied AND tasks:assign denied: the watchdog grant lets the
-      // mutation past the ownership boundary, but the assignment guard must still bite.
+      // mutation past the issue:mutate ownership boundary, but the assignment
+      // guard on the delegated child must still bite.
       mockAccessService.decide.mockImplementation(async (input: { action: string }) => ({
         allowed: input.action === "company_scope:read" || input.action === "issue:read",
         action: input.action,
@@ -3523,18 +3205,18 @@ describe("agent issue mutation checkout ownership", () => {
             ? "Target agent requires approval before task assignment."
             : "Watchdog test boundary default.",
       }));
-      mockIssueService.getById.mockResolvedValue(makeIssue({ assigneeAgentId: ownerAgentId }));
       mockAgentService.resolveByReference.mockResolvedValue({ ambiguous: false, agent: makeAgent(peerAgentId) });
 
-      const app = await createApp(watchdogActor(), createWatchdogDb());
-      const res = await request(app).patch(`/api/issues/${issueId}`).send({ assigneeAgentId: peerAgentId });
+      const delegationAttempt = await request(await createApp(watchdogActor(), createWatchdogDb()))
+        .post(`/api/issues/${issueId}/children`)
+        .send({ title: "Delegate to a different owner", assigneeAgentId: peerAgentId });
 
-      expect(res.status, JSON.stringify(res.body)).toBe(403);
-      expect(res.body.error).toContain("requires approval");
+      expect(delegationAttempt.status, JSON.stringify(delegationAttempt.body)).toBe(403);
+      expect(delegationAttempt.body.error).toContain("requires approval");
       expect(mockAccessService.decide).toHaveBeenCalledWith(
         expect.objectContaining({ action: "tasks:assign" }),
       );
-      expect(mockIssueService.update).not.toHaveBeenCalled();
+      expect(mockIssueService.createChild).not.toHaveBeenCalled();
     });
 
     it("denies an invalid watchdog run context even when the base boundary would allow it", async () => {

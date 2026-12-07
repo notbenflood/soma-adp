@@ -1,3 +1,4 @@
+import { NativeSelect } from "./ui/select";
 import { createContext, useContext, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, KeyRound, Loader2, Plus, X } from "lucide-react";
@@ -177,7 +178,8 @@ export function SecretBindingPicker({
       <div className="flex items-center gap-1.5">
         <div className="relative flex-1">
           <KeyRound className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <select
+          <NativeSelect
+            aria-label="Saved secret"
             className={cn(
               "h-9 w-full rounded-md border border-border bg-background pl-7 pr-2 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-60",
               selectedMissing && !calmMissing && "border-destructive text-destructive",
@@ -208,11 +210,11 @@ export function SecretBindingPicker({
                 {secret.name} — {describeSecret(secret)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         {allowVersionSelector ? (
-          <select
-            className="h-9 rounded-md border border-border bg-background px-2 text-xs outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          <NativeSelect
+            className="h-9 w-auto rounded-md border border-border bg-background px-2 text-xs outline-none disabled:cursor-not-allowed disabled:opacity-60"
             value={value?.version === undefined ? VERSION_LATEST : String(value.version)}
             onChange={(event) => {
               if (!value) return;
@@ -235,7 +237,7 @@ export function SecretBindingPicker({
                   );
                 })
               : null}
-          </select>
+          </NativeSelect>
         ) : null}
         <Button
           type="button"

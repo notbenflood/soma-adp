@@ -20,8 +20,13 @@ test("resolveHermesCommand falls back to command before default hermes binary", 
 test("testEnvironment accepts config.command when hermesCommand is absent", async () => {
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "hermes-command-resolution-"));
   const cliPath = path.join(tempDir, "fake-hermes");
+  const pythonPath = path.join(tempDir, "python3");
+  const originalPath = process.env.PATH;
 
   try {
+    await writeFile(pythonPath, "#!/bin/sh\nprintf 'Python 3.11.0\\n'\n", "utf8");
+    await chmod(pythonPath, 0o755);
+    process.env.PATH = `${tempDir}${path.delimiter}${originalPath ?? ""}`;
     await writeFile(
       cliPath,
       "#!/bin/sh\necho fake-hermes 1.2.3\n",
@@ -43,6 +48,8 @@ test("testEnvironment accepts config.command when hermesCommand is absent", asyn
       (check) => check.code === "hermes_version" && check.message.includes("fake-hermes 1.2.3"),
     )).toBe(true);
   } finally {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
     await rm(tempDir, { recursive: true, force: true });
   }
 });

@@ -1,4 +1,11 @@
 import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { agentsApi } from "@/api/agents";
+import { approvalsApi } from "@/api/approvals";
+import { authApi } from "@/api/auth";
+import { AttentionInteractionResolver } from "@/components/AttentionInteractionResolver";
+import { queryKeys } from "@/lib/queryKeys";
+import { Link } from "@/lib/router";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { useCompany } from "@/context/CompanyContext";
 import { ReviewQueueCard } from "./ReviewQueueCard";
@@ -25,6 +32,25 @@ export function AppsReview() {
     return () => setBreadcrumbs([]);
   }, [setBreadcrumbs]);
 
+  const queryClient = useQueryClient();
+  const requestsKey = queryKeys.approvals.taskRequests(selectedCompanyId ?? "");
+  const { data: requests = [] } = useQuery({
+    queryKey: requestsKey,
+    queryFn: () => approvalsApi.listTaskRequests(selectedCompanyId!),
+    enabled: Boolean(selectedCompanyId),
+  });
+  const { data: agents = [] } = useQuery({
+    queryKey: queryKeys.agents.list(selectedCompanyId ?? ""),
+    queryFn: () => agentsApi.list(selectedCompanyId!),
+    enabled: Boolean(selectedCompanyId && requests.length),
+  });
+  const { data: session } = useQuery({
+    queryKey: queryKeys.auth.session,
+    queryFn: () => authApi.getSession(),
+    enabled: requests.length > 0,
+  });
+  const agentMap = new Map(agents.map(agent => [agent.id, agent]));
+
   if (!selectedCompanyId) {
     return <div className="p-6 text-sm text-muted-foreground">Select an organization to review approvals.</div>;
   }
@@ -38,6 +64,21 @@ export function AppsReview() {
         </p>
       </header>
 
+      {requests.map(request => (
+        <section key={request.id} className="space-y-2">
+          <Link to={`/issues/${request.issueIdentifier ?? request.issueId}`} className="text-sm text-muted-foreground hover:text-foreground">
+            {request.issueTitle}
+          </Link>
+          <AttentionInteractionResolver
+            companyId={selectedCompanyId}
+            issueId={request.issueId}
+            interactionId={request.id}
+            agentMap={agentMap}
+            currentUserId={session?.user.id ?? session?.session.userId ?? null}
+            onResolved={() => { void queryClient.invalidateQueries({ queryKey: requestsKey }); }}
+          />
+        </section>
+      ))}
       <ReviewQueueCard emptyState="reassure" heading="Waiting for your OK" />
     </div>
   );

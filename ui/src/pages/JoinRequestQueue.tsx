@@ -1,8 +1,9 @@
+import { NativeSelect } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserPlus2 } from "lucide-react";
 import { accessApi } from "@/api/access";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
+import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -37,7 +38,6 @@ export function JoinRequestQueue() {
       ),
     enabled: !!selectedCompanyId,
   });
-  const requestsView = useQueryView(requestsQuery);
 
   const approveMutation = useMutation({
     mutationFn: (requestId: string) => accessApi.approveJoinRequest(selectedCompanyId!, requestId),
@@ -61,27 +61,18 @@ export function JoinRequestQueue() {
     return <div className="text-sm text-muted-foreground">Select an organization to review join requests.</div>;
   }
 
-  if (requestsQuery.isLoading || requestsView.kind === "reconnecting") {
+  if (requestsQuery.isLoading) {
     return <div className="text-sm text-muted-foreground">Loading join requests…</div>;
   }
 
-  if (requestsView.kind === "error") {
-    if (requestsView.errorKind === "forbidden") {
-      return (
-        <div className="text-sm text-destructive">
-          You do not have permission to review join requests for this organization.
-        </div>
-      );
-    }
-    return (
-      <QueryErrorState
-        size="page"
-        error={requestsQuery.error}
-        action="load join requests"
-        onRetry={requestsView.retry}
-        retrying={requestsView.isFetching}
-      />
-    );
+  if (requestsQuery.error) {
+    const message =
+      requestsQuery.error instanceof ApiError && requestsQuery.error.status === 403
+        ? "You do not have permission to review join requests for this organization."
+        : requestsQuery.error instanceof Error
+          ? requestsQuery.error.message
+          : "Failed to load join requests.";
+    return <div className="text-sm text-destructive">{message}</div>;
   }
 
   return (
@@ -99,7 +90,7 @@ export function JoinRequestQueue() {
       <Card className="flex-row flex-wrap gap-3 p-4">
         <label className="space-y-2 text-sm">
           <span className="font-medium">Status</span>
-          <select
+          <NativeSelect
             className="rounded-md border border-border bg-background px-3 py-2"
             value={status}
             onChange={(event) =>
@@ -109,11 +100,11 @@ export function JoinRequestQueue() {
             <option value="pending_approval">Pending approval</option>
             <option value="approved">Approved</option>
             <option value="rejected">Rejected</option>
-          </select>
+          </NativeSelect>
         </label>
         <label className="space-y-2 text-sm">
           <span className="font-medium">Request type</span>
-          <select
+          <NativeSelect
             className="rounded-md border border-border bg-background px-3 py-2"
             value={requestType}
             onChange={(event) =>
@@ -123,7 +114,7 @@ export function JoinRequestQueue() {
             <option value="all">All</option>
             <option value="human">Human</option>
             <option value="agent">Agent</option>
-          </select>
+          </NativeSelect>
         </label>
       </Card>
 

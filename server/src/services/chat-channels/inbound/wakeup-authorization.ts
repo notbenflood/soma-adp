@@ -1,4 +1,3 @@
-import { chatWakeAuthorityDenied } from "./wakeup-authorization-error.js";
 import { nonDirectDestinationAllowed } from "./surfaces.js";
 import { lifecycleRuntimeFence } from "./delivery-ledger.js";
 import type { DbTransaction, DbOrTransaction } from "../runtime-types.js";
@@ -12,7 +11,6 @@ import { agentWakeupRequests, agents, chatActions, chatConversations, chatDelive
 import { forbidden } from "../../../errors.js";
 import { resolveGitHubWakeAuthority, isGitHubAutomaticDelivery } from "../github/wake-authority.js";
 import { assertSlackWakeMention } from "../slack/wake-authority.js";
-import { githubTaskRetryRuntimeFence, githubTaskRetryDestinationMatches, createGitHubTaskRetryBatchAuthority, type TaskRetryWakeAuthority } from "../github/task-retry-authorization.js";
 import type { createChatInboundAuthority } from "./authorization.js";
 import type { createChatMessageLifecycle } from "./lifecycle.js";
 type WakeAuthorityOptions = {
@@ -43,11 +41,14 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
   async function authorizeInboundWakeup(
     tx: DbOrTransaction,
     action: typeof chatActions.$inferSelect,
-    notice?: { nonblocking: true; terminal: boolean; taskRetry?: TaskRetryWakeAuthority;
-      onEndpointContention?: () => never },
+    notice?: { nonblocking: true; terminal: boolean },
   ) {
     const payload = action.payload;
-    const deny = chatWakeAuthorityDenied;
+    const deny = () =>
+      forbidden(
+        "This accepted chat message is no longer authorized to start work",
+        { code: "chat_action_authorization_changed" },
+      );
     if (
       payload.version !== 1 ||
       typeof payload.issueId !== "string" ||
@@ -59,7 +60,7 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
       !["user", "system"].includes(String(payload.requestedByActorType)) ||
       typeof payload.requestedByActorId !== "string"
     )
-      throw deny("source_shape");
+      throw deny();
     const issue = await tx
       .select()
       .from(issues)
@@ -78,7 +79,7 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
       (!notice?.terminal &&
         ["backlog", "done", "cancelled"].includes(issue.status))
     )
-      throw deny("task_assignment");
+      throw deny();
     // The scheduler already owns the issue lock. Do not wait in the opposite
     // order behind an ingress transaction which owns the endpoint first.
     const endpoint = await tx
@@ -92,17 +93,7 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
       )
       .for("no key update", { noWait: true })
       .limit(1)
-      .then((rows) => rows[0] ?? null)
-      .catch(error => {
-        if (notice?.onEndpointContention) {
-          let cause: unknown = error;
-          for (let depth = 0; depth < 4 && cause && typeof cause === "object"; depth += 1) {
-            if ("code" in cause && cause.code === "55P03") notice.onEndpointContention();
-            cause = "cause" in cause ? cause.cause : undefined;
-          }
-        }
-        throw error;
-      });
+      .then((rows) => rows[0] ?? null);
     const delivery = await tx
       .select()
       .from(chatDeliveries)
@@ -115,8 +106,6 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
       .limit(1)
       .then((rows) => rows[0] ?? null);
     const fence = delivery ? lifecycleRuntimeFence(delivery) : null;
-    const currentFence = endpoint && delivery && notice?.taskRetry
-      ? await githubTaskRetryRuntimeFence(tx, endpoint, action, delivery, notice.taskRetry) : fence;
     if (
       !endpoint ||
       endpoint.assignedAgentId !== payload.agentId ||
@@ -125,11 +114,13 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
       delivery.endpointId !== endpoint.id ||
       delivery.conversationId !== action.conversationId ||
       delivery.principalId !== action.principalId ||
-      !currentFence
+      !fence ||
+      !(await runtimeCallbackEndpoint(tx as unknown as DbTransaction, endpoint.id, fence, [
+        "verifying",
+        "active",
+      ]))
     )
-      throw deny("delivery_binding");
-    if (!(await runtimeCallbackEndpoint(tx as unknown as DbTransaction, endpoint.id, currentFence, ["verifying", "active"])))
-      throw deny("runtime_fence");
+      throw deny();
     const conversation = await tx
       .select()
       .from(chatConversations)
@@ -149,7 +140,7 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
       conversation.sessionGeneration !== payload.sessionGeneration ||
       !["active", "waiting"].includes(conversation.state)
     )
-      throw deny("conversation_binding");
+      throw deny();
     const resource = conversation.resourceId
       ? await tx
         .select()
@@ -169,15 +160,14 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
       endpoint,
       action.principalId,
     );
-    if (notice?.taskRetry && !githubTaskRetryDestinationMatches(delivery, conversation, resource)) throw deny("destination_binding");
     if (endpoint.provider === "github") {
       const automatic = await resolveGitHubWakeAuthority(tx, endpoint, delivery);
-      if (automatic.kind === "denied") throw deny("automatic_policy");
+      if (automatic.kind === "denied") throw deny();
       if (automatic.kind === "allowed") authorization.userId = automatic.userId;
     }
     if (!(await canActorReadIssuePrivacy(tx, authorization.userId
       ? { type: "board", userId: authorization.userId }
-      : { type: "none" }, issue))) throw deny("task_privacy");
+      : { type: "none" }, issue))) throw deny();
     const expectedUserId =
       payload.requestedByActorType === "user"
         ? payload.requestedByActorId
@@ -191,7 +181,7 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
       (payload.requestedByActorType === "system" &&
         payload.requestedByActorId !== action.principalId)
     )
-      throw deny("principal_access");
+      throw deny();
     const source = await tx
       .select({
         authorUserId: issueComments.authorUserId,
@@ -223,12 +213,9 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
       (source.deletedAt && !notice?.terminal) ||
       source.authorUserId !== expectedUserId
     )
-      throw deny("source_comment");
-    return { issue, delivery, endpoint, conversation, resource,
-      ...(notice?.taskRetry && currentFence ? { retryRuntimeFence: currentFence } : {}) };
+      throw deny();
+    return { issue, delivery, endpoint, conversation };
   }
-
-  const authorizeGitHubTaskRetryBatch = createGitHubTaskRetryBatchAuthority(authorizeInboundWakeup);
 
   async function authorizeInboundWorkStart(
     tx: DbOrTransaction,
@@ -254,5 +241,5 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
       attachments: normalized.message?.attachments?.map(a => `${a.name ?? "Attachment"} (${a.mimeType ?? "unknown type"})`)
     };
   }
-  return { authorizeInboundWakeup, authorizeGitHubTaskRetryBatch, authorizeInboundWorkStart, authorizeFastResponse };
+  return { authorizeInboundWakeup, authorizeInboundWorkStart, authorizeFastResponse };
 }

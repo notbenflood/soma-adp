@@ -12,6 +12,13 @@ function paragraphChildren(tree: TreeNode): TreeNode[] {
 }
 
 describe("issue-reference", () => {
+  it("links nested children as a whole and retains legacy links", () => {
+    expect(parseIssueReferenceFromHref("var-2.1.3")?.issuePathId).toBe("VAR-2.1.3");
+    expect(parseIssueReferenceFromHref("/VAR/issues/VAR-2.1#document-report")?.href).toBe("/issues/VAR-2.1#document-report");
+    const tree = paragraph("VAR-2.1.3, VAR-13.");
+    remarkLinkIssueReferences()(tree);
+    expect(paragraphChildren(tree).filter((node) => node.type === "link").map((node) => node.url)).toEqual(["/issues/VAR-2.1.3", "/issues/VAR-13"]);
+  });
   it("extracts issue ids from company-scoped issue paths", () => {
     expect(parseIssuePathIdFromPath("/PAP/issues/PAP-1271")).toBe("PAP-1271");
     expect(parseIssuePathIdFromPath("/PAP/issues/pap-1272")).toBe("PAP-1272");

@@ -15,7 +15,7 @@ const argument = (name: string, fallback: string) => process.argv.find(arg => ar
 const files = Number(argument("files", "10000"));
 const samples = Number(argument("samples", "5"));
 const transferDelayMs = Number(argument("transfer-delay-ms", "0"));
-const baselineRef = argument("baseline-ref", "origin/master");
+const baselineRef = argument("baseline-ref", "origin/main");
 assert.ok(Number.isSafeInteger(files) && files > 0 && files <= 100000);
 assert.ok(Number.isSafeInteger(samples) && samples > 0 && samples <= 10);
 assert.ok(Number.isSafeInteger(transferDelayMs) && transferDelayMs >= 0 && transferDelayMs <= 10000);
