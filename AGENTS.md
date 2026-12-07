@@ -58,9 +58,19 @@ See [`rules/README.md`](rules/README.md) for rule authoring and Greptile setup.
 - `skills/`: Paperclip runtime/operational skills (not part of the app catalog)
 - `doc/`: operational and product docs
 
+### Private state, skills, and agent instructions
+
+Keep live config and instance data beside the checkout. Keep chats, projects, task workspaces, live agent records, database backups, raw exports, and credentials out of Git and Docker build contexts. Preserve the ignore rules. Never force-add ignored private files or push private branches or tags to a public remote.
+
+When an installation uses `PAPERCLIP_SKILLS_ROOT`, edit shared skills in that library. An ignored `skills.local` link can point to the same library in a development checkout. Studio agent instructions and assignments are managed in the running instance.
+
+Edit repo-owned skills under `skills/`. When releasing a shared-library skill, keep the editable source in that library and update its public snapshot from that source. Review the selected skill's instructions, references, assets, and Git diff for private data and host-specific dependencies before committing. Use relative links within a published skill. Keep the full local library and live roster private. Check the staged diff for real project names, private hostnames, local paths, and credentials. Review screenshots for visible private data. Put shareable agent templates in `extras/starter/company/`. Use a portable export scoped to `company,agents` for roster changes. Include `skills` only when needed, and keep work data in the local instance.
+
+When a code change, plugin, or example agent requires a public skill, include the skill's `SKILL.md` and required supporting files in the same PR as that dependency. For an SSD-owned skill, stage only the reviewed release snapshot. Inspect the staged files and verify the skill resolves and its supporting files are available with `PAPERCLIP_SKILLS_ROOT` unset and without the local library link. Check the packaged build too if it is the intended install path.
+
 ## 4. Dev Setup (Auto DB)
 
-Use embedded PGlite in dev by leaving `DATABASE_URL` unset.
+Development uses embedded PostgreSQL by default. Set `DATABASE_URL` to use an external PostgreSQL database.
 
 ```sh
 pnpm install

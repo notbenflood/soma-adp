@@ -206,8 +206,8 @@ it("delivers the current field only to the approved tool and fails closed across
   const [grant] = await db.select().from(connectionGrants).where(eq(connectionGrants.connectionId, connected.connectionId));
   expect(grant?.kind).toBe("user");
   const [agent] = await db.insert(agents).values({ companyId, name: "Project fixture agent", role: "engineer", adapterType: "process" }).returning();
-  const [alto, linkSplash, unbound] = await db.insert(projects).values([
-    { companyId, name: "Alto fixture" }, { companyId, name: "LinkSplash fixture" }, { companyId, name: "Unbound fixture" },
+  const [birch, quartz, unbound] = await db.insert(projects).values([
+    { companyId, name: "Project Birch fixture" }, { companyId, name: "Project Quartz fixture" }, { companyId, name: "Unbound fixture" },
   ]).returning();
   const [app] = await db.insert(toolApplications).values({ companyId, applicationKey: "project-test", name: "Project fixture tool", type: "mcp_stdio" }).returning();
   const templateKey = "test.project-credential";
@@ -257,8 +257,8 @@ it("delivers the current field only to the approved tool and fails closed across
     const onePassword = [{
       companyId, grantId: grant!.id, shared: vault("Shared", thirdVault), toolTemplates: [templateKey],
       projects: {
-        [alto!.id]: vault("Alto", fixture.vaultId, [production, { ...production, name: "Test", fieldId: "test" }]),
-        [linkSplash!.id]: vault("LinkSplash", secondVault),
+        [birch!.id]: vault("Project Birch", fixture.vaultId, [production, { ...production, name: "Test", fieldId: "test" }]),
+        [quartz!.id]: vault("Project Quartz", secondVault),
       },
     }];
     await writeFile(configPath, JSON.stringify({
@@ -285,50 +285,50 @@ it("delivers the current field only to the approved tool and fails closed across
         parameters: vault ? { paperclipCredentials: { SERVICE_TOKEN: { vault, name } } } : {},
       }) };
     }
-    const altoRun = await start(alto!.id);
+    const birchRun = await start(birch!.id);
     const assertRead = async (run: Awaited<ReturnType<typeof start>>, revision: string, vault?: string, name?: string) => {
       const result = await run.call(vault, name);
       expect(result.result).toMatchObject({ data: { structuredContent: { revision, echoed: "***REDACTED***", "***REDACTED***": true, hasBootstrap: false, hasSelection: false } } });
       for (const secret of [firstValue, secondValue, otherValue, sharedValue, credential, fixture.canary]) expect(JSON.stringify(result)).not.toContain(secret);
     };
-    await expect(altoRun.call()).rejects.toThrow("Choose a 1Password vault");
-    await expect(altoRun.call("Alto")).rejects.toThrow("Choose a 1Password vault");
-    await assertRead(altoRun, "v1", "Alto", "Production");
+    await expect(birchRun.call()).rejects.toThrow("Choose a 1Password vault");
+    await expect(birchRun.call("Project Birch")).rejects.toThrow("Choose a 1Password vault");
+    await assertRead(birchRun, "v1", "Project Birch", "Production");
     current = secondValue;
-    await assertRead(await start(alto!.id), "v2", "Alto", "Production");
-    const linkSplashRun = await start(linkSplash!.id);
-    await assertRead(linkSplashRun, "v3", "LinkSplash");
-    await expect(linkSplashRun.call("Alto")).rejects.toThrow("unavailable to this project");
-    await assertRead(altoRun, "shared", "Shared");
+    await assertRead(await start(birch!.id), "v2", "Project Birch", "Production");
+    const quartzRun = await start(quartz!.id);
+    await assertRead(quartzRun, "v3", "Project Quartz");
+    await expect(quartzRun.call("Project Birch")).rejects.toThrow("unavailable to this project");
+    await assertRead(birchRun, "shared", "Shared");
     await assertRead(await start(unbound!.id), "shared");
     await expect((await start(null)).call()).rejects.toThrow("approved 1Password binding");
-    await db.update(issues).set({ projectId: unbound!.id }).where(eq(issues.id, altoRun.issue.id));
-    await expect(altoRun.call()).rejects.toThrow();
+    await db.update(issues).set({ projectId: unbound!.id }).where(eq(issues.id, birchRun.issue.id));
+    await expect(birchRun.call()).rejects.toThrow();
     expect(fixture.get.mock.calls).toEqual([
       [fixture.vaultId, fixture.itemId], [fixture.vaultId, fixture.itemId], [secondVault, fixture.itemId],
       [thirdVault, fixture.itemId], [thirdVault, fixture.itemId],
     ]);
-    const movingRun = await start(alto!.id);
+    const movingRun = await start(birch!.id);
     fixture.get.mockImplementationOnce(async (vaultId: string, id: string) => {
       await db.update(issues).set({ projectId: unbound!.id }).where(eq(issues.id, movingRun.issue.id));
       return { id, vaultId, fields: [{ id: "production", value: current }] };
     });
-    await expect(movingRun.call("Alto", "Production")).rejects.toThrow("approved 1Password binding");
+    await expect(movingRun.call("Project Birch", "Production")).rejects.toThrow("approved 1Password binding");
     await db.update(connectionGrants).set({ status: "revoked" }).where(eq(connectionGrants.id, grant!.id));
-    await expect((await start(linkSplash!.id)).call("Shared")).rejects.toThrow("binding is unavailable");
+    await expect((await start(quartz!.id)).call("Shared")).rejects.toThrow("binding is unavailable");
 
     const ownerConfigPath = join(configDir, "owner-tool-config.json");
     await writeFile(ownerConfigPath, JSON.stringify({
       $meta: { version: 1, updatedAt: new Date().toISOString(), source: "configure" },
       server: {}, database: {}, logging: { mode: "file" },
-      secrets: { localStdioProjectScopes: { [companyId]: { [templateKey]: alto!.id } } },
+      secrets: { localStdioProjectScopes: { [companyId]: { [templateKey]: birch!.id } } },
     }));
     process.env.PAPERCLIP_CONFIG = ownerConfigPath;
     const readsBeforeOwnerCall = fixture.get.mock.calls.length;
-    const ownerRun = await start(alto!.id, false);
+    const ownerRun = await start(birch!.id, false);
     expect((await ownerRun.call()).result).toMatchObject({ data: { structuredContent: { hasBootstrap: false } } });
     const projectDenial = { status: 403, reasonCode: "local_stdio_project_scope_required" };
-    const otherProjectRun = await start(linkSplash!.id, false);
+    const otherProjectRun = await start(quartz!.id, false);
     const contextGateway = await gateway.createNamedGateway({ companyId, body: { name: "Owner tool context", profileId: profile!.id } });
     const contextToken = await gateway.createNamedGatewayToken({ companyId, gatewayId: contextGateway.id, body: { name: "Context fixture" } });
     const namedContext = { gatewayId: contextGateway.id, bearerToken: contextToken.token };
@@ -339,7 +339,7 @@ it("delivers the current field only to the approved tool and fails closed across
     await expect((await start(null, false)).call()).rejects.toMatchObject(projectDenial);
     expect(await db.select().from(toolActionRequests).where(eq(toolActionRequests.companyId, companyId))).toHaveLength(0);
 
-    const approvalRun = await start(alto!.id, false);
+    const approvalRun = await start(birch!.id, false);
     await expect(approvalRun.call()).rejects.toMatchObject({ reasonCode: "approval_required" });
     const [action] = await db.select().from(toolActionRequests).where(eq(toolActionRequests.issueId, approvalRun.issue.id));
     expect(action?.status).toBe("pending");
@@ -372,7 +372,7 @@ it("delivers the current field only to the approved tool and fails closed across
         }
         if (request.method === "tools/call") fs.writeFileSync(dir + "/dispatched", "dispatched");
       });`, handshakeDir] }).where(eq(toolStdioCommandTemplates.templateKey, templateKey));
-    const initializingRun = await start(alto!.id, false);
+    const initializingRun = await start(birch!.id, false);
     const initializingCall = initializingRun.call().catch(error => error);
     try {
       await vi.waitFor(async () => expect(await readFile(join(handshakeDir, "ready"), "utf8")).toBe("ready"), { timeout: 5_000 });

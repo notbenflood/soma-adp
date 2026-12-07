@@ -13,6 +13,10 @@ ui/storybook/generated/
 ui/storybook/.storybook/preview.tsx
 maps/generated/
 .env
+.env.*
+!.env.example
+!.env.*.example
+.envrc
 *.tsbuildinfo
 drizzle/meta/
 .vite/
@@ -23,6 +27,15 @@ coverage/
 .LSOverride
 data/
 .paperclip/
+
+# Host configuration and private runtime state
+/config
+/secrets
+/backups
+/logs
+/exports
+/agents.local
+/skills.local
 .pnpm-store/
 tmp-*
 cli/tmp/
@@ -70,7 +83,6 @@ diagnostics/
 tests/e2e/test-results/
 tests/e2e/playwright-report/
 tests/runner-e2e/results/
-.env.runner-e2e.local
 tests/release-smoke/test-results/
 tests/release-smoke/playwright-report/
 test-results/issue-detail-perf/
@@ -85,7 +97,6 @@ tests/storybook-visual/playwright-report/
 .claude/worktrees/
 .herenow
 .vercel/
-.env.local
 test-results/
 
 # Retained local lifecycle behavior measurements

@@ -5,9 +5,9 @@ Usage:
   paperclipai company export <COMPANY_ID> --out RAW_DIR --include company,agents,skills --force
   python3 -I extras/starter/build_starter_package.py RAW_DIR extras/starter/company
 
-What it removes or rewrites (the raw export is Ben-specific):
+Requires a configuration-only export. What it removes or rewrites:
   * Lines/sections that point at the owner's local policy files (machine-specific absolute paths).
-  * Owner-specific text (the word "Ben", the owner's company name).
+  * The company name and lines matching the configured personal-data pattern.
   * Per-agent AI-connection IDs (they only exist on the owner's server).
   * `tasks:assign_scope` grants whose subtree root is a UUID of the owner's server.
   * Auto-wake heartbeat timers (so nothing spends the friend's AI usage unprompted).
@@ -31,6 +31,10 @@ EFFORT_OK = {"low", "medium", "high"}
 # PAPERCLIP_SCRUB_PATTERN (a regex), e.g. "Alice|my-laptop\\.ts\\.net".
 import os
 PERSONAL = re.compile(r"/Volumes/|/Users/|[A-Za-z]:\\Users|" + os.environ.get("PAPERCLIP_SCRUB_PATTERN", r"(?!)"))
+EXPORT_ENTRIES = {".paperclip.yaml", "COMPANY.md", "README.md", "agents", "images", "skills"}
+WORK_SECTION = re.compile(r"""^["']?(projects|tasks|issues|routines|labels|blobs)["']?\s*:""", re.M)
+SIDEBAR_SECTION = re.compile(r"^sidebar:[^\n]*\n((?: +[^\n]*\n)*)", re.M)
+SIDEBAR_PROJECTS = re.compile(r"""^  ["']?projects["']?\s*:""", re.M)
 SECTION_DROP = ("canonical shared guidance", "future agent setup")
 
 
@@ -134,6 +138,18 @@ def main(src: Path, dst: Path):
     if not (src / "COMPANY.md").is_file():
         sys.exit("source does not look like a company export")
     global OLD_NAMES, OLD_SLUG
+    unexpected = sorted(entry.name for entry in src.iterdir() if entry.name not in EXPORT_ENTRIES)
+    if unexpected:
+        sys.exit("Expected a configuration-only export. Unexpected entries: " + ", ".join(unexpected))
+    if any(entry.is_symlink() for entry in src.rglob("*")):
+        sys.exit("The export contains symbolic links. Use the files produced by company export.")
+    manifest = src / ".paperclip.yaml"
+    if not manifest.is_file():
+        sys.exit("The export is missing .paperclip.yaml.")
+    metadata = manifest.read_text()
+    sidebar = SIDEBAR_SECTION.search(metadata)
+    if WORK_SECTION.search(metadata) or (sidebar and SIDEBAR_PROJECTS.search(sidebar.group(1))):
+        sys.exit("The export contains work data. Re-export with --include company,agents,skills.")
     head = (src / "COMPANY.md").read_text()
     name = re.search(r'^name:\s*"?(.+?)"?\s*$', head, re.M).group(1)
     OLD_SLUG = re.search(r'^slug:\s*"?(.+?)"?\s*$', head, re.M).group(1)

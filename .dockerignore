@@ -7,6 +7,21 @@ node_modules
 coverage
 data
 tmp
+
+# Keep local settings, exports, and skill links out of image builds.
+**/.env
+**/.env.*
+**/.envrc
+!**/.env.example
+!**/.env.*.example
+config
+secrets
+backups
+logs
+exports
+agents.local
+skills.local
+AGENTS.local.md
 *.log
 packages/paperclip-runner/dist
 packages/paperclip-runner/runner/target
