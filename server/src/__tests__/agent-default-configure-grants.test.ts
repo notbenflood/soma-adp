@@ -12,8 +12,7 @@ import { agentJoinGrantsFromDefaults } from "../services/invite-grants.js";
 
 const support = await getEmbeddedPostgresTestSupport();
 const describeDatabase = support.supported ? describe : describe.skip;
-const expectedNewAgentGrantKeys: PermissionKey[] = ([
-  "agents:read",
+const expectedNewAgentGrantKeys: PermissionKey[] = [
   "agents:configure",
   "agents:suggest-changes",
   "skills:create",
@@ -28,7 +27,7 @@ const expectedNewAgentGrantKeys: PermissionKey[] = ([
   "tasks:assign",
   "tasks:assign_scope",
   "tasks:manage_active_checkouts",
-] satisfies PermissionKey[]).sort();
+].sort();
 
 describeDatabase("new agent configuration defaults", () => {
   let db!: ReturnType<typeof createDb>;

@@ -174,17 +174,6 @@ export function OnboardingChat({
     if (!trimmed || sending) return;
     setSending(true);
     try {
-      // Ensure the task is assigned to the CEO and in_progress before commenting.
-      try {
-        await issuesApi.update(taskId, { assigneeUserId: null });
-      } catch { /* may already be null */ }
-      try {
-        await issuesApi.update(taskId, {
-          assigneeAgentId: agentId,
-          status: "in_progress",
-        });
-      } catch { /* may already be assigned */ }
-
       await issuesApi.addComment(taskId, trimmed, true, true);
       setInput("");
       // Clear detected plan — user is asking for revisions

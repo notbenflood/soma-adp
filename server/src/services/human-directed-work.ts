@@ -17,8 +17,7 @@ export async function withHumanDirectedWork(
       resolution.boundary.companyId !== input.companyId) return resolution;
 
   // One snapshot binds the live run, current assignee, and authenticated wake.
-  // Reassignment cancels the old request records in the assignment transaction.
-  // Neither those records nor cancelled executions can lend authority to retries.
+  // Cancelled requests and executions cannot lend authority to retries.
   // UNION deduplicates rows so a malformed retry cycle terminates without a cap.
   const [issue] = await db.execute<{ id: string }>(sql`
     WITH RECURSIVE current_task AS (
@@ -43,7 +42,22 @@ export async function withHumanDirectedWork(
       OR EXISTS (
         SELECT 1 FROM agent_wakeup_requests w
         WHERE (w.run_id IN (SELECT id FROM task_runs) OR
-            (w.run_id IS NULL AND w.reason = 'issue_human_assignment' AND w.status = 'completed'))
+            (w.run_id IS NULL AND w.reason = 'issue_human_assignment' AND w.status = 'completed'
+              AND EXISTS (
+                SELECT 1 FROM agent_wakeup_requests activation
+                WHERE activation.run_id IN (SELECT id FROM task_runs)
+                  AND activation.company_id = w.company_id AND activation.agent_id = w.agent_id
+                  AND activation.source = 'automation' AND activation.requested_by_actor_type = 'system'
+                  AND activation.requested_by_actor_id IS NULL AND activation.requested_at >= w.requested_at
+                  AND activation.status NOT IN ('skipped', 'cancelled', 'failed')
+                  AND coalesce(activation.payload->>'issueId', activation.payload->>'taskId',
+                    activation.payload->'_paperclipWakeContext'->>'issueId',
+                    activation.payload->'_paperclipWakeContext'->>'taskId') = t.id::text
+                  AND ((activation.reason = 'issue_ready'
+                      AND activation.payload->'_paperclipWakeContext'->>'source' = 'automatic_promotion')
+                    OR (activation.reason = 'issue_status_changed'
+                      AND activation.payload->'_paperclipWakeContext'->>'source' = 'issue.status_change'))
+              )))
         AND w.company_id = ${input.companyId}::uuid AND w.agent_id = ${input.agentId}::uuid
           AND w.requested_by_actor_type = 'user' AND nullif(trim(w.requested_by_actor_id), '') IS NOT NULL
           AND w.status NOT IN ('skipped', 'cancelled')
@@ -77,8 +91,7 @@ export async function retainBacklogHumanAssignment(
 ) {
   if (actor.actorType !== "user" || !actor.actorId.trim() || issue.status !== "backlog" || !issue.assigneeAgentId) return;
   await db.transaction(async (tx) => {
-    // An assignment that changed (even A -> B -> A) before this callback cannot
-    // revive stale direction. Reassignment and this receipt share the issue lock.
+    // A delayed callback for an older task revision cannot revive direction.
     const [current] = await tx.select({ id: issues.id }).from(issues).where(and(
       eq(issues.id, issue.id), eq(issues.companyId, issue.companyId),
       eq(issues.assigneeAgentId, issue.assigneeAgentId!), eq(issues.statusVersion, issue.statusVersion),

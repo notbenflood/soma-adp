@@ -13,6 +13,7 @@ describe("task search query intent", () => {
 
   it("normalizes task identifiers without guessing their numbers", () => {
     for (const q of ["PAP-42", "pap42", "PAP 42"]) expect(parseTaskSearch(q).identifierQuery).toBe("pap-42");
+    for (const q of ["VAR-2.1.3", "var2.1.3", "VAR 2.1.3"]) expect(parseTaskSearch(q).identifierQuery).toBe("var-2.1.3");
     expect(parseTaskSearch("T123-42").identifierQuery).toBe("t123-42");
     expect(parseTaskSearch("PAP-420").identifierQuery).toBe("pap-420");
   });

@@ -45,7 +45,7 @@ describe("disposition recovery notice", () => {
     expect(button("Requesting retry…").disabled).toBe(true);
     await act(async () => finish());
     expect(container.textContent).toContain("Retry requested");
-    expect(container.textContent).toContain("returned to To do for Alex");
+    expect(container.textContent).toContain("returned to Up Next for Alex");
     expect(button("Retry agent")).toBeUndefined();
   });
   it("shows a rejected request inline and allows another attempt without promising that nothing ran", async () => {

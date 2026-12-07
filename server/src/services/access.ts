@@ -1,12 +1,3 @@
-import { notifyStatusCardIssueChange } from "./status-card-notifications.js";
-import { notifyDeferredExecutionEligibility } from "./deferred-execution-notifications.js";
-import { DELIVERY_QUEUES, notifyDeliveryWork } from "./delivery-work-notifications.js";
-import { notifyNativeStatusReassessment } from "./native-status-reassessment-notifications.js";
-import { notifyUnsafeWorkspaceExportRecovery } from "./unsafe-workspace-export-notifications.js";
-import { notifyChatCompanyAuthorityChange } from "./chat-run-milestone-notifications.js";
-import { notifyVoiceChange } from "./voice/voice-recovery-notifications.js";
-import { notifyChatEndpointWork } from "./chat-work-notifications.js";
-import { notifyToolConnectionHealth } from "./tool-connection-health-notifications.js";
 import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import {
@@ -138,7 +129,6 @@ export function accessService(db: Db) {
     }> = [];
     let connectionRefs: Array<{
       id: string;
-      transport: typeof toolConnections.$inferSelect.transport;
       credentialRefs: typeof toolConnections.$inferSelect.credentialRefs;
       credentialSecretRefs: typeof toolConnections.$inferSelect.credentialSecretRefs;
     }> = [];
@@ -177,7 +167,6 @@ export function accessService(db: Db) {
         }).from(connectionGrants).where(eq(connectionGrants.companyId, companyId)),
         tx.select({
           id: toolConnections.id,
-          transport: toolConnections.transport,
           credentialRefs: toolConnections.credentialRefs,
           credentialSecretRefs: toolConnections.credentialSecretRefs,
         }).from(toolConnections).where(eq(toolConnections.companyId, companyId)),
@@ -334,9 +323,6 @@ export function accessService(db: Db) {
             && grant.credentialSecretRefs.length > 0
             && grant.credentialSecretRefs.every((ref) => !connectionSecretIdsToRemove.has(ref.secretId)),
           );
-          if (connection.transport === "chat_sdk") await notifyChatEndpointWork(tx, connection.id, companyId);
-          if (connection.transport === "voice") await notifyVoiceChange(tx, { kind: "connection", id: connection.id });
-          if (!hasUnaffectedActiveGrant) await notifyToolConnectionHealth(tx, { companyId, id: connection.id });
           await tx.update(toolConnections).set({
             credentialRefs,
             credentialSecretRefs,
@@ -560,11 +546,6 @@ export function accessService(db: Db) {
         data.membershipRole !== undefined ? data.membershipRole : existing.membershipRole;
       const nextStatus = data.status ?? existing.status;
 
-      if (existing.principalType === "user" && nextStatus === "active" && nextMembershipRole !== "viewer"
-        && (existing.status !== "active" || existing.membershipRole === "viewer")) {
-        await notifyChatCompanyAuthorityChange(tx, { companyId });
-      }
-
       if (
         existing.principalType === "user" &&
         existing.status === "active" &&
@@ -663,37 +644,6 @@ export function accessService(db: Db) {
     }
   }
 
-  async function assertAssignableArchiveTarget(
-    companyId: string,
-    input: MemberArchiveInput["reassignment"],
-    tx: Pick<Db, "select">,
-  ) {
-    if (!input?.assigneeAgentId && !input?.assigneeUserId) return;
-    if (input.assigneeAgentId && input.assigneeUserId) {
-      throw conflict("Choose either an agent or user reassignment target");
-    }
-    if (input.assigneeUserId) {
-      const membership = await tx
-        .select({ id: companyMemberships.id })
-        .from(companyMemberships)
-        .where(
-          and(
-            eq(companyMemberships.companyId, companyId),
-            eq(companyMemberships.principalType, "user"),
-            eq(companyMemberships.principalId, input.assigneeUserId),
-            eq(companyMemberships.status, "active"),
-          ),
-        )
-        .then((rows) => rows[0] ?? null);
-      if (!membership) {
-        throw conflict("Replacement user must be an active company member");
-      }
-      return;
-    }
-
-    await assertAssignableAgent(tx as Db, companyId, input.assigneeAgentId, { kind: "work" });
-  }
-
   async function archiveMember(companyId: string, memberId: string, input: MemberArchiveInput = {}) {
     return memberAccessTransaction(async (tx) => {
       await tx.execute(sql`
@@ -719,9 +669,7 @@ export function accessService(db: Db) {
       if (existing.status === "archived") {
         return { member: existing, reassignedIssueCount: 0 };
       }
-      if (input.reassignment?.assigneeUserId === existing.principalId) {
-        throw conflict("Replacement user cannot be the archived member");
-      }
+      if (input.reassignment) throw conflict("Task ownership is permanent.");
 
       await assertCanRemoveActiveOwner(
         companyId,
@@ -730,44 +678,9 @@ export function accessService(db: Db) {
         existing.membershipRole,
         tx,
       );
-      await assertAssignableArchiveTarget(companyId, input.reassignment, tx);
 
       const now = new Date();
       await sweepMemberConnectionAccess(tx, companyId, existing.principalId, now);
-      const assignmentPatch = {
-        assigneeAgentId: input.reassignment?.assigneeAgentId ?? null,
-        assigneeUserId: input.reassignment?.assigneeUserId ?? null,
-        updatedAt: now,
-      };
-      const assignedOpenIssueWhere = and(
-        eq(issues.companyId, companyId),
-        eq(issues.assigneeUserId, existing.principalId),
-        sql`${issues.status} not in ('done', 'cancelled')`,
-      );
-      await notifyNativeStatusReassessment(tx, { companyId });
-      await notifyDeferredExecutionEligibility(tx, { companyId });
-      await notifyDeliveryWork(tx, DELIVERY_QUEUES.issueMonitors);
-      await notifyDeliveryWork(tx, DELIVERY_QUEUES.agentTimers);
-      await notifyStatusCardIssueChange(tx, companyId);
-      const resetInProgress = await tx
-        .update(issues)
-        .set({
-          ...assignmentPatch,
-          status: "todo",
-          startedAt: null,
-          checkoutRunId: null,
-          executionRunId: null,
-          executionLockedAt: null,
-        })
-        .where(and(assignedOpenIssueWhere, eq(issues.status, "in_progress")))
-        .returning({ id: issues.id });
-      if (assignmentPatch.assigneeAgentId) await notifyUnsafeWorkspaceExportRecovery(tx, { companyId });
-      const reassigned = await tx
-        .update(issues)
-        .set(assignmentPatch)
-        .where(and(assignedOpenIssueWhere, ne(issues.status, "in_progress")))
-        .returning({ id: issues.id });
-
       await tx
         .delete(principalPermissionGrants)
         .where(
@@ -790,7 +703,7 @@ export function accessService(db: Db) {
 
       return {
         member: archived,
-        reassignedIssueCount: resetInProgress.length + reassigned.length,
+        reassignedIssueCount: 0,
       };
     });
   }
@@ -903,7 +816,6 @@ export function accessService(db: Db) {
         const existingMembership = existingByCompany.get(companyId);
         if (existingMembership) {
           if (existingMembership.status !== "active") {
-            if (existingMembership.membershipRole !== "viewer") await notifyChatCompanyAuthorityChange(tx, { companyId });
             await tx
               .update(companyMemberships)
               .set({
@@ -915,7 +827,6 @@ export function accessService(db: Db) {
           }
           continue;
         }
-        await notifyChatCompanyAuthorityChange(tx, { companyId });
         await tx.insert(companyMemberships).values({
           companyId,
           principalType: "user",
@@ -936,43 +847,31 @@ export function accessService(db: Db) {
     membershipRole: string | null = "member",
     status: "pending" | "active" | "suspended" = "active",
   ) {
-    return db.transaction(async tx => {
-      const existing = await tx.select().from(companyMemberships).where(and(
-        eq(companyMemberships.companyId, companyId), eq(companyMemberships.principalType, principalType),
-        eq(companyMemberships.principalId, principalId),
-      )).for("update").then(rows => rows[0] ?? null);
-      if (existing) {
-        if (existing.status !== status || existing.membershipRole !== membershipRole) {
-          if (principalType === "user" && status === "active" && membershipRole !== "viewer"
-            && (existing.status !== "active" || existing.membershipRole === "viewer")) {
-            await notifyChatCompanyAuthorityChange(tx, { companyId });
-          }
-          const updated = await tx
-            .update(companyMemberships)
-            .set({ status, membershipRole, updatedAt: new Date() })
-            .where(eq(companyMemberships.id, existing.id))
-            .returning()
-            .then((rows) => rows[0] ?? null);
-          return updated ?? existing;
-        }
-        return existing;
+    const existing = await getMembership(companyId, principalType, principalId);
+    if (existing) {
+      if (existing.status !== status || existing.membershipRole !== membershipRole) {
+        const updated = await db
+          .update(companyMemberships)
+          .set({ status, membershipRole, updatedAt: new Date() })
+          .where(eq(companyMemberships.id, existing.id))
+          .returning()
+          .then((rows) => rows[0] ?? null);
+        return updated ?? existing;
       }
+      return existing;
+    }
 
-      if (principalType === "user" && status === "active" && membershipRole !== "viewer") {
-        await notifyChatCompanyAuthorityChange(tx, { companyId });
-      }
-      return tx
-        .insert(companyMemberships)
-        .values({
-          companyId,
-          principalType,
-          principalId,
-          status,
-          membershipRole,
-        })
-        .returning()
-        .then((rows) => rows[0]);
-    });
+    return db
+      .insert(companyMemberships)
+      .values({
+        companyId,
+        principalType,
+        principalId,
+        status,
+        membershipRole,
+      })
+      .returning()
+      .then((rows) => rows[0]);
   }
 
   async function setPrincipalGrants(
@@ -1153,11 +1052,6 @@ export function accessService(db: Db) {
         data.membershipRole !== undefined ? data.membershipRole : existing.membershipRole;
       const nextStatus = data.status ?? existing.status;
 
-      if (existing.principalType === "user" && nextStatus === "active" && nextMembershipRole !== "viewer"
-        && (existing.status !== "active" || existing.membershipRole === "viewer")) {
-        await notifyChatCompanyAuthorityChange(tx, { companyId });
-      }
-
       if (
         existing.principalType === "user" &&
         existing.status === "active" &&
@@ -1206,7 +1100,6 @@ export function accessService(db: Db) {
   return {
     isInstanceAdmin,
     decide,
-    decideReads: authorization.decideReads,
     projectDiscoveryCandidateIds: authorization.projectDiscoveryCandidateIds,
     canUser,
     hasPermission,

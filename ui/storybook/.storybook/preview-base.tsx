@@ -1,10 +1,10 @@
+import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@paperclipai/shared/__fixtures__/connection-metadata";
 import { activatePreparedFixtures } from "../support/capability-gaps/api";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import type { Preview } from "@storybook/react-vite";
 import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
-  CONNECTABLE_APP_DEFINITIONS,
   instanceExperimentalSettingsSchema,
   instanceGeneralSettingsSchema,
   type WorkTimelineResult,

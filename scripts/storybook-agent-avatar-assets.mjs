@@ -1,5 +1,18 @@
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+async function loadTsImport() {
+  const serverRequire = createRequire(new URL("../server/package.json", import.meta.url));
+  const manifestPath = serverRequire.resolve("tsx/package.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  // require.resolve selects the CJS condition; this ESM plugin needs the
+  // published import entry, including its correct relative loader paths.
+  const entry = manifest.exports["./esm/api"].import.default;
+  return (await import(pathToFileURL(resolve(dirname(manifestPath), entry)).href)).tsImport;
+}
 
 /** Render avatar presets with the API worker in dev and package them in builds. */
 export function storybookAgentAvatarAssets() {
@@ -9,8 +22,7 @@ export function storybookAgentAvatarAssets() {
       let rendererPromise;
       const images = new Map();
       const renderer = () => rendererPromise ??= (async () => {
-        const serverRequire = createRequire(new URL("../server/package.json", import.meta.url));
-        const { tsImport } = await import(serverRequire.resolve("tsx/esm/api"));
+        const tsImport = await loadTsImport();
         const { createAgentAvatarPool } = await tsImport("../server/src/services/agent-avatar-pool.ts", import.meta.url);
         const { AGENT_PALETTE_IDS, AGENT_AVATAR_SIZES, CHARACTER_STATES, appearanceForPalette } =
           await tsImport("../packages/shared/src/agent-appearance.ts", import.meta.url);
@@ -50,8 +62,7 @@ export function storybookAgentAvatarAssets() {
       server.httpServer?.once("close", () => { void rendererPromise?.then(({ pool }) => pool.close()); });
     },
     async generateBundle() {
-      const serverRequire = createRequire(new URL("../server/package.json", import.meta.url));
-      const { tsImport } = await import(serverRequire.resolve("tsx/esm/api"));
+      const tsImport = await loadTsImport();
       const { createAgentAvatarPool } = await tsImport("../server/src/services/agent-avatar-pool.ts", import.meta.url);
       const { AGENT_PALETTE_IDS, AGENT_AVATAR_SIZES, CHARACTER_STATES, appearanceForPalette } =
         await tsImport("../packages/shared/src/agent-appearance.ts", import.meta.url);

@@ -76,6 +76,108 @@ describe("createBufferedTextFileWriter", () => {
 });
 
 describeEmbeddedPostgres("runDatabaseBackup", () => {
+
+  it("round-trips PostgreSQL text values without losing precision or binary/JSON types", async () => {
+    const sourceUrl = await createTempDatabase();
+    const restoreUrl = await createSiblingDatabase(sourceUrl, "backup_exact_values_restore");
+    const source = postgres(sourceUrl, { max: 1, onnotice: () => {} });
+    const restored = postgres(restoreUrl, { max: 1, onnotice: () => {} });
+    try {
+      // SQL literals avoid seeding these precision-sensitive values through JS
+      // Date, number, JSON decoding, or JSON-typed parameter serialization.
+      await source.unsafe(`
+        CREATE TYPE backup_exact_phase AS ENUM ('pending', 'quoted "phase"');
+        CREATE TABLE backup_exact_values (
+          id integer PRIMARY KEY,
+          timestamp_value timestamptz,
+          timestamp_no_zone timestamp,
+          date_value date,
+          numeric_value numeric(50, 20),
+          integer_value bigint,
+          real_value double precision,
+          json_value json,
+          jsonb_value jsonb,
+          bytea_value bytea,
+          array_value text[],
+          nested_array integer[][],
+          phase backup_exact_phase,
+          nullable_value text,
+          json_null jsonb,
+          json_string jsonb,
+          nullified jsonb
+        );
+        INSERT INTO backup_exact_values VALUES (
+          1,
+          '2026-11-15 12:34:56.123456+05:30',
+          '2026-11-15 12:34:56.654321',
+          '2026-04-03',
+          123456789012345678901234567890.12345678901234567890,
+          9223372036854775807,
+          1.2345678901234567,
+          $json$ { "large": 9007199254740993, "fraction": 0.1234567890123456789, "nested": [null, true, "quoted text"] }$json$,
+          $json$ {"large":9007199254740993,"fraction":0.1234567890123456789,"nested":[null,true,"quoted text"]}$json$,
+          decode('00017f80feff005c2227', 'hex'),
+          ARRAY['NULL', NULL, '', 'a,b', 'quoted "item"', E'back\\\\slash'],
+          ARRAY[[1,2],[3,4]],
+          'quoted "phase"',
+          NULL,
+          'null'::jsonb,
+          '"a JSON string"'::jsonb,
+          '{"credential":"synthetic-only"}'::jsonb
+        );
+        INSERT INTO backup_exact_values (id, jsonb_value, json_null, json_string, array_value, bytea_value)
+        VALUES (2, '[]'::jsonb, NULL, 'null'::jsonb, ARRAY[]::text[], decode('', 'hex'));
+      `);
+      const snapshot = (db: ReturnType<typeof postgres>) => db.unsafe(`
+        SELECT id,
+          timestamp_value::text, timestamp_no_zone::text, date_value::text,
+          numeric_value::text, integer_value::text, real_value::text,
+          json_value::text, jsonb_value::text, encode(bytea_value, 'hex') AS binary_hex,
+          array_value::text, nested_array::text, phase::text,
+          nullable_value IS NULL AS sql_null,
+          json_null::text, jsonb_typeof(json_null) AS json_null_type,
+          json_string::text, jsonb_typeof(json_string) AS json_string_type
+        FROM backup_exact_values ORDER BY id
+      `);
+      await source.unsafe("SET TIME ZONE 'UTC'");
+      await restored.unsafe("SET TIME ZONE 'UTC'");
+      // The exporter and restorer open fresh connections. Give those database
+      // defaults conflicting date orders and lossy float display settings;
+      // the existing snapshot connections retain their full-precision defaults.
+      const sourceDatabase = (await source`SELECT current_database() AS name`)[0]!.name as string;
+      const restoredDatabase = (await restored`SELECT current_database() AS name`)[0]!.name as string;
+      await source.unsafe(`ALTER DATABASE "${sourceDatabase.replaceAll('"', '""')}" SET DateStyle = 'SQL, DMY'`);
+      await source.unsafe(`ALTER DATABASE "${sourceDatabase.replaceAll('"', '""')}" SET extra_float_digits = 0`);
+      await restored.unsafe(`ALTER DATABASE "${restoredDatabase.replaceAll('"', '""')}" SET DateStyle = 'ISO, MDY'`);
+      const before = Array.from(await snapshot(source));
+      expect(before[0]).toMatchObject({
+        timestamp_value: "2026-11-15 07:04:56.123456+00",
+        timestamp_no_zone: "2026-11-15 12:34:56.654321",
+        date_value: "2026-04-03",
+        numeric_value: "123456789012345678901234567890.12345678901234567890",
+        integer_value: "9223372036854775807",
+        binary_hex: "00017f80feff005c2227",
+        sql_null: true,
+        json_null_type: "null",
+        json_string_type: "string",
+      });
+      const backup = await runDatabaseBackup({
+        connectionString: sourceUrl,
+        backupDir: createTempDir("backup-exact-values-"),
+        backupEngine: "javascript",
+        nullifyColumns: { backup_exact_values: ["nullified"] },
+        retention: { dailyDays: 7, weeklyWeeks: 4, monthlyMonths: 1 },
+      });
+      await runDatabaseRestore({ connectionString: restoreUrl, backupFile: backup.backupFile });
+      expect(Array.from(await snapshot(restored))).toEqual(before);
+      expect(await restored`SELECT id, nullified IS NULL AS is_null FROM backup_exact_values ORDER BY id`)
+        .toEqual([{ id: 1, is_null: true }, { id: 2, is_null: true }]);
+      expect(await source`SELECT nullified IS NOT NULL AS unchanged FROM backup_exact_values WHERE id = 1`)
+        .toEqual([{ unchanged: true }]);
+    } finally {
+      await Promise.all([source.end(), restored.end()]);
+    }
+  }, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS);
   it("preserves a post-pg_dump verification error without falling back or pruning", async () => {
     const connectionString = await createTempDatabase();
     const backupDir = createTempDir("checkpoint-pg-dump-");

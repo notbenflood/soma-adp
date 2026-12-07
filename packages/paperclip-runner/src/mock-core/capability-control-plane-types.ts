@@ -358,7 +358,6 @@ interface CapabilityBaseCommand {
 }
 
 export type CapabilitySemanticCommand =
-  | (CapabilityBaseCommand & { kind: "create_skill"; name: string; slug?: string; description: string; markdown: string })
   | (CapabilityBaseCommand & { kind: "update_skill"; skillId: string; markdown: string; expectedVersionId: string })
   | (CapabilityBaseCommand & { kind: "report_progress"; body: string })
   | (CapabilityBaseCommand & {
@@ -479,7 +478,6 @@ export type CapabilityCommandOutcome =
  * bypass these checks.
  */
 export const CAPABILITY_COMMAND_REQUIRED_CLAIMS = {
-  create_skill: [],
   update_skill: [],
   report_progress: [],
   write_document: [],

@@ -1,5 +1,5 @@
-import { and, desc, eq, getTableColumns, or, sql } from "drizzle-orm";
-import { agents, heartbeatRuns, issues, type Db } from "@paperclipai/db";
+import { and, desc, eq, gte, getTableColumns, or, sql } from "drizzle-orm";
+import { activityLog, agents, heartbeatRuns, issues, type Db } from "@paperclipai/db";
 import { isWaitingConversation } from "../agent-conversations.js";
 import { logActivity, publishActivity, type ActivityPublication } from "../activity-log.js";
 import { issueRecoveryActionService } from "../issue-recovery-actions.js";
@@ -16,9 +16,44 @@ import {
   decideIssueReviewPathRecovery,
   ISSUE_REVIEW_PATH_LOST_WAKE_REASON,
   reviewPathConsumedRefFromRun,
+  isIssueReviewPathRecoveryRun,
 } from "./review-path-recovery.js";
 import { buildStrandedRecoveryEscalationNotice } from "./stranded-notice.js";
 import { hasUnconsumedIssueMonitorPath } from "./issue-graph-liveness.js";
+
+/** Active status normalization must not discard an existing bounded review
+ * obligation. This is classification lineage, never dispatch authority. */
+export async function hasNormalizedReviewRecoveryLineage(
+  db: Db,
+  run: typeof heartbeatRuns.$inferSelect,
+  issue: Pick<typeof issues.$inferSelect, "id" | "companyId" | "status" | "assigneeAgentId" | "assigneeUserId">,
+) {
+  const context = run.contextSnapshot ?? {};
+  if (issue.status !== "in_progress" || issue.companyId !== run.companyId ||
+      issue.assigneeAgentId !== run.agentId || issue.assigneeUserId ||
+      !TERMINAL_HEARTBEAT_RUN_STATUSES.has(run.status) ||
+      !(context.reviewPathLost === true || isIssueReviewPathRecoveryRun(context)) ||
+      typeof context.reviewPathConsumedRef !== "string" || !context.reviewPathConsumedRef.trim()) return false;
+  const bound = [run.issueId, run.nativeIssueId, context.issueId, context.taskId].filter(Boolean);
+  if (!bound.length || bound.some(id => id !== issue.id)) return false;
+  const matchesIssue = or(eq(heartbeatRuns.issueId, issue.id), eq(heartbeatRuns.nativeIssueId, issue.id),
+    sql`coalesce(${heartbeatRuns.contextSnapshot}->>'issueId',${heartbeatRuns.contextSnapshot}->>'taskId')=${issue.id}`);
+  const [latest] = await db.select({id:heartbeatRuns.id,status:heartbeatRuns.status}).from(heartbeatRuns)
+    .where(and(eq(heartbeatRuns.companyId,issue.companyId),matchesIssue))
+    .orderBy(desc(heartbeatRuns.createdAt),desc(heartbeatRuns.id)).limit(1);
+  if (latest?.id !== run.id || latest.status !== run.status || !TERMINAL_HEARTBEAT_RUN_STATUSES.has(latest.status)) return false;
+  const [competing] = await db.select({id:heartbeatRuns.id}).from(heartbeatRuns)
+    .where(and(eq(heartbeatRuns.companyId,issue.companyId),matchesIssue,
+      sql`${heartbeatRuns.id} <> ${run.id}`,sql`${heartbeatRuns.status} in ('queued','running','scheduled_retry')`)).limit(1);
+  if (competing) return false;
+  // A newer explicit status choice wins over the saved repair intent.
+  const [disposition] = await db.select({id:activityLog.id}).from(activityLog).where(and(
+    eq(activityLog.companyId,issue.companyId),eq(activityLog.entityType,"issue"),eq(activityLog.entityId,issue.id),
+    eq(activityLog.action,"issue.updated"),sql`${activityLog.actorType} in ('user','agent')`,
+    gte(activityLog.createdAt,run.startedAt ?? run.createdAt),sql`${activityLog.details} ? 'status'`,
+  )).limit(1);
+  return !disposition;
+}
 
 /** A spent repair wake must leave an operator action, never another automatic wake. */
 export async function escalateExhaustedIssueReviewPathRecovery(
@@ -37,7 +72,8 @@ export async function escalateExhaustedIssueReviewPathRecovery(
     const issue = await tx.select({ ...getTableColumns(issues), externalConversationState: externalConversationStateSql() }).from(issues)
       .where(and(eq(issues.companyId, run.companyId), eq(issues.id, issueId)))
       .for("update").then((rows) => rows[0] ?? null);
-    if (!issue || issue.status !== "in_review" || issue.assigneeAgentId !== run.agentId
+    const normalizedReview = issue ? await hasNormalizedReviewRecoveryLineage(tx as unknown as Db, run, issue) : false;
+    if (!issue || (issue.status !== "in_review" && !normalizedReview) || issue.assigneeAgentId !== run.agentId
       || issue.assigneeUserId || isWaitingConversation(issue)
       || issue.externalConversationState === "waiting") return null;
 
@@ -51,7 +87,7 @@ export async function escalateExhaustedIssueReviewPathRecovery(
       if (owner && isHeartbeatWakeOnDemandEnabled(owner)) return null;
     }
 
-    const attention = (await issuesSvc.listReviewAttention(run.companyId, [issue], tx)).get(issueId);
+    const attention = (await issuesSvc.listReviewAttention(run.companyId, [issue], tx, { recoveryReviewIssueIds: normalizedReview ? new Set([issue.id]) : undefined })).get(issueId);
     if (!attention || decideIssueReviewPathRecovery({
       issueId,
       sourceRunId: run.id,

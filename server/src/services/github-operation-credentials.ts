@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
 import { and, eq } from "drizzle-orm";
 import { isUuidLike } from "@paperclipai/shared";
 import {
@@ -10,7 +9,7 @@ import {
   type Db,
 } from "@paperclipai/db";
 import { forbidden } from "../errors.js";
-import { captureRunIdentity, type RunIdentityContext } from "./run-identity.js";
+import { captureRunIdentity } from "./run-identity.js";
 import {
   buildGitAuthInvocation,
   resolveManagedGitHubCredential,
@@ -104,18 +103,6 @@ async function allowsGitHubCredentialExport(
   );
 }
 
-async function saveGitHubSummary(
-  db: Db,
-  context: RunIdentityContext,
-  summary: GitHubCredentialSummary,
-) {
-  if (isDeepStrictEqual(context.github, JSON.parse(JSON.stringify(summary)))) return;
-  await db
-    .update(runIdentityContexts)
-    .set({ github: summary })
-    .where(eq(runIdentityContexts.id, context.id));
-}
-
 /** No company secrets or ambient credentials are consulted by this path. */
 export async function resolveGitHubOperationCredentials(
   db: Db,
@@ -125,7 +112,7 @@ export async function resolveGitHubOperationCredentials(
     runId: string;
   },
 ) {
-  const { run, context } = await captureRunIdentity(db, input, { readScope: "github_credentials" });
+  const { run, context } = await captureRunIdentity(db, input);
   if (!context) throw forbidden("This run predates managed GitHub credentials");
   let summary: GitHubCredentialSummary;
   let env: Record<string, string> = {};
@@ -139,7 +126,10 @@ export async function resolveGitHubOperationCredentials(
       reason:
         "GitHub credentials are not available to low-trust or unverified executions; use authorized read-only tools.",
     };
-    await saveGitHubSummary(db, context, summary);
+    await db
+      .update(runIdentityContexts)
+      .set({ github: summary })
+      .where(eq(runIdentityContexts.id, context.id));
     return {
       identityContextId: context.id,
       revision: context.revision,
@@ -190,7 +180,11 @@ export async function resolveGitHubOperationCredentials(
       reason: "GitHub credentials are temporarily unavailable",
     };
   }
-  if (context) await saveGitHubSummary(db, context, summary);
+  if (context)
+    await db
+      .update(runIdentityContexts)
+      .set({ github: summary })
+      .where(eq(runIdentityContexts.id, context.id));
   return {
     identityContextId: context?.id ?? null,
     revision: context?.revision ?? null,

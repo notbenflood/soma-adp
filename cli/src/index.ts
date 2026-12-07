@@ -51,7 +51,6 @@ import { installCommand } from "./commands/install.js";
 import { uninstallCommand } from "./commands/uninstall.js";
 import { updateCommand } from "./commands/update.js";
 import { registerServiceCommands } from "./commands/service.js";
-import { registerConnectionIntentCommands } from "./commands/client/connections.js";
 import {
   assertTestDriveDatabaseIsolation,
   prepareTestDriveEnvironment,
@@ -236,7 +235,6 @@ heartbeat
 
 registerContextCommands(program);
 registerConnectCommand(program);
-registerConnectionIntentCommands(program);
 registerEmailCommands(program);
 registerCompanyCommands(program);
 registerIssueCommands(program);

@@ -51,7 +51,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const create = (parentId: string) => fetch(`${server.apiUrl}/api/companies/${f.companyId}/issues`, {
       method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ title: `Review child ${randomUUID()}`, parentId, projectId: f.projectId,
-        assigneeAgentId: f.agentId, status: "backlog", workspaceSelection: { kind: "existing", workspaceId: workspace.id } }),
+        assigneeAgentId: f.agentId, status: "todo", workspaceSelection: { kind: "existing", workspaceId: workspace.id } }),
     });
     const response = await create(f.issueId), body = await response.json();
     expect({ status: response.status, body }).toMatchObject({ status: 201, body: {

@@ -104,7 +104,7 @@ describe("OpenCode local skill injection", () => {
     expect(prompts[1]).toContain("## Owned assignment");
     for (const prompt of prompts) expect(prompt).not.toContain("Execution contract:");
     expect(prompts[1]).toContain("You are agent agent-1 (OpenCode).");
-    expect(prompts[1]).toContain("Connection tools:");
+    expect(prompts[1]).not.toContain("Connection tools:");
   });
 
   it("injects runtime skills into the configured child HOME", async () => {

@@ -20,6 +20,7 @@ function Card({
   return (
     <div
       data-slot="card"
+      data-interactive={interactive ? "" : undefined}
       data-elevation={elevation}
       className={cn(
         "bg-card text-card-foreground flex flex-col gap-6 rounded-lg border py-6",

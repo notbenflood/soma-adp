@@ -1,10 +1,11 @@
+export const GLOBAL_TASK_SURFACE_LABEL = "Inbox";
+
 import type { InboxTab } from "./inbox";
 
 /**
- * The single view registry behind the merged Tasks surface (PAP-670).
+ * The single view registry behind the merged Inbox surface (PAP-670).
  *
- * Inbox stopped being its own nav row and its five tabs became views inside
- * Tasks, alongside the status presets that used to live only inside the task
+ * Global task and attention views share the Inbox name, alongside the status presets that used to live only inside the task
  * list's filter popover. Every view is addressed as `/issues?view=<key>`.
  *
  * Each view declares which surface renders it:
@@ -17,7 +18,6 @@ import type { InboxTab } from "./inbox";
  */
 export const TASK_VIEW_KEYS = [
   "mine",
-  "unread",
   "blocked",
   "recent",
   "everything",
@@ -52,7 +52,6 @@ export const TASK_VIEW_GROUPS: TaskViewGroup[] = [
     label: "My work",
     views: [
       { key: "mine", label: "Mine", surface: "inbox", inboxTab: "mine", hint: "Assigned to you or waiting on you" },
-      { key: "unread", label: "Unread", surface: "inbox", inboxTab: "unread", hint: "Tasks you touched with new activity" },
       { key: "blocked", label: "Blocked", surface: "inbox", inboxTab: "blocked", hint: "Blocked tasks, grouped by blocker" },
       { key: "recent", label: "Recent", surface: "inbox", inboxTab: "recent", hint: "Everything you touched lately" },
       { key: "everything", label: "Everything", surface: "inbox", inboxTab: "all", hint: "Tasks, approvals, failed runs and join requests" },
@@ -62,7 +61,7 @@ export const TASK_VIEW_GROUPS: TaskViewGroup[] = [
     label: "Organization",
     views: [
       { key: "all", label: "All tasks", surface: "issues", statuses: [], hint: "Every task in the organization" },
-      { key: "active", label: "Active", surface: "issues", statuses: ["todo", "in_progress", "monitoring", "in_review", "blocked"], hint: "Open tasks, running or not" },
+      { key: "active", label: "Active", surface: "issues", statuses: ["todo", "in_progress", "in_review", "blocked"], hint: "Open tasks, running or not" },
       { key: "backlog", label: "Backlog", surface: "issues", statuses: ["backlog"], hint: "Not started yet" },
       { key: "done", label: "Done", surface: "issues", statuses: ["done", "cancelled"], hint: "Completed and cancelled" },
     ],
@@ -87,6 +86,7 @@ export function taskView(key: TaskViewKey): TaskView {
 
 /** Resolves a `?view=` value, falling back to `null` so callers can pick a default. */
 export function normalizeTaskViewKey(value: string | null | undefined): TaskViewKey | null {
+  if (value === "unread") return "mine";
   return isTaskViewKey(value) ? value : null;
 }
 
@@ -97,7 +97,7 @@ export function taskViewPath(key: TaskViewKey): string {
 /** Inbox tab → view key, for redirecting the retired `/inbox/*` URLs. */
 const VIEW_BY_INBOX_TAB: Record<InboxTab, TaskViewKey> = {
   mine: "mine",
-  unread: "unread",
+  unread: "mine",
   blocked: "blocked",
   recent: "recent",
   all: "everything",
@@ -135,7 +135,6 @@ export const ORGANIZATION_SCOPED_PARAMS = [
   "assignee",
   "workspace",
   "participantAgentId",
-  "originKind",
   "q",
 ] as const;
 

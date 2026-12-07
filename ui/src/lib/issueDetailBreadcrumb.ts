@@ -1,5 +1,5 @@
 import type { Issue } from "@paperclipai/shared";
-import { TASK_VIEW_PARAM, normalizeTaskViewKey, taskView } from "./task-views";
+import { GLOBAL_TASK_SURFACE_LABEL, TASK_VIEW_PARAM, normalizeTaskViewKey, taskView } from "./task-views";
 
 type IssueDetailSource = "issues" | "inbox";
 
@@ -13,7 +13,6 @@ export type IssueDetailHeaderSeed = {
   identifier: string | null;
   title: string;
   status: string;
-  displayStatus?: Issue["displayStatus"];
   blockerAttention?: Issue["blockerAttention"];
   priority: string;
   projectId: string | null;
@@ -25,7 +24,6 @@ export type IssueDetailHeaderSeed = {
 type IssueDetailHeaderSeedSource = Pick<Issue, "id" | "title"> & {
   identifier?: string | null;
   status: string;
-  displayStatus?: Issue["displayStatus"];
   blockerAttention?: Issue["blockerAttention"];
   priority: string;
   projectId?: string | null;
@@ -85,7 +83,6 @@ function createIssueDetailHeaderSeed(issue: IssueDetailHeaderSeedSource): IssueD
     identifier: issue.identifier ?? null,
     title: issue.title,
     status: issue.status,
-    displayStatus: issue.displayStatus,
     blockerAttention: issue.blockerAttention,
     priority: issue.priority,
     projectId: issue.projectId ?? null,
@@ -151,14 +148,14 @@ function inferIssueDetailSource(
   // Since PAP-670 the inbox is a set of views on /issues, so the href alone no
   // longer separates the two sources — the view key does.
   if (isInboxBackedTaskViewHref(breadcrumb.href)) return "inbox";
-  if (breadcrumb.label === "Inbox") return "inbox";
+  if (breadcrumb.label === "Inbox" && !breadcrumb.href.includes("/issues")) return "inbox";
   if (breadcrumb.label === "Tasks" || breadcrumb.href.includes("/issues")) return "issues";
   return null;
 }
 
 function breadcrumbForSource(source: IssueDetailSource): IssueDetailBreadcrumb {
   if (source === "inbox") return { label: "Inbox", href: "/inbox" };
-  return { label: "Tasks", href: "/issues" };
+  return { label: GLOBAL_TASK_SURFACE_LABEL, href: "/issues" };
 }
 
 export function createIssueDetailLocationState(

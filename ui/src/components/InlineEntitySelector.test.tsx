@@ -497,4 +497,10 @@ describe("InlineEntitySelector", () => {
       root.unmount();
     });
   });
+ it("omits the no-project option for required project selection",async()=>{
+  const root=createRoot(container);await act(()=>root.render(<InlineEntitySelector value="" allowNone={false} options={[{id:"project",label:"Project one"},{id:"__create__",label:"Create new project…"}]} placeholder="Select project" noneLabel="No project" searchPlaceholder="Search projects" emptyMessage="No matches" onChange={vi.fn()} openOnFocus={false}/>));
+  await act(()=>{container.querySelector("button")!.click();});await act(async()=>{await new Promise(resolve=>setTimeout(resolve,0));});
+  expect(document.body.textContent).not.toContain("No project");expect(document.body.textContent).toContain("Create new project…");await act(()=>root.unmount());
+ });
+
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getConnectableAppDefinition } from "./app-definitions.js";
+import { getConnectableAppDefinition } from "./connection-metadata.js";
 import { isRemoteMcpConnectorMethod, REMOTE_MCP_CONNECTOR_METHODS } from "./remote-mcp-connectors.js";
 import { connectToolAppSchema, finishToolAppSchema } from "./validators/tool-access.js";
 import { instanceExperimentalSettingsSchema, patchInstanceExperimentalSettingsSchema } from "./validators/instance.js";

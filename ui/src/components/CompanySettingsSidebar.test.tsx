@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "@/lib/queryKeys";
 import { CompanySettingsSidebar } from "./CompanySettingsSidebar";
-import { CompanySettingsSidebar as ProductionCompanySettingsSidebar } from "./CompanySettingsSidebar.production";
 import { primarySidebarStyles } from "./primary-sidebar-styles";
 
 const sidebarNavItemMock = vi.hoisted(() => vi.fn());
@@ -64,12 +63,8 @@ vi.mock("./SidebarNavItem", () => ({
     badge?: number;
   }) => {
     sidebarNavItemMock(props);
-    return <div>{props.label}</div>;
+    return <a href={props.to}>{props.label}</a>;
   },
-}));
-
-vi.mock("./SidebarNavItem.production", () => ({
-  SidebarNavItem: ({ label, to }: { label: string; to: string }) => <a href={to}>{label}</a>,
 }));
 
 vi.mock("./SidebarCompanyMenu", () => ({
@@ -85,6 +80,7 @@ vi.mock("@/api/plugins", () => ({
 }));
 
 vi.mock("@/plugins/slots", () => ({
+  useCompanyNavigationSlot: () => null,
   usePluginSlots: mockUsePluginSlots,
 }));
 
@@ -153,15 +149,13 @@ describe("CompanySettingsSidebar", () => {
     expect(container.querySelector('[data-slot="contextual-sidebar-nav"]')?.className).toBe(
       primarySidebarStyles.nav,
     );
-    const settingsHeader = container.querySelector('[data-slot="settings-sidebar-header"]');
+    const settingsHeader = container.querySelector('[data-sidebar-frame-header]');
     expect(settingsHeader?.classList).toContain("h-(--sz-60px)");
     expect(settingsHeader?.classList).toContain("items-center");
     expect(settingsHeader?.textContent).toContain("Back to app");
-    const backGroup = container.querySelector('[data-slot="settings-back-group"]');
-    expect(backGroup?.classList).toContain("w-full");
-    for (const className of primarySidebarStyles.group.split(" ")) {
-      expect(backGroup?.classList).toContain(className);
-    }
+    expect(sidebarNavItemMock.mock.calls.some(([props]) =>
+      props.label === "Back to app" && props.className === primarySidebarStyles.headerAction,
+    )).toBe(true);
     expect(container.querySelector('[data-slot="contextual-sidebar-group"]')?.className).toBe(
       primarySidebarStyles.group,
     );
@@ -182,7 +176,7 @@ describe("CompanySettingsSidebar", () => {
     expect(container.textContent).not.toContain("Tools & Access");
     expect(sidebarNavItemMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        to: "/dashboard",
+        to: "/PAP/inbox",
         label: "Back to app",
       }),
     );
@@ -192,6 +186,12 @@ describe("CompanySettingsSidebar", () => {
         label: "General",
         end: true,
       }),
+    );
+    expect(sidebarNavItemMock).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "/company/settings/appearance", label: "Appearance" }),
+    );
+    expect(sidebarNavItemMock).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "/company/settings/chat", label: "Chat" }),
     );
     expect(sidebarNavItemMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -273,7 +273,7 @@ describe("CompanySettingsSidebar", () => {
   it("shows Connections in the production sidebar without a Fast Responses query", async () => {
     const root = createRoot(container);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    await act(async () => root.render(<QueryClientProvider client={queryClient}><ProductionCompanySettingsSidebar /></QueryClientProvider>));
+    await act(async () => root.render(<QueryClientProvider client={queryClient}><CompanySettingsSidebar /></QueryClientProvider>));
     await flushReact();
     expect(container.querySelector('a[href="/company/settings/connections"]')?.textContent).toBe("Connections");
     expect(queryClient.getQueryCache().getAll().some(query => String(query.queryKey[0]).includes("experimental"))).toBe(false);

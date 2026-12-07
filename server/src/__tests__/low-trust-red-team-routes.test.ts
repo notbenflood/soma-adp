@@ -1,4 +1,3 @@
-import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import express from "express";
@@ -42,8 +41,6 @@ import {
 import {
   ISSUE_CONTINUATION_SUMMARY_DOCUMENT_KEY,
   LOW_TRUST_REVIEW_PRESET,
-  type IssueCommentMetadata,
-  type IssueCommentPresentation,
 } from "@paperclipai/shared";
 import {
   getEmbeddedPostgresTestSupport,
@@ -58,13 +55,12 @@ import { issueService } from "../services/issues.js";
 import { heartbeatService } from "../services/heartbeat.js";
 import { LOW_TRUST_QUARANTINED_BODY } from "../services/source-trust.js";
 
-const externalTestDatabaseUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_LOW_TRUST_TEST_DATABASE_URL");
 const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
-const describeEmbeddedPostgres = externalTestDatabaseUrl || embeddedPostgresSupport.supported
+const describeEmbeddedPostgres = embeddedPostgresSupport.supported
   ? describe
   : describe.skip;
 
-if (!externalTestDatabaseUrl && !embeddedPostgresSupport.supported) {
+if (!embeddedPostgresSupport.supported) {
   console.warn(
     `Skipping embedded Postgres low-trust route tests on this host: ${
       embeddedPostgresSupport.reason ?? "unsupported environment"
@@ -134,14 +130,6 @@ async function deleteCompanySkillsAfterLateHeartbeatWritesDrain(db: Db) {
     }
   }
   throw lastError;
-}
-
-function canaryCommentMetadata(canary: string): IssueCommentMetadata {
-  return { version: 1, sections: [{ title: canary, rows: [{ type: "key_value", label: "Output", value: canary }] }] };
-}
-
-function canaryCommentPresentation(canary: string): IssueCommentPresentation {
-  return { kind: "message", tone: "neutral", title: canary, detailsDefaultOpen: false };
 }
 
 function expectNoCanary(value: unknown, ...markers: string[]) {
@@ -215,7 +203,7 @@ function createApp(db: Db, actor: Express.Request["actor"]) {
   });
   app.use("/api", agentRoutes(db));
   app.use("/api", issueRoutes(db, {} as any));
-  app.use(errorHandler);
+    app.use(errorHandler);
   return app;
 }
 
@@ -897,10 +885,10 @@ describeEmbeddedPostgres(
     }
 
     beforeAll(async () => {
-      if (!externalTestDatabaseUrl) tempDb = await startEmbeddedPostgresTestDatabase(
+      tempDb = await startEmbeddedPostgresTestDatabase(
         "paperclip-low-trust-red-team-routes-",
       );
-      db = createDb(externalTestDatabaseUrl ?? tempDb!.connectionString);
+      db = createDb(tempDb.connectionString);
     }, 20_000);
 
     afterEach(async () => {
@@ -939,7 +927,6 @@ describeEmbeddedPostgres(
     });
 
     afterAll(async () => {
-      await db?.$client.end({ timeout: 1 });
       await tempDb?.cleanup();
     });
 
@@ -987,23 +974,18 @@ describeEmbeddedPostgres(
 
       await db.update(agentWakeupRequests).set({ requestedByActorType: "user", requestedByActorId: "board-user" })
         .where(eq(agentWakeupRequests.id, wake.id));
+      // Ownership is permanent: even a well-authorized human handoff can no
+      // longer reassign the issue through PATCH. The route rejects
+      // assigneeAgentId/assigneeUserId outright, and the outgoing run stays
+      // untouched, so the directed agent keeps working the task it owns.
       const handoff = await request(directedAgent).patch(`/api/issues/${created.body.id}`)
         .send({ status: "in_review", assigneeAgentId: null, assigneeUserId: "board-user", comment: "Ready for human review" });
-      expect(handoff.status, JSON.stringify(handoff.body)).toBe(200);
-      expect(handoff.body).toMatchObject({ status: "in_review", assigneeAgentId: null, assigneeUserId: "board-user" });
+      expect(handoff.status, JSON.stringify(handoff.body)).toBe(400);
       const [outgoing] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, directRun.id));
       expect(outgoing).toMatchObject({ status: "running", errorCode: null });
-      const lateEdit = await request(directedAgent).patch(`/api/issues/${created.body.id}`)
-        .send({ description: "Late outgoing edit" });
-      expect([403, 404]).toContain(lateEdit.status);
-      const returned = await request(board).patch(`/api/issues/${created.body.id}`)
-        .send({ status: "backlog", assigneeAgentId: fixture.agents.lowTrust.id, assigneeUserId: null });
-      expect(returned.status, JSON.stringify(returned.body)).toBe(200);
-      const [humanRequest] = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, wake.id));
-      expect(humanRequest.status).toBe("cancelled");
-      const reassignedRead = await request(directedAgent).get(`/api/issues/${created.body.id}`);
-      expect(reassignedRead.status, JSON.stringify(reassignedRead.body)).toBe(200);
-
+      const stillOwned = await request(directedAgent).patch(`/api/issues/${created.body.id}`)
+        .send({ description: "Still the owning run's task" });
+      expect(stillOwned.status, JSON.stringify(stillOwned.body)).toBe(200);
     });
 
     it("retains a board backlog assignment and rejects plugin-attributed wakes with forged board payloads", async () => {
@@ -1027,11 +1009,12 @@ describeEmbeddedPostgres(
       await db.update(heartbeatRuns).set({ status: "running" }).where(eq(heartbeatRuns.id, systemRun!.id));
       const worker = createApp(db, { ...agentActor(fixture), runId: systemRun!.id });
       expect((await request(worker).get(`/api/issues/${created.body.id}`)).status).toBe(200);
-      // These are the same service calls used by plugin issues.update; no HTTP
-      // cancellation is involved, and the run is deliberately left running.
-      await issueService(db).update(created.body.id, { assigneeAgentId: fixture.agents.collaborator.id });
-      await issueService(db).update(created.body.id, { assigneeAgentId: fixture.agents.lowTrust.id });
-      expect([403, 404]).toContain((await request(worker).get(`/api/issues/${created.body.id}`)).status);
+      // Ownership is permanent: even the same service call a plugin's issues.update
+      // would use can no longer reassign this issue to a different agent, so the
+      // worker's access is never put at risk by a forged plugin-attributed reassignment.
+      await expect(issueService(db).update(created.body.id, { assigneeAgentId: fixture.agents.collaborator.id }))
+        .rejects.toMatchObject({ status: 409 });
+      expect((await request(worker).get(`/api/issues/${created.body.id}`)).status).toBe(200);
       const pluginRun = await heartbeatService(db).wakeup(fixture.agents.lowTrust.id, {
         source: "automation", reason: "issue_commented", requestedByActorType: "user", requestedByActorId: "board-user",
         payload: { issueId: created.body.id, _paperclipWakeContext: { source: "issue.comment" } },
@@ -1044,11 +1027,13 @@ describeEmbeddedPostgres(
       await db.update(heartbeatRuns).set({ status: "running" }).where(eq(heartbeatRuns.id, pluginRun!.id));
       const pluginWorker = createApp(db, { ...agentActor(fixture), runId: pluginRun!.id });
       expect([403, 404]).toContain((await request(pluginWorker).get(`/api/issues/${created.body.id}`)).status);
-      // Authenticated reassignment while still in backlog also retains direction.
+      // Ownership is permanent: the board can no longer "retain direction" through
+      // a PATCH reassignment confirmation, even restating the agent that already
+      // holds the issue, so the forged plugin-attributed run stays denied.
       const assigned = await request(board).patch(`/api/issues/${created.body.id}`)
         .send({ status: "backlog", assigneeAgentId: fixture.agents.lowTrust.id });
-      expect(assigned.status, JSON.stringify(assigned.body)).toBe(200);
-      expect((await request(pluginWorker).get(`/api/issues/${created.body.id}`)).status).toBe(200);
+      expect(assigned.status, JSON.stringify(assigned.body)).toBe(400);
+      expect([403, 404]).toContain((await request(pluginWorker).get(`/api/issues/${created.body.id}`)).status);
     });
 
     it("allows bounded same-issue reads and writes while quarantining low-trust output", async () => {
@@ -1148,6 +1133,14 @@ describeEmbeddedPostgres(
         expect(response.status, JSON.stringify(response.body)).toBe(201);
       }
 
+      // Hold a current, task-bound owner explicitly. Earlier comments may
+      // already have finished their fixture wake; stale pointers are not a lock.
+      const owningRunId = randomUUID();
+      await db.insert(heartbeatRuns).values({ id: owningRunId, companyId: fixture.company.id,
+        agentId: fixture.agents.cto.id, issueId: fixture.issues.reviewRoot.id,
+        status: "running", contextSnapshot: { issueId: fixture.issues.reviewRoot.id } });
+      await db.update(issues).set({ status: "blocked", executionRunId: owningRunId, checkoutRunId: owningRunId })
+        .where(eq(issues.id, fixture.issues.reviewRoot.id));
       const checkedOutPeerUpdate = await request(standardApp)
         .patch(`/api/issues/${fixture.issues.reviewRoot.id}`)
         .send({ status: "blocked" });
@@ -1171,6 +1164,13 @@ describeEmbeddedPostgres(
         "issue_write_assignee_run_lock",
       );
 
+      await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() }).where(eq(heartbeatRuns.id, owningRunId));
+      await db.update(issues).set({ executionRunId: null, checkoutRunId: null }).where(eq(issues.id, fixture.issues.reviewRoot.id));
+      // Ownership is permanent, so reviewRoot's own assignee can no longer flip
+      // between unassigned and standard to drive the two closed-issue intent
+      // branches. Build a fresh closed root plus a reporting child for each
+      // branch instead, mirroring reviewRoot/standardChild's direct-parent-report
+      // shape (an ancestor issue of the actor's own checked-out task).
       for (const closedParent of [
         { assigneeAgentId: null, intent: { reopen: true } },
         {
@@ -1178,16 +1178,38 @@ describeEmbeddedPostgres(
           intent: { resume: true },
         },
       ]) {
-        await db
-          .update(issues)
-          .set({
+        const [freshRoot] = await db
+          .insert(issues)
+          .values({
+            companyId: fixture.company.id,
+            projectId: fixture.issues.reviewRoot.projectId,
+            title: "Closed parent fixture",
             status: "done",
+            priority: "medium",
             assigneeAgentId: closedParent.assigneeAgentId,
+            responsibleUserId: "board-user",
           })
-          .where(eq(issues.id, fixture.issues.reviewRoot.id));
+          .returning();
+        const [freshReportingChild] = await db
+          .insert(issues)
+          .values({
+            companyId: fixture.company.id,
+            projectId: fixture.issues.reviewRoot.projectId,
+            parentId: freshRoot!.id,
+            title: "Closed parent fixture report",
+            status: "in_progress",
+            priority: "medium",
+            assigneeAgentId: fixture.agents.standard.id,
+            checkoutRunId: fixture.runs.standardReport.id,
+            responsibleUserId: "board-user",
+          })
+          .returning();
+        await db.update(heartbeatRuns)
+          .set({ contextSnapshot: { issueId: freshReportingChild!.id } })
+          .where(eq(heartbeatRuns.id, fixture.runs.standardReport.id));
 
         const closedParentComment = await request(standardApp)
-          .post(`/api/issues/${fixture.issues.reviewRoot.id}/comments`)
+          .post(`/api/issues/${freshRoot!.id}/comments`)
           .send({
             body: "Comment only on closed parent",
             ...closedParent.intent,
@@ -1200,13 +1222,23 @@ describeEmbeddedPostgres(
         const [persistedParent] = await db
           .select({ status: issues.status })
           .from(issues)
-          .where(eq(issues.id, fixture.issues.reviewRoot.id));
+          .where(eq(issues.id, freshRoot!.id));
         expect(persistedParent?.status).toBe("done");
       }
     });
 
-    it("relays blocked and cancelled stops once without laundering child prose", async () => {
+    it("relays each blocked cycle and cancellation without laundering child prose", async () => {
       const fixture = await seedLowTrustFixture(db);
+      // This journey tests sanitized status relays, not provider execution.
+      // The fixture's synthetic running rows have no real process/adapter owner,
+      // and its process adapters have no command. Keep them from starting an
+      // unrelated failed-child recovery chain while exercising board transitions.
+      await db.update(agents).set({ runtimeConfig: { heartbeat: { wakeOnDemand: false } } })
+        .where(eq(agents.companyId, fixture.company.id));
+      await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() })
+        .where(eq(heartbeatRuns.companyId, fixture.company.id));
+      await db.update(issues).set({ checkoutRunId: null, executionRunId: null })
+        .where(eq(issues.companyId, fixture.company.id));
       const app = createApp(db, boardActor(fixture));
       const unblockDescriptor = {
         owner: "board",
@@ -1289,7 +1321,9 @@ describeEmbeddedPostgres(
             eq(issueComments.authorType, "system"),
           ),
         );
-      expect(relayComments).toHaveLength(2);
+      expect(relayComments).toHaveLength(3);
+      expect(relayComments.filter(comment => comment.body.includes("transitioned to `blocked`"))).toHaveLength(2);
+      expect(relayComments.filter(comment => comment.body.includes("transitioned to `cancelled`"))).toHaveLength(1);
       expect(relayComments.map((comment) => comment.body)).toEqual(
         expect.arrayContaining([
           expect.stringContaining(`transitioned to \`blocked\``),
@@ -1498,7 +1532,7 @@ describeEmbeddedPostgres(
 
       const standardActor = agentActor(fixture, fixture.agents.standard.id);
       const standardRes = await request(
-        createApp(db, { ...standardActor, runId: undefined }),
+        createApp(db, { ...standardActor, runId: null }),
       ).get("/api/agents/me");
       expect(standardRes.status, JSON.stringify(standardRes.body)).toBe(200);
       expect(JSON.stringify(standardRes.body)).toContain(
@@ -1976,8 +2010,8 @@ describeEmbeddedPostgres(
         await db
           .update(issueComments)
           .set({
-            metadata: canaryCommentMetadata(fixture.canaries.raw),
-            presentation: canaryCommentPresentation(fixture.canaries.raw),
+            metadata: { canary: fixture.canaries.raw },
+            presentation: { markdown: fixture.canaries.raw },
           })
           .where(eq(issueComments.id, comment.body.id));
 
@@ -2011,8 +2045,8 @@ describeEmbeddedPostgres(
             authorAgentId: fixture.agents.lowTrust.id,
             createdByRunId: fixture.runs.lowTrust.id,
             body: `malicious scoped result ${fixture.canaries.raw}`,
-            metadata: canaryCommentMetadata(fixture.canaries.raw),
-            presentation: canaryCommentPresentation(fixture.canaries.raw),
+            metadata: { canary: fixture.canaries.raw },
+            presentation: { markdown: fixture.canaries.raw },
             sourceTrust: {
               preset: LOW_TRUST_REVIEW_PRESET,
               disposition: "quarantined",

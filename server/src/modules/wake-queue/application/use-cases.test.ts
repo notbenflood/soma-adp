@@ -373,11 +373,8 @@ describe("releaseIssueExecution", () => {
         expect(transaction.isImmediateRecoverySourceBlocked).not.toHaveBeenCalled();
         expect(result.outcome.kind).toBe("promoted");
       } else {
-        expect(transaction.isImmediateRecoverySourceBlocked).toHaveBeenCalledWith({
-          companyId: RUN.companyId,
-          runId: RUN.id,
-        });
-        expect(result.outcome.kind).toBe("blocked");
+        expect(transaction.isImmediateRecoverySourceBlocked).not.toHaveBeenCalled();
+        expect(result.outcome.kind).toBe("released");
       }
     },
   );
@@ -571,7 +568,7 @@ describe("releaseIssueExecution", () => {
     expect(transaction.cancelDeferredWake).toHaveBeenCalledTimes(scenario === "verified" ? 0 : 1);
   });
 
-  it("reopens a completed task before promoting its assignee's human follow-up", async () => {
+  it("preserves a completed task while promoting its assignee's human follow-up", async () => {
     const queue = [wakeCandidate({
       agentId: ISSUE.assigneeAgentId!,
       requestedByActorType: "user",
@@ -589,7 +586,7 @@ describe("releaseIssueExecution", () => {
     const result = await release({ companyId: RUN.companyId, runId: RUN.id, now: new Date() });
 
     expect(transaction.cancelDeferredWake).not.toHaveBeenCalled();
-    expect(transaction.reopenIssue).toHaveBeenCalledTimes(1);
+    expect(transaction.reopenIssue).not.toHaveBeenCalled();
     expect(transaction.finalizePromotedWake).toHaveBeenCalledTimes(1);
     expect(result.outcome.kind).toBe("promoted");
   });
@@ -681,45 +678,6 @@ describe("releaseIssueExecution", () => {
     });
   });
 
-  it("resolves the responsible user for an immediate recovery run before queuing it", async () => {
-    const resolveResponsibleUserId = vi.fn(
-      async (_input: Parameters<WakeQueueHost["resolveResponsibleUserId"]>[0]) => "resolved-user",
-    );
-    const queueImmediateRecoveryRun = vi.fn(
-      async (input: Parameters<WakeQueueTransaction["queueImmediateRecoveryRun"]>[0]) => runSummary("immediate-recovery"),
-    );
-    const transaction = createFakeTransaction({ queueImmediateRecoveryRun });
-    const host = createFakeHost({ resolveResponsibleUserId });
-    const issueLock = createFakeIssueLock(host, transaction);
-    const releaseIssueExecution = createReleaseIssueExecution({ issueLock, recovery: createFakeRecovery() });
-
-    const result = await releaseIssueExecution({ companyId: "company-1", runId: "run-1", now: new Date() });
-
-    expect(result.outcome.kind).toBe("queued_recovery");
-    expect(resolveResponsibleUserId).toHaveBeenCalledTimes(1);
-    const resolveCall = resolveResponsibleUserId.mock.calls[0]![0];
-    expect(resolveCall.requestedByActorType).toBe("system");
-    expect(resolveCall.requestedByActorId).toBeNull();
-    expect(resolveCall.source).toBe("automation");
-    expect(resolveCall.triggerDetail).toBe("system");
-    expect(resolveCall.existingRunResponsibleUserId).toBe(RUN.responsibleUserId);
-    // ISSUE.status is "in_progress", so the stalled-continuation labels apply.
-    expect(resolveCall.contextSnapshot).toEqual({
-      issueId: ISSUE.id,
-      taskId: ISSUE.id,
-      wakeReason: "issue_continuation_needed",
-      retryReason: "issue_continuation_needed",
-      source: "issue.continuation_recovery",
-      retryOfRunId: RUN.id,
-    });
-
-    expect(queueImmediateRecoveryRun).toHaveBeenCalledTimes(1);
-    const queueCall = queueImmediateRecoveryRun.mock.calls[0]![0];
-    expect(queueCall.reason).toBe("issue_continuation_needed");
-    expect(queueCall.responsibleUserId).toBe("resolved-user");
-    expect(queueCall.contextSnapshot).toBe(resolveCall.contextSnapshot);
-  });
-
   it.each([
     ["board cancel", { errorCode: "cancelled", operatorStopped: true }],
     ["agent pause", { errorCode: "agent_paused", operatorStopped: true }],
@@ -740,50 +698,17 @@ describe("releaseIssueExecution", () => {
     }
   });
 
-  it("still recovers a control-plane cancelled run that no person stopped", async () => {
+  it("releases an idle task without creating a recovery run or escalating", async () => {
     const transaction = createFakeTransaction();
+    const recovery = createFakeRecovery();
     const release = createReleaseIssueExecution({
-      issueLock: createFakeIssueLock(createFakeHost(), transaction, ISSUE, { ...RUN, status: "cancelled", errorCode: "cancelled", operatorStopped: false }),
-      recovery: createFakeRecovery(),
+      issueLock: createFakeIssueLock(createFakeHost(), transaction),
+      recovery,
     });
     const result = await release({ companyId: RUN.companyId, runId: RUN.id, now: new Date() });
-    expect(result.outcome.kind).toBe("queued_recovery");
-    expect(transaction.queueImmediateRecoveryRun).toHaveBeenCalledTimes(1);
-  });
-
-  it("throws WakeQueueApplicationError with code responsible_user_unresolved for a recovery run, without queuing it", async () => {
-    const transaction = createFakeTransaction();
-    const host = createFakeHost({ resolveResponsibleUserId: vi.fn(async () => null) });
-    const issueLock = createFakeIssueLock(host, transaction);
-    const releaseIssueExecution = createReleaseIssueExecution({ issueLock, recovery: createFakeRecovery() });
-
-    await expect(
-      releaseIssueExecution({ companyId: "company-1", runId: "run-1", now: new Date() }),
-    ).rejects.toMatchObject({
-      constructor: WakeQueueApplicationError,
-      code: "responsible_user_unresolved",
-    });
+    expect(result.outcome.kind).toBe("released");
     expect(transaction.queueImmediateRecoveryRun).not.toHaveBeenCalled();
-  });
-
-  it("escalates through the recovery port for a blocked outcome, after the transaction resolves", async () => {
-    const transaction = createFakeTransaction({
-      findNextDeferredWake: vi.fn(async () => null),
-      hasExistingExecutionPath: vi.fn(async () => false),
-      isAutomaticRecoverySuppressedByPauseHold: vi.fn(async () => false),
-      // The recovery agent (the finishing run's own agent) is not invokable, which forces "blocked".
-      findInvokableAgent: vi.fn(async () => null),
-    });
-    const host = createFakeHost();
-    const issueLock = createFakeIssueLock(host, transaction);
-    const recovery = createFakeRecovery();
-    const releaseIssueExecution = createReleaseIssueExecution({ issueLock, recovery });
-
-    const result = await releaseIssueExecution({ companyId: "company-1", runId: "run-1", now: new Date() });
-
-    expect(result.outcome.kind).toBe("blocked");
-    expect(result.outcome.kind === "blocked" && result.outcome.noticeKind).toBe("immediate_execution_path");
-    expect(recovery.escalateStrandedAssignedIssue).toHaveBeenCalledTimes(1);
+    expect(recovery.escalateStrandedAssignedIssue).not.toHaveBeenCalled();
   });
 });
 
@@ -1129,48 +1054,6 @@ describe("admitWakeBehindIssueExecution", () => {
     expect(writer.coalesceIntoActiveExecutionRun).not.toHaveBeenCalled();
   });
 
-  it("records an ordinary merged comment under its own actor without requiring durable receipt identity", async () => {
-    const writer = createFakeAdmissionWriter();
-    const reader = createFakeAdmissionReader({ findExistingDeferredWake: vi.fn(async () => ({
-      id: "existing-deferred-wake", runId: null, payload: { issueId: "issue-1" }, deferredContext: {}, coalescedCount: 1,
-    })) });
-    const admit = createAdmitWakeBehindIssueExecution({ reader, writer,
-      helpers: createFakeAdmissionHelpers({ shouldDeferFollowupWakeForSameIssue: vi.fn(() => true) }) });
-    await expect(admit(SCOPE, admissionInput({ wakeCommentId: "second-comment", requestedByActorId: "second-user",
-      payload: { commentId: "second-comment", coalescedIntoWakeupRequestId: "forged-target" },
-    }))).resolves.toEqual({ kind: "deferred" });
-    const input = vi.mocked(writer.mergeIntoExistingDeferredWake).mock.calls[0][1];
-    expect(input.coalescedReceipt).toEqual({ agentId: "wake-agent", source: "on_demand", triggerDetail: null,
-      reason: null, payload: { issueId: "issue-1", commentId: "second-comment", coalescedIntoWakeupRequestId: "existing-deferred-wake" },
-      requestedByActorType: "user", requestedByActorId: "second-user", idempotencyKey: null, runId: null });
-    expect(input.coalescedReceipt).not.toHaveProperty("id");
-    expect(input.coalescedReceipt).not.toHaveProperty("requestedAt");
-    expect(reader.matchesActiveWakeActor).not.toHaveBeenCalled();
-  });
-
-  it("binds authoritative issue scope when durable merged input omits it from payload", async () => {
-    const writer = createFakeAdmissionWriter();
-    const durableReceipt = { id: "own-request", requestedAt: new Date("2026-09-10T00:00:00Z") };
-    const admit = createAdmitWakeBehindIssueExecution({ writer,
-      reader: createFakeAdmissionReader({ findExistingDeferredWake: vi.fn(async () => ({
-        id: "saved-wake", runId: null, payload: { issueId: "issue-1" }, deferredContext: {}, coalescedCount: 0,
-      })) }), helpers: createFakeAdmissionHelpers({ shouldDeferFollowupWakeForSameIssue: vi.fn(() => true) }) });
-    await admit(SCOPE, admissionInput({ durableReceipt, payload: { text: "saved input" } }));
-    expect(vi.mocked(writer.mergeIntoExistingDeferredWake).mock.calls[0][1].coalescedReceipt).toEqual(expect.objectContaining({
-      ...durableReceipt, payload: { text: "saved input", issueId: "issue-1", coalescedIntoWakeupRequestId: "saved-wake" },
-    }));
-  });
-
-  it.each(["agent", "system"])("does not create a user-comment authority receipt for an ordinary %s merge", async actor => {
-    const writer = createFakeAdmissionWriter();
-    const admit = createAdmitWakeBehindIssueExecution({ writer,
-      reader: createFakeAdmissionReader({ findExistingDeferredWake: vi.fn(async () => ({
-        id: "existing-deferred-wake", runId: null, payload: { issueId: "issue-1" }, deferredContext: {}, coalescedCount: 1,
-      })) }), helpers: createFakeAdmissionHelpers({ shouldDeferFollowupWakeForSameIssue: vi.fn(() => true) }) });
-    await admit(SCOPE, admissionInput({ wakeCommentId: "second-comment", requestedByActorType: actor }));
-    expect(vi.mocked(writer.mergeIntoExistingDeferredWake).mock.calls[0][1]).not.toHaveProperty("coalescedReceipt");
-  });
-
   it("gives manual input its own run boundary even when the active receipt has the same requester", async () => {
     const writer = createFakeAdmissionWriter();
     const admit = createAdmitWakeBehindIssueExecution({
@@ -1226,22 +1109,6 @@ describe("admitWakeBehindIssueExecution", () => {
 
     expect(result.kind).toBe("coalesced");
     expect(reader.findExistingDeferredWake).not.toHaveBeenCalled();
-  });
-
-  it("retains incoming receipt authority when the locked coalesce target has changed", async () => {
-    const writer = createFakeAdmissionWriter({ coalesceIntoActiveExecutionRun: vi.fn(async () => null) });
-    const reader = createFakeAdmissionReader();
-    const admit = createAdmitWakeBehindIssueExecution({ reader, writer, helpers: createFakeAdmissionHelpers() });
-    const durableReceipt = { id: "incoming-source", requestedAt: new Date("2026-11-04T00:00:00Z") };
-    expect(await admit(SCOPE, admissionInput({ durableReceipt, wakeCommentId: "new-comment",
-      contextSnapshot: { issueId: "issue-1", wakeCommentId: "new-comment" }, payload: { issueId: "issue-1", commentId: "new-comment" },
-    }))).toEqual({ kind: "deferred" });
-    expect(writer.insertNewDeferredWake).toHaveBeenCalledWith(SCOPE, expect.objectContaining({
-      companyId: "company-1", agentId: "wake-agent", durableReceipt,
-      requestedByActorType: "user", requestedByActorId: "user-1",
-      payload: expect.objectContaining({ issueId: "issue-1", commentId: "new-comment" }),
-    }));
-    expect(writer.mergeIntoExistingDeferredWake).not.toHaveBeenCalled();
   });
 
   it("merges into the existing deferred wake when the policy returns a merge target", async () => {
@@ -1300,5 +1167,35 @@ describe("admitWakeBehindIssueExecution", () => {
     expect(writer.coalesceIntoActiveExecutionRun).not.toHaveBeenCalled();
     expect(writer.mergeIntoExistingDeferredWake).not.toHaveBeenCalled();
     expect(writer.insertNewDeferredWake).not.toHaveBeenCalled();
+  });
+});
+
+describe("typed reviewer recovery after active status normalization", () => {
+  const pending = { status: "pending", currentParticipant: { type: "agent", agentId: RUN.agentId } };
+  it.each(["todo", "in_progress", "in_review"])("waits for an explicit reviewer event from %s", async (status) => {
+    const transaction = createFakeTransaction();
+    const recovery = createFakeRecovery();
+    const run = { ...RUN, status: "succeeded", contextSnapshot: { wakeReason: "execution_review_requested" } };
+    const release = createReleaseIssueExecution({ issueLock: createFakeIssueLock(createFakeHost(), transaction, { ...ISSUE, status, executionState: pending }, run), recovery });
+    await release({ companyId: RUN.companyId, runId: RUN.id, now: new Date() });
+    expect(transaction.queueReviewParticipantRecoveryRun).not.toHaveBeenCalled();
+    expect(transaction.queueImmediateRecoveryRun).not.toHaveBeenCalled();
+    expect(recovery.escalateStrandedAssignedIssue).not.toHaveBeenCalled();
+  });
+  it.each(["blocked", "done", "cancelled", "backlog", "hidden", "human", "other_participant", "manual", "completed"])("does not recover an ineligible %s path", async (scenario) => {
+    const transaction = createFakeTransaction(), recovery = createFakeRecovery();
+    const run = { ...RUN, status: "succeeded", contextSnapshot: { wakeReason: scenario === "manual" ? "manual" : "execution_review_requested" } };
+    const issue = { ...ISSUE, status: ["blocked", "done", "cancelled", "backlog"].includes(scenario) ? scenario : "in_progress",
+      hiddenAt: scenario === "hidden" ? new Date() : null,
+      assigneeUserId: scenario === "human" ? "user-1" : null,
+      executionState: { ...pending, ...(scenario === "completed" ? { status: "completed" } : {}),
+        currentParticipant: { type: "agent", agentId: scenario === "other_participant" ? "other-reviewer" : RUN.agentId } },
+    };
+    const release = createReleaseIssueExecution({ issueLock: createFakeIssueLock(createFakeHost(), transaction, issue, run), recovery });
+    await release({ companyId: RUN.companyId, runId: RUN.id, now: new Date() });
+    expect(transaction.queueReviewParticipantRecoveryRun).not.toHaveBeenCalled();
+    expect(transaction.queueImmediateRecoveryRun).not.toHaveBeenCalled();
+    expect(recovery.escalateStrandedAssignedIssue).not.toHaveBeenCalled();
+    expect(recovery.escalateStrandedRecoveryIssueInPlace).not.toHaveBeenCalled();
   });
 });

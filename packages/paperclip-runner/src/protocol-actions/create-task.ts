@@ -29,19 +29,15 @@ export const createTaskAction = {
   },
   "documentation": {
     "title": "Create task",
-    "description": "Create a project task from a conversation, or a child from an ordinary task. When the user names an existing teammate or project, resolve their IDs with list_agents or list_projects and set assigneeActorId or projectId in this creation call. A todo task can start its assignee immediately; creating it for yourself and reassigning later can start the wrong agent. Persist initialPlan before execution. Use backlog to save or plan without starting work; backlog tasks never wake an agent. Omitted status means todo, subject to blockers. Include required inputs and constraints in self-contained child instructions.",
+    "description": "Create a project task from a conversation, or a child from an ordinary task. Use at most four words for a generated title and preserve any title explicitly supplied by the user. Keep the full request in description. Persist initialPlan before execution. Set status to backlog when the user wants to save or plan work without starting it; backlog tasks never wake an agent. Omitted status means todo, subject to blockers.",
     "note": null
   },
   "examples": {
     "call": {
       "operationId": "create_task",
       "input": {
-        "idempotencyKey": "delegate-api-change-v1",
-        "title": "Implement the approved API change",
-        "description": "Implement the agreed API change in this project. Run the relevant tests and report the result.",
-        "assigneeActorId": "example-agent",
-        "projectId": "example-project",
-        "initialPlan": "1. Implement the agreed change.\n2. Run the relevant tests.\n3. Report the verified result."
+        "idempotencyKey": "example",
+        "title": "example"
       }
     },
     "scenarioCall": {
@@ -81,7 +77,7 @@ export const createTaskAction = {
       "operationId": "create_task",
       "version": 1,
       "title": "Create task",
-      "description": "Create a project task from a conversation, or a child from an ordinary task. When the user names an existing teammate or project, resolve their IDs with list_agents or list_projects and set assigneeActorId or projectId in this creation call. A todo task can start its assignee immediately; creating it for yourself and reassigning later can start the wrong agent. Persist initialPlan before execution. Use backlog to save or plan without starting work; backlog tasks never wake an agent. Omitted status means todo, subject to blockers. Include required inputs and constraints in self-contained child instructions.",
+      "description": "Create a project task from a conversation, or a child from an ordinary task. Use at most four words for a generated title and preserve any title explicitly supplied by the user. Keep the full request in description. Persist initialPlan before execution. Set status to backlog when the user wants to save or plan work without starting it; backlog tasks never wake an agent. Omitted status means todo, subject to blockers.",
       "exposure": "optional",
       "requiredClaims": [
         "delegation:tasks:create"
@@ -101,7 +97,7 @@ export const createTaskAction = {
           },
           "title": {
             "type": "string",
-            "description": "Child task title.",
+            "description": "Task title. Use at most four words when naming it yourself. Preserve an explicit user title.",
             "minLength": 1,
             "maxLength": 500
           },
@@ -110,7 +106,7 @@ export const createTaskAction = {
               "string",
               "null"
             ],
-            "description": "Self-contained child instructions with actual required inputs, exact payloads or accessible authorized source references, constraints, and requested outputs. The child does not inherit the parent conversation. Do not use unresolved references such as provided above, or copy credentials or secrets.",
+            "description": "Child task description.",
             "maxLength": 20000
           },
           "assigneeUserId": { "type": ["string", "null"], "description": "Company person ID from list_people. Mutually exclusive with assigneeActorId." },
@@ -119,7 +115,7 @@ export const createTaskAction = {
               "string",
               "null"
             ],
-            "description": "Existing company agent ID from list_agents. Set the requested teammate here during creation. Omit or use null to assign the current agent; a todo task can start that agent before a later reassignment. Mutually exclusive with assigneeUserId.",
+            "description": "Optional agent assignee. Omit to assign the current agent.",
             "maxLength": 20000
           },
           "status": {
@@ -136,7 +132,7 @@ export const createTaskAction = {
           },
           "blockedByTaskIds": {
             "type": "array",
-            "description": "Tasks that must finish before this new task can execute. Parent-child linkage is not a blocker; do not list a parent that is waiting for this child.",
+            "description": "Initial blocker task ids.",
             "items": {
               "type": "string",
               "minLength": 1
@@ -149,7 +145,7 @@ export const createTaskAction = {
               "string",
               "null"
             ],
-            "description": "Project ID from list_projects. Set the requested project in this creation call so the task does not inherit a different project."
+            "description": "Project ID for the task."
           },
           "initialPlan": {
             "type": [
@@ -275,8 +271,7 @@ export const createTaskAction = {
             "minLength": 1
           },
           "description": {
-            "type": "string",
-            "description": "Self-contained child instructions with actual required inputs, exact payloads or accessible authorized source references, constraints, and requested outputs. The child does not inherit the parent conversation. Do not use unresolved references such as provided above, or copy credentials or secrets."
+            "type": "string"
           },
           "assigneeUserId": { "type": ["string", "null"], "description": "Company person ID from list_people. Mutually exclusive with assigneeActorId." },
           "assigneeActorId": {
@@ -291,7 +286,6 @@ export const createTaskAction = {
           },
           "blockedByTaskIds": {
             "type": "array",
-            "description": "Tasks that must finish before this new task can execute. Parent-child linkage is not a blocker; do not list a parent that is waiting for this child.",
             "items": {
               "type": "string"
             }

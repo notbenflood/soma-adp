@@ -52,6 +52,10 @@ Automated: [secrets service](../../server/src/__tests__/secrets-service.test.ts)
 
 Manual: Create a dummy secret reference, bind it through a supported field, and verify its use in a harmless run without logging the value. Update it and reload. Switch users and confirm personal values remain owner-scoped and missing credentials produce an actionable state.
 
+[Project tool credentials](../../docs/deploy/secrets.md#1password-credentials-for-project-tools) use the company's Shared vault, the task project's optional private vault, and a registered service-account grant. [Gateway fixtures](../../server/src/__tests__/onepassword-connection.test.ts) cover inherited Shared access, vault and credential selection, same-named env keys, rotation, permission checks, and redacted output and history.
+
+[Project-scoped shared local tools](../../docs/deploy/secrets.md#project-scope-for-shared-local-tools) use the same gateway checks when the tool loads its own credentials. Call the configured template from its assigned project, then try a projectless task and a task in another project. Move the original task and confirm that its old run loses access.
+
 ### `proposal-import`
 
 Automated: [proposal routes](../../server/src/__tests__/secret-proposals-routes.test.ts) and [vault import dialog](../../ui/src/pages/secrets/ImportFromVaultDialog.test.tsx) cover route/UI layers; a real vault integration needs live validation.

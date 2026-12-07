@@ -30,11 +30,16 @@ describe("instance experimental settings validators", () => {
       .toEqual({ enableChatConnectors: false });
     expect(patchInstanceExperimentalSettingsSchema.safeParse({ enableChatConnectors: "true" }).success).toBe(false);
   });
-  it("defaults the streamlined UI on and accepts an explicit patch", () => {
-    expect(instanceExperimentalSettingsSchema.parse({}).enableStreamlinedUi).toBe(true);
-    expect(
-      patchInstanceExperimentalSettingsSchema.parse({ enableStreamlinedUi: false }),
-    ).toEqual({ enableStreamlinedUi: false });
+  it("strips legacy shell and inbox flags from patches", () => {
+    expect(instanceExperimentalSettingsSchema.parse({})).not.toHaveProperty("enableStreamlinedUi");
+    expect(instanceExperimentalSettingsSchema.parse({})).not.toHaveProperty("enableCombinedInboxTasks");
+    expect(instanceExperimentalSettingsSchema.parse({})).not.toHaveProperty("enableClassicTaskInterface");
+    expect(patchInstanceExperimentalSettingsSchema.parse({
+      enableStreamlinedUi: false,
+      enableCombinedInboxTasks: false,
+      enableClassicTaskInterface: true,
+      enableStatusCards: true,
+    })).toEqual({ enableStatusCards: true });
   });
 
   it("defaults the server info debug view off", () => {

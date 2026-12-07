@@ -1,12 +1,18 @@
+import { useSettingsReturnLocation } from "@/hooks/useSettingsReturnLocation";
+import { PROJECT_TASK_SETTINGS_DESTINATIONS } from "@/lib/project-task-navigation";
+import { useCompanyNavigationSlot } from "@/plugins/slots";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  Archive,
   Cpu,
   Download,
   FlaskConical,
   KeyRound,
   Link2,
+  MessageSquare,
   MonitorCog,
+  Palette,
   Puzzle,
   Shield,
   SlidersHorizontal,
@@ -27,7 +33,7 @@ import { useCloudInstance } from "@/hooks/useCloudInstance";
 import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import { usePluginSlots } from "@/plugins/slots";
 import { SidebarNavItem } from "./SidebarNavItem";
-import { ContextualSidebarFrame } from "./ContextualSidebarFrame";
+import { SidebarFrame, SidebarNavigation } from "./ContextualSidebarFrame";
 import { primarySidebarStyles } from "./primary-sidebar-styles";
 
 /**
@@ -44,6 +50,8 @@ function isSandboxProviderOnly(plugin: PluginRecord): boolean {
 
 export function CompanySettingsSidebar() {
   const { selectedCompanyId } = useCompany();
+  const navigationSlot = useCompanyNavigationSlot(selectedCompanyId);
+  const returnLocation = useSettingsReturnLocation(Boolean(navigationSlot));
   const { hidden: hiddenSettings } = useHiddenSettings();
   const showPage = (pageKey: string) => !hiddenSettings.has(pageKey);
   const showPlugins = showPage("instance.plugins");
@@ -70,6 +78,7 @@ export function CompanySettingsSidebar() {
       }
     },
     enabled: !!selectedCompanyId,
+    retry: false,
     refetchInterval: 15_000,
   });
   const { data: plugins } = useQuery({
@@ -82,27 +91,15 @@ export function CompanySettingsSidebar() {
   const sidebarPlugins = (plugins ?? []).filter((plugin) => !isSandboxProviderOnly(plugin));
 
   return (
-    <ContextualSidebarFrame
-      surface="settings"
-      title="Settings"
-      showHeader={false}
-      className={primarySidebarStyles.surface}
-    >
-      <div
-        data-slot="settings-sidebar-header"
-        className="flex h-(--sz-60px) shrink-0 items-center px-3"
-      >
-        <div data-slot="settings-back-group" className={`${primarySidebarStyles.group} w-full`}>
-          <SidebarNavItem to="/dashboard" label="Back to app" icon={ArrowLeft} />
-        </div>
-      </div>
-      <nav
-        aria-label="Settings"
-        data-slot="contextual-sidebar-nav"
-        className={primarySidebarStyles.nav}
-      >
+    <SidebarFrame expanded surface="settings" className={primarySidebarStyles.surface}
+      header={<SidebarNavItem to={returnLocation()} label="Back to app" icon={ArrowLeft} className={primarySidebarStyles.headerAction} />}>
+      <SidebarNavigation aria-label="Settings" data-slot="contextual-sidebar-nav">
         <div data-slot="contextual-sidebar-group" className={primarySidebarStyles.group}>
           <SidebarNavItem to="/company/settings" label="General" icon={SlidersHorizontal} end />
+          <SidebarNavItem to="/company/settings/appearance" label="Appearance" icon={Palette} end />
+          <SidebarNavItem to="/company/settings/chat" label="Chat" icon={MessageSquare} end />
+          {navigationSlot ? PROJECT_TASK_SETTINGS_DESTINATIONS.map(item => <SidebarNavItem key={item.value} to={item.href} label={item.label} icon={item.icon} end />) : null}
+          <SidebarNavItem to="/company/settings/archived-chats" label="Archived chats" icon={Archive} end />
           {showPage("instance.profile") && (
             <SidebarNavItem
               to={`${INSTANCE_SETTINGS_PATH_PREFIX}/profile`}
@@ -200,7 +197,7 @@ export function CompanySettingsSidebar() {
             />
           )}
         </div>
-      </nav>
-    </ContextualSidebarFrame>
+      </SidebarNavigation>
+    </SidebarFrame>
   );
 }

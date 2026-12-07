@@ -2,14 +2,20 @@ import express from "express";
 import request from "supertest";
 import { getTableName } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { HttpError, unprocessable } from "../errors.js";
-import { normalizeIssueExecutionPolicy } from "../services/issue-execution-policy.js";
-import { issueRoutes } from "../routes/issues.js";
-import { errorHandler } from "../middleware/index.js";
+import { HttpError } from "../errors.js";
 
 vi.mock("../services/fast-responses.js", () => ({
   enqueueFastResponse: vi.fn(async () => undefined),
 }));
+
+// These route-unit fixtures isolate event/receipt behavior. Real database
+// acceptance, descendant and live-run fences stay covered by their integration suites.
+const mockAssertTaskCompletionAllowed = vi.hoisted(() => vi.fn(async (_db: unknown, _companyId: string, _issueId: string) => undefined));
+vi.mock("../services/task-status-reconciliation.js", async () => ({
+  ...await vi.importActual<typeof import("../services/task-status-reconciliation.js")>("../services/task-status-reconciliation.js"),
+  assertTaskCompletionAllowed: mockAssertTaskCompletionAllowed,
+}));
+
 vi.mock("../services/execution-blocker.js", () => ({
   getExecutionBlocker: vi.fn(async () => null),
 }));
@@ -28,6 +34,19 @@ const mockIssueService = vi.hoisted(() => ({
   getRelationSummaries: vi.fn(),
 }));
 
+const mockStopIssueTreeForOperator = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({
+  holdId: "66666666-6666-4666-8666-666666666666",
+  pauseHoldId: "77777777-7777-4777-8777-777777777777",
+})));
+vi.mock("../services/issue-tree-control.js", async () => ({
+  ...await vi.importActual<typeof import("../services/issue-tree-control.js")>("../services/issue-tree-control.js"),
+  stopIssueTreeForOperator: mockStopIssueTreeForOperator,
+  issueTreeControlService: () => ({
+    cancelIssueStatusesForHold: vi.fn(async () => undefined),
+    releaseHold: vi.fn(async () => undefined),
+  }),
+}));
+
 const mockAccessService = vi.hoisted(() => ({
   canUser: vi.fn(),
   decide: vi.fn(),
@@ -35,21 +54,11 @@ const mockAccessService = vi.hoisted(() => ({
 }));
 
 const mockHeartbeatService = vi.hoisted(() => ({
-  wakeup: vi.fn(async (_agentId: string, _wakeup: { reason?: string }) => undefined),
+  wakeup: vi.fn(async () => undefined),
   reportRunActivity: vi.fn(async () => undefined),
-  getRun: vi.fn(async (): Promise<unknown> => null),
+  getRun: vi.fn(async () => null),
   getActiveRunForAgent: vi.fn(async () => null),
-  cancelRun: vi.fn(async (): Promise<unknown> => null),
-}));
-
-const mockExecutionWorkspaceService = vi.hoisted(() => ({
-  getStoredById: vi.fn(async (): Promise<unknown> => null),
-  reopenClosedIsolatedExecutionWorkspaceForIssue: vi.fn(),
-}));
-
-vi.mock("../services/execution-workspaces.js", async importOriginal => ({
-  ...await importOriginal<typeof import("../services/execution-workspaces.js")>(),
-  executionWorkspaceService: () => mockExecutionWorkspaceService,
+  cancelRun: vi.fn(async () => null),
 }));
 
 const mockAgentService = vi.hoisted(() => ({
@@ -59,27 +68,18 @@ const mockAgentService = vi.hoisted(() => ({
 }));
 
 const mockLogActivity = vi.hoisted(() => vi.fn(async () => undefined));
-const mockSyncCommentReferences = vi.hoisted(() => vi.fn(async () => undefined));
 const mockTxInsertValues = vi.hoisted(() => vi.fn(async () => undefined));
 const mockTxInsert = vi.hoisted(() =>
   vi.fn(() => ({ values: mockTxInsertValues })),
 );
 const mockTx = vi.hoisted(() => ({
-  select: () => mockDbSelect(),
   insert: mockTxInsert,
 }));
 const mockDbSelectOrderBy = vi.hoisted(() => vi.fn(async () => []));
 const mockDbSelectWhere = vi.hoisted(() =>
-  vi.fn((): {
-    orderBy?: () => Promise<unknown[]>;
-    for?: () => Promise<Array<{ id: string }>>;
-    then: (
-      onFulfilled: (rows: unknown[]) => unknown,
-      onRejected?: (reason: unknown) => unknown,
-    ) => Promise<unknown>;
-  } => ({
+  vi.fn(() => ({
     orderBy: mockDbSelectOrderBy,
-    for: async () => [{ id: "comment-1" }],
+    limit: async () => [],
     then: (
       onFulfilled: (rows: unknown[]) => unknown,
       onRejected?: (reason: unknown) => unknown,
@@ -87,7 +87,7 @@ const mockDbSelectWhere = vi.hoisted(() =>
   })),
 );
 const mockDbSelectFrom = vi.hoisted(() =>
-  vi.fn((_table: unknown): { where: (...args: never[]) => unknown } => ({ where: mockDbSelectWhere })),
+  vi.fn((_table: unknown) => ({ where: mockDbSelectWhere })),
 );
 const mockDbSelect = vi.hoisted(() =>
   vi.fn(() => ({ from: mockDbSelectFrom })),
@@ -129,7 +129,7 @@ const mockIssueRecoveryActionService = vi.hoisted(() => ({
   getActiveForIssue: vi.fn(async () => null),
 }));
 const mockIssueTreeControlService = vi.hoisted(() => ({
-  getActivePauseHoldGate: vi.fn(async (): Promise<unknown> => null),
+  getActivePauseHoldGate: vi.fn(async () => null),
 }));
 const mockExternalObjectService = vi.hoisted(() => ({
   syncCommentSafely: vi.fn(async () => undefined),
@@ -207,7 +207,7 @@ vi.mock("../services/index.js", () => ({
     remapOpenThreadsForDocument: async () => [],
   }),
   documentService: () => ({}),
-  executionWorkspaceService: () => mockExecutionWorkspaceService,
+  executionWorkspaceService: () => ({}),
   feedbackService: () => mockFeedbackService,
   goalService: () => ({}),
   heartbeatService: () => mockHeartbeatService,
@@ -223,7 +223,7 @@ vi.mock("../services/index.js", () => ({
     }),
     emptySummary: () => ({ outbound: [], inbound: [] }),
     listIssueReferenceSummary: async () => ({ outbound: [], inbound: [] }),
-    syncComment: mockSyncCommentReferences,
+    syncComment: async () => undefined,
     syncDocument: async () => undefined,
     syncIssue: async () => undefined,
   }),
@@ -256,6 +256,10 @@ async function installActor(
   app: express.Express,
   actor?: Record<string, unknown>,
 ) {
+  const [{ issueRoutes }, { errorHandler }] = await Promise.all([
+    import("../routes/issues.js"),
+    import("../middleware/index.js"),
+  ]);
   app.use((req, _res, next) => {
     (req as any).actor = actor ?? {
       type: "board",
@@ -280,9 +284,9 @@ async function normalizePolicy(input: {
     >;
   }>;
 }) {
-  const policy = normalizeIssueExecutionPolicy(input);
-  if (!policy) throw new Error("Expected the fixture to normalize to an execution policy");
-  return policy;
+  const { normalizeIssueExecutionPolicy } =
+    await import("../services/issue-execution-policy.js");
+  return normalizeIssueExecutionPolicy(input);
 }
 
 function makeIssue(
@@ -397,6 +401,11 @@ function createScheduledRetry() {
 describe("issue comment reopen routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAssertTaskCompletionAllowed.mockReset().mockResolvedValue(undefined);
+    mockStopIssueTreeForOperator.mockReset().mockResolvedValue({
+      holdId: "66666666-6666-4666-8666-666666666666",
+      pauseHoldId: "77777777-7777-4777-8777-777777777777",
+    });
     mockIssueService.getById.mockReset();
     mockIssueService.getByIdForUpdate.mockReset();
     mockIssueService.assertCheckoutOwner.mockReset();
@@ -415,13 +424,10 @@ describe("issue comment reopen routes", () => {
     mockHeartbeatService.getRun.mockReset();
     mockHeartbeatService.getActiveRunForAgent.mockReset();
     mockHeartbeatService.cancelRun.mockReset();
-    mockExecutionWorkspaceService.getStoredById.mockReset().mockResolvedValue(null);
-    mockExecutionWorkspaceService.reopenClosedIsolatedExecutionWorkspaceForIssue.mockReset();
     mockAgentService.getById.mockReset();
     mockAgentService.list.mockReset();
     mockAgentService.resolveByReference.mockReset();
     mockLogActivity.mockReset();
-    mockSyncCommentReferences.mockReset().mockResolvedValue(undefined);
     mockFeedbackService.listIssueVotesForUser.mockReset();
     mockFeedbackService.saveIssueVote.mockReset();
     mockInstanceSettingsService.get.mockReset();
@@ -447,7 +453,7 @@ describe("issue comment reopen routes", () => {
     mockDbSelectOrderBy.mockResolvedValue([]);
     mockDbSelectWhere.mockImplementation(() => ({
       orderBy: mockDbSelectOrderBy,
-      for: async () => [{ id: "comment-1" }],
+    limit: async () => [],
       then: (
         onFulfilled: (rows: unknown[]) => unknown,
         onRejected?: (reason: unknown) => unknown,
@@ -578,96 +584,21 @@ describe("issue comment reopen routes", () => {
       },
     ]);
     mockAgentService.resolveByReference.mockImplementation(
-      async (_companyId: string, reference: string) => {
-        if (reference === "ambiguous-codex") {
-          return { ambiguous: true, agent: null };
-        }
-        if (reference === "missing-codex") {
-          return { ambiguous: false, agent: null };
-        }
-        if (reference === "codexcoder") {
-          return {
-            ambiguous: false,
-            agent: { id: "33333333-3333-4333-8333-333333333333" },
-          };
-        }
-        return {
-          ambiguous: false,
-          agent: { id: reference },
-        };
-      },
+      async (_companyId: string, reference: string) => ({ ambiguous: false, agent: { id: reference } }),
     );
-  });
-
-  it.each(["comment", "update"])("accepts an authorized cross-task %s without restoring the target's files", async operation => {
-    const issue = { ...makeIssue("done"), executionWorkspaceId: "33333333-3333-4333-8333-333333333333" };
-    const actor = { ...agentActor(), source: "agent_jwt", runId: "66666666-6666-4666-8666-666666666666" };
-    mockIssueService.getById.mockResolvedValue(issue);
-    mockIssueService.update.mockResolvedValue({ ...issue, status: "todo" });
-    mockHeartbeatService.getRun.mockResolvedValue({ id: actor.runId, agentId: actor.agentId,
-      companyId: issue.companyId, status: "running", runtimeMode: "native",
-      nativeIssueId: "55555555-5555-4555-8555-555555555555", contextSnapshot: {} });
-    mockExecutionWorkspaceService.getStoredById.mockResolvedValue({ id: issue.executionWorkspaceId,
-      companyId: issue.companyId, sourceIssueId: issue.id, mode: "isolated_workspace", status: "archived",
-      closedAt: new Date("2020-01-01T00:00:00Z"), cleanupReason: "issue_terminal" });
-    // A scanner's run may change this task, but cannot execute in its workspace.
-    mockExecutionWorkspaceService.reopenClosedIsolatedExecutionWorkspaceForIssue.mockRejectedValue(
-      new HttpError(403, "Task workspace run identity is unavailable"));
-    const app = request(await installActor(createApp(), actor));
-    const response = operation === "comment"
-      ? await app.post(`/api/issues/${issue.id}/comments`).send({ body: "New regression evidence", resume: true })
-      : await app.patch(`/api/issues/${issue.id}`).send({ comment: "New regression evidence", resume: true });
-
-    expect(response.status, JSON.stringify(response.body)).toBe(operation === "comment" ? 201 : 200);
-    expect(mockIssueService.update.mock.calls[0]?.slice(0, 2))
-      .toEqual([issue.id, expect.objectContaining({ status: "todo" })]);
-    expect(mockExecutionWorkspaceService.reopenClosedIsolatedExecutionWorkspaceForIssue).not.toHaveBeenCalled();
-    await waitForWakeup(() => expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith(issue.assigneeAgentId,
-      expect.objectContaining({ payload: expect.objectContaining({ issueId: issue.id }) })));
-  });
-
-  it("finishes missing reference and activity writes for an accepted comment", async () => {
-    const issue = makeIssue("done");
-    mockIssueService.getById.mockResolvedValue(issue);
-    const selectFrom = mockDbSelectFrom.getMockImplementation()!;
-    mockDbSelectFrom.mockImplementation((table) => getTableName(table as Parameters<typeof getTableName>[0]) === "issue_comments"
-      ? { where: vi.fn(() => Object.assign(Promise.resolve([{ id: "comment-1" }]), { for: async () => [{ id: "comment-1" }] })) } as any : selectFrom(table));
-    const response = await request(await installActor(createApp())).post(`/api/issues/${issue.id}/comments`)
-      .send({ body: "hello", clientRequestId: "77777777-7777-4777-8777-777777777777" });
-    expect(response.status).toBe(201);
-    expect(mockSyncCommentReferences).toHaveBeenCalledWith("comment-1", expect.anything());
-    expect(mockLogActivity).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-      action: "issue.comment_added", details: expect.objectContaining({ commentId: "comment-1" }),
-    }), expect.anything());
-    expect(mockIssueService.update).not.toHaveBeenCalled();
-    expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
-  });
-
-  it.each([false, true])("returns a retained comment before reopening completed work (changed body=%s)", async (changed) => {
-    const issue = makeIssue("done");
-    const requestId = "77777777-7777-4777-8777-777777777777";
-    mockIssueService.getById.mockResolvedValue(issue);
-    const selectFrom = mockDbSelectFrom.getMockImplementation()!;
-    mockDbSelectFrom.mockImplementation((table) => getTableName(table as Parameters<typeof getTableName>[0]) === "issue_comments"
-      ? { where: vi.fn(() => Object.assign(Promise.resolve([{ id: "comment-1" }]), { for: async () => [{ id: "comment-1" }] })) } as any : getTableName(table as Parameters<typeof getTableName>[0]) === "activity_log"
-        ? { where: async () => [{ id: "activity-1" }] } as any : selectFrom(table));
-    if (changed) mockIssueService.addComment.mockRejectedValue(new HttpError(409, "Message request ID was already used for different content"));
-    const response = await request(await installActor(createApp())).post(`/api/issues/${issue.id}/comments`)
-      .send({ body: changed ? "Changed body" : "hello", clientRequestId: requestId });
-    expect(response.status).toBe(changed ? 409 : 201);
-    if (!changed) expect(response.body.id).toBe("comment-1");
-    expect(mockIssueService.update).not.toHaveBeenCalled();
-    expect(mockLogActivity).not.toHaveBeenCalled();
-    expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
   });
 
   it("treats reopen=true as a no-op when the issue is already open", async () => {
     mockIssueService.getById.mockResolvedValue(makeIssue("todo"));
     mockIssueService.update.mockImplementation(
-      async (_id: string, patch: Record<string, unknown>) => ({
-        ...makeIssue("todo"),
-        ...patch,
-      }),
+      async (_id: string, patch: Record<string, unknown>) => {
+        const updated = {
+          ...makeIssue("todo"),
+          ...patch,
+        };
+        mockIssueService.getById.mockResolvedValue(updated);
+        return updated;
+      },
     );
 
     const res = await request(await installActor(createApp()))
@@ -675,13 +606,11 @@ describe("issue comment reopen routes", () => {
       .send({
         comment: "hello",
         reopen: true,
-        assigneeAgentId: "33333333-3333-4333-8333-333333333333",
+        title: "Same task, clearer title",
       });
 
     expect(res.status).toBe(200);
-    expect(res.body.assigneeAgentId).toBe(
-      "33333333-3333-4333-8333-333333333333",
-    );
+    expect(res.body).toMatchObject({ status: "todo", assigneeAgentId: makeIssue("todo").assigneeAgentId });
     expect(mockLogActivity).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -691,7 +620,7 @@ describe("issue comment reopen routes", () => {
     );
   });
 
-  it("binds explicit attachments in the same transaction as a PATCH comment reassignment", async () => {
+  it("binds explicit attachments in the same transaction as a PATCH comment and task edit", async () => {
     const issue = makeIssue("todo");
     const id = "9af8228f-0be7-45ae-a104-6fbe0af6f1d3";
     mockIssueService.getById.mockResolvedValue(issue);
@@ -705,15 +634,18 @@ describe("issue comment reopen routes", () => {
         comment: "Inspect the file",
         commentClientRequestId: "77777777-7777-4777-8777-777777777777",
         attachmentIds: [id],
-        assigneeAgentId: "33333333-3333-4333-8333-333333333333",
+        title: "Updated task title",
       });
     expect(res.status).toBe(200);
     expect(mockDb.transaction).toHaveBeenCalledTimes(1);
+    expect(res.body.assigneeAgentId).toBe(issue.assigneeAgentId);
     expect(mockIssueService.update).toHaveBeenCalledWith(
       issue.id,
-      expect.not.objectContaining({ attachmentIds: expect.anything() }),
+      expect.objectContaining({ title: "Updated task title" }),
       mockTx,
     );
+    expect(mockIssueService.update.mock.calls[0]?.[1]).not.toHaveProperty("attachmentIds");
+    expect(mockIssueService.update.mock.calls[0]?.[1]).not.toHaveProperty("assigneeAgentId");
     expect(mockIssueService.addComment).toHaveBeenCalledTimes(1);
     expect(mockIssueService.addComment).toHaveBeenCalledWith(
       issue.id,
@@ -730,10 +662,11 @@ describe("issue comment reopen routes", () => {
     const res = await request(await installActor(createApp()))
       .patch(`/api/issues/${issue.id}`)
       .send({
-        attachmentIds: [],
-        assigneeAgentId: "33333333-3333-4333-8333-333333333333",
+        attachmentIds: ["9af8228f-0be7-45ae-a104-6fbe0af6f1d3"],
+        title: "Updated task title",
       });
     expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Attachment ids require a comment");
     expect(mockIssueService.update).not.toHaveBeenCalled();
     expect(mockIssueService.addComment).not.toHaveBeenCalled();
     expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
@@ -754,14 +687,16 @@ describe("issue comment reopen routes", () => {
       .send({
         comment: "Inspect",
         attachmentIds: ["9af8228f-0be7-45ae-a104-6fbe0af6f1d3"],
-        assigneeAgentId: "33333333-3333-4333-8333-333333333333",
+        title: "Updated task title",
       });
     expect(res.status).toBe(409);
+    expect(res.body.error).toBe("Attachment is already bound");
+    expect(mockDb.transaction).toHaveBeenCalledTimes(1);
     expect(mockIssueService.addComment).toHaveBeenCalledTimes(1);
     expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
   });
 
-  it("implicitly reopens closed issues via the PATCH comment path when reassigning to an agent", async () => {
+  it("explicitly reopens a closed task and wakes its existing owner", async () => {
     const issue = makeIssue("done");
     mockIssueService.getById.mockResolvedValue(issue);
     mockIssueService.update.mockImplementation(
@@ -771,21 +706,23 @@ describe("issue comment reopen routes", () => {
 
     const res = await request(await installActor(createApp()))
       .patch("/api/issues/11111111-1111-4111-8111-111111111111")
-      .send({
-        comment: "hello",
-        assigneeAgentId: "33333333-3333-4333-8333-333333333333",
-      });
+      .send({ reopen: true, comment: "hello" });
 
     expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: "todo", assigneeAgentId: issue.assigneeAgentId });
+    await waitForWakeup(() => expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith(
+      issue.assigneeAgentId,
+      expect.objectContaining({ reason: "issue_reopened_via_comment" }),
+    ));
     expect(mockIssueService.update).toHaveBeenCalledWith(
       "11111111-1111-4111-8111-111111111111",
       expect.objectContaining({
-        assigneeAgentId: "33333333-3333-4333-8333-333333333333",
         status: "todo",
         actorAgentId: null,
         actorUserId: "local-board",
       }),
     );
+    expect(mockIssueService.update.mock.calls[0]?.[1]).not.toHaveProperty("assigneeAgentId");
     expect(mockLogActivity).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -799,95 +736,30 @@ describe("issue comment reopen routes", () => {
     );
   });
 
-  it("resolves assignee shortnames before updating an issue", async () => {
-    mockIssueService.getById.mockResolvedValue(makeIssue("todo"));
-    mockIssueService.update.mockImplementation(
-      async (_id: string, patch: Record<string, unknown>) => ({
-        ...makeIssue("todo"),
-        ...patch,
-      }),
-    );
-
-    const res = await request(await installActor(createApp()))
-      .patch("/api/issues/11111111-1111-4111-8111-111111111111")
-      .send({ comment: "hello", assigneeAgentId: "codexcoder" });
-
-    expect(res.status).toBe(200);
-    expect(mockAgentService.resolveByReference).toHaveBeenCalledWith(
-      "company-1",
-      "codexcoder",
-    );
-    expect(mockIssueService.update).toHaveBeenCalledWith(
-      "11111111-1111-4111-8111-111111111111",
-      expect.objectContaining({
-        assigneeAgentId: "33333333-3333-4333-8333-333333333333",
-      }),
-    );
-  });
-
-  it("rejects ambiguous assignee shortnames", async () => {
+  it.each([
+    { assigneeAgentId: "codexcoder" },
+    { assigneeAgentId: "ambiguous-codex" },
+    { assigneeAgentId: "missing-codex" },
+    { assigneeAgentId: null },
+    { assigneeUserId: "another-user" },
+  ])("rejects assignment PATCH %j before agent lookup or mutation", async (assignment) => {
     mockIssueService.getById.mockResolvedValue(makeIssue("todo"));
 
-    const res = await request(await installActor(createApp()))
+    const response = await request(await installActor(createApp()))
       .patch("/api/issues/11111111-1111-4111-8111-111111111111")
-      .send({ assigneeAgentId: "ambiguous-codex" });
+      .send({ comment: "This must not be saved", ...assignment });
 
-    expect(res.status).toBe(409);
-    expect(res.body.error).toContain("ambiguous");
+    expect(response.status).toBe(400);
+    expect(response.body.details).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: [Object.keys(assignment)[0]] }),
+    ]));
+    expect(mockAgentService.resolveByReference).not.toHaveBeenCalled();
     expect(mockIssueService.update).not.toHaveBeenCalled();
+    expect(mockIssueService.addComment).not.toHaveBeenCalled();
+    expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
   });
 
-  it("rejects missing assignee shortnames", async () => {
-    mockIssueService.getById.mockResolvedValue(makeIssue("todo"));
-
-    const res = await request(await installActor(createApp()))
-      .patch("/api/issues/11111111-1111-4111-8111-111111111111")
-      .send({ assigneeAgentId: "missing-codex" });
-
-    expect(res.status).toBe(404);
-    expect(res.body.error).toBe("Agent not found");
-    expect(mockIssueService.update).not.toHaveBeenCalled();
-  });
-  it("reopens closed issues via the PATCH comment path", async () => {
-    const issue = makeIssue("done");
-    mockIssueService.getById.mockResolvedValue(issue);
-    mockIssueService.update.mockImplementation(
-      async (_id: string, patch: Record<string, unknown>) =>
-        makeIssueUpdateReceipt(issue, patch),
-    );
-
-    const res = await request(await installActor(createApp()))
-      .patch("/api/issues/11111111-1111-4111-8111-111111111111")
-      .send({
-        comment: "hello",
-        reopen: true,
-        assigneeAgentId: "33333333-3333-4333-8333-333333333333",
-      });
-
-    expect(res.status).toBe(200);
-    expect(mockIssueService.update).toHaveBeenCalledWith(
-      "11111111-1111-4111-8111-111111111111",
-      expect.objectContaining({
-        assigneeAgentId: "33333333-3333-4333-8333-333333333333",
-        status: "todo",
-        actorAgentId: null,
-        actorUserId: "local-board",
-      }),
-    );
-    expect(mockLogActivity).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        action: "issue.updated",
-        details: expect.objectContaining({
-          reopened: true,
-          reopenedFrom: "done",
-          status: "todo",
-        }),
-      }),
-    );
-  });
-
-  it("implicitly reopens closed issues via POST comments when an agent is assigned", async () => {
+  it("answers a human comment on completed work without reopening it", async () => {
     const issue = makeIssue("done");
     mockIssueService.getById.mockResolvedValue(issue);
     mockIssueService.update.mockImplementation(
@@ -900,18 +772,12 @@ describe("issue comment reopen routes", () => {
       .send({ body: "hello" });
 
     expect(res.status).toBe(201);
-    expect(mockIssueService.update).toHaveBeenCalledWith(
-      "11111111-1111-4111-8111-111111111111",
-      { status: "todo" },
-    );
+    expect(mockIssueService.update).not.toHaveBeenCalled();
     await waitForWakeup(() =>
       expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith(
         "22222222-2222-4222-8222-222222222222",
         expect.objectContaining({
-          reason: "issue_reopened_via_comment",
-          payload: expect.objectContaining({
-            reopenedFrom: "done",
-          }),
+          reason: "issue_commented",
         }),
       ),
     );
@@ -1189,10 +1055,7 @@ describe("issue comment reopen routes", () => {
     );
   });
 
-  // The guard compares against the issue's current assignee, not the requested
-  // one — so an admin agent reassigning a different agent's terminal issue to
-  // themselves with comment + reopen=true still reopens as today (AC-3).
-  it("still reopens a done issue via PATCH when a different agent reassigns to self with reopen=true", async () => {
+  it("rejects a different agent taking over a done issue even with reopen intent", async () => {
     const otherAgentId = "33333333-3333-4333-8333-333333333333";
     mockAccessService.decide.mockImplementation(
       async (input: { action?: string }) => ({
@@ -1224,28 +1087,14 @@ describe("issue comment reopen routes", () => {
         assigneeAgentId: otherAgentId,
       });
 
-    expect(res.status).toBe(200);
-    expect(mockIssueService.update).toHaveBeenCalledWith(
-      "11111111-1111-4111-8111-111111111111",
-      expect.objectContaining({
-        assigneeAgentId: otherAgentId,
-        status: "todo",
-      }),
-    );
-    expect(mockLogActivity).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        action: "issue.updated",
-        details: expect.objectContaining({
-          reopened: true,
-          reopenedFrom: "done",
-          status: "todo",
-        }),
-      }),
-    );
+    expect(res.status).toBe(400);
+    expect(mockIssueService.update).not.toHaveBeenCalled();
+    expect(mockIssueService.addComment).not.toHaveBeenCalled();
+    expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
+    expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
   });
 
-  it("moves assigned blocked issues back to todo via POST comments", async () => {
+  it("moves assigned blocked issues back to todo via explicit POST reopen", async () => {
     mockIssueService.getById.mockResolvedValue(makeIssue("blocked"));
     mockIssueService.update.mockImplementation(
       async (_id: string, patch: Record<string, unknown>) => ({
@@ -1256,7 +1105,7 @@ describe("issue comment reopen routes", () => {
 
     const res = await request(await installActor(createApp()))
       .post("/api/issues/11111111-1111-4111-8111-111111111111/comments")
-      .send({ body: "please continue" });
+      .send({ reopen: true, body: "please continue" });
 
     expect(res.status).toBe(201);
     expect(mockIssueService.update).toHaveBeenCalledWith(
@@ -1284,7 +1133,7 @@ describe("issue comment reopen routes", () => {
     );
   });
 
-  it("moves in-progress issues with a scheduled retry back to todo via POST human comments", async () => {
+  it("moves in-progress issues with a scheduled retry back to todo via explicit POST reopen", async () => {
     const issue = {
       ...makeIssue("in_progress"),
       executionRunId: "retry-run-1",
@@ -1307,7 +1156,7 @@ describe("issue comment reopen routes", () => {
 
     const res = await request(await installActor(createApp()))
       .post("/api/issues/11111111-1111-4111-8111-111111111111/comments")
-      .send({ body: "I added the missing detail; please continue." });
+      .send({ reopen: true, body: "I added the missing detail; please continue." });
 
     expect(res.status).toBe(201);
     expect(mockIssueService.update).toHaveBeenCalledWith(
@@ -1389,7 +1238,7 @@ describe("issue comment reopen routes", () => {
       : await request(app).patch(`/api/issues/${issue.id}`).send({ comment: "Additional context for the active run." });
 
     expect(res.status).toBe(method === "post" ? 201 : 200);
-    expect(mockHeartbeatService.cancelRun).toHaveBeenCalledWith("retry-run-1", undefined, { expectedStatus: "scheduled_retry" });
+    expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
     expect(mockIssueService.update).not.toHaveBeenCalledWith(issue.id, expect.objectContaining({ status: "todo" }));
     expect(mockLogActivity).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: "heartbeat.cancelled" }));
     await waitForWakeup(() => expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith(
@@ -1410,7 +1259,7 @@ describe("issue comment reopen routes", () => {
 
     const res = await request(await installActor(createApp()))
       .post("/api/issues/11111111-1111-4111-8111-111111111111/comments")
-      .send({ body: "I added the missing detail; please continue." });
+      .send({ reopen: true, body: "I added the missing detail; please continue." });
 
     expect(res.status).toBe(500);
     expect(mockHeartbeatService.cancelRun).toHaveBeenCalledWith("retry-run-1", undefined, { expectedStatus: "scheduled_retry" });
@@ -1444,6 +1293,21 @@ describe("issue comment reopen routes", () => {
         }),
       ),
     );
+  });
+
+  it("records a board reply on a cancelled task without dispatching it", async () => {
+    mockIssueService.getById.mockResolvedValue(makeIssue("cancelled"));
+    const app = await installActor(createApp());
+
+    await request(app)
+      .post("/api/issues/11111111-1111-4111-8111-111111111111/comments")
+      .send({ body: "Preserve this context for the record." })
+      .expect(201);
+
+    expect(mockIssueService.addComment).toHaveBeenCalled();
+    expect(mockIssueService.update).not.toHaveBeenCalled();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
   });
 
   it("skips the assignee wakeup when the issue is concurrently cancelled while the comment is being written", async () => {
@@ -1853,7 +1717,7 @@ describe("issue comment reopen routes", () => {
     ]);
   });
 
-  it("still implicitly reopens a blocked issue via PATCH when the same request clears blockers", async () => {
+  it("explicitly reopens a blocked issue via PATCH when the same request clears blockers", async () => {
     mockIssueService.getById.mockResolvedValue(makeIssue("blocked"));
     mockIssueService.getRelationSummaries.mockResolvedValue({
       blockedBy: [],
@@ -1878,7 +1742,7 @@ describe("issue comment reopen routes", () => {
       .patch("/api/issues/11111111-1111-4111-8111-111111111111")
       .send({
         blockedByIssueIds: [],
-        comment: "nothing left to wait on, please continue",
+        reopen: true, comment: "nothing left to wait on, please continue",
       });
 
     expect(res.status).toBe(200);
@@ -1959,7 +1823,7 @@ describe("issue comment reopen routes", () => {
     );
   });
 
-  it("still implicitly reopens done issues via POST comments when the comment runId differs from the issue's owning run", async () => {
+  it("still explicitly reopens done issues via explicit POST reopen when the comment runId differs from the issue's owning run", async () => {
     mockIssueService.getById.mockResolvedValue({
       ...makeIssue("done"),
       checkoutRunId: "run-owning",
@@ -1983,7 +1847,7 @@ describe("issue comment reopen routes", () => {
       }),
     )
       .post("/api/issues/11111111-1111-4111-8111-111111111111/comments")
-      .send({ body: "Real human follow-up — please reopen" });
+      .send({ reopen: true, body: "Real human follow-up — please reopen" });
 
     expect(res.status).toBe(201);
     expect(mockIssueService.update).toHaveBeenCalledWith(
@@ -2026,7 +1890,7 @@ describe("issue comment reopen routes", () => {
     );
   });
 
-  it("moves assigned blocked issues back to todo via the PATCH comment path", async () => {
+  it("moves assigned blocked issues back to todo via explicit PATCH reopen", async () => {
     const issue = makeIssue("blocked");
     mockIssueService.getById.mockResolvedValue(issue);
     mockIssueService.update.mockImplementation(
@@ -2036,7 +1900,7 @@ describe("issue comment reopen routes", () => {
 
     const res = await request(await installActor(createApp()))
       .patch("/api/issues/11111111-1111-4111-8111-111111111111")
-      .send({ comment: "please continue" });
+      .send({ reopen: true, comment: "please continue" });
 
     expect(res.status).toBe(200);
     expect(mockIssueService.update).toHaveBeenCalledWith(
@@ -2062,7 +1926,7 @@ describe("issue comment reopen routes", () => {
     );
   });
 
-  it("moves in-progress issues with a scheduled retry back to todo via the PATCH comment path", async () => {
+  it("moves in-progress issues with a scheduled retry back to todo via explicit PATCH reopen", async () => {
     const issue = {
       ...makeIssue("in_progress"),
       executionRunId: "retry-run-1",
@@ -2085,7 +1949,7 @@ describe("issue comment reopen routes", () => {
 
     const res = await request(await installActor(createApp()))
       .patch("/api/issues/11111111-1111-4111-8111-111111111111")
-      .send({ comment: "Retry window is over; please continue." });
+      .send({ reopen: true, comment: "Retry window is over; please continue." });
 
     expect(res.status).toBe(200);
     expect(mockIssueService.update).toHaveBeenCalledWith(
@@ -2124,7 +1988,7 @@ describe("issue comment reopen routes", () => {
 
     const res = await request(await installActor(createApp()))
       .patch("/api/issues/11111111-1111-4111-8111-111111111111")
-      .send({ comment: "Retry window is over; please continue." });
+      .send({ reopen: true, comment: "Retry window is over; please continue." });
 
     expect(res.status).toBe(500);
     expect(mockHeartbeatService.cancelRun).toHaveBeenCalledWith("retry-run-1", undefined, { expectedStatus: "scheduled_retry" });
@@ -2656,38 +2520,16 @@ describe("issue comment reopen routes", () => {
     ["hide", "2026-08-04T18:00:00.000Z"],
     ["unhide", null],
   ] as const)(
-    "counts a cross-issue %s PATCH before mutation",
+    "rejects a public task %s PATCH before mutation",
     async (_label, hiddenAt) => {
-      const agentA = "44444444-4444-4444-8444-444444444444";
-      mockIssueService.getById.mockResolvedValue({
-        ...makeIssue("todo"),
-        assigneeAgentId: "22222222-2222-4222-8222-222222222222",
-        hiddenAt:
-          hiddenAt === null ? new Date("2026-08-04T17:00:00.000Z") : null,
-      });
-      mockObserveCrossIssueInfluence.mockResolvedValue({
-        allowed: false,
-        mode: "enforce",
-        count: 21,
-        cap: 20,
-        enforceAt: "2026-08-11T00:00:00.000Z",
-      });
-
-      const res = await request(
-        await installActor(createApp(), agentActor(agentA)),
+      const response = await request(
+        await installActor(createApp(), agentActor("44444444-4444-4444-8444-444444444444")),
       )
         .patch("/api/issues/11111111-1111-4111-8111-111111111111")
         .send({ hiddenAt });
 
-      expect(res.status).toBe(429);
-      expect(res.body.error).toContain(
-        "limited to 20 cross-issue comments or updates",
-      );
-      expect(mockObserveCrossIssueInfluence).toHaveBeenCalledTimes(1);
-      expect(mockObserveCrossIssueInfluence).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ kind: "update" }),
-      );
+      expect(response.status).toBe(400);
+      expect(mockObserveCrossIssueInfluence).not.toHaveBeenCalled();
       expect(mockIssueService.update).not.toHaveBeenCalled();
     },
   );
@@ -2909,10 +2751,14 @@ describe("issue comment reopen routes", () => {
       .send({
         comment: "hello",
         interrupt: true,
-        assigneeAgentId: "33333333-3333-4333-8333-333333333333",
+        title: "Updated task after interruption",
       });
 
     expect(res.status).toBe(200);
+    expect(res.body.assigneeAgentId).toBe(issue.assigneeAgentId);
+    expect(mockIssueService.addComment).toHaveBeenCalledTimes(1);
+    expect(mockHeartbeatService.cancelRun.mock.invocationCallOrder[0])
+      .toBeLessThan(mockIssueService.addComment.mock.invocationCallOrder[0]!);
     expect(mockHeartbeatService.getRun).toHaveBeenCalledWith("run-1");
     expect(mockHeartbeatService.cancelRun).toHaveBeenCalledWith(
       "run-1",
@@ -2970,13 +2816,27 @@ describe("issue comment reopen routes", () => {
       status: "cancelled",
     });
 
+    mockStopIssueTreeForOperator.mockImplementationOnce(async (_db, companyId, rootId, actor, cancelRun) => {
+      expect(companyId).toBe("company-1");
+      expect(rootId).toBe(issue.id);
+      expect(actor).toMatchObject({ actorType: "user", userId: "local-board" });
+      const cancel = cancelRun as (id: string, reason: string, input: { resultJson: Record<string, unknown> }) => Promise<{ status: string }>;
+      const receipt = await cancel("run-1", "Cancelled by a board operator's subtree cancel", {
+        resultJson: { cancelledByActorType: "user", cancelledByUserId: "local-board" },
+      });
+      expect(receipt.status).toBe("cancelled");
+      return { holdId: "66666666-6666-4666-8666-666666666666", pauseHoldId: "77777777-7777-4777-8777-777777777777" };
+    });
     const res = await request(await installActor(createApp()))
       .patch("/api/issues/11111111-1111-4111-8111-111111111111")
       .send({ status: "cancelled" });
 
     expect(res.status).toBe(200);
     expect(mockHeartbeatService.getRun).toHaveBeenCalledWith("run-1");
-    expect(mockHeartbeatService.cancelRun).toHaveBeenCalledWith("run-1");
+    expect(mockStopIssueTreeForOperator).toHaveBeenCalledWith(
+      mockDb, "company-1", issue.id, expect.objectContaining({ actorType: "user", userId: "local-board" }), expect.any(Function),
+    );
+    expect(mockHeartbeatService.cancelRun).toHaveBeenCalledWith("run-1", expect.stringContaining("subtree cancel"), expect.objectContaining({ resultJson: expect.objectContaining({ cancelledByActorType: "user" }) }));
     expect(mockLogActivity).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -2989,7 +2849,7 @@ describe("issue comment reopen routes", () => {
     );
   });
 
-  it("does not cancel active runs when an issue is marked done", async () => {
+  it("rejects root completion while its run is active without cancelling it", async () => {
     const issue = {
       ...makeIssue("in_progress"),
       executionRunId: "run-1",
@@ -3008,11 +2868,14 @@ describe("issue comment reopen routes", () => {
       status: "running",
     });
 
+    mockAssertTaskCompletionAllowed.mockRejectedValueOnce(new HttpError(409, "Complete or stop queued work before marking this task Done"));
     const res = await request(await installActor(createApp()))
       .patch("/api/issues/11111111-1111-4111-8111-111111111111")
       .send({ status: "done" });
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(409);
+    expect(mockAssertTaskCompletionAllowed).toHaveBeenCalledWith(expect.anything(), "company-1", issue.id);
+    expect(mockIssueService.update).not.toHaveBeenCalled();
     expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
   });
 
@@ -3049,7 +2912,8 @@ describe("issue comment reopen routes", () => {
     };
     mockIssueService.getById.mockResolvedValue(issue);
     mockIssueService.update.mockImplementation(
-      async (_id: string, patch: Record<string, unknown>, tx?: unknown) => ({
+      async (_id: string, patch: Record<string, unknown>, tx?: unknown) => {
+        const updated = {
         ...issue,
         ...patch,
         executionState: patch.executionState,
@@ -3057,7 +2921,10 @@ describe("issue comment reopen routes", () => {
         completedAt: new Date(),
         updatedAt: new Date(),
         _tx: tx,
-      }),
+      };
+        mockIssueService.getById.mockResolvedValue(updated);
+        return updated;
+      },
     );
 
     const res = await request(await installActor(createApp()))
@@ -3065,6 +2932,7 @@ describe("issue comment reopen routes", () => {
       .send({ status: "done", comment: "Approved for ship" });
 
     expect(res.status).toBe(200);
+    expect(mockAssertTaskCompletionAllowed).toHaveBeenCalledWith(expect.anything(), "company-1", issue.id);
     expect(mockDb.transaction).toHaveBeenCalledTimes(1);
     expect(mockIssueService.update).toHaveBeenCalledWith(
       "11111111-1111-4111-8111-111111111111",
@@ -3751,6 +3619,7 @@ describe("issue comment reopen routes", () => {
       authorAgentId: reviewerAgentId,
       authorUserId: null,
     });
+    const { unprocessable } = await import("../errors.js");
     mockIssueService.update.mockRejectedValue(
       unprocessable("Issue can only have one assignee"),
     );
@@ -3828,7 +3697,7 @@ describe("issue comment reopen routes", () => {
     expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
   });
 
-  it("coerces executor handoff patches into workflow-controlled review wakes", async () => {
+  it("wakes the independent reviewer without transferring or waking the owner", async () => {
     const policy = await normalizePolicy({
       stages: [
         {
@@ -3842,6 +3711,7 @@ describe("issue comment reopen routes", () => {
     })!;
     const issue = {
       ...makeIssue("todo"),
+      id: "93f99fd3-a0d9-4338-ba07-ab2f05e6730b",
       status: "in_progress",
       assigneeAgentId: "22222222-2222-4222-8222-222222222222",
       executionPolicy: policy,
@@ -3864,11 +3734,9 @@ describe("issue comment reopen routes", () => {
         runId: "run-1",
       }),
     )
-      .patch("/api/issues/11111111-1111-4111-8111-111111111111")
+      .patch(`/api/issues/${issue.id}`)
       .send({
         status: "in_review",
-        assigneeAgentId: null,
-        assigneeUserId: "local-board",
         reviewRequest: {
           instructions:
             "Please verify the fix against the reproduction steps and note any residual risk.",
@@ -3876,9 +3744,7 @@ describe("issue comment reopen routes", () => {
       });
 
     expect(res.status).toBe(200);
-    expect(res.body.assigneeAgentId).toBe(
-      "33333333-3333-4333-8333-333333333333",
-    );
+    expect(res.body).toMatchObject({ status: "todo", assigneeAgentId: issue.assigneeAgentId });
     expect(res.body.assigneeUserId).toBeNull();
     expect(res.body.executionState).toMatchObject({
       status: "pending",
@@ -3896,29 +3762,21 @@ describe("issue comment reopen routes", () => {
           "Please verify the fix against the reproduction steps and note any residual risk.",
       },
     });
-    await waitForWakeup(() =>
-      expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith(
-        "33333333-3333-4333-8333-333333333333",
-        expect.objectContaining({
-          reason: "execution_review_requested",
-          payload: expect.objectContaining({
-            issueId: "11111111-1111-4111-8111-111111111111",
-            executionStage: expect.objectContaining({
-              wakeRole: "reviewer",
-              stageType: "review",
-              reviewRequest: {
-                instructions:
-                  "Please verify the fix against the reproduction steps and note any residual risk.",
-              },
-              allowedActions: ["approve", "request_changes"],
-            }),
-          }),
-        }),
-      ),
+    expect(mockIssueService.update.mock.calls[0]?.[1]).not.toHaveProperty("assigneeAgentId");
+    await vi.waitFor(() => expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith(
+      "33333333-3333-4333-8333-333333333333",
+      expect.objectContaining({
+        reason: "execution_review_requested",
+        payload: expect.objectContaining({ issueId: issue.id }),
+      }),
+    ));
+    expect(mockHeartbeatService.wakeup).not.toHaveBeenCalledWith(
+      issue.assigneeAgentId,
+      expect.objectContaining({ payload: expect.objectContaining({ issueId: issue.id }) }),
     );
   });
 
-  it("wakes the return assignee with execution_changes_requested", async () => {
+  it("wakes the permanent owner with execution_changes_requested after a reviewer decision", async () => {
     const policy = await normalizePolicy({
       stages: [
         {
@@ -3933,7 +3791,7 @@ describe("issue comment reopen routes", () => {
     const issue = {
       ...makeIssue("todo"),
       status: "in_review",
-      assigneeAgentId: "33333333-3333-4333-8333-333333333333",
+      assigneeAgentId: "22222222-2222-4222-8222-222222222222",
       executionPolicy: policy,
       executionState: {
         status: "pending",
@@ -3955,11 +3813,15 @@ describe("issue comment reopen routes", () => {
     };
     mockIssueService.getById.mockResolvedValue(issue);
     mockIssueService.update.mockImplementation(
-      async (_id: string, patch: Record<string, unknown>) => ({
+      async (_id: string, patch: Record<string, unknown>) => {
+        const updated = {
         ...issue,
         ...patch,
         updatedAt: new Date(),
-      }),
+      };
+        mockIssueService.getById.mockResolvedValue(updated);
+        return updated;
+      },
     );
 
     const res = await request(
@@ -3977,13 +3839,24 @@ describe("issue comment reopen routes", () => {
       });
 
     expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      status: "in_progress",
+      assigneeAgentId: issue.assigneeAgentId,
+      executionState: { status: "changes_requested", lastDecisionOutcome: "changes_requested" },
+    });
+    expect(mockIssueService.update.mock.calls[0]?.[1]).not.toHaveProperty("assigneeAgentId");
     await waitForWakeup(() =>
       expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith(
         "22222222-2222-4222-8222-222222222222",
         expect.objectContaining({
           reason: "execution_changes_requested",
+          contextSnapshot: expect.objectContaining({
+            commentId: "comment-1",
+            wakeCommentId: "comment-1",
+          }),
           payload: expect.objectContaining({
             issueId: "11111111-1111-4111-8111-111111111111",
+            commentId: "comment-1",
             executionStage: expect.objectContaining({
               wakeRole: "executor",
               stageType: "review",
@@ -3994,5 +3867,6 @@ describe("issue comment reopen routes", () => {
         }),
       ),
     );
+    expect(mockHeartbeatService.wakeup).toHaveBeenCalledTimes(1);
   });
 });

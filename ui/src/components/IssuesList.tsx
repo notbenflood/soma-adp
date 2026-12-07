@@ -1,18 +1,22 @@
-import { QueryErrorState } from "./QueryView";
-import { ISSUE_SORT_FIELDS, sortIssues, type IssueSort, type IssueSortField } from "../lib/issue-sort";
-import { useIssueRowDetails } from "../hooks/useIssueRowDetails";
-import { useWarmTaskDetailCode } from "@/hooks/useWarmTaskDetailCode";
-import { IssueRowDetailsNotice } from "./IssueRowDetailsNotice";
+import {
+  DebouncedTaskCollectionSearch,
+  TaskCollectionChoiceMenu,
+  TaskCollectionNestingToggle,
+  TaskCollectionToolbar,
+  TaskToolbarControl,
+} from "./TaskCollectionToolbar";
+import { saveSharedTaskView, sharedIssueViewPatch, sharesTaskCollectionView, useSharedTaskView } from "../lib/task-collection-preferences";
 import { useShowAgentCreatedTasks } from "../hooks/useShowAgentCreatedTasks";
 import { useIssueHierarchyContext } from "../hooks/useIssueHierarchyContext";
 import { includeIssueHierarchyContext } from "../lib/issue-hierarchy-context";
-import { AgentIdentity } from "@/components/AgentIdentity";
-import { startTransition, useDeferredValue, useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { hasExplicitTaskFilterUrl } from "../hooks/useTaskFilterPresets";
+import { issueStatusLabels } from "../lib/issue-status";
+import { useTaskCollectionSearch } from "../hooks/useTaskCollectionSearch";
+import { useDeferredValue, useEffect, useMemo, useState, useCallback, useRef } from "react";
 import type { ReactNode } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVisibilityRefetchInterval } from "@/lib/polling";
 import { accessApi } from "../api/access";
-import { describeError } from "../api/errors";
 import { useDialogActions } from "../context/DialogContext";
 import { useCompany } from "../context/CompanyContext";
 import { Link, useNavigate } from "@/lib/router";
@@ -22,10 +26,6 @@ import { authApi } from "../api/auth";
 import { instanceSettingsApi } from "../api/instanceSettings";
 import { queryKeys } from "../lib/queryKeys";
 import { useIssueExternalObjectSummaries } from "../hooks/useIssueExternalObjects";
-import {
-  shouldBlurPageSearchOnEnter,
-  shouldBlurPageSearchOnEscape,
-} from "../lib/keyboardShortcuts";
 import { formatAssigneeUserLabel } from "../lib/assignees";
 import { buildCompanyUserLabelMap, buildCompanyUserProfileMap } from "../lib/company-members";
 import { createIssueDetailPath, rememberIssueDetailLocationState, withIssueDetailHeaderSeed } from "../lib/issueDetailBreadcrumb";
@@ -38,7 +38,6 @@ import {
 import { groupBy } from "../lib/groupBy";
 import {
   applyIssueFilters,
-  issueCreationRequestFilters,
   countActiveIssueFilters,
   defaultIssueFilterState,
   issueFilterLabel,
@@ -68,20 +67,25 @@ import {
   issueTrailingColumns,
 } from "./IssueColumns";
 import { StatusIcon } from "./StatusIcon";
-import { EmptyState } from "./EmptyState";
-import { Identity } from "./Identity";
+import { InboxZeroState } from "./EmptyState";
 import { IssueGroupHeader } from "./IssueGroupHeader";
 import { IssueFiltersPopover } from "./IssueFiltersPopover";
-import { IssueRow, type IssueRowPresentation } from "./IssueRow";
-import { CollectionToolbar, type CollectionToolbarProps } from "./CollectionToolbar";
-import { IssuesList as LegacyIssuesList } from "./LegacyIssuesList";
-import { useStreamlinedUiEnabled } from "../hooks/useStreamlinedUiEnabled";
+import { IssueRow, TaskRowDisclosure, type IssueRowPresentation } from "./IssueRow";
 import { PageSkeleton } from "./PageSkeleton";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
-import { CircleDot, Plus, ArrowUpDown, Layers, Check, ChevronRight, List, ListTree, User, Search, CircleSlash2, ChevronsDownUp, PanelTopClose, RotateCcw, ListCollapse,
+import {
+  CircleDot,
+  SquarePen,
+  Check,
+  ChevronRight,
+  List,
+  CircleSlash2,
+  ChevronsDownUp,
+  PanelTopClose,
+  RotateCcw,
+  ListCollapse,
   SquareKanban,
 } from "lucide-react";
 import {
@@ -97,6 +101,7 @@ import { getInboxKeyboardSelectionIndex } from "../lib/inbox";
 import { hasBlockingShortcutDialog, isKeyboardShortcutTextInputTarget } from "../lib/keyboardShortcuts";
 import { buildSubIssueDefaultsForViewer } from "../lib/subIssueDefaults";
 import { statusBadge } from "../lib/status-colors";
+import { workflowSort } from "../lib/workflow-sort";
 import { isSuccessfulRunHandoffRequired } from "../lib/successful-run-handoff";
 import {
   loadTaskCollectionPreferences,
@@ -104,9 +109,8 @@ import {
   type TaskCollectionPreferenceLocation,
 } from "../lib/task-collection-preferences";
 import { taskDateGroup, taskDateGroupSeparator, type TaskDateGroup } from "../lib/task-date-groups";
-import { deriveOriginatingActor, ISSUE_STATUSES, ISSUE_DISPLAY_STATUSES, type Issue, type IssueDisplayStatus, type IssueStatus, type Project } from "@paperclipai/shared";
+import { deriveOriginatingActor, ISSUE_STATUSES, type Issue, type IssueStatus, type Project } from "@paperclipai/shared";
 import { Badge } from "@/components/ui/badge";
-const ISSUE_SEARCH_DEBOUNCE_MS = 250;
 const ISSUE_SEARCH_RESULT_LIMIT = 200;
 const ISSUE_BOARD_COLUMN_RESULT_LIMIT = 200;
 type IssuesListNavEntry =
@@ -140,22 +144,11 @@ function findIssuesScrollContainer(element: HTMLElement | null): HTMLElement | n
   }
   return null;
 }
-const boardIssueStatuses = [...ISSUE_STATUSES, "monitoring"] as const;
-const issueStatusLabels: Record<IssueDisplayStatus, string> = {
-  backlog: "Backlog",
-  todo: "Todo",
-  in_progress: "In progress",
-  monitoring: "Monitoring",
-  in_review: "In review",
-  done: "Done",
-  blocked: "Blocked",
-  cancelled: "Cancelled",
-};
-const progressSegmentClasses: Record<IssueDisplayStatus, string> = {
+const boardIssueStatuses = ISSUE_STATUSES;
+const progressSegmentClasses: Record<IssueStatus, string> = {
   backlog: "bg-muted-foreground/40",
   todo: "bg-blue-500",
   in_progress: "bg-yellow-500",
-  monitoring: "bg-(--status-task-monitoring)",
   in_review: "bg-violet-500",
   done: "bg-green-500",
   blocked: "bg-red-500",
@@ -164,7 +157,7 @@ const progressSegmentClasses: Record<IssueDisplayStatus, string> = {
 
 /* ── View state ── */
 
-export type { IssueSortField } from "../lib/issue-sort";
+export type IssueSortField = "status" | "priority" | "title" | "created" | "updated" | "workflow";
 export type BoardCardDensity = "auto" | "compact" | "comfortable";
 export type BoardColdLaneMode = "auto" | "collapsed" | "expanded";
 export type BoardColumnPageSize = KanbanColumnPageSize;
@@ -214,14 +207,15 @@ function normalizeBoardColumnPageSize(value: unknown): BoardColumnPageSize {
 
 function normalizeIssueViewState(value: unknown): IssueViewState {
   const parsed = value && typeof value === "object" ? value as Partial<IssueViewState> : {};
+  const { hideChildTasks: _legacyChildVisibility, ...current } = parsed as Partial<IssueViewState> & { hideChildTasks?: unknown };
   return {
     ...defaultViewState,
-    ...parsed,
+    ...current,
     ...normalizeIssueFilterState(parsed),
     // A saved workspace selection has no filter control. Drop it on load.
     // `initialWorkspaces` from the page address is applied after this.
     workspaces: [],
-    sortField: ISSUE_SORT_FIELDS.includes(parsed.sortField as IssueSortField)
+    sortField: ["status", "priority", "title", "created", "updated", "workflow"].includes(parsed.sortField ?? "")
       ? parsed.sortField as IssueSortField
       : defaultViewState.sortField,
     sortDir: parsed.sortDir === "asc" ? "asc" : "desc",
@@ -270,10 +264,11 @@ function getInitialWorkspaceViewState(
   const scoped = initialWorkspaces
     ? { ...initial, workspaces: initialWorkspaces, statuses: [] }
     : initial;
-  // A status preset (Active / Backlog / Done, and All as the empty set) is the
-  // view's definition, so it wins over whatever the last session persisted.
-  // `undefined` means "no preset" and leaves the stored statuses alone.
-  return initialStatuses ? { ...scoped, statuses: initialStatuses } : scoped;
+  // Presets seed a view on first use. Returning to it restores the user's
+  // saved filters; explicit assignee/workspace links keep their own overrides.
+  return stored.source === "default" && initialStatuses && !initialAssignees && !initialWorkspaces
+    ? { ...scoped, statuses: initialStatuses }
+    : scoped;
 }
 
 function getIssueColumnsStorageKey(key: string): string {
@@ -292,6 +287,31 @@ function loadIssueCollectionPreferences(
   });
 }
 
+function sortIssues(issues: Issue[], state: IssueViewState): Issue[] {
+  if (state.sortField === "workflow") {
+    const ordered = workflowSort(issues);
+    return state.sortDir === "desc" ? [...ordered].reverse() : ordered;
+  }
+  const sorted = [...issues];
+  const dir = state.sortDir === "asc" ? 1 : -1;
+  sorted.sort((a, b) => {
+    switch (state.sortField) {
+      case "status":
+        return dir * (issueStatusOrder.indexOf(a.status) - issueStatusOrder.indexOf(b.status));
+      case "priority":
+        return dir * (issuePriorityOrder.indexOf(a.priority) - issuePriorityOrder.indexOf(b.priority));
+      case "title":
+        return dir * a.title.localeCompare(b.title);
+      case "created":
+        return dir * (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+      case "updated":
+        return dir * (new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime());
+      default:
+        return 0;
+    }
+  });
+  return sorted;
+}
 
 // Only recency sorts (newest first) get date separators — for any other
 // sort/direction the boundaries would be meaningless.
@@ -454,34 +474,27 @@ interface IssuesListProps {
   issues: Issue[];
   isLoading?: boolean;
   error?: Error | null;
-  onRetry?: () => void;
-  retrying?: boolean;
   agents?: Agent[];
   projects?: ProjectOption[];
   liveIssueIds?: Set<string>;
+  workingIssueIds?: ReadonlySet<string>;
   projectId?: string;
   viewStateKey: string;
   issueLinkState?: unknown;
   initialAssignees?: string[];
   initialWorkspaces?: string[];
   /**
-   * Status preset applied on entry and whenever it changes, overriding the
-   * persisted status filter. `[]` clears it; `undefined` leaves it alone.
-   * Used by the Tasks view presets (PAP-670).
+   * Status preset for a collection without saved preferences. Saved filters
+   * and explicit assignee/workspace links take precedence. Tasks presets use
+   * separate collection keys so each view retains its own choices.
    */
   initialStatuses?: string[];
-  routineTasksOnly?: boolean;
-  onRoutineTasksOnlyChange?: (checked: boolean) => void;
-  /** URL sorting overrides the saved collection preference when supplied. */
-  sort?: IssueSort;
-  onSortChange?: (sort: IssueSort) => void;
   initialSearch?: string;
-  searchFilters?: Omit<IssueListRequestFilters, "q" | "projectId" | "limit" | "includeRoutineExecutions" | "sortField" | "sortDir">;
+  searchFilters?: Omit<IssueListRequestFilters, "q" | "projectId" | "limit" | "includeRoutineExecutions">;
   searchWithinLoadedIssues?: boolean;
   baseCreateIssueDefaults?: Record<string, unknown>;
   createIssueLabel?: string;
   defaultSortField?: IssueSortField;
-  showChecklist?: boolean;
   showProgressSummary?: boolean;
   /**
    * When set together with `showProgressSummary`, the progress strip fetches
@@ -496,92 +509,18 @@ interface IssuesListProps {
   issueBadgeById?: Map<string, string>;
   onLoadMoreIssues?: () => void;
   onSearchChange?: (search: string) => void;
+  onArchiveStateChange?: (state: "active" | "archived" | "all") => void;
   /** Opt in per surface while the canonical task row rolls out across collections. */
   rowPresentation?: IssueRowPresentation;
   /** Opt in per surface while the shared collection toolbar rolls out. */
-  toolbarPresentation?: "legacy" | "collection";
+
   /**
    * Rendered before the create button in the toolbar's context slot — the hook
    * the merged Tasks surface uses to put its Views control there (PAP-670).
    */
   toolbarContext?: ReactNode;
+  beforeResults?: ReactNode;
   onUpdateIssue: (id: string, data: Record<string, unknown>) => void;
-}
-
-function LegacyIssuesToolbar({ context, search, controls }: CollectionToolbarProps) {
-  return (
-    <div className="flex items-center justify-between gap-2 sm:gap-3">
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-        {context}
-        {search}
-      </div>
-      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-        {controls}
-      </div>
-    </div>
-  );
-}
-
-function IssueSearchInput({
-  value,
-  onDebouncedChange,
-}: {
-  value: string;
-  onDebouncedChange?: (search: string) => void;
-}) {
-  const [draftValue, setDraftValue] = useState(value);
-  const lastCommittedValueRef = useRef(value);
-
-  useEffect(() => {
-    setDraftValue(value);
-    lastCommittedValueRef.current = value;
-  }, [value]);
-
-  useEffect(() => {
-    if (!onDebouncedChange || draftValue === lastCommittedValueRef.current) return;
-
-    const timeoutId = window.setTimeout(() => {
-      lastCommittedValueRef.current = draftValue;
-      startTransition(() => {
-        onDebouncedChange(draftValue);
-      });
-    }, ISSUE_SEARCH_DEBOUNCE_MS);
-
-    return () => window.clearTimeout(timeoutId);
-  }, [draftValue, onDebouncedChange]);
-
-  return (
-    <div className="relative w-full sm:w-64 md:w-80">
-      <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-      <Input
-        value={draftValue}
-        onChange={(e) => {
-          setDraftValue(e.target.value);
-        }}
-        onKeyDown={(e) => {
-          if (shouldBlurPageSearchOnEnter({
-            key: e.key,
-            isComposing: e.nativeEvent.isComposing,
-          })) {
-            e.currentTarget.blur();
-            return;
-          }
-
-          if (shouldBlurPageSearchOnEscape({
-            key: e.key,
-            isComposing: e.nativeEvent.isComposing,
-            currentValue: e.currentTarget.value,
-          })) {
-            e.currentTarget.blur();
-          }
-        }}
-        placeholder="Search tasks..."
-        className="pl-7 text-xs sm:text-sm"
-        aria-label="Search tasks"
-        data-page-search-target="true"
-      />
-    </div>
-  );
 }
 
 function SubIssueProgressSummaryStrip({
@@ -597,7 +536,7 @@ function SubIssueProgressSummaryStrip({
   const targetIssue = target?.issue ?? null;
   const targetPathId = targetIssue?.identifier ?? targetIssue?.id ?? "";
   const targetState = targetIssue ? withIssueDetailHeaderSeed(issueLinkState, targetIssue) : undefined;
-  const statusEntries = ISSUE_DISPLAY_STATUSES
+  const statusEntries = ISSUE_STATUSES
     .map((status) => ({ status, count: summary.countsByStatus[status] ?? 0 }))
     .filter((entry) => entry.count > 0);
 
@@ -704,36 +643,30 @@ function SubIssueProgressSummaryStrip({
 const MOBILE_TREE_INDENT = ["", "pl-4 sm:pl-0", "pl-8 sm:pl-0", "pl-12 sm:pl-0", "pl-16 sm:pl-0"];
 
 export function IssuesList(props: IssuesListProps) {
-  const { enabled: streamlinedUiEnabled } = useStreamlinedUiEnabled();
-  return streamlinedUiEnabled ? <StreamlinedIssuesList {...props} /> : <LegacyIssuesList {...props} />;
+
+  return <StreamlinedIssuesList {...props} />;
 }
 
 function StreamlinedIssuesList({
   issues,
   isLoading,
   error,
-  onRetry,
-  retrying,
   agents,
   projects,
   liveIssueIds,
+  workingIssueIds,
   projectId,
   viewStateKey,
   issueLinkState,
   initialAssignees,
   initialWorkspaces,
   initialStatuses,
-  routineTasksOnly,
-  onRoutineTasksOnlyChange,
-  sort,
-  onSortChange,
   initialSearch,
   searchFilters,
   searchWithinLoadedIssues = false,
   baseCreateIssueDefaults,
   createIssueLabel,
   defaultSortField,
-  showChecklist = defaultSortField === "workflow",
   showProgressSummary = false,
   parentIssueIdForCostSummary,
   enableAgentCreatedVisibilityFilter = false,
@@ -743,9 +676,11 @@ function StreamlinedIssuesList({
   issueBadgeById,
   onLoadMoreIssues,
   onSearchChange,
+  onArchiveStateChange,
   rowPresentation = "legacy",
   toolbarContext,
-  toolbarPresentation = "legacy",
+  beforeResults,
+
   onUpdateIssue,
 }: IssuesListProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -778,7 +713,7 @@ function StreamlinedIssuesList({
   }, []);
   const { selectedCompanyId } = useCompany();
   const { openNewIssue } = useDialogActions();
-  const { data: session } = useQuery({
+  const { data: session, isSuccess: sessionResolved } = useQuery({
     queryKey: queryKeys.auth.session,
     queryFn: () => authApi.getSession(),
   });
@@ -790,6 +725,7 @@ function StreamlinedIssuesList({
   const { data: experimentalSettings } = useQuery({
     queryKey: queryKeys.instance.experimentalSettings,
     queryFn: () => instanceSettingsApi.getExperimental(),
+    retry: false,
   });
   const currentUserId = session?.user?.id ?? session?.session?.userId ?? null;
   const experimentalSettingsLoaded = experimentalSettings !== undefined;
@@ -813,7 +749,7 @@ function StreamlinedIssuesList({
   }
   const initialPreferences = initialPreferencesRef.current;
 
-  const [savedViewState, setViewState] = useState<IssueViewState>(() =>
+  const [storedViewState, setViewState] = useState<IssueViewState>(() =>
     getInitialWorkspaceViewState(
       initialPreferences,
       initialAssignees,
@@ -822,41 +758,52 @@ function StreamlinedIssuesList({
       initialStatuses,
     ),
   );
-  // The Tasks URL owns this filter; other collections keep their saved state.
-  const viewState = useMemo(() => ({
-    ...savedViewState,
-    ...sort,
-    ...(routineTasksOnly === undefined ? {} : { routineTasksOnly }),
-  }), [savedViewState, sort, routineTasksOnly]);
+  const sharedViewCompany = sharesTaskCollectionView(viewStateKey) ? selectedCompanyId : null;
+  const sharedView = useSharedTaskView(sharedViewCompany);
+  const viewState = useMemo(() => {
+    const groupBy = sharedView.groupBy === "type" ? storedViewState.groupBy : sharedView.groupBy ?? storedViewState.groupBy;
+    return {
+      ...storedViewState,
+      ...sharedView.filters,
+      ...(initialAssignees ? { assignees: storedViewState.assignees } : {}),
+      ...(initialAssignees || initialWorkspaces ? { statuses: storedViewState.statuses } : {}),
+      ...(projectId ? { projects: [] } : {}),
+      groupBy: projectId && groupBy === "project" ? "none" as const : groupBy,
+      nestingEnabled: sharedView.nestingEnabled ?? storedViewState.nestingEnabled,
+      showDateGroupSeparators: sharedView.showDateGroupSeparators ?? storedViewState.showDateGroupSeparators,
+    };
+  }, [storedViewState, sharedView, projectId, initialAssignees, initialWorkspaces]);
   const showAgentCreatedTasks = useShowAgentCreatedTasks(selectedCompanyId, viewStateKey);
   useEffect(() => {
     if (!enableAgentCreatedVisibilityFilter) return;
     setViewState((previous) => previous.showAgentCreatedTasks === showAgentCreatedTasks
       ? previous : { ...previous, showAgentCreatedTasks });
   }, [enableAgentCreatedVisibilityFilter, showAgentCreatedTasks]);
-  const [assigneePickerIssueId, setAssigneePickerIssueId] = useState<string | null>(null);
-  const [assigneeSearch, setAssigneeSearch] = useState("");
-  const [issueSearch, setIssueSearch] = useState(initialSearch ?? "");
+  useEffect(() => { onArchiveStateChange?.(viewState.archiveState ?? "active"); }, [onArchiveStateChange, viewState.archiveState]);
+  const [issueSearch, setIssueSearch] = useTaskCollectionSearch({
+    companyId: selectedCompanyId, userId: sessionResolved ? currentUserId ?? "board" : null,
+    collectionKey: viewStateKey, projectId, initialSearch,
+  });
   const [renderedIssueRowLimit, setRenderedIssueRowLimit] = useState(INITIAL_ISSUE_ROW_RENDER_LIMIT);
   const [hierarchyRowBudget, setHierarchyRowBudget] = useState(INITIAL_ISSUE_ROW_RENDER_LIMIT);
-  const [visibleIssueColumns, setVisibleIssueColumns] = useState<InboxIssueColumn[]>(initialPreferences.columns);
+  const [storedIssueColumns, setVisibleIssueColumns] = useState<InboxIssueColumn[]>(initialPreferences.columns);
+  const visibleIssueColumns = useMemo(() => sharedView.columns
+    ? normalizeInboxIssueColumns(sharedView.columns) : storedIssueColumns, [sharedView.columns, storedIssueColumns]);
   const renderedIssueIdsRef = useRef("");
   const initialServerFillRequestedRef = useRef(false);
   const deferredIssueSearch = useDeferredValue(issueSearch);
   const normalizedIssueSearch = deferredIssueSearch.trim().toLowerCase();
 
-  useEffect(() => {
-    setIssueSearch(initialSearch ?? "");
-  }, [initialSearch]);
-
   // Reload view state whenever the persisted context changes.
   const prevViewStateContextKey = useRef(
     `${scopedKey}::${initialAssigneesKey}::${initialWorkspacesKey}::${initialStatusesKey}`,
   );
+  const [presetHydratedKey, setPresetHydratedKey] = useState(prevViewStateContextKey.current);
   useEffect(() => {
     const nextContextKey = `${scopedKey}::${initialAssigneesKey}::${initialWorkspacesKey}::${initialStatusesKey}`;
     if (prevViewStateContextKey.current !== nextContextKey) {
       prevViewStateContextKey.current = nextContextKey;
+      setPresetHydratedKey(nextContextKey);
       const preferences = loadIssueCollectionPreferences(preferenceLocation);
       setViewState(getInitialWorkspaceViewState(
         preferences,
@@ -883,15 +830,9 @@ function StreamlinedIssuesList({
   ]);
 
   const updateView = useCallback((patch: Partial<IssueViewState>) => {
-    if (patch.routineTasksOnly !== undefined) onRoutineTasksOnlyChange?.(patch.routineTasksOnly);
-    if (patch.sortField !== undefined || patch.sortDir !== undefined) {
-      onSortChange?.({
-        sortField: patch.sortField ?? viewState.sortField,
-        sortDir: patch.sortDir ?? viewState.sortDir,
-      });
-    }
+    saveSharedTaskView(sharedViewCompany, sharedIssueViewPatch(patch));
     setViewState((prev) => {
-      const next = { ...prev, ...sort, ...patch };
+      const next = { ...prev, ...patch };
       saveTaskCollectionPreferences(preferenceLocation, {
         viewState: next,
         columns: visibleIssueColumns,
@@ -904,11 +845,7 @@ function StreamlinedIssuesList({
     preferenceLocation.legacyColumnsStorageKey,
     preferenceLocation.legacyViewStorageKey,
     visibleIssueColumns,
-    onRoutineTasksOnlyChange,
-    onSortChange,
-    sort,
-    viewState.sortField,
-    viewState.sortDir,
+    sharedViewCompany,
   ]);
 
   useEffect(() => {
@@ -930,23 +867,24 @@ function StreamlinedIssuesList({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [issues]);
 
-  const creationRequestFilters = issueCreationRequestFilters(viewState, enableAgentCreatedVisibilityFilter);
   const { data: searchedIssues = [] } = useQuery({
     queryKey: [
       ...queryKeys.issues.search(selectedCompanyId!, normalizedIssueSearch, projectId),
       searchFilters ?? {},
-      creationRequestFilters,
-      enableAgentCreatedVisibilityFilter && viewState.viewMode === "list" ? "index" : "compact",
+      viewState.archiveState ?? "active",
+      "compact",
       ISSUE_SEARCH_RESULT_LIMIT,
+      enableAgentCreatedVisibilityFilter ? "with-routine-executions" : "without-routine-executions",
+        enableAgentCreatedVisibilityFilter ? viewState.showAgentCreatedTasks : undefined,
     ],
     queryFn: ({ signal }) =>
       issuesApi.listCompact(selectedCompanyId!, {
-        projection: enableAgentCreatedVisibilityFilter && viewState.viewMode === "list" ? "index" : undefined,
         q: normalizedIssueSearch,
-        projectId,
         limit: ISSUE_SEARCH_RESULT_LIMIT,
         ...searchFilters,
-        ...creationRequestFilters,
+        projectId,
+        archiveState: viewState.archiveState ?? "active",
+        ...(enableAgentCreatedVisibilityFilter ? { includeRoutineExecutions: true, includeAgentCreatedTasks: viewState.showAgentCreatedTasks } : {}),
       }, { signal }).then((rows) => rows as Issue[]),
     enabled: !!selectedCompanyId && normalizedIssueSearch.length > 0 && !searchWithinLoadedIssues,
     placeholderData: (previousData) => previousData,
@@ -960,18 +898,21 @@ function StreamlinedIssuesList({
         normalizedIssueSearch,
         projectId ?? "__all-projects__",
         searchFilters ?? {},
-        creationRequestFilters,
+      viewState.archiveState ?? "active",
         "compact",
         ISSUE_BOARD_COLUMN_RESULT_LIMIT,
+        enableAgentCreatedVisibilityFilter ? "with-routine-executions" : "without-routine-executions",
+        enableAgentCreatedVisibilityFilter ? viewState.showAgentCreatedTasks : undefined,
       ],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         issuesApi.listCompact(selectedCompanyId!, {
           ...searchFilters,
+        archiveState: viewState.archiveState ?? "active",
           ...(normalizedIssueSearch.length > 0 ? { q: normalizedIssueSearch } : {}),
           projectId,
-          displayStatus: status,
+          status,
           limit: ISSUE_BOARD_COLUMN_RESULT_LIMIT,
-          ...creationRequestFilters,
+          ...(enableAgentCreatedVisibilityFilter ? { includeRoutineExecutions: true, includeAgentCreatedTasks: viewState.showAgentCreatedTasks } : {}),
         }, { signal }).then((rows) => rows as Issue[]),
       enabled: !!selectedCompanyId && viewState.viewMode === "board" && !searchWithinLoadedIssues,
       placeholderData: (previousData: Issue[] | undefined) => previousData,
@@ -1000,11 +941,7 @@ function StreamlinedIssuesList({
   );
 
   const projectById = useMemo(() => {
-    const map = new Map<string, { name: string; color: string | null }>();
-    for (const project of projects ?? []) {
-      map.set(project.id, { name: project.name, color: project.color ?? null });
-    }
-    return map;
+    return new Map((projects ?? []).map((project) => [project.id, project]));
   }, [projects]);
 
   const projectWorkspaceById = useMemo(() => {
@@ -1137,8 +1074,8 @@ function StreamlinedIssuesList({
 
   const visibleIssueColumnSet = useMemo(() => new Set(visibleIssueColumns), [visibleIssueColumns]);
   const availableIssueColumns = useMemo(
-    () => getAvailableInboxIssueColumns(isolatedWorkspacesEnabled),
-    [isolatedWorkspacesEnabled],
+    () => getAvailableInboxIssueColumns(isolatedWorkspacesEnabled).filter(column => !projectId || column !== "project"),
+    [isolatedWorkspacesEnabled, projectId],
   );
   const availableIssueColumnSet = useMemo(() => new Set(availableIssueColumns), [availableIssueColumns]);
   const subtreeLiveCounts = useMemo(
@@ -1193,8 +1130,11 @@ function StreamlinedIssuesList({
 
   const sourceIssues = useMemo(() => {
     const useRemoteSearch = normalizedIssueSearch.length > 0 && !searchWithinLoadedIssues;
-    return boardIssues ?? (useRemoteSearch ? searchedIssues : issues);
-  }, [boardIssues, issues, normalizedIssueSearch, searchedIssues, searchWithinLoadedIssues]);
+    const rows = boardIssues ?? (useRemoteSearch ? searchedIssues : issues);
+    if (onArchiveStateChange || useRemoteSearch || (viewState.viewMode === "board" && !searchWithinLoadedIssues)) return rows;
+    const archiveState = viewState.archiveState ?? "active";
+    return archiveState === "all" ? rows : rows.filter(issue => archiveState === "archived" ? !!issue.archivedAt : !issue.archivedAt);
+  }, [boardIssues, issues, normalizedIssueSearch, searchedIssues, searchWithinLoadedIssues, onArchiveStateChange, viewState.archiveState, viewState.viewMode]);
 
   const searchScopedIssues = useMemo(
     () => normalizedIssueSearch.length > 0 && searchWithinLoadedIssues
@@ -1213,8 +1153,6 @@ function StreamlinedIssuesList({
     summaries: externalObjectSummaryByIssueId,
     isLoading: externalObjectSummariesLoading,
     isReady: externalObjectSummariesReady,
-    error: externalObjectSummariesError,
-    refetch: retryExternalObjectSummaries,
   } = useIssueExternalObjectSummaries(
     selectedCompanyId,
     issueIdsForExternalObjectSummaries,
@@ -1227,37 +1165,25 @@ function StreamlinedIssuesList({
   const externalObjectFilterLoading = hasExternalObjectStatusFilters
     && externalObjectSummariesLoading
     && !externalObjectSummariesReady;
-  const externalObjectFilterError = hasExternalObjectStatusFilters ? externalObjectSummariesError : null;
 
   const filtered = useMemo(() => {
     const filteredByControls = applyIssueFilters(
-      searchScopedIssues,
+      projectId ? searchScopedIssues.filter(issue => issue.projectId === projectId) : searchScopedIssues,
       viewState,
       currentUserId,
       enableAgentCreatedVisibilityFilter,
       liveIssueIds,
       issueFilterContext,
     );
-    const byId = new Map(searchScopedIssues.map(issue => [issue.id, issue]));
-    return sortIssues(filteredByControls, viewState, issue => {
-      const parent = issue.parentId ? byId.get(issue.parentId) : null;
-      return {
-        createdBy: issue.createdByAgentId ? agentName(issue.createdByAgentId) ?? "Unknown agent" : companyUserLabelMap.get(issue.createdByUserId ?? "") ?? "Board",
-        assignee: issue.assigneeAgentId ? agentName(issue.assigneeAgentId) ?? "Unknown agent" : companyUserLabelMap.get(issue.assigneeUserId ?? "") ?? null,
-        project: projectById.get(issue.projectId ?? "")?.name,
-        parentTask: parent ? `${parent.identifier} ${parent.title}` : null,
-      };
-    });
+    return sortIssues(filteredByControls, viewState);
   }, [
     searchScopedIssues,
+    projectId,
     viewState,
     currentUserId,
     enableAgentCreatedVisibilityFilter,
     liveIssueIds,
     issueFilterContext,
-    agentName,
-    companyUserLabelMap,
-    projectById,
   ]);
 
   const progressSummary = useMemo(
@@ -1268,9 +1194,9 @@ function StreamlinedIssuesList({
   );
   const checklistAffordanceEnabled = useMemo(
     () =>
-      showChecklist
+      defaultSortField === "workflow"
       && viewState.groupBy === "none",
-    [showChecklist, viewState.groupBy],
+    [defaultSortField, viewState.groupBy],
   );
   const workflowChecklistMeta = useMemo(() => {
     if (!checklistAffordanceEnabled) return null;
@@ -1331,22 +1257,19 @@ function StreamlinedIssuesList({
     || viewState.boardColdLaneMode !== "auto"
     || viewState.boardColumnPageSize !== KANBAN_COLUMN_DEFAULT_PAGE_SIZE;
 
-  const hierarchyEnabled = enableAgentCreatedVisibilityFilter && !viewState.showAgentCreatedTasks && !viewState.routineTasksOnly && viewState.nestingEnabled && viewState.viewMode === "list";
+  const hierarchyEnabled = viewState.showChildTasks === true && enableAgentCreatedVisibilityFilter
+    && !viewState.showAgentCreatedTasks && viewState.nestingEnabled && viewState.viewMode === "list";
   const hierarchy = useIssueHierarchyContext(
     selectedCompanyId, filtered.slice(0, renderedIssueRowLimit), viewState.collapsedParents,
     hierarchyEnabled,
     hierarchyRowBudget,
   );
-  // Resolve the initial tree before reveal: inserting ancestors/children later would move rows.
-  // Hierarchy queries retain existing context during subsequent reads.
-  const collectionLoading = Boolean(isLoading || externalObjectFilterLoading || (hierarchyEnabled && hierarchy.isLoading));
-  useWarmTaskDetailCode(!collectionLoading && !error && filtered.length > 0);
   const baseGroupedContent = useMemo(() => {
     if (viewState.groupBy === "none") {
       return [{ key: "__all", label: null as string | null, items: filtered }];
     }
     if (viewState.groupBy === "status") {
-      const groups = groupBy(filtered, (i) => i.displayStatus ?? i.status);
+      const groups = groupBy(filtered, (i) => i.status);
       return issueStatusOrder
         .filter((s) => groups[s]?.length)
         .map((s) => ({ key: s, label: issueFilterLabel(s), items: groups[s]! }));
@@ -1435,10 +1358,10 @@ function StreamlinedIssuesList({
   ]);
   const groupedContent = useMemo(() => baseGroupedContent.map((group) => ({
     ...group,
-    items: enableAgentCreatedVisibilityFilter && !viewState.showAgentCreatedTasks && !viewState.routineTasksOnly && viewState.nestingEnabled && viewState.viewMode === "list"
+    items: hierarchyEnabled
       ? includeIssueHierarchyContext(group.items, [...issues, ...hierarchy.issues])
       : group.items,
-  })), [baseGroupedContent, hierarchy.issues, issues, enableAgentCreatedVisibilityFilter, viewState.showAgentCreatedTasks, viewState.routineTasksOnly, viewState.nestingEnabled, viewState.viewMode]);
+  })), [baseGroupedContent, hierarchy.issues, issues, hierarchyEnabled]);
   const visibleListRowCount = groupedContent.reduce((total, group) => total + group.items.length, 0);
 
 
@@ -1483,13 +1406,6 @@ function StreamlinedIssuesList({
     viewState.nestingEnabled,
   ]);
 
-  const { enrichIssueRow, error: rowDetailsError, retry: retryRowDetails } = useIssueRowDetails(
-    selectedCompanyId, rootRef,
-    flatNavEntries.filter((entry) => entry.type === "issue").map((entry) => entry.type === "issue" ? entry.issue.id : "").join(",") + ":" + renderedIssueRowLimit,
-    enableAgentCreatedVisibilityFilter && viewState.viewMode === "list" && !collectionLoading,
-    [...issues, ...hierarchy.issues],
-  );
-
   const listNavStateRef = useRef({
     flatNavEntries,
     selectedNavKey,
@@ -1530,6 +1446,7 @@ function StreamlinedIssuesList({
       if (
         !(target instanceof HTMLElement) ||
         isKeyboardShortcutTextInputTarget(target) ||
+        target.closest("[data-pending-inbox-approvals]") ||
         hasBlockingShortcutDialog(document) ||
         e.metaKey ||
         e.ctrlKey ||
@@ -1727,7 +1644,7 @@ function StreamlinedIssuesList({
     const defaults: Record<string, unknown> = { ...(baseCreateIssueDefaults ?? {}) };
     if (projectId && defaults.projectId === undefined) defaults.projectId = projectId;
     if (groupKey) {
-      if (viewState.groupBy === "status") defaults.status = groupKey === "monitoring" ? "todo" : groupKey;
+      if (viewState.groupBy === "status") defaults.status = groupKey;
       else if (viewState.groupBy === "priority") defaults.priority = groupKey;
       else if (viewState.groupBy === "assignee" && groupKey !== "__unassigned") {
         if (groupKey.startsWith("__user:")) defaults.assigneeUserId = groupKey.slice("__user:".length);
@@ -1763,6 +1680,7 @@ function StreamlinedIssuesList({
         else defaults.parentId = groupKey;
       }
     }
+    if (projectId) defaults.projectId = projectId;
     return defaults;
   }, [
     baseCreateIssueDefaults,
@@ -1787,6 +1705,7 @@ function StreamlinedIssuesList({
   const setIssueColumns = useCallback((next: InboxIssueColumn[]) => {
     const normalized = normalizeInboxIssueColumns(next);
     setVisibleIssueColumns(normalized);
+    saveSharedTaskView(sharedViewCompany, { columns: normalized });
     saveTaskCollectionPreferences(preferenceLocation, {
       viewState,
       columns: normalized,
@@ -1797,6 +1716,7 @@ function StreamlinedIssuesList({
     preferenceLocation.legacyColumnsStorageKey,
     preferenceLocation.legacyViewStorageKey,
     viewState,
+    sharedViewCompany,
   ]);
 
   const toggleIssueColumn = useCallback((column: InboxIssueColumn, enabled: boolean) => {
@@ -1807,18 +1727,11 @@ function StreamlinedIssuesList({
     setIssueColumns(visibleIssueColumns.filter((value) => value !== column));
   }, [setIssueColumns, visibleIssueColumns]);
 
-  const assignIssue = useCallback((issueId: string, assigneeAgentId: string | null, assigneeUserId: string | null = null) => {
-    onUpdateIssue(issueId, { assigneeAgentId, assigneeUserId });
-    setAssigneePickerIssueId(null);
-    setAssigneeSearch("");
-  }, [onUpdateIssue]);
 
   let remainingRowsToRender = viewState.viewMode === "list" ? renderedIssueRowLimit : Number.POSITIVE_INFINITY;
-  const IssuesToolbar = toolbarPresentation === "collection" ? CollectionToolbar : LegacyIssuesToolbar;
 
   return (
-    <div ref={rootRef} className="space-y-4">
-      <IssueRowDetailsNotice error={rowDetailsError} onRetry={() => void retryRowDetails()} />
+    <div ref={rootRef} className={cn("min-w-0 space-y-4", viewState.viewMode === "list" && "task-reading-column")}>
       {progressSummary ? (
         <SubIssueProgressSummaryStrip
           summary={progressSummary}
@@ -1828,26 +1741,14 @@ function StreamlinedIssuesList({
       ) : null}
 
       {/* Toolbar */}
-      <IssuesToolbar
-        className="paperclip-task-list-toolbar"
-        ariaLabel={toolbarPresentation === "collection" ? "Task controls" : undefined}
-        context={toolbarContext ? (
-          <div className="flex min-w-0 items-center gap-2">
-            {toolbarContext}
-            <Button size="sm" variant="outline" aria-label={createButtonLabel} onClick={() => openCreateIssueDialog()}>
-              <Plus className="h-4 w-4 sm:mr-1" />
-              <span className="hidden sm:inline">{createButtonLabel}</span>
-            </Button>
-          </div>
-        ) : (
-          <Button size="sm" variant="outline" aria-label={createButtonLabel} onClick={() => openCreateIssueDialog()}>
-            <Plus className="h-4 w-4 sm:mr-1" />
-            <span className="hidden sm:inline">{createButtonLabel}</span>
-          </Button>
-        )}
+      <TaskCollectionToolbar onCreate={() => openCreateIssueDialog()} createLabel={createButtonLabel}
+        ariaLabel="Task controls"
+        context={toolbarContext}
         search={(
-          <IssueSearchInput
+          <DebouncedTaskCollectionSearch
+            key={JSON.stringify([selectedCompanyId, sessionResolved ? currentUserId ?? "board" : null, viewStateKey, projectId])}
             value={issueSearch}
+            initialSearch={initialSearch}
             onDebouncedChange={(nextSearch) => {
               setIssueSearch(nextSearch);
               onSearchChange?.(nextSearch);
@@ -1879,16 +1780,10 @@ function StreamlinedIssuesList({
           </div>
 
           {viewState.viewMode === "list" && (
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className={cn("hidden h-8 w-8 shrink-0 sm:inline-flex", viewState.nestingEnabled && "bg-accent")}
-              onClick={() => updateView({ nestingEnabled: !viewState.nestingEnabled })}
-              title={viewState.nestingEnabled ? "Disable parent-child nesting" : "Enable parent-child nesting"}
-            >
-              <ListTree className="h-3.5 w-3.5" />
-            </Button>
+            <TaskCollectionNestingToggle
+              enabled={viewState.nestingEnabled}
+              onToggle={() => updateView({ nestingEnabled: !viewState.nestingEnabled })}
+            />
           )}
 
           {viewState.viewMode === "board" && (
@@ -1968,7 +1863,7 @@ function StreamlinedIssuesList({
             </>
           )}
 
-          <IssueColumnPicker
+          <TaskToolbarControl kind="columns"><IssueColumnPicker
             availableColumns={availableIssueColumns}
             visibleColumnSet={visibleIssueColumnSet}
             onToggleColumn={toggleIssueColumn}
@@ -1978,84 +1873,54 @@ function StreamlinedIssuesList({
             title="Choose which task columns stay visible"
             iconOnly
             rowPresentation={rowPresentation}
-          />
+          /></TaskToolbarControl>
 
-          <IssueFiltersPopover
-            enableRoutineTasksFilter={routineTasksOnly !== undefined}
+          <TaskToolbarControl kind="filter"><IssueFiltersPopover
+            presetContext={{companyId: selectedCompanyId, collectionKey: JSON.stringify([viewStateKey, projectId ?? null, null]), ready: presetHydratedKey === `${scopedKey}::${initialAssigneesKey}::${initialWorkspacesKey}::${initialStatusesKey}`, allowDefault: !initialAssignees && !initialWorkspaces && initialSearch === undefined && !hasExplicitTaskFilterUrl(window.location.search) && !Object.keys(sharedView.filters ?? {}).length}}
+            enableArchiveFilter
             state={viewState}
             onChange={updateView}
             buttonVariant="outline"
             activeFilterCount={activeFilterCount}
             agents={agents}
             creators={creatorOptions}
-            projects={projects?.map((project) => ({ id: project.id, name: project.name }))}
+            projects={projectId ? undefined : projects?.map((project) => ({ id: project.id, name: project.name }))}
             labels={labels?.map((label) => ({ id: label.id, name: label.name, color: label.color }))}
             currentUserId={currentUserId}
             enableExternalObjectFilters={externalObjectsEnabled}
             enableAgentCreatedVisibilityFilter={enableAgentCreatedVisibilityFilter}
             iconOnly
             presentation={rowPresentation === "task" ? "streamlined" : "legacy"}
-          />
+          /></TaskToolbarControl>
 
-          {/* Sort (list view only) */}
           {viewState.viewMode === "list" && (
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="icon" className="h-8 w-8 shrink-0" title="Sort">
-                  <ArrowUpDown className="h-3.5 w-3.5" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-48 p-0">
-                <div className="p-2 space-y-0.5">
-                  {/* PAP-411: "priority" sort option hidden behind SHOW_TASK_PRIORITY_UI (comparator stays dormant). */}
-                  {([
+            <>
+              <TaskToolbarControl kind="sort">
+                <TaskCollectionChoiceMenu
+                  kind="sort"
+                  options={([
                     ["workflow", "Workflow"],
                     ["status", "Status"],
                     ["priority", "Priority"],
                     ["title", "Title"],
                     ["created", "Created"],
                     ["updated", "Updated"],
-                  ] as const)
-                    .filter(([field]) => SHOW_TASK_PRIORITY_UI || field !== "priority")
-                    .map(([field, label]) => (
-                    <button
-                      key={field}
-                      className={`flex items-center justify-between w-full px-2 py-1.5 text-sm rounded-sm ${
-                        viewState.sortField === field ? "bg-accent/50 text-foreground" : "hover:bg-accent/50 text-muted-foreground"
-                      }`}
-                      onClick={() => {
-                        if (viewState.sortField === field) {
-                          updateView({ sortDir: viewState.sortDir === "asc" ? "desc" : "asc" });
-                        } else {
-                          updateView({ sortField: field, sortDir: "asc" });
-                        }
-                      }}
-                    >
-                      <span>{label}</span>
-                      {viewState.sortField === field && (
-                        <span className="text-xs text-muted-foreground">
-                          {viewState.sortDir === "asc" ? "\u2191" : "\u2193"}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </PopoverContent>
-            </Popover>
-          )}
-
-          {/* Group (list view only) */}
-          {viewState.viewMode === "list" && (
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="icon" className="h-8 w-8 shrink-0" title="Group">
-                  <Layers className="h-3.5 w-3.5" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-44 p-0">
-                <div className="p-2 space-y-0.5">
-                  {/* PAP-411: "priority" group-by option hidden behind SHOW_TASK_PRIORITY_UI (group logic stays dormant). */}
-                  {([
+                  ] as const).filter(([field]) => SHOW_TASK_PRIORITY_UI || field !== "priority")}
+                  value={viewState.sortField}
+                  direction={viewState.sortDir}
+                  onChange={(field) => {
+                    if (viewState.sortField === field) {
+                      updateView({ sortDir: viewState.sortDir === "asc" ? "desc" : "asc" });
+                    } else {
+                      updateView({ sortField: field, sortDir: "asc" });
+                    }
+                  }}
+                />
+              </TaskToolbarControl>
+              <TaskToolbarControl kind="group">
+                <TaskCollectionChoiceMenu
+                  kind="group"
+                  options={([
                     ["status", "Status"],
                     ["priority", "Priority"],
                     ["assignee", "Responsible"],
@@ -2063,37 +1928,20 @@ function StreamlinedIssuesList({
                     ["workspace", "Workspace"],
                     ["parent", "Parent Task"],
                     ["none", "None"],
-                  ] as const)
-                    .filter(([value]) => SHOW_TASK_PRIORITY_UI || value !== "priority")
-                    .map(([value, label]) => (
-                    <button
-                      key={value}
-                      className={`flex items-center justify-between w-full px-2 py-1.5 text-sm rounded-sm ${
-                        viewState.groupBy === value ? "bg-accent/50 text-foreground" : "hover:bg-accent/50 text-muted-foreground"
-                      }`}
-                      onClick={() => updateView({ groupBy: value })}
-                    >
-                      <span>{label}</span>
-                      {viewState.groupBy === value && <Check className="h-3.5 w-3.5" />}
-                    </button>
-                  ))}
-                </div>
-              </PopoverContent>
-            </Popover>
+                  ] as const).filter(([value]) => (SHOW_TASK_PRIORITY_UI || value !== "priority") && (!projectId || value !== "project"))}
+                  value={viewState.groupBy}
+                  onChange={(groupBy) => updateView({ groupBy })}
+                />
+              </TaskToolbarControl>
+            </>
           )}
           </>
         )}
       />
+      {beforeResults}
 
-      {collectionLoading && !externalObjectFilterError && <PageSkeleton variant="issues-list" collectionHeading={viewState.groupBy !== "none" ? "group"
-        : viewState.showDateGroupSeparators && issueDateSeparatorField(viewState) && rowPresentation === "task" ? "date" : null} />}
-      {error ? <QueryErrorState error={error} action="load tasks" onRetry={onRetry} retrying={retrying} /> : null}
-      {externalObjectFilterError && (
-        <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
-          <p>Unable to filter tasks by external status: {describeError(externalObjectFilterError).body}</p>
-          <Button variant="outline" size="sm" onClick={retryExternalObjectSummaries}>Retry external statuses</Button>
-        </div>
-      )}
+      {(isLoading || externalObjectFilterLoading) && <PageSkeleton variant="issues-list" />}
+      {error && <p className="text-sm text-destructive">{error.message}</p>}
       {!searchWithinLoadedIssues && normalizedIssueSearch.length > 0 && searchedIssues.length === ISSUE_SEARCH_RESULT_LIMIT && (
         <p className="text-xs text-muted-foreground">
           Showing up to {ISSUE_SEARCH_RESULT_LIMIT} matches. Refine the search to narrow further.
@@ -2104,17 +1952,12 @@ function StreamlinedIssuesList({
           Some board columns are showing up to {ISSUE_BOARD_COLUMN_RESULT_LIMIT} tasks. Refine filters or search to reveal the rest.
         </p>
       )}
-      {hierarchy.error ? <div role="alert" className="flex items-center gap-2 text-sm text-destructive"><p>{describeError(hierarchy.error, { action: "load task hierarchy" }).body}</p><Button variant="outline" size="sm" onClick={hierarchy.refetch}>Retry hierarchy</Button></div> : null}
-      {!collectionLoading && !error && !externalObjectFilterError && visibleListRowCount === 0 && viewState.viewMode === "list" && (
-        <EmptyState
-          icon={CircleDot}
-          message="No tasks match the current filters or search."
-          action={createActionLabel}
-          onAction={() => openCreateIssueDialog()}
-        />
+      {hierarchy.error ? <p className="text-sm text-destructive">Failed to load task hierarchy: {hierarchy.error.message}</p> : null}
+      {!isLoading && !externalObjectFilterLoading && visibleListRowCount === 0 && viewState.viewMode === "list" && (
+        <InboxZeroState search={!!normalizedIssueSearch} />
       )}
 
-      {!collectionLoading && !error && !externalObjectFilterError && (viewState.viewMode === "board" ? (
+      {viewState.viewMode === "board" ? (
         <KanbanBoard
           issues={filtered}
           agents={agents}
@@ -2147,12 +1990,14 @@ function StreamlinedIssuesList({
               // (no unread column), so the band adds no extra left inset.
               <div
                 data-issues-group-key={group.key}
-                className={cn("rounded-lg px-3 sm:pl-0 sm:pr-4", selectedNavKey === `group:${group.key}` ? "bg-accent/50" : "hover:bg-accent/50")}
+                className={cn("rounded-lg pl-3 sm:pl-0", selectedNavKey === `group:${group.key}` ? "bg-accent/50" : "hover:bg-accent/50")}
                 onClick={() => setSelectedNavKey(`group:${group.key}`)}
                 onMouseEnter={() => setNavSelectionFromPointer(`group:${group.key}`)}
               >
               <IssueGroupHeader
+                className="pr-2"
                 label={group.label}
+                project={viewState.groupBy === "project" ? projectById.get(group.key) : undefined}
                 collapsible
                 collapsed={viewState.collapsedGroups.includes(group.key)}
                 onToggle={() => {
@@ -2162,16 +2007,16 @@ function StreamlinedIssuesList({
                       : [...viewState.collapsedGroups, group.key],
                   });
                 }}
-                trailing={group.key === "monitoring" ? undefined : (
+                trailing={(
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    className="-mr-2 text-muted-foreground"
+                    className="h-7 w-7 text-muted-foreground"
                     title={`New task in ${group.label}`}
                     aria-label={`New task in ${group.label}`}
                     onClick={() => openCreateIssueDialog(group)}
                   >
-                    <Plus className="h-3 w-3" />
+                    <SquarePen className="h-3 w-3" />
                   </Button>
                 )}
               />
@@ -2184,7 +2029,6 @@ function StreamlinedIssuesList({
                   : { roots: group.items, childMap: new Map<string, Issue[]>() };
 
                 const renderIssueRow = (issue: Issue, depth: number) => {
-                  issue = enrichIssueRow(issue);
                   if (remainingRowsToRender <= 0) return null;
                   remainingRowsToRender -= 1;
 
@@ -2287,7 +2131,6 @@ function StreamlinedIssuesList({
                       <IssueRow
                         issue={issue}
                         presentation={rowPresentation}
-                        stableLayout={enableAgentCreatedVisibilityFilter}
                         issueLinkState={issueLinkState}
                         selected={selectedNavKey === `issue:${issue.id}`}
                         onMouseEnter={() => setNavSelectionFromPointer(`issue:${issue.id}`)}
@@ -2303,9 +2146,7 @@ function StreamlinedIssuesList({
                           <>
                             {hasChildren && !isExpanded ? (
                               <span className="ml-1.5 text-xs text-muted-foreground">
-                                {enableAgentCreatedVisibilityFilter
-                                  ? "(sub-tasks)"
-                                  : `(${totalDescendants} sub-task${totalDescendants !== 1 ? "s" : ""})`}
+                                ({totalDescendants} sub-task{totalDescendants !== 1 ? "s" : ""})
                               </span>
                             ) : null}
                             {issueBadge ? (
@@ -2338,23 +2179,15 @@ function StreamlinedIssuesList({
                         )}
                         className={cn(isMutedIssue && "opacity-70", selectedNavKey === `issue:${issue.id}` && "bg-accent/50 hover:bg-accent/50")}
                         leadingControl={rowPresentation === "task" ? (
-                          hasChildren ? (
-                            <button
-                              type="button"
-                              data-slot="icon-button"
-                              className="inline-flex h-4 w-4 shrink-0 items-center justify-center"
-                              aria-label={isExpanded ? "Collapse sub-tasks" : "Expand sub-tasks"}
-                              onClick={toggleCollapse}
-                            >
-                              <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", isExpanded && "rotate-90")} />
-                            </button>
-                          ) : (
-                            <span data-slot="task-row-disclosure-spacer" className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          )
+                          <TaskRowDisclosure
+                            expanded={isExpanded}
+                            hideSpacerOnMobile={!viewState.nestingEnabled}
+                            onToggle={hasChildren ? toggleCollapse : undefined}
+                          />
                         ) : undefined}
                         statusSlot={rowPresentation === "task" ? (
                           <span className="relative inline-flex items-start self-stretch sm:items-center" onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-                            <StatusIcon status={issue.status} displayStatus={issue.displayStatus} externalConversationState={issue.externalConversationState} size="md" blockerAttention={issue.blockerAttention} onChange={(s) => onUpdateIssue(issue.id, { status: s })} />
+                            <StatusIcon unread={issue.isUnreadForMe} status={issue.status} working={workingIssueIds?.has(issue.id)} externalConversationState={issue.externalConversationState} size="md" blockerAttention={issue.blockerAttention} onChange={(s) => onUpdateIssue(issue.id, { status: s })} />
                             {hasChildren && isExpanded ? (
                               <span aria-hidden="true" className="pointer-events-none absolute top-5 -bottom-2.5 left-1/2 w-px bg-border sm:hidden" />
                             ) : null}
@@ -2378,7 +2211,7 @@ function StreamlinedIssuesList({
                             </button>
                           ) : (
                             <span className="inline-flex items-center" onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-                              <StatusIcon status={issue.status} displayStatus={issue.displayStatus} externalConversationState={issue.externalConversationState} size="md" blockerAttention={issue.blockerAttention} onChange={(s) => onUpdateIssue(issue.id, { status: s })} />
+                              <StatusIcon unread={issue.isUnreadForMe} status={issue.status} working={workingIssueIds?.has(issue.id)} externalConversationState={issue.externalConversationState} size="md" blockerAttention={issue.blockerAttention} onChange={(s) => onUpdateIssue(issue.id, { status: s })} />
                             </span>
                           )
                         }
@@ -2405,7 +2238,7 @@ function StreamlinedIssuesList({
                               checklistStepNumber={checklistStepNumber}
                               statusSlot={(
                                 <span className="inline-flex items-center" onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-                                  <StatusIcon status={issue.status} displayStatus={issue.displayStatus} externalConversationState={issue.externalConversationState} size="md" blockerAttention={issue.blockerAttention} onChange={(s) => onUpdateIssue(issue.id, { status: s })} />
+                                  <StatusIcon unread={issue.isUnreadForMe} status={issue.status} working={workingIssueIds?.has(issue.id)} externalConversationState={issue.externalConversationState} size="md" blockerAttention={issue.blockerAttention} onChange={(s) => onUpdateIssue(issue.id, { status: s })} />
                                 </span>
                               )}
                             />
@@ -2444,106 +2277,7 @@ function StreamlinedIssuesList({
                               currentUserId={currentUserId}
                               parentIdentifier={parentIssue?.identifier ?? null}
                               parentTitle={parentIssue?.title ?? null}
-                              assigneeContent={(
-                                <Popover
-                                  open={assigneePickerIssueId === issue.id}
-                                  onOpenChange={(open) => {
-                                    setAssigneePickerIssueId(open ? issue.id : null);
-                                    if (!open) setAssigneeSearch("");
-                                  }}
-                                >
-                                  <PopoverTrigger asChild>
-                                    <button
-                                      className="flex w-full shrink-0 items-center overflow-hidden rounded-md px-2 py-1 transition-colors hover:bg-accent/50"
-                                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
-                                    >
-                                      {issue.assigneeAgentId && agentName(issue.assigneeAgentId) ? (
-                                        <AgentIdentity agent={agents!.find((agent) => agent.id === issue.assigneeAgentId)!} size="sm" className="min-w-0" />
-                                      ) : issue.assigneeUserId ? (
-                                        <Identity
-                                          name={assigneeUserLabel ?? "User"}
-                                          avatarUrl={assigneeUserProfile?.image ?? null}
-                                          size="sm"
-                                          className="min-w-0"
-                                        />
-                                      ) : (
-                                        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-dashed border-muted-foreground/35 bg-muted/30">
-                                            <User className="h-3.5 w-3.5" />
-                                          </span>
-                                          Assignee
-                                        </span>
-                                      )}
-                                    </button>
-                                  </PopoverTrigger>
-                                  <PopoverContent
-                                    className="w-56 p-1"
-                                    align="end"
-                                    onClick={(e) => e.stopPropagation()}
-                                    onPointerDownOutside={() => setAssigneeSearch("")}
-                                  >
-                                    <input
-                                      className="mb-1 w-full border-b border-border bg-transparent px-2 py-1.5 text-xs outline-none placeholder:text-muted-foreground/50"
-                                      placeholder="Search responsible..."
-                                      value={assigneeSearch}
-                                      onChange={(e) => setAssigneeSearch(e.target.value)}
-                                      autoFocus
-                                    />
-                                    <div className="max-h-48 overflow-y-auto overscroll-contain">
-                                      <button
-                                        className={cn(
-                                          "flex w-full items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent/50",
-                                          !issue.assigneeAgentId && !issue.assigneeUserId && "bg-accent",
-                                        )}
-                                        onClick={(e) => {
-                                          e.preventDefault();
-                                          e.stopPropagation();
-                                          assignIssue(issue.id, null, null);
-                                        }}
-                                      >
-                                        No responsible
-                                      </button>
-                                      {currentUserId && (
-                                        <button
-                                          className={cn(
-                                            "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-accent/50",
-                                            issue.assigneeUserId === currentUserId && "bg-accent",
-                                          )}
-                                          onClick={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            assignIssue(issue.id, null, currentUserId);
-                                          }}
-                                        >
-                                          <User className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                          <span>Me</span>
-                                        </button>
-                                      )}
-                                      {(agents ?? [])
-                                        .filter((agent) => {
-                                          if (!assigneeSearch.trim()) return true;
-                                          return agent.name.toLowerCase().includes(assigneeSearch.toLowerCase());
-                                        })
-                                        .map((agent) => (
-                                          <button
-                                            key={agent.id}
-                                            className={cn(
-                                              "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-accent/50",
-                                              issue.assigneeAgentId === agent.id && "bg-accent",
-                                            )}
-                                            onClick={(e) => {
-                                              e.preventDefault();
-                                              e.stopPropagation();
-                                              assignIssue(issue.id, agent.id, null);
-                                            }}
-                                          >
-                                            <AgentIdentity agent={agent} size="sm" className="min-w-0" />
-                                          </button>
-                                        ))}
-                                    </div>
-                                  </PopoverContent>
-                                </Popover>
-                              )}
+
                             />
                           ) : undefined
                         )}
@@ -2618,7 +2352,7 @@ function StreamlinedIssuesList({
             </div>
           )}
         </div>
-      ))}
+      )}
     </div>
   );
 }

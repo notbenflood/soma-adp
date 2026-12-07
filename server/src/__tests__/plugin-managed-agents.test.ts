@@ -159,6 +159,21 @@ describeEmbeddedPostgres("plugin-managed agents", () => {
     return { companyId, pluginId, pluginManifest, services };
   }
 
+  async function approveManagedAgent(agentId: string | null) {
+    expect(agentId).toBeTruthy();
+    const approved = await createAgentLifecycle(db).approveHire(agentId!, "board-user");
+    expect(approved?.applied).toBe(true);
+    if (approved?.agent?.lifecycleState === "pausing") {
+      const worker = configureAgentLifecycle(db, { requiredPluginIds: async () => [], runPlugin: async () => "complete", runHost: async () => "complete" });
+      try {
+        await worker.process(agentId!);
+      } finally {
+        await worker.stop();
+      }
+    }
+    return approved?.agent;
+  }
+
   it("creates and resolves managed agents by stable resource key", async () => {
     const { companyId, services } = await seedCompanyAndPlugin();
 
@@ -196,6 +211,7 @@ describeEmbeddedPostgres("plugin-managed agents", () => {
   it("preserves user edits during reconcile and resets only on explicit reset", async () => {
     const { companyId, services } = await seedCompanyAndPlugin();
     const created = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
+    await approveManagedAgent(created.agentId);
     expect(created.agentId).toBeTruthy();
 
     await db
@@ -226,17 +242,19 @@ describeEmbeddedPostgres("plugin-managed agents", () => {
     const { companyId, services } = await seedCompanyAndPlugin({ manifest: pausedManifest() });
 
     const created = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
-
     expect(created.agent).toMatchObject({
-      status: "paused",
+      status: "pending_approval",
       pauseReason: "Provisioned paused by plugin paperclip.managed-agents-test; requires explicit activation.",
     });
     expect(created.agent?.pausedAt).toBeInstanceOf(Date);
+    const approved = await approveManagedAgent(created.agentId);
+    expect(approved?.lifecycleHolds).toContain(created.agent?.pauseReason);
   });
 
   it("backfills a legacy null pause reason while the managed declaration and agent remain paused", async () => {
     const { companyId, services } = await seedCompanyAndPlugin({ manifest: pausedManifest() });
     const created = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
+    await approveManagedAgent(created.agentId);
     await db
       .update(agents)
       .set({ pauseReason: null, updatedAt: new Date() })
@@ -255,6 +273,7 @@ describeEmbeddedPostgres("plugin-managed agents", () => {
     async (pauseReason) => {
       const { companyId, services } = await seedCompanyAndPlugin({ manifest: pausedManifest() });
       const created = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
+      await approveManagedAgent(created.agentId);
       await db
         .update(agents)
         .set({ pauseReason, updatedAt: new Date() })
@@ -269,6 +288,7 @@ describeEmbeddedPostgres("plugin-managed agents", () => {
   it("keeps an explicit resume durable across managed-agent reconcile", async () => {
     const { companyId, services } = await seedCompanyAndPlugin({ manifest: pausedManifest() });
     const created = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
+    await approveManagedAgent(created.agentId);
     await createAgentLifecycle(db).resumeAgent(created.agentId!);
 
     const reconciled = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
@@ -332,6 +352,7 @@ describeEmbeddedPostgres("plugin-managed agents", () => {
     ]);
 
     const created = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
+    await approveManagedAgent(created.agentId);
 
     expect(created.status).toBe("created");
     expect(created.agent).toMatchObject({ adapterType: "paperclip_runner", adapterConfig: { provider: "codex" } });
@@ -397,6 +418,7 @@ describeEmbeddedPostgres("plugin-managed agents", () => {
       });
 
       const created = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
+      await approveManagedAgent(created.agentId);
 
       const instructionsFilePath = created.agent?.adapterConfig.instructionsFilePath;
       expect(typeof instructionsFilePath).toBe("string");
@@ -461,6 +483,7 @@ describeEmbeddedPostgres("plugin-managed agents", () => {
       pluginManifest.agents![0]!.instructions = { content: "# Default\n" };
       const { companyId, pluginId, services } = await seedCompanyAndPlugin({ manifest: pluginManifest });
       const created = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
+      await approveManagedAgent(created.agentId);
       const target = { companyId, agentId: created.agentId! };
       const actor = { type: "plugin" as const, pluginId, pluginKey: pluginManifest.id, agentKey: "wiki-maintainer" };
       const revisions = agentInstructionRevisionService(db);
@@ -547,6 +570,7 @@ describeEmbeddedPostgres("plugin-managed agents", () => {
       pluginManifest.agents![0]!.instructions = { content: "# Original stock\n" };
       const { companyId, pluginId, services } = await seedCompanyAndPlugin({ manifest: pluginManifest });
       const created = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
+      await approveManagedAgent(created.agentId);
       const target = { companyId, agentId: created.agentId! };
       const revisions = agentInstructionRevisionService(db);
       const original = await revisions.readForPluginReset(target, {
@@ -583,6 +607,7 @@ describeEmbeddedPostgres("plugin-managed agents", () => {
     "does not relink a managed agent when its authority is %s", async (reason) => {
       const { companyId, pluginId, pluginManifest, services } = await seedCompanyAndPlugin();
       const created = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
+      await approveManagedAgent(created.agentId);
       await db.delete(pluginEntities);
       await db.delete(pluginManagedResources);
       if (reason === "not-ready") {
@@ -608,24 +633,16 @@ describeEmbeddedPostgres("plugin-managed agents", () => {
     },
   );
 
-  it("respects board approval policy for new managed agents", async () => {
-    const { companyId, services } = await seedCompanyAndPlugin({ requireApproval: true });
+  it("stages managed agents for board approval without a separate approval record", async () => {
+    const { companyId, services } = await seedCompanyAndPlugin({ requireApproval: false });
 
     const created = await services.agents.managedReconcile({ companyId, agentKey: "wiki-maintainer" });
 
     expect(created.status).toBe("created");
     expect(created.agent?.status).toBe("pending_approval");
-    expect(created.approvalId).toBeTruthy();
-
-    const [approval] = await db.select().from(approvals).where(eq(approvals.id, created.approvalId!));
-    expect(approval).toMatchObject({
-      type: "hire_agent",
-      status: "pending",
-    });
-    expect(approval?.payload).toMatchObject({
-      agentId: created.agentId,
-      sourcePluginKey: "paperclip.managed-agents-test",
-      managedResourceKey: "wiki-maintainer",
-    });
+    expect(created.approvalId).toBeNull();
+    await expect(services.agents.managedReset({ companyId, agentKey: "wiki-maintainer" })).rejects.toMatchObject({ status: 409 });
+    await approveManagedAgent(created.agentId);
+    expect(await db.select().from(approvals).where(eq(approvals.companyId, companyId))).toHaveLength(0);
   });
 });

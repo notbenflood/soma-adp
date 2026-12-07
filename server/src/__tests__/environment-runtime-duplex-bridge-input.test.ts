@@ -41,7 +41,7 @@ describeEmbeddedPostgres("environmentRuntimeService.readSandboxDuplexBridgeInput
 
   beforeAll(async () => {
     const started = await startEmbeddedPostgresTestDatabase("environment-runtime-duplex-bridge");
-    stopDb = started.cleanup;
+    stopDb = started.stop;
     db = createDb(started.connectionString);
     runtime = environmentRuntimeService(db);
     settings = instanceSettingsService(db);

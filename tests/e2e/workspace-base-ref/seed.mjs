@@ -13,7 +13,7 @@ export async function seedBranchRepair(base, { inheritAgentStrategy = false } = 
     return response.json();
   };
   assert.equal((await api("/health")).deploymentMode, "local_trusted");
-  await api("/instance/settings/experimental", "PATCH", { enableIsolatedWorkspaces: true, enableClassicTaskInterface: false });
+  await api("/instance/settings/experimental", "PATCH", { enableIsolatedWorkspaces: true });
   const company = await api("/companies", "POST", { name: "Branch Repair Acceptance" });
   const root = await mkdtemp(path.join(os.tmpdir(), "branch-repair-"));
   const source = path.join(root, "source"), remote = path.join(root, "origin.git"), checkout = path.join(root, "checkout");

@@ -1,18 +1,18 @@
-import { PaperclipRunnerToolAuthority } from "../services/native-runtime/paperclip-runner-tool-authority.js";
 import { projectService } from "../services/projects.js";
 import { callProjectTool } from "../services/project-tools.js";
 import { createLocalAgentJwt } from "../agent-auth-jwt.js";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { agents, issues, heartbeatRuns, projects, companyMemberships, executionWorkspaces } from "@paperclipai/db";
+import { agents, issues, heartbeatRuns, projects, companyMemberships, executionWorkspaces, issueThreadInteractions } from "@paperclipai/db";
 import { startRunnerApiTestServer } from "./helpers/runner-api-server.js";
 import { issueService } from "../services/issues.js";
 import { documentService } from "../services/documents.js";
 import { activityService } from "../services/activity.js";
 import { instanceSettingsService } from "../services/instance-settings.js";
-import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.js";
+import { getEmbeddedPostgresTestSupport } from "./helpers/embedded-postgres.js";
 
+const support = await getEmbeddedPostgresTestSupport();
 (support.supported ? describe : describe.skip)("chat project tool handoff", () => {
   let server: Awaited<ReturnType<typeof startRunnerApiTestServer>>;
   const originalSecret = process.env.PAPERCLIP_AGENT_JWT_SECRET;
@@ -69,7 +69,7 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
     expect(withProjectScope.nextCursor).toBeNull();
   });
 
-  it("allows a conversation reply to enter review without manufacturing a review interaction", async () => {
+  it("keeps a live conversation active without manufacturing a review interaction", async () => {
     const f = await server.fixture({ conversation: true });
     const token = createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!;
     const response = await fetch(`${server.apiUrl}/api/issues/${f.issueId}`, {
@@ -78,7 +78,9 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
     });
     const result = await response.json();
     expect(response.status, JSON.stringify(result)).toBe(200);
-    expect(result.status).toBe("in_review");
+    expect(result.status).toBe("in_progress");
+    expect(result.conversationState).toBe("active");
+    expect(await server.db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, f.issueId))).toEqual([]);
   });
 
   it("creates an ordinary project task and its plan atomically, retaining the conversation plan", async () => {
@@ -96,46 +98,6 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
     await expect(call(f, "create_task", { ...input, title: "Different" })).rejects.toThrow(/idempotency/);
   });
 
-  it.each([true, false])("defaults raw API creation only for a chat-bound run: %s", async (conversation) => {
-    const f = await server.fixture({ conversation, disableWakeOnDemand: true });
-    const token = createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!;
-    for (const assignment of [{}, { assigneeAgentId: null }]) {
-      const response = await fetch(`${server.apiUrl}/api/companies/${f.companyId}/issues`, {
-        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ title: `Requested task ${randomUUID()}`, projectId: f.projectId, status: "todo", ...assignment }),
-      });
-      const result = await response.json();
-      expect(response.status, JSON.stringify(result)).toBe(201);
-      expect(result).toMatchObject({ assigneeAgentId: conversation ? f.agentId : null, assigneeUserId: null });
-    }
-  });
-
-  it.each(["native", "mcp"])("preserves an explicit alternate agent or person through %s creation", async (transport) => {
-    const f = await server.fixture({ conversation: true, disableWakeOnDemand: true });
-    const [otherAgent] = await server.db.insert(agents).values({ companyId: f.companyId, name: "Requested editor", status: "idle", adapterType: "process" }).returning();
-    for (const assignment of [{ assigneeActorId: otherAgent.id }, { assigneeUserId: f.responsibleUserId }]) {
-      const args = { title: `Explicitly assigned task ${randomUUID()}`, projectId: f.projectId, idempotencyKey: randomUUID(), ...assignment };
-      const result = transport === "native" ? await call(f, "create_task", args) as any : await callProjectTool({
-        name: "create_task", arguments: args, apiUrl: server.apiUrl,
-        token: createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!,
-        companyId: f.companyId, issueId: f.issueId, agentId: f.agentId, conversation: true,
-      });
-      const taskId = transport === "native" ? result.task.id : result.id;
-      const [task] = await server.db.select().from(issues).where(eq(issues.id, taskId));
-      expect(task).toMatchObject({ assigneeAgentId: assignment.assigneeActorId ?? null, assigneeUserId: assignment.assigneeUserId ?? null });
-    }
-  });
-
-  it("persists required output review supplied through MCP creation", async () => {
-    const f = await server.fixture({ conversation: true });
-    const requirement = { version: 1, deliverables: [{ key: "copy", label: "Launch copy" }] };
-    const result = await callProjectTool({ name: "create_task", arguments: {
-      title: "MCP review gate", projectId: f.projectId, idempotencyKey: "mcp-quality-gate", requiredQualityReview: requirement,
-    }, apiUrl: server.apiUrl, token: createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!, companyId: f.companyId, issueId: f.issueId, agentId: f.agentId, conversation: true }) as any;
-    const [task] = await server.db.select().from(issues).where(eq(issues.id, result.id));
-    expect(task.executionPolicy).toMatchObject({ requiredQualityReview: requirement });
-  });
-
   it("rejects creation, child helpers, and reparenting under a chat, while retaining legacy children", async () => {
     const f = await server.fixture({ conversation: true });
     const svc = issueService(server.db);
@@ -144,7 +106,7 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
     await expect(svc.importIssues(f.companyId, [{
       id: randomUUID(), ref: "imported", title: "Imported child", parentId: f.issueId,
       projectId: null, projectWorkspaceId: null, description: null, assigneeAgentId: null,
-      status: "backlog", priority: "medium", billingCode: null, assigneeAdapterOverrides: null,
+      status: "todo", priority: "medium", billingCode: null, assigneeAdapterOverrides: null,
       executionWorkspaceSettings: null, labelIds: [], monitorNotes: null, monitorScheduledBy: null,
     }])).rejects.toThrow(/cannot have new subtasks/);
     const ordinary = await svc.create(f.companyId, { title: "Ordinary" });
@@ -182,7 +144,7 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
     for (const path of [`/api/issues/${task.id}/children`, `/api/companies/${f.companyId}/issues`]) {
       const response = await fetch(`${server.apiUrl}${path}`, {
         method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ title: `Self decomposition ${path}`, parentId: task.id, assigneeAgentId: f.agentId, status: "backlog" }),
+        body: JSON.stringify({ title: `Self decomposition ${path}`, parentId: task.id, assigneeAgentId: f.agentId, status: "todo" }),
       });
       const child = await response.json();
       expect(response.status, JSON.stringify(child)).toBe(201);
@@ -199,7 +161,7 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
     const token = createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!;
     const response = await fetch(`${server.apiUrl}/api/companies/${f.companyId}/issues`, {
       method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ title: "Retain containment", projectId: f.projectId, assigneeAgentId: f.agentId, executionPolicy: { authorizationPolicy: { trustPreset: "standard" } }, status: "backlog" }),
+      body: JSON.stringify({ title: "Retain containment", projectId: f.projectId, assigneeAgentId: f.agentId, executionPolicy: { authorizationPolicy: { trustPreset: "standard" } }, status: "todo" }),
     });
     const task = await response.json();
     expect(response.status, JSON.stringify(task)).toBe(201);
@@ -216,7 +178,7 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
     const create = async (path: string, fields: Record<string, unknown>) => {
       const response = await fetch(`${server.apiUrl}${path}`, {
         method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ title: `Boundary test ${randomUUID()}`, status: "backlog", assigneeAgentId: f.agentId, ...fields }),
+        body: JSON.stringify({ title: `Boundary test ${randomUUID()}`, status: "todo", assigneeAgentId: f.agentId, ...fields }),
       });
       return { status: response.status, body: await response.json() };
     };
@@ -257,13 +219,13 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
     for (const path of [`/api/companies/${f.companyId}/issues`, `/api/issues/${f.issueId}/children`]) {
       const response = await fetch(`${server.apiUrl}${path}`, {
         method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ title: `Root subtask ${randomUUID()}`, parentId: f.issueId, assigneeAgentId: f.agentId, status: "backlog" }),
+        body: JSON.stringify({ title: `Root subtask ${randomUUID()}`, parentId: f.issueId, assigneeAgentId: f.agentId, status: "todo" }),
       });
       const child = await response.json();
       expect(response.status, JSON.stringify(child)).toBe(201);
       expect(child.executionPolicy.authorizationPolicy.trustBoundary).toMatchObject(boundary);
     }
-    await expect(call(f, "create_task", { title: "Native root subtask", idempotencyKey: "root-child", status: "backlog" })).resolves.toMatchObject({ task: { parentId: f.issueId, assigneeActorId: f.agentId } });
+    await expect(call(f, "create_task", { title: "Native root subtask", idempotencyKey: "root-child", status: "todo" })).resolves.toMatchObject({ task: { parentId: f.issueId, assigneeActorId: f.agentId } });
 
     const [outside] = await server.db.insert(projects).values({ companyId: f.companyId, name: "Unrelated project" }).returning();
     const before = await server.db.select({ id: issues.id }).from(issues).where(eq(issues.companyId, f.companyId));
@@ -271,7 +233,7 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
       const response = await fetch(`${server.apiUrl}${path}`, {
         method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ title: "Root cannot escape into another project", parentId: f.issueId,
-          projectId: outside.id, assigneeAgentId: f.agentId, status: "backlog" }),
+          projectId: outside.id, assigneeAgentId: f.agentId, status: "todo" }),
       });
       const denied = await response.json();
       const hiddenProject = path.startsWith("/api/companies/");
@@ -279,7 +241,7 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
       expect(denied.error).toMatch(hiddenProject ? /^Project not found$/ : /outside.*boundary/i);
     }
     await expect(call(f, "create_task", { title: "Native root cannot escape", projectId: outside.id,
-      idempotencyKey: "root-outside", status: "backlog" })).rejects.toThrow(/outside.*boundary/);
+      idempotencyKey: "root-outside", status: "todo" })).rejects.toThrow(/outside.*boundary/);
     expect(await server.db.select({ id: issues.id }).from(issues).where(eq(issues.companyId, f.companyId))).toEqual(before);
 
     await server.db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: { trustBoundary: { mode: "low_trust_review", issueIds: [f.issueId] } } } }).where(eq(agents.id, f.agentId));
@@ -300,13 +262,13 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
       const token = createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!;
       const before = await server.db.select({ id: issues.id }).from(issues).where(eq(issues.companyId, f.companyId));
       const paths = [`/api/companies/${f.companyId}/issues`, `/api/issues/${f.issueId}/children`];
-      const selections: Array<Record<string, string>> = [{ projectWorkspaceId: f.projectWorkspaceId }, { executionWorkspaceId: executionWorkspace.id },
+      const selections = [{ projectWorkspaceId: f.projectWorkspaceId }, { executionWorkspaceId: executionWorkspace.id },
         { inheritExecutionWorkspaceFromIssueId: f.blockerId }];
       const create = async (path: string, selection: Record<string, string>) => {
         const response = await fetch(`${server.apiUrl}${path}`, {
           method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify({ title: `Workspace scope ${randomUUID()}`, parentId: f.issueId,
-            assigneeAgentId: f.agentId, status: "backlog", ...selection }),
+            assigneeAgentId: f.agentId, status: "todo", ...selection }),
         });
         return { status: response.status, body: await response.json() };
       };
@@ -320,7 +282,7 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
       expect(await server.db.select({ id: issues.id }).from(issues).where(eq(issues.companyId, f.companyId))).toEqual(before);
 
       await server.db.update(issues).set({ executionWorkspaceId: executionWorkspace.id }).where(eq(issues.id, f.issueId));
-      await expect(call(f, "create_task", { title: "Inherited source cannot escape", idempotencyKey: "inherited-source-denied", status: "backlog" })).rejects.toThrow(/outside.*boundary/i);
+      await expect(call(f, "create_task", { title: "Inherited source cannot escape", idempotencyKey: "inherited-source-denied", status: "todo" })).rejects.toThrow(/outside.*boundary/i);
       await server.db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: {
         trustBoundary: { ...boundary, projectIds: [f.projectId] },
       } } }).where(eq(agents.id, f.agentId));
@@ -358,7 +320,7 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
       const key = randomUUID();
       const title = `Existing private work ${randomUUID()}`;
       const existing = await issueService(server.db).create(f.companyId, { projectId: outside.id, parentId,
-        title, description: "Private contents", assigneeAgentId: f.agentId, status: "backlog", idempotencyKey: key });
+        title, description: "Private contents", assigneeAgentId: f.agentId, status: "todo", idempotencyKey: key });
       for (const allowed of [false, true]) {
         await server.db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: {
           trustBoundary: { mode: "low_trust_review", projectIds: [f.projectId, ...(allowed ? [outside.id] : [])] },
@@ -366,9 +328,18 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
         for (const collision of [{ idempotencyKey: key, title: "Different proposed task" }, { title }]) {
           const response = await fetch(`${server.apiUrl}/api/companies/${f.companyId}/issues`, {
             method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ projectId: f.projectId, parentId, assigneeAgentId: f.agentId, status: "backlog", ...collision }),
+            body: JSON.stringify({ projectId: f.projectId, parentId, assigneeAgentId: f.agentId, status: "todo", ...collision }),
           });
           const body = await response.json();
+          if (parentId === null && !("idempotencyKey" in collision)) {
+            // An agent's task always lands beneath its execution task, so a title match with a
+            // root-level private task is not a collision and nothing of it is reused or leaked.
+            expect([200, 201], JSON.stringify(body)).toContain(response.status);
+            expect(body.id).not.toBe(existing.id);
+            expect(body.parentId).toBe(f.issueId);
+            expect(JSON.stringify(body)).not.toContain("Private contents");
+            continue;
+          }
           expect(response.status, JSON.stringify(body)).toBe(allowed ? 200 : 403);
           if (allowed) expect(body).toMatchObject({ id: existing.id, projectId: outside.id, deduplicated: true });
           else expect(JSON.stringify(body)).not.toContain("Private contents");
@@ -397,57 +368,6 @@ import { recoveryPostgresSupport as support } from "./helpers/recovery-postgres.
     expect(feed.filter(event => event.action === "project.created")).toHaveLength(1);
     expect(feed.find(event => event.action === "project.created")).toMatchObject({ entityId: project.id, runId: f.runId, details: { sourceIssueId: f.issueId } });
     await expect(call(f, "create_project", { ...input, name: "Changed" })).rejects.toThrow(/different inputs/);
-  });
-
-  it("recovers a committed project after losing its HTTP response without repeating the effect", async () => {
-    const f = await server.fixture({ conversation: true, disableWakeOnDemand: true });
-    const request = { tool: "create_project", arguments: { name: "Surviving project", idempotencyKey: "lost-response" }, callId: randomUUID() };
-    const realFetch = globalThis.fetch;
-    const lostResponse = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
-      const response = await realFetch(url, options);
-      if (response.status === 201 && String(url).endsWith(`/companies/${f.companyId}/projects`)) {
-        await response.arrayBuffer();
-        throw new Error("Controller lost the committed response");
-      }
-      return response;
-    });
-    try {
-      await expect(f.authority.execute(request)).rejects.toThrow(/lost the committed response/);
-    } finally { lostResponse.mockRestore(); }
-    const committed = await f.snapshot();
-    const created = committed.projects.find(project => project.name === request.arguments.name)!;
-    expect(created).toBeDefined();
-    const recovered = await Promise.all(Array.from({ length: 4 }, () => new PaperclipRunnerToolAuthority(server.db, f).recover(request)));
-    expect(recovered).toEqual(Array.from({ length: 4 }, () => ({ result: expect.objectContaining({ id: created.id }) })));
-    await expect(new PaperclipRunnerToolAuthority(server.db, f).recover({ ...request, arguments: { ...request.arguments, name: "Changed" } })).rejects.toThrow(/different inputs/);
-    const after = await f.snapshot();
-    expect(after.projects.map(project => project.id).sort()).toEqual(committed.projects.map(project => project.id).sort());
-    expect(after.activity.filter(event => event.action === "project.created")).toHaveLength(1);
-    const foreign = await server.fixture({ disableWakeOnDemand: true });
-    expect(await foreign.authority.recover(request)).toBeNull();
-    await server.db.update(heartbeatRuns).set({ status: "cancelled" }).where(eq(heartbeatRuns.id, f.runId));
-    await expect(new PaperclipRunnerToolAuthority(server.db, f).recover(request)).rejects.toThrow();
-  });
-
-  it("holds an unknown project mutation without creating a project or audit event", async () => {
-    const f = await server.fixture({ disableWakeOnDemand: true });
-    const before = await f.snapshot();
-    const request = { tool: "create_project", arguments: { name: "Uncertain project", idempotencyKey: "unknown" }, callId: randomUUID() };
-    expect(await f.authority.recover(request)).toBeNull();
-    const token = createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!;
-    const response = await fetch(`${server.apiUrl}/api/companies/${f.companyId}/projects`, {
-      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "X-Paperclip-Receipt-Only": "true" },
-      body: JSON.stringify(request.arguments),
-    });
-    expect(response.status).toBe(204);
-    const missingKey = await fetch(`${server.apiUrl}/api/companies/${f.companyId}/projects`, {
-      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "X-Paperclip-Receipt-Only": "true" },
-      body: JSON.stringify({ name: "Missing receipt key" }),
-    });
-    expect(missingKey.status).toBe(422);
-    const after = await f.snapshot();
-    expect(after.projects.map(project => project.id).sort()).toEqual(before.projects.map(project => project.id).sort());
-    expect(after.activity.filter(event => event.action === "project.created")).toEqual([]);
   });
 
   it("includes an explicit workspace repository in the committed project card", async () => {

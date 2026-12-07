@@ -9,12 +9,9 @@ import {
   buildSkillMentionHref,
 } from "@paperclipai/shared";
 import { parseRunnerGoalCommand, TaskChatComposer } from "./TaskChatComposer";
+import { setChatSendOnEnter } from "../../lib/chat-preferences";
 import { ComposerAddMenu } from "./ComposerAddMenu";
 import { QuestionForm } from "./QuestionForm";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { Agent, HeartbeatRun } from "@paperclipai/shared";
-import { agentsApi } from "@/api/agents";
-import { CoordinatorPresentation } from "@/components/coordinator/CoordinatorPresentation";
 import { DRAFT_DEBOUNCE_MS } from "../../lib/composer-draft";
 import {
   loadDraftSubmission,
@@ -22,16 +19,14 @@ import {
   saveDraftSubmission,
 } from "../../lib/composer-draft";
 import { CommentSubmissionUnknownError } from "../../lib/comment-submit-result";
-import { queryKeys } from "../../lib/queryKeys";
-import { useAccountBoundMutation } from "../../hooks/useAccountBoundMutation";
-import { waitForStoppedRuns } from "../../lib/wait-for-stopped-runs";
 
-// The session lookup never answers on its own; tests set the account directly.
-vi.mock("../../api/auth", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../api/auth")>();
-  return { ...actual, authApi: { ...actual.authApi, getSession: () => new Promise(() => {}) } };
-});
-
+/**
+ * MDXEditor-in-jsdom weight (mirrors MarkdownEditor.test.tsx): the real editor
+ * is mocked with a contenteditable bridge — typing is simulated by setting
+ * textContent and dispatching an input event, imperative setMarkdown /
+ * insertMarkdown mutate the same content, and imagePlugin's config is captured
+ * so the inline upload handler can be exercised directly.
+ */
 const mdxEditorMockState = vi.hoisted(() => ({
   imagePluginOptions: null as {
     imageUploadHandler?: (file: File) => Promise<string>;
@@ -241,7 +236,7 @@ function typeText(value: string) {
 
 function pressKey(
   key: string,
-  modifiers: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {},
+  modifiers: KeyboardEventInit = {},
 ) {
   flushSync(() => {
     editable().dispatchEvent(
@@ -307,33 +302,40 @@ function renderComposer(props: ComponentProps<typeof TaskChatComposer>) {
 }
 
 describe("TaskChatComposer", () => {
-  it("stages creation images above the editor without changing the text", async () => {
+  it("keeps creation images inline and prevents submission during their upload", async () => {
+    let resolveUpload!: (url: string) => void;
+    const onImageUpload = vi.fn().mockReturnValue(new Promise<string>((resolve) => { resolveUpload = resolve; }));
     const creation = {
       value: "Before the screenshot",
-      onChange: vi.fn(), onSubmit: vi.fn().mockResolvedValue(undefined),
-      submitLabel: "Create task", onSelectFiles: vi.fn(), onRemoveImage: vi.fn(),
-      runSettings: null, onRunSettingsChange: vi.fn(),
+      onChange: vi.fn(),
+      onSubmit: vi.fn().mockResolvedValue(undefined),
+      submitLabel: "Create task",
+      onSelectFiles: vi.fn(),
+      runSettings: null,
+      onRunSettingsChange: vi.fn(),
     };
-    render(<TaskChatComposer creation={creation} workMode="standard" />);
+    render(<TaskChatComposer creation={creation} workMode="standard" onImageUpload={onImageUpload} />);
     const image = new File(["png"], "screen.png", { type: "image/png" });
-    expect(pasteFiles([image]).defaultPrevented).toBe(true);
-    expect(creation.onSelectFiles).toHaveBeenCalledWith([image]);
-    render(<TaskChatComposer creation={{ ...creation, images: [{ id: "screen", name: image.name, file: image }] }} workMode="standard" />);
+    expect(pasteFiles([image]).defaultPrevented).toBe(false);
+    expect(creation.onSelectFiles).not.toHaveBeenCalled();
+    const handler = mdxEditorMockState.imagePluginOptions!.imageUploadHandler!;
+    const upload = handler(image);
     await flushAsync();
-    const row = container.querySelector('[data-testid="task-chat-composer-images"]')!;
-    const input = container.querySelector('[data-testid="task-chat-composer-input"]')!;
-    expect(row.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(row.querySelector('img')?.alt).toBe("screen.png");
-    expect(editable().textContent).toBe(creation.value);
-    expect(creation.onChange).not.toHaveBeenCalled();
-    flushSync(() => container.querySelector<HTMLButtonElement>('button[aria-label="Remove screen.png"]')!.click());
-    expect(creation.onRemoveImage).toHaveBeenCalledWith("screen");
+    expect(sendButton().disabled).toBe(true);
+    pressKey("Enter", { metaKey: true });
+    expect(creation.onSubmit).not.toHaveBeenCalled();
+    resolveUpload("/api/assets/screen/content");
+    const url = await upload;
+    const value = `Before the screenshot\n\n![screen](${url})\n\nAfter the screenshot`;
+    render(<TaskChatComposer creation={{ ...creation, value }} workMode="standard" onImageUpload={onImageUpload} />);
+    await flushAsync();
     flushSync(() => sendButton().click());
     await flushAsync();
-    expect(creation.onSubmit).toHaveBeenCalledWith(creation.value, "standard", null);
+    expect(creation.onSubmit).toHaveBeenCalledWith(value, "standard", null);
+    expect(onImageUpload).toHaveBeenCalledWith(image);
   });
 
-  it("stages images and documents together when pasted into creation", () => {
+  it("stages non-image creation paste files while images reach the editor", () => {
     const creation = {
       value: "Inspect these files",
       onChange: vi.fn(), onSubmit: vi.fn().mockResolvedValue(undefined),
@@ -343,8 +345,8 @@ describe("TaskChatComposer", () => {
     render(<TaskChatComposer creation={creation} workMode="standard" onImageUpload={vi.fn()} />);
     const image = new File(["png"], "screen.png", { type: "image/png" });
     const document = new File(["notes"], "notes.txt", { type: "text/plain" });
-    expect(pasteFiles([image, document]).defaultPrevented).toBe(true);
-    expect(creation.onSelectFiles).toHaveBeenCalledWith([image, document]);
+    expect(pasteFiles([image, document]).defaultPrevented).toBe(false);
+    expect(creation.onSelectFiles).toHaveBeenCalledWith([document]);
     expect(pasteFiles([document]).defaultPrevented).toBe(true);
   });
 
@@ -364,34 +366,8 @@ describe("TaskChatComposer", () => {
     expect(loadDraftSubmission(key)).toBeNull();
     expect(localStorage.getItem(key)).toBeNull();
     render(<TaskChatComposer onAdd={onAdd} workMode="standard" draftKey={key} />);
-    expect(container.textContent).not.toContain("Sending when reconnected…");
+    expect(container.textContent).not.toContain("couldn’t confirm");
     expect(editable().textContent).toBe("");
-  });
-
-  it.each([
-    { reassignment: { assigneeAgentId: "old-agent", assigneeUserId: null } },
-    { runSettings: { model: "old-model" } },
-    { reopen: true },
-  ])("keeps an uncertain composite send for reconciliation without resending task changes: %j", async (changes) => {
-    const key = "uncertain-composite";
-    const attemptId = "9af8228f-0be7-45ae-a104-6fbe0af6f1d3";
-    saveDraft(key, "Keep the comment");
-    saveDraftSubmission(key, { attemptId, reviewed: false, request: { body: "Keep the comment", ...changes }, requestOwner: "user-1" });
-    const onAdd = vi.fn();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-    render(<QueryClientProvider client={client}><TaskChatComposer onAdd={onAdd} workMode="standard" draftKey={key} /></QueryClientProvider>);
-    await flushAsync();
-    expect(container.textContent).toContain("We couldn’t confirm whether this message was sent.");
-    expect(container.textContent).not.toContain("Resend now");
-    expect(onAdd).not.toHaveBeenCalled();
-    const cancel = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Cancel")!;
-    flushSync(() => cancel.click());
-    await flushAsync();
-    expect(editable().textContent).toBe("Keep the comment");
-    expect(loadDraftSubmission(key)).toBeNull();
-    expect(onAdd).not.toHaveBeenCalled();
-    client.clear();
   });
 
   it("automatically reconciles a restored submission by its server receipt, not its text", async () => {
@@ -409,87 +385,6 @@ describe("TaskChatComposer", () => {
     expect(loadDraftSubmission(key)).toBeNull();
     expect(editable().textContent).toBe("");
     expect(onAdd).not.toHaveBeenCalled();
-  });
-
-  it("keeps the original key after account cancellation of an accepted initial send", async () => {
-    const key = "accepted-account-roundtrip";
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    client.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-    let accepted!: () => void;
-    const post = vi.fn<(body: string, requestId?: string) => Promise<void>>()
-      .mockImplementationOnce(() => new Promise<void>(resolve => { accepted = resolve; })).mockResolvedValue(undefined);
-    function OwnedComposer() {
-      const mutation = useAccountBoundMutation({ mutationFn: ({ body, requestId }: { body: string; requestId?: string }) => post(body, requestId) });
-      return <TaskChatComposer draftKey={key} workMode="standard"
-        onAdd={(body, _reopen, _reassign, _files, requestId) => mutation.mutateAsync({ body, requestId })} />;
-    }
-    render(<QueryClientProvider client={client}><OwnedComposer /></QueryClientProvider>);
-    typeText("Accepted before the account changed");
-    pressKey("Enter", { metaKey: true });
-    await flushAsync();
-    const requestId = post.mock.calls[0][1]!;
-    flushSync(() => {
-      client.setQueryData(queryKeys.auth.session, { user: { id: "user-2" } });
-      client.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-    });
-    accepted();
-    await flushAsync();
-    expect(loadDraftSubmission(key)?.attemptId).toBe(requestId);
-    expect(editable().textContent).toBe("Accepted before the account changed");
-    const retry = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Resend now")!;
-    flushSync(() => retry.click());
-    await flushAsync();
-    expect(post).toHaveBeenCalledTimes(2);
-    expect(post.mock.calls[1][1]).toBe(requestId);
-    expect(loadDraftSubmission(key)).toBeNull();
-    client.clear();
-  });
-
-  it.each([false, true])("does not retry from a stale account render (returns to original=%s)", async (returns) => {
-    const key = "stale-account-retry";
-    const attemptId = "9af8228f-0be7-45ae-a104-6fbe0af6f1d3";
-    saveDraft(key, "Original account text");
-    saveDraftSubmission(key, { attemptId, reviewed: false, request: { body: "Original account text" }, requestOwner: "user-1" });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-    const onAdd = vi.fn().mockResolvedValue(undefined);
-    render(<QueryClientProvider client={client}><TaskChatComposer onAdd={onAdd} workMode="standard" draftKey={key} /></QueryClientProvider>);
-    await flushAsync();
-    const resend = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Resend now")!;
-    flushSync(() => {
-      client.setQueryData(queryKeys.auth.session, { user: { id: "user-2" } });
-      if (returns) client.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-      resend.click();
-    });
-    await flushAsync();
-    expect(onAdd).not.toHaveBeenCalled();
-    expect(loadDraftSubmission(key)?.attemptId).toBe(attemptId);
-    client.clear();
-  });
-
-  it.each(["success", "rejection"])("settles a receipt before its in-flight resend %s without cutting the next draft", async (outcome) => {
-    const key = "receipt-and-resend";
-    const attemptId = "9af8228f-0be7-45ae-a104-6fbe0af6f1d3";
-    saveDraft(key, "First request\n\nKeep this next draft");
-    saveDraftSubmission(key, { attemptId, reviewed: false, nextDraftOffset: 15, request: { body: "First request" }, requestOwner: "user-1" });
-    let finish!: () => void;
-    let fail!: (error: Error) => void;
-    const onAdd = vi.fn(() => new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; }));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-    const show = (confirmedSubmissionIds = new Set<string>()) => render(<QueryClientProvider client={client}><TaskChatComposer onAdd={onAdd} workMode="standard" draftKey={key} confirmedSubmissionIds={confirmedSubmissionIds} /></QueryClientProvider>);
-    show(); await flushAsync();
-    const resend = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Resend now")!;
-    flushSync(() => resend.click()); await flushAsync();
-    expect(onAdd).toHaveBeenCalledTimes(1);
-    show(new Set([attemptId])); await flushAsync();
-    expect(editable().textContent).toBe("Keep this next draft");
-    if (outcome === "success") finish(); else fail(new Error("Late rejected resend"));
-    await flushAsync();
-    expect(container.textContent).not.toContain("Late rejected resend");
-    expect(editable().textContent).toBe("Keep this next draft");
-    expect(localStorage.getItem(key)).toBe("Keep this next draft");
-    client.clear();
   });
 
   it("preserves the next draft when an uncertain submission is later confirmed after reload", async () => {
@@ -599,7 +494,7 @@ describe("TaskChatComposer", () => {
     },
   );
 
-  it("keeps an unconfirmed send in memory with disabled storage and resends it with the same request ID", async () => {
+  it("fences an unknown save in memory with disabled storage until a successful explicit review and local discard", async () => {
     const storage = vi
       .spyOn(Storage.prototype, "setItem")
       .mockImplementation(() => {
@@ -607,145 +502,53 @@ describe("TaskChatComposer", () => {
       });
     const onAdd = vi
       .fn()
-      .mockRejectedValueOnce(new CommentSubmissionUnknownError())
+      .mockRejectedValue(new CommentSubmissionUnknownError());
+    const review = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Refresh unavailable"))
       .mockResolvedValue(undefined);
     try {
       renderComposer({
         onAdd: onAdd,
         workMode: "standard",
         draftKey: "storage-disabled",
+        onReviewConversation: review,
       });
-      typeText("Send this exactly once");
+      typeText("Do not replay this unknown save");
       pressKey("Enter", { metaKey: true });
       await flushAsync();
       await flushAsync();
       expect(sendButton().disabled).toBe(true);
-      expect(container.textContent).toContain("Sending when reconnected…");
-      expect(container.textContent).not.toContain("Discard draft");
+      expect(container.textContent).toContain(
+        "couldn’t confirm whether this comment was saved",
+      );
       pressKey("Enter", { metaKey: true });
       await flushAsync();
       expect(onAdd).toHaveBeenCalledTimes(1);
-      const resend = Array.from(container.querySelectorAll("button")).find(
-        (button) => button.textContent === "Resend now",
+      const reviewButton = () =>
+        Array.from(container.querySelectorAll("button")).find(
+          (button) => button.textContent === "Review conversation",
+        )!;
+      flushSync(() => reviewButton().click());
+      await flushAsync();
+      expect(container.textContent).toContain(
+        "Couldn’t refresh the conversation",
+      );
+      expect(container.textContent).not.toContain(
+        "Discard draft and start new",
+      );
+      flushSync(() => reviewButton().click());
+      await flushAsync();
+      expect(review).toHaveBeenCalledTimes(2);
+      const discard = Array.from(container.querySelectorAll("button")).find(
+        (button) => button.textContent === "Discard draft and start new",
       )!;
-      flushSync(() => resend.click());
-      await flushAsync();
-      await flushAsync();
-      expect(onAdd).toHaveBeenCalledTimes(2);
-      // Same body and same client request ID, so the server dedupes.
-      expect(onAdd.mock.calls[1]?.[0]).toBe(onAdd.mock.calls[0]?.[0]);
-      expect(onAdd.mock.calls[1]?.[4]).toBe(onAdd.mock.calls[0]?.[4]);
-      expect(container.textContent).not.toContain("Sending when reconnected…");
+      flushSync(() => discard.click());
       expect(editable().textContent).toBe("");
+      expect(onAdd).toHaveBeenCalledTimes(1);
     } finally {
       storage.mockRestore();
     }
-  });
-
-  it("gives an unconfirmed send back to the editor on Cancel without resending it", async () => {
-    const onAdd = vi.fn().mockRejectedValue(new CommentSubmissionUnknownError());
-    render(<TaskChatComposer onAdd={onAdd} workMode="standard" draftKey="cancel-pending" />);
-    typeText("Keep my words");
-    pressKey("Enter", { metaKey: true });
-    await flushAsync();
-    await flushAsync();
-    expect(loadDraftSubmission("cancel-pending")?.request?.body).toBe("Keep my words");
-    const cancel = Array.from(container.querySelectorAll("button")).find(
-      (button) => button.textContent === "Cancel",
-    )!;
-    flushSync(() => cancel.click());
-    await flushAsync();
-    expect(container.textContent).not.toContain("Sending when reconnected…");
-    expect(editable().textContent).toBe("Keep my words");
-    expect(loadDraftSubmission("cancel-pending")).toBeNull();
-    expect(sendButton().disabled).toBe(false);
-    expect(onAdd).toHaveBeenCalledTimes(1);
-  });
-
-  it("puts the text back with readable copy when a resend is rejected", async () => {
-    const { ApiError } = await import("../../api/client");
-    const onAdd = vi
-      .fn()
-      .mockRejectedValueOnce(new CommentSubmissionUnknownError())
-      .mockRejectedValueOnce(new ApiError("Forbidden", 403, { error: "Forbidden" }));
-    render(<TaskChatComposer onAdd={onAdd} workMode="standard" draftKey="rejected-resend" />);
-    typeText("Rejected later");
-    pressKey("Enter", { metaKey: true });
-    await flushAsync();
-    await flushAsync();
-    const resend = Array.from(container.querySelectorAll("button")).find(
-      (button) => button.textContent === "Resend now",
-    )!;
-    flushSync(() => resend.click());
-    await flushAsync();
-    await flushAsync();
-    expect(onAdd).toHaveBeenCalledTimes(2);
-    expect(container.textContent).not.toContain("Sending when reconnected…");
-    expect(editable().textContent).toBe("Rejected later");
-    expect(container.textContent).toContain("Forbidden");
-    expect(loadDraftSubmission("rejected-resend")).toBeNull();
-  });
-
-  it("resends a comment sent before the session loaded once the account is known", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const onAdd = vi
-      .fn()
-      .mockRejectedValueOnce(new CommentSubmissionUnknownError())
-      .mockResolvedValue(undefined);
-    render(
-      <QueryClientProvider client={client}>
-        <TaskChatComposer onAdd={onAdd} workMode="standard" draftKey="owner-late" />
-      </QueryClientProvider>,
-    );
-    typeText("Sent before the session");
-    pressKey("Enter", { metaKey: true });
-    await flushAsync();
-    await flushAsync();
-    // Until the account is known the send cannot be replayed.
-    const resendButton = () => Array.from(container.querySelectorAll("button")).find(
-      (button) => button.textContent === "Resend now",
-    );
-    expect(resendButton()).toBeUndefined();
-
-    act(() => {
-      client.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-    });
-    await flushAsync();
-    await flushAsync();
-    expect(loadDraftSubmission("owner-late")?.requestOwner).toBe("user-1");
-    expect(container.textContent).toContain("Sending when reconnected…");
-    flushSync(() => resendButton()!.click());
-    await flushAsync();
-    await flushAsync();
-    expect(onAdd).toHaveBeenCalledTimes(2);
-    expect(onAdd.mock.calls[1]?.[4]).toBe(onAdd.mock.calls[0]?.[4]);
-    expect(container.textContent).not.toContain("Sending when reconnected…");
-    client.clear();
-  });
-
-  it("never binds an account to a stored send that has no owner", async () => {
-    const key = "owner-unknown-stored";
-    saveDraft(key, "Stored without owner");
-    saveDraftSubmission(key, {
-      attemptId: "baf8228f-0be7-45ae-a104-6fbe0af6f1d3",
-      reviewed: false,
-      request: { body: "Stored without owner" },
-    });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(queryKeys.auth.session, { user: { id: "user-1" } });
-    const onAdd = vi.fn();
-    render(
-      <QueryClientProvider client={client}>
-        <TaskChatComposer onAdd={onAdd} workMode="standard" draftKey={key} />
-      </QueryClientProvider>,
-    );
-    await flushAsync();
-    expect(Array.from(container.querySelectorAll("button")).some(
-      (button) => button.textContent === "Resend now",
-    )).toBe(false);
-    expect(loadDraftSubmission(key)?.requestOwner).toBeUndefined();
-    expect(onAdd).not.toHaveBeenCalled();
-    client.clear();
   });
 
   it("restores an in-flight submission as uncertain only for its exact task key", async () => {
@@ -806,30 +609,7 @@ describe("TaskChatComposer", () => {
     expect(onAttachImage).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps a failed upload and retries it only when asked", async () => {
-    const id = "9af8228f-0be7-45ae-a104-6fbe0af6f1d3";
-    const { ApiError } = await import("../../api/client");
-    const onAttachImage = vi
-      .fn()
-      .mockRejectedValueOnce(new ApiError("Unavailable", 503, { error: "tenant_app_unavailable" }))
-      .mockResolvedValue({ id, contentPath: `/api/attachments/${id}/content`, originalFilename: "notes.txt" });
-    render(<TaskChatComposer onAdd={vi.fn()} workMode="standard" onAttachImage={onAttachImage} />);
-    pasteFiles([new File(["bytes"], "notes.txt", { type: "text/plain" })]);
-    await flushAsync();
-    expect(container.textContent).toContain("Paperclip is restarting or updating");
-    expect(container.textContent).not.toContain("tenant_app_unavailable");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(onAttachImage).toHaveBeenCalledTimes(1);
-    const retry = container.querySelector<HTMLButtonElement>('button[aria-label="Retry notes.txt"]')!;
-    flushSync(() => retry.click());
-    await flushAsync();
-    expect(onAttachImage).toHaveBeenCalledTimes(2);
-    expect(container.querySelector('button[aria-label="Retry notes.txt"]')).toBeNull();
-    expect(container.textContent).not.toContain("Paperclip is restarting or updating");
-    expect(sendButton().disabled).toBe(false);
-  });
-
-  it("holds submission while an image upload is pending and binds its receipt", async () => {
+  it("holds submission while an inline image upload is pending and binds its receipt", async () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     const id = "5e5f9946-c706-4785-8988-d4d6f0f499ab";
     let resolveUpload!: (value: unknown) => void;
@@ -844,7 +624,10 @@ describe("TaskChatComposer", () => {
       onAttachImage: onAttachImage,
     });
     typeText("Inspect the picture.");
-    pasteFiles([new File(["png"], "image.png", { type: "image/png" })]);
+    const handler = mdxEditorMockState.imagePluginOptions!.imageUploadHandler!;
+    const upload = handler(
+      new File(["png"], "image.png", { type: "image/png" }),
+    );
     await flushAsync();
     expect(sendButton().disabled).toBe(true);
     pressKey("Enter", { metaKey: true });
@@ -854,9 +637,9 @@ describe("TaskChatComposer", () => {
       contentPath: `/api/attachments/${id}/content`,
       originalFilename: "image.png",
     });
+    const url = await upload;
+    typeText(`Inspect the picture.\n\n![image](${url})`);
     await flushAsync();
-    expect(editable().textContent).toBe("Inspect the picture.");
-    expect(container.querySelector('img[alt="image.png"]')).not.toBeNull();
     flushSync(() => sendButton().click());
     await flushAsync();
     expect(onAdd.mock.calls[0]?.[3]).toEqual([id]);
@@ -899,8 +682,12 @@ describe("TaskChatComposer", () => {
       new File(["two"], "two.txt", { type: "text/plain" }),
     ]);
     await flushAsync();
-    pasteFiles([new File(["png"], "three.png", { type: "image/png" }), new File(["png"], "removed.png", { type: "image/png" })]);
-    typeText("Only this picture remains");
+    const handler = mdxEditorMockState.imagePluginOptions!.imageUploadHandler!;
+    const retainedImage = await handler(
+      new File(["png"], "three.png", { type: "image/png" }),
+    );
+    await handler(new File(["png"], "removed.png", { type: "image/png" }));
+    typeText(`Only this picture remains ![three](${retainedImage})`);
     await flushAsync();
     flushSync(() =>
       container
@@ -909,7 +696,6 @@ describe("TaskChatComposer", () => {
         )!
         .click(),
     );
-    flushSync(() => container.querySelector<HTMLButtonElement>('button[aria-label="Remove removed.png"]')!.click());
     flushSync(() => sendButton().click());
     await flushAsync();
     expect(onAdd.mock.calls[0]?.[3]).toEqual([receipts[0], receipts[2]]);
@@ -917,7 +703,7 @@ describe("TaskChatComposer", () => {
     expect(onAdd.mock.calls[0]?.[0]).not.toContain("removed.png");
   });
 
-  it("restores file and image previews after a fresh composer mount", async () => {
+  it("restores file and inline image receipts after a fresh composer mount", async () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     const ids = [
       "9af8228f-0be7-45ae-a104-6fbe0af6f1d3",
@@ -940,15 +726,17 @@ describe("TaskChatComposer", () => {
     render(<TaskChatComposer {...props} />);
     pasteFiles([new File(["text"], "file.txt", { type: "text/plain" })]);
     await flushAsync();
-    pasteFiles([new File(["png"], "clipboard-image", { type: "image/png" })]);
-    typeText("Inspect both files");
+    const url = await mdxEditorMockState.imagePluginOptions!
+      .imageUploadHandler!(
+      new File(["png"], "image.png", { type: "image/png" }),
+    );
+    typeText(`Inspect both files ![image](${url})`);
     await flushAsync();
     render(<div />);
     render(<TaskChatComposer {...props} />);
     await flushAsync();
     expect(container.textContent).toContain("file.txt");
-    expect(editable().textContent).toBe("Inspect both files");
-    expect(container.querySelector('img[alt="clipboard-image"]')?.getAttribute("src")).toBe(`/api/attachments/${ids[1]}/content`);
+    expect(editable().textContent).toContain(url);
     flushSync(() => sendButton().click());
     await flushAsync();
     expect(onAdd.mock.calls[0]?.[3]).toEqual(ids);
@@ -956,7 +744,7 @@ describe("TaskChatComposer", () => {
     expect(localStorage.getItem("receipt-reload:attachments:v1")).toBeNull();
   });
 
-  it("removes a pending image without a late insertion or restored receipt", async () => {
+  it("removes a pending inline image without a late insertion or restored receipt", async () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     let resolveUpload!: (value: unknown) => void;
     const onAttachImage = vi.fn().mockReturnValue(
@@ -971,7 +759,10 @@ describe("TaskChatComposer", () => {
       draftKey: "removed-pending",
     });
     typeText("Keep this text");
-    pasteFiles([new File(["png"], "pending.png", { type: "image/png" })]);
+    const upload = mdxEditorMockState.imagePluginOptions!.imageUploadHandler!(
+      new File(["png"], "pending.png", { type: "image/png" }),
+    );
+    const rejected = expect(upload).rejects.toThrow("Attachment was removed");
     await flushAsync();
     expect(container.textContent).toContain("pending.png");
     expect(sendButton().disabled).toBe(true);
@@ -987,6 +778,7 @@ describe("TaskChatComposer", () => {
       contentPath:
         "/api/attachments/9af8228f-0be7-45ae-a104-6fbe0af6f1d3/content",
     });
+    await rejected;
     await flushAsync();
     expect(editable().textContent).toBe("Keep this text");
     expect(localStorage.getItem("removed-pending:attachments:v1")).toBeNull();
@@ -1065,7 +857,7 @@ describe("TaskChatComposer", () => {
     render(<TaskChatComposer onAdd={vi.fn()} workMode="standard" mobile />);
 
     expect(editable().dataset.contentClassName).toContain("min-h-(--sz-48px)");
-    expect(editable().dataset.contentClassName).toContain("max-h-(--tc-composer-editor-max-height)");
+    expect(editable().dataset.contentClassName).toContain("max-h-(--sz-28dvh)");
   });
 
   it("submits the trimmed body on Cmd+Enter and clears the draft", async () => {
@@ -1095,17 +887,62 @@ describe("TaskChatComposer", () => {
     expect(onAdd).toHaveBeenCalledWith("hello", undefined, undefined, undefined, expect.any(String));
   });
 
-  it("does not submit on plain Enter or Shift+Enter (newline stays with the editor)", async () => {
+  it("keeps Shift+Enter as a newline and sends on Enter", async () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     render(<TaskChatComposer onAdd={onAdd} workMode="standard" />);
 
     typeText("line one");
-    pressKey("Enter");
     pressKey("Enter", { shiftKey: true });
-    await flushAsync();
-
     expect(onAdd).not.toHaveBeenCalled();
     expect(editable().textContent).toBe("line one");
+    pressKey("Enter");
+    await flushAsync();
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(onAdd.mock.calls[0][0]).toBe("line one");
+  });
+
+  it("uses Enter for newlines only when the Chat preference is changed", async () => {
+    const onAdd = vi.fn().mockResolvedValue(undefined);
+    render(<TaskChatComposer onAdd={onAdd} workMode="standard" />);
+    typeText("line one");
+    act(() => setChatSendOnEnter(false));
+
+    pressKey("Enter");
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(sendButton().title).toBe("Send (⌘/Ctrl+Enter)");
+    pressKey("Enter", { ctrlKey: true });
+    await flushAsync();
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])("sends once on Enter in conversationMode=%s", async (conversationMode) => {
+    let finish!: () => void;
+    const onAdd = vi.fn().mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+    render(<TaskChatComposer onAdd={onAdd} workMode="standard" conversationMode={conversationMode} />);
+    pressKey("Enter");
+    expect(onAdd).not.toHaveBeenCalled();
+    typeText("hello");
+    pressKey("Enter", { isComposing: true });
+    pressKey("Enter", { keyCode: 229 });
+    pressKey("Enter", { repeat: true });
+    expect(onAdd).not.toHaveBeenCalled();
+    pressKey("Enter");
+    typeText("next draft");
+    pressKey("Enter");
+    sendButton().click();
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    finish();
+    await flushAsync();
+    expect(editable().textContent).toBe("next draft");
+  });
+
+  it("blocks Enter when disabled and shows the message shortcut hint", () => {
+    const onAdd = vi.fn();
+    render(<TaskChatComposer onAdd={onAdd} workMode="standard" disabled />);
+    typeText("hello");
+    pressKey("Enter");
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(sendButton().title).toContain("Shift+Enter for newline");
   });
 
   it("cycles the pending mode with Shift+Tab and applies it on submit", async () => {
@@ -1272,7 +1109,7 @@ describe("TaskChatComposer", () => {
     expect(send.classList).toContain("disabled:opacity-100");
   });
 
-  it("passes reopen=true when the issue resumes-to-todo and the assignee is an agent", async () => {
+  it("leaves reopening to the server when replying on a Done task", async () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     renderComposer({
       onAdd: onAdd,
@@ -1285,7 +1122,7 @@ describe("TaskChatComposer", () => {
     pressKey("Enter", { metaKey: true });
     await flushAsync();
 
-    expect(onAdd).toHaveBeenCalledWith("wake up", true, undefined, undefined, expect.any(String));
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith("wake up", undefined, undefined, undefined, expect.any(String));
   });
 
   it("shows the add menu only when at least one action is available", () => {
@@ -1314,62 +1151,32 @@ describe("TaskChatComposer", () => {
     expect(openPicker).toHaveBeenCalledOnce();
   });
 
-  it.each(["picker", "drop", "page drop"])("uploads images from %s into a preview row above the text", async (source) => {
-    const onAdd = vi.fn();
-    const onAttachImage = vi.fn().mockResolvedValue({ contentPath: "/attachments/shot.png" });
-    renderComposer({ onAdd, workMode: "standard", onAttachImage });
-    typeText("Review this image");
+  it("wires the editor's inline image upload to onAttachImage and returns the attachment URL", async () => {
+    const onAttachImage = vi.fn().mockResolvedValue({
+      contentPath: "/attachments/shot.png",
+      originalFilename: "shot.png",
+    });
+    renderComposer({
+      onAdd: vi.fn(),
+      workMode: "standard",
+      onAttachImage: onAttachImage,
+    });
+
+    const handler = mdxEditorMockState.imagePluginOptions?.imageUploadHandler;
+    expect(handler).toBeTypeOf("function");
+
     const file = new File(["png-bytes"], "shot.png", { type: "image/png" });
-    if (source === "picker") {
-      const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-      Object.defineProperty(input, "files", { value: [file] });
-      flushSync(() => input.dispatchEvent(new Event("change", { bubbles: true })));
-    } else {
-      const event = new Event("drop", { bubbles: true, cancelable: true });
-      Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files: [file] } });
-      flushSync(() => (source === "page drop" ? document.body : editable()).dispatchEvent(event));
-      expect(event.defaultPrevented).toBe(true);
-    }
-    await flushAsync();
-    const row = container.querySelector('[data-testid="task-chat-composer-images"]')!;
-    expect(row.querySelector('img')?.getAttribute("src")).toMatch(/^blob:/);
-    expect(row.compareDocumentPosition(editable()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(editable().textContent).toBe("Review this image");
-    expect(mdxEditorMockState.imagePluginOptions?.imageUploadHandler).toBeUndefined();
-    flushSync(() => sendButton().click());
-    await flushAsync();
-    expect(onAdd.mock.calls[0]?.[0]).toBe("Review this image\n\n![shot.png](/attachments/shot.png)");
+    await expect(handler!(file)).resolves.toBe("/attachments/shot.png");
+    expect(onAttachImage).toHaveBeenCalledWith(file);
+    // Inline images do not go through the attachment chip row.
+    expect(
+      container.querySelector('[data-testid="task-chat-composer-attachments"]'),
+    ).toBeNull();
   });
 
-  it("keeps failed image uploads in the preview row for retry without changing the text", async () => {
-    const onAdd = vi.fn();
-    const onAttachImage = vi.fn().mockRejectedValueOnce(new Error("Too large"))
-      .mockResolvedValueOnce({ contentPath: "/attachments/retried.png" });
-    renderComposer({ onAdd, workMode: "standard", onAttachImage });
-    typeText("Keep the caption");
-    const file = new File(["png"], "retry.png", { type: "image/png" });
-    pasteFiles([file]);
-    await flushAsync();
-    expect(sendButton().disabled).toBe(true);
-    const retry = container.querySelector<HTMLButtonElement>('button[aria-label="Retry retry.png"]')!;
-    expect(retry).not.toBeNull();
-    flushSync(() => retry.click());
-    await flushAsync();
-    expect(onAttachImage).toHaveBeenCalledTimes(2);
-    expect(onAttachImage.mock.calls[1]?.[0]).toBe(file);
-    expect(editable().textContent).toBe("Keep the caption");
-    expect(sendButton().disabled).toBe(false);
-    flushSync(() => sendButton().click());
-    await flushAsync();
-    expect(onAdd.mock.calls[0]?.[0]).toBe("Keep the caption\n\n![retry.png](/attachments/retried.png)");
-  });
-
-  it("keeps existing image Markdown editable without an inline upload handler", () => {
-    localStorage.setItem("image-draft", "Caption\n\n![old image](/api/attachments/old/content)");
-    render(<TaskChatComposer onAdd={vi.fn()} workMode="standard" draftKey="image-draft" />);
-    expect(editable().textContent).toContain("![old image](/api/attachments/old/content)");
-    expect(mdxEditorMockState.imagePluginOptions).not.toBeNull();
-    expect(mdxEditorMockState.imagePluginOptions?.imageUploadHandler).toBeUndefined();
+  it("does not register the image plugin without an upload handler", () => {
+    render(<TaskChatComposer onAdd={vi.fn()} workMode="standard" />);
+    expect(mdxEditorMockState.imagePluginOptions).toBeNull();
   });
 
   it("attaches pasted non-image files to the chip row and posts a link reference", async () => {
@@ -1417,6 +1224,23 @@ describe("TaskChatComposer", () => {
     expect(
       container.querySelector('[data-testid="task-chat-composer-attachments"]'),
     ).toBeNull();
+  });
+
+  it("blocks same-tick Enter and click duplicates for an attachment-only message", async () => {
+    let finish!: () => void;
+    const onAdd = vi.fn().mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+    const onAttachImage = vi.fn().mockResolvedValue({ contentPath: "/attachments/notes.txt", originalFilename: "notes.txt" });
+    render(<TaskChatComposer onAdd={onAdd} workMode="standard" onAttachImage={onAttachImage} />);
+    pasteFiles([new File(["plain"], "notes.txt", { type: "text/plain" })]);
+    await flushAsync();
+    flushSync(() => {
+      for (let i = 0; i < 2; i++) editable().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      sendButton().click();
+    });
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(onAdd.mock.calls[0][0]).toBe("[notes.txt](/attachments/notes.txt)");
+    finish();
+    await flushAsync();
   });
 
   it("appends file references after typed prose on submit", async () => {
@@ -1560,7 +1384,7 @@ describe("TaskChatComposer", () => {
     expect(chips?.textContent).toContain("Too large");
   });
 
-  it("handles mixed image and document pastes without inserting images into the editor", async () => {
+  it("leaves pasted images to the editor's image plugin (no chip, paste not swallowed)", async () => {
     const onAttachImage = vi.fn().mockResolvedValue({
       contentPath: "/attachments/notes.txt",
       originalFilename: "notes.txt",
@@ -1576,17 +1400,15 @@ describe("TaskChatComposer", () => {
     const paste = pasteFiles([image, text]);
     await flushAsync();
 
-    expect(paste.defaultPrevented).toBe(true);
+    // Mixed paste: the non-image is chipped, the image flows through untouched.
+    expect(paste.defaultPrevented).toBe(false);
     const chips = container.querySelector(
       '[data-testid="task-chat-composer-attachments"]',
     )!;
     expect(chips.textContent).toContain("notes.txt");
     expect(chips.textContent).not.toContain("shot.png");
-    expect(container.querySelector('img[alt="shot.png"]')).not.toBeNull();
-    expect(editable().textContent).toBe("");
-    expect(onAttachImage).toHaveBeenCalledTimes(2);
+    expect(onAttachImage).toHaveBeenCalledTimes(1);
     expect(onAttachImage).toHaveBeenCalledWith(text);
-    expect(onAttachImage).toHaveBeenCalledWith(image);
   });
 
   it("inserts an @-mention from the autocomplete menu and posts it", async () => {
@@ -2154,42 +1976,6 @@ describe("TaskChatComposer", () => {
     expect(onAdd.mock.calls[1][4]).not.toBe(onAdd.mock.calls[0][4]);
   });
 
-  it("shows model controls only in Coordinator chat and submits the choice without reassignment", async () => {
-    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-    const catalog = vi.spyOn(agentsApi, "adapterModels").mockResolvedValue([{ id: "gpt-6-astra", label: "GPT-6 Astra" }]);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const agent = { id: "chat-agent", name: "Mira", adapterType: "codex_local", adapterConfig: { model: "gpt-6-sol" } } as unknown as Agent;
-    const agents = new Map([[agent.id, agent]]);
-    const onAdd = vi.fn().mockResolvedValue(undefined);
-    const paint = (coordinator: boolean) => render(<QueryClientProvider client={client}><CoordinatorPresentation.Provider value={coordinator}>
-      <TaskChatComposer onAdd={onAdd} conversationMode companyId="chat-company" workMode="standard"
-        currentAssigneeValue="agent:chat-agent" suggestedAssigneeValue="agent:someone-else" modelAgents={agents}
-        reassignOptions={[{ id: "agent:chat-agent", label: "Mira" }]} />
-    </CoordinatorPresentation.Provider></QueryClientProvider>);
-    try {
-      paint(false);
-      expect(container.querySelector('[aria-label="Select model and effort"]')).toBeNull();
-      paint(true);
-      await flushAsync();
-      expect(container.querySelector('[aria-label="Select assignee"]')).toBeNull();
-      await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Select model and effort"]')!.click());
-      await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Choose exact model"]')!.click());
-      const option = [...document.querySelectorAll<HTMLButtonElement>('button[role="option"]')].find(item => item.textContent?.startsWith("GPT-6 Astra"))!;
-      await act(async () => option.click());
-      const range = document.querySelector<HTMLInputElement>('input[aria-label="Effort"]')!;
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(range, "3");
-        range.dispatchEvent(new Event("change", { bubbles: true }));
-        range.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-      typeText("Please outline the launch.");
-      await act(async () => sendButton().click());
-      expect(onAdd).toHaveBeenCalledWith("Please outline the launch.", undefined, undefined, undefined, expect.any(String), { model: "gpt-6-astra", effort: "high", fast: false });
-    } finally {
-      render(<></>); client.clear(); catalog.mockRestore(); vi.unstubAllGlobals();
-    }
-  });
-
   describe("paused task takeover", () => {
     it("allows only standalone /new to resume a paused conversation through the normal composer", async () => {
       const onAdd = vi.fn().mockResolvedValue(undefined);
@@ -2641,13 +2427,10 @@ describe("TaskChatComposer", () => {
       const byLabel = (label: string) =>
         buttons().find((button) => button.textContent?.trim() === label);
 
-      // Page 1: required, so no Skip. Next explains a missing answer only
-      // after an attempt; selecting an answer still does not navigate.
+      // Page 1: required, so no Skip; Next waits for an answer. Answering
+      // enables Next but stays put — only Next moves on.
       expect(byLabel("Skip")).toBeUndefined();
-      expect(byLabel("Next")?.disabled).toBe(false);
-      flushSync(() => byLabel("Next")?.click());
-      expect(container.textContent).toContain("This question is required.");
-      expect(container.textContent).toContain("Where?");
+      expect(byLabel("Next")?.disabled).toBe(true);
       flushSync(() => byLabel("Staging")?.click());
       await flushAsync();
       expect(container.textContent).toContain("Where?");
@@ -2710,8 +2493,7 @@ describe("TaskChatComposer", () => {
       await flushAsync();
       expect(container.textContent).toContain("1 of 3");
       expect(container.querySelector('[data-testid="question-other-answer-composer"]')).not.toBeNull();
-      expect(byLabel("Next").disabled).toBe(false);
-      expect(container.querySelector('[role="alert"]')).toBeNull();
+      expect(byLabel("Next").disabled).toBe(true);
       flushSync(() => {
         if (input === "click") byLabel("SQLite").click();
         else byLabel("SQLite").dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
@@ -3174,113 +2956,6 @@ describe("TaskChatComposer", () => {
 
 describe("composer Stop", () => {
   function stopButton() { return container.querySelector<HTMLButtonElement>('[data-testid="task-chat-composer-stop"]'); }
-
-  function nativeStopAwaitingContainment(): HeartbeatRun & { runtimeMode: "native" } {
-    const observed: Partial<HeartbeatRun> & { runtimeMode: "native" } = {
-      id: "run", companyId: "company", status: "cancelled", runtimeMode: "native",
-      resultJson: { executionCancellation: { state: "requested" }, nativeCancellation: {
-        schema: "paperclip.native-cancellation.v1", runId: "run", companyId: "company",
-        scope: "run", dispatched: true, dispatchState: "acknowledged",
-      } } };
-    return observed as HeartbeatRun & { runtimeMode: "native" };
-  }
-
-  it.each([{ runIds: ["first"] }, { runIds: ["first", "second"] }])("clears a timed-out Stop only after every exact target is confirmed: $runIds", async ({ runIds }) => {
-    vi.useFakeTimers();
-    try {
-      const onStop = vi.fn(() => waitForStoppedRuns(runIds, {
-        getRun: vi.fn(async id => ({ ...nativeStopAwaitingContainment(), id })), timeoutMs: 1000,
-      }));
-      const onAdd = vi.fn();
-      render(<TaskChatComposer workMode="standard" onAdd={onAdd} onStop={onStop} />);
-      flushSync(() => stopButton()!.click());
-      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-      expect(container.querySelector('[role="alert"]')?.textContent).toContain("stop was requested");
-      render(<TaskChatComposer workMode="standard" onAdd={onAdd} confirmedStoppedRunIds={new Set(["unrelated"])} />);
-      await act(async () => {});
-      expect(container.querySelector('[role="alert"]')).not.toBeNull();
-      if (runIds.length > 1) {
-        render(<TaskChatComposer workMode="standard" onAdd={onAdd} confirmedStoppedRunIds={new Set([runIds[0]])} />);
-        await act(async () => {});
-        expect(container.querySelector('[role="alert"]')).not.toBeNull();
-      }
-      render(<TaskChatComposer workMode="standard" onAdd={onAdd} confirmedStoppedRunIds={new Set(runIds)} />);
-      await act(async () => {});
-      expect(container.querySelector('[role="alert"]')).toBeNull();
-      expect(onAdd).not.toHaveBeenCalled();
-    } finally { vi.useRealTimers(); }
-  });
-
-  it("keeps a newer Stop attempt independent of an earlier target's confirmation", async () => {
-    vi.useFakeTimers();
-    try {
-      const attempt = (id: string) => () => waitForStoppedRuns([id], {
-        getRun: vi.fn(async () => ({ ...nativeStopAwaitingContainment(), id })), timeoutMs: 1000,
-      });
-      render(<TaskChatComposer workMode="standard" onAdd={vi.fn()} onStop={attempt("first")} />);
-      flushSync(() => stopButton()!.click());
-      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-      render(<TaskChatComposer workMode="standard" onAdd={vi.fn()} onStop={attempt("second")} />);
-      flushSync(() => stopButton()!.click());
-      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-      render(<TaskChatComposer workMode="standard" onAdd={vi.fn()} confirmedStoppedRunIds={new Set(["first"])} />);
-      await act(async () => {});
-      expect(container.querySelector('[role="alert"]')).not.toBeNull();
-      render(<TaskChatComposer workMode="standard" onAdd={vi.fn()} confirmedStoppedRunIds={new Set(["second"])} />);
-      await act(async () => {});
-      expect(container.querySelector('[role="alert"]')).toBeNull();
-    } finally { vi.useRealTimers(); }
-  });
-
-  it("retains an ordinary Stop error when unrelated stop proof arrives", async () => {
-    render(<TaskChatComposer workMode="standard" onAdd={vi.fn()} onStop={async () => { throw new Error("Stop permission denied"); }} />);
-    flushSync(() => stopButton()!.click()); await flushAsync();
-    render(<TaskChatComposer workMode="standard" onAdd={vi.fn()} confirmedStoppedRunIds={new Set(["run"])} />);
-    await flushAsync();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe("Stop permission denied");
-  });
-
-  it("finishes one Stop without a stale warning when the server proves containment after native acknowledgement", async () => {
-    const requested = nativeStopAwaitingContainment();
-    let publishContainment!: (value: HeartbeatRun) => void;
-    const getRun = vi.fn(() => new Promise<HeartbeatRun>(resolve => { publishContainment = resolve; }));
-    const onStop = vi.fn(() => waitForStoppedRuns([requested.id], { initialRuns: [requested], getRun }));
-    const onAdd = vi.fn();
-    render(<TaskChatComposer workMode="standard" onAdd={onAdd} onStop={onStop} />);
-    flushSync(() => stopButton()!.click());
-    await flushAsync();
-    expect(stopButton()?.getAttribute("aria-label")).toBe("Stopping…");
-    expect(getRun).toHaveBeenCalledExactlyOnceWith(requested.id);
-    expect(container.querySelector('[role="alert"]')).toBeNull();
-
-    // The run can already appear Stopped while the independent execution proof
-    // is settling. Removing the action must neither prove Stop nor erase a draft.
-    render(<TaskChatComposer workMode="standard" onAdd={onAdd} />);
-    typeText("Keep this note.");
-    await act(async () => publishContainment({ ...requested, resultJson: { ...requested.resultJson,
-      executionCancellation: { state: "acknowledged", proof: "provider_termination_receipt" } } }));
-    await flushAsync();
-    expect(onStop).toHaveBeenCalledOnce();
-    expect(onAdd).not.toHaveBeenCalled();
-    expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(editable().textContent).toBe("Keep this note.");
-  });
-
-  it("does not mistake a native acknowledgement or disappearing Stop action for physical containment", async () => {
-    vi.useFakeTimers();
-    try {
-      const requested = nativeStopAwaitingContainment();
-      const getRun = vi.fn(async () => requested);
-      const onStop = vi.fn(() => waitForStoppedRuns([requested.id], { initialRuns: [requested], getRun, timeoutMs: 1000 }));
-      render(<TaskChatComposer workMode="standard" onAdd={vi.fn()} onStop={onStop} />);
-      flushSync(() => stopButton()!.click());
-      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-      render(<TaskChatComposer workMode="standard" onAdd={vi.fn()} />);
-      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-      expect(onStop).toHaveBeenCalledOnce();
-      expect(container.querySelector('[role="alert"]')?.textContent).toContain("stop was requested");
-    } finally { vi.useRealTimers(); }
-  });
 
   it("switches Stop to Send with text, whitespace back to Stop, without interrupting on keyboard submit", async () => {
     const onStop = vi.fn(async () => {});

@@ -35,12 +35,6 @@ export const SUCCESSFUL_RUN_HANDOFF_OPTIONS = [
   "delegate_or_continue_from_checkpoint",
 ] as const;
 
-// Routine execution issues stay `in_progress` between cron fires by design — one
-// open issue is coalesced across dispatches (see issues_open_routine_execution_uq).
-// Their disposition is owned by the routine lifecycle, not by the missing-disposition
-// handoff, so a successful routine run must not be treated as a missing next step.
-const ROUTINE_EXECUTION_ORIGIN_KIND = "routine_execution";
-
 const PRODUCTIVE_SUCCESS_LIVENESS_STATES = new Set<RunLivenessState>([
   "advanced",
   "completed",
@@ -183,7 +177,7 @@ export function buildSuccessfulRunHandoffRequiredNotice(input: {
             keyValueRow("Missing disposition", "clear_next_step"),
             keyValueRow(
               "Valid dispositions",
-              "done, cancelled, in_review with an owner, blocked with blockers, delegated follow-up, or explicit continuation",
+              "Ready for Review, Cancelled, Blocked with blockers, delegated follow-up, or explicit continuation",
             ),
           ],
         },
@@ -445,7 +439,7 @@ export function buildSuccessfulRunHandoffInstruction(input: {
     "Choose **exactly one** outcome and perform the matching Paperclip action:",
     "",
     "**Is the issue finished?**",
-    "1. Mark it `done` (scope complete) or `cancelled` (intentionally stopped).",
+    "1. Submit the verified result as `in_review`, or mark it `cancelled` if intentionally stopped.",
     "",
     "**Does someone else need to look at it?**",
     "2. Move it to `in_review` with a real reviewer path — `executionState.currentParticipant`, a human owner via `assigneeUserId`, a pending issue-thread interaction, or a linked pending approval.",
@@ -499,9 +493,6 @@ export function decideSuccessfulRunHandoff(input: {
     return { kind: "skip", reason: "missing issue comment retry owns the next action" };
   }
   if (!issue) return { kind: "skip", reason: "issue not found" };
-  if (issue.originKind === ROUTINE_EXECUTION_ORIGIN_KIND) {
-    return { kind: "skip", reason: "routine execution owns its own disposition" };
-  }
   if (!agent) return { kind: "skip", reason: "agent not found" };
   if (issue.companyId !== run.companyId || agent.companyId !== run.companyId) {
     return { kind: "skip", reason: "company scope mismatch" };

@@ -1,4 +1,3 @@
-import { notifyChatRunMilestones } from "../chat-run-milestone-notifications.js";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   agents,
@@ -500,7 +499,6 @@ export async function restoreNativeChatReviewPresentationInTransaction(
     decisionId: string;
     resultId: string;
     assessmentId: string;
-    onlyWhenDue?: boolean;
   },
 ): Promise<boolean> {
   const [coordinator] = await db
@@ -520,8 +518,6 @@ export async function restoreNativeChatReviewPresentationInTransaction(
     .for("update")
     .limit(1);
   if (!coordinator) return false;
-  if (input.onlyWhenDue && (coordinator.leaseOwner !== null
-    || coordinator.nextAttemptAt !== null && coordinator.nextAttemptAt.getTime() > Date.now())) return false;
   const [decision] = await db
     .select()
     .from(statusDecisions)
@@ -577,28 +573,20 @@ export async function restoreNativeChatReviewPresentationInTransaction(
     assessmentId: input.assessmentId,
     externalChatReviewPresentation: { ...proof, decisionId: input.decisionId },
   };
-  const runOwner = and(
-    eq(heartbeatRuns.id, input.runId),
-    eq(heartbeatRuns.companyId, input.companyId),
-    eq(heartbeatRuns.nativeIssueId, input.issueId),
-    eq(heartbeatRuns.runtimeMode, "native"),
-  );
-  const projectedResult = sql`coalesce(${heartbeatRuns.resultJson}, '{}'::jsonb) || ${JSON.stringify(projection)}::jsonb`;
-  const [run] = await db.select({
-    needsUpdate: sql<boolean>`${projectedResult} is distinct from ${heartbeatRuns.resultJson}`,
-  }).from(heartbeatRuns).where(runOwner).for("update");
-  if (!run) return false;
-  // A valid existing projection still permits the caller to materialize its
-  // response. Replaying recovery must not rewrite it or signal another scan.
-  if (!run.needsUpdate) return true;
-  await notifyChatRunMilestones(db, input);
   const [updated] = await db
     .update(heartbeatRuns)
     .set({
-      resultJson: projectedResult,
+      resultJson: sql`coalesce(${heartbeatRuns.resultJson}, '{}'::jsonb) || ${JSON.stringify(projection)}::jsonb`,
       updatedAt: new Date(),
     })
-    .where(runOwner)
+    .where(
+      and(
+        eq(heartbeatRuns.id, input.runId),
+        eq(heartbeatRuns.companyId, input.companyId),
+        eq(heartbeatRuns.nativeIssueId, input.issueId),
+        eq(heartbeatRuns.runtimeMode, "native"),
+      ),
+    )
     .returning({ id: heartbeatRuns.id });
   return Boolean(updated);
 }

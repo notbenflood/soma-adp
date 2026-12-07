@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { flushSync } from "react-dom";
-import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,16 +54,15 @@ describe("PropertiesPanel", () => {
   let container: HTMLDivElement;
   let root: Root | null = null;
   let originalInnerWidth: number;
-  let queryClient: QueryClient;
 
   async function renderPanel({
     panelVisible = true,
     taskDetailLayout = false,
-    content = <div data-testid="panel-content">content</div>,
-  }: { panelVisible?: boolean; taskDetailLayout?: boolean; content?: ReactNode } = {}) {
-    mockPanelState.panelContent = content;
+  }: { panelVisible?: boolean; taskDetailLayout?: boolean } = {}) {
+    mockPanelState.panelContent = <div data-testid="panel-content">content</div>;
     mockPanelState.panelVisible = panelVisible;
     root ??= createRoot(container);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     flushSync(() => {
       root!.render(
         <QueryClientProvider client={queryClient}>
@@ -87,47 +85,6 @@ describe("PropertiesPanel", () => {
     mockClearPanelMaximizeRequest.mockClear();
     mockPanelState.panelMaximizeRequested = false;
     mockSandbox.enabled = false;
-    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  });
-
-  describe.each([false, true])("late content with classic interface %s", (classic) => {
-    beforeEach(() => {
-      mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-        enableStreamlinedUi: true,
-        enableClassicTaskInterface: classic,
-      });
-    });
-
-    it("keeps the same zero-width host when content arrives and leaves", async () => {
-      await renderPanel({ content: null });
-      const aside = container.querySelector("aside")!;
-      expect(aside).not.toBeNull();
-      expect(aside.style.width).toBe("0px");
-      expect(aside.hasAttribute("inert")).toBe(true);
-      expect(aside.getAttribute("aria-hidden")).toBe("true");
-      expect(aside.classList.contains("properties-panel-docked")).toBe(false);
-
-      await renderPanel();
-      expect(container.querySelector("aside")).toBe(aside);
-      expect(aside.style.width).toBe(classic ? "320px" : "322px");
-      expect(aside.hasAttribute("inert")).toBe(false);
-      expect(aside.classList.contains("properties-panel-docked")).toBe(true);
-
-      await renderPanel({ content: null });
-      expect(container.querySelector("aside")).toBe(aside);
-      expect(aside.style.width).toBe("0px");
-      expect(aside.classList.contains("properties-panel-docked")).toBe(false);
-      expect(mockSetPanelVisible).not.toHaveBeenCalled();
-    });
-
-    it("honors a hidden-panel preference when late content arrives", async () => {
-      await renderPanel({ panelVisible: false, content: null });
-      await renderPanel({ panelVisible: false });
-      const aside = container.querySelector("aside")!;
-      expect(aside.style.width).toBe("0px");
-      expect(aside.hasAttribute("inert")).toBe(true);
-      expect(mockSetPanelVisible).not.toHaveBeenCalled();
-    });
   });
 
   afterEach(() => {
@@ -141,65 +98,25 @@ describe("PropertiesPanel", () => {
     document.documentElement.style.removeProperty("--design-page-aside-width");
   });
 
-  describe("classic task interface on (legacy panel)", () => {
-    beforeEach(() => {
-      mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-        enableStreamlinedUi: true,
-        enableClassicTaskInterface: true,
-      });
-    });
-
-    it("renders the fixed-width panel with no grip and no maximize button", async () => {
-      await renderPanel();
-      const aside = container.querySelector("aside");
-      expect(aside).not.toBeNull();
-      expect(aside!.style.width).toBe("320px");
-      expect(aside!.querySelector('[role="separator"]')).toBeNull();
-      expect(container.querySelector('[aria-label="Maximize side panel"]')).toBeNull();
-      // Inner wrapper keeps the hardcoded width classes exactly as today.
-      expect(aside!.querySelector(".w-80")).not.toBeNull();
-    });
-
-    it("collapses to width 0 when the panel is hidden", async () => {
-      await renderPanel({ panelVisible: false });
-      const aside = container.querySelector("aside");
-      expect(aside!.style.width).toBe("0px");
-      expect(aside!.style.opacity).toBe("0");
-    });
-  });
 
   describe("classic task interface off (default resizable pane)", () => {
     beforeEach(() => {
       mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-        enableStreamlinedUi: true,
-        enableClassicTaskInterface: false,
+
+
       });
     });
 
-    it.each([false, true])("clamps late content to a narrowed viewport (task detail: %s)", async (taskDetailLayout) => {
-      const storageKey = taskDetailLayout
-        ? "taskChatRedesign.taskDetailPropertiesPaneWidth"
-        : "taskChatRedesign.propertiesPaneWidth";
-      window.localStorage.setItem(storageKey, "700");
-      await renderPanel({ taskDetailLayout, content: null });
-      const aside = container.querySelector("aside")!;
-
-      Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
-      await renderPanel({ taskDetailLayout });
-
-      expect(container.querySelector("aside")).toBe(aside);
-      expect(aside.style.width).toBe("344px");
-      expect(window.localStorage.getItem(storageKey)).toBe("700");
-    });
-
-    it("renders the Paper task-detail rail width with a drag grip and a maximize button", async () => {
+    it("renders the task-detail rail with a drag grip and no window controls", async () => {
       await renderPanel({ taskDetailLayout: true });
       const aside = container.querySelector("aside");
       expect(aside).not.toBeNull();
       expect(aside!.style.width).toBe("434px");
       expect(aside!.querySelector('[role="separator"][aria-label="Resize panel"]')).not.toBeNull();
-      expect(container.querySelector('[aria-label="Maximize side panel"]')).not.toBeNull();
-      const inner = aside!.querySelector<HTMLDivElement>(":scope > div:not([role]) > div");
+      expect(container.querySelector('[aria-label="Maximize side panel"]')).toBeNull();
+      expect(container.querySelector('[aria-label="Close side panel"]')).toBeNull();
+      expect(container.querySelector('[aria-label="Toggle side panel"]')).toBeNull();
+      const inner = aside!.querySelector<HTMLDivElement>(":scope > div:not([role])");
       expect(inner!.style.width).toBe("434px");
       expect(inner!.style.minWidth).toBe("434px");
       expect(aside!.querySelector("header")?.className).toContain(
@@ -229,26 +146,23 @@ describe("PropertiesPanel", () => {
       expect(aside.style.width).toBe("360px");
     });
 
-    it("removes the left divider only while the sidebar is maximized", async () => {
-      await renderPanel({ taskDetailLayout: true });
-      const aside = container.querySelector("aside")!;
-      const maximize = container.querySelector<HTMLButtonElement>(
-        '[aria-label="Maximize side panel"]',
-      )!;
-
-      expect(aside.querySelector(":scope > div:not([role]) > div")!.className).toContain("border-l");
-      maximize.click();
-      await flushReact();
-
-      expect(aside.querySelector(":scope > div:not([role]) > div")!.className).not.toContain("border-l");
-      expect(container.querySelector("section")?.getAttribute("data-maximized")).toBe("true");
-    });
-
-    it("consumes a pending deep-link maximize request on mount (LOOA-2181)", async () => {
+    it("restores the docked sidebar after a full-pane deep link", async () => {
       mockPanelState.panelMaximizeRequested = true;
       await renderPanel({ taskDetailLayout: true });
+      const aside = container.querySelector("aside")!;
+      const restore = Array.from(aside.querySelectorAll("button"))
+        .find((button) => button.textContent === "Restore sidebar")!;
+
+      expect(aside.className).not.toContain("border-l");
       expect(mockClearPanelMaximizeRequest).toHaveBeenCalled();
       expect(container.querySelector("section")?.getAttribute("data-maximized")).toBe("true");
+      mockPanelState.panelMaximizeRequested = false;
+      await renderPanel({ taskDetailLayout: true });
+      restore.click();
+      await flushReact();
+      expect(aside.className).toContain("border-l");
+      expect(container.querySelector("section")?.getAttribute("data-maximized")).toBe("false");
+      expect(aside.textContent).not.toContain("Restore sidebar");
     });
 
     it("holds a deep-link maximize request while the panel is hidden", async () => {
@@ -256,17 +170,6 @@ describe("PropertiesPanel", () => {
       await renderPanel({ panelVisible: false });
       expect(mockClearPanelMaximizeRequest).not.toHaveBeenCalled();
       expect(container.querySelector("section")?.getAttribute("data-maximized")).not.toBe("true");
-    });
-
-    it("uses an X to close the Streamlined task-detail sidebar", async () => {
-      await renderPanel({ taskDetailLayout: true });
-      const close = container.querySelector<HTMLButtonElement>('[aria-label="Close side panel"]');
-      expect(close).not.toBeNull();
-      expect(close!.querySelector(".lucide-x")).not.toBeNull();
-      expect(container.querySelector('[aria-label="Toggle side panel"]')).toBeNull();
-
-      close!.click();
-      expect(mockSetPanelVisible).toHaveBeenCalledWith(false);
     });
 
     it("keeps the production toggle control outside Streamlined task detail", async () => {
@@ -306,32 +209,4 @@ describe("PropertiesPanel", () => {
     });
   });
 
-  describe("Streamlined UI off", () => {
-    beforeEach(() => {
-      mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-        enableStreamlinedUi: false,
-        enableClassicTaskInterface: false,
-      });
-    });
-
-    it("restores master's default resizable panel rather than the classic panel", async () => {
-      await renderPanel({ taskDetailLayout: true });
-      const aside = container.querySelector("aside");
-      expect(aside).not.toBeNull();
-      expect(aside!.style.width).toBe("322px");
-      expect(aside!.querySelector('[role="separator"][aria-label="Resize panel"]')).not.toBeNull();
-      expect(container.querySelector('[aria-label="Maximize side panel"]')).not.toBeNull();
-    });
-
-    it("still honors the independent Classic Task Interface preference", async () => {
-      mockInstanceSettingsApi.getExperimental.mockResolvedValue({
-        enableStreamlinedUi: false,
-        enableClassicTaskInterface: true,
-      });
-      await renderPanel({ taskDetailLayout: true });
-      const aside = container.querySelector("aside");
-      expect(aside!.style.width).toBe("320px");
-      expect(aside!.querySelector('[role="separator"]')).toBeNull();
-    });
-  });
 });

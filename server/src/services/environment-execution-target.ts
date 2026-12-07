@@ -263,29 +263,16 @@ export async function resolveEnvironmentExecutionTarget(input: {
       throw new Error("Plugin environment does not provide native Runner task execution");
     }
     // The Runner resolves its workspace locally; this is only a relative scope marker.
-    const acquisition:SandboxLeaseAcquisition = {outcome:lease.metadata?.runnerTaskReused === true ? "resumed" : "created",providerLeaseId:lease.providerLeaseId!};
-    const target: Extract<AdapterExecutionTarget,{kind:"remote";transport:"sandbox"}> = {
-      kind: "remote", transport: "sandbox", providerKey: lease.provider ?? "plugin",
+    return {
+      kind: "remote", transport: "sandbox", providerKey: "plugin",
       environmentId: input.environment.id, leaseId: lease.id, remoteCwd: ".",
-      runnerLifecyclePolicy: lease.metadata?.runnerTaskLifecyclePolicy as { mode: "warm"; idleTimeoutMs: number } | undefined ?? { mode: "per_turn", idleTimeoutMs: null },
-      reusableLeaseConfigured: lease.leasePolicy === "reuse_by_environment",
-      effectiveCapabilities: { reusableLeases: lease.leasePolicy === "reuse_by_environment", nativeSyncIn: false, nativeSyncOut: false,
-        persistentProcessSessions: false, independentControlCommands: false, incrementalSessionOutput: false,
-        concurrentSyncOperations: false, duplexCommandStream: false, runnerWebSocketIngress: true },
-      sandboxLeaseAcquisition:acquisition,
+      runnerLifecyclePolicy: { mode: "per_turn", idleTimeoutMs: null },
+      sandboxLeaseAcquisition: { outcome: "created", providerLeaseId: lease.providerLeaseId! },
       ...(lease.metadata?.runnerTaskProbe ? { runnerTaskProbe: lease.metadata.runnerTaskProbe as { runId: string; sessionId: string } } : {}),
-      runnerTask: async (operation, context) => {
-        const result = await runtime.task({ companyId: input.companyId, leaseId: lease.id,
-          operation: environmentTaskOperationSchema.parse(operation),
-          ...(context?.executionContext ? { executionContext: context.executionContext } : {}) });
-        if (result.kind === "description" && result.taskId !== acquisition.providerLeaseId) {
-          acquisition.outcome = "replacement";
-          acquisition.providerLeaseId = result.taskId;
-        }
-        return result;
-      },
+      runnerTask: operation => runtime.task({ companyId: input.companyId, leaseId: lease.id,
+        operation: environmentTaskOperationSchema.parse(operation) }),
+
     };
-    return target;
   }
 
   if (input.environment.driver === "sandbox") {

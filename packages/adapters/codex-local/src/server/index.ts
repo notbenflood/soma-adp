@@ -81,11 +81,17 @@ export const sessionCodec: AdapterSessionCodec = {
       readNonEmptyString(record.workdir) ??
       readNonEmptyString(record.folder);
     const workspaceId = readNonEmptyString(record.workspaceId) ?? readNonEmptyString(record.workspace_id);
+    const codexHome = readNonEmptyString(record.codexHome);
+    const codexHistoryScope = readNonEmptyString(record.codexHistoryScope);
+    const nativeCodexHome = readNonEmptyString(record.nativeCodexHome);
     const repoUrl = readNonEmptyString(record.repoUrl) ?? readNonEmptyString(record.repo_url);
     const repoRef = readNonEmptyString(record.repoRef) ?? readNonEmptyString(record.repo_ref);
     return {
       sessionId,
       ...(cwd ? { cwd } : {}),
+      ...(codexHome ? { codexHome } : {}),
+      ...(codexHistoryScope ? { codexHistoryScope } : {}),
+      ...(nativeCodexHome ? { nativeCodexHome } : {}),
       ...(workspaceId ? { workspaceId } : {}),
       ...(repoUrl ? { repoUrl } : {}),
       ...(repoRef ? { repoRef } : {}),
@@ -100,11 +106,17 @@ export const sessionCodec: AdapterSessionCodec = {
       readNonEmptyString(params.workdir) ??
       readNonEmptyString(params.folder);
     const workspaceId = readNonEmptyString(params.workspaceId) ?? readNonEmptyString(params.workspace_id);
+    const codexHome = readNonEmptyString(params.codexHome);
+    const codexHistoryScope = readNonEmptyString(params.codexHistoryScope);
+    const nativeCodexHome = readNonEmptyString(params.nativeCodexHome);
     const repoUrl = readNonEmptyString(params.repoUrl) ?? readNonEmptyString(params.repo_url);
     const repoRef = readNonEmptyString(params.repoRef) ?? readNonEmptyString(params.repo_ref);
     return {
       sessionId,
       ...(cwd ? { cwd } : {}),
+      ...(codexHome ? { codexHome } : {}),
+      ...(codexHistoryScope ? { codexHistoryScope } : {}),
+      ...(nativeCodexHome ? { nativeCodexHome } : {}),
       ...(workspaceId ? { workspaceId } : {}),
       ...(repoUrl ? { repoUrl } : {}),
       ...(repoRef ? { repoRef } : {}),
@@ -124,3 +136,4 @@ export const sessionCodec: AdapterSessionCodec = {
 export { decideCodexAuthMerge } from "./codex-auth-merge-decision.js";
 
 export { copyBackCodexAuth } from "./codex-auth-copyback.js";
+export { withVerifiedCodexHistoryCheckpoint } from "./codex-history.js";

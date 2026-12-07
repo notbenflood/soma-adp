@@ -7,14 +7,10 @@ import type {
   CompanySkillComment,
   CompanySkillCommentCreateRequest,
   CompanySkillCommentUpdateRequest,
-  CompanySkillCreateRequest,
   CompanySkillDetail,
   CompanySkillFileDetail,
   CompanySkillFileDeleteRequest,
   CompanySkillFileDeleteResult,
-  CompanySkillForkPrecheckResult,
-  CompanySkillForkRequest,
-  CompanySkillForkResult,
   CompanySkillImportResult,
   CompanySkillInstallCatalogRequest,
   CompanySkillInstallCatalogResult,
@@ -38,7 +34,6 @@ import type {
   CompanySkillUpdateRequest,
   CompanySkillUpdateStatus,
   CompanySkillVersion,
-  CompanySkillVersionSummary,
   CompanySkillVersionCreateRequest,
 } from "@paperclipai/shared";
 import { api } from "./client";
@@ -67,7 +62,7 @@ export const companySkillsApi = {
       `/companies/${encodeURIComponent(companyId)}/skills/${encodeURIComponent(skillId)}`,
     ),
   versions: (companyId: string, skillId: string) =>
-    api.get<CompanySkillVersionSummary[]>(
+    api.get<CompanySkillVersion[]>(
       `/companies/${encodeURIComponent(companyId)}/skills/${encodeURIComponent(skillId)}/versions`,
     ),
   version: (companyId: string, skillId: string, versionId: string) =>
@@ -158,15 +153,6 @@ export const companySkillsApi = {
     api.delete<CompanySkillStarResult>(
       `/companies/${encodeURIComponent(companyId)}/skills/${encodeURIComponent(skillId)}/star`,
     ),
-  fork: (companyId: string, skillId: string, payload: CompanySkillForkRequest = {}) =>
-    api.post<CompanySkillForkResult>(
-      `/companies/${encodeURIComponent(companyId)}/skills/${encodeURIComponent(skillId)}/fork`,
-      payload,
-    ),
-  forkPrecheck: (companyId: string, skillId: string) =>
-    api.get<CompanySkillForkPrecheckResult>(
-      `/companies/${encodeURIComponent(companyId)}/skills/${encodeURIComponent(skillId)}/fork-precheck`,
-    ),
   comments: (companyId: string, skillId: string) =>
     api.get<CompanySkillComment[]>(
       `/companies/${encodeURIComponent(companyId)}/skills/${encodeURIComponent(skillId)}/comments`,
@@ -193,7 +179,7 @@ export const companySkillsApi = {
     api.get<CompanySkillFileDetail>(
       `/companies/${encodeURIComponent(companyId)}/skills/${encodeURIComponent(skillId)}/files?path=${encodeURIComponent(relativePath)}`,
     ),
-  updateFile: (companyId: string, skillId: string, path: string, content: string, format: Pick<CompanySkillFileDetail, "encoding" | "executable"> & { expectedVersionId?: string | null } = {}) =>
+  updateFile: (companyId: string, skillId: string, path: string, content: string, format: Pick<CompanySkillFileDetail, "encoding" | "executable"> = {}) =>
     api.patch<CompanySkillFileDetail>(
       `/companies/${encodeURIComponent(companyId)}/skills/${encodeURIComponent(skillId)}/files`,
       { path, content, ...format },
@@ -201,11 +187,6 @@ export const companySkillsApi = {
   deleteFile: (companyId: string, skillId: string, payload: CompanySkillFileDeleteRequest) =>
     api.deleteWithBody<CompanySkillFileDeleteResult>(
       `/companies/${encodeURIComponent(companyId)}/skills/${encodeURIComponent(skillId)}/files`,
-      payload,
-    ),
-  create: (companyId: string, payload: CompanySkillCreateRequest) =>
-    api.post<CompanySkill>(
-      `/companies/${encodeURIComponent(companyId)}/skills`,
       payload,
     ),
   update: (companyId: string, skillId: string, payload: CompanySkillUpdateRequest) =>

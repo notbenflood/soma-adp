@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "slug": "google-workspace",
   "name": "Google Workspace",
-  "description": "Connect Gmail, Drive, Docs, Sheets, Slides, and Calendar with one Google account.",
+  "description": "Connect Gmail, Drive, Docs, Sheets, Slides, Calendar, Tasks, and Contacts with one Google account.",
   "categories": [
     "productivity",
     "communication",
@@ -103,7 +103,11 @@
           "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
           "https://www.googleapis.com/auth/calendar.events.freebusy",
           "https://www.googleapis.com/auth/calendar.events.readonly",
-          "https://www.googleapis.com/auth/calendar.events"
+          "https://www.googleapis.com/auth/calendar.events",
+          "https://www.googleapis.com/auth/tasks.readonly",
+          "https://www.googleapis.com/auth/tasks",
+          "https://www.googleapis.com/auth/contacts.readonly",
+          "https://www.googleapis.com/auth/contacts"
         ],
         "oauthAuthorizationParams": {
           "access_type": "offline",

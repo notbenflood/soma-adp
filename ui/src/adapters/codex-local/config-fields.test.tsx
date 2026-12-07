@@ -21,15 +21,17 @@ async function renderMarkup(node: ReactNode, expand?: string, inspect?: (contain
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  await act(async () => root.render(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>));
-  if (expand) await act(async () => {
-    container.querySelector(`[aria-label="${expand}"]`)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  });
-  inspect?.(container);
-  const html = container.innerHTML + Array.from(document.body.children).filter(child => child !== container).map(child => child.outerHTML).join("");
-  await act(async () => root.unmount());
-  container.remove();
-  return html;
+  try {
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>));
+    if (expand) await act(async () => {
+      container.querySelector(`[aria-label="${expand}"]`)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    inspect?.(container);
+    return container.innerHTML + Array.from(document.body.children).filter(child => child !== container).map(child => child.outerHTML).join("");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
 }
 
 async function renderRunner(config: Record<string, unknown>, expand?: string, inspectOrDot?: ((container: HTMLElement) => void) | boolean): Promise<string> {
@@ -214,56 +216,6 @@ describe("Paperclip Runner Codex configuration", () => {
     expect(html).toContain("future-provider");
     expect(html).not.toContain('aria-label="Permission mode"');
   });
-  it("shows cloud repository settings without local permission or warm-process controls", async () => {
-    const html = await renderRunner({ provider: "cursor_cloud", repoUrl: "https://github.com/acme/repo", repoRef: "feature" });
-    expect(html).toContain("GitHub repository");
-    expect(html).toContain("Cursor cloud environment");
-    expect(html).toContain("effective model identity is unavailable");
-    expect(html).toContain("Agent environment settings support only CURSOR_API_KEY");
-    expect(html).toContain("Configure hosted secrets in your Cursor Cloud environment");
-    expect(html).toContain("https://github.com/acme/repo");
-    expect(html).not.toContain('aria-label="Permission mode"');
-    expect(html).not.toContain("Runner lifecycle");
-    expect(html).not.toContain("Warm idle timeout");
-  });
-  it.each(["create", "edit"] as const)("clears hidden Codex settings when explicitly choosing Cursor Cloud during %s", async mode => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
-    const initial = { provider: "codex", model: "gpt-5.6-sol", codexPermissionMode: "never", lifecycleMode: "warm",
-      modelReasoningEffort: "high", reasoningEffort: "high", effort: "high", modelParams: [{ id: "reasoning", value: "high" }], homeMode: "preconfigured" };
-    let currentConfig: Record<string, unknown> = initial;
-    let currentValues: CreateConfigValues = { ...defaultCreateValues, adapterType: "paperclip_runner", model: initial.model,
-      thinkingEffort: "high", adapterSchemaValues: initial };
-    function Fixture() {
-      const [config, setConfig] = useState(currentConfig);
-      const [values, setValues] = useState(currentValues);
-      currentConfig = config;
-      currentValues = values;
-      return <CodexLocalConfigFields mode={mode} isCreate={mode === "create"} adapterType="paperclip_runner"
-        values={mode === "create" ? values : null} set={patch => setValues(previous => ({ ...previous, ...patch }))}
-        config={config} eff={(_group, _field, original) => original}
-        mark={(_group, field, value) => setConfig(previous => ({ ...previous, [field]: value }))}
-        models={[]} hideInstructionsFile />;
-    }
-    try {
-      await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><TooltipProvider><Fixture /></TooltipProvider></QueryClientProvider>));
-      const picker = container.querySelector<HTMLButtonElement>('[aria-label="Harness"]')!;
-      await act(async () => picker.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-      const cloudOption = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes("Cursor Cloud"));
-      expect(cloudOption).toBeDefined();
-      await act(async () => cloudOption!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-      const saved = mode === "create" ? currentValues.adapterSchemaValues! : currentConfig;
-      expect(saved.provider).toBe("cursor_cloud");
-      expect(saved.lifecycleMode).toBe("per_turn");
-      for (const key of ["modelReasoningEffort", "reasoningEffort", "effort", "modelParams", "homeMode", "codexPermissionMode"]) expect(saved[key], key).toBeUndefined();
-      if (mode === "create") {
-        expect(currentValues.thinkingEffort).toBe("");
-        expect(buildPaperclipRunnerConfig({ ...currentValues, model: "caller-cloud-model" })).toMatchObject({ provider: "cursor_cloud", model: "caller-cloud-model", lifecycleMode: "per_turn" });
-      }
-      expect(container.textContent).toContain("Cursor manages command permissions");
-    } finally { await act(async () => root.unmount()); container.remove(); }
-  });
   it("keeps Dot out of the general harness picker and hides that picker for Dot", async () => {
     expect(await renderRunner({ provider: "codex" }, "Harness", true)).not.toContain("OpenAI Dot");
     const dot = await renderRunner({ provider: "openai_dot" });
@@ -352,14 +304,16 @@ describe("Paperclip Runner Codex configuration", () => {
     await renderRunner({ provider: "acpx", acpxAgent: "cursor", acpxSessionMode }, undefined, container => {
       const modes = container.querySelectorAll('[aria-label="Cursor mode"]');
       expect(modes).toHaveLength(1);
-      expect((modes[0] as HTMLSelectElement).value).toBe(selected);
+      expect(modes[0].getAttribute("role")).toBe("combobox");
+      expect(modes[0].textContent?.trim().toLowerCase()).toBe(selected);
     });
   });
 
   it.each([undefined, "off", "low", "high", "max"])("displays saved Pi thinking level %s", async piThinkingLevel => {
     await renderRunner({ provider: "acpx", acpxAgent: "pi", piThinkingLevel }, undefined, container => {
       const mode = container.querySelector('[aria-label="Pi thinking level"]');
-      expect((mode as HTMLSelectElement).value).toBe(piThinkingLevel ?? "low");
+      expect(mode?.getAttribute("role")).toBe("combobox");
+      expect(mode?.textContent?.trim().toLowerCase()).toBe(piThinkingLevel ?? "low");
     });
   });
   it("shows unsupported saved Pi level without aliasing it", async () => {
@@ -392,5 +346,24 @@ describe("Paperclip Runner Codex configuration", () => {
     expect(warmHtml).toContain('value="45000"');
     expect(warmHtml).toContain('max="86400000"');
     expect(turnHtml).not.toContain("Warm idle timeout (ms)");
+  });
+});
+
+describe("Codex engine creation defaults", () => {
+  it.each([
+    { create: true, engine: undefined, selected: "Codex CLI" },
+    { create: true, engine: "acp", selected: "ACP" },
+    { create: true, engine: "auto", selected: "Default (ACP)" },
+    { create: false, engine: undefined, selected: "Default (ACP)" },
+  ])("renders the correct engine for $create / $engine", async ({ create, engine, selected }) => {
+    const values = { adapterType: "codex_local", codexEngine: engine, envVars: "", envBindings: {}, model: "" } as CreateConfigValues;
+    await renderMarkup(<TooltipProvider><CodexLocalConfigFields
+      mode={create ? "create" : "edit"} isCreate={create} adapterType="codex_local"
+      section="configuration" values={create ? values : null} set={create ? () => undefined : null}
+      config={engine ? { engine } : {}} eff={(_group, _field, original) => original}
+      mark={() => undefined} models={[]} hideInstructionsFile
+    /></TooltipProvider>, undefined, container => {
+      expect(container.querySelector('[aria-label="Execution engine"]')?.textContent?.trim()).toBe(selected);
+    });
   });
 });

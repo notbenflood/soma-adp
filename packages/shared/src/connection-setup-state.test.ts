@@ -1,9 +1,10 @@
+import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "./__fixtures__/connection-metadata.js";
 import { describe, expect, it } from "vitest";
 import {
-  CONNECTABLE_APP_DEFINITIONS,
+
   getAvailableConnectionMethods,
   getConnectableAppDefinition,
-} from "./app-definitions.js";
+} from "./connection-metadata.js";
 import {
   connectionSetupStateForApp,
   connectionSetupVerbForApp,

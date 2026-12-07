@@ -289,7 +289,7 @@ export function registerIssueCommands(program: Command): void {
       .option("--parent-id <id>", "Parent issue ID")
       .option(
         "--standalone",
-        "Create a top-level issue. Without --parent-id, an agent run's issue otherwise becomes the parent.",
+        "Request a top-level issue where board or existing handoff authority permits it. Ordinary agent runs always create beneath their execution task.",
       )
       .option("--request-depth <n>", "Request depth integer")
       .option("--billing-code <code>", "Billing code")

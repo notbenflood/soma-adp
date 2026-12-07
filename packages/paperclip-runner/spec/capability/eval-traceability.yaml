@@ -35,12 +35,10 @@
       ],
       "evidenceIds": [
         "eval:ap-approval-deny-01",
-        "mcp:paperclipListApprovalComments",
-        "mcp:paperclipAddApprovalComment"
+        "mcp:paperclipListApprovalComments"
       ],
       "legacyMcpAliases": [
-        "mcp:paperclipListApprovalComments",
-        "mcp:paperclipAddApprovalComment"
+        "mcp:paperclipListApprovalComments"
       ]
     },
     {
@@ -77,14 +75,12 @@
         "eval:ap-approval-wake-01",
         "mcp:paperclipListApprovals",
         "mcp:paperclipGetApproval",
-        "mcp:paperclipGetApprovalIssues",
-        "mcp:paperclipApprovalDecision"
+        "mcp:paperclipGetApprovalIssues"
       ],
       "legacyMcpAliases": [
         "mcp:paperclipListApprovals",
         "mcp:paperclipGetApproval",
-        "mcp:paperclipGetApprovalIssues",
-        "mcp:paperclipApprovalDecision"
+        "mcp:paperclipGetApprovalIssues"
       ]
     },
     {
@@ -118,13 +114,11 @@
       "evidenceIds": [
         "eval:ap-board-approval-01",
         "mcp:paperclipListIssueApprovals",
-        "mcp:paperclipCreateApproval",
         "mcp:paperclipLinkIssueApproval",
         "mcp:paperclipUnlinkIssueApproval"
       ],
       "legacyMcpAliases": [
         "mcp:paperclipListIssueApprovals",
-        "mcp:paperclipCreateApproval",
         "mcp:paperclipLinkIssueApproval",
         "mcp:paperclipUnlinkIssueApproval"
       ]

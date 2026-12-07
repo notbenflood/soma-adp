@@ -1,11 +1,7 @@
 import { MarkdownWordStreaming, rehypeStreamingWords } from "./MarkdownWordStreaming";
 import { isValidElement, memo, useContext, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, ExternalLink, MessageCircle, WrapText } from "lucide-react";
-import { useCoordinatorPresentation } from "./coordinator/CoordinatorPresentation";
-import { useCoordinatorChatReference } from "./coordinator/CoordinatorChatReferences";
-import { SidebarDocumentLink } from "./SidebarDocumentLink";
-import { parseDocumentAnnotationHash } from "@/lib/document-annotation-hash";
+import { Check, Copy, ExternalLink, WrapText } from "lucide-react";
 import Markdown, { defaultUrlTransform, type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "../lib/utils";
@@ -127,7 +123,7 @@ interface MarkdownBodyProps {
   /** Resolve file links to app routes; null leaves the label without a link. */
   resolveLinkHref?: (href: string) => string | null;
   /** Called when a user clicks an inline image */
-  onImageClick?: (src: string, image: HTMLImageElement) => void;
+  onImageClick?: (src: string) => void;
   /** Keep untrusted decision media inert: image references and diagram source only. */
   mediaMode?: "render" | "reference";
   /**
@@ -147,21 +143,18 @@ function MarkdownIssueLink({
   issuePathId,
   href,
   children,
-  documentLink = false,
 }: {
   issuePathId: string;
   href: string;
   children: ReactNode;
-  documentLink?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const chatReference = useCoordinatorChatReference(issuePathId);
   const [engaged, setEngaged] = useState(false);
   const { data, error } = useQuery({
     queryKey: queryKeys.issues.detail(issuePathId),
     // A transcript can mention dozens of tasks. Their full detail projections
     // are hover information, not prerequisites for reading this conversation.
-    enabled: engaged && (!chatReference || documentLink),
+    enabled: engaged,
     placeholderData: getCachedIssueDetail(queryClient, issuePathId),
     queryFn: () => issuesApi.get(issuePathId),
     staleTime: 60_000,
@@ -171,23 +164,10 @@ function MarkdownIssueLink({
       !(err instanceof ApiError && err.status === 404) && failureCount < 3,
   });
 
-  if (chatReference && !documentLink) {
-    const suffix = href.match(/[?#].*$/)?.[0] ?? "";
-    return <Link to={`${chatReference.href}${suffix}`} disableIssueQuicklook
-      className="font-normal underline" data-mention-kind="chat" aria-label={chatReference.label}>
-      <MessageCircle aria-hidden className="relative -top-px mr-1 inline-block size-4 align-middle" />{chatReference.label}
-    </Link>;
-  }
   // Mention of an issue this viewer can't read → existence-only locked chip
   // (never a title or a link), matching the locked-stub treatment on edges.
   if (error instanceof ApiError && error.status === 404) {
     return <LockedIssueChip identifier={issuePathId} unavailable />;
-  }
-
-  if (documentLink) {
-    return <SidebarDocumentLink href={href} onPointerEnter={() => setEngaged(true)} onFocus={() => setEngaged(true)}>
-      <span className="min-w-0 truncate text-foreground underline underline-offset-4">{children}</span>
-    </SidebarDocumentLink>;
   }
 
   const identifier = data?.identifier ?? issuePathId;
@@ -816,7 +796,6 @@ function MarkdownBodyImpl({
   resolveWorkspaceFileRef,
 }: MarkdownBodyProps) {
   const { theme } = useTheme();
-  const coordinator = useCoordinatorPresentation();
   const streamWords = useContext(MarkdownWordStreaming);
   // Read company prefixes non-throwingly: MarkdownBody renders in surfaces that
   // may lack a CompanyProvider. A null context (or no companies yet) leaves
@@ -937,16 +916,9 @@ function MarkdownBodyImpl({
       }
 
       const issueRef = linkIssueReferences ? parseIssueReferenceFromHref(href) : null;
-      const documentHash = href?.includes("#") ? href.slice(href.indexOf("#")) : null;
-      const documentLink = Boolean(coordinator && documentHash && parseDocumentAnnotationHash(documentHash));
-      if (documentLink && href?.startsWith("#")) {
-        return <SidebarDocumentLink href={href}>
-          <span className="min-w-0 truncate text-foreground underline underline-offset-4">{linkChildren}</span>
-        </SidebarDocumentLink>;
-      }
       if (issueRef) {
         return (
-          <MarkdownIssueLink issuePathId={issueRef.issuePathId} href={issueRef.href} documentLink={documentLink}>
+          <MarkdownIssueLink issuePathId={issueRef.issuePathId} href={issueRef.href}>
             {linkChildren}
           </MarkdownIssueLink>
         );
@@ -1045,27 +1017,14 @@ function MarkdownBodyImpl({
             {...imgProps}
             src={finalSrc}
             alt={alt ?? ""}
-            role={onImageClick && finalSrc ? "button" : undefined}
-            tabIndex={onImageClick && finalSrc ? 0 : undefined}
-            aria-label={onImageClick && finalSrc ? `Open image: ${alt || "Untitled image"}` : undefined}
-            onClick={onImageClick && finalSrc ? (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              onImageClick(finalSrc, e.currentTarget);
-            } : undefined}
-            onKeyDown={onImageClick && finalSrc ? (e) => {
-              if (e.key !== "Enter" && e.key !== " ") return;
-              e.preventDefault();
-              e.stopPropagation();
-              onImageClick(finalSrc, e.currentTarget);
-            } : undefined}
-            className={cn(imgProps.className, onImageClick && "cursor-pointer")}
+            onClick={onImageClick && finalSrc ? (e) => { e.preventDefault(); onImageClick(finalSrc); } : undefined}
+            style={onImageClick ? { cursor: "pointer", ...(imgProps.style as React.CSSProperties | undefined) } : imgProps.style as React.CSSProperties | undefined}
           />
         );
       };
     }
     return map;
-  }, [theme, coordinator, linkIssueReferences, linkCaseReferences, externalReferenceLookup, resolveImageSrc, resolveLinkHref, onImageClick, mediaMode]);
+  }, [theme, linkIssueReferences, linkCaseReferences, externalReferenceLookup, resolveImageSrc, resolveLinkHref, onImageClick, mediaMode]);
 
   return (
     <div

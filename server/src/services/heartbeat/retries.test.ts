@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@paperclipai/db";
-import { agents, agentWakeupRequests, companies, createDb, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS, heartbeatRunEvents, heartbeatRuns, issues, projects, projectWorkspaces } from "@paperclipai/db";
+import { agents, agentWakeupRequests, companies, createDb, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS, heartbeatRunEvents, heartbeatRuns, issues } from "@paperclipai/db";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { writePaperclipSkillSyncPreference } from "@paperclipai/adapter-utils/server-utils";
 import { HttpError } from "../../errors.js";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { createRunDispatch, type PostCommitEffect } from "../../modules/run-dispatch/index.js";
+import { WORKSPACE_BUSY_RETRY_REASON, AI_CONNECTION_BUSY_RETRY_REASON, AI_CONNECTION_POOL_WAIT_RETRY_REASON } from "../../modules/run-dispatch/index.js";
 import { evaluateAgentInvokabilityFromDb } from "../agent-invokability.js";
 import * as legacy from "../heartbeat.js";
 import { createHeartbeatRunState } from "./run-state.js";
@@ -20,6 +20,7 @@ type Agent = typeof agents.$inferSelect;
 function callbacks() {
   return {
     hasCaseHandoffForRun: vi.fn<HeartbeatRetryDependencies["hasCaseHandoffForRun"]>(async () => false),
+    handBackChildRun: vi.fn<HeartbeatRetryDependencies["handBackChildRun"]>(async () => false),
     getRun: vi.fn<HeartbeatRetryDependencies["getRun"]>(async () => null),
     getAgent: vi.fn<HeartbeatRetryDependencies["getAgent"]>(async () => undefined),
     resolveSessionBeforeForWakeup: vi.fn(async () => null),
@@ -35,7 +36,6 @@ function callbacks() {
     getWorktreeExecutionCutoff: vi.fn(async (): Promise<Date | null> => null),
     applyRunDispatchPostCommitEffects: vi.fn<(effects: PostCommitEffect[]) => void>(),
     runDispatch: {
-      nextScheduledRetryAt: vi.fn(async () => null),
       evaluateScheduledRetryGate: vi.fn<HeartbeatRetryDependencies["runDispatch"]["evaluateScheduledRetryGate"]>(async () => ({ allowed: true })),
       promoteDueScheduledRetries: vi.fn<HeartbeatRetryDependencies["runDispatch"]["promoteDueScheduledRetries"]>(async () => ({ promoted: 0, runIds: [], postCommitEffects: [] })),
       promoteScheduledRetry: vi.fn<HeartbeatRetryDependencies["runDispatch"]["promoteScheduledRetry"]>(async () => ({ outcome: "not_promoted" })),
@@ -67,6 +67,53 @@ function deferral() {
 }
 
 describe("heartbeat retry module callbacks", () => {
+  it("allows only one automatic transient retry", () => {
+    const now = new Date("2026-12-05T00:00:00Z");
+    expect(extracted.computeBoundedTransientHeartbeatRetrySchedule(1, now, () => 0.5))
+      .toMatchObject({ attempt: 1, maxAttempts: 1 });
+    expect(extracted.computeBoundedTransientHeartbeatRetrySchedule(2, now, () => 0.5))
+      .toBeNull();
+  });
+
+  it.each(["failed", "timed_out", "cancelled"] as const)("returns a %s child attempt to its parent without a timed rerun", async status => {
+    const database = guardedDatabase();
+    const deps = callbacks();
+    deps.handBackChildRun.mockResolvedValue(true);
+    const run = { ...unitRun(), status };
+    expect(await extracted.createHeartbeatRetries(database.db, deps).scheduleBoundedRetryForRun(run, {} as Agent))
+      .toMatchObject({ outcome: "not_scheduled", errorCode: "child_parent_handoff", issueId: "issue" });
+    expect(deps.handBackChildRun).toHaveBeenCalledExactlyOnceWith(run);
+    expect(database.access).not.toHaveBeenCalled();
+    expect(deps.getAgentInvokability).not.toHaveBeenCalled();
+    expect(deps.resolveSessionBeforeForWakeup).not.toHaveBeenCalled();
+    expect(deps.runDispatch.evaluateScheduledRetryGate).not.toHaveBeenCalled();
+  });
+
+  it("returns max-turn child continuation to the parent even if the provider turn succeeded", async () => {
+    const database = guardedDatabase(), deps = callbacks();
+    deps.handBackChildRun.mockResolvedValue(true);
+    const run = { ...unitRun(), status: "succeeded" as const };
+    expect(await extracted.createHeartbeatRetries(database.db, deps).scheduleBoundedRetryForRun(run, {} as Agent,
+      { retryReason: legacy.MAX_TURN_CONTINUATION_RETRY_REASON }))
+      .toMatchObject({ outcome: "not_scheduled", errorCode: "child_parent_handoff" });
+    expect(database.access).not.toHaveBeenCalled();
+  });
+
+  it("fails closed if parent handback persistence fails instead of creating a model retry", async () => {
+    const database = guardedDatabase(), deps = callbacks();
+    deps.handBackChildRun.mockRejectedValue(new Error("parent receipt unavailable"));
+    await expect(extracted.createHeartbeatRetries(database.db, deps).scheduleBoundedRetryForRun(
+      { ...unitRun(), status: "failed" }, {} as Agent)).rejects.toThrow("parent receipt unavailable");
+    expect(database.access).not.toHaveBeenCalled();
+    expect(deps.runDispatch.evaluateScheduledRetryGate).not.toHaveBeenCalled();
+  });
+
+  it("keeps workspace and connection capacity deferrals separate from returned child attempts", () => {
+    for (const reason of [WORKSPACE_BUSY_RETRY_REASON, AI_CONNECTION_BUSY_RETRY_REASON, AI_CONNECTION_POOL_WAIT_RETRY_REASON]) {
+      expect(extracted.shouldHandBackChildModelRetry({ status: "cancelled" }, reason)).toBe(false);
+    }
+    expect(extracted.shouldHandBackChildModelRetry({ status: "running" }, "transient_failure")).toBe(false);
+  });
   it("preserves legacy helper and error-class identity", () => {
     expect(legacy.computeBoundedTransientHeartbeatRetrySchedule).toBe(extracted.computeBoundedTransientHeartbeatRetrySchedule);
     expect(legacy.computeWorkspaceBusyRetryDelayMs).toBe(extracted.computeWorkspaceBusyRetryDelayMs);
@@ -95,6 +142,35 @@ describe("heartbeat retry module callbacks", () => {
     expect(deps.getAgent).toHaveBeenCalledTimes(outcome === "missing_agent" ? 1 : 0);
     expect(database.access).not.toHaveBeenCalled();
   });
+
+  it.each(["codex_input_too_large", "command_payload_too_large"])("does not schedule a retry for oversized input (%s)", async (errorCode) => {
+    const database = guardedDatabase(), deps = callbacks();
+    const run = { ...unitRun(), status: "failed", errorCode,
+      resultJson: { errorFamily: "transient_upstream" } } as Run;
+    const result = await extracted.createHeartbeatRetries(database.db, deps).scheduleBoundedRetryForRun(
+      run, { adapterType: "codex_local" } as Agent, { retryReason: "transient_failure" });
+    expect(result).toMatchObject({ outcome: "not_scheduled", errorCode });
+    expect(database.access).not.toHaveBeenCalled();
+  });
+
+  it.each(["transient_failure", "max_turns_continuation", "interaction_continuation_infrastructure", "execution_review_participant_recovery"])(
+    "vetoes history failures before retry lane %s even with inherited transient metadata", async retryReason => {
+      const database = guardedDatabase(), deps = callbacks();
+      const run = { ...unitRun(), status: "failed", errorCode: "codex_history_unavailable",
+        resultJson: { errorFamily: "transient_upstream", retryNotBefore: "2026-11-06T00:00:00Z",
+          summary: "Business actions completed", stdout: "preserved provider output",
+          conversationContinuation: "continue_conversation_v1",
+          codexHistoryFailure: { phase: "read_threads", reason: "unsupported_cli_version" } } } as Run;
+      const before = structuredClone(run);
+      const result = await extracted.createHeartbeatRetries(database.db, deps).scheduleBoundedRetryForRun(
+        run, { adapterType: "codex_local" } as Agent, { retryReason });
+      expect(result).toMatchObject({ outcome: "not_scheduled", errorCode: "codex_history_unavailable" });
+      expect(run).toEqual(before);
+      expect(database.access).not.toHaveBeenCalled();
+      expect(deps.appendRunEvent).not.toHaveBeenCalled();
+      expect(deps.runDispatch.evaluateScheduledRetryGate).not.toHaveBeenCalled();
+    },
+  );
 
   it("records exhaustion before escalating a plan-resume failure", async () => {
     const database = guardedDatabase();
@@ -184,9 +260,7 @@ describe("heartbeat retry module callbacks", () => {
   });
 });
 
-import { resolveExternalTestDatabaseUrl } from "../../__tests__/helpers/external-test-database.js";
-const external = resolveExternalTestDatabaseUrl("PAPERCLIP_HEARTBEAT_RETRIES_TEST_DATABASE_URL");
-const support = external ? { supported: true, reason: undefined } : await getEmbeddedPostgresTestSupport();
+const support = await getEmbeddedPostgresTestSupport();
 const describePostgres = support.supported ? describe : describe.skip;
 if (!support.supported) console.warn(`Skipping retry PostgreSQL tests: ${support.reason ?? "unsupported host"}`);
 
@@ -196,11 +270,11 @@ describePostgres("heartbeat retry module database wiring", () => {
   const now = new Date("2026-10-08T12:00:00Z");
 
   beforeAll(async () => {
-    if (!external) database = await startEmbeddedPostgresTestDatabase("heartbeat-retries-");
-    db = createDb(external ?? database.connectionString, { maxConnections: 6 });
+    database = await startEmbeddedPostgresTestDatabase("heartbeat-retries-");
+    db = createDb(database.connectionString);
   }, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS);
 
-  afterAll(async () => { await db?.$client.end({ timeout: 1 }); await database?.cleanup(); });
+  afterAll(async () => { await database?.cleanup(); });
 
   afterEach(async () => {
     await db.delete(issues);
@@ -237,56 +311,6 @@ describePostgres("heartbeat retry module database wiring", () => {
     await db.update(issues).set({ executionRunId: run.id, checkoutRunId: run.id }).where(eq(issues.id, issue.id));
     return { companyId, agent, issue, run };
   }
-
-  it.each([false, true])("records a workspace wait only for the deferral's workspace (task moved after cancel: %s)", async (moved) => {
-    const { run, agent, issue, companyId } = await fixture();
-    const [project] = await db.insert(projects).values({ companyId, name: "Shared" }).returning();
-    const [deferredOn, movedTo] = await db.insert(projectWorkspaces).values([
-      { companyId, projectId: project.id, name: "Deferred", sourceType: "local_path", cwd: "/tmp/deferred" },
-      { companyId, projectId: project.id, name: "Moved", sourceType: "local_path", cwd: "/tmp/moved" },
-    ]).returning();
-    try {
-      await db.update(issues).set({ projectId: project.id, projectWorkspaceId: deferredOn.id }).where(eq(issues.id, issue.id));
-      await db.update(heartbeatRuns).set({ status: "running", finishedAt: null, errorCode: null }).where(eq(heartbeatRuns.id, run.id));
-      const { retries, deps } = boundRetries();
-      // The move lands in the gap after the cancellation commits, as a user edit can.
-      deps.setRunStatusIfRunning.mockImplementation(async (runId, status, patch) => {
-        const [cancelled] = await db.update(heartbeatRuns).set({ status, ...patch }).where(eq(heartbeatRuns.id, runId)).returning();
-        if (moved) await db.update(issues).set({ projectWorkspaceId: movedTo.id }).where(eq(issues.id, issue.id));
-        return { updated: true, run: cancelled! };
-      });
-      await retries.finalizeWorkspaceBusyDeferral({ ...run, status: "running" }, new extracted.WorkspaceBusyDeferral({
-        holder: { runId: randomUUID(), agentId: agent.id, issueId: randomUUID(), issueIdentifier: null },
-        projectWorkspaceId: deferredOn.id, deferralAttempt: 0, wasIssueAssignee: true,
-      }));
-      const [successor] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, run.id));
-      expect(successor?.status).toBe("scheduled_retry");
-      const wait = (successor!.contextSnapshot as Record<string, unknown>).workspaceBusyWait;
-      if (moved) expect(wait).toBeUndefined();
-      else expect(wait).toMatchObject({ key: `project:${deferredOn.id}`, issueProjectWorkspaceId: deferredOn.id, issueExecutionWorkspaceId: null });
-    } finally {
-      await db.delete(heartbeatRunEvents).where(eq(heartbeatRunEvents.companyId, companyId));
-      await db.delete(heartbeatRuns).where(eq(heartbeatRuns.companyId, companyId));
-      await db.delete(issues).where(eq(issues.companyId, companyId));
-      await db.delete(projectWorkspaces).where(eq(projectWorkspaces.companyId, companyId));
-      await db.delete(projects).where(eq(projects.companyId, companyId));
-    }
-  });
-
-  it("resolves current skills on a retry while retaining the failed attempt snapshot", async () => {
-    const {run,agent}=await fixture();
-    const snapshot={...run.contextSnapshot,skillVersions:{"company/review":"v1"},skillSelectionSnapshot:true,shadowedSkills:[{key:"old",shadowedBy:"company/review"}]};
-    await db.update(heartbeatRuns).set({contextSnapshot:snapshot}).where(eq(heartbeatRuns.id,run.id));
-    await db.update(agents).set({adapterConfig:writePaperclipSkillSyncPreference({},[{key:"company/review",versionId:"v2"}])}).where(eq(agents.id,agent.id));
-    const result=await boundRetries().retries.scheduleBoundedRetryForRun({...run,contextSnapshot:snapshot},agent,{now,random:()=>0});
-    expect(result.outcome).toBe("scheduled");
-    const [successor]=await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId,run.id));
-    expect(successor!.contextSnapshot).not.toHaveProperty("skillVersions");
-    expect(successor!.contextSnapshot).not.toHaveProperty("skillSelectionSnapshot");
-    expect(successor!.contextSnapshot).not.toHaveProperty("shadowedSkills");
-    const [history]=await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id,run.id));
-    expect(history!.contextSnapshot).toEqual(snapshot);
-  });
 
   it("reuses one successor across concurrent factories and keeps writes committed before callbacks", async () => {
     const { run, agent, issue, companyId } = await fixture();

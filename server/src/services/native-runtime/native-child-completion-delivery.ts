@@ -22,7 +22,10 @@ export async function hasPendingNativeChildCompletion(db: Db, input: NativeChild
       sql`${agentWakeupRequests.requestedByActorId} like 'native-status-wake-dispatch:%'`),
     inArray(agentWakeupRequests.status, ["queued", "claimed", "deferred_issue_execution"]),
     sql`${agentWakeupRequests.payload}->>'issueId' = ${input.issueId}`,
-    sql`nullif(${agentWakeupRequests.payload}->'_paperclipWakeContext'->>'nativeChildCompletionDecisionId', '') is not null`,
+    sql`coalesce(
+      nullif(${agentWakeupRequests.payload}->'_paperclipWakeContext'->>'nativeChildCompletionDecisionId', ''),
+      nullif(${agentWakeupRequests.payload}->'_paperclipWakeContext'->>'childResultActivityId', '')
+    ) is not null`,
     or(isNull(agentWakeupRequests.runId), ne(agentWakeupRequests.runId, input.runId)),
     input.sourceIntentId ? ne(agentWakeupRequests.id, input.sourceIntentId) : undefined,
   )).limit(1);

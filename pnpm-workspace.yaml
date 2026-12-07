@@ -47,3 +47,22 @@ overrides:
   # Parsers and highlighters must share NodeProp IDs from one Lezer instance.
   # Mixed copies can interpret unrelated node metadata as highlighting tags.
   "@lezer/common": "^1.5.2"
+
+  # VAR-25 security: published fixes, with major-version ranges kept explicit.
+  "@modelcontextprotocol/sdk@>=1.0.0 <1.32.2": "1.32.2"
+  "body-parser@>=2.0.0 <2.4.0": "2.4.0"
+  "brace-expansion@>=5.0.0 <5.0.11": "5.0.11"
+  "dompurify@>=3.0.0 <3.4.17": "3.4.17"
+  "fast-uri@>=3.0.0 <3.1.9": "3.1.9"
+  "follow-redirects@>=1.0.0 <1.16.2": "1.16.2"
+  "form-data@>=4.0.0 <4.0.6": "4.0.6"
+  "js-yaml@>=4.0.0 <4.3.2": "4.3.2"
+  "multer@>=2.0.0 <2.5.0": "2.5.0"
+  "path-to-regexp@>=8.0.0 <8.4.2": "8.4.2"
+  "proxy-addr@>=2.0.0 <2.0.8": "2.0.8"
+  "sharp@0.35.4": "0.35.5"
+  "source-map-js@>=1.0.0 <1.2.2": "1.2.2"
+  "undici@>=6.0.0 <6.29.1": "6.29.1"
+  "undici@>=7.0.0 <7.30.1": "7.30.1"
+  "undici@>=8.0.0 <8.12.3": "8.12.3"
+  "zod@>=4.0.0 <4.6.7": "4.6.7"

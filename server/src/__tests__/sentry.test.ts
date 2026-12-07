@@ -46,7 +46,7 @@ async function importFreshSentry() {
  */
 function mockSentryPackage() {
   const init = vi.fn();
-  const captureException = vi.fn((_error: unknown, _hint?: unknown) => "event-id");
+  const captureException = vi.fn(() => "event-id");
   const close = vi.fn(async () => true);
   const httpIntegration = vi.fn((options: unknown) => ({ name: "Http", ...(options as object) }));
   const onUnhandledRejectionIntegration = vi.fn((options: unknown) => ({
@@ -55,7 +55,6 @@ function mockSentryPackage() {
   }));
 
   vi.doMock("@sentry/node", () => ({
-    getClient: () => ({ on: vi.fn() }),
     init,
     captureException,
     close,
@@ -148,31 +147,6 @@ describe("captureException", () => {
     ]);
     expect(JSON.stringify(sdk.captureException.mock.calls[0])).not.toContain("private");
     expect(sdk.captureException.mock.calls[0]![0]).not.toHaveProperty("cause");
-    expect(sdk.captureException.mock.calls[1]).toEqual([unrelated]);
-  });
-
-  it("adds the normalized storage failure to the original error's event only", async () => {
-    process.env[BACKEND_DSN_ENV] = "https://fixture@example.com/1";
-    const sdk = mockSentryPackage();
-    const { captureException, sentryReady } = await importFreshSentry();
-    const { recordS3Failure } = await import("../storage/s3-failure.js");
-    await sentryReady;
-    const error = Object.assign(new Error("The request signature we calculated does not match"), {
-      name: "SignatureDoesNotMatch",
-      $metadata: { httpStatusCode: 403, requestId: "req-4G-1", attempts: 1, extendedRequestId: "private host id" },
-      StringToSign: "private string to sign",
-    });
-    recordS3Failure(error, "get_object");
-    captureException(error);
-    const unrelated = new Error("unrelated");
-    captureException(unrelated);
-    expect(sdk.captureException.mock.calls[0]).toEqual([
-      error,
-      { tags: { storage_operation: "get_object", storage_error_code: "SignatureDoesNotMatch" }, fingerprint: ["{{ default }}"], contexts: {
-        storage_failure: { provider: "s3", operation: "get_object", errorCode: "SignatureDoesNotMatch", httpStatus: 403, requestId: "req-4G-1", attempts: 1 },
-      } },
-    ]);
-    expect(JSON.stringify(sdk.captureException.mock.calls[0]![1])).not.toContain("private");
     expect(sdk.captureException.mock.calls[1]).toEqual([unrelated]);
   });
 
@@ -802,7 +776,7 @@ describe.skipIf(!sentryPackage)("captured event shape against the real @sentry/n
 
   it("a server event captured after a console.error call carries no console breadcrumb", async () => {
     const Sentry = sentryPackage!;
-    let captured = null as Record<string, unknown> | null;
+    let captured: Record<string, unknown> | null = null;
     await initRealSentryForTest((event) => {
       captured = event;
     });

@@ -20,8 +20,6 @@ describe("task list views", () => {
   });
 
   it("uses unread state independently of ownership and status; All tasks includes both", () => {
-    expect(matchesTaskListView("unread", task, true, "me")).toBe(true);
-    expect(matchesTaskListView("unread", task, false, "me")).toBe(false);
     expect(matchesTaskListView("all", task, false, null)).toBe(true);
     expect(matchesTaskListView("all", { ...task, status: "done" }, true, "me")).toBe(true);
   });
@@ -45,13 +43,5 @@ describe("task list views", () => {
     expect(loadTaskListView("key", null)).toBe("all");
     expect(loadTaskListView("key", denied)).toBe("all");
     expect(() => saveTaskListView("key", "inbox", denied)).not.toThrow();
-  });
-  it("uses the coordinator's Inbox default for missing, invalid or denied preferences, preserving saved choices", () => {
-    for (const value of [null, "invalid", "all", "unread", "blocked", "inbox"]) {
-      const storage = { getItem: () => value, setItem: () => {} };
-      expect(loadTaskListView("key", storage, "inbox")).toBe(value === null || value === "invalid" ? "inbox" : value);
-    }
-    expect(loadTaskListView("key", null, "inbox")).toBe("inbox");
-    expect(loadTaskListView("key", { getItem: () => { throw new Error("denied"); }, setItem: () => {} }, "inbox")).toBe("inbox");
   });
 });

@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide-react";
+import { EllipsisVertical } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { LabArtifact } from "../../kit";
 import { externalProps, type SolidAction } from "./actions";
@@ -16,7 +16,7 @@ export function PanelMenu({ actions, artifact }: { actions: SolidAction[]; artif
   return (
     <DropdownMenu>
       <DropdownMenuTrigger data-secondary aria-label={`More actions: ${artifact.title}`} title="More actions" className={ICON_BUTTON}>
-        <Ellipsis aria-hidden className="size-3.5" />
+        <EllipsisVertical aria-hidden className="size-3.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {actions.map((action) => {

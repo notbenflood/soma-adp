@@ -98,8 +98,8 @@ function mockVerifiedSeedResult() {
       disabledTimerHeartbeats: 0,
       resetRunningAgents: 0,
       quarantinedInProgressIssues: 0,
-      unassignedTodoIssues: 0,
-      unassignedReviewIssues: 0,
+      quarantinedTodoIssues: 0,
+      quarantinedReviewIssues: 0,
       stoppedProjectWorkspaceRuntimes: 0,
       stoppedExecutionWorkspaceRuntimes: 0,
       stoppedRuntimeServices: 0,
@@ -687,8 +687,8 @@ describe("worktree helpers", () => {
           disabledTimerHeartbeats: 1,
           resetRunningAgents: 1,
           quarantinedInProgressIssues: 1,
-          unassignedTodoIssues: 1,
-          unassignedReviewIssues: 1,
+          quarantinedTodoIssues: 1,
+          quarantinedReviewIssues: 1,
           stoppedProjectWorkspaceRuntimes: 0,
           stoppedExecutionWorkspaceRuntimes: 0,
           stoppedRuntimeServices: 0,
@@ -1301,8 +1301,8 @@ describe("worktree helpers", () => {
         disabledTimerHeartbeats: 1,
         resetRunningAgents: 1,
         quarantinedInProgressIssues: 1,
-        unassignedTodoIssues: 1,
-        unassignedReviewIssues: 1,
+        quarantinedTodoIssues: 1,
+        quarantinedReviewIssues: 1,
         stoppedProjectWorkspaceRuntimes: 1,
         stoppedExecutionWorkspaceRuntimes: 1,
         stoppedRuntimeServices: 1,
@@ -1317,17 +1317,17 @@ describe("worktree helpers", () => {
 
       const [inProgressIssue] = await db.select().from(issues).where(eq(issues.id, inProgressIssueId));
       expect(inProgressIssue?.status).toBe("blocked");
-      expect(inProgressIssue?.assigneeAgentId).toBeNull();
+      expect(inProgressIssue?.assigneeAgentId).toBe(agentId);
       expect(inProgressIssue?.executionAgentNameKey).toBeNull();
       expect(inProgressIssue?.executionLockedAt).toBeNull();
 
       const [todoIssue] = await db.select().from(issues).where(eq(issues.id, todoIssueId));
       expect(todoIssue?.status).toBe("todo");
-      expect(todoIssue?.assigneeAgentId).toBeNull();
+      expect(todoIssue?.assigneeAgentId).toBe(agentId);
 
       const [reviewIssue] = await db.select().from(issues).where(eq(issues.id, reviewIssueId));
       expect(reviewIssue?.status).toBe("in_review");
-      expect(reviewIssue?.assigneeAgentId).toBeNull();
+      expect(reviewIssue?.assigneeAgentId).toBe(idleAgentId);
 
       const [userIssue] = await db.select().from(issues).where(eq(issues.id, userIssueId));
       expect(userIssue?.status).toBe("todo");
@@ -2320,6 +2320,7 @@ describe("worktree helpers", () => {
       initializeTestRepo(repoRoot);
 
       const sourceHooksDir = path.join(repoRoot, ".git", "hooks");
+      execFileSync("git", ["config", "core.hooksPath", sourceHooksDir], { cwd: repoRoot });
       const sourceHookPath = path.join(sourceHooksDir, "pre-commit");
       const sourceTokensPath = path.join(sourceHooksDir, "forbidden-tokens.txt");
       fs.writeFileSync(sourceHookPath, "#!/usr/bin/env bash\nexit 0\n", { encoding: "utf8", mode: 0o755 });

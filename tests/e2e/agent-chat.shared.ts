@@ -27,7 +27,7 @@ export async function setup(request: APIRequestContext) {
   );
   await json(
     await request.patch("/api/instance/settings/experimental", {
-      data: { enableAgentChat: true, enableClassicTaskInterface: false },
+      data: { enableAgentChat: true },
     }),
   );
   const agents = [];
@@ -113,24 +113,21 @@ export async function setup(request: APIRequestContext) {
           ),
         });
       } finally {
-        try {
-          const runs = await json(
-            await request.get(`/api/companies/${company.id}/live-runs`),
-          );
-          for (const run of runs)
-            await json(
-              await request.post(`/api/heartbeat-runs/${run.id}/cancel`),
-            );
-        } finally {
+        const runs = await json(
+          await request.get(`/api/companies/${company.id}/live-runs`),
+        );
+        for (const run of runs)
           await json(
-            await request.patch("/api/instance/settings/experimental", {
-              data: {
-                enableAgentChat: original.enableAgentChat,
-                enableClassicTaskInterface: original.enableClassicTaskInterface,
-              },
-            }),
+            await request.post(`/api/heartbeat-runs/${run.id}/cancel`),
           );
-        }
+        await json(
+          await request.patch("/api/instance/settings/experimental", {
+            data: {
+              enableAgentChat: original.enableAgentChat,
+
+            },
+          }),
+        );
       }
     },
   };

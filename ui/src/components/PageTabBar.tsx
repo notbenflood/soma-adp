@@ -1,5 +1,5 @@
+import { NativeSelect } from "./ui/select";
 import type { ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
 import { TabBar, type TabSize } from "./TabBar";
 import { useSidebar } from "../context/SidebarContext";
 
@@ -21,11 +21,11 @@ export function PageTabBar({ items, value, onValueChange, align = "center", size
 
   if (isMobile && value !== undefined && onValueChange) {
     return (
-      <div className="relative inline-flex">
-        <select
+      <div className="inline-flex max-w-full">
+        <NativeSelect
           value={value}
           onChange={(e) => onValueChange(e.target.value)}
-          className="h-9 appearance-none rounded-md border border-border bg-background pl-3 pr-9 py-1 text-base focus:outline-none focus:ring-1 focus:ring-ring"
+          className="h-9 w-auto min-w-0 max-w-full rounded-md border border-border bg-background px-3 py-1 text-base focus:outline-none focus:ring-1 focus:ring-ring"
           aria-label="Page section"
         >
           {items.map((item) => (
@@ -33,8 +33,7 @@ export function PageTabBar({ items, value, onValueChange, align = "center", size
               {typeof item.label === "string" ? item.label : item.value}
             </option>
           ))}
-        </select>
-        <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        </NativeSelect>
       </div>
     );
   }

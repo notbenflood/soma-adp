@@ -10,10 +10,6 @@ import { legacyExecutionNeedsReconciliation } from "../legacy-execution-recovery
 import { isConfigurationIncompleteFailedRun } from "../../modules/wake-queue/domain/values.js";
 
 describe("classifyAdapterFailureForRecovery", () => {
-  it("does not automatically replay a project access denial", () => {
-    expect(classifyContinuationFailure({ errorCode: "project_access_denied", resultJson: null } as never))
-      .toMatchObject({ kind: "non_retryable", maxAttempts: 0 });
-  });
   it("waits for model configuration changes instead of retrying a typed native model rejection", () => {
     const run = { errorCode: "native_provider_model_rejected", error: "Fixed model configuration message", resultJson: null };
     expect(classifyAdapterFailureForRecovery(run)).toEqual({ kind: "configuration_incomplete" });
@@ -193,6 +189,10 @@ describe("classifyAdapterFailureForRecovery", () => {
       error: "Workspace storage capacity limit reached.",
       resultJson: null,
     })).toBeNull();
+  });
+  it.each(["codex_input_too_large", "command_payload_too_large"])("does not retry oversized input (%s)", (errorCode) => {
+    expect(classifyContinuationFailure({ errorCode } as never))
+      .toMatchObject({ kind: "non_retryable", maxAttempts: 0 });
   });
   it("holds invalid provider definitions for repair even with stale transient metadata", () => {
     const run = { errorCode: "provider_tool_definition_invalid", error: "Tool name is too long.",

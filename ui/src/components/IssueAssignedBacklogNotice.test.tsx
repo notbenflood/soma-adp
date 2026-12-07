@@ -74,7 +74,7 @@ describe("IssueAssignedBacklogNotice", () => {
     expect(notice?.textContent).toContain("Parked");
     expect(notice?.textContent).toContain("ClaudeCoder");
     expect(notice?.textContent).toContain(
-      "will not be asked to work on this until status changes to To do or In progress.",
+      "will not be asked to work on this until status changes to Up Next or In Progress.",
     );
     expect(notice?.textContent).toContain(
       "Comments still notify the assignee for questions or triage.",
@@ -94,7 +94,7 @@ describe("IssueAssignedBacklogNotice", () => {
     const notice = container.querySelector('[data-testid="issue-assigned-backlog-notice"]');
     expect(notice).not.toBeNull();
     expect(notice?.textContent).toContain(
-      "the assignee will not be asked to work on this until status changes to To do or In progress.",
+      "the assignee will not be asked to work on this until status changes to Up Next or In Progress.",
     );
   });
 

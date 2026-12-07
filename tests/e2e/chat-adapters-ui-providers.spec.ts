@@ -1,3 +1,4 @@
+import { chooseStyledSelectOption, chooseStyledSelectValue, styledSelectFormControl } from "./helpers/styled-select.js";
 import { oauthCallbackInterstitialHtml } from "../../server/src/lib/oauth-browser-return";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -20,22 +21,6 @@ import {
   GITHUB_PRIVATE_KEY_PASTE_FIXTURE,
 } from "./chat-adapters-ui.shared";
 
-async function expectCompletedSlackSetupCloses(page: Page, seed: Seed) {
-  let finishRequests = 0;
-  await page.route("**/api/chat-endpoints/endpoint-slack/finish", async route => {
-    finishRequests++;
-    await route.fulfill({ status: 409, json: { error: "This connection is not waiting for a setup test" } });
-  });
-  await page.goto(`/${seed.prefix}/apps/chat/connect?provider=slack&toolHref=%2Fapps%2Fconnect%3Fsource%3Dslack&resume=endpoint-slack`);
-  await expect(page.getByRole("heading", { name: "Success", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Slack", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page).toHaveURL(/\/apps\/chat\/endpoint-slack\/settings$/);
-  await page.reload();
-  await expect(page.getByRole("link", { name: "Open Slack", exact: true })).toBeVisible();
-  expect(finishRequests).toBe(0);
-}
-
 async function findConnectorBySearch(page: Page, query: string, slug: string) {
   const search = page.getByRole("searchbox", { name: "Search connectors" });
   await expect(search).toBeVisible();
@@ -57,14 +42,14 @@ async function exerciseGitHubReviewSetup(page: Page, mock: ChatMock, seed: Seed,
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect.poll(() => mock.createdWithAgentId).toBe(seed.agentId);
   await expect(page.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
-  await expect(page.getByLabel("GitHub account")).toHaveValue("personal");
+  await expect(styledSelectFormControl(page.getByLabel("GitHub account"))).toHaveValue("personal");
   await expect(page.getByLabel("App name", { exact: true })).toHaveValue("Maya");
-  await page.getByLabel("GitHub account").selectOption("organization");
+  await chooseStyledSelectOption(page.getByRole("combobox", { name: "GitHub account", exact: true }), "Another organization");
   await page.getByLabel("Organization", { exact: true }).fill("paperclip-ai");
   await testInfo.attach("Connect GitHub — organization", { body: await page.screenshot(), contentType: "image/png" });
   await page.getByRole("button", { name: "Save & exit", exact: true }).click();
   await page.goto(`/${seed.prefix}/apps/chat/connect?provider=github&purpose=chat&resume=endpoint-github`);
-  await expect(page.getByLabel("GitHub account")).toHaveValue("organization");
+  await expect(styledSelectFormControl(page.getByLabel("GitHub account"))).toHaveValue("organization");
   await expect(page.getByLabel("Organization", { exact: true })).toHaveValue("paperclip-ai");
   await expect(page.getByRole("button", { name: "Select agent…", exact: true })).toHaveCount(0);
   // Existing-App recovery stays available and preserves entered credentials after failure.
@@ -90,7 +75,7 @@ async function exerciseGitHubReviewSetup(page: Page, mock: ChatMock, seed: Seed,
   await page.getByRole("button", { name: "Connect existing App", exact: true }).click();
   expect((await retriedAppResponse).request().postDataJSON().privateKey).toBe(GITHUB_PRIVATE_KEY_PASTE_FIXTURE);
   await expect(page.getByRole("heading", { name: "Connect your account", exact: true })).toBeVisible();
-  await page.getByLabel("Existing GitHub connection").selectOption("personal-github");
+  await chooseStyledSelectValue(page.getByLabel("Existing GitHub connection"), "personal-github");
   await expect(page.getByRole("button", { name: "Check my account" })).toBeVisible();
   await page.getByRole("button", { name: "Check my account" }).click();
   expect(mock.githubIdentityConfirmed).toBe(false);
@@ -203,8 +188,6 @@ test.describe.serial("native chat adapter UI", () => {
     await expect(page.getByRole("navigation", { name: "Connection setup progress" }).getByRole("button")).toHaveCount(2);
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await expect(page).toHaveURL(/\/apps\/chat\/endpoint-slack\/settings$/);
-    await expectCompletedSlackSetupCloses(page, seed);
-    expect(mock.slackCreations).toBe(1); expect(mock.slackInstallations).toBe(1);
   });
   test("Slack: a failed manager refresh reloads workspace authorization before retry", async ({ page }) => {
     const slack = PROVIDERS.find(provider => provider.provider === "slack")!;
@@ -226,7 +209,7 @@ test.describe.serial("native chat adapter UI", () => {
     await page.route("https://slack.test/manager-consent", route => route.fulfill({ contentType: "text/html", body: "Slack authorization fixture" }));
     await page.goto(`/${seed.prefix}/apps/chat/connect?provider=slack&purpose=chat&resume=endpoint-slack`);
     await expect(page.getByRole("alert")).toBeVisible();
-    await page.getByRole("button", { name: "Reconnect Slack workspace", exact: true }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect.poll(() => authorizationRequests).toBe(1);
     await expect(page).toHaveURL("https://slack.test/manager-consent");
   });
@@ -397,8 +380,6 @@ test.describe.serial("native chat adapter UI", () => {
     await page.screenshot({ path: test.info().outputPath("automatic-slack-success.png"), fullPage: true });
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await expect(page).toHaveURL(/\/apps\/chat\/endpoint-slack\/settings$/);
-    await expectCompletedSlackSetupCloses(page, seed);
-    expect(mock.slackCreations).toBe(1); expect(mock.slackInstallations).toBe(2);
     const stored = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }));
     expect(stored).not.toContain("fixture-config-token");
   });
@@ -496,9 +477,9 @@ test.describe.serial("native chat adapter UI", () => {
       await expect(
         page.getByRole("link", { name: "Connect a channel" }),
       ).toBeVisible();
-      const agentNavigation = page.getByRole("navigation", { name: "Maya navigation" });
-      await expect(agentNavigation.getByRole("link", { name: "Identity", exact: true })).toBeVisible();
-      await expect(agentNavigation.getByRole("link", { name: "Channels", exact: true })).toHaveCount(0);
+      await expect(
+        page.getByRole("navigation", { name: "Maya navigation" }).getByRole("link", { name: "Channels", exact: true }),
+      ).toBeVisible();
       await expect.poll(() => mock.chatEndpointListReads).toBeGreaterThan(0);
       if (!enabled) {
         await expect(page.getByText("Connect AgentMail from Connectors.", { exact: true })).toBeVisible();

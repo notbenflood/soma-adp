@@ -4,7 +4,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Settings } from "lucide-react";
-import { ContextualSidebarFrame } from "./ContextualSidebarFrame";
+import { ContextualSidebarFrame, SidebarFrame, SidebarNavigation } from "./ContextualSidebarFrame";
+import { useSidebarNavExpanded } from "./SidebarNavItem";
 import { rememberContextualSidebarOrigin } from "@/lib/shell-navigation";
 
 const mockNavigate = vi.hoisted(() => vi.fn());
@@ -87,4 +88,18 @@ describe("ContextualSidebarFrame", () => {
     expect(container.querySelector('[aria-label="Back from Skills"]')).toBeNull();
     act(() => root.unmount());
   });
+  it("shares expansion across both row variants while normal navigation keeps its rail context", () => {
+    function Rows() {
+      return <span>{String(useSidebarNavExpanded())}/{String(useSidebarNavExpanded())}</span>;
+    }
+    const root = createRoot(container);
+    act(() => root.render(<SidebarFrame header={<button>Organization</button>}><SidebarNavigation><Rows /></SidebarNavigation></SidebarFrame>));
+    expect(container.textContent).toBe("Organizationfalse/false");
+    act(() => root.render(<SidebarFrame expanded header={<button>Back to app</button>}><SidebarNavigation><Rows /></SidebarNavigation></SidebarFrame>));
+    expect(container.textContent).toBe("Back to apptrue/true");
+    expect(container.querySelectorAll("aside")).toHaveLength(1);
+    expect(container.querySelectorAll("nav")).toHaveLength(1);
+    act(() => root.unmount());
+  });
+
 });

@@ -347,6 +347,27 @@ describe("SidebarAgents", () => {
     await flushReact();
   }
 
+  it.each([true, false])("honors the scoped hidden preference in streamlined=%s", async (streamlined) => {
+    localStorage.setItem("paperclip.sidebarSection:company-1:user-1:agents-visible", "false");
+    await renderSidebarAgents(streamlined);
+    expect(container.querySelector('[aria-label="Agents section actions"]')).toBeNull();
+    expect(container.textContent).toBe("");
+  });
+
+  it("keeps managers visible when only their specialists are working", async () => {
+    mockAgentsApi.list.mockResolvedValue([
+      makeAgent({ id: "ceo", name: "CEO", reportsTo: null }),
+      makeAgent({ id: "cto", name: "CTO", reportsTo: "ceo" }),
+      makeAgent({ id: "worker", name: "Specialist", reportsTo: "cto" }),
+    ]);
+    mockHeartbeatsApi.liveRunsForCompany.mockResolvedValue([{ id: "run-worker", agentId: "worker", status: "running" }]);
+    await renderSidebarAgents();
+    expect(container.textContent).toContain("CEO");
+    expect(container.textContent).toContain("CTO");
+    expect(container.textContent).not.toContain("Specialist");
+    expect(container.querySelector('a[href="/agents/all"]')).not.toBeNull();
+  });
+
   it.each(["agent", "section"])("finishes deferred %s menu focus cleanup before DOM teardown", async (menu) => {
     await renderSidebarAgents();
     if (menu === "agent") await openAgentMenu();

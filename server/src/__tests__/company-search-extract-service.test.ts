@@ -270,7 +270,7 @@ describeEmbeddedPostgres("companySearchExtractService", () => {
     expect(result.results).toEqual([]);
   });
 
-  it("does not extract content from a private issue for a non-member", async () => {
+  it("extracts legacy private issue content only inside the requested company", async () => {
     const companyId = await createCompany();
     const viewerId = randomUUID();
     await db.insert(companyMemberships).values({
@@ -293,6 +293,10 @@ describeEmbeddedPostgres("companySearchExtractService", () => {
       privacyRootIssueId: privateIssueId,
       responsibleUserId: randomUUID(),
     });
+    const otherCompanyId = await createCompany("Foreign");
+    const foreignIssueId = await createIssue(otherCompanyId, {
+      identifier: "EXT-FOREIGN", description: "privacy-leak-needle foreign payload",
+    });
     const actor: AuthorizationActor = {
       type: "board",
       userId: viewerId,
@@ -305,8 +309,9 @@ describeEmbeddedPostgres("companySearchExtractService", () => {
       { issueReadCondition: await issueReadSqlCondition(db, actor) },
     );
 
-    expect(result.results.map((row) => row.issueId)).toEqual([visibleIssueId]);
-    expect(JSON.stringify(result)).not.toContain(privateIssueId);
-    expect(JSON.stringify(result)).not.toContain("private payload");
+    expect(new Set(result.results.map((row) => row.issueId))).toEqual(new Set([visibleIssueId, privateIssueId]));
+    expect(JSON.stringify(result)).toContain("private payload");
+    expect(JSON.stringify(result)).not.toContain(foreignIssueId);
+    expect(JSON.stringify(result)).not.toContain("foreign payload");
   });
 });

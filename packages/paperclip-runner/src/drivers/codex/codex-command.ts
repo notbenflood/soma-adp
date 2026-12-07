@@ -56,15 +56,16 @@ export function resolveCodexCommand(
   }
 }
 
-function resolveCodexOnPath(environment: NodeJS.ProcessEnv, workingDirectory: string): string {
+export function resolveCodexOnPath(environment: NodeJS.ProcessEnv, workingDirectory?: string): string {
   const names = process.platform === "win32"
     ? ["codex", ...(environment.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean).map(extension => `codex${extension.toLowerCase()}`)]
     : ["codex"];
   // Empty PATH components mean cwd; an omitted PATH has no search entries.
   for (const directory of environment.PATH === undefined ? [] : environment.PATH.split(delimiter)) {
+    if (workingDirectory === undefined && !isAbsolute(directory)) continue;
     for (const name of names) {
       try {
-        const executable = realpathSync(resolve(workingDirectory, directory, name));
+        const executable = realpathSync(resolve(workingDirectory ?? directory, directory, name));
         if (!statSync(executable).isFile()) continue;
         accessSync(executable, constants.X_OK);
         return executable;

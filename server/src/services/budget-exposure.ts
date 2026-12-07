@@ -1,6 +1,6 @@
 import { addCents, normalizeCents, usdToUnits, unitsToCents } from "@paperclipai/shared";
 import { and, eq, gte, inArray, lt, or, sql, type SQL } from "drizzle-orm";
-import { budgetPolicies, budgetReservations, browserUseRuns, browserUseSessions, costEvents, heartbeatRuns, issues, nativeRunFinalizations, type Db } from "@paperclipai/db";
+import { budgetPolicies, budgetReservations, costEvents, heartbeatRuns, nativeRunFinalizations, type Db } from "@paperclipai/db";
 import { withBudgetSpan } from "./budget-tracing.js";
 
 export interface BudgetExposure {
@@ -9,8 +9,6 @@ export interface BudgetExposure {
   effectiveHeldCents: string;
   pendingTerminalRunCount: number;
   unpricedEventCount: number;
-  /** Unconfirmed POSTs or unfinished uncapped browser work, separate from ledger data quality. */
-  unknownBrowserRunCount: number;
 }
 
 export type SpendPolicy = Pick<typeof budgetPolicies.$inferSelect, "companyId" | "scopeType" | "scopeId" | "windowKind" | "metric">;
@@ -73,8 +71,8 @@ const liveCost = sql`case when ${heartbeatRuns.costAccountedAt} is null and ${he
 async function readObservedSpends(db: Db, policies: SpendPolicy[], now: Date): Promise<ObservedSpend[]> {
   const windows = policies.map(policy => budgetWindow(policy.windowKind, now));
   const billable = policies.map((policy, index) => ({ policy, index })).filter(({ policy }) => policy.metric === "billed_cents");
-  const ledgerColumns: Record<string, SQL> = {}, heldColumns: Record<string, SQL> = {}, runColumns: Record<string, SQL> = {}, browserColumns: Record<string, SQL> = {};
-  const ledgerPredicates: SQL[] = [], heldPredicates: SQL[] = [], runPredicates: SQL[] = [], browserPredicates: SQL[] = [];
+  const ledgerColumns: Record<string, SQL> = {}, heldColumns: Record<string, SQL> = {}, runColumns: Record<string, SQL> = {};
+  const ledgerPredicates: SQL[] = [], heldPredicates: SQL[] = [], runPredicates: SQL[] = [];
   for (const { policy, index } of billable) {
     const { start, end } = windows[index];
     const ledger = and(eq(costEvents.companyId, policy.companyId),
@@ -84,46 +82,19 @@ async function readObservedSpends(db: Db, policies: SpendPolicy[], now: Date): P
     const held = and(eq(budgetReservations.companyId, policy.companyId), eq(budgetReservations.state, "held"),
       policy.scopeType === "agent" ? eq(budgetReservations.agentId, policy.scopeId) : undefined,
       policy.scopeType === "project" ? eq(budgetReservations.projectId, policy.scopeId) : undefined)!;
-    // Hosted browser work is a separate paid operation from its parent run.
-    // Its durable hold survives unknown POST outcomes and monthly rollover.
-    const browserHold = sql`${browserUseRuns.result}->'paperclipBudgetHold'`;
-    const hasBrowserHold = sql`coalesce(jsonb_typeof(${browserHold}) = 'object'
-      and ${browserHold}->>'invocationId' = ${browserUseRuns.invocationId}::text, false)`;
-    // Earlier browser rows did not persist a cap/dispatch projection. Their
-    // unfinished work remains unknown until a terminal receipt is accounted.
-    const legacyBrowserPending = sql`not ${hasBrowserHold} and ${browserUseRuns.eventsDrained} = 0
-      and (${browserUseRuns.providerRunId} is not null or ${browserUseRuns.status} in ('creating', 'unknown', 'queued', 'dispatching', 'running'))`;
-    const browser = and(eq(browserUseRuns.companyId, policy.companyId), eq(browserUseSessions.companyId, policy.companyId),
-      sql`((${hasBrowserHold} and ${browserHold}->>'state' = 'held') or (${legacyBrowserPending}))`,
-      policy.scopeType === "agent" ? eq(browserUseSessions.agentId, policy.scopeId) : undefined,
-      policy.scopeType === "project" ? sql`case when ${hasBrowserHold} then ${browserHold}->>'projectId'
-        else ${issues.projectId}::text end = ${policy.scopeId}` : undefined)!;
-    browserPredicates.push(browser);
-    browserColumns[`held${index}`] = sql`coalesce(sum(${normalizedNumericCents(sql`${browserHold}->>'amountCents'`)}) filter (where ${browser}), 0)::text`;
-    // A successful uncapped POST still has no bounded monetary exposure until
-    // terminal accounting. Introducing a budget cannot treat that work as free.
-    // Older holds had no explicit flag: zero meant an uncapped dispatch. New
-    // capped zero holds are distinct, and unstarted reservations are not spend.
-    const uncapped = sql`case when ${browserHold}->>'uncapped' = 'false' then false
-      when ${browserHold}->>'uncapped' = 'true' then true
-      else coalesce(${normalizedNumericCents(sql`${browserHold}->>'amountCents'`)}, 0) = 0 end`;
-    const dispatched = sql`(${browserUseRuns.providerRunId} is not null or ${browserHold}->>'dispatchCommittedAt' is not null)`;
-    browserColumns[`unknown${index}`] = sql`count(*) filter (where ${browser} and
-      ((${legacyBrowserPending}) or ${browserHold}->>'billingUnknown' = 'true' or (${uncapped} and ${dispatched})))::int`;
     const inWindow = policy.windowKind === "calendar_month_utc"
       ? sql`coalesce(${heartbeatRuns.finishedAt}, ${now.toISOString()}::timestamptz) >= ${start.toISOString()}::timestamptz
         and coalesce(${heartbeatRuns.finishedAt}, ${now.toISOString()}::timestamptz) < ${end.toISOString()}::timestamptz` : sql`true`;
-    const lateReceiptDebt = sql`coalesce(${usage}->>'accountingLateReceiptPending', 'false') = 'true'`;
-    const run = and(eq(heartbeatRuns.companyId, policy.companyId), or(eq(heartbeatRuns.costAccountingPending, true), lateReceiptDebt),
+    const run = and(eq(heartbeatRuns.companyId, policy.companyId), eq(heartbeatRuns.costAccountingPending, true),
       policy.scopeType === "agent" ? eq(heartbeatRuns.agentId, policy.scopeId) : undefined,
       policy.scopeType === "project" ? sql`${usage}->'ledgerScope'->>'projectId' = ${policy.scopeId}` : undefined)!;
-    const terminal = and(run, inArray(heartbeatRuns.status, ["succeeded", "failed", "timed_out", "cancelled", "interrupted"]), or(inWindow, lateReceiptDebt))!;
+    const terminal = and(run, inArray(heartbeatRuns.status, ["succeeded", "failed", "timed_out", "cancelled", "interrupted"]), inWindow)!;
     // Keep correlated subqueries in nested SQL chunks. Drizzle strips column
     // qualifiers from a single-table selection's direct column chunks.
     const hasReservation = sql`exists (select 1 from ${budgetReservations}
       where ${budgetReservations.companyId} = ${heartbeatRuns.companyId}
         and ${budgetReservations.runId} = ${heartbeatRuns.id} and ${budgetReservations.state} = 'held')`;
-    const recovering = sql`not (${lateReceiptDebt}) and exists (select 1 from ${nativeRunFinalizations}
+    const recovering = sql`exists (select 1 from ${nativeRunFinalizations}
       where ${nativeRunFinalizations.runId} = ${heartbeatRuns.id}
         and ${nativeRunFinalizations.companyId} = ${heartbeatRuns.companyId}
         and ${nativeRunFinalizations.resultId} is null and ${nativeRunFinalizations.phase} <> 'terminal_failure')`;
@@ -138,52 +109,27 @@ async function readObservedSpends(db: Db, policies: SpendPolicy[], now: Date): P
     runColumns[`pending${index}`] = sql`count(*) filter (where ${terminal})::int`;
     runColumns[`recovering${index}`] = sql`count(*) filter (where ${terminal} and ${heartbeatRuns.runtimeMode} = 'native' and ${recovering})::int`;
   }
-  // A single statement preserves hold-to-ledger atomicity even when a caller
-  // owns an otherwise READ COMMITTED transaction. Alias dynamic columns before
-  // JSON projection so the driver does not collapse repeated aggregate names.
-  const columns = (values: Record<string, SQL>) => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.as(key)]));
-  let ledger: Record<string, string> = {}, held: Record<string, string> = {}, runs: Record<string, string> = {}, browser: Record<string, string> = {};
-  if (billable.length) {
-    const ledgerQuery = db.select(columns(ledgerColumns)).from(costEvents).where(or(...ledgerPredicates));
-    const heldQuery = db.select(columns(heldColumns)).from(budgetReservations)
-      .leftJoin(heartbeatRuns, and(eq(heartbeatRuns.id, budgetReservations.runId), eq(heartbeatRuns.companyId, budgetReservations.companyId)))
-      .where(or(...heldPredicates));
-    const runsQuery = db.select(columns(runColumns)).from(heartbeatRuns).where(or(...runPredicates));
-    const browserQuery = db.select(columns(browserColumns)).from(browserUseRuns)
-      .innerJoin(browserUseSessions, and(eq(browserUseSessions.id, browserUseRuns.sessionId), eq(browserUseSessions.companyId, browserUseSessions.companyId)))
-      .leftJoin(issues, and(eq(issues.id, browserUseSessions.issueId), eq(issues.companyId, browserUseSessions.companyId)))
-      .where(or(...browserPredicates));
-    const [row] = await db.execute<{ ledger: Record<string, string>; held: Record<string, string>; runs: Record<string, string>; browser: Record<string, string> }>(sql`
-      select row_to_json(ledger) as ledger, row_to_json(held) as held,
-        row_to_json(runs) as runs, row_to_json(browser) as browser
-      from (${ledgerQuery}) ledger cross join (${heldQuery}) held
-        cross join (${runsQuery}) runs cross join (${browserQuery}) browser`);
-    ({ ledger, held, runs, browser } = row);
-  }
+  const [ledger = {}] = billable.length ? await db.select(ledgerColumns).from(costEvents).where(or(...ledgerPredicates)) : [];
+  const [held = {}] = billable.length ? await db.select(heldColumns).from(budgetReservations)
+    .leftJoin(heartbeatRuns, and(eq(heartbeatRuns.id, budgetReservations.runId), eq(heartbeatRuns.companyId, budgetReservations.companyId)))
+    .where(or(...heldPredicates)) : [];
+  const [runs = {}] = billable.length ? await db.select(runColumns).from(heartbeatRuns).where(or(...runPredicates)) : [];
   return policies.map((_, index) => {
     const ledgerCents = normalizeCents(String(ledger[`total${index}`] ?? 0));
     const liveObservedCents = normalizeCents(String(runs[`live${index}`] ?? 0));
     const totalExact = addCents(ledgerCents, liveObservedCents);
     const pendingRunCount = Number(runs[`pending${index}`] ?? 0);
     return { windowStart: windows[index].start, windowEnd: windows[index].end,
-      ledgerCents, liveObservedCents, effectiveHeldCents: addCents(String(held[`held${index}`] ?? 0), String(runs[`unreserved${index}`] ?? 0), String(browser[`held${index}`] ?? 0)),
+      ledgerCents, liveObservedCents, effectiveHeldCents: addCents(String(held[`held${index}`] ?? 0), String(runs[`unreserved${index}`] ?? 0)),
       total: Number(totalExact), totalExact, pendingRunCount, pendingTerminalRunCount: pendingRunCount,
-      unpricedEventCount: Number(ledger[`unpriced${index}`] ?? 0), unknownBrowserRunCount: Number(browser[`unknown${index}`] ?? 0), recoveringRunCount: Number(runs[`recovering${index}`] ?? 0) };
+      unpricedEventCount: Number(ledger[`unpriced${index}`] ?? 0), recoveringRunCount: Number(runs[`recovering${index}`] ?? 0) };
   });
 }
 
-export async function computeObservedSpend(db: Db, policy: SpendPolicy, now = new Date()) {
-  return (await computeObservedSpends(db, [policy], now))[0];
+export async function computeObservedSpend(db: Db, policy: SpendPolicy) {
+  return (await computeObservedSpends(db, [policy]))[0];
 }
 
 export function computeObservedSpends(db: Db, policies: SpendPolicy[], now = new Date()): Promise<ObservedSpend[]> {
-  return withBudgetSpan("budget.exposure.evaluate", async () => {
-    // Each policy contributes several aggregate columns. Bound statement width
-    // below PostgreSQL's target-list limit. Multi-scope evaluators/reports own
-    // a repeatable-read transaction; individual admission batches fit one SQL.
-    const result: ObservedSpend[] = [];
-    for (let offset = 0; offset < policies.length; offset += 128)
-      result.push(...await readObservedSpends(db, policies.slice(offset, offset + 128), now));
-    return result;
-  }, { "budget.policy_count": policies.length });
+  return withBudgetSpan("budget.exposure.evaluate", () => readObservedSpends(db, policies, now), { "budget.policy_count": policies.length });
 }

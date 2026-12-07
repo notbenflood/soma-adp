@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -8,9 +9,9 @@ import {
 import { Shield, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { accessApi, type CompanyMember } from "@/api/access";
 import { agentsApi } from "@/api/agents";
+import { ApiError } from "@/api/client";
 import { cloudApi } from "@/api/cloud";
 import { issuesApi } from "@/api/issues";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,7 +35,6 @@ import { PageTabBar } from "@/components/PageTabBar";
 import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import { useCloudInstance } from "@/hooks/useCloudInstance";
 import { InvitesSection } from "@/components/access/InvitesSection";
-import { describeError } from "@/api/errors";
 
 const reassignmentIssueStatuses = "backlog,todo,in_progress,in_review,blocked,failed,timed_out";
 type EditableMemberStatus = "pending" | "active" | "suspended";
@@ -51,12 +51,12 @@ export function CompanyAccess() {
     queryFn: () => cloudApi.listStacks(),
     enabled: Boolean(cloud && selectedCompanyId),
     staleTime: 30_000,
+    retry: false,
   });
-  const cloudStacksView = useQueryView(cloudStacksQuery);
   const currentStack = cloudStacksQuery.data?.stacks.find((stack) => stack.isCurrent);
   // Company roles can differ from Cloud roles. Only the current stack's
   // owner/admin may invite, even if another portfolio entry grants ownership.
-  const cloudInviteUrl = cloud && cloudStacksView.kind !== "error" &&
+  const cloudInviteUrl = cloud && !cloudStacksQuery.isError &&
     (currentStack?.role === "owner" || currentStack?.role === "admin")
     ? cloudStackInviteUrl(cloud.cloudBaseUrl, currentStack.stackSlug)
     : null;
@@ -82,7 +82,6 @@ export function CompanyAccess() {
   };
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
-  const [reassignmentTarget, setReassignmentTarget] = useState<string>("__unassigned");
   const [draftRole, setDraftRole] = useState<CompanyMember["membershipRole"]>(null);
   const [draftStatus, setDraftStatus] = useState<EditableMemberStatus>("active");
 
@@ -99,7 +98,6 @@ export function CompanyAccess() {
     queryFn: () => accessApi.listMembers(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
-  const membersView = useQueryView(membersQuery);
 
   const agentsQuery = useQuery({
     queryKey: queryKeys.agents.list(selectedCompanyId ?? ""),
@@ -138,7 +136,7 @@ export function CompanyAccess() {
     onError: (error) => {
       pushToast({
         title: "Failed to update member",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Unknown error",
         tone: "error",
       });
     },
@@ -156,7 +154,7 @@ export function CompanyAccess() {
     onError: (error) => {
       pushToast({
         title: "Failed to approve join request",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Unknown error",
         tone: "error",
       });
     },
@@ -174,7 +172,7 @@ export function CompanyAccess() {
     onError: (error) => {
       pushToast({
         title: "Failed to reject join request",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Unknown error",
         tone: "error",
       });
     },
@@ -200,18 +198,9 @@ export function CompanyAccess() {
   });
 
   const archiveMemberMutation = useMutation({
-    mutationFn: async (input: { memberId: string; target: string }) => {
-      const reassignment =
-        input.target.startsWith("agent:")
-          ? { assigneeAgentId: input.target.slice("agent:".length), assigneeUserId: null }
-          : input.target.startsWith("user:")
-            ? { assigneeAgentId: null, assigneeUserId: input.target.slice("user:".length) }
-            : null;
-      return accessApi.archiveMember(selectedCompanyId!, input.memberId, { reassignment });
-    },
-    onSuccess: async (result) => {
+    mutationFn: (memberId: string) => accessApi.archiveMember(selectedCompanyId!, memberId, {}),
+    onSuccess: async () => {
       setRemovingMemberId(null);
-      setReassignmentTarget("__unassigned");
       await refreshAccessData();
       if (selectedCompanyId) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.issues.list(selectedCompanyId) });
@@ -220,17 +209,13 @@ export function CompanyAccess() {
       }
       pushToast({
         title: "Member removed",
-        body:
-          result.reassignedIssueCount > 0
-            ? `${result.reassignedIssueCount} assigned task${result.reassignedIssueCount === 1 ? "" : "s"} cleaned up.`
-            : undefined,
         tone: "success",
       });
     },
     onError: (error) => {
       pushToast({
         title: "Failed to remove member",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Unknown error",
         tone: "error",
       });
     },
@@ -244,30 +229,24 @@ export function CompanyAccess() {
 
   useEffect(() => {
     if (!removingMember) return;
-    setReassignmentTarget("__unassigned");
   }, [removingMember]);
 
   if (!selectedCompanyId) {
     return <div className="text-sm text-muted-foreground">Select an organization to manage access.</div>;
   }
 
-  if (membersQuery.isLoading || membersView.kind === "reconnecting") {
+  if (membersQuery.isLoading) {
     return <div className="text-sm text-muted-foreground">Loading organization access…</div>;
   }
 
-  if (membersView.kind === "error") {
-    if (membersView.errorKind === "forbidden") {
-      return <div className="text-sm text-destructive">You do not have permission to manage organization members.</div>;
-    }
-    return (
-      <QueryErrorState
-        size="page"
-        error={membersQuery.error}
-        action="load organization members"
-        onRetry={membersView.retry}
-        retrying={membersView.isFetching}
-      />
-    );
+  if (membersQuery.error) {
+    const message =
+      membersQuery.error instanceof ApiError && membersQuery.error.status === 403
+        ? "You do not have permission to manage organization members."
+        : membersQuery.error instanceof Error
+          ? membersQuery.error.message
+          : "Failed to load organization members.";
+    return <div className="text-sm text-destructive">{message}</div>;
   }
 
   const members = membersQuery.data?.members ?? [];
@@ -453,7 +432,7 @@ export function CompanyAccess() {
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-2 text-sm">
                   <span className="font-medium">Organization role</span>
-                  <select
+                  <NativeSelect
                     className="w-full rounded-md border border-border bg-background px-3 py-2"
                     value={draftRole ?? ""}
                     onChange={(event) =>
@@ -466,11 +445,11 @@ export function CompanyAccess() {
                         {label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="space-y-2 text-sm">
                   <span className="font-medium">Membership status</span>
-                  <select
+                  <NativeSelect
                     className="w-full rounded-md border border-border bg-background px-3 py-2"
                     value={draftStatus}
                     onChange={(event) =>
@@ -480,7 +459,7 @@ export function CompanyAccess() {
                     <option value="active">Active</option>
                     <option value="pending">Pending</option>
                     <option value="suspended">Suspended</option>
-                  </select>
+                  </NativeSelect>
                 </label>
               </div>
             </div>
@@ -511,7 +490,7 @@ export function CompanyAccess() {
           <DialogHeader>
             <DialogTitle>Remove member</DialogTitle>
             <DialogDescription>
-              Archive {memberDisplayName(removingMember)} and move active assignments before hiding this user from assignment fields.
+              Archive {memberDisplayName(removingMember)}. Their tasks retain their original owner.
             </DialogDescription>
           </DialogHeader>
           {removingMember && (
@@ -528,32 +507,6 @@ export function CompanyAccess() {
 
               {assignedIssues.length > 0 ? (
                 <div className="space-y-2">
-                  <div className="text-sm font-medium">Task reassignment</div>
-                  <select
-                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                    value={reassignmentTarget}
-                    onChange={(event) => setReassignmentTarget(event.target.value)}
-                  >
-                    <option value="__unassigned">Leave unassigned</option>
-                    {activeReassignmentUsers.length > 0 ? (
-                      <optgroup label="Humans">
-                        {activeReassignmentUsers.map((member) => (
-                          <option key={member.id} value={`user:${member.principalId}`}>
-                            {memberDisplayName(member)}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                    {activeReassignmentAgents.length > 0 ? (
-                      <optgroup label="Agents">
-                        {activeReassignmentAgents.map((agent) => (
-                          <option key={agent.id} value={`agent:${agent.id}`}>
-                            {agent.name} ({agent.role})
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                  </select>
                   <div className="max-h-36 overflow-auto rounded-lg border border-border">
                     {assignedIssues.slice(0, 6).map((issue) => (
                       <div key={issue.id} className="border-b border-border px-3 py-2 text-sm last:border-b-0">
@@ -579,10 +532,7 @@ export function CompanyAccess() {
               variant="destructive"
               onClick={() => {
                 if (!removingMember) return;
-                archiveMemberMutation.mutate({
-                  memberId: removingMember.id,
-                  target: reassignmentTarget,
-                });
+                archiveMemberMutation.mutate(removingMember.id);
               }}
               disabled={archiveMemberMutation.isPending || assignedIssuesQuery.isLoading}
             >

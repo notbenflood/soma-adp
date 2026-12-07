@@ -1,4 +1,7 @@
-import { verifiedIdleCapabilities } from "../middleware/cloud-control.js";
+import { stat } from "node:fs/promises";
+import { resolvePaperclipSkillsDir } from "@paperclipai/adapter-utils/server-utils";
+import { isMultiProjectWorkspaceSyncEnabled, isMultiProjectWorkspaceSyncRemoteEnabled } from "../services/heartbeat/workspaces.js";
+import { loadSharedCommunicationPolicy } from "../services/shared-communication-policy.js";
 import { trackIdleWork } from "../services/task-admission.js";
 import { Router, type Request } from "express";
 import { companies, type Db } from "@paperclipai/db";
@@ -9,7 +12,6 @@ import {
   startTaskDrainRequestSchema,
 } from "@paperclipai/shared";
 import { conflict, forbidden } from "../errors.js";
-import { assertAgentsReadyForEnvironmentChange } from "../services/plugin-environment-driver.js";
 import {
   cloudTenantPrimaryCompanyId,
   getCloudStackContext,
@@ -138,7 +140,7 @@ export function instanceSettingsRoutes(db: Db, pluginWorkers?: PluginWorkerManag
   const router = Router();
   const svc = instanceSettingsService(db);
   const environments = environmentService(db);
-  const heartbeat = heartbeatService(db, { pluginWorkerManager: pluginWorkers });
+  const heartbeat = heartbeatService(db);
 
   router.get("/instance/settings", async (req, res) => {
     assertBoardOrgAccess(req);
@@ -156,10 +158,6 @@ export function instanceSettingsRoutes(db: Db, pluginWorkers?: PluginWorkerManag
           "instance",
           typeof req.body.defaultEnvironmentId === "string" ? req.body.defaultEnvironmentId : null,
         );
-        const previousId = (await svc.get()).defaultEnvironmentId;
-        const environmentById = async (id: unknown) => typeof id === "string" ? environments.getById(id) : null;
-        await assertAgentsReadyForEnvironmentChange(db, await environmentById(previousId), await environmentById(req.body.defaultEnvironmentId),
-          { inheritsDefault: true });
       }
       // An explicit tenant write of the instance default reclassifies its
       // attribution: whatever the default becomes — including a deliberate
@@ -206,6 +204,36 @@ export function instanceSettingsRoutes(db: Db, pluginWorkers?: PluginWorkerManag
     },
   );
 
+  router.get("/instance/settings/runtime-sources", async (req, res) => {
+    assertCanManageInstanceSettings(req);
+    res.set("Cache-Control", "no-store");
+    const configuredRoot = process.env.PAPERCLIP_SKILLS_ROOT;
+    let skillsRoot: { path: string; available: boolean } | null = null;
+    if (configuredRoot !== undefined) {
+      const resolved = await resolvePaperclipSkillsDir("").then(async (root) =>
+        root && (await stat(root)).isDirectory() ? root : null,
+      ).catch(() => null);
+      skillsRoot = { path: resolved ?? configuredRoot, available: resolved !== null };
+    }
+    res.json({
+      skillsRoot,
+      linkedProjectWorkspacesDisabledByServer: !isMultiProjectWorkspaceSyncEnabled(),
+      remoteLinkedProjectWorkspacesDisabledByServer: !isMultiProjectWorkspaceSyncRemoteEnabled(),
+    });
+  });
+
+  router.get("/instance/settings/shared-communication", async (req, res) => {
+    assertCanManageInstanceSettings(req);
+    res.set("Cache-Control", "no-store");
+    const guidance = await loadSharedCommunicationPolicy();
+    if (req.query.view === "source") {
+      res.set("X-Content-Type-Options", "nosniff");
+      res.type("text/plain").send(guidance || "No shared communication policy is configured.");
+      return;
+    }
+    res.json({ guidance });
+  });
+
   router.get("/instance/settings/general", async (req, res) => {
     // General settings (e.g. feedbackDataSharingPreference) are readable by any
     // authenticated org member or instance admin. Only PATCH requires instance-admin.
@@ -234,6 +262,12 @@ export function instanceSettingsRoutes(db: Db, pluginWorkers?: PluginWorkerManag
           throw forbidden("executionMode is platform-managed on cloud-managed instances", {
             code: "execution_mode_platform_managed",
           });
+        }
+      }
+      if (req.body.includeLinkedProjectWorkspaces !== undefined && !isMultiProjectWorkspaceSyncEnabled()) {
+        const current = await svc.getGeneral();
+        if (req.body.includeLinkedProjectWorkspaces !== current.includeLinkedProjectWorkspaces) {
+          throw forbidden("Linked project workspaces are disabled by server configuration");
         }
       }
       const hidden = getHiddenSettings();
@@ -278,6 +312,10 @@ export function instanceSettingsRoutes(db: Db, pluginWorkers?: PluginWorkerManag
     validate(patchInstanceExperimentalSettingsSchema),
     async (req, res) => {
       assertCanManageExperimentalSettings(req);
+      if (Object.keys(req.body).length === 0) {
+        res.json(await svc.getExperimental());
+        return;
+      }
       // Hiding the whole Experimental page floors every toggle; otherwise
       // only individually hidden keys are floored.
       const hidden = getHiddenSettings();
@@ -315,22 +353,11 @@ export function instanceSettingsRoutes(db: Db, pluginWorkers?: PluginWorkerManag
 
   router.get("/instance/task-drain", async (req, res) => {
     assertBoardOrgAccess(req);
-    if (req.query.upgradeReadiness === "1") {
-      // This covers all companies and must not expose instance-wide work to a member.
-      assertCanManageInstanceSettings(req);
-      res.json({ ...heartbeat.getTaskDrainStatus(), upgradeReadiness: await heartbeat.readUpgradeReadiness() });
-      return;
-    }
     if (req.query.idleSleepSafety === "1") {
       // The report covers every company in this process. Ordinary company
       // members may read process counters, but not instance-wide work state.
       assertCanManageInstanceSettings(req);
-      const domainDeadlines = req.query.scheduledWake === "domain-deadlines-v1";
-      const capabilities = verifiedIdleCapabilities(req);
-      if (domainDeadlines && capabilities?.deadlineCatalog !== "domain_deadlines_v1") {
-        throw forbidden("Domain deadline reports require the signed Cloud deadline catalog");
-      }
-      const scheduledIssueMonitors = req.query.scheduledWake === "2" || domainDeadlines;
+      const scheduledIssueMonitors = req.query.scheduledWake === "2";
       const scheduledRoutines = req.query.scheduledWake === "1" || scheduledIssueMonitors;
       if (scheduledRoutines && req.actor.source !== "cloud_control") {
         throw forbidden("Scheduled wake reports require Cloud control authority");
@@ -345,11 +372,8 @@ export function instanceSettingsRoutes(db: Db, pluginWorkers?: PluginWorkerManag
       }
       const idleSleepSafety = await readIdleSleepSafety(db, () => heartbeat.getTaskDrainStatus(), Date.now,
         typeof req.query.ownerId === "string" ? req.query.ownerId : undefined,
-        diagnostic => readIdleLocalWork({ backupCheckpoint: Boolean(prepareIdleDatabaseBackup), diagnostic,
-          deadlineCapability: domainDeadlines ? capabilities : undefined }),
-        pluginWorkers?.inspectIdleSleep?.bind(pluginWorkers), prepareIdleDatabaseBackup, scheduledRoutines, scheduledIssueMonitors,
-        { incomingWake: capabilities, deadlineCapability: domainDeadlines ? capabilities : undefined,
-          ...(req.query.idleSleepDiagnostics === "1" ? { collectDiagnostics: true } : {}) });
+        () => readIdleLocalWork({ backupCheckpoint: Boolean(prepareIdleDatabaseBackup) }),
+        pluginWorkers?.inspectIdleSleep?.bind(pluginWorkers), prepareIdleDatabaseBackup, scheduledRoutines, scheduledIssueMonitors);
       res.json({ ...heartbeat.getTaskDrainStatus(), idleSleepSafety });
       return;
     }
@@ -472,11 +496,6 @@ export function instanceSettingsRoutes(db: Db, pluginWorkers?: PluginWorkerManag
       publishActivitiesBestEffort(postCommitActivityPublications, "instance.task_drain.stopped");
       return wasActive;
     });
-    if (wasActive) {
-      void heartbeat.resumeQueuedRunsAfterDrain().catch(err => {
-        logger.error({ err }, "failed to resume queued work after task drain; durable work remains queued");
-      });
-    }
     res.json({ wasActive });
   });
 

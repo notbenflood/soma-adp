@@ -61,6 +61,7 @@ export const issues = pgTable(
     createdByUserId: text("created_by_user_id"),
     responsibleUserId: text("responsible_user_id"),
     issueNumber: integer("issue_number"),
+    childCounter: integer("child_counter").notNull().default(0),
     identifier: text("identifier"),
     originKind: text("origin_kind").notNull().default("manual"),
     originId: text("origin_id"),

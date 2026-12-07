@@ -28,7 +28,6 @@ import {
   tokenStatus,
   type TokenStatus,
 } from "../gateway-helpers";
-import { describeError } from "@/api/errors";
 
 const DEFAULT_ACTIONS: ToolMcpGatewayTokenAction[] = ["tools/list", "tools/call"];
 const TOKEN_PAGE_SIZE = 10;
@@ -136,7 +135,7 @@ export function TokensPanel({
     onError: (error) =>
       pushToast({
         title: "Token was not issued",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : String(error),
         tone: "error",
       }),
   });
@@ -152,7 +151,7 @@ export function TokensPanel({
     onError: (error) =>
       pushToast({
         title: "Token was not revoked",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : String(error),
         tone: "error",
       }),
   });
@@ -164,7 +163,7 @@ export function TokensPanel({
     } catch (error) {
       pushToast({
         title: "Copy failed",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Clipboard access is unavailable.",
         tone: "error",
       });
     }

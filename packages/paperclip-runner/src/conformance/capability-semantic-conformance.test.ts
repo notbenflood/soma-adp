@@ -43,7 +43,7 @@ describe("capability semantic conformance vectors", () => {
       .toMatchObject({ effects: [{ disposition: "duplicate" }], audit: [] });
     expect(report.rows.find((row) => row.vectorId === "continuation-request")?.observation.state)
       .toMatchObject({
-        task: { status: "in_review" },
+        task: { status: "blocked" },
         interactions: [{ continuationPolicy: "wake_assignee", status: "pending" }],
       });
     expect(report.rows.find((row) => row.vectorId === "terminal-finish")?.observation.state)

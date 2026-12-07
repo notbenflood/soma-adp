@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { getAppStoreDefinition } from "@paperclipai/shared";
+import { getConnectableAppDefinition } from "@paperclipai/shared";
 import { ConnectionSetupFlow } from "@/features/connections/ConnectionSetupFlow";
 import { useNavigate } from "@/lib/router";
 
-const workspace = getAppStoreDefinition("google-workspace")!;
+const workspace = getConnectableAppDefinition("google-workspace")!;
 const noop = () => {};
 
 const meta = {

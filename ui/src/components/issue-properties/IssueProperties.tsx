@@ -6,7 +6,7 @@ import { useWorkspaceIsolationControls } from "@/hooks/useWorkspaceIsolationCont
 import { AgentIdentity } from "@/components/AgentIdentity";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { normalizeLegacyRunnerProvider } from "@paperclipai/adapter-utils";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { PROPERTIES_PANE_HEADER_SLOT_ID } from "../PropertiesPanel";
 import { issueStatusText } from "@/lib/status-colors";
@@ -28,21 +28,18 @@ import { instanceSettingsApi } from "../../api/instanceSettings";
 import { issuesApi } from "../../api/issues";
 import { useIssuePlanDocument } from "@/hooks/useIssuePlanDocument";
 import { useIssueDocuments } from "@/hooks/useIssueDocuments";
-import { useStreamlinedUiEnabled } from "@/hooks/useStreamlinedUiEnabled";
 import { selectArtifactAttachments } from "@/lib/issue-artifacts";
 import { projectsApi } from "../../api/projects";
 import { useCompany } from "../../context/CompanyContext";
 import { useSidebar } from "../../context/SidebarContext";
 import { queryKeys } from "../../lib/queryKeys";
-import { ACCOUNT_BOUND_MODEL_DISCOVERY_QUERY_OPTIONS, nativeTaskModelCatalogOptions } from "../../lib/native-model-catalog";
-import { buildCompanyUserInlineOptions, buildCompanyUserLabelMap, buildCompanyUserProfileMap, isAgentTaskTarget } from "../../lib/company-members";
+import { COPILOT_MODEL_DISCOVERY_QUERY_OPTIONS, copilotTaskModelCatalogOptions } from "../../lib/copilot-task-model-catalog";
+import { buildCompanyUserLabelMap, buildCompanyUserProfileMap, isAgentTaskTarget } from "../../lib/company-members";
 import { ISSUE_OVERRIDE_ADAPTER_TYPES, type IssueModelLane } from "../../lib/issue-assignee-overrides";
 import { useProjectOrder } from "../../hooks/useProjectOrder";
 import {
   getRecentAssigneeIds,
   sortAgentsByRecency,
-  trackRecentAssignee,
-  trackRecentAssigneeUser,
 } from "../../lib/recent-assignees";
 import { getRecentProjectIds } from "../../lib/recent-projects";
 import { orderItemsBySelectedAndRecent } from "../../lib/recent-selections";
@@ -50,8 +47,6 @@ import { formatAssigneeUserLabel, formatUserLabel } from "../../lib/assignees";
 import { buildExecutionPolicy, stageParticipantValues } from "../../lib/issue-execution-policy";
 import { useExecutionPolicy } from "../../hooks/useExecutionPolicy";
 import {
-  areAutomaticMonitorChecksPaused,
-  canCheckIssueMonitorNow,
   formatMonitorAbsolute,
   formatMonitorAbsoluteFull,
   formatMonitorEta,
@@ -77,7 +72,6 @@ import { Button } from "@/components/ui/button";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -90,12 +84,6 @@ import { IssuePropertiesPlansTab } from "./IssuePropertiesPlansTab";
 import { IssuePropertiesArtifactsTab } from "./IssuePropertiesArtifactsTab";
 import { User, ArrowUpRight, Plus, X, GitBranch, FolderOpen, HardDrive, Check, Clock, RotateCcw, Loader2, CheckCircle2, ArchiveRestore, ChevronLeft } from "lucide-react";
 import { InlineEntitySelector, type InlineEntityOption } from "../InlineEntitySelector";
-import {
-  AssigneeRunningBanner,
-  InterruptAssignConfirm,
-  type HandoffChipResolvers,
-} from "../interrupt-handoff/InterruptHandoffViews";
-import { describeReassignInterrupt } from "../../lib/interrupt-handoff";
 import {
   buildWorkspaceRuntimeControlSections,
   WorkspaceRuntimeQuickControls,
@@ -126,8 +114,7 @@ import {
 } from "../../lib/reusable-execution-workspaces";
 import { issueReviewPolicyBadge } from "../../lib/review-policy";
 import { IssueCasesPanel } from "../IssueCasesPanel";
-import { ExpandRelationListButton, RemovableIssueReferencePill } from "./relation-controls";
-import { RoutineOriginRow } from "./routine-origin-row";
+import { ExpandRelationListButton } from "./relation-controls";
 import { Badge } from "@/components/ui/badge";
 import {
   TaskDetailReferencesPanel,
@@ -156,8 +143,8 @@ function TruncatedCopyable({ value, icon: Icon }: { value: string; icon: Compone
       timerRef.current = setTimeout(() => setCopied(false), 1500);
     } catch { /* noop */ }
   }, [value]);
-  const { enabled: streamlinedUiEnabled } = useStreamlinedUiEnabled();
-  const middle = streamlinedUiEnabled ? splitMiddleTruncation(value) : null;
+
+  const middle = splitMiddleTruncation(value);
 
   return (
     <div className="flex items-center gap-1.5 min-w-0 flex-1" title={value}>
@@ -166,13 +153,13 @@ function TruncatedCopyable({ value, icon: Icon }: { value: string; icon: Compone
         type="button"
         className={cn(
           "cursor-pointer text-left font-mono text-sm transition-colors hover:text-foreground",
-          streamlinedUiEnabled ? "min-w-0 flex-1" : "min-w-0 truncate",
+          "min-w-0 flex-1",
         )}
         onClick={handleCopy}
         title={value}
         aria-label={`Copy ${value} to clipboard`}
       >
-        {!streamlinedUiEnabled ? value : middle ? (
+        {middle ? (
           <span className="flex min-w-0" data-middle-truncate="true">
             <span className="min-w-0 truncate">{middle.prefix}</span>
             <span className="max-w-1/2 shrink-0 truncate">{middle.suffix}</span>
@@ -210,6 +197,7 @@ interface IssuePropertiesProps {
   documentDeepLink?: IssuePropertiesDocumentDeepLink | null;
   /** Render only the Properties body when a parent owns the side-panel tabs. */
   sidePanelContentOnly?: boolean;
+  tasksSection?: { content: ReactNode; defaultOpen: boolean };
 }
 
 export interface IssuePropertiesDocumentDeepLink {
@@ -248,6 +236,7 @@ export function IssueProperties({
   checkingMonitorNow = false,
   documentDeepLink,
   sidePanelContentOnly = false,
+  tasksSection,
 }: IssuePropertiesProps) {
   const policyResult = useExecutionPolicy(issue.executionPolicy);
   const policyAvailable = policyResult.success;
@@ -267,43 +256,33 @@ export function IssueProperties({
   // the folder the policy exists to hide.
   const hideHostPaths =
     experimentalSettings === undefined || experimentalSettings.enableManagedSandboxOnly === true;
-  const { enabled: streamlinedUiEnabled } = useStreamlinedUiEnabled();
-  // Classic Task Interface: gate the Properties | Plans | Artifacts tab shell.
-  // Flag ON renders the legacy stacked sections verbatim (no Tabs wrapper);
-  // flag OFF — including while settings load — renders the chat-style tab
-  // shell. This pane is always task-scoped, so the flag alone is a sufficient
-  // gate.
-  // Classic Task Interface alone controls the production tabbed-vs-stacked
-  // boundary. Streamlined UI layers new relationship tabs and visual treatment
-  // onto master's tabbed task-chat pane without changing that boundary.
-  const taskChatShellEnabled = experimentalSettings?.enableClassicTaskInterface !== true;
-  const streamlinedPropertiesEnabled = streamlinedUiEnabled && taskChatShellEnabled;
+
   // When hosted by the resizable PropertiesPanel, the tab strip portals into
   // the pane's header bar (left of the window controls). The slot only exists
   // once the panel has committed, hence the effect; inline hosts (mobile sheet)
   // keep the tab strip in place.
   const [paneHeaderSlot, setPaneHeaderSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    if (!taskChatShellEnabled || inline) {
+    if (inline) {
       setPaneHeaderSlot(null);
       return;
     }
     setPaneHeaderSlot(document.getElementById(PROPERTIES_PANE_HEADER_SLOT_ID));
-  }, [taskChatShellEnabled, inline]);
+  }, [inline]);
   // A Plan tab represents materialized plan content, not merely planning mode.
   // Same query keys as the tab bodies, so these share their cached fetches.
   const { data: paneTabPlanDocument } = useIssuePlanDocument(
-    taskChatShellEnabled ? issue.id : null,
+    issue.id,
   );
   const { data: paneTabAcceptedPlans } = useQuery({
     queryKey: queryKeys.issues.acceptedPlanDecompositions(issue.id),
     queryFn: () => issuesApi.listAcceptedPlanDecompositions(issue.id),
-    enabled: taskChatShellEnabled,
+    enabled: true,
   });
   const { data: paneTabAttachments } = useQuery({
     queryKey: queryKeys.issues.attachments(issue.id),
     queryFn: () => issuesApi.listAttachments(issue.id),
-    enabled: taskChatShellEnabled,
+    enabled: true,
   });
   const { data: paneTabWorkProducts, isError: workProductsError, refetch: refetchWorkProducts } = useIssueWorkProducts(issue.id);
   const pullRequests = useMemo(() => getIssuePullRequests(paneTabWorkProducts), [paneTabWorkProducts]);
@@ -311,7 +290,7 @@ export function IssueProperties({
     const identities = new Set(pullRequests.map((product) => pullRequestIdentity(pullRequestHref(product))).filter(Boolean));
     return externalObjects?.filter((entry) => !identities.has(pullRequestIdentity(entry.pill.url)));
   }, [externalObjects, pullRequests]);
-  const { data: paneTabDocuments } = useIssueDocuments(taskChatShellEnabled ? issue.id : null);
+  const { data: paneTabDocuments } = useIssueDocuments(issue.id);
   // Proxy `artifact-review-*` documents surface only through their Work
   // product row, so they must not summon the Plan or Documents surfaces.
   const paneTabStandaloneDocuments = (paneTabDocuments ?? []).filter(
@@ -360,16 +339,6 @@ export function IssueProperties({
       return next;
     });
   }, [documentDeepLink]);
-  const [assigneeOpen, setAssigneeOpen] = useState(false);
-  const [assigneeSearch, setAssigneeSearch] = useState("");
-  /** When a run is live, a selection is staged here until the operator confirms
-   * the interrupt rather than applying it immediately. */
-  const [pendingAssignee, setPendingAssignee] = useState<{
-    assigneeAgentId: string | null;
-    assigneeUserId: string | null;
-    label: string;
-    track?: () => void;
-  } | null>(null);
   const [projectOpen, setProjectOpen] = useState(false);
   const [projectSearch, setProjectSearch] = useState("");
   const [workspacePickerOpen, setWorkspacePickerOpen] = useState(false);
@@ -384,10 +353,6 @@ export function IssueProperties({
   const [relatedTasksExpanded, setRelatedTasksExpanded] = useState(false);
   const [parentOpen, setParentOpen] = useState(false);
   const [parentSearch, setParentSearch] = useState("");
-  const [reviewersOpen, setReviewersOpen] = useState(false);
-  const [reviewerSearch, setReviewerSearch] = useState("");
-  const [approversOpen, setApproversOpen] = useState(false);
-  const [approverSearch, setApproverSearch] = useState("");
   const [monitorOpen, setMonitorOpen] = useState(false);
   const [monitorDetailsOpen, setMonitorDetailsOpen] = useState(false);
   const [scheduledRetryOpen, setScheduledRetryOpen] = useState(false);
@@ -542,7 +507,7 @@ export function IssueProperties({
     : null;
   const issueProject = issue.project ?? currentProject;
   const { visible: workspaceIsolationControlsVisible } = useWorkspaceIsolationControls();
-  const workspacePickerEligible = workspaceIsolationControlsVisible && experimentalSettings?.enableIsolatedWorkspaces === true
+  const workspacePickerEligible = !sidePanelContentOnly && workspaceIsolationControlsVisible && experimentalSettings?.enableIsolatedWorkspaces === true
     && Boolean(issueProject?.executionWorkspacePolicy?.enabled);
   const {
     data: reusableExecutionWorkspaces,
@@ -713,7 +678,7 @@ export function IssueProperties({
     return project ? projectUrl(project) : `/projects/${id}`;
   };
 
-  const recentAssigneeIds = useMemo(() => getRecentAssigneeIds(), [assigneeOpen]);
+  const recentAssigneeIds = useMemo(() => getRecentAssigneeIds(), []);
   const sortedAgents = useMemo(
     () => sortAgentsByRecency((agents ?? []).filter(isAgentTaskTarget), recentAssigneeIds),
     [agents, recentAssigneeIds],
@@ -727,20 +692,15 @@ export function IssueProperties({
     () => buildCompanyUserProfileMap(companyMembers?.users),
     [companyMembers?.users],
   );
-  const otherUserOptions = useMemo(
-    () => buildCompanyUserInlineOptions(companyMembers?.users, { excludeUserIds: [currentUserId, issue.createdByUserId] }),
-    [companyMembers?.users, currentUserId, issue.createdByUserId],
-  );
-
   const assignee = issue.assigneeAgentId
     ? agents?.find((a) => a.id === issue.assigneeAgentId)
     : null;
-  const nativeCatalog = nativeTaskModelCatalogOptions(assignee);
+  const copilotCatalog = copilotTaskModelCatalogOptions(assignee);
   const assigneeAdapterType = assignee?.adapterType ?? null;
   const assigneeAdapterOverrides = issue.assigneeAdapterOverrides ?? null;
   const showAssigneeAdapterOptions = assigneeAdapterOverrides !== null;
   const supportsAssigneeOverrides = Boolean(
-    assigneeAdapterType && (ISSUE_OVERRIDE_ADAPTER_TYPES.has(assigneeAdapterType) || nativeCatalog),
+    assigneeAdapterType && (ISSUE_OVERRIDE_ADAPTER_TYPES.has(assigneeAdapterType) || copilotCatalog),
   );
   const assigneeOverrideLane = overrideLane(assigneeAdapterOverrides);
   const assigneeOverrideAdapterConfig = asRecord(assigneeAdapterOverrides?.adapterConfig);
@@ -757,26 +717,24 @@ export function IssueProperties({
   const assigneeOverrideChrome = assigneeAdapterType === "claude_local"
     && assigneeOverrideAdapterConfig.chrome === true;
   const catalogProvider = assigneeAdapterType === "paperclip_runner" ? String(normalizeLegacyRunnerProvider(assigneePrimaryAdapterConfig).provider ?? "codex") : undefined;
-  const catalogAcpxAgent = catalogProvider === "acpx" ? String(assigneePrimaryAdapterConfig.acpxAgent ?? "claude") : undefined;
-  const catalogEnvironmentId = nativeCatalog ? assignee?.defaultEnvironmentId ?? null : null;
-  const nativeCatalogScope = JSON.stringify(nativeCatalog ?? null);
-  const requestNativeModels = Boolean(nativeCatalog && assigneeOptionsOpen && showAssigneeAdapterOptions && supportsAssigneeOverrides);
+  const catalogEnvironmentId = copilotCatalog ? assignee?.defaultEnvironmentId ?? null : null;
+  const copilotCatalogScope = JSON.stringify(copilotCatalog ?? null);
+  const requestCopilotModels = Boolean(copilotCatalog && assigneeOptionsOpen && showAssigneeAdapterOptions && supportsAssigneeOverrides);
   const { data: assigneeAdapterModels, refetch: refreshAssigneeModels } = useQuery({
     queryKey:
       companyId && assigneeAdapterType
-        ? [...queryKeys.agents.adapterModels(companyId, assigneeAdapterType, catalogEnvironmentId, catalogProvider), catalogAcpxAgent ?? null, nativeCatalog ?? null]
+        ? [...queryKeys.agents.adapterModels(companyId, assigneeAdapterType, catalogEnvironmentId, catalogProvider), copilotCatalog ?? null]
         : ["agents", "none", "adapter-models", assigneeAdapterType ?? "none"],
     queryFn: () => agentsApi.adapterModels(companyId!, assigneeAdapterType!, {
       provider: catalogProvider,
-      ...(catalogAcpxAgent ? { acpxAgent: catalogAcpxAgent } : {}),
-      ...(nativeCatalog ? { environmentId: catalogEnvironmentId, ...nativeCatalog } : {}),
+      ...(copilotCatalog ? { environmentId: catalogEnvironmentId, ...copilotCatalog } : {}),
     }),
-    ...(nativeCatalog ? ACCOUNT_BOUND_MODEL_DISCOVERY_QUERY_OPTIONS : {}),
-    enabled: Boolean(companyId) && showAssigneeAdapterOptions && supportsAssigneeOverrides && (!nativeCatalog || requestNativeModels),
+    ...(copilotCatalog ? COPILOT_MODEL_DISCOVERY_QUERY_OPTIONS : {}),
+    enabled: Boolean(companyId) && showAssigneeAdapterOptions && supportsAssigneeOverrides && (!copilotCatalog || requestCopilotModels),
   });
   useEffect(() => {
-    if (requestNativeModels) void refreshAssigneeModels();
-  }, [requestNativeModels, nativeCatalogScope, catalogEnvironmentId, companyId, refreshAssigneeModels]);
+    if (requestCopilotModels) void refreshAssigneeModels();
+  }, [requestCopilotModels, copilotCatalogScope, catalogEnvironmentId, companyId, refreshAssigneeModels]);
   const modelOverrideOptions = useMemo<InlineEntityOption[]>(() => {
     const models = sortAdapterModels(assigneeAdapterModels ?? []);
     const options = models.map((model) => ({
@@ -959,7 +917,6 @@ export function IssueProperties({
   const userLabel = (userId: string | null | undefined) => formatAssigneeUserLabel(userId, currentUserId, userLabelMap);
   const actualUserLabel = (userId: string | null | undefined) => formatUserLabel(userId, userLabelMap);
   const assigneeUserLabel = userLabel(issue.assigneeUserId);
-  const creatorUserLabel = actualUserLabel(issue.createdByUserId);
   const originatingActor = deriveOriginatingActor(issue);
   const originatingUserProfile =
     originatingActor?.kind === "user" ? userProfileMap.get(originatingActor.id) : null;
@@ -967,117 +924,10 @@ export function IssueProperties({
     originatingActor?.kind === "user" && originatingActor.viaAgentId
       ? agentName(originatingActor.viaAgentId) ?? originatingActor.viaAgentId.slice(0, 8)
       : null;
-  const selectedAssigneeValue = issue.assigneeAgentId
-    ? `agent:${issue.assigneeAgentId}`
-    : issue.assigneeUserId
-      ? `user:${issue.assigneeUserId}`
-      : "";
-
-  // --- Interrupt-handoff clarity for the assignee picker (design surface 2) ---
-  const handoffResolvers: HandoffChipResolvers = useMemo(
-    () => ({
-      agentMap: new Map((agents ?? []).map((agent) => [agent.id, agent])),
-      resolveUserLabel: (id) => userLabel(id),
-    }),
-    // userLabel closes over userLabelMap + currentUserId, both reflected here.
-    [agents, userLabelMap, currentUserId],
-  );
-  const reassignInterruptCopy = useMemo(
-    () => describeReassignInterrupt({ runningAgentName: assignee?.name ?? null }),
-    [assignee?.name],
-  );
-  const closeAssigneePicker = () => {
-    setAssigneeOpen(false);
-    setAssigneeSearch("");
-    setPendingAssignee(null);
-  };
-  const applyAssignee = (next: { assigneeAgentId: string | null; assigneeUserId: string | null }, track?: () => void) => {
-    track?.();
-    onUpdate(next);
-    closeAssigneePicker();
-  };
-  /** Apply a selection immediately, or stage it for confirmation while a run is live. */
-  const selectAssignee = (
-    next: { assigneeAgentId: string | null; assigneeUserId: string | null },
-    label: string,
-    track?: () => void,
-  ) => {
-    const nextValue = next.assigneeAgentId
-      ? `agent:${next.assigneeAgentId}`
-      : next.assigneeUserId
-        ? `user:${next.assigneeUserId}`
-        : "";
-    if (nextValue === selectedAssigneeValue) {
-      closeAssigneePicker();
-      return;
-    }
-    if (hasActiveRun) {
-      setPendingAssignee({ ...next, label, track });
-      return;
-    }
-    applyAssignee(next, track);
-  };
-  const updateExecutionPolicy = (nextReviewers: string[], nextApprovers: string[]) => {
-    if (!policyAvailable) return;
-    onUpdate({
-      executionPolicy: buildExecutionPolicy({
-        existingPolicy: issue.executionPolicy ?? null,
-        reviewerValues: nextReviewers,
-        approverValues: nextApprovers,
-      }),
-    });
-  };
-  const toggleExecutionParticipant = (stageType: "review" | "approval", value: string) => {
-    const currentValues = stageType === "review" ? reviewerValues : approverValues;
-    const nextValues = currentValues.includes(value)
-      ? currentValues.filter((candidate) => candidate !== value)
-      : [...currentValues, value];
-    updateExecutionPolicy(
-      stageType === "review" ? nextValues : reviewerValues,
-      stageType === "approval" ? nextValues : approverValues,
-    );
-  };
-  const executionParticipantLabel = (value: string) => {
-    if (value.startsWith("agent:")) {
-      return agentName(value.slice("agent:".length)) ?? value.slice("agent:".length, "agent:".length + 8);
-    }
-    if (value.startsWith("user:")) {
-      return userLabel(value.slice("user:".length)) ?? "User";
-    }
-    return value;
-  };
-  const reviewerLabel = reviewerValues.map((value) => executionParticipantLabel(value)).join(", ");
-  const approverLabel = approverValues.map((value) => executionParticipantLabel(value)).join(", ");
-  const reviewerTrigger = reviewerValues.length > 0
-    ? <span className="text-sm truncate min-w-0" title={reviewerLabel}>{reviewerLabel}</span>
-    : <span className="text-sm text-muted-foreground">None</span>;
-  const approverTrigger = approverValues.length > 0
-    ? <span className="text-sm truncate min-w-0" title={approverLabel}>{approverLabel}</span>
-    : <span className="text-sm text-muted-foreground">None</span>;
   // PAP-16506 P4: who may give the `in_review` verdict. Only an agent sets this,
   // and only the two opt-in constraints are worth a row — the default (`null` ≡
   // "anyone can approve") is what every issue already does, so it shows nothing.
   const reviewPolicyBadge = issueReviewPolicyBadge(issue.reviewPolicy);
-  const nextRunnableExecutionStage = (() => {
-    if (issue.executionState?.status === "changes_requested" && issue.executionState.currentStageType) {
-      return issue.executionState.currentStageType;
-    }
-    if (issue.executionState) return null;
-    if (reviewerValues.length > 0) return "review";
-    if (approverValues.length > 0) return "approval";
-    return null;
-  })();
-  const runExecutionButton = (stageType: "review" | "approval") => (
-    <PropertyRow label="">
-      <button
-        type="button"
-        className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
-        onClick={() => onUpdate({ status: "in_review" })}
-      >
-        {stageType === "review" ? "Run review now" : "Run approval now"}
-      </button>
-    </PropertyRow>
-  );
   const currentExecutionLabel = (() => {
     if (!issue.executionState?.currentStageType) return null;
     const stageLabel = issue.executionState.currentStageType === "review" ? "Review" : "Approval";
@@ -1184,18 +1034,7 @@ export function IssueProperties({
   ) : (
     <span className="text-sm text-muted-foreground">None</span>
   );
-  const labelsExtra = !streamlinedPropertiesEnabled && (issue.labelIds ?? []).length > 0 ? (
-    <button
-      type="button"
-      className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
-      onClick={() => setLabelsOpen(true)}
-      aria-label="Add label"
-      title="Add label"
-    >
-      <Plus className="h-3 w-3" />
-      Add label
-    </button>
-  ) : undefined;
+  const labelsExtra = undefined;
   const watchdogContent = (
     <div className="space-y-3 p-2">
       <div className="space-y-1.5">
@@ -1327,21 +1166,17 @@ export function IssueProperties({
   const monitorLastTriggeredAt = issue.monitorLastTriggeredAt ?? monitorState?.lastTriggeredAt ?? null;
   const monitorServiceName = executionPolicy?.monitor?.serviceName ?? monitorState?.serviceName ?? null;
   const monitorNotes = executionPolicy?.monitor?.notes ?? monitorState?.notes ?? null;
-  const monitorPaused = areAutomaticMonitorChecksPaused(issue);
-  const canCheckMonitorNow = canCheckIssueMonitorNow(issue, monitorServiceName);
-  const monitorNow = useMonitorCountdown(monitorPaused ? null : monitorNextCheckAt);
+  const monitorNow = useMonitorCountdown(monitorNextCheckAt);
   const monitorRelative = monitorNextCheckAt ? formatMonitorEta(monitorNextCheckAt, monitorNow) : null;
   const monitorIsDueNow = monitorRelative === "due now";
   const monitorIsOverdue = Boolean(monitorRelative?.startsWith("overdue by "));
   const monitorPrimary = monitorNextCheckAt
-    ? monitorPaused ? "Automatic checks paused" : formatMonitorEtaLabel(monitorNextCheckAt, monitorNow)
+    ? formatMonitorEtaLabel(monitorNextCheckAt, monitorNow)
     : monitorState?.status === "cleared"
       ? "Cleared"
       : "None";
   const monitorSecondary = monitorNextCheckAt
-    ? monitorPaused
-      ? canCheckMonitorNow ? "Check now to request a manual check" : "Resume this task to continue checking"
-      : monitorIsDueNow
+    ? monitorIsDueNow
       ? "checking momentarily…"
       : `${formatMonitorAbsolute(monitorNextCheckAt, {}, monitorNow)}${monitorIsOverdue ? " · fires on next tick" : monitorAttemptCount > 0 ? ` · Attempt ${monitorAttemptCount}` : ""}`
     : monitorState?.status === "cleared"
@@ -1384,7 +1219,7 @@ export function IssueProperties({
             <div>
               <div className="text-xs text-muted-foreground">Next check</div>
               <div className="text-sm">{formatMonitorAbsoluteFull(monitorNextCheckAt)}</div>
-              <div className="text-xs text-muted-foreground">{monitorPaused ? "Automatic checks paused" : monitorRelative}</div>
+              <div className="text-xs text-muted-foreground">{monitorRelative}</div>
             </div>
             <div>
               <div className="text-xs text-muted-foreground">Watching</div>
@@ -1400,7 +1235,7 @@ export function IssueProperties({
             </div>
           </div>
           <div className="flex gap-2 border-t border-border px-4 py-3">
-            {onCheckMonitorNow && canCheckMonitorNow ? (
+            {onCheckMonitorNow ? (
               <Button type="button" size="sm" variant="outline" disabled={checkingMonitorNow} onClick={() => { setMonitorDetailsOpen(false); onCheckMonitorNow(); }}>
                 {checkingMonitorNow ? "Checking…" : "Check now"}
               </Button>
@@ -1738,244 +1573,6 @@ export function IssueProperties({
     <span className="text-sm text-muted-foreground">Unassigned</span>
   );
 
-  // Grouped picker options (design surface 2): a board-users section and an
-  // agents section, plus the "No assignee" reset. Agents stay recency-sorted
-  // within their group via `sortedAgents`.
-  const userAssigneeOptions = [
-    ...(currentUserId
-      ? [{
-          kind: "user" as const,
-          value: `user:${currentUserId}`,
-          userId: currentUserId,
-          label: "Assign to me",
-          searchText: userLabel(currentUserId) ?? "",
-        }]
-      : []),
-    ...(issue.createdByUserId && issue.createdByUserId !== currentUserId
-      ? [{
-          kind: "user" as const,
-          value: `user:${issue.createdByUserId}`,
-          userId: issue.createdByUserId,
-          label: creatorUserLabel ? `Assign to ${creatorUserLabel}` : "Assign to requester",
-          searchText: creatorUserLabel ?? "requester",
-        }]
-      : []),
-    ...otherUserOptions.map((option) => ({
-      kind: "user" as const,
-      value: option.id,
-      userId: option.id.slice("user:".length),
-      label: option.label,
-      searchText: option.searchText ?? "",
-    })),
-  ];
-  const agentAssigneeOptions = sortedAgents.map((agent) => ({
-    kind: "agent" as const,
-    value: `agent:${agent.id}`,
-    agent,
-    label: agent.name,
-    searchText: `${agent.name} ${agent.role} ${agent.title ?? ""}`,
-  }));
-
-  const matchesAssigneeSearch = (label: string, searchText: string) => {
-    if (!assigneeSearch.trim()) return true;
-    return `${label} ${searchText}`.toLowerCase().includes(assigneeSearch.toLowerCase());
-  };
-
-  type AssigneeOptionLike =
-    | { kind: "none"; value: string; label: string; searchText: string }
-    | { kind: "user"; value: string; userId: string; label: string; searchText: string }
-    | { kind: "agent"; value: string; agent: (typeof agentAssigneeOptions)[number]["agent"]; label: string; searchText: string };
-
-  const renderAssigneeOption = (option: AssigneeOptionLike) => (
-    <button
-      key={option.value || "__none__"}
-      className={cn(
-        "flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded hover:bg-accent/50 text-left",
-        option.value === selectedAssigneeValue && "bg-accent",
-      )}
-      onClick={() => {
-        if (option.kind === "agent") {
-          selectAssignee({ assigneeAgentId: option.agent.id, assigneeUserId: null }, option.label, () =>
-            trackRecentAssignee(option.agent.id, companyId ?? undefined),
-          );
-        } else if (option.kind === "user") {
-          selectAssignee({ assigneeAgentId: null, assigneeUserId: option.userId }, option.label, () =>
-            trackRecentAssigneeUser(option.userId, companyId ?? undefined),
-          );
-        } else {
-          selectAssignee({ assigneeAgentId: null, assigneeUserId: null }, option.label);
-        }
-      }}
-    >
-      {option.kind === "agent" ? (
-        <AgentAvatar agent={option.agent} size={16} className="shrink-0 h-3 w-3 text-muted-foreground"/>
-      ) : option.kind === "user" ? (
-        <User className="h-3 w-3 shrink-0 text-muted-foreground" />
-      ) : null}
-      <span className="min-w-0 flex-1 truncate">{option.label}</span>
-      {option.value === selectedAssigneeValue ? (
-        <Check className="ml-auto h-3.5 w-3.5 shrink-0 text-foreground" aria-hidden="true" />
-      ) : null}
-    </button>
-  );
-
-  const visibleUserOptions = userAssigneeOptions.filter((option) =>
-    matchesAssigneeSearch(option.label, option.searchText),
-  );
-  const visibleAgentOptions = agentAssigneeOptions.filter((option) =>
-    matchesAssigneeSearch(option.label, option.searchText),
-  );
-  const showNoAssigneeOption = matchesAssigneeSearch("No assignee", "");
-  const sectionHeader = (text: string) => (
-    <div className="px-2 pb-0.5 pt-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-      {text}
-    </div>
-  );
-
-  const assigneeContent = pendingAssignee ? (
-    <div className="space-y-2 p-1">
-      <InterruptAssignConfirm
-        copy={reassignInterruptCopy}
-        to={{ agentId: pendingAssignee.assigneeAgentId, userId: pendingAssignee.assigneeUserId }}
-        resolvers={handoffResolvers}
-        onConfirm={() =>
-          applyAssignee(
-            { assigneeAgentId: pendingAssignee.assigneeAgentId, assigneeUserId: pendingAssignee.assigneeUserId },
-            pendingAssignee.track,
-          )
-        }
-        onCancel={() => setPendingAssignee(null)}
-      />
-    </div>
-  ) : (
-    <>
-      {hasActiveRun ? (
-        <div className="px-1 pt-1">
-          <AssigneeRunningBanner copy={reassignInterruptCopy} />
-        </div>
-      ) : null}
-      <input
-        className="w-full px-2 py-1.5 text-xs bg-transparent outline-none border-b border-border mb-1 placeholder:text-muted-foreground/50"
-        placeholder="Search assignees..."
-        value={assigneeSearch}
-        onChange={(e) => setAssigneeSearch(e.target.value)}
-        autoFocus={!inline}
-      />
-      <div className="max-h-56 overflow-y-auto overscroll-contain">
-        {showNoAssigneeOption
-          ? renderAssigneeOption({ kind: "none", value: "", label: "No assignee", searchText: "" })
-          : null}
-        {visibleAgentOptions.length > 0 ? (
-          <>
-            {sectionHeader("Agents")}
-            {visibleAgentOptions.map((option) => renderAssigneeOption(option))}
-          </>
-        ) : null}
-        {visibleUserOptions.length > 0 ? (
-          <>
-            {sectionHeader("Board users")}
-            {visibleUserOptions.map((option) => renderAssigneeOption(option))}
-          </>
-        ) : null}
-        {!showNoAssigneeOption && visibleAgentOptions.length === 0 && visibleUserOptions.length === 0 ? (
-          <div className="px-2 py-2 text-xs text-muted-foreground">No matches.</div>
-        ) : null}
-      </div>
-    </>
-  );
-
-  const executionParticipantsContent = (
-    stageType: "review" | "approval",
-    values: string[],
-    search: string,
-    setSearch: (value: string) => void,
-    onClear: () => void,
-  ) => (
-    <>
-      <input
-        className="w-full px-2 py-1.5 text-xs bg-transparent outline-none border-b border-border mb-1 placeholder:text-muted-foreground/50"
-        placeholder={`Search ${stageType === "review" ? "reviewers" : "approvers"}...`}
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        autoFocus={!inline}
-      />
-      <div className="max-h-48 overflow-y-auto overscroll-contain">
-        <button
-          className={cn(
-            "flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded hover:bg-accent/50",
-            values.length === 0 && "bg-accent",
-          )}
-          onClick={onClear}
-        >
-          No {stageType === "review" ? "reviewers" : "approvers"}
-        </button>
-        {currentUserId && (
-          <button
-            className={cn(
-              "flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded hover:bg-accent/50",
-              values.includes(`user:${currentUserId}`) && "bg-accent",
-            )}
-            onClick={() => toggleExecutionParticipant(stageType, `user:${currentUserId}`)}
-          >
-            <User className="h-3 w-3 shrink-0 text-muted-foreground" />
-            Assign to me
-          </button>
-        )}
-        {issue.createdByUserId && issue.createdByUserId !== currentUserId && (
-          <button
-            className={cn(
-              "flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded hover:bg-accent/50",
-              values.includes(`user:${issue.createdByUserId}`) && "bg-accent",
-            )}
-            onClick={() => toggleExecutionParticipant(stageType, `user:${issue.createdByUserId}`)}
-          >
-            <User className="h-3 w-3 shrink-0 text-muted-foreground" />
-            {creatorUserLabel ? creatorUserLabel : "Requester"}
-          </button>
-        )}
-        {otherUserOptions
-          .filter((option) => {
-            if (!search.trim()) return true;
-            return `${option.label} ${option.searchText ?? ""}`.toLowerCase().includes(search.toLowerCase());
-          })
-          .map((option) => (
-            <button
-              key={`${stageType}:${option.id}`}
-              className={cn(
-                "flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded hover:bg-accent/50",
-                values.includes(option.id) && "bg-accent",
-              )}
-              onClick={() => toggleExecutionParticipant(stageType, option.id)}
-            >
-              <User className="h-3 w-3 shrink-0 text-muted-foreground" />
-              {option.label}
-            </button>
-          ))}
-        {sortedAgents
-          .filter((agent) => {
-            if (!search.trim()) return true;
-            return agent.name.toLowerCase().includes(search.toLowerCase());
-          })
-          .map((agent) => {
-            const encoded = `agent:${agent.id}`;
-            return (
-              <button
-                key={`${stageType}:${agent.id}`}
-                className={cn(
-                  "flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded hover:bg-accent/50",
-                  values.includes(encoded) && "bg-accent",
-                )}
-                onClick={() => toggleExecutionParticipant(stageType, encoded)}
-              >
-                <AgentAvatar agent={agent} size={16} className="shrink-0 h-3 w-3 text-muted-foreground"/>
-                {agent.name}
-              </button>
-            );
-          })}
-      </div>
-    </>
-  );
-
   const projectTrigger = issue.projectId ? (
     <>
       <ProjectTile
@@ -2187,7 +1784,7 @@ export function IssueProperties({
               setParentOpen(false);
             }}
           >
-            <StatusIcon status={candidate.status} displayStatus={candidate.displayStatus} className="h-3 w-3" />
+            <StatusIcon status={candidate.status} className="h-3 w-3" />
             <span className="truncate">
               {candidate.identifier ? `${candidate.identifier} ` : ""}
               {candidate.title}
@@ -2205,18 +1802,14 @@ export function IssueProperties({
   const blockerSearchActive = normalizedBlockedBySearch.length > 0;
   const blockerSourceIssues = blockerSearchActive
     ? searchedBlockedByIssues
-    : streamlinedPropertiesEnabled
-      ? [...(issue.blockedBy ?? []), ...(allIssues ?? [])]
-      : allIssues;
-  const blockerOptions = streamlinedPropertiesEnabled
-    ? Array.from(
+    : [...(issue.blockedBy ?? []), ...(allIssues ?? [])];
+  const blockerOptions = Array.from(
         new Map(
           (blockerSourceIssues ?? [])
             .filter((candidate) => candidate.id !== issue.id)
             .map((candidate) => [candidate.id, candidate]),
         ).values(),
-      )
-    : (blockerSourceIssues ?? []).filter((candidate) => candidate.id !== issue.id);
+      );
   if (!blockerSearchActive) {
     blockerOptions.sort((a, b) => {
       const aLabel = `${a.identifier ?? ""} ${a.title}`.trim();
@@ -2274,7 +1867,7 @@ export function IssueProperties({
               )}
               onClick={() => toggleBlockedBy(candidate.id)}
             >
-              <StatusIcon status={candidate.status} displayStatus={candidate.displayStatus} className="h-3 w-3" />
+              <StatusIcon status={candidate.status} className="h-3 w-3" />
               <span className="truncate">
                 {candidate.identifier ? `${candidate.identifier} ` : ""}
                 {candidate.title}
@@ -2312,7 +1905,7 @@ export function IssueProperties({
             className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-accent/50"
             onClick={() => setSubtasksOpen(false)}
           >
-            <StatusIcon status={child.status} displayStatus={child.displayStatus} className="h-3 w-3" />
+            <StatusIcon status={child.status} className="h-3 w-3" />
             <span className="min-w-0 truncate">
               {child.identifier ? `${child.identifier} ` : ""}
               {child.title}
@@ -2341,15 +1934,17 @@ export function IssueProperties({
   );
 
   const propertiesBody = (
-    <div className={cn(streamlinedPropertiesEnabled && "task-detail-properties pl-4")}>
+    <div className={cn("task-detail-properties pl-4")}>
       <PropertySection
-        title={streamlinedPropertiesEnabled ? "Work" : "Triage"}
+        title={"Work"}
         first
-        streamlined={streamlinedPropertiesEnabled}
+        streamlined={true}
+        collapsible={sidePanelContentOnly}
+        defaultOpen
       >
         <PropertyRow label="Status">
           <StatusIcon
-            status={issue.status} displayStatus={issue.displayStatus}
+            status={issue.status}
             externalConversationState={issue.externalConversationState}
             glyphContainerClassName="inline-flex size-6 shrink-0 items-center justify-center"
             blockerAttention={issue.blockerAttention}
@@ -2369,25 +1964,14 @@ export function IssueProperties({
           </PropertyRow>
         )}
 
-        <PropertyPicker
-          inline={inline}
-          label="Assignee"
-          open={assigneeOpen}
-          onOpenChange={(open) => { setAssigneeOpen(open); if (!open) { setAssigneeSearch(""); setPendingAssignee(null); } }}
-          triggerContent={assigneeTrigger}
-          popoverClassName="w-52"
-          extra={issue.assigneeAgentId ? (
-            <Link
-              to={`/agents/${issue.assigneeAgentId}`}
-              className="inline-flex items-center justify-center h-5 w-5 rounded hover:bg-accent/50 transition-colors text-muted-foreground hover:text-foreground"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <ArrowUpRight className="h-3 w-3" />
+        <PropertyRow label="Assignee">
+          {issue.assigneeAgentId ? (
+            <Link to={`/agents/${issue.assigneeAgentId}`} className="inline-flex min-w-0 items-center gap-1 hover:underline">
+              {assigneeTrigger}
+              <ArrowUpRight className="h-3 w-3 shrink-0" />
             </Link>
-          ) : undefined}
-        >
-          {assigneeContent}
-        </PropertyPicker>
+          ) : assigneeTrigger}
+        </PropertyRow>
 
         {showAssigneeAdapterOptions ? (
           <PropertyPicker
@@ -2439,7 +2023,7 @@ export function IssueProperties({
         </PropertyPicker>
       </PropertySection>
 
-      <PropertySection title="Relationships" streamlined={streamlinedPropertiesEnabled}>
+      <PropertySection title="Relationships" streamlined={true} collapsible={sidePanelContentOnly} defaultOpen>
         <PropertyPicker
           inline={inline}
           label="Parent"
@@ -2456,11 +2040,7 @@ export function IssueProperties({
           {parentContent}
         </PropertyPicker>
 
-        {issue.originKind === "routine_execution" && issue.originId ? (
-          <RoutineOriginRow routineId={issue.originId} />
-        ) : null}
-
-        {streamlinedPropertiesEnabled ? (
+        {(
           <PropertyPicker
             inline={inline}
             label="Blocked by"
@@ -2477,58 +2057,6 @@ export function IssueProperties({
           >
             {blockedByContent}
           </PropertyPicker>
-        ) : inline ? (
-          <div>
-            <PropertyRow label="Blocked by" wrap>
-              {visibleBlockedByRelations.map((relation) => (
-                <RemovableIssueReferencePill
-                  key={relation.id}
-                  issue={relation}
-                  onRemove={removeBlockedBy}
-                  isMobile={isMobile}
-                />
-              ))}
-              <ExpandRelationListButton
-                hiddenCount={hiddenBlockedByCount}
-                expanded={blockedByExpanded}
-                onClick={() => setBlockedByExpanded((expanded) => !expanded)}
-              />
-              {renderAddBlockedByButton(() => setBlockedByOpen((open) => !open))}
-            </PropertyRow>
-            {blockedByOpen ? (
-              <div className="rounded-md border border-border bg-popover p-1 mb-2">
-                {blockedByContent}
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <PropertyRow label="Blocked by" wrap>
-            {visibleBlockedByRelations.map((relation) => (
-              <RemovableIssueReferencePill
-                key={relation.id}
-                issue={relation}
-                onRemove={removeBlockedBy}
-                isMobile={isMobile}
-              />
-            ))}
-            <ExpandRelationListButton
-              hiddenCount={hiddenBlockedByCount}
-              expanded={blockedByExpanded}
-              onClick={() => setBlockedByExpanded((expanded) => !expanded)}
-            />
-            <Popover
-              open={blockedByOpen}
-              onOpenChange={(open) => {
-                setBlockedByOpen(open);
-                if (!open) setBlockedBySearch("");
-              }}
-            >
-              <PopoverTrigger asChild>{renderAddBlockedByButton()}</PopoverTrigger>
-              <PopoverContent className="w-72 p-1" align="end" collisionPadding={16}>
-                {blockedByContent}
-              </PopoverContent>
-            </Popover>
-          </PropertyRow>
         )}
 
         <PropertyRow label="Blocking" wrap>
@@ -2548,7 +2076,7 @@ export function IssueProperties({
           )}
         </PropertyRow>
 
-        {streamlinedPropertiesEnabled ? (
+        {(
           <PropertyPicker
             inline={inline}
             label="Subtasks"
@@ -2562,45 +2090,9 @@ export function IssueProperties({
           >
             {subtasksContent}
           </PropertyPicker>
-        ) : !taskChatShellEnabled ? (
-          <PropertyRow label="Sub-tasks" wrap>
-            <div className="flex flex-col items-start gap-1.5">
-              {visibleChildIssues.map((child) => (
-                <IssueReferencePill key={child.id} issue={child} />
-              ))}
-              <ExpandRelationListButton
-                hiddenCount={hiddenChildIssueCount}
-                expanded={subTasksExpanded}
-                onClick={() => setSubTasksExpanded((expanded) => !expanded)}
-              />
-              {onAddSubIssue ? (
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
-                  onClick={onAddSubIssue}
-                >
-                  <Plus className="h-3 w-3" />
-                  Add sub-task
-                </button>
-              ) : null}
-            </div>
-          </PropertyRow>
-        ) : null}
+        )}
 
-        {(!streamlinedPropertiesEnabled || !taskChatShellEnabled) && relatedTasks.length > 0 ? (
-          <PropertyRow label={streamlinedPropertiesEnabled ? "Referenced" : "Related tasks"} wrap>
-            <div className="flex flex-col items-start gap-1.5">
-              {visibleRelatedTasks.map((related) => (
-                <IssueReferencePill key={related.id} issue={related} />
-              ))}
-              <ExpandRelationListButton
-                hiddenCount={hiddenRelatedTaskCount}
-                expanded={relatedTasksExpanded}
-                onClick={() => setRelatedTasksExpanded((expanded) => !expanded)}
-              />
-            </div>
-          </PropertyRow>
-        ) : null}
+        {null}
 
         {pullRequests.length > 0 || workProductsError ? (
           <PropertyRow label="Pull requests" wrap>
@@ -2622,7 +2114,7 @@ export function IssueProperties({
         />
       </PropertySection>
 
-      <PropertySection title="Execution" streamlined={streamlinedPropertiesEnabled}>
+      <PropertySection title="Execution" streamlined={true} collapsible={sidePanelContentOnly}>
         {/* Read-only: agents set the policy, the board does not. */}
         {reviewPolicyBadge ? (
           <PropertyRow label="Approvals">
@@ -2633,49 +2125,11 @@ export function IssueProperties({
           </PropertyRow>
         ) : null}
 
-        {!policyAvailable ? (
+        {!policyAvailable && (
           <PropertyRow label="Execution policy" wrap>
             <span role="status" className="text-sm text-muted-foreground">Execution policy unavailable. Refresh to try again.</span>
           </PropertyRow>
-        ) : (<>
-        <PropertyPicker
-          inline={inline}
-          label="Reviewers"
-          open={reviewersOpen}
-          onOpenChange={(open) => { setReviewersOpen(open); if (!open) setReviewerSearch(""); }}
-          triggerContent={reviewerTrigger}
-          triggerClassName="min-w-0 max-w-full"
-          popoverClassName="w-56"
-        >
-          {executionParticipantsContent(
-            "review",
-            reviewerValues,
-            reviewerSearch,
-            setReviewerSearch,
-            () => updateExecutionPolicy([], approverValues),
-          )}
-        </PropertyPicker>
-        {nextRunnableExecutionStage === "review" && reviewerValues.length > 0 ? runExecutionButton("review") : null}
-
-        <PropertyPicker
-          inline={inline}
-          label="Approvers"
-          open={approversOpen}
-          onOpenChange={(open) => { setApproversOpen(open); if (!open) setApproverSearch(""); }}
-          triggerContent={approverTrigger}
-          triggerClassName="min-w-0 max-w-full"
-          popoverClassName="w-56"
-        >
-          {executionParticipantsContent(
-            "approval",
-            approverValues,
-            approverSearch,
-            setApproverSearch,
-            () => updateExecutionPolicy(reviewerValues, []),
-          )}
-        </PropertyPicker>
-        {nextRunnableExecutionStage === "approval" && approverValues.length > 0 ? runExecutionButton("approval") : null}
-        </>)}
+        )}
 
         {currentExecutionLabel && (
           <PropertyRow label="Execution">
@@ -2742,8 +2196,8 @@ export function IssueProperties({
         </PropertyPicker>
       </PropertySection>
 
-      {workspacePickerEligible || hasWorkspaceRuntimeControls || issue.currentExecutionWorkspace?.branchName || issue.currentExecutionWorkspace?.cwd || issue.executionWorkspaceId ? (
-        <PropertySection title="Workspace" streamlined={streamlinedPropertiesEnabled}>
+      {!sidePanelContentOnly && (workspacePickerEligible || hasWorkspaceRuntimeControls || issue.currentExecutionWorkspace?.branchName || issue.currentExecutionWorkspace?.cwd || issue.executionWorkspaceId) ? (
+        <PropertySection title="Workspace" streamlined={true}>
           {workspacePickerEligible ? (
             <PropertyPicker
               inline={inline}
@@ -2912,7 +2366,8 @@ export function IssueProperties({
         </PropertySection>
       ) : null}
 
-      <PropertySection title="About" streamlined={streamlinedPropertiesEnabled}>
+      {!sidePanelContentOnly && (
+      <PropertySection title="About" streamlined={true}>
         {originatingActor ? (
           <PropertyRow label="Originating">
             {originatingActor.kind === "agent" ? (
@@ -2941,29 +2396,29 @@ export function IssueProperties({
         {issue.startedAt && (
           <PropertyRow label="Started">
             <span
-              className={streamlinedPropertiesEnabled ? "min-w-0 truncate whitespace-nowrap text-sm" : "text-sm"}
-              title={streamlinedPropertiesEnabled ? formatDateTime(issue.startedAt) : undefined}
+              className={"min-w-0 truncate whitespace-nowrap text-sm"}
+              title={formatDateTime(issue.startedAt)}
             >{formatDateTime(issue.startedAt)}</span>
           </PropertyRow>
         )}
         {issue.completedAt && (
           <PropertyRow label="Completed">
             <span
-              className={streamlinedPropertiesEnabled ? "min-w-0 truncate whitespace-nowrap text-sm" : "text-sm"}
-              title={streamlinedPropertiesEnabled ? formatDateTime(issue.completedAt) : undefined}
+              className={"min-w-0 truncate whitespace-nowrap text-sm"}
+              title={formatDateTime(issue.completedAt)}
             >{formatDateTime(issue.completedAt)}</span>
           </PropertyRow>
         )}
         <PropertyRow label="Created">
           <span
-            className={streamlinedPropertiesEnabled ? "min-w-0 truncate whitespace-nowrap text-sm" : "text-sm"}
-            title={streamlinedPropertiesEnabled ? formatDateTime(issue.createdAt) : undefined}
+            className={"min-w-0 truncate whitespace-nowrap text-sm"}
+            title={formatDateTime(issue.createdAt)}
           >{formatDateTime(issue.createdAt)}</span>
         </PropertyRow>
         <PropertyRow label="Updated">
           <span
-            className={streamlinedPropertiesEnabled ? "min-w-0 truncate whitespace-nowrap text-sm" : "text-sm"}
-            title={streamlinedPropertiesEnabled ? timeAgo(issue.updatedAt) : undefined}
+            className={"min-w-0 truncate whitespace-nowrap text-sm"}
+            title={timeAgo(issue.updatedAt)}
           >{timeAgo(issue.updatedAt)}</span>
         </PropertyRow>
         {issue.archivedAt && issue.archivedByActorType === "agent" && issue.archivedByAgentId ? (
@@ -3018,21 +2473,26 @@ export function IssueProperties({
           </PropertyRow>
         )}
       </PropertySection>
+      )}
 
       {/* Experimental Cases rail (PAP-12969) — self-gates on the flag and
           renders nothing when no cases are linked. */}
-      <div className="pt-3">
+      <div className={cn("pt-3", tasksSection && "empty:hidden pb-6")}>
         <IssueCasesPanel issueId={issue.id} />
       </div>
+      {tasksSection ? (
+        <PropertySection title="Tasks" streamlined collapsible defaultOpen={tasksSection.defaultOpen}>
+          {tasksSection.content}
+        </PropertySection>
+      ) : null}
     </div>
   );
 
-  // Classic Task Interface ON: the legacy stacked pane, byte-for-byte.
-  if (!taskChatShellEnabled || sidePanelContentOnly) return propertiesBody;
+  // The thread sidebar owns tabs, so this path only renders Properties content.
+  if (sidePanelContentOnly) return propertiesBody;
 
-  const hasSubtasksTab = streamlinedPropertiesEnabled && childIssues.length > 0;
-  const hasReferencesTab = streamlinedPropertiesEnabled
-    && (panelReferencedTasks.length > 0 || panelMentionedInTasks.length > 0);
+  const hasSubtasksTab = childIssues.length > 0;
+  const hasReferencesTab = (panelReferencedTasks.length > 0 || panelMentionedInTasks.length > 0);
   const availablePaneTabs: IssuePaneTabDescriptor[] = [
     { value: "properties", label: "Properties", closable: false },
     ...(hasSubtasksTab
@@ -3059,7 +2519,7 @@ export function IssueProperties({
     return (
       <>
         {paneHeaderSlot
-          ? streamlinedPropertiesEnabled ? createPortal(
+          ? createPortal(
               <div className="flex items-center" role="tablist" aria-label="Properties panel sections">
                 <button
                   type="button"
@@ -3074,7 +2534,7 @@ export function IssueProperties({
                 </button>
               </div>,
               paneHeaderSlot,
-            ) : createPortal(<span className="text-sm font-medium">Properties</span>, paneHeaderSlot)
+            )
           : null}
         {propertiesBody}
       </>
@@ -3120,16 +2580,14 @@ export function IssueProperties({
     });
     setPaneTab(value);
   };
-  const codexStylePaneTabs = Boolean(paneHeaderSlot && streamlinedPropertiesEnabled);
+  const codexStylePaneTabs = Boolean(paneHeaderSlot);
   // Production keeps the master underline treatment. Streamlined task detail
   // uses the compact, truncating Codex-inspired pane-tab treatment instead.
   const paneTabTriggerClass = paneHeaderSlot
-    ? streamlinedPropertiesEnabled
-      ? cn(
+    ? cn(
           STREAMLINED_PANE_TAB_CLASS,
           "min-w-0 flex-1 justify-start overflow-hidden after:hidden",
         )
-      : "h-full group-data-[orientation=horizontal]/tabs:after:bottom-0"
     : undefined;
   const paneTabs = codexStylePaneTabs ? visiblePaneTabs : availablePaneTabs;
   const tabList = (
@@ -3137,9 +2595,7 @@ export function IssueProperties({
       variant="line"
       className={
         paneHeaderSlot
-          ? streamlinedPropertiesEnabled
-            ? "min-w-0 flex-1 items-center justify-start gap-0 overflow-hidden p-0 group-data-[orientation=horizontal]/tabs:h-full"
-            : "items-stretch justify-start gap-1 p-0 group-data-[orientation=horizontal]/tabs:h-full"
+          ? "min-w-0 flex-1 items-center justify-start gap-0 overflow-hidden p-0 group-data-[orientation=horizontal]/tabs:h-full"
           : "w-full justify-start gap-1"
       }
     >

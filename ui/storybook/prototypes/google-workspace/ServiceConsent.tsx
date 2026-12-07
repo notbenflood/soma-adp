@@ -11,7 +11,9 @@ const permissionDetails = {
   drive: "Read files across Drive; create files opened or created with this app, and edit documents, spreadsheets, and presentations.",
   calendar: "Managing events includes creating, changing, deleting, and responding to events.",
 };
-export const services = GOOGLE_WORKSPACE_SERVICE_GROUPS.map(group => ({ ...group, slug: group.brandKey, warning: permissionDetails[group.id] }));
+export const services = GOOGLE_WORKSPACE_SERVICE_GROUPS.flatMap(group =>
+  "customerOnly" in group ? [] : [{ ...group, slug: group.brandKey, warning: permissionDetails[group.id] }],
+);
 export type Selection = Partial<Record<string, "read" | "write">>;
 export const defaultSelection: Selection = GOOGLE_WORKSPACE_DEFAULT_SELECTION;
 export function selectedScopes(selection: Selection) {

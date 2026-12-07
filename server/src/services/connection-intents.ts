@@ -1,5 +1,3 @@
-import { connectionManagementService } from "./connection-management.js";
-import { CHAT_HUMAN_CREDENTIAL_FIELDS, chatCredentialEntryGenerations } from "./chat-channels/credentials.js";
 import { updateAgentConfigurationInTransaction } from "./agent-configuration-transaction.js";
 import { emailChannelService } from "./email-channels.js";
 import { emailConnectionService } from "./email-connections.js";
@@ -15,8 +13,6 @@ import type { Db } from "@paperclipai/db";
 import {
   agents,
   aiConnectionTaskPins,
-  chatEndpoints,
-  companies,
   toolConnections,
   connectionGrants,
   toolCatalogEntries,
@@ -31,24 +27,17 @@ import {
   issues,
 } from "@paperclipai/db";
 import {
-  APP_STORE_DEFINITIONS,
-  isUuidLike,
   isConnectorFeatureEnabled,
   getAppDefinitionForApplicationKey,
-  AGGREGATOR_PRIORITY, AGGREGATOR_NAMES, AGGREGATOR_CATALOG_SOURCES,
-  findAggregatorService, searchAggregatorServices, prepareConnectionSearch, scoreConnectionSearch, explicitAggregatorQuery, normalizeConnectionQuery, parseAggregatorRoute, aggregatorProviderQuestion, aggregatorProviderQuestionSet,
-  aggregatorContinuationInstruction, isRemoteMcpConnectorId, askUserQuestionsPayloadSchema, askUserQuestionsResultSchema,
-  CONNECTABLE_APP_DEFINITIONS,
+  aggregatorContinuationInstruction, isRemoteMcpConnectorId,
+  type AppDefinition,
   connectionIntentPayloadSchema,
   getAvailableConnectionMethods,
   isToolConnectionAttentionHealth,
-  type ConnectionSearchResultItem,
-  type AggregatorServiceDefinition,
-  getAppStoreDefinition,
+  getConnectableAppDefinition,
   type ConnectionIntentInteraction,
   type ConnectionIntentSetupOptions,
   type ConnectionRequestResult,
-  type ConnectionsSearchResult,
   type ToolApplication,
   type ToolConnection,
   type AiConnectionAttribution,
@@ -57,38 +46,13 @@ import {
 import { instanceSettingsService } from "./instance-settings.js";
 import { conflict, forbidden, notFound, unprocessable } from "../errors.js";
 import type { RuntimeToolsTokenClaims } from "../runtime-tools-token.js";
-import { issueThreadInteractionService, type InteractionResolutionMutationOptions } from "./issue-thread-interactions.js";
+import { issueThreadInteractionService } from "./issue-thread-interactions.js";
 import { lockToolConnectionRuntimeInputs, toolAccessService } from "./tool-access.js";
 import { toolAccessPolicyService } from "./tool-access-policy.js";
 import { captureRunIdentity } from "./run-identity.js";
 import { resolveManagedGitHubIdentitySelection } from "./git-credentials.js";
-import { restConnectorFor } from "./connectors/rest-registry.js";
 
 type ConnectionRunClaims = Pick<RuntimeToolsTokenClaims, "sub" | "company_id" | "run_id" | "responsible_user_id">;
-type SavedChatSetup = NonNullable<ConnectionIntentInteraction["payload"]["savedSetup"]>;
-
-/** Opaque completion proof committed alongside the rotated vault references. */
-export function chatCredentialRotationId(setup: object): string | null {
-  const value: unknown = Reflect.get(setup, "credentialRotationId");
-  return typeof value === "string" && isUuidLike(value) ? value : null;
-}
-
-export function savedChatSetupPath(prefix: string, endpoint: { id: string; provider: string; status?: string; botExternalId?: string | null; providerAccountId?: string | null }, action?: SavedChatSetup["action"], previousRotationId?: string | null, credentialRequest?: { fields?: string[]; requireAll?: boolean }) {
-  const query = new URLSearchParams({ provider: endpoint.provider, resume: endpoint.id });
-  if (action === "enter_credentials" || action === "rotate_credentials") query.set("stage", "credentials");
-  const configured = endpoint.status !== "draft" && (
-    ["active", "paused", "revoked"].includes(endpoint.status ?? "") || !!endpoint.botExternalId || !!endpoint.providerAccountId
-  );
-  if (action === "enter_credentials" && configured) query.set("reconnect", "1");
-  if (action === "confirm_identity") query.set("stage", "identity");
-  if (action === "rotate_credentials") { query.set("reconnect", "1"); query.set("rotateSecret", "1"); query.set("afterRotationId", previousRotationId ?? "none"); }
-  if (action === "enter_credentials") {
-    const fields = CHAT_HUMAN_CREDENTIAL_FIELDS.filter(field => !credentialRequest?.fields || credentialRequest.fields.includes(field));
-    query.set("credentialFields", fields.join(","));
-    query.set("credentialMode", credentialRequest?.requireAll ? "all" : "any");
-  }
-  return `/${encodeURIComponent(prefix)}/apps/chat/connect?${query}`;
-}
 
 type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -113,12 +77,12 @@ function sourceSlugForConnection(
   const source = text(connection.config?.sourceTemplateKey)
     ?? text(connection.transportConfig?.sourceTemplateKey)
     ?? sourceSlugForApplication(applications.get(connection.applicationId));
-  return source && getAppStoreDefinition(source) ? source : `connection:${connection.id}`;
+  return source && getConnectableAppDefinition(source) ? source : `connection:${connection.id}`;
 }
 
 
 function availableToolConnectionMethods(
-  app: (typeof CONNECTABLE_APP_DEFINITIONS)[number],
+  app: AppDefinition,
 ) {
   return getAvailableConnectionMethods(app).filter(
     (method) => (method.purpose ?? "tool") === "tool" && method.transport !== "runtime_auth",
@@ -214,7 +178,7 @@ export function connectionIntentService(db: Db) {
       throw forbidden("Runtime tool token is no longer active");
     }
     if (run.activeIdentityContextId && !failedAuthRun) {
-      const current = await captureRunIdentity(db, { companyId: run.companyId, agentId: run.agentId, runId: run.id }, { readScope: "identity" });
+      const current = await captureRunIdentity(db, { companyId: run.companyId, agentId: run.agentId, runId: run.id });
       run = { ...run, responsibleUserId: current.run.responsibleUserId };
     }
     if (!run.responsibleUserId) throw forbidden("This task needs a responsible user to connect a service");
@@ -319,13 +283,13 @@ export function connectionIntentService(db: Db) {
       && connection.status !== "archived" && connection.connectionPurpose !== "ai"
     );
     if (matching.length === 0) return null;
-    const effective = await access.getConnectionAssignmentsForAgent(input.companyId, input.agentId, matching.map(connection => connection.id));
+    const effective = await access.getEffectiveToolAssignmentsForAgent(input.companyId, input.agentId);
     const installedIds = new Set(effective.installedConnections.map((connection) => connection.id));
-    const permittedIds = new Set(effective.allowedConnectionIds);
+    const permittedIds = new Set(effective.allowedTools.map((tool) => tool.connectionId));
     const usable = (connection: ToolConnection | undefined) => connection
       && installedIds.has(connection.id) && permittedIds.has(connection.id)
       && connection.status === "active" && connection.enabled
-      && (["mcp_remote", "local_stdio"].includes(connection.transport) || Boolean(restConnectorFor(connection)))
+      && ["mcp_remote", "local_stdio"].includes(connection.transport)
       && !isToolConnectionAttentionHealth(connection.healthStatus) ? connection : null;
     if (input.serviceSlug === "github") {
       const selection = await resolveManagedGitHubIdentitySelection(db, input.companyId, {
@@ -393,13 +357,13 @@ export function connectionIntentService(db: Db) {
 
   async function resolveService(service: string, companyId: string, userId: string, agentId: string, purpose?: "ai" | "channel") {
     if (!service.startsWith("connection:")) {
-      const app = getAppStoreDefinition(service);
+      const app = getConnectableAppDefinition(service);
       if (!app) throw notFound("Connection service was not found");
       if (app.experimentalFeatureKey && !isConnectorFeatureEnabled(app, await instanceSettingsService(db).getExperimental())) {
         throw notFound("Connection service was not found");
       }
-      if (purpose === "channel" && !getAvailableConnectionMethods(app).some(method => method.purpose === "channel")) {
-        throw unprocessable("This channel connection is not available");
+      if (purpose === "channel" && service !== "agentmail") {
+        throw unprocessable("This email connection is not available");
       }
       const methods = purpose === "ai" ? getAvailableConnectionMethods(app).filter(method => method.transport === "runtime_auth")
         : purpose === "channel" ? getAvailableConnectionMethods(app).filter(method => method.purpose === "channel")
@@ -426,7 +390,7 @@ export function connectionIntentService(db: Db) {
     const definition = application.applicationKey != null
       ? getAppDefinitionForApplicationKey(application.applicationKey)
       : typeof connection.config?.sourceTemplateKey === "string"
-        ? getAppStoreDefinition(connection.config?.sourceTemplateKey) : null;
+        ? getConnectableAppDefinition(connection.config?.sourceTemplateKey) : null;
     if (definition?.experimentalFeatureKey && !isConnectorFeatureEnabled(definition,
       await instanceSettingsService(db).getExperimental())) {
       throw notFound("Configured connection was not found");
@@ -439,299 +403,6 @@ export function connectionIntentService(db: Db) {
         connection.authKind === "oauth" ? "oauth" as const : connection.authKind === "none" ? "none" as const : "api_key" as const }],
       source: "configured" as const,
     };
-  }
-
-  async function search(claims: ConnectionRunClaims, query: string, options: { retryProviderChoice?: boolean } = {}): Promise<ConnectionsSearchResult> {
-    const { run, agent, issue } = await loadRunContext(claims);
-    const settings = await instanceSettingsService(db).getExperimental();
-    const [company] = await db.select({ prefix: companies.issuePrefix }).from(companies).where(eq(companies.id, run.companyId));
-    if (!company) throw notFound("Company was not found");
-    const explicit = explicitAggregatorQuery(query);
-    const serviceQuery = explicit?.serviceQuery ?? query;
-    const preparedQuery = prepareConnectionSearch(serviceQuery);
-    const inventory = await connectionInventory(run.companyId);
-    const candidates: Array<{ item: ConnectionSearchResultItem; score: number; nameScore: number }> = [];
-    const authorizedCatalogs = new Map<string, Awaited<ReturnType<typeof indexedCatalog>>>();
-    const discoveryMethods = (app: (typeof APP_STORE_DEFINITIONS)[number]) => getAvailableConnectionMethods(app)
-      .filter(method => method.purpose !== "channel" || app.slug === "agentmail"
-        || (method.provider === "github" ? settings.enableGitHubReviewBots : settings.enableChatConnectors));
-    const services = [...APP_STORE_DEFINITIONS.filter(app => isConnectorFeatureEnabled(app, settings)
-      && discoveryMethods(app).length).map((app) => app.slug),
-      ...inventory.connections.filter((connection) =>
-        sourceSlugForConnection(connection, inventory.applicationsById)?.startsWith("connection:")
-        && connection.status !== "archived").map((connection) => `connection:${connection.id}`)];
-    for (const service of services) {
-      let app;
-      try { app = await resolveService(service, run.companyId, run.responsibleUserId!, agent.id); }
-      catch (error) { if (service.startsWith("connection:") && (error as { status?: number }).status === 404) continue; throw error; }
-      const definition = getAppStoreDefinition(service);
-      if (definition) {
-        const methods = discoveryMethods(definition);
-        app = { ...app, searchCapabilities: methods.map(method => `${method.whenToUse} ${method.label ?? ""} ${method.capabilityProfile?.description ?? ""}`).join(" "),
-          methods: methods.map(method => ({ key: method.key, label: method.label ?? method.key, auth: method.auth,
-            purpose: method.purpose ?? "tool",
-            ...(method.purpose === "channel" && method.provider ? {
-              setupPath: `/${company.prefix}/apps/chat/connect?${new URLSearchParams({ provider: method.provider, purpose: "chat", agentId: agent.id })}`,
-            } : method.purpose === "ai" ? { setupPath: `/${company.prefix}/apps/connect?${new URLSearchParams({ source: service })}` } : {}),
-          })),
-        };
-      }
-      const aiOnly = definition && discoveryMethods(definition).every(method => method.purpose === "ai");
-      const matching = inventory.connections.filter((connection) =>
-        sourceSlugForConnection(connection, inventory.applicationsById) === service && connection.status !== "archived"
-        && (aiOnly ? connection.connectionPurpose === "ai" : connection.connectionPurpose !== "ai"));
-      // Indexed descriptions can contain private workspace metadata, including
-      // for catalog providers. Check each configured connection's audience first.
-      const catalogs = await Promise.all(matching.map(async (connection) => {
-        const { grants } = await access.listConnectionGrants(connection.id, run.companyId);
-        const authorized = grants.some((grant) => grant.status === "active" && (
-          grant.kind === "organization" || (grant.kind === "user" && grant.subjectUserId === run.responsibleUserId)
-          || (grant.kind === "agent" && grant.subjectAgentId === agent.id)
-        ));
-        const entries = authorized ? await indexedCatalog(connection.id, run.companyId) : [];
-        authorizedCatalogs.set(connection.id, entries);
-        return entries;
-      }));
-      const catalog = catalogs.flat().filter((entry) => entry.status === "active");
-      const { score, nameScore } = scoreConnectionSearch(preparedQuery, [app.slug, app.name],
-        `${app.description ?? ""} ${app.searchCapabilities} ${catalog.map(tool => `${tool.toolName} ${tool.description ?? ""}`).join(" ")}`);
-      if (!score) continue;
-      const ready = await usableConnectionForAgent({ companyId: run.companyId, agentId: agent.id,
-        responsibleUserId: run.responsibleUserId!, serviceSlug: service, purpose: aiOnly ? "ai" : service === "agentmail" ? "channel" : undefined, inventory });
-      const denied = !aiOnly && !ready && matching.length > 0 && await administrativeDenial(run.companyId, agent.id, service, inventory);
-      const methods = await Promise.all(app.methods.map(async method => {
-        const declaredPurpose = definition ? discoveryMethods(definition).find(candidate => candidate.key === method.key)?.purpose : undefined;
-        const purpose = declaredPurpose === "channel" ? "chat" : declaredPurpose === "ai" ? "ai" : "tool";
-        const capability = await connectionManagementService(db).capability({ type: "agent", companyId: run.companyId,
-          agentId: agent.id, runId: run.id, onBehalfOfUserId: run.responsibleUserId }, "connections:configure", {
-          type: "connection_management", companyId: run.companyId, purpose, provider: service, connectionId: ready?.id,
-          operation: "configure", selfServiceUserId: ready?.createdByUserId ?? (purpose === "ai" ? run.responsibleUserId : null),
-        });
-        const toolAccess = ready && purpose === "tool" ? await (await import("./tool-gateway.js")).createToolGatewayService(db).summarizeConnectionAccessForAgent({
-          companyId: run.companyId, connectionId: ready.id, agentId: agent.id, heartbeatRunId: run.id,
-          issueId: issue?.id,
-        }) : null;
-        return { ...method, management: { ...capability, canUse: toolAccess ? toolAccess.allowedCount > 0 : Boolean(ready),
-          requiresApproval: Boolean(toolAccess?.askFirstCount), requiresHumanAuthentication: method.auth !== "none" && !ready,
-          nextApiOperation: purpose === "chat" ? "POST /api/companies/{companyId}/chat-endpoints"
-            : purpose === "ai" ? "POST /api/companies/{companyId}/ai-connections" : "POST /api/companies/{companyId}/tools/apps/connect" } };
-      }));
-      candidates.push({ score, nameScore, item: {
-        service, name: app.name, description: app.description ?? null, logoUrl: app.branding.logoUrl ?? null,
-        methods, source: app.source,
-        state: ready ? "ready" : (denied && !isRemoteMcpConnectorId(service)) || !app.available || !app.methods.length ? "unavailable"
-          : matching.length ? "needs_user_action" : "available",
-        reason: ready ? "Connection is installed and usable by this agent" : denied ? "Ask the responsible user to grant this agent access with connection_request" : !app.available ? "Connection is disabled or unavailable"
-          : matching.some((connection) => isToolConnectionAttentionHealth(connection.healthStatus)) ? "Connection needs attention"
-          : matching.length ? "Review identity and access for this agent" : "Connect this service to continue",
-        connectionId: ready?.id ?? null,
-      }});
-    }
-    const publicMatches = searchAggregatorServices(preparedQuery);
-    const bestMatches = publicMatches.filter(match => Math.floor(match.nameScore / 100) === Math.floor((publicMatches[0]?.nameScore ?? 0) / 100));
-    const namedPublicService = findAggregatorService(serviceQuery, publicMatches);
-    const publicService = namedPublicService ?? (bestMatches.length === 1 ? bestMatches[0]!.service : undefined);
-    // Extract service namespaces only from the current identity's indexed tools.
-    // Generic provider search/execute descriptions do not prove app support.
-    const indexedServices = new Set<string>();
-    for (const connection of inventory.connections) {
-      const provider = sourceSlugForConnection(connection, inventory.applicationsById);
-      if (!isRemoteMcpConnectorId(provider) || !connection.enabled || connection.status === "archived") continue;
-      for (const entry of authorizedCatalogs.get(connection.id) ?? []) {
-        const namespace = entry.toolName.toLowerCase().match(/^([a-z0-9-]+)[_.:]/)?.[1];
-        if (namespace && !isRemoteMcpConnectorId(namespace)) indexedServices.add(namespace);
-        if (provider === "executor" && entry.toolName === "execute") {
-          for (const line of (entry.description ?? "").split("\n")) {
-            const slug = line.trim().match(/^- `([a-z0-9][a-z0-9-]{0,79})`$/)?.[1];
-            if (slug) indexedServices.add(slug);
-          }
-        }
-      }
-    }
-    const indexedMatches = [...indexedServices].map(slug => ({ slug, ...scoreConnectionSearch(preparedQuery, [slug]) }))
-      .filter(match => match.nameScore > 0).sort((a, b) => b.score - a.score);
-    const bestExternalTier = Math.floor(Math.max(publicMatches[0]?.nameScore ?? 0, indexedMatches[0]?.nameScore ?? 0) / 100);
-    // Native preference applies to the same app or equally strong name matches.
-    // A typo match such as Notion must not hide the distinctly named app Motion.
-    const exact = candidates.filter(({ item, nameScore }) => ((nameScore >= 200 && Math.floor(nameScore / 100) >= bestExternalTier) || item.service === publicService?.slug)
-      && (!isRemoteMcpConnectorId(item.service) || (!publicService && !indexedMatches.length)));
-    const ranked = () => candidates.sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name))
-      .slice(0, 40).map(({ item }) => item);
-    const targetService = publicService?.slug ?? (indexedMatches.length === 1 ? indexedMatches[0]!.slug : normalizeConnectionQuery(serviceQuery).replaceAll(" ", "-"));
-    // Indexed-only app labels must be identical when requests re-search the slug.
-    const targetName = publicService?.name ?? targetService.split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
-    const previous = await providerSelections(run.companyId, issue.id, agent.id, run.responsibleUserId!, `connection-provider:${targetService}`);
-    const explicitConsent = explicit && await hasExplicitProviderRequest(run.companyId, issue.id, run.responsibleUserId!, targetService, explicit.provider, previous[0]);
-    if (exact.length && (!explicitConsent || exact.some(({ item }) => item.state === "unavailable"))) {
-      const otherApps = bestMatches.filter(({ service, nameScore }) => nameScore >= 200 && !exact.some(({ item }) =>
-        item.service === service.slug || scoreConnectionSearch(service.name, [item.name]).nameScore === 1000));
-      if (otherApps.length && !exact.some(({ item }) => item.state === "unavailable")) {
-        const otherRoutes = (await Promise.all(otherApps.slice(0, 10).map(({ service }) =>
-          aggregatorAlternatives(service.slug, service.name, service)))).flat();
-        if (otherRoutes.length) return discoverySuggestions([...ranked(), ...otherRoutes]);
-      }
-      return directSearchResult(query, ranked());
-    }
-    async function aggregatorAlternatives(targetService: string, targetName: string, publicService?: AggregatorServiceDefinition) {
-      const alternatives: ConnectionSearchResultItem[] = [];
-      if (/^[a-z0-9][a-z0-9-]{0,79}$/.test(targetService)) {
-        for (const provider of AGGREGATOR_PRIORITY) {
-          // Broad execute/search descriptions are not evidence of app support. Only a
-          // namespaced action (or an explicitly listed Executor integration) qualifies.
-          const connections = inventory.connections.filter(connection => connection.status !== "archived" && connection.enabled && sourceSlugForConnection(connection, inventory.applicationsById) === provider);
-          let indexedAt: Date | undefined;
-          for (const connection of connections) {
-            const { grants } = await access.listConnectionGrants(connection.id, run.companyId);
-            if (!grants.some(grant => grant.status === "active" && (grant.kind === "organization"
-              || grant.kind === "user" && grant.subjectUserId === run.responsibleUserId
-              || grant.kind === "agent" && grant.subjectAgentId === agent.id))) continue;
-            const entries = authorizedCatalogs.get(connection.id) ?? [];
-            const matching = entries.filter(entry => {
-              const name = entry.toolName.toLowerCase();
-              return name.startsWith(targetService + "_") || name.startsWith(targetService + ".") || name.startsWith(targetService + ":")
-                || provider === "executor" && entry.toolName === "execute"
-                  && (entry.description ?? "").split("\n").some(line => line.trim() === "- `" + targetService + "`");
-            });
-            for (const entry of matching) if (!indexedAt || entry.lastSeenAt > indexedAt) indexedAt = entry.lastSeenAt;
-          }
-          const publishedAt = publicService ? (publicService.providers as Partial<Record<string, string>>)[provider] : undefined;
-          const published = Boolean(publishedAt);
-          if (!published && !indexedAt) continue;
-          if (await administrativeDenial(run.companyId, agent.id, provider, inventory)) continue;
-          const app = await resolveService(provider, run.companyId, run.responsibleUserId!, agent.id);
-          if (!app.available || !app.methods.length) continue;
-          const ready = await usableConnectionForAgent({ companyId: run.companyId, agentId: agent.id, responsibleUserId: run.responsibleUserId!, serviceSlug: provider, inventory });
-          alternatives.push({
-            service: `via:${provider}:${targetService}`, name: `${targetName} through ${app.name}`,
-            source: "aggregator", state: "available", description: `Connect ${targetName} through ${app.name}, an external service.`,
-            logoUrl: app.branding.logoUrl ?? null, methods: app.methods, connectionId: ready?.id ?? null,
-            reason: ready ? `${app.name} is connected; verify ${targetName} authorization and the requested action.`
-              : provider === "arcade" ? "Set up an Arcade gateway with this app's tools, then authorize the app."
-              : `Connect ${app.name}, then verify and authorize ${targetName}.`,
-            aggregator: { provider, targetService, targetName, evidenceUrl: published ? publicService?.evidenceUrls?.[provider] ?? AGGREGATOR_CATALOG_SOURCES[provider] ?? null : null,
-              verifiedAt: publishedAt ?? indexedAt!.toISOString(),
-              readiness: ready ? "requires_app_verification" : "requires_provider_setup" },
-          });
-        }
-      }
-      return alternatives;
-    }
-    const alternatives = await aggregatorAlternatives(targetService, targetName, publicService);
-    // A typo/prefix match is a discovery hint, not a selected app. Generic
-    // capabilities (e.g. "pages") can resemble a catalog name ("Page X").
-    // Retain authorized installed matches instead of prescribing provider consent.
-    const namedTarget = namedPublicService !== undefined
-      || indexedMatches.some(match => match.slug === targetService && match.nameScore >= 500);
-    if (alternatives.length && !namedTarget) {
-      return discoverySuggestions([...ranked(), ...alternatives]);
-    }
-    if (explicit && explicitConsent) {
-      const selected = alternatives.find(item => item.aggregator?.provider === explicit.provider);
-      if (!selected) return { version: 1, query, results: [], instruction: "The explicitly requested external provider is unavailable or its app support could not be verified. Explain the limitation. Do not switch providers automatically." };
-      return { version: 1, query, results: [{ ...selected, service: explicit.provider }],
-        instruction: `The user explicitly requested ${AGGREGATOR_NAMES[explicit.provider]}. Disclose that this external service handles the connection and requests to ${targetName}. Do not ask another provider-choice question or substitute another provider. Call connection_request with service ${explicit.provider} and targetService ${targetService}. Follow its returned instruction; app authorization is not yet verified.` };
-    }
-    if (!alternatives.length && bestMatches.length > 1) {
-      const matches = (await Promise.all(bestMatches.slice(0, 10).map(({ service }) =>
-        aggregatorAlternatives(service.slug, service.name, service)))).flat();
-      if (matches.length) return discoverySuggestions([...ranked(), ...matches]);
-    }
-    if (!alternatives.length) return directSearchResult(query, ranked(), true);
-    const question = aggregatorProviderQuestion(targetService, targetName, alternatives);
-    const latest = previous[0];
-    if (latest && (latest.status === "pending" || !options.retryProviderChoice)) {
-      if (latest.status === "pending") return { version: 1, query, results: alternatives, instruction: "The provider-choice question is already pending. Finish independent work, then yield. Do not ask again.", selectionInteractionId: latest.id };
-      const choice = selectedProvider(latest, question);
-      if (choice === "none" || latest.status === "cancelled") return { version: 1, query, results: [], instruction: "The user declined external providers for this service. Do not connect or ask again. Explain that access remains unavailable. Only if the user explicitly asks to reconsider, search again with retryProviderChoice true." };
-      const selected = alternatives.find(item => item.service === choice);
-      if (selected) return { version: 1, query, results: [selected], selectionInteractionId: latest.id,
-        instruction: `The user selected ${selected.name}. Call connection_request with service ${selected.service} and selectionInteractionId ${latest.id}. Follow its returned instruction; underlying app access is not yet verified.` };
-      if (choice) return { version: 1, query, results: [], instruction: "The chosen external provider is no longer available for this service. Explain the restriction or missing support. Do not switch providers automatically. The user may explicitly request a new provider choice." };
-    }
-    // An agent's query is not proof of human choice. Keep its named provider as
-    // the sole confirmation option unless a saved user message proves consent.
-    const offered = explicit ? alternatives.filter(item => item.aggregator?.provider === explicit.provider) : alternatives;
-    if (!offered.length) return { version: 1, query, results: [], instruction: "The requested external provider is unavailable. Do not switch providers automatically." };
-    const providerQuestion = aggregatorProviderQuestion(targetService, targetName, offered);
-    return { version: 1, query, results: offered, providerQuestion, providerQuestionSet: aggregatorProviderQuestionSet(providerQuestion),
-      instruction: "No matching built-in Paperclip connection was found. Ask the responsible user with providerQuestion exactly as returned (including its id, full prompt, and options). With native request_human_input, use interactionKind questions, continuationPolicy wake_assignee, and payload {version:1, questionSet:providerQuestionSet} exactly as returned. Otherwise use ask_user_questions with payload {version:1, questions:[providerQuestion]}. These are external services. Wait for the saved answer; then call connection_request with the selected service identifier and selectionInteractionId set to the answered question interaction ID. None for now means do not connect. Do not claim app access yet." };
-
-    function discoverySuggestions(results: ConnectionSearchResultItem[]): ConnectionsSearchResult {
-      return { version: 1, query, results: results.slice(0, 40),
-        instruction: "These are possible connection matches. Choose the relevant service and method using descriptions and purposes. For available or needs_user_action results, tool methods and AgentMail use connection_request to show the inline setup card; other channel or AI methods use setupPath. Use ready tools as installed; ready AI authentication applies to the next execution without reconnection. For an aggregator result, search its aggregator.targetService to obtain the provider-choice question and follow that instruction before requesting a connection. Respect unavailable states. Do not treat a search match as provider consent or app authorization." };
-    }
-  }
-
-  function directSearchResult(query: string, results: ConnectionSearchResultItem[], suggestions = false): ConnectionsSearchResult {
-    return { version: 1, query, results, instruction: !results.length
-      ? "No verified connection route was found. Explain that support could not be verified; do not invent a provider route or request unsupported services."
-      : !suggestions && isRemoteMcpConnectorId(results[0]!.service) && results[0]!.state !== "unavailable"
-        ? `${results[0]!.name} is an external service. When the user explicitly names this provider, disclose that it handles the connection and requests to the requested app; no additional provider-choice question is necessary. ${results[0]!.state === "ready" ? aggregatorContinuationInstruction(results[0]!.service, "The requested app") : "Call connection_request with the returned service identifier and follow its instruction. Provider setup does not yet verify underlying app access."}`
-      : !suggestions && results[0]!.state === "unavailable" ? "This connection is unavailable or administratively restricted. Explain the reason. Do not bypass it using another provider."
-      : suggestions || results.length > 1 ? "These are ranked connection matches. Choose the relevant service and method using their descriptions and purposes; extra query words need not match. For user-requested configuration, inspect method.management and use search_api/call_api with nextApiOperation when allowed. Hand off only required authentication, consent, credentials, or decisions at the saved setupPath destination. Use connection_request when human setup or access is required. Use ready tools as installed; ready AI authentication is available for the agent's next execution and does not need reconnection. Respect unavailable states and recorded user choices. Clarify only if the intended service is still ambiguous; unrelated matches are not evidence of support."
-      : results[0]!.state === "ready" && results[0]!.methods.every(method => method.purpose === "ai")
-        ? "AI authentication is available for this agent's next execution. Do not create another connection request or ask the user to reconnect."
-      : results[0]!.service === "agentmail"
-        ? results[0]!.state === "ready"
-          ? "An active AgentMail inbox is assigned to you. Use agentmail_inboxes to read its address. Do not request another connection."
-          : "Call connection_request with service agentmail to show the inline API-key card. Do not send a setup link or ask for the key in chat. The card creates an inbox for this agent; wait for completion before claiming an email address."
-      : results[0]!.methods.every(method => method.purpose && method.purpose !== "tool")
-        ? "Choose the method relevant to the task using its purpose and label. If method.management.allowed, configure through search_api/call_api using nextApiOperation. Hand off only required human authentication or consent at the saved setupPath. These methods do not use the tool connection_request card. Do not claim tools or an inbox are ready before setup finishes."
-      : results[0]!.state === "ready" ? "Use the installed connection. Do not create another connection request."
-      : results[0]!.state === "unavailable" ? "This connection is unavailable or administratively restricted. Explain the reason. Do not bypass it using another provider."
-      : "The user asked to connect. If method.management.allowed, use search_api/call_api with nextApiOperation to configure it. Reuse a saved draft. Use connection_request only for required human input or access. Do not ask a generic confirmation or silently change policy to bypass a failed tool call." };
-  }
-
-  async function providerSelections(companyId: string, issueId: string, agentId: string, userId: string, questionId: string) {
-    const rows = await db.select().from(issueThreadInteractions).where(and(
-      eq(issueThreadInteractions.companyId, companyId), eq(issueThreadInteractions.issueId, issueId),
-      eq(issueThreadInteractions.kind, "ask_user_questions"), eq(issueThreadInteractions.createdByAgentId, agentId),
-    )).orderBy(desc(issueThreadInteractions.createdAt));
-    return rows.filter(row => (!row.addresseeUserId || row.addresseeUserId === userId)
-      && (!row.resolvedByUserId || row.resolvedByUserId === userId)
-      && askUserQuestionsPayloadSchema.safeParse(row.payload).success
-      && (row.payload as { questions: Array<{ id: string }> }).questions.some(question => question.id === questionId));
-  }
-
-  async function hasExplicitProviderRequest(companyId: string, issueId: string, userId: string, target: string, provider: string, latest?: typeof issueThreadInteractions.$inferSelect) {
-    if (latest?.status === "pending") return false;
-    // Use a persisted human-authored message, never the agent-supplied query or
-    // mutable task description. Conservative parsing falls back to confirmation.
-    const [message] = await db.select().from(issueComments).where(and(
-      eq(issueComments.companyId, companyId), eq(issueComments.issueId, issueId),
-      eq(issueComments.authorUserId, userId), isNull(issueComments.authorAgentId),
-      isNull(issueComments.createdByRunId), isNull(issueComments.derivedAuthorAgentId), isNull(issueComments.deletedAt),
-    )).orderBy(desc(issueComments.createdAt), desc(issueComments.id)).limit(1);
-    if (!message || !/^(?:please\s+)?(?:connect|use)\b/i.test(message.body.trim())) return false;
-    if (latest && message.createdAt <= (latest.resolvedAt ?? latest.createdAt)) return false;
-    const request = explicitAggregatorQuery(message.body);
-    if (request?.provider !== provider) return false;
-    const known = findAggregatorService(target);
-    const requested = normalizeConnectionQuery(request.serviceQuery).replace(/^(?:please )?(?:connect|use) (?:to )?/, "");
-    const names = known ? [known.slug, known.name, ...known.aliases] : [target];
-    return names.some(name => requested === normalizeConnectionQuery(name));
-  }
-
-  function selectedProvider(row: typeof issueThreadInteractions.$inferSelect, expected: ReturnType<typeof aggregatorProviderQuestion>) {
-    if (row.status !== "answered" || !row.resolvedByUserId || row.resolvedByAgentId) return null;
-    const payload = askUserQuestionsPayloadSchema.safeParse(row.payload);
-    const result = askUserQuestionsResultSchema.safeParse(row.result);
-    if (!payload.success || !result.success) return null;
-    const question = payload.data.questions.find(q => q.id === expected.id);
-    const answer = result.data.answers.find(answer => answer.questionId === expected.id);
-    if (!question || question.selectionMode !== "single" || !answer || answer.optionIds.length !== 1 || answer.otherText) return null;
-    const selected = answer.optionIds[0]!;
-    const option = question.options.find(option => option.id === selected);
-    // A decline survives copy/catalog revisions; it can never authorize a call.
-    if (selected === "none" && option?.label === "None for now") return selected;
-    if (question.prompt !== expected.prompt || question.helpText !== expected.helpText) return null;
-    const route = parseAggregatorRoute(selected);
-    if (!route || expected.id !== `connection-provider:${route.targetService}`) return null;
-    const providerName = AGGREGATOR_NAMES[route.provider];
-    if (option?.label !== providerName && option?.label !== `${providerName} — Recommended`) return null;
-    // Eligibility is checked separately. A changed recommendation order must not
-    // erase the human's choice or silently replace it with another provider.
-    return selected;
   }
 
   async function request(
@@ -748,103 +419,18 @@ export function connectionIntentService(db: Db) {
     serviceSlug: string,
     options: { purpose?: "ai" | "channel"; selectionInteractionId?: string; targetService?: string; connectionId?: string; toolNames?: string[] } = {},
   ): Promise<ConnectionRequestResult> {
-    const claims = { sub: context.agent.id, company_id: context.run.companyId, run_id: context.run.id, responsible_user_id: context.run.responsibleUserId! };
-    const route = parseAggregatorRoute(serviceSlug);
-    let upstreamService: { slug: string; name: string; selectionInteractionId?: string } | undefined;
-    if (options.targetService) {
-      if (route || options.purpose || !isRemoteMcpConnectorId(serviceSlug)) throw unprocessable("An explicit target app requires a direct external-provider request");
-      const found = await search(claims, `${options.targetService} through ${serviceSlug}`);
-      const selected = found.results.find(item => item.aggregator?.provider === serviceSlug && (item.service === serviceSlug || Boolean(found.selectionInteractionId && !found.providerQuestion)));
-      if (!selected?.aggregator) throw forbidden("The requested provider cannot connect this app without verified support and a recorded user choice or explicit user request");
-      // Reuse the saved-answer validation below; a pending question also carries
-      // an interaction ID, but is never permission to create the setup card.
-      if (selected.service !== serviceSlug) return request(claims, selected.service, { ...options, targetService: undefined, selectionInteractionId: found.selectionInteractionId });
-      upstreamService = { slug: selected.aggregator.targetService, name: selected.aggregator.targetName };
-    }
-    if (route) {
-      if (options.purpose) throw unprocessable("Aggregator routes are tool connections only");
-      const found = await search(claims, route.targetService);
-      const selected = found.results.find(item => item.service === serviceSlug);
-      if (!selected?.aggregator || !options.selectionInteractionId || found.selectionInteractionId !== options.selectionInteractionId) {
-        throw forbidden("Choose an external provider using the returned provider question before requesting this connection");
-      }
-      const rows = await providerSelections(context.run.companyId, context.issue.id, context.agent.id, context.run.responsibleUserId!, `connection-provider:${route.targetService}`);
-      const row = rows.find(row => row.id === options.selectionInteractionId);
-      if (!row || row.status !== "answered" || row.resolvedByUserId !== context.run.responsibleUserId || row.resolvedByAgentId
-        || found.results.length !== 1 || found.providerQuestion) throw forbidden("The provider choice is not a valid saved user answer");
-      upstreamService = { slug: route.targetService, name: selected.aggregator.targetName, selectionInteractionId: options.selectionInteractionId };
-      serviceSlug = route.provider;
-    }
-    // AgentMail has one channel method. Infer it from the server-owned catalog
-    // identifier instead of asking the model to invent a new tool argument.
-    if (serviceSlug === "agentmail" && !options.purpose) options = { ...options, purpose: "channel" };
-    const app = await resolveService(serviceSlug, context.run.companyId, context.run.responsibleUserId!, context.agent.id, options.purpose);
-    if (!app.available || app.methods.length === 0) {
-      throw unprocessable(`Connection service ${serviceSlug} is not available`);
-    }
-    let accessRequest: ConnectionIntentInteraction["payload"]["accessRequest"];
-    if (!options.purpose) {
-      const inventory = await connectionInventory(context.run.companyId);
-      const matching = inventory.connections.filter(connection =>
-        sourceSlugForConnection(connection, inventory.applicationsById) === app.slug
-        && (!options.connectionId || connection.id === options.connectionId)
-        && connection.connectionPurpose !== "ai" && connection.status === "active" && connection.enabled
-        && !isToolConnectionAttentionHealth(connection.healthStatus));
-      const eligible = (await Promise.all(matching.map(async connection => {
-        const { grants } = await access.listConnectionGrants(connection.id, context.run.companyId);
-        return grants.some(grant => grant.status === "active" && (
-          grant.kind === "organization" || grant.subjectUserId === context.run.responsibleUserId
-          || (grant.kind === "agent" && grant.subjectAgentId === context.agent.id))) ? connection : null;
-      }))).filter((connection): connection is ToolConnection => Boolean(connection));
-      if (options.connectionId && !eligible.length) throw notFound("The saved connection is not eligible for this request");
-      if (eligible.length === 1) {
-        const connection = eligible[0]!;
-        const catalog = (await indexedCatalog(connection.id, context.run.companyId)).filter(tool => tool.entryKind === "tool");
-        const names = options.toolNames ?? (app.slug === "composio" ? ["COMPOSIO_SEARCH_TOOLS", "COMPOSIO_MANAGE_CONNECTIONS"] : catalog.map(tool => tool.toolName));
-        const tools = names.map(name => catalog.find(tool => tool.toolName === name));
-        if (options.toolNames && tools.some(tool => !tool)) {
-          // Return discovery metadata only after validating this connection's
-          // eligibility. Never substitute guessed names or grant access here.
-          const availableNames = catalog.map(tool => tool.toolName).sort();
-          throw unprocessable(`A requested tool is not in this connection's active catalog. Available indexed tool names (first ${Math.min(20, availableNames.length)} of ${availableNames.length}): ${JSON.stringify(availableNames.slice(0, 20))}. Request only the needed exact names with connection_request. No access was granted.`);
-        }
-        const effective = await access.getEffectiveToolAssignmentsForAgent(context.run.companyId, context.agent.id);
-        const installed = effective.installedConnections.some(item => item.id === connection.id);
-        const missing = !installed || tools.some(tool => tool && !effective.allowedTools.some(allowed => allowed.id === tool.id));
-        if (missing && tools.length && tools.every(tool => Boolean(tool))) {
-          if (tools.length > 20) throw unprocessable("Specify the tools needed for this task (up to 20)");
-          accessRequest = {
-            connectionId: connection.id, connectionName: connection.name,
-            tools: tools.map(tool => ({ catalogEntryId: tool!.id, toolName: tool!.toolName, versionHash: tool!.versionHash,
-              permission: tool!.riskLevel === "read" ? "allowed" as const : "ask_first" as const }))
-              .sort((a, b) => Number(a.permission === "ask_first") - Number(b.permission === "ask_first") || a.toolName.localeCompare(b.toolName)),
-          };
-        }
-      }
-    }
+    // Tool discovery and grant-request cards are retired. Authentication repair
+    // for the agent's existing AI provider remains a control-plane feature.
+    if (options.purpose !== "ai") throw notFound("The built-in connections catalog has been removed. Use the shared SSD tools.");
+    const app = await resolveService(serviceSlug, context.run.companyId, context.run.responsibleUserId!, context.agent.id, "ai");
+    if (!app.available || app.methods.length === 0) throw unprocessable(`AI authentication provider ${serviceSlug} is not available`);
     const ready = await usableConnectionForAgent({
-      companyId: context.run.companyId,
-      agentId: context.agent.id,
-      responsibleUserId: context.run.responsibleUserId!,
-      serviceSlug: app.slug,
-      purpose: options.purpose,
-      sourceRunId: context.run.id,
+      companyId: context.run.companyId, agentId: context.agent.id,
+      responsibleUserId: context.run.responsibleUserId!, serviceSlug: app.slug,
+      purpose: "ai", sourceRunId: context.run.id,
     });
-    if (ready && !accessRequest && (!options.connectionId || ready.id === options.connectionId)) {
-      return {
-        version: 1,
-        service: app.slug,
-        state: "ready",
-        connectionId: ready.id,
-        interactionId: null,
-        instruction: isRemoteMcpConnectorId(app.slug) ? aggregatorContinuationInstruction(app.slug, upstreamService?.name ?? "The requested app") : options.purpose === "channel" ? "An active AgentMail inbox is assigned to you. Use agentmail_inboxes to read its address; do not request another connection." : options.purpose === "ai" ? `${app.name} authentication is available for the next execution.` : `${app.name} is connected. Use its installed tools; a native continuation will refresh tools if needed.`,
-      };
-    }
-    // Missing profile entries can be reviewed in a scoped access card. Acceptance
-    // still revalidates every tool and refuses explicit policy denials.
-    if (!options.purpose && !accessRequest && await administrativeDenial(context.run.companyId, context.agent.id, app.slug, await connectionInventory(context.run.companyId))) {
-      throw forbidden("This agent has no permitted actions for this service. Ask an administrator to review tool permissions; reconnecting will not remove a denial.");
-    }
+    if (ready) return { version: 1, service: app.slug, state: "ready", connectionId: ready.id,
+      interactionId: null, instruction: `${app.name} authentication is available for the next execution.` };
     const outcomeId = context.run.contextSnapshot?.interactionId;
     if (typeof outcomeId === "string") {
       const [outcome] = await db.select().from(issueThreadInteractions).where(and(eq(issueThreadInteractions.id, outcomeId), eq(issueThreadInteractions.companyId, context.run.companyId), eq(issueThreadInteractions.issueId, context.issue.id)));
@@ -857,11 +443,9 @@ export function connectionIntentService(db: Db) {
       {
         payload: {
           version: 1,
-          ...(accessRequest ? { accessRequest } : {}),
           serviceSlug: app.slug,
           ...(options.purpose ? { purpose: options.purpose } : {}),
-          serviceName: accessRequest ? app.name : upstreamService ? `${upstreamService.name} through ${app.name}` : app.name,
-          ...(upstreamService ? { upstreamService } : {}),
+          serviceName: app.name,
           serviceLogoUrl: app.branding.logoUrl ?? null,
           serviceDarkLogoUrl: app.branding.darkLogoUrl ?? null,
           requestingAgentId: context.agent.id,
@@ -871,7 +455,7 @@ export function connectionIntentService(db: Db) {
         sourceRunId: context.run.id,
         sourceIdentityContextId: context.run.activeIdentityContextId,
         addresseeUserId: context.run.responsibleUserId!,
-        idempotencyKey: `connection-intent:${context.run.id}:${context.run.responsibleUserId}:${app.slug}${upstreamService ? `:${upstreamService.slug}` : ""}${options.purpose ? `:${options.purpose}` : ""}${accessRequest ? `:access:${createHash("sha256").update(JSON.stringify(accessRequest)).digest("hex")}` : ""}`,
+        idempotencyKey: `connection-intent:${context.run.id}:${context.run.responsibleUserId}:${app.slug}:ai`,
       },
     );
     if (interaction.status !== "pending") throw conflict("This connection request has already been resolved. Follow its recorded outcome.");
@@ -903,52 +487,9 @@ export function connectionIntentService(db: Db) {
     return { ...row, interaction };
   }
 
-  async function requestChatHandoff(claims: ConnectionRunClaims, endpointId: string, options: { action?: SavedChatSetup["action"]; credentialFields?: string[] } = {}) {
-    const context = await loadRunContext(claims);
-    const [endpoint] = await db.select().from(chatEndpoints).where(and(eq(chatEndpoints.id, endpointId), eq(chatEndpoints.companyId, context.run.companyId)));
-    if (!endpoint || endpoint.assignedAgentId !== context.agent.id) throw forbidden("This setup is not assigned to the requesting agent");
-    await connectionManagementService(db).authorize({ type: "agent", companyId: context.run.companyId,
-      agentId: context.agent.id, runId: context.run.id, onBehalfOfUserId: context.run.responsibleUserId,
-    }, "connections:configure", { type: "connection_management", companyId: context.run.companyId,
-      connectionId: endpoint.connectionId, provider: endpoint.provider, purpose: "chat", operation: "chat.authentication_handoff" });
-    const credentialFields = CHAT_HUMAN_CREDENTIAL_FIELDS.filter(field => !options.credentialFields || options.credentialFields.includes(field));
-    if (options.action === "enter_credentials" && !credentialFields.length) throw unprocessable("Credential entry requires a supported verification field");
-    const generations = chatCredentialEntryGenerations(endpoint.setup);
-    const interaction = await interactions.createConnectionIntent(context.issue, {
-      payload: { version: 1, serviceSlug: endpoint.provider, serviceName: endpoint.provider === "github" ? "GitHub" : endpoint.provider === "slack" ? "Slack" : endpoint.provider,
-        purpose: "channel", savedSetup: { endpointId: endpoint.id, connectionId: endpoint.connectionId,
-          ...(options.action ? { action: options.action } : {}),
-          ...(options.action === "enter_credentials" ? { credentialEntry: { previousGenerations: Object.fromEntries(credentialFields.map(field => [field, generations[field]])), requireAll: !!options.credentialFields } } : {}),
-          ...(options.action === "rotate_credentials" ? { credentialRotation: { previousId: chatCredentialRotationId(endpoint.setup) } } : {}) },
-        requestingAgentId: context.agent.id, requestingAgentName: context.agent.name, phase: "authorizing" },
-      sourceRunId: context.run.id, sourceIdentityContextId: context.run.activeIdentityContextId,
-      addresseeUserId: context.run.responsibleUserId!, idempotencyKey: `chat-${options.action ?? "authentication"}:${context.issue.id}:${context.run.responsibleUserId}:${endpoint.id}${options.action === "rotate_credentials" || options.action === "enter_credentials" ? `:${context.run.id}` : ""}${options.action === "enter_credentials" ? `:${options.credentialFields ? "all" : "any"}:${credentialFields.join(",")}` : ""}`,
-    });
-    if (interaction.status !== "pending") throw conflict("This setup request has already been resolved. Follow its recorded outcome.");
-    return { interactionId: interaction.id, previousRotationId: connectionIntentPayloadSchema.parse(interaction.payload).savedSetup?.credentialRotation?.previousId ?? null };
-  }
-
   async function setupOptions(interactionId: string, options: { canManageOrganizationGrant?: boolean } = {}): Promise<ConnectionIntentSetupOptions> {
     const loaded = await loadIntent(interactionId);
     const payload = connectionIntentPayloadSchema.parse(loaded.interaction.payload);
-    if (payload.savedSetup) {
-      const [endpoint] = await db.select().from(chatEndpoints).where(and(eq(chatEndpoints.id, payload.savedSetup.endpointId), eq(chatEndpoints.companyId, loaded.issue.companyId), eq(chatEndpoints.connectionId, payload.savedSetup.connectionId)));
-      if (!endpoint || endpoint.assignedAgentId !== payload.requestingAgentId) throw notFound("Saved chat setup not found");
-      if (!loaded.interaction.addresseeUserId || endpoint.sponsorUserId !== loaded.interaction.addresseeUserId) throw notFound("Saved chat setup not found");
-      await connectionManagementService(db).authorize({ type: "board", userId: loaded.interaction.addresseeUserId, source: "session", ignoreInstanceAdmin: true }, "connections:configure", {
-        type: "connection_management", companyId: loaded.issue.companyId, connectionId: endpoint.connectionId,
-        targetAgentId: endpoint.assignedAgentId, purpose: "chat", operation: "chat.authentication_handoff",
-      });
-      const [company] = await db.select({ prefix: companies.issuePrefix }).from(companies).where(eq(companies.id, loaded.issue.companyId));
-      return { version: 1, interaction: loaded.interaction, requestedAgentId: payload.requestingAgentId, existingConnections: [],
-        service: { service: payload.serviceSlug, name: payload.serviceName, description: null, logoUrl: null, methods: [], state: "needs_user_action", connectionId: endpoint.connectionId },
-        chatSetup: { endpointId: endpoint.id, connectionId: endpoint.connectionId,
-          path: savedChatSetupPath(company!.prefix, endpoint, payload.savedSetup.action, payload.savedSetup.credentialRotation?.previousId, {
-            fields: payload.savedSetup.credentialEntry ? Object.keys(payload.savedSetup.credentialEntry.previousGenerations) : undefined,
-            requireAll: payload.savedSetup.credentialEntry?.requireAll,
-          }) },
-      };
-    }
     const app = await resolveService(payload.serviceSlug, loaded.issue.companyId, loaded.interaction.addresseeUserId!, payload.requestingAgentId, payload.purpose);
     if (payload.purpose === "channel") {
       const [saved] = await db.select().from(toolConnections).where(and(
@@ -1268,7 +809,7 @@ export function connectionIntentService(db: Db) {
     interactionId: string,
     userId: string,
     reason?: string,
-    options: { bypassCurrentMembershipCheck?: boolean; mutationOptions?: InteractionResolutionMutationOptions } = {},
+    options: { bypassCurrentMembershipCheck?: boolean } = {},
   ) {
     const loaded = await loadIntent(interactionId);
     if (loaded.interaction.addresseeUserId !== userId) throw forbidden("Only the addressed user can decline this request");
@@ -1282,16 +823,13 @@ export function connectionIntentService(db: Db) {
       interactionId,
       { version: 1, outcome: "declined", reason: reason?.trim() || null },
       { userId },
-      options.mutationOptions,
     );
   }
 
   return {
     validate: loadRunContext,
     usableConnectionForAgent,
-    search,
     request,
-    requestChatHandoff,
     // Controller-only entry point. Runtime tokens still require a running run.
     requestForRunAuthFailure: async (runId: string) => {
       const [run] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));

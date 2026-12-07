@@ -76,7 +76,6 @@ describeEmbeddedPostgres("cases routes", () => {
   const storage: StorageService = {
     provider: "local_disk",
     async putFile(input) {
-      if (!Buffer.isBuffer(input.body)) throw new Error("Expected bounded bytes");
       return {
         provider: "local_disk",
         objectKey: `${input.namespace}/${randomUUID()}`,
@@ -1042,13 +1041,18 @@ describeEmbeddedPostgres("cases routes", () => {
     const query = { q: "Needle", type: "factory", status: "in_progress", includeNoProject: "true", limit: 1 };
     const firstPage = await http.get(`/api/companies/${company.id}/cases`).query(query).expect(200);
     const secondPage = await http.get(`/api/companies/${company.id}/cases`).query({ ...query, offset: 1 }).expect(200);
-    expect(firstPage.body.map((row: { id: string }) => row.id)).toEqual([first!.id]);
-    expect(secondPage.body.map((row: { id: string }) => row.id)).toEqual([second!.id]);
+    // Same-company agents can read any task now, so the case retained against
+    // the "private" source task (hidden, the most recently updated match) is
+    // readable too and sorts first; "second" needs a third page.
+    expect(firstPage.body.map((row: { id: string }) => row.id)).toEqual([hidden!.id]);
+    expect(secondPage.body.map((row: { id: string }) => row.id)).toEqual([first!.id]);
     await http.get(`/api/companies/${company.id}/cases`).query({ offset: -1 }).expect(400);
     const types = await http.get(`/api/companies/${company.id}/cases/types`).expect(200);
-    expect(types.body).toEqual(["factory", "research"]);
+    expect(types.body).toEqual(["factory", "research", "secret-type"]);
+    // Deleting the retained source still fails closed independent of ordinary
+    // task readability: with the source task gone, both cases it backed drop out.
     await db.delete(issues).where(eq(issues.id, privateSource!.id));
-    expect((await http.get(`/api/companies/${company.id}/cases/types`).expect(200)).body).toEqual(types.body);
+    expect((await http.get(`/api/companies/${company.id}/cases/types`).expect(200)).body).toEqual(["factory", "research"]);
   });
 
   it("sorts and groups the full authorized result before pagination", async () => {
@@ -1076,8 +1080,10 @@ describeEmbeddedPostgres("cases routes", () => {
     const [hidden] = await db.insert(cases).values({
       companyId: company.id, caseNumber: 208, identifier: `${company.issuePrefix}-C208`,
       title: "000 confidential", caseType: "a-secret", status: "draft",
-      updatedAt: new Date("2035-01-01"),
+      createdAt: new Date("2035-01-01"), updatedAt: new Date("2035-01-01"),
     }).returning();
+    // Retaining a source no longer hides the case from same-company agents (task
+    // read access is company-wide now); it stays in the sort/group computation below.
     await retainCaseAccessSource(db, { companyId: company.id, caseId: hidden!.id, sourceKind: "issue", sourceId: privateSource!.id });
     const http = request(app({ type: "agent", companyId: company.id, agentId: reader.id, source: "agent_key" }));
     type SortField = "updated" | "created" | "title" | "status" | "type";
@@ -1097,7 +1103,7 @@ describeEmbeddedPostgres("cases routes", () => {
       { groupBy: "project", sortField: "updated", sortDir: "asc" },
     ];
     for (const option of options) {
-      const expected = [...records].sort((left, right) => {
+      const expected = [...records, hidden!].sort((left, right) => {
         let grouped = 0;
         if (option.groupBy === "status") grouped = compare(statuses.indexOf(left.status), statuses.indexOf(right.status));
         if (option.groupBy === "type") grouped = compare(left.caseType, right.caseType);
@@ -1148,24 +1154,34 @@ describeEmbeddedPostgres("cases routes", () => {
     expect(page.body[0]).toMatchObject({ id: allowed!.id, workIssue: { id: allowedWork!.id },
       pendingHandoff: { instructions: "Allowed instruction", fromAgentName: null, toAgentName: null } });
     expect(JSON.stringify(page.body)).not.toContain("Private owner");
-    // Standard company access can read a legacy passive case, but its malformed
-    // primary link must not bypass the private task's independent boundary.
+    // Standard company access can read a legacy passive case; its malformed
+    // primary link now also enriches, since task reads are company-wide.
     await db.update(agents).set({ permissions: {} }).where(eq(agents.id, reader.id));
     const visible = await ordinary.get(`/api/cases/${malformed!.id}`).expect(200);
-    expect(visible.body.workIssue).toBeNull();
-    expect(visible.body.pendingHandoff).toBeNull();
-    expect(JSON.stringify(visible.body)).not.toContain("Private handoff contents");
+    expect(visible.body.workIssue).toMatchObject({ id: privateWork!.id });
+    expect(visible.body.pendingHandoff).toMatchObject({ instructions: "Private handoff contents" });
   });
 
   it("filters retained private cases before pagination and protects nested content", async () => {
+    // Same-company agents can read any task now, so the boundary this test
+    // exercises has to come from the caller's low-trust scope, not from the
+    // retained source task's old "private" visibility.
     await enableCases();
     const company = await seedCompany("PRIV");
     const owner = await seedAgent(company.id);
     const unrelated = await seedAgent(company.id);
-    const [source] = await db.insert(issues).values({ companyId: company.id, title: "Private source", visibility: "private", assigneeAgentId: owner.id }).returning();
+    const rootId = randomUUID();
+    await db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: {
+      trustBoundary: { mode: "low_trust_review", rootIssueId: rootId },
+    } } }).where(eq(agents.id, unrelated.id));
+    const [source, allowedRoot] = await db.insert(issues).values([
+      { companyId: company.id, title: "Private source", visibility: "private", assigneeAgentId: owner.id },
+      { id: rootId, companyId: company.id, title: "Allowed root", assigneeAgentId: unrelated.id },
+    ]).returning();
     const [hidden] = await db.insert(cases).values({ companyId: company.id, caseNumber: 1, identifier: `${company.issuePrefix}-C1`, caseType: "work", title: "Secret case", updatedAt: new Date("2030-01-01") }).returning();
     const [open] = await db.insert(cases).values({ companyId: company.id, caseNumber: 2, identifier: `${company.issuePrefix}-C2`, caseType: "work", title: "Open case" }).returning();
     await retainCaseAccessSource(db, { companyId: company.id, caseId: hidden!.id, sourceKind: "issue", sourceId: source!.id });
+    await retainCaseAccessSource(db, { companyId: company.id, caseId: open!.id, sourceKind: "issue", sourceId: allowedRoot!.id });
     const actor = { type: "agent" as const, companyId: company.id, agentId: unrelated.id, source: "agent_key" as const };
     const http = request(app(actor));
     const list = await http.get(`/api/companies/${company.id}/cases?limit=1`).expect(200);
@@ -1194,6 +1210,8 @@ describeEmbeddedPostgres("cases routes", () => {
   });
 
   it("prospectively grants only the transferred task, preserving unrelated retained boundaries", async () => {
+    // Same-company agents can read any task now, so the recipient must be
+    // low-trust-scoped to the transferred task for "unrelated" to stay out of reach.
     const company = await seedCompany("DEST");
     const owner = await seedAgent(company.id);
     const recipient = await seedAgent(company.id);
@@ -1201,6 +1219,9 @@ describeEmbeddedPostgres("cases routes", () => {
       { companyId: company.id, title: "Primary", visibility: "private", assigneeAgentId: owner.id },
       { companyId: company.id, title: "Other source", visibility: "private", assigneeAgentId: owner.id },
     ]).returning();
+    await db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: {
+      trustBoundary: { mode: "low_trust_review", rootIssueId: primary!.id },
+    } } }).where(eq(agents.id, recipient.id));
     const [record] = await db.insert(cases).values({ companyId: company.id, caseNumber: 1, identifier: `${company.issuePrefix}-C1`, caseType: "work", title: "Prospective", workIssueId: primary!.id }).returning();
     await retainCaseAccessSource(db, { companyId: company.id, caseId: record!.id, sourceKind: "issue", sourceId: primary!.id });
     const actor = { type: "agent" as const, companyId: company.id, agentId: owner.id };
@@ -1210,15 +1231,27 @@ describeEmbeddedPostgres("cases routes", () => {
   });
 
   it("keeps case assets and activity private, including detached attachment links", async () => {
+    // Same-company agents can read any task now, so the outsider must be
+    // low-trust-scoped to a different root for the retained source to still gate.
     const company = await seedCompany("EXTERNAL");
     const owner = await seedAgent(company.id);
     const outsider = await seedAgent(company.id);
-    const [source] = await db.insert(issues).values({ companyId: company.id, title: "Private source", visibility: "private", assigneeAgentId: owner.id }).returning();
+    const outsiderRootId = randomUUID();
+    await db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: {
+      trustBoundary: { mode: "low_trust_review", rootIssueId: outsiderRootId },
+    } } }).where(eq(agents.id, outsider.id));
+    const [source] = await db.insert(issues).values([
+      { companyId: company.id, title: "Private source", visibility: "private", assigneeAgentId: owner.id },
+      { id: outsiderRootId, companyId: company.id, title: "Outsider root", assigneeAgentId: outsider.id },
+    ]).returning();
     const [privateCase, openCase] = await db.insert(cases).values([
       { companyId: company.id, caseNumber: 1, identifier: `${company.issuePrefix}-C1`, caseType: "work", title: "Private" },
       { companyId: company.id, caseNumber: 2, identifier: `${company.issuePrefix}-C2`, caseType: "work", title: "Open" },
     ]).returning();
     await retainCaseAccessSource(db, { companyId: company.id, caseId: privateCase!.id, sourceKind: "issue", sourceId: source!.id });
+    // Give the in-boundary case its own retained source too, so the activity/audit
+    // check below isn't just "everything source-less is denied for low-trust."
+    await retainCaseAccessSource(db, { companyId: company.id, caseId: openCase!.id, sourceKind: "issue", sourceId: outsiderRootId });
     const [asset] = await db.insert(assets).values({ companyId: company.id, provider: "local_disk", objectKey: `${company.id}/cases/${privateCase!.id}/2026/10/19/evidence.txt`, contentType: "text/plain", byteSize: 1, sha256: "a".repeat(64), originalFilename: "evidence.txt", createdByAgentId: owner.id }).returning();
     await db.insert(caseAttachments).values({ companyId: company.id, caseId: privateCase!.id, assetId: asset!.id });
     const actor = { type: "agent" as const, companyId: company.id, agentId: outsider.id };
@@ -1230,12 +1263,24 @@ describeEmbeddedPostgres("cases routes", () => {
       { companyId: company.id, actorType: "agent", actorId: owner.id, agentId: owner.id, action: "case.updated", entityType: "case", entityId: privateCase!.id, details: { title: "Secret" }, createdAt: new Date("2030-01-01") },
       { companyId: company.id, actorType: "agent", actorId: owner.id, agentId: owner.id, action: "case.updated", entityType: "case", entityId: openCase!.id, details: { title: "Open" } },
     ]);
+    // Activity/audit case filtering is SQL-pushdown-only (no decide()-backed JS
+    // pass follows it, unlike the case list/detail routes above), so it must
+    // stay in its own boundary here: the case retained against a source outside
+    // it never shows, even though same-company standard access would see both.
     const caseReadCondition = await caseActivityReadSqlCondition(db, actor);
-    const activity = await activityService(db).list({ companyId: company.id, caseReadCondition, limit: 1 });
+    const activity = await activityService(db).list({ companyId: company.id, caseReadCondition, limit: 10 });
     expect(activity.map(row => row.entityId)).toEqual([openCase!.id]);
-    const audit = await agentActionAuditService(db).list({ companyId: company.id, caseReadCondition, limit: 1 });
+    const audit = await agentActionAuditService(db).list({ companyId: company.id, caseReadCondition, limit: 10 });
     expect(audit.items.map(row => row.entityId)).toEqual([openCase!.id]);
-    expect(audit.nextCursor).toBeNull();
+    // It still fails closed once the retained source is gone, independent of
+    // whether that source was ever in bounds.
+    await db.delete(issues).where(eq(issues.id, outsiderRootId));
+    const afterDeletion = await caseActivityReadSqlCondition(db, actor);
+    expect((await activityService(db).list({ companyId: company.id, caseReadCondition: afterDeletion, limit: 10 }))
+      .map(row => row.entityId)).toEqual([]);
+    const auditAfterDeletion = await agentActionAuditService(db).list({ companyId: company.id, caseReadCondition: afterDeletion, limit: 10 });
+    expect(auditAfterDeletion.items.map(row => row.entityId)).toEqual([]);
+    expect(auditAfterDeletion.nextCursor).toBeNull();
   });
 
   it("keeps source-scoped cases inside the canonical low-trust read boundary", async () => {

@@ -33,12 +33,7 @@ import {
   startEmbeddedPostgresTestDatabase,
 } from "./helpers/embedded-postgres.js";
 import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
-import {
-  ONBOARDING_FIRST_TASK_ORIGIN_KIND,
-  type IssueThreadInteractionPayload,
-  type RequestCheckboxConfirmationPayload,
-  type RequestItemVerdictsPayload,
-} from "@paperclipai/shared";
+import { ONBOARDING_FIRST_TASK_ORIGIN_KIND } from "@paperclipai/shared";
 import { instanceSettingsService } from "../services/instance-settings.js";
 import { issueService } from "../services/issues.js";
 import { issueThreadInteractionService } from "../services/issue-thread-interactions.js";
@@ -534,7 +529,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
         commentIds: [commentId],
       }),
     });
-    expect(await interactionsSvc.listForIssue(fixture.issueId)).toEqual([]);
+    expect(await interactionsSvc.listForIssue(fixture.companyId, fixture.issueId)).toEqual([]);
   });
 
   it("allows a source-run question when the newer human comment is explicitly delivered", async () => {
@@ -2558,7 +2553,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     const actor = {
       agentId: resolverAgentId,
       runId: resolverRunId,
-      resolverPolicyRestriction: "not_creator" as const,
+      resolverPolicyRestriction: "not_creator",
     };
     await expect(interactionsSvc.acceptInteraction(issue, createdByResolver.id, {}, actor))
       .rejects.toThrow("requires a resolver other than its creator or creating run");
@@ -2723,7 +2718,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
         options: [{ id: "file-a", label: "a.txt" }],
       },
     }, { userId: "local-board" });
-    expect((created.payload as RequestCheckboxConfirmationPayload).supersedeOnUserComment).toBe(false);
+    expect(created.payload.supersedeOnUserComment).toBe(false);
 
     const expired = await interactionsSvc.expireRequestConfirmationsSupersededByComment(
       { id: issueId, companyId },
@@ -2733,33 +2728,6 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     expect(expired).toHaveLength(0);
     expect((await db.select().from(issueThreadInteractions))[0]?.status).toBe("pending");
   });
-
-  it.each(["verdicts", "suggestions", "dismiss"] as const)(
-    "rolls back %s when external action authorization or receipt ownership changes",
-    async (kind) => {
-      const { companyId, goalId, issueId } = await seedConfirmationIssue("External form transaction");
-      const issue = { id: issueId, companyId, projectId: null, goalId };
-      const interaction = await interactionsSvc.create(issue, kind === "verdicts"
-        ? { kind: "request_item_verdicts", payload: { version: 1, prompt: "Review", items: [{ id: "api", label: "API" }] } }
-        : { kind: "suggest_tasks", payload: { version: 1, tasks: [{ clientKey: "check", title: "Check the result" }] } },
-        { userId: "local-board" });
-      const resolve = (options: import("../services/issue-thread-interactions.js").InteractionResolutionMutationOptions) => kind === "verdicts"
-        ? interactionsSvc.submitItemVerdicts(issue, interaction.id, { verdicts: [{ id: "api", verdict: "approve" }] }, { userId: "local-board" }, options)
-        : kind === "dismiss"
-          ? interactionsSvc.rejectInteraction(issue, interaction.id, {}, { userId: "local-board" }, options)
-          : interactionsSvc.acceptInteraction(issue, interaction.id, { selectedClientKeys: ["check"] }, { userId: "local-board" }, options);
-      for (const hook of ["beforeResolveInTransaction", "afterResolveInTransaction"] as const) {
-        await expect(resolve({ [hook]: async () => { throw new Error("External action no longer authorized"); } })).rejects.toThrow("External action no longer authorized");
-        expect((await interactionsSvc.listForIssue(issueId)).find(item => item.id === interaction.id)).toMatchObject({ status: "pending", result: null });
-        expect(await db.select({ id: issues.id }).from(issues).where(eq(issues.parentId, issueId))).toEqual([]);
-      }
-      await resolve({});
-      const resolved = (await interactionsSvc.listForIssue(issueId)).find(item => item.id === interaction.id);
-      expect(resolved?.status).toBe(kind === "verdicts" ? "answered" : kind === "dismiss" ? "rejected" : "accepted");
-      const children = await db.select({ id: issues.id }).from(issues).where(eq(issues.parentId, issueId));
-      expect(children).toHaveLength(kind === "suggestions" ? 1 : 0);
-    },
-  );
 
   it("submits request_item_verdicts partially and completes when all items are resolved", async () => {
     const { companyId, issueId } = await seedConfirmationIssue("Item verdict partial submit");
@@ -3009,7 +2977,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
         items: [{ id: "file-a", label: "a.txt" }],
       },
     }, { userId: "local-board" });
-    expect((created.payload as RequestItemVerdictsPayload).supersedeOnUserComment).toBe(false);
+    expect(created.payload.supersedeOnUserComment).toBe(false);
 
     const expired = await interactionsSvc.expireRequestConfirmationsSupersededByComment(
       { id: issueId, companyId },
@@ -3066,32 +3034,17 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       userId: "local-board",
     });
 
-    expect(accepted.continuationIssue).toEqual({
-      id: issueId,
-      assigneeAgentId: agentId,
-      assigneeUserId: null,
-      status: "todo",
-    });
+    expect(accepted.continuationIssue).toBeNull();
+    const [humanTask] = await db.select().from(issues).where(eq(issues.id, issueId));
+    expect(humanTask).toMatchObject({ status: "in_review", assigneeUserId: "local-board", assigneeAgentId: null });
 
-    const updatedIssue = (await db.select().from(issues)).find((issue) => issue.id === issueId);
-    expect(updatedIssue).toMatchObject({
-      id: issueId,
-      status: "todo",
-      assigneeAgentId: agentId,
-      assigneeUserId: null,
+    const agentIssueId = randomUUID();
+    await db.insert(issues).values({
+      id: agentIssueId, companyId, goalId, title: "Review agent work", status: "in_review", assigneeAgentId: agentId,
     });
-
-    await db
-      .update(issues)
-      .set({
-        status: "in_review",
-        assigneeAgentId: agentId,
-        assigneeUserId: null,
-      })
-      .where(eq(issues.id, issueId));
 
     const agentOwnedConfirmation = await interactionsSvc.create({
-      id: issueId,
+      id: agentIssueId,
       companyId,
     }, {
       kind: "request_confirmation",
@@ -3104,20 +3057,20 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       agentId,
     });
 
-    const resumed = await interactionsSvc.acceptInteraction(acceptIssueScope(issueId, companyId, goalId), agentOwnedConfirmation.id, {}, {
+    const resumed = await interactionsSvc.acceptInteraction(acceptIssueScope(agentIssueId, companyId, goalId), agentOwnedConfirmation.id, {}, {
       userId: "local-board",
     });
 
     expect(resumed.continuationIssue).toEqual({
-      id: issueId,
+      id: agentIssueId,
       assigneeAgentId: agentId,
       assigneeUserId: null,
       status: "todo",
     });
 
-    const resumedIssue = (await db.select().from(issues)).find((issue) => issue.id === issueId);
+    const resumedIssue = (await db.select().from(issues)).find((issue) => issue.id === agentIssueId);
     expect(resumedIssue).toMatchObject({
-      id: issueId,
+      id: agentIssueId,
       status: "todo",
       assigneeAgentId: agentId,
       assigneeUserId: null,
@@ -3126,10 +3079,10 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     await db
       .update(issues)
       .set({ status: "in_progress" })
-      .where(eq(issues.id, issueId));
+      .where(eq(issues.id, agentIssueId));
 
     const activeConfirmation = await interactionsSvc.create({
-      id: issueId,
+      id: agentIssueId,
       companyId,
     }, {
       kind: "request_confirmation",
@@ -3142,14 +3095,14 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       agentId,
     });
 
-    const acceptedWhileActive = await interactionsSvc.acceptInteraction(acceptIssueScope(issueId, companyId, goalId), activeConfirmation.id, {}, {
+    const acceptedWhileActive = await interactionsSvc.acceptInteraction(acceptIssueScope(agentIssueId, companyId, goalId), activeConfirmation.id, {}, {
       userId: "local-board",
     });
 
     expect(acceptedWhileActive.continuationIssue).toBeNull();
-    const activeIssue = (await db.select().from(issues)).find((issue) => issue.id === issueId);
+    const activeIssue = (await db.select().from(issues)).find((issue) => issue.id === agentIssueId);
     expect(activeIssue).toMatchObject({
-      id: issueId,
+      id: agentIssueId,
       status: "in_progress",
       assigneeAgentId: agentId,
       assigneeUserId: null,
@@ -3360,7 +3313,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       issueId,
       kind: "request_confirmation",
       status: "pending",
-      continuationPolicy: "none",
+      continuationPolicy: { kind: "none" },
       payload: {
         version: 1,
         prompt: "Proceed with the current draft?",
@@ -3398,12 +3351,15 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       issueId,
       kind: "request_confirmation",
       status: "cancelled",
-      continuationPolicy: "none",
+      continuationPolicy: { kind: "none" },
       payload: {
         version: 1,
         prompt: "Proceed with the current draft?",
       },
-      result: sql`'{"version":1,"outcome":"withdrawn_by_creator"}'::jsonb`,
+      result: {
+        version: 1,
+        outcome: "withdrawn_by_creator",
+      },
       createdByUserId: "local-board",
     });
 
@@ -3447,8 +3403,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     }, created.id, {}, { userId: "local-board" })).rejects.toThrow(
       "Interaction is no longer actionable because the issue is closed",
     );
-    const closedIssue = { id: issueId, companyId, status: "done" };
-    await expect(interactionsSvc.withdrawInteraction(closedIssue, created.id, {}, {
+    await expect(interactionsSvc.withdrawInteraction({ id: issueId, companyId, status: "done" }, created.id, {}, {
       userId: "local-board",
     })).rejects.toThrow("Interaction is no longer actionable because the issue is closed");
   });
@@ -3876,12 +3831,26 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       .where(eq(issueThreadInteractions.issueId, issueId));
     expect(noRows).toHaveLength(0);
 
+    const otherIssueId = randomUUID();
+    await db.insert(issues).values(parentIssueRow(otherIssueId, companyId, goalId));
+    await expect(interactionsSvc.create({ id: otherIssueId, companyId }, {
+      kind: "request_confirmation",
+      resolverPolicy: "human_only",
+      payload: {
+        version: 1,
+        prompt: "Approve and implement?",
+        target: { ...staleTarget, revisionId: nextRevisionId, revisionNumber: 2 },
+      },
+    }, { userId: "local-board" })).rejects.toMatchObject({
+      status: 422,
+      details: { code: "plan_approval_requires_same_task" },
+    });
+
     const created = await interactionsSvc.create({
       id: issueId,
       companyId,
     }, {
       kind: "request_confirmation",
-      continuationPolicy: "wake_assignee",
       payload: {
         version: 1,
         prompt: "Apply the plan document?",
@@ -3894,7 +3863,11 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     }, {
       userId: "local-board",
     });
-    expect(created).toMatchObject({ status: "pending", kind: "request_confirmation" });
+    expect(created).toMatchObject({
+      status: "pending",
+      kind: "request_confirmation",
+      continuationPolicy: "wake_assignee_on_accept",
+    });
     await expect(interactionsSvc.acceptInteraction(acceptIssueScope(issueId, companyId, goalId), created.id, {}, {
       userId: "local-board",
     })).resolves.toMatchObject({
@@ -4135,35 +4108,30 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
         executionWorkspaceId,
       });
 
-      const request = kind === "request_checkbox_confirmation"
+      const payload = kind === "request_checkbox_confirmation"
         ? {
-            kind,
-            payload: {
-              version: 1 as const,
-              prompt: "Which files should be accepted?",
-              options: [
-                { id: "file-a", label: "a.txt" },
-                { id: "file-b", label: "b.txt" },
-              ],
-              minSelected: 0,
-              maxSelected: 2,
-            },
+            version: 1 as const,
+            prompt: "Which files should be accepted?",
+            options: [
+              { id: "file-a", label: "a.txt" },
+              { id: "file-b", label: "b.txt" },
+            ],
+            minSelected: 0,
+            maxSelected: 2,
           }
         : {
-            kind,
-            payload: {
-              version: 1 as const,
-              prompt: "Mark this issue done?",
-            },
+            version: 1 as const,
+            prompt: "Mark this issue done?",
           };
 
       const created = await interactionsSvc.create({
         id: issueId,
         companyId,
       }, {
-        ...request,
+        kind,
         continuationPolicy: "wake_assignee",
         sourceRunId,
+        payload,
       }, {
         userId: "local-board",
       });
@@ -4247,7 +4215,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       expect(interaction.acceptanceBlocker).toBeUndefined();
     });
 
-    it.each(["toolAction", "ask_user_questions"] as const)(
+    it.each(["toolAction", "ask_user_questions"])(
       "keeps live %s decisions available while the workspace is active",
       async (kind) => {
         const { companyId, executionWorkspaceId, issueId, interactionId, sourceRunId } =
@@ -4256,7 +4224,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
           companyId, executionWorkspaceId, heartbeatRunId: sourceRunId,
           phase: "worktree_prepare", status: "succeeded",
         });
-        const payload: IssueThreadInteractionPayload = kind === "ask_user_questions"
+        const payload = kind === "ask_user_questions"
           ? { version: 1, questions: [{ id: "question", prompt: "Which option?", selectionMode: "single", options: [{ id: "first", label: "First" }] }] }
           : { version: 1, prompt: "Allow this action?", [kind]: { version: 1, actionRequestId: randomUUID(), invocationId: randomUUID(), toolName: "example.write",
                 toolDisplayName: "Write", connectionId: randomUUID(), applicationId: randomUUID(),

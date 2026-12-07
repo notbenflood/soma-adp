@@ -35,7 +35,6 @@
     "paperclipListGoals": ["optional_agent_tool", "list_goals"],
     "paperclipGetGoal": ["optional_agent_tool", "get_goal"],
     "paperclipListApprovals": ["optional_agent_tool", "list_approvals"],
-    "paperclipCreateApproval": ["optional_agent_tool", "request_approval"],
     "paperclipGetApproval": ["optional_agent_tool", "get_approval"],
     "paperclipGetApprovalIssues": ["optional_agent_tool", "get_approval_context"],
     "paperclipListApprovalComments": ["optional_agent_tool", "get_approval_context"],
@@ -52,8 +51,6 @@
     "paperclipRestoreIssueDocumentRevision": ["optional_agent_tool", "restore_document_revision"],
     "paperclipLinkIssueApproval": ["optional_agent_tool", "link_approval"],
     "paperclipUnlinkIssueApproval": ["optional_agent_tool", "unlink_approval"],
-    "paperclipApprovalDecision": ["optional_agent_tool", "decide_approval"],
-    "paperclipAddApprovalComment": ["optional_agent_tool", "comment_on_approval"],
     "paperclipApiRequest": ["optional_agent_tool", "test_only_api_escape_hatch"]
   },
   "evalGroups": {

@@ -1,4 +1,4 @@
-export type StartupRecoveryPhase = "starting" | "recovering" | "ready" | "draining";
+export type StartupRecoveryPhase = "starting" | "recovering" | "ready";
 
 let phase: StartupRecoveryPhase = "ready";
 let updatedAt = new Date().toISOString();

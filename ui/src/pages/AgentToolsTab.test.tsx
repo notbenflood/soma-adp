@@ -10,6 +10,7 @@ import type {
 } from "@paperclipai/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
+import { AgentToolsTab, mergeInstallDraft } from "./AgentToolsTab";
 
 const mockToolsApi = vi.hoisted(() => ({
   getEffectiveProfilesForAgent: vi.fn(),
@@ -133,7 +134,6 @@ describe("AgentToolsTab", () => {
   });
 
   async function renderTab() {
-    const { AgentToolsTab } = await import("./AgentToolsTab");
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const agent = { id: "agent-1", name: "Coder" } as never;
     await act(async () => {
@@ -149,9 +149,7 @@ describe("AgentToolsTab", () => {
     await flushReact();
   }
 
-  it("preserves checkbox changes made after the last saved install state", async () => {
-    const { mergeInstallDraft } = await import("./AgentToolsTab");
-
+  it("preserves checkbox changes made after the last saved install state", () => {
     expect(
       mergeInstallDraft(
         { "conn-1": true, "conn-2": false },
@@ -433,14 +431,15 @@ describe("AgentToolsTab", () => {
     expect(container.querySelector('a[href="/apps/conn-1/permissions"]')?.textContent).toBe("Open permissions");
     const installCheckbox = container.querySelector<HTMLElement>('[aria-label="Install Production GitHub on Coder"]');
     expect(installCheckbox).toBeTruthy();
-    await act(async () => {
+    await act(() => {
       installCheckbox!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await new Promise((resolve) => window.setTimeout(resolve, 300));
+    });
+
+    await vi.waitFor(() => {
+      expect(mockToolsApi.putConnectionInstalls).toHaveBeenCalledWith("conn-1", [
+        { targetType: "agent", targetId: "agent-1" },
+      ]);
     });
     await flushReact();
-
-    expect(mockToolsApi.putConnectionInstalls).toHaveBeenCalledWith("conn-1", [
-      { targetType: "agent", targetId: "agent-1" },
-    ]);
   });
 });

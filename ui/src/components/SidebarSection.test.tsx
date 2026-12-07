@@ -109,6 +109,7 @@ describe("SidebarSection", () => {
 
   it("keeps collapse on the caret and opens the menu from the heading", async () => {
     const onOpenChange = vi.fn();
+    const onSortChange = vi.fn();
     const currentRoot = createRoot(container);
     root = currentRoot;
 
@@ -120,6 +121,10 @@ describe("SidebarSection", () => {
           menu={{
             ariaLabel: "Projects section actions",
             actions: [{ type: "item", label: "Browse projects", href: "/projects" }],
+            radioLabel: "Project sort",
+            radioValue: "top",
+            radioChoices: [{ value: "top", label: "Top" }, { value: "alphabetical", label: "Alphabetical" }],
+            onRadioValueChange: onSortChange,
           }}
         >
           <a href="/projects">Projects</a>
@@ -132,6 +137,14 @@ describe("SidebarSection", () => {
 
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("Browse projects");
+
+    const sortOption = [...document.body.querySelectorAll('[role="menuitemradio"]')]
+      .find(element => element.textContent?.includes("Alphabetical"))!;
+    expect(container.contains(sortOption)).toBe(false);
+    await act(async () => { sortOption.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    await flushReact();
+    expect(onSortChange).toHaveBeenCalledWith("alphabetical");
+    expect(onOpenChange).not.toHaveBeenCalled();
 
     const caret = container.querySelector('button[aria-label="Collapse Projects"]');
     await act(async () => {
@@ -381,4 +394,25 @@ describe("SidebarSection", () => {
     expect(action?.getAttribute("class")).toContain("opacity-100");
     expect(action?.getAttribute("class")).not.toContain("opacity-0");
   });
+  it("keeps native header typography and hover behavior with add immediately before the far-right caret", async () => {
+    root = createRoot(container);
+    await act(async () => root!.render(<SidebarSection label="Projects" controlsPosition="end" collapsible={{open:true,onOpenChange:vi.fn()}} headerAction={{ariaLabel:"New project",icon:Plus,onClick:vi.fn()}}><span>Content</span></SidebarSection>));
+    const label = container.querySelector('[data-slot="sidebar-group-label"]');
+    expect(label?.className).toContain("font-mono");
+    expect(label?.className).toContain("uppercase tracking-widest");
+    const add = container.querySelector('[aria-label="New project"]');
+    const caret = container.querySelector('[aria-label="Collapse Projects"]');
+    expect(add?.nextElementSibling).toBe(caret);
+    expect(caret?.parentElement?.lastElementChild).toBe(caret);
+    expect(caret?.querySelector("svg")?.getAttribute("class")).toContain("group-hover/sidebar-section:opacity-100");
+    expect(caret?.className).not.toContain("absolute");
+  });
+
+ it("toggles the Work label/body once, while its nested caret handles its own toggle",async()=>{
+   const change=vi.fn();root=createRoot(container);
+   await act(async()=>root!.render(<SidebarSection label="Work" controlsPosition="end" caretAlwaysVisible collapsible={{open:false,onOpenChange:change}}><span>Content</span></SidebarSection>));
+   await act(async()=>(container.querySelector('[data-slot="sidebar-group-label"]') as HTMLElement).click());expect(change).toHaveBeenCalledTimes(1);
+   await act(async()=>(container.querySelector('[aria-label="Expand Work"]') as HTMLElement).click());expect(change).toHaveBeenCalledTimes(2);
+ });
+
 });

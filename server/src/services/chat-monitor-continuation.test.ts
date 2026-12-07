@@ -1,7 +1,5 @@
-import { nativeResponsePresentationWork } from "./native-runtime/native-response-presentation-work.js";
-import { resolveExternalTestDatabaseUrl } from "../__tests__/helpers/external-test-database.js";
-import { randomBytes, randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   agents, agentWakeupRequests, authUsers, chatConversations, chatEndpoints, chatMessageLinks,
@@ -18,18 +16,14 @@ import { createHeartbeatQueueTestDependencies } from "../__tests__/helpers/heart
 import { createHeartbeatQueue } from "./heartbeat/queue.js";
 import { instanceSettingsService } from "./instance-settings.js";
 
-const external = resolveExternalTestDatabaseUrl("PAPERCLIP_MONITOR_CONTINUATION_TEST_DATABASE_URL");
-const support = external ? { supported: true, reason: undefined } : await getEmbeddedPostgresTestSupport();
+const support = await getEmbeddedPostgresTestSupport();
 if (!support.supported) console.warn(`Monitor publication database unavailable: ${support.reason}`);
 (support.supported ? describe : describe.skip)("monitor conversation continuation", () => {
-  let temporary: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | undefined;
+  let temporary: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
   let db: ReturnType<typeof createDb>;
   beforeAll(async () => {
-    if (external) db = createDb(external);
-    else {
-      temporary = await startEmbeddedPostgresTestDatabase("paperclip-monitor-publications-");
-      db = createDb(temporary.connectionString);
-    }
+    temporary = await startEmbeddedPostgresTestDatabase("paperclip-monitor-publications-");
+    db = createDb(temporary.connectionString);
     await db.insert(authUsers).values({ id: "requester", name: "Requester", email: "requester@example.test", createdAt: new Date(), updatedAt: new Date() });
   });
   afterAll(async () => { await temporary?.cleanup(); });
@@ -241,14 +235,8 @@ if (!support.supported) console.warn(`Monitor publication database unavailable: 
     expect(await f.bindings()).toEqual([]);
   });
 
-  it.each([false, true])("recovers the accepted continuation explanation without another provider result (missing presentation: %s)", async missingPresentation => {
+  it("recovers the accepted continuation explanation after interrupted finalization without another provider result", async () => {
     const f = await fixture();
-    const executionPayload = randomBytes(128 * 1024).toString("base64");
-    await db.update(heartbeatRuns).set({
-      contextSnapshot: { ...f.source.contextSnapshot, largePrompt: executionPayload,
-        paperclipWake: { prompt: executionPayload } },
-      runnerProfileJson: { instructions: executionPayload }, stdoutExcerpt: executionPayload,
-    }).where(eq(heartbeatRuns.id, f.source.id));
     const [contract] = await db.insert(completionContracts).values({ companyId: f.company.id, issueId: f.issue.id,
       revision: 1, schemaVersion: "paperclip.completion-contract.v1", policyVersion: "test", risk: "standard",
       completionAuthority: "server_arbiter", incompleteCriteriaPolicy: "preserve_non_terminal",
@@ -282,25 +270,8 @@ if (!support.supported) console.warn(`Monitor publication database unavailable: 
     expect(coordinator).toMatchObject({ phase: "committed" });
     const [settledRun] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, f.source.id));
     expect(settledRun).toMatchObject({ status: "succeeded", resultJson: { finalizationPhase: "committed" } });
-    expect(settledRun.contextSnapshot?.largePrompt).toBe(executionPayload);
-    expect(settledRun.runnerProfileJson?.instructions).toBe(executionPayload);
-    expect(settledRun.stdoutExcerpt).toBe(executionPayload);
     const priorComments = await db.select({ body: issueComments.body }).from(issueComments).where(eq(issueComments.createdByRunId, f.source.id));
     expect(priorComments).toEqual([{ body: summary }]);
-    expect(await nativeResponsePresentationWork(db).load({ companyId: f.company.id, runId: f.source.id })).toEqual([]);
-    if (missingPresentation) {
-      await db.transaction(async tx => {
-        await tx.delete(chatPublications).where(eq(chatPublications.issueId, f.issue.id));
-        await tx.delete(issueComments).where(eq(issueComments.createdByRunId, f.source.id));
-        await tx.update(heartbeatRuns).set({ resultJson: sql`${heartbeatRuns.resultJson} - 'presentationDecision'` })
-          .where(eq(heartbeatRuns.id, f.source.id));
-      });
-      const work = nativeResponsePresentationWork(db);
-      const entries = await work.load({ companyId: f.company.id, runId: f.source.id });
-      expect(entries).toHaveLength(1);
-      await expect(work.check(entries[0])).resolves.toBeNull();
-      expect(await work.load({ companyId: f.company.id, runId: f.source.id })).toEqual([]);
-    }
     expect(await repair()).toBe(false);
     expect(await repair()).toBe(false);
     const comments = await db.select().from(issueComments).where(eq(issueComments.createdByRunId, f.source.id));

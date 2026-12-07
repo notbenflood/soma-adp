@@ -79,12 +79,6 @@ interface CommentThreadProps {
   timelineEvents?: IssueTimelineEvent[];
   companyId?: string | null;
   projectId?: string | null;
-  onApproveApproval?: (approvalId: string) => Promise<void>;
-  onRejectApproval?: (approvalId: string) => Promise<void>;
-  pendingApprovalAction?: {
-    approvalId: string;
-    action: "approve" | "reject";
-  } | null;
   onVote?: (
     commentId: string,
     vote: FeedbackVoteValue,
@@ -163,11 +157,6 @@ function parseReassignment(target: string): CommentReassignment | null {
     return assigneeUserId ? { assigneeAgentId: null, assigneeUserId } : null;
   }
   return null;
-}
-
-function shouldImplicitlyReopenComment(issueStatus: string | undefined, assigneeValue: string) {
-  const resumesToTodo = issueStatus === "done" || issueStatus === "cancelled" || issueStatus === "blocked";
-  return resumesToTodo && assigneeValue.startsWith("agent:");
 }
 
 function humanizeValue(value: string | null): string {
@@ -550,9 +539,6 @@ const TimelineList = memo(function TimelineList({
   currentUserId,
   companyId,
   projectId,
-  onApproveApproval,
-  onRejectApproval,
-  pendingApprovalAction,
   feedbackVoteByTargetId,
   feedbackDataSharingPreference = "prompt",
   feedbackTermsUrl = null,
@@ -566,12 +552,6 @@ const TimelineList = memo(function TimelineList({
   currentUserId?: string | null;
   companyId?: string | null;
   projectId?: string | null;
-  onApproveApproval?: (approvalId: string) => Promise<void>;
-  onRejectApproval?: (approvalId: string) => Promise<void>;
-  pendingApprovalAction?: {
-    approvalId: string;
-    action: "approve" | "reject";
-  } | null;
   feedbackVoteByTargetId?: Map<string, FeedbackVoteValue>;
   feedbackDataSharingPreference?: FeedbackDataSharingPreference;
   feedbackTermsUrl?: string | null;
@@ -604,17 +584,12 @@ const TimelineList = memo(function TimelineList({
 
         if (item.kind === "approval") {
           const approval = item.approval;
-          const isPending = pendingApprovalAction?.approvalId === approval.id;
           return (
             <div id={`approval-${approval.id}`} key={`approval:${approval.id}`} className="py-1.5">
               <ApprovalCard
                 approval={approval}
                 requesterAgent={approval.requestedByAgentId ? agentMap?.get(approval.requestedByAgentId) ?? null : null}
-                onApprove={onApproveApproval ? () => void onApproveApproval(approval.id) : undefined}
-                onReject={onRejectApproval ? () => void onRejectApproval(approval.id) : undefined}
                 detailLink={`/approvals/${approval.id}`}
-                isPending={isPending}
-                pendingAction={isPending ? pendingApprovalAction?.action ?? null : null}
               />
             </div>
           );
@@ -726,9 +701,6 @@ export function CommentThread({
   timelineEvents = [],
   companyId,
   projectId,
-  onApproveApproval,
-  onRejectApproval,
-  pendingApprovalAction = null,
   onVote,
   onAdd,
   issueStatus,
@@ -897,16 +869,12 @@ export function CommentThread({
     if (!trimmed) return;
     const hasReassignment = enableReassign && reassignTarget !== currentAssigneeValue;
     const reassignment = hasReassignment ? parseReassignment(reassignTarget) : null;
-    const reopen = shouldImplicitlyReopenComment(
-      issueStatus,
-      hasReassignment ? reassignTarget : currentAssigneeValue,
-    ) ? true : undefined;
     const submittedBody = trimmed;
 
     setSubmitting(true);
     setBody("");
     try {
-      await onAdd(submittedBody, reopen, reassignment ?? undefined);
+      await onAdd(submittedBody, undefined, reassignment ?? undefined);
       if (draftKey) clearDraft(draftKey);
       manualAssigneeRef.current = false;
       setReassignTarget(effectiveSuggestedAssigneeValue);
@@ -968,9 +936,6 @@ export function CommentThread({
         currentUserId={currentUserId}
         companyId={companyId}
         projectId={projectId}
-        onApproveApproval={onApproveApproval}
-        onRejectApproval={onRejectApproval}
-        pendingApprovalAction={pendingApprovalAction}
         feedbackVoteByTargetId={feedbackVoteByTargetId}
         feedbackDataSharingPreference={feedbackDataSharingPreference}
         onVote={onVote ? handleFeedbackVote : undefined}

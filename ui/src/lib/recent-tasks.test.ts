@@ -38,6 +38,14 @@ describe("recent task persistence", () => {
     );
   });
 
+  it("keeps delegated visits from displacing the manager's top-level tasks", () => {
+    recordRecentTask(issue("parent"), "user-1", 1);
+    for (let index = 0; index < 10; index += 1) {
+      recordRecentTask({ ...issue(`child-${index}`), parentId: "parent" }, "user-1", index + 2);
+    }
+    expect(readRecentTasks(getRecentTasksStorageKey("company-1", "user-1"), "company-1").map((entry) => entry.id)).toEqual(["parent"]);
+  });
+
   it("deduplicates, only promotes newer activity, and stays bounded", () => {
     for (let index = 0; index < RECENT_TASKS_LIMIT + 2; index += 1) {
       recordRecentTask(issue(String(index)), "user-1", index);
@@ -83,14 +91,6 @@ describe("recent task persistence", () => {
     expect(readRecentTasks(storageKey, "company-1")[0]).toMatchObject({ status: "in_review", externalConversationState: "waiting" });
   });
 
-  it("refreshes Monitoring when a run starts without a new task version", () => {
-    const task = { ...issue("1"), status: "in_progress" as const, displayStatus: "monitoring" as const, externalConversationState: null };
-    recordRecentTask(task, "user-1");
-    const storageKey = getRecentTasksStorageKey("company-1", "user-1");
-    updateRecentTaskSnapshots(storageKey, "company-1", [{ ...task, displayStatus: "in_progress" }]);
-    expect(readRecentTasks(storageKey, "company-1")[0]?.displayStatus).toBe("in_progress");
-  });
-
   it("publishes same-tab updates", () => {
     const listener = vi.fn();
     window.addEventListener(RECENT_TASKS_UPDATED_EVENT, listener);
@@ -100,14 +100,6 @@ describe("recent task persistence", () => {
     recordRecentTask(issue("1"), "user-1");
     expect(listener).not.toHaveBeenCalled();
     window.removeEventListener(RECENT_TASKS_UPDATED_EVENT, listener);
-  });
-
-  it("records a new display status without a task edit or newer activity", () => {
-    const task = { ...issue("1"), status: "in_progress" as const, displayStatus: "monitoring" as const };
-    recordRecentTask(task, "user-1");
-    recordRecentTask({ ...task, displayStatus: "in_progress" }, "user-1");
-    const storageKey = getRecentTasksStorageKey("company-1", "user-1");
-    expect(readRecentTasks(storageKey, "company-1")[0]?.displayStatus).toBe("in_progress");
   });
 
   it("prunes unavailable tasks and refreshes stored snapshots", () => {

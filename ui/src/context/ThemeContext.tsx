@@ -9,14 +9,27 @@ import {
 } from "react";
 
 type Theme = "light" | "dark";
+export type ThemePreference = Theme | "system";
+export const TEXT_SIZE_OPTIONS = [
+  { value: "extra-small", label: "Extra small" },
+  { value: "small", label: "Small" },
+  { value: "default", label: "Default" },
+  { value: "large", label: "Large" },
+  { value: "extra-large", label: "Extra large" },
+] as const;
+export type TextSize = (typeof TEXT_SIZE_OPTIONS)[number]["value"];
 
 interface ThemeContextValue {
   theme: Theme;
-  setTheme: (theme: Theme) => void;
+  themePreference: ThemePreference;
+  textSize: TextSize;
+  setTheme: (theme: ThemePreference) => void;
+  setTextSize: (size: TextSize) => void;
   toggleTheme: () => void;
 }
 
 const THEME_STORAGE_KEY = "paperclip.theme";
+const TEXT_SIZE_STORAGE_KEY = "paperclip.textSize";
 const DARK_THEME_COLOR = "#18181b";
 const LIGHT_THEME_COLOR = "#ffffff";
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -26,14 +39,17 @@ function resolveThemeFromDocument(): Theme {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
-function hasStoredTheme(): boolean {
-  if (typeof window === "undefined") return false;
+function readPreference(key: string) {
   try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return stored === "light" || stored === "dark";
+    return typeof window === "undefined" ? null : window.localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
   }
+}
+
+function resolveSystemTheme(): Theme {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return resolveThemeFromDocument();
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 function applyTheme(theme: Theme) {
@@ -42,59 +58,66 @@ function applyTheme(theme: Theme) {
   const root = document.documentElement;
   root.classList.toggle("dark", isDark);
   root.style.colorScheme = isDark ? "dark" : "light";
+  syncThemeColor();
+}
+
+export function syncThemeColor() {
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
-  if (themeColorMeta instanceof HTMLMetaElement) {
-    themeColorMeta.setAttribute("content", isDark ? DARK_THEME_COLOR : LIGHT_THEME_COLOR);
-  }
+  if (!(themeColorMeta instanceof HTMLMetaElement)) return;
+
+  const root = document.documentElement;
+  const mobileColor = getComputedStyle(root).getPropertyValue("--mobile-status-bar-color").trim();
+  const defaultColor = root.classList.contains("dark") ? DARK_THEME_COLOR : LIGHT_THEME_COLOR;
+  themeColorMeta.setAttribute("content", mobileColor || defaultColor);
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>(() => resolveThemeFromDocument());
-  // Track whether the user has explicitly chosen a theme. If false, the
-  // theme is being derived from the OS `prefers-color-scheme` and should
-  // follow OS-level changes mid-session without being persisted.
-  const [hasExplicitChoice, setHasExplicitChoice] = useState<boolean>(() => hasStoredTheme());
+  const [themePreference, setTheme] = useState<ThemePreference>(() => {
+    const stored = readPreference(THEME_STORAGE_KEY);
+    return stored === "light" || stored === "dark" ? stored : "system";
+  });
+  const [systemTheme, setSystemTheme] = useState(resolveSystemTheme);
+  const [textSize, setTextSize] = useState<TextSize>(() => {
+    const stored = readPreference(TEXT_SIZE_STORAGE_KEY);
+    return TEXT_SIZE_OPTIONS.find((option) => option.value === stored)?.value ?? "default";
+  });
+  const theme = themePreference === "system" ? systemTheme : themePreference;
+  const toggleTheme = useCallback(() => setTheme((current) => (
+    (current === "system" ? resolveSystemTheme() : current) === "dark" ? "light" : "dark"
+  )), []);
 
-  const setTheme = useCallback((nextTheme: Theme) => {
-    setHasExplicitChoice(true);
-    setThemeState(nextTheme);
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    setHasExplicitChoice(true);
-    setThemeState((current) => (current === "dark" ? "light" : "dark"));
-  }, []);
+  useEffect(() => {
+    if (themePreference !== "system" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = (event: MediaQueryListEvent) => setSystemTheme(event.matches ? "dark" : "light");
+    setSystemTheme(media.matches ? "dark" : "light");
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, [themePreference]);
 
   useEffect(() => {
     applyTheme(theme);
-    if (!hasExplicitChoice) return;
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
+      if (themePreference === "system") localStorage.removeItem(THEME_STORAGE_KEY);
+      else localStorage.setItem(THEME_STORAGE_KEY, themePreference);
     } catch {
       // Ignore local storage write failures in restricted environments.
     }
-  }, [theme, hasExplicitChoice]);
+  }, [theme, themePreference]);
 
-  // When the user has not made an explicit choice, follow OS-level
-  // `prefers-color-scheme` changes so the UI flips alongside the OS theme.
   useEffect(() => {
-    if (hasExplicitChoice) return;
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleChange = (event: MediaQueryListEvent) => {
-      setThemeState(event.matches ? "dark" : "light");
-    };
-    media.addEventListener("change", handleChange);
-    return () => media.removeEventListener("change", handleChange);
-  }, [hasExplicitChoice]);
+    document.documentElement.dataset.paperclipTextSize = textSize;
+    try {
+      if (textSize === "default") localStorage.removeItem(TEXT_SIZE_STORAGE_KEY);
+      else localStorage.setItem(TEXT_SIZE_STORAGE_KEY, textSize);
+    } catch {
+      // Keep the selected size available for this session.
+    }
+  }, [textSize]);
 
   const value = useMemo(
-    () => ({
-      theme,
-      setTheme,
-      toggleTheme,
-    }),
-    [theme, setTheme, toggleTheme],
+    () => ({ theme, themePreference, setTheme, toggleTheme, textSize, setTextSize }),
+    [theme, themePreference, toggleTheme, textSize],
   );
 
   return (

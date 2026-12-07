@@ -37,6 +37,5 @@ export const NarrowPanel: Story = { args: { fullPage: false, narrow: true }, glo
 export const FullTaskPageLight: Story = { globals: { theme: "light" } };
 
 export const WithAncestors: Story = { args: { withAncestors: true } };
-export const AncestorsOnly: Story = { args: { withAncestors: true, fullPage: false, scenario: "empty" } };
-export const AncestorsNarrow: Story = { args: { withAncestors: true, fullPage: false, narrow: true } };
+export const ParentOnly: Story = { args: { withAncestors: true, scenario: "empty" } };
 export const WithAncestorsLight: Story = { args: { withAncestors: true }, globals: { theme: "light" } };

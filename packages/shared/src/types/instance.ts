@@ -32,6 +32,7 @@ export interface InstanceGeneralSettings {
   censorUsernameInLogs: boolean;
   feedbackDataSharingPreference: FeedbackDataSharingPreference;
   backupRetention: BackupRetentionPolicy;
+  includeLinkedProjectWorkspaces?: boolean;
   /**
    * Execution policy. Absent/`"any"` = unrestricted; `"kubernetes"` forces the
    * Kubernetes sandbox provider and denies local/ssh execution.
@@ -53,8 +54,6 @@ export interface InstanceExperimentalSettings {
    */
   enableManagedSandboxOnly: boolean;
   enableIsolatedWorkspaces: boolean;
-  /** Enroll eligible native sandbox workspaces in remote, snapshot-backed storage. */
-  remoteWorkspaceStorageEnabled: boolean;
   /**
    * Move the execution workspace default for a project that carries no policy
    * of its own from the shared project checkout to an isolated per-task
@@ -63,12 +62,6 @@ export interface InstanceExperimentalSettings {
    */
   enableIsolatedWorkspacesByDefault: boolean;
   enableStreamlinedLeftNavigation: boolean;
-  /**
-   * Use the streamlined shell, navigation, and contextual-sidebar experience.
-   * Missing legacy values default on; the retired left-navigation preference
-   * remains separate so an old opt-out cannot disable the broader UI.
-   */
-  enableStreamlinedUi: boolean;
   /** @deprecated Compatibility key only. Apps is always enabled. */
   enableApps: boolean;
   /** Exposes chat connector setup and Board surfaces; existing delivery continues when hidden. */
@@ -89,12 +82,9 @@ export interface InstanceExperimentalSettings {
   enablePaperclipNotebook: boolean;
   enableCases: boolean;
   enableAgentChat: boolean;
-  /** Reorganized left nav, Inbox-as-Tasks-views, and the chat agent rail + task cards. */
-  enableCombinedInboxTasks: boolean;
   /** The artifact presentation from the artifact directions lab (MVP V1) on the Artifacts page, the panel's Artifacts tab and the task thread. */
   enableArtifactsV1: boolean;
   enableConferenceRoomChat: boolean;
-  enableClassicTaskInterface: boolean;
   enableIssuePlanDecompositions: boolean;
   enableExperimentalFileViewer: boolean;
   enableExternalObjects: boolean;

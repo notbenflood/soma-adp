@@ -18,9 +18,10 @@ import {
 } from "./helpers/paperclip-semantic-conformance.js";
 
 vi.hoisted(() => {
-  process.env.PAPERCLIP_HOME = "/tmp/paperclip-semantic-conformance-home";
+  const home = `${process.env.TMPDIR ?? "/tmp"}/paperclip-semantic-conformance-home`;
+  process.env.PAPERCLIP_HOME = home;
   process.env.PAPERCLIP_INSTANCE_ID = "semantic-conformance";
-  process.env.PAPERCLIP_LOG_DIR = "/tmp/paperclip-semantic-conformance-home/logs";
+  process.env.PAPERCLIP_LOG_DIR = `${home}/logs`;
   process.env.PAPERCLIP_IN_WORKTREE = "false";
 });
 
@@ -33,7 +34,7 @@ if (!embeddedSupport.supported) {
 
 describeEmbedded("Paperclip semantic mock/production conformance", () => {
   let temporary: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | null = null;
-  let mock: Awaited<ReturnType<typeof CapabilityMockSemanticConformanceAdapter.create>> | null = null;
+  let mock: CapabilityMockSemanticConformanceAdapter | null = null;
 
   const base = CAPABILITY_SEMANTIC_CONFORMANCE_IDS;
   const ids: PaperclipSemanticConformanceIds = {

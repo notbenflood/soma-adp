@@ -1,7 +1,6 @@
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 import { cn } from "../lib/utils";
-import { describeError } from "../api/errors";
 import {
   ChevronDown,
   ChevronRight,
@@ -386,7 +385,7 @@ export function FileTree({
             >
               error
             </Badge>
-            <span className="min-w-0 text-destructive">{describeError(new Error(error.message)).body}</span>
+            <span className="min-w-0 text-destructive">{error.message}</span>
           </div>
           {error.retry && (
             <Button type="button" size="xs" variant="outline" onClick={error.retry}>
@@ -462,6 +461,7 @@ export function FileTree({
             onClick={() => toggleNode(node)}
             onKeyDown={(event) => handleRowKeyDown(event, index, node)}
             data-file-tree-path={node.path}
+            data-item-actions={node.kind === "file" && renderFileExtra ? "" : undefined}
           >
             {layout === "explorer" && (node.kind === "dir" ? (
               <button type="button" disabled={disabled} className="flex size-4 shrink-0 items-center justify-center rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"

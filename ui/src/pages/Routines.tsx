@@ -1,14 +1,13 @@
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useNavigate, useSearchParams } from "@/lib/router";
+import { Navigate, useNavigate, useSearchParams } from "@/lib/router";
 import { ChevronDown, ChevronRight, Plus, Repeat } from "lucide-react";
 import { routinesApi } from "../api/routines";
 import { foldersApi } from "../api/folders";
 import { agentsApi } from "../api/agents";
 import { projectsApi } from "../api/projects";
 import { issuesApi } from "../api/issues";
-import { heartbeatsApi } from "../api/heartbeats";
 import { accessApi } from "../api/access";
 import { useCompany } from "../context/CompanyContext";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
@@ -17,16 +16,10 @@ import { buildMarkdownMentionOptions } from "../lib/company-members";
 import { cn } from "../lib/utils";
 import { queryKeys } from "../lib/queryKeys";
 import { groupBy } from "../lib/groupBy";
-import { createIssueDetailLocationState } from "../lib/issueDetailBreadcrumb";
-import { collectLiveIssueIds } from "../lib/liveIssueIds";
 import { getRecentAssigneeIds, sortAgentsByRecency, trackRecentAssignee } from "../lib/recent-assignees";
 import { getRecentProjectIds, trackRecentProject } from "../lib/recent-projects";
 import { EmptyState } from "../components/EmptyState";
-import { IssuesList } from "../components/IssuesList";
 import { PageSkeleton } from "../components/PageSkeleton";
-import { QueryErrorState, useQueryView } from "../components/QueryView";
-import { describeError } from "../api/errors";
-import { PageTabBar } from "../components/PageTabBar";
 import { InlineEntitySelector, type InlineEntityOption } from "../components/InlineEntitySelector";
 import { MarkdownEditor, type MarkdownEditorRef, type MentionOption } from "../components/MarkdownEditor";
 import { RoutineListRow, nextRoutineStatus } from "../components/RoutineList";
@@ -34,7 +27,6 @@ import {
   RoutineRunVariablesDialog,
   type RoutineRunDialogSubmitData,
 } from "../components/RoutineRunVariablesDialog";
-import { RoutineVariablesEditor, RoutineVariablesHint } from "../components/RoutineVariablesEditor";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -49,11 +41,8 @@ import {
 } from "@/components/ui/select";
 import { auditSectionHref } from "./audit/audit-navigation";
 import { routineDetailHref } from "../components/RoutineContextualSidebar";
-import { usePublishSharedQueryData, useSharedPollingQuery } from "../hooks/useSharedPolling";
-import { useStreamlinedUiEnabled } from "../hooks/useStreamlinedUiEnabled";
 import type { RoutineListItem, RoutineVariable } from "@paperclipai/shared";
 import type { FolderListItem } from "@paperclipai/shared";
-import { Tabs } from "@/components/ui/tabs";
 import {
   AllUnfiledBanner,
   BulkBar,
@@ -69,7 +58,6 @@ import {
   selectedFolderFromList,
   type FolderSelection,
 } from "../components/folders/FolderControls";
-import { useUpdateIssueMutation } from "../hooks/useUpdateIssueMutation";
 
 const concurrencyPolicies = ["coalesce_if_active", "always_enqueue", "skip_if_active"];
 const catchUpPolicies = ["skip_missed", "enqueue_missed_with_cap"];
@@ -334,9 +322,8 @@ export function Routines() {
   const [runDialogRoutine, setRunDialogRoutine] = useState<RoutineListItem | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const { enabled: streamlinedUiEnabled } = useStreamlinedUiEnabled();
+
   const legacyRunsRequested = searchParams.get("tab") === "runs";
-  const activeTab: RoutinesTab = !streamlinedUiEnabled && legacyRunsRequested ? "runs" : "routines";
   const [draft, setDraft] = useState<{
     title: string;
     description: string;
@@ -373,13 +360,11 @@ export function Routines() {
     setRoutineViewState(getRoutineViewState(routineViewStateKey));
   }, [routineViewStateKey]);
 
-  const routinesQuery = useQuery({
+  const { data: routines, isLoading, error } = useQuery({
     queryKey: queryKeys.routines.list(selectedCompanyId!),
     queryFn: () => routinesApi.list(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
-  const { data: routines, isLoading } = routinesQuery;
-  const routinesView = useQueryView(routinesQuery);
   const { data: routineFolders, isLoading: foldersLoading } = useQuery({
     queryKey: queryKeys.folders.list(selectedCompanyId!, "routine"),
     queryFn: () => foldersApi.list(selectedCompanyId!, "routine"),
@@ -400,29 +385,6 @@ export function Routines() {
     queryFn: () => accessApi.listUserDirectory(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
-  const recentRunsQuery = useQuery({
-    queryKey: [...queryKeys.issues.list(selectedCompanyId!), "routine-executions"],
-    queryFn: () => issuesApi.list(selectedCompanyId!, { originKind: "routine_execution" }),
-    enabled: !!selectedCompanyId && !streamlinedUiEnabled && activeTab === "runs",
-  });
-  const { data: routineExecutionIssues, isLoading: recentRunsLoading } = recentRunsQuery;
-  const recentRunsView = useQueryView(recentRunsQuery);
-  const liveRunsQueryKey = queryKeys.liveRuns(selectedCompanyId!);
-  const sharedLiveRuns = useSharedPollingQuery({
-    companyId: selectedCompanyId,
-    resourceKey: "live-runs",
-    queryKey: liveRunsQueryKey,
-    enabled: !!selectedCompanyId && !streamlinedUiEnabled && activeTab === "runs",
-    refetchInterval: false,
-    leaderOnly: true,
-  });
-  const { data: liveRuns, dataUpdatedAt: liveRunsUpdatedAt } = useQuery({
-    queryKey: liveRunsQueryKey,
-    queryFn: () => heartbeatsApi.liveRunsForCompany(selectedCompanyId!),
-    enabled: sharedLiveRuns.enabled,
-    refetchInterval: sharedLiveRuns.refetchInterval,
-  });
-  usePublishSharedQueryData(sharedLiveRuns, liveRuns, liveRunsUpdatedAt);
   useEffect(() => {
     autoResizeTextarea(titleInputRef.current);
   }, [draft.title, composerOpen]);
@@ -484,7 +446,7 @@ export function Routines() {
         } catch (moveError) {
           pushToast({
             title: "Folder created, move failed",
-            body: describeError(moveError, { action: "move the selected routines" }).body,
+            body: moveError instanceof Error ? moveError.message : "Paperclip could not move the selected routines.",
             tone: "error",
           });
           return;
@@ -497,7 +459,7 @@ export function Routines() {
     onError: (mutationError) => {
       pushToast({
         title: "Failed to save folder",
-        body: describeError(mutationError, { action: "save the folder" }).body,
+        body: mutationError instanceof Error ? mutationError.message : "Paperclip could not save the folder.",
         tone: "error",
       });
     },
@@ -513,7 +475,7 @@ export function Routines() {
     onError: (mutationError) => {
       pushToast({
         title: "Folder save failed",
-        body: describeError(mutationError, { action: "update the folder" }).body,
+        body: mutationError instanceof Error ? mutationError.message : "Paperclip could not update the folder.",
         tone: "error",
       });
     },
@@ -532,7 +494,7 @@ export function Routines() {
     onError: (mutationError) => {
       pushToast({
         title: "Folder delete failed",
-        body: describeError(mutationError, { action: "delete the folder" }).body,
+        body: mutationError instanceof Error ? mutationError.message : "Paperclip could not delete the folder.",
         tone: "error",
       });
     },
@@ -549,7 +511,7 @@ export function Routines() {
     onError: (mutationError) => {
       pushToast({
         title: "Move failed",
-        body: describeError(mutationError, { action: "move the routine" }).body,
+        body: mutationError instanceof Error ? mutationError.message : "Paperclip could not move the routine.",
         tone: "error",
       });
     },
@@ -571,7 +533,7 @@ export function Routines() {
     onError: (mutationError) => {
       pushToast({
         title: "Failed to update routine",
-        body: describeError(mutationError, { action: "update the routine" }).body,
+        body: mutationError instanceof Error ? mutationError.message : "Paperclip could not update the routine.",
         tone: "error",
       });
     },
@@ -606,7 +568,7 @@ export function Routines() {
     onError: (mutationError) => {
       pushToast({
         title: "Routine run failed",
-        body: describeError(mutationError, { action: "start the routine run" }).body,
+        body: mutationError instanceof Error ? mutationError.message : "Paperclip could not start the routine run.",
         tone: "error",
       });
     },
@@ -651,17 +613,13 @@ export function Routines() {
     () => (routines ?? []).filter((routine) => routine.status !== "archived"),
     [routines],
   );
-  const liveIssueIds = useMemo(
-    () => collectLiveIssueIds(liveRuns, routineExecutionIssues),
-    [liveRuns, routineExecutionIssues],
-  );
-  const recentRunsIssueLinkState = useMemo(
-    () => createIssueDetailLocationState("Recent Runs", "/routines?tab=runs", "issues"),
-    [],
-  );
-  const updateIssue = useUpdateIssueMutation({
-    companyId: selectedCompanyId,
-    invalidateKeys: selectedCompanyId ? [[...queryKeys.issues.list(selectedCompanyId), "routine-executions"]] : [],
+  const updateIssue = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Record<string, unknown> }) => issuesApi.update(id, data),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: [...queryKeys.issues.list(selectedCompanyId!), "routine-executions"],
+      });
+    },
   });
 
   function handleLegacyTabChange(tab: string) {
@@ -764,7 +722,7 @@ export function Routines() {
     } catch (moveError) {
       pushToast({
         title: "Failed to move routines",
-        body: describeError(moveError, { action: "move the selected routines" }).body,
+        body: moveError instanceof Error ? moveError.message : "Paperclip could not move the selected routines.",
         tone: "error",
       });
     }
@@ -800,58 +758,15 @@ export function Routines() {
     return <EmptyState icon={Repeat} message="Select an organization to view routines." />;
   }
 
-  if (streamlinedUiEnabled && legacyRunsRequested) {
+  if (legacyRunsRequested) {
     return <Navigate to={auditSectionHref("runs", {})} replace />;
   }
 
-  // Keep loaded routines on screen through a failed refetch; only a real
-  // failure, or an outage before the first load, replaces the page.
-  if (isLoading || routinesView.kind === "reconnecting") {
+  if (isLoading) {
     return <PageSkeleton variant="issues-list" />;
   }
 
-  if (!streamlinedUiEnabled && activeTab === "runs") {
-    return (
-      <div className="space-y-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight">Routines</h1>
-            <p className="text-sm text-muted-foreground">
-              Recurring work definitions that materialize into auditable execution tasks.
-            </p>
-          </div>
-          <Button onClick={openCreateRoutine}>
-            <Plus className="mr-2 h-4 w-4" />
-            Create routine
-          </Button>
-        </div>
-        <Tabs value={activeTab} onValueChange={handleLegacyTabChange}>
-          <PageTabBar
-            align="start"
-            value={activeTab}
-            onValueChange={handleLegacyTabChange}
-            items={[
-              { value: "routines", label: "Routines" },
-              { value: "runs", label: "Recent Runs" },
-            ]}
-          />
-        </Tabs>
-        <IssuesList
-          issues={routineExecutionIssues ?? []}
-          isLoading={recentRunsLoading || recentRunsView.kind === "reconnecting"}
-          error={recentRunsView.kind === "error" ? (recentRunsView.error as Error) : null}
-          onRetry={recentRunsView.retry}
-          retrying={recentRunsView.isFetching}
-          agents={agents}
-          projects={projects}
-          liveIssueIds={liveIssueIds}
-          viewStateKey="paperclip:routine-recent-runs-view"
-          issueLinkState={recentRunsIssueLinkState}
-          onUpdateIssue={(id, data) => updateIssue.mutate({ id, data })}
-        />
-      </div>
-    );
-  }
+
 
   return (
     <div className="space-y-6">
@@ -862,23 +777,10 @@ export function Routines() {
         onGroupChange={groupBy => updateRoutineView({ groupBy, collapsedGroups: [] })}
         onNewFolder={routineViewState.groupBy === "folder" && !hasRoutineFolders ? () => openCreateFolder() : undefined}
         onCreateRoutine={openCreateRoutine}
-        tasksHref="/issues?view=all&originKind=routine_execution&sortField=created&sortDir=desc"
+        runsHref={auditSectionHref("runs", {})}
         selectMode={selectMode} onToggleSelect={showFolderRail ? () => setSelectMode(current => !current) : undefined}
       />
 
-      {!streamlinedUiEnabled ? (
-        <Tabs value={activeTab} onValueChange={handleLegacyTabChange}>
-          <PageTabBar
-            align="start"
-            value={activeTab}
-            onValueChange={handleLegacyTabChange}
-            items={[
-              { value: "routines", label: "Routines" },
-              { value: "runs", label: "Recent Runs" },
-            ]}
-          />
-        </Tabs>
-      ) : null}
 
       <div className="flex flex-col gap-4">
         {routineViewState.groupBy === "folder" ? (
@@ -1158,9 +1060,9 @@ export function Routines() {
                 <Plus className="mr-2 h-4 w-4" />
                 {createRoutine.isPending ? "Creating..." : "Create routine"}
               </Button>
-              {createRoutine.isError ? ( // query-error-ok: mutation result, not a query
-                <p role="alert" className="text-sm text-destructive">
-                  {describeError(createRoutine.error, { action: "create the routine" }).body}
+              {createRoutine.isError ? (
+                <p className="text-sm text-destructive">
+                  {createRoutine.error instanceof Error ? createRoutine.error.message : "Failed to create routine"}
                 </p>
               ) : null}
             </div>
@@ -1168,13 +1070,12 @@ export function Routines() {
         </DialogContent>
       </Dialog>
 
-      {routinesView.kind === "error" ? (
-        <QueryErrorState
-          error={routinesView.error}
-          action="load routines"
-          onRetry={routinesView.retry}
-          retrying={routinesView.isFetching}
-        />
+      {error ? (
+        <Card>
+          <CardContent className="pt-6 text-sm text-destructive">
+            {error instanceof Error ? error.message : "Failed to load routines"}
+          </CardContent>
+        </Card>
       ) : null}
 
       <div className={cn(showFolderRail && "flex gap-4")}>

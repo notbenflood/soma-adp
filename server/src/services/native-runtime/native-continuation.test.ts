@@ -130,3 +130,15 @@ describe("plain-text external chat continuation projection", () => {
     expect(build(slackWake)).toBeNull();
   });
 });
+
+
+it("refreshes the shared policy inside a verified compact continuation without losing its event JSON", () => {
+  const prompt = buildNativeContinuationPrompt({
+    wakePayload: wake, previousRunId: "prior", issue, previousIssue: issue,
+    sharedCommunicationGuidance: "Current canonical presentation guidance",
+  });
+  expect(JSON.parse(prompt!)).toMatchObject({
+    sharedCommunicationGuidance: "Current canonical presentation guidance",
+    messages: [message],
+  });
+});

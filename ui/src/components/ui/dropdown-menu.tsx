@@ -4,13 +4,33 @@ import * as React from "react"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
+import { useItemActionsTrigger } from "@/lib/item-actions"
 import { cn } from "@/lib/utils"
 import { useFlyoutAppearance } from "./flyout-appearance"
 
+const ItemActionsContext = React.createContext<(() => void) | null>(null)
+
 function DropdownMenu({
+  open,
+  defaultOpen = false,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
+  const isOpen = open ?? uncontrolledOpen
+  const changeOpen = React.useCallback((next: boolean) => {
+    if (open === undefined) setUncontrolledOpen(next)
+    onOpenChange?.(next)
+  }, [open, onOpenChange])
+  const openItemActions = React.useCallback(() => {
+    if (!isOpen) changeOpen(true)
+  }, [isOpen, changeOpen])
+
+  return (
+    <ItemActionsContext.Provider value={openItemActions}>
+      <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} open={isOpen} onOpenChange={changeOpen} />
+    </ItemActionsContext.Provider>
+  )
 }
 
 function DropdownMenuPortal({
@@ -22,11 +42,17 @@ function DropdownMenuPortal({
 }
 
 function DropdownMenuTrigger({
+  itemActions,
+  ref,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger> & { itemActions?: boolean }) {
+  const open = React.useContext(ItemActionsContext)
+  const triggerRef = useItemActionsTrigger(itemActions ? open : null, ref)
   return (
     <DropdownMenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
+      data-item-actions-trigger={itemActions ? "" : undefined}
+      ref={itemActions ? triggerRef : ref}
       {...props}
     />
   )
@@ -232,15 +258,17 @@ function DropdownMenuSubContent({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
   const appearance = useFlyoutAppearance()
   return (
-    <DropdownMenuPrimitive.SubContent
-      data-slot="dropdown-menu-sub-content"
-      data-flyout-appearance={appearance}
-      className={cn(
-        "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 min-w-(--sz-8rem) origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-md border p-1 shadow-lg",
-        className
-      )}
-      {...props}
-    />
+    <DropdownMenuPrimitive.Portal>
+      <DropdownMenuPrimitive.SubContent
+        data-slot="dropdown-menu-sub-content"
+        data-flyout-appearance={appearance}
+        className={cn(
+          "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 max-h-(--radix-dropdown-menu-content-available-height) max-w-(--radix-dropdown-menu-content-available-width) min-w-(--sz-8rem) origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border p-1 shadow-lg",
+          className
+        )}
+        {...props}
+      />
+    </DropdownMenuPrimitive.Portal>
   )
 }
 

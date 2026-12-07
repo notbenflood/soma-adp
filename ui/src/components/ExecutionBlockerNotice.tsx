@@ -1,55 +1,45 @@
-import { describeError } from "../api/errors";
 import type { TaskInterruptionPresentation } from "@paperclipai/shared";
-import { AlertCircle } from "lucide-react";
 import { Button } from "./ui/button";
 import { cn } from "../lib/utils";
 import { useSecondTick } from "../hooks/useSecondTick";
-import { TaskProjectAccessNotice } from "./TaskProjectAccessNotice";
-import { ProviderFailureNotice } from "./ProviderFailureNotice";
+import { TaskChatComposerPanel } from "./task-chat/TaskChatComposerPanel";
 
-/** One ordinary interruption surface. Technical records remain in diagnostics. */
-export function ExecutionBlockerNotice({ presentation, canRetry, onRetry, optimistic, takingLonger, error, className, issueId, agentName, projectName }: {
+/** Retry sits in the same composer panel as approval and other task actions. */
+export function ExecutionBlockerNotice({ presentation, canRetry, onRetry, optimistic, takingLonger, error, mobile, className }: {
   presentation: TaskInterruptionPresentation | null | undefined;
   canRetry: boolean;
   onRetry: () => void;
   optimistic?: boolean;
   takingLonger?: boolean;
   error?: Error | null;
+  mobile?: boolean;
   className?: string;
-  issueId?: string;
-  agentName?: string;
-  projectName?: string;
 }) {
   useSecondTick(presentation?.state === "retry_scheduled");
-  if (presentation?.projectAccess && !optimistic && !takingLonger) return <TaskProjectAccessNotice
-    access={presentation.projectAccess} issueId={issueId} agentName={agentName} projectName={projectName}
-    canRetry={canRetry && presentation.canRetry} onRetry={onRetry} error={error} className={className} />;
-  if (error && !optimistic && !takingLonger) return <div role="alert" className={cn("flex items-center justify-between gap-2 text-sm text-destructive", className)}><span>{describeError(error).body}</span>{canRetry && <Button variant="outline" size="sm" onClick={onRetry}>Retry</Button>}</div>;
-  if (takingLonger) return <div role="status" className={cn("flex items-center justify-between gap-2 text-sm text-muted-foreground", className)}><span>Taking longer than usual…</span>{canRetry && <Button variant="outline" size="sm" onClick={onRetry}>Retry</Button>}</div>;
-  if (!optimistic && !presentation?.retryWait && presentation?.providerFailure && ["failed", "retry_scheduled", "waiting_for_user"].includes(presentation.state)) {
-    return <ProviderFailureNotice failure={presentation.providerFailure} className={className}
-      actions={canRetry && presentation.canRetry ? <Button variant="outline" size="sm" onClick={onRetry}>Retry</Button> : undefined}>
-      {presentation.state === "retry_scheduled" && <p>Paperclip will retry automatically.</p>}
-    </ProviderFailureNotice>;
-  }
-  if (optimistic || !presentation || presentation.responsibility !== "system" ||
-      !["failed", "retry_scheduled"].includes(presentation.state)) return null;
-  const seconds = Math.max(0, Math.ceil((Date.parse(presentation.nextRetryAt ?? "") - Date.now()) / 1000));
+  const rejected = Boolean(error && !optimistic && !takingLonger);
+  const stalled = presentation?.responsibility === "system" &&
+    (presentation.state === "failed" || presentation.state === "retry_scheduled");
+  if (!rejected && !takingLonger && (optimistic || !stalled)) return null;
+
+  const seconds = Math.max(0, Math.ceil((Date.parse(presentation?.nextRetryAt ?? "") - Date.now()) / 1000));
+  const message = rejected ? error?.message
+    : takingLonger ? "Taking longer than usual…"
+    : presentation?.state === "retry_scheduled"
+      ? `Trying again in ${seconds > 60 ? `${Math.ceil(seconds / 60)}m` : `${seconds}s`}…`
+      : "Couldn’t finish this attempt. Your message is saved.";
   return (
-    <div className={cn(presentation.state === "failed" && "pt-4", className)}>
-      <div role="status" aria-label="Task status" className={cn(
-        "flex items-center justify-between gap-3 text-sm",
-        presentation.state === "failed" ? "rounded-lg bg-destructive/10 p-4 text-foreground" : "text-muted-foreground",
-      )}>
-        {presentation.state === "failed" && <AlertCircle className="size-5 shrink-0 text-destructive" aria-hidden="true" />}
-        <span className="min-w-0 flex-1">{presentation.state === "retry_scheduled"
-          ? `Trying again in ${seconds > 60 ? `${Math.ceil(seconds / 60)}m` : `${seconds}s`}…`
-          : presentation.retryWait ? presentation.retryWait.message
-          : presentation.workspaceFailure
-            ? <>Couldn’t prepare the task folders. {presentation.workspaceFailure.message}</>
-            : "Couldn’t finish this attempt. Your message is saved."}</span>
-        {canRetry && presentation.canRetry && <Button variant="outline" size="sm" className="shrink-0" onClick={onRetry}>Retry</Button>}
+    <TaskChatComposerPanel mobile={mobile} className={className} aria-label="Task recovery">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-medium">Task recovery</h2>
+          <p role={rejected ? "alert" : "status"} className={cn("mt-1 text-sm", rejected ? "text-destructive" : "text-muted-foreground")}>
+            {message}
+          </p>
+        </div>
+        {canRetry && (rejected || takingLonger || presentation?.canRetry) && (
+          <Button type="button" size="sm" onClick={onRetry}>Retry</Button>
+        )}
       </div>
-    </div>
+    </TaskChatComposerPanel>
   );
 }

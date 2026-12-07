@@ -216,7 +216,8 @@ export interface AdapterRuntimeToolAccess {
   };
   bearerToken: string;
   expiresAt: string;
-  tools: readonly ["connections_search", "connection_request"];
+  /** Legacy serialized descriptor; catalog delivery is disabled. */
+  tools: readonly string[];
 }
 
 export interface AdapterRuntimeEvent {
@@ -234,7 +235,14 @@ export interface AgentRuntimeIdentity {
   privateKeyPem: string;
 }
 
+export type AdapterManagedSubscriptionRefresh = (signal: AbortSignal) => Promise<{
+  accessToken: string;
+  accountId: string;
+}>;
+
 export interface AdapterExecutionContext {
+  /** Run-scoped access to the selected subscription. Never put this callback in config or logs. */
+  refreshManagedSubscription?: AdapterManagedSubscriptionRefresh;
   /** Company-owned exporter credentials. Transient; never persist or merge into config. */
   observability?: import("./agent-observability.js").ProviderObservabilityLaunch;
   /** Server-owned credentials. Never persist this object or merge it into config. */
@@ -308,8 +316,6 @@ export interface AdapterEnvironmentCheck {
   message: string;
   detail?: string | null;
   hint?: string | null;
-  /** The check could not complete because its execution target was unavailable. */
-  retryable?: boolean;
 }
 
 export type AdapterEnvironmentTestStatus = "pass" | "warn" | "fail";

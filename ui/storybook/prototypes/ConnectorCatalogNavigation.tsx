@@ -1,6 +1,7 @@
+import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@paperclipai/shared/__fixtures__/connection-metadata";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
-import { CONNECTABLE_APP_DEFINITIONS, getAppStoreDefinition, type ToolApplication, type ToolConnection } from "@paperclipai/shared";
+import {  getConnectableAppDefinition, type ToolApplication, type ToolConnection } from "@paperclipai/shared";
 import { AGGREGATOR_APP_CATALOG, aggregatorAppIdentity, type AggregatorAppCatalogEntry } from "@paperclipai/shared/aggregator-app-catalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +11,7 @@ import { appCopyFor } from "@/lib/app-gallery-copy";
 import { CatalogSourceFilters, CATALOG_SOURCE_NAMES as SOURCE_NAMES, type CatalogSource as Source } from "@/pages/apps/CatalogSourceFilters";
 
 type Row = ComponentProps<typeof ConnectorCard>["row"];
-const NATIVE_SLUGS = ["notion", "composio", "agentmail", "arcade", "browser-use-cloud", "discord", "executor", "github", "linear", "posthog", "railway", "slack", "telegram", "zapier"];
+const NATIVE_SLUGS = ["notion", "composio", "agentmail", "arcade", "discord", "executor", "github", "linear", "posthog", "railway", "slack", "telegram", "zapier"];
 const nativeIdentities = new Set(CONNECTABLE_APP_DEFINITIONS.flatMap(app => [app.name, app.slug].map(aggregatorAppIdentity)));
 const aggregatorCatalog = AGGREGATOR_APP_CATALOG.filter(app =>
   ![app.name, app.slug, ...app.aliases].some(alias => nativeIdentities.has(aggregatorAppIdentity(alias))));
@@ -35,7 +36,7 @@ const CONNECTIONS = new Map([NOTION, COMPOSIO, ARCADE, EXECUTOR].map(item => [it
 
 function nativeRows(): Row[] {
   return NATIVE_SLUGS.flatMap(slug => {
-    const entry = getAppStoreDefinition(slug);
+    const entry = getConnectableAppDefinition(slug);
     if (!entry) return [];
     const saved = slug === "notion" ? NOTION : slug === "composio" ? COMPOSIO : slug === "arcade" ? ARCADE : slug === "executor" ? EXECUTOR : null;
     const application: ToolApplication = {

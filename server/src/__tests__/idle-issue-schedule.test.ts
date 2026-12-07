@@ -47,11 +47,11 @@ if (!support.supported) console.warn(`Skipping issue schedule Postgres tests: ${
     return { ...fixture, routine: routine!, trigger: trigger! };
   }
 
-  async function monitoredIssue(at = now + 600_000) {
+  async function monitoredIssue(at = now + 600_000, owner?: string | null) {
     const fixture = await seed();
     const monitor = { nextCheckAt: new Date(at).toISOString(), notes: "Inspect fixture result" };
     const [issue] = await db.insert(issues).values({ companyId: fixture.companyId, title: "Monitor fixture",
-      status: "in_progress", assigneeAgentId: fixture.agentId, monitorNextCheckAt: new Date(at),
+      status: "in_progress", assigneeAgentId: owner === undefined ? fixture.agentId : owner, monitorNextCheckAt: new Date(at),
       executionPolicy: { monitor } }).returning();
     return { ...fixture, issue: issue!, monitor };
   }
@@ -193,28 +193,30 @@ if (!support.supported) console.warn(`Skipping issue schedule Postgres tests: ${
 
   it.each(["due", "mismatch", "claimed", "timeout", "exhausted", "negative-attempts", "pending-review", "quota", "unowned"])(
     "retains %s monitor work", async kind => {
-      const f = await monitoredIssue();
+      const f = await monitoredIssue(undefined, kind === "unowned" ? null : undefined);
       const patch: Partial<typeof issues.$inferInsert> = {};
       if (kind === "due") patch.monitorNextCheckAt = new Date(now);
       if (kind === "mismatch") patch.monitorNextCheckAt = new Date(now + 700_000);
       if (kind === "claimed") patch.monitorWakeRequestedAt = new Date(now);
       if (kind === "pending-review") patch.executionState = { status: "pending" };
-      if (kind === "unowned") patch.assigneeAgentId = null;
       if (kind === "timeout") patch.executionPolicy = { monitor: { ...f.monitor, timeoutAt: new Date(now + 500_000).toISOString() } };
       if (kind === "exhausted") { patch.monitorAttemptCount = 2; patch.executionPolicy = { monitor: { ...f.monitor, maxAttempts: 2 } }; }
       if (kind === "negative-attempts") patch.monitorAttemptCount = -1;
       if (kind === "quota") patch.executionPolicy = { monitor: { ...f.monitor, serviceName: PROVIDER_QUOTA_MONITOR_SERVICE_NAME } };
-      await db.update(issues).set(patch).where(eq(issues.id, f.issue.id));
+      if (Object.keys(patch).length) await db.update(issues).set(patch).where(eq(issues.id, f.issue.id));
       expect(await readIssueSchedules()).toEqual(present);
     },
   );
 
-  it("retains a cross-company assignee and unknown issue states", async () => {
-    const f = await monitoredIssue();
+  it("retains a cross-company assignee", async () => {
     const other = await seed();
-    await db.update(issues).set({ assigneeAgentId: other.agentId }).where(eq(issues.id, f.issue.id));
+    await monitoredIssue(undefined, other.agentId);
     expect(await readIssueSchedules()).toEqual(present);
-    await db.update(issues).set({ assigneeAgentId: f.agentId, status: "unknown" }).where(eq(issues.id, f.issue.id));
+  });
+
+  it("retains unknown issue states", async () => {
+    const f = await monitoredIssue();
+    await db.update(issues).set({ status: "unknown" }).where(eq(issues.id, f.issue.id));
     expect(await readIssueSchedules()).toEqual(present);
   });
 

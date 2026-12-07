@@ -1,7 +1,4 @@
 export const queryKeys = {
-  workspacePreferences: {
-    mine: (userId: string | null) => ["workspace-preferences", userId] as const,
-  },
   agentCommentary: {
     list: (companyId: string, filters: object) => ["agent-commentary", companyId, "list", filters] as const,
     detail: (companyId: string, id: string | null) => ["agent-commentary", companyId, "detail", id] as const,
@@ -45,8 +42,6 @@ export const queryKeys = {
   apps: {
     gallery: (companyId: string) => ["apps", companyId, "gallery"] as const,
     attention: (companyId: string) => ["apps", companyId, "attention"] as const,
-    connectionReviewCounts: (companyId: string, connectionId: string) =>
-      ["apps", companyId, "attention", "connection", connectionId, "review-counts"] as const,
   },
   chatEndpoints: {
     list: (companyId: string) => ["chat-endpoints", companyId] as const,
@@ -90,8 +85,6 @@ export const queryKeys = {
     actionRequests: (companyId: string, status: string) =>
       ["tools", companyId, "action-requests", status] as const,
     gateways: (companyId: string) => ["tools", "gateways", companyId] as const,
-    connectionProfileConfiguration: (companyId: string, connectionId: string) =>
-      ["tools", companyId, "profiles", "connection-configuration", connectionId] as const,
     profiles: (companyId: string) => ["tools", companyId, "profiles"] as const,
     profileNewTools: (profileId: string) =>
       ["tools", "profiles", profileId, "new-tools"] as const,
@@ -181,8 +174,6 @@ export const queryKeys = {
       ["company-skills", companyId, skillId, "comments"] as const,
     updateStatus: (companyId: string, skillId: string) =>
       ["company-skills", companyId, skillId, "update-status"] as const,
-    forkPrecheck: (companyId: string, skillId: string) =>
-      ["company-skills", companyId, skillId, "fork-precheck"] as const,
     file: (companyId: string, skillId: string, relativePath: string) =>
       ["company-skills", companyId, skillId, "file", relativePath] as const,
     catalog: (filters: { kind?: string; category?: string; q?: string } = {}) =>
@@ -229,7 +220,6 @@ export const queryKeys = {
       ["team-catalog", "installed", companyId] as const,
   },
   agents: {
-    projectAccess: (id: string) => ["agents", "detail", id, "project-access"] as const,
     identity: (id: string) => ["agents", "identity", id] as const,
     list: (companyId: string) => ["agents", companyId] as const,
     detail: (id: string) => ["agents", "detail", id] as const,
@@ -378,8 +368,6 @@ export const queryKeys = {
       ["issues", companyId, "summaries", userId ?? "__local_board__", sortedIds] as const,
     detail: (id: string) => ["issues", "detail", id] as const,
     comments: (issueId: string) => ["issues", "comments", issueId] as const,
-    acknowledgedComments: (issueId: string) => ["issues", "comments", issueId, "acknowledged"] as const,
-    earlierComments: (issueId: string) => ["issues", "comments", issueId, "earlier"] as const,
     commentsList: (issueId: string) =>
       ["issues", "comments", issueId, "list"] as const,
     queuedComments: (issueId: string) =>
@@ -576,6 +564,7 @@ export const queryKeys = {
   approvals: {
     list: (companyId: string, status?: string) =>
       ["approvals", companyId, status] as const,
+    taskRequests: (companyId: string) => ["approvals", companyId, "task-requests"] as const,
     detail: (approvalId: string) =>
       ["approvals", "detail", approvalId] as const,
     comments: (approvalId: string) =>
@@ -621,6 +610,8 @@ export const queryKeys = {
   instance: {
     settings: ["instance", "settings"] as const,
     generalSettings: ["instance", "general-settings"] as const,
+    runtimeSources: ["instance", "runtime-sources"] as const,
+    sharedCommunication: ["instance", "shared-communication"] as const,
     experimentalSettings: ["instance", "experimental-settings"] as const,
   },
   health: ["health"] as const,
@@ -656,15 +647,6 @@ export const queryKeys = {
   },
   dashboard: (companyId: string) => ["dashboard", companyId] as const,
   attention: (companyId: string) => ["attention", companyId] as const,
-  decisions: {
-    list: (companyId: string, status?: string) =>
-      ["decisions", companyId, status ?? "__all-statuses__"] as const,
-    detail: (id: string) => ["decisions", "detail", id] as const,
-    forTargetIssue: (companyId: string, issueId: string) =>
-      ["decisions", companyId, "target", issueId] as const,
-    taskRecord: (companyId: string, issueId: string, viewerId: string | null, decisionId: string | null) =>
-      ["decisions", companyId, "task-record", issueId, viewerId, decisionId] as const,
-  },
   decisionQueues: {
     list: (companyId: string) => ["decision-queues", companyId] as const,
     items: (companyId: string, key: string) =>

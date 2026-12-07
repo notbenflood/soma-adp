@@ -34,19 +34,24 @@ describe("task voice connection failures", () => {
   });
   it("restores persona selection and keyboard focus after the hosted panel closes", async () => {
     mocks.list.mockResolvedValue([spekoEndpoint, {...spekoEndpoint, id: "second", botLabel: "Second persona"}]);
+    const talkButton = () => [...container.querySelectorAll("button")]
+      .find(button => button.textContent?.startsWith("Talk to "));
+    const personaButton = () => container.querySelector('button[role="combobox"][aria-label="Voice persona"]');
     await render(false, false);
-    await vi.waitFor(() => expect(container.querySelector('select')).not.toBeNull());
-    await act(async () => container.querySelector('button')!.click());
-    expect(container.querySelector('select')).toBeNull();
+    await vi.waitFor(() => expect(personaButton()).not.toBeNull());
+    await act(async () => {
+      const field = container.querySelector<HTMLSelectElement>('button[aria-label="Voice persona"] + select')!;
+      field.value = "second";
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(personaButton()?.textContent).toContain("Second persona");
+
+    await act(async () => talkButton()!.click());
+    expect(personaButton()).toBeNull();
     await render(false, true);
     await render(false, false);
-    await vi.waitFor(() => expect(container.querySelector('select')).not.toBeNull());
-    expect(document.activeElement).toBe(container.querySelector('button'));
-    await act(async () => {
-      const select = container.querySelector('select')!; select.value = "second";
-      select.dispatchEvent(new Event("change", {bubbles: true}));
-    });
-    expect(container.querySelector('select')?.value).toBe("second");
+    await vi.waitFor(() => expect(personaButton()?.textContent).toContain("Second persona"));
+    expect(document.activeElement).toBe(talkButton());
   });
   it("updates the mounted launcher after shared connection pause and resume invalidation", async () => {
     mocks.list.mockResolvedValue([spekoEndpoint]); await render(true);

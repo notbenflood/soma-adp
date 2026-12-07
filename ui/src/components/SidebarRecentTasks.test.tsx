@@ -12,6 +12,7 @@ import {
   recordRecentTask,
   pruneRecentTasks,
 } from "@/lib/recent-tasks";
+import { openItemActions } from "@/lib/item-actions";
 import { queryKeys } from "@/lib/queryKeys";
 
 const mockAuthApi = vi.hoisted(() => ({ getSession: vi.fn() }));
@@ -61,6 +62,7 @@ describe("SidebarRecentTasks", () => {
   let root: Root;
 
   beforeEach(() => {
+    document.addEventListener("contextmenu", openItemActions);
     window.localStorage.clear();
     Object.values(mockAgentsApi).forEach((mock) => mock.mockReset());
     Object.values(mockIssuesApi).forEach((mock) => mock.mockReset());
@@ -78,6 +80,7 @@ describe("SidebarRecentTasks", () => {
   });
 
   afterEach(() => {
+    document.removeEventListener("contextmenu", openItemActions);
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
@@ -240,7 +243,7 @@ describe("SidebarRecentTasks", () => {
     queryClient.clear();
   });
 
-  it("opens the compact task actions menu from the ellipsis button", async () => {
+  it.each(["ellipsis", "right click"])("opens compact task actions from %s", async (method) => {
     recordRecentTask({
       id: "issue-1",
       companyId: "company-1",
@@ -260,7 +263,15 @@ describe("SidebarRecentTasks", () => {
     });
 
     await render();
-    await openActions("Menu task");
+    if (method === "ellipsis") {
+      await openActions("Menu task");
+    } else {
+      const link = container.querySelector('[data-item-actions] a');
+      expect(link).not.toBeNull();
+      const event = new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true });
+      await act(async () => link!.dispatchEvent(event));
+      expect(event.defaultPrevented).toBe(true);
+    }
 
     const menu = document.body.querySelector('[data-slot="dropdown-menu-content"]');
     expect(menu?.textContent).toContain("Rename");

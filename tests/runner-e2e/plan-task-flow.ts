@@ -92,7 +92,7 @@ export async function runPlanTaskFlow(input: Input) {
     source.invocations = invocations;
     source.requestPrompt = planInvocationPrompt(scenario.prompt, invocations);
     await input.evidence("plan-task-source.json", source);
-    await api.patch("/api/instance/settings/experimental", { enableClassicTaskInterface: false });
+
     const created = await createPlanTaskThroughUi({ page, companyId: f.company.id, issuePrefix: f.company.issuePrefix!,
       agentName: f.agent.name, prompt: source.requestPrompt });
     parent = await pollUntil({ label: "browser-created planning-guidance task", deadlineAt: input.deadlineAt,

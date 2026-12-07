@@ -18,14 +18,15 @@ describe("native recovery execution binding", () => {
   }, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS);
   afterAll(async () => temporary?.cleanup());
 
-  async function fixture() {
+  async function fixture(taskOwnerId?: string) {
     const companyId = randomUUID();
     const agentId = randomUUID();
     const issueId = randomUUID();
     const runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Recovery binding", issuePrefix: "N" + companyId.replaceAll("-", "").slice(0, 6).toUpperCase() });
     await db.insert(agents).values({ id: agentId, companyId, name: "Recovery owner", status: "idle", adapterType: "paperclip_runner" });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Resume original work", status: "in_progress", assigneeAgentId: agentId });
+    if (taskOwnerId) await db.insert(agents).values({ id: taskOwnerId, companyId, name: "Current owner", status: "idle" });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Resume original work", status: "in_progress", assigneeAgentId: taskOwnerId ?? agentId });
     await db.insert(heartbeatRuns).values({
       id: runId, companyId, agentId, issueId, nativeIssueId: issueId, status: "failed", runtimeMode: "native",
       finishedAt: new Date(), contextSnapshot: { issueId }, runnerProfileJson: {
@@ -70,11 +71,8 @@ describe("native recovery execution binding", () => {
     expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0]).toMatchObject({ status, executionRunId: null });
   });
 
-  it("does not recover work after reassignment", async () => {
-    const f = await fixture();
-    const nextAgent = randomUUID();
-    await db.insert(agents).values({ id: nextAgent, companyId: f.companyId, name: "New owner", status: "idle" });
-    await db.update(issues).set({ assigneeAgentId: nextAgent }).where(eq(issues.id, f.issueId));
+  it("rejects a stored session belonging to a different agent than the current owner", async () => {
+    const f = await fixture(randomUUID());
     expect(await claimNativeSessionResumptions({ db, runnerInstanceId: "stale", runIds: [f.runId] })).toEqual([]);
   });
 

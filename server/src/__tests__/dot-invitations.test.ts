@@ -70,18 +70,18 @@ it("reuses a committed hire when invitation completion must retry", async () => 
   expect(await service.resume(f.companyId, f.userId)).toBeNull();
   const retried = await service.create(f.companyId, f.userId);
   expect(retried.agent.id).toBe(before[0]!.id);
-  expect(await db.select().from(approvals).where(eq(approvals.companyId, f.companyId))).toHaveLength(1);
+  expect(await db.select().from(approvals).where(eq(approvals.companyId, f.companyId))).toHaveLength(0);
   expect(await db.select().from(agents).where(eq(agents.companyId, f.companyId))).toHaveLength(1);
 });
-it("honors hiring approval before issuing a pairing capability", async () => {
+it("keeps operator pairing available without a duplicate hire approval", async () => {
   const f = await fixture(true);
   const invite = await dotInvitationService(db).create(f.companyId, f.userId);
-  expect(invite.agent.status).toBe("pending_approval");
-  expect(invite.approvalId).toBeTruthy();
-  const [approval] = await db.select().from(approvals).where(eq(approvals.id, invite.approvalId!));
-  expect(approval).toMatchObject({ status: "pending", type: "hire_agent", payload: { agentId: invite.agent.id } });
-  await expect(dotRunnerBroker(db).createPairing({ ...f, operatorId: f.userId, agentId: invite.agent.id })).rejects.toThrow("approved");
-  expect((await dotInvitationService(db).create(f.companyId, f.userId)).approvalId).toBe(invite.approvalId);
+  expect(invite.agent.status).toBe("paused");
+  expect(invite.approvalId).toBeNull();
+  expect(await db.select().from(approvals).where(eq(approvals.companyId, f.companyId))).toHaveLength(0);
+  const binding = await dotRunnerBroker(db).createPairing({ ...f, operatorId: f.userId, agentId: invite.agent.id });
+  expect(binding.bindingId).toBeTruthy();
+  expect((await dotInvitationService(db).create(f.companyId, f.userId)).agent.id).toBe(invite.agent.id);
 });
 it("replaces only the named pending capability and refuses to revoke a connected binding", async () => {
   const f = await fixture(); const broker = dotRunnerBroker(db);

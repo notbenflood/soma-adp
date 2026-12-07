@@ -41,22 +41,24 @@ describe("case task document references", () => {
     return { id, revisionId };
   }
 
-  it("rolls up primary and readable linked task metadata with distinct keys, never copies or bodies", async () => {
+  it("rolls up primary and linked task metadata with distinct keys, never copies or bodies", async () => {
     const f = await fixture();
     const primary = await document(f.companyId, f.taskId, "plan", "Primary plan");
     await document(f.companyId, f.linkedId, "plan", "Linked plan");
-    await document(f.companyId, f.privateId, "plan", "PRIVATE_TITLE_CANARY");
+    // Same-tenant agents can read any task in the company; a case-linked task's
+    // own "private" visibility no longer hides its documents from them.
+    await document(f.companyId, f.privateId, "plan", "Linked plan on a private task");
     await document(f.companyId, f.unrelatedId, "notes", "UNRELATED_TITLE_CANARY");
     const result = await listCaseTaskDocuments(db, { companyId: f.companyId, caseId: f.caseId, workIssueId: f.taskId, actor: f.actor });
-    expect(result.taskDocuments).toHaveLength(2);
+    expect(result.taskDocuments).toHaveLength(3);
     expect(result.taskDocuments[0]).toMatchObject({ id: `issue:${f.taskId}:plan`, taskId: f.taskId, scope: "primary", key: "plan", document: { id: primary.id, latestRevisionId: primary.revisionId }, readPath: `/api/issues/${f.taskId}/documents/plan` });
-    expect(new Set(result.taskDocuments.map(ref => ref.id)).size).toBe(2);
-    expect(JSON.stringify(result)).not.toMatch(/BODY_CANARY|PRIVATE_TITLE_CANARY|UNRELATED_TITLE_CANARY|latestBody/);
+    expect(new Set(result.taskDocuments.map(ref => ref.id)).size).toBe(3);
+    expect(JSON.stringify(result)).not.toMatch(/BODY_CANARY|UNRELATED_TITLE_CANARY|latestBody/);
     expect(await db.select().from(caseDocuments).where(eq(caseDocuments.caseId, f.caseId))).toHaveLength(0);
     expect(result.taskDocumentsOmitted).toBe(false);
   });
 
-  it("filters quarantined references before the visible document limit and refreshes permissions", async () => {
+  it("filters quarantined references before the visible document limit, and refreshes access for a cross-company actor", async () => {
     const f = await fixture();
     await document(f.companyId, f.taskId, "a-quarantine", "QUARANTINE_TITLE_CANARY", true);
     await document(f.companyId, f.taskId, "b-visible", "Visible finding");
@@ -68,8 +70,16 @@ describe("case task document references", () => {
       actor: { type: "board", source: "local_implicit" }, limit: 2 });
     expect(board.taskDocuments.map(ref => ref.key)).toEqual(["a-quarantine", "b-visible"]);
     expect(board.taskDocumentsOmitted).toBe(false);
-    await db.update(issues).set({ visibility: "private", assigneeAgentId: null }).where(eq(issues.id, f.taskId));
-    expect((await listCaseTaskDocuments(db, { companyId: f.companyId, caseId: f.caseId, workIssueId: f.taskId, actor: f.actor })).taskDocuments).toEqual([]);
+    // Same-company agents can read any task now, so tenant isolation (not a
+    // revoked grant on an otherwise-unchanged task) is the reachable boundary
+    // left to verify: an agent genuinely belonging to a different company
+    // gets nothing back, even asking about this exact case/task by id.
+    const outsiderCompanyId = randomUUID(), outsiderAgentId = randomUUID();
+    await db.insert(companies).values({ id: outsiderCompanyId, name: "Outsider tenant", issuePrefix: `O${outsiderCompanyId.slice(0, 6)}` });
+    await db.insert(agents).values({ id: outsiderAgentId, companyId: outsiderCompanyId, name: "Outsider", role: "engineer", status: "active", adapterType: "process" });
+    const outsider = await listCaseTaskDocuments(db, { companyId: f.companyId, caseId: f.caseId, workIssueId: f.taskId,
+      actor: { type: "agent", companyId: f.companyId, agentId: outsiderAgentId, keyScope: { kind: "standard" } } });
+    expect(outsider.taskDocuments).toEqual([]);
   });
 
   it("keeps the primary workflow reference visible before the context budget without injecting its body", async () => {

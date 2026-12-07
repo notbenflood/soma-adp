@@ -141,7 +141,9 @@ export function caseHandoffDeliveryService(db: Db, options: { heartbeat: Heartbe
         if (!claimed) continue;
         examined++;
         try {
-          if (!enabled) {
+          if (claimed.state === "awaiting_release" && claimed.fromAgentId && claimed.fromAgentId !== claimed.toAgentId) {
+            await settle(claimed, "cancelled", "Task ownership is permanent");
+          } else if (!enabled) {
             // A flag change pauses successor work, but cannot leave an accepted
             // outgoing process running indefinitely. Its usual yield/stop and
             // workspace cleanup retain their existing authority.

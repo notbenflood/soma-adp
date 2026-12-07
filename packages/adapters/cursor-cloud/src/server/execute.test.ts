@@ -180,7 +180,7 @@ describe("cursor_cloud execute", () => {
     const prompt = String(sdkAgent.send.mock.calls[0]?.[0]);
     expect(prompt).toContain("## Owned assignment");
     expect(prompt).toContain("You are agent agent-1 (Cursor Cloud Agent).");
-    expect(prompt).toContain("Connection tools:");
+    expect(prompt).not.toContain("Connection tools:");
     expect(prompt).not.toContain("Execution contract:");
     expect(prompt.indexOf("Append the same ledger entry.")).toBeLessThan(prompt.indexOf("Change the final scope to the launch checklist."));
     expect(prompt.split("Append the same ledger entry.")).toHaveLength(3);

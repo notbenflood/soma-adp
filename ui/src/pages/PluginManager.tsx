@@ -13,7 +13,6 @@ import { useCompany } from "@/context/CompanyContext";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { pluginsApi } from "@/api/plugins";
 import { queryKeys } from "@/lib/queryKeys";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -106,18 +105,15 @@ export function PluginManager() {
     ]);
   }, [selectedCompany?.name, setBreadcrumbs]);
 
-  const pluginsQuery = useQuery({
+  const { data: plugins, isLoading, error } = useQuery({
     queryKey: queryKeys.plugins.all,
     queryFn: () => pluginsApi.list(),
   });
-  const { data: plugins, isLoading, error } = pluginsQuery;
-  const pluginsView = useQueryView(pluginsQuery);
 
   const bundledQuery = useQuery({
     queryKey: queryKeys.plugins.examples,
     queryFn: () => pluginsApi.listBundled(),
   });
-  const bundledView = useQueryView(bundledQuery);
 
   const invalidatePluginQueries = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.plugins.all });
@@ -189,20 +185,8 @@ export function PluginManager() {
     [installedPlugins]
   );
 
-  if (isLoading || pluginsView.kind === "reconnecting") {
-    return <div className="p-4 text-sm text-muted-foreground">Loading plugins...</div>;
-  }
-  if (pluginsView.kind === "error") {
-    return (
-      <QueryErrorState
-        size="page"
-        error={error}
-        action="load plugins"
-        onRetry={pluginsView.retry}
-        retrying={pluginsView.isFetching}
-      />
-    );
-  }
+  if (isLoading) return <div className="p-4 text-sm text-muted-foreground">Loading plugins...</div>;
+  if (error) return <div className="p-4 text-sm text-destructive">Failed to load plugins.</div>;
 
   return (
     <div className="max-w-6xl space-y-6">
@@ -275,15 +259,10 @@ export function PluginManager() {
           </div>
         )}
 
-        {bundledQuery.isLoading || bundledView.kind === "reconnecting" ? (
+        {bundledQuery.isLoading ? (
           <div className="text-sm text-muted-foreground">Loading bundled plugins...</div>
-        ) : bundledView.kind === "error" ? (
-          <QueryErrorState
-            error={bundledQuery.error}
-            action="load bundled plugins"
-            onRetry={bundledView.retry}
-            retrying={bundledView.isFetching}
-          />
+        ) : bundledQuery.error ? (
+          <div className="text-sm text-destructive">Failed to load bundled plugins.</div>
         ) : bundledPlugins.length === 0 ? (
           <div className="rounded-md border border-dashed px-4 py-3 text-sm text-muted-foreground">
             No bundled plugins were found in this checkout.

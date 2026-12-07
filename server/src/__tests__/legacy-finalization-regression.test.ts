@@ -82,7 +82,7 @@ describe("P6-32 legacy finalization regression", () => {
       companyId,
       projectId,
       name: "Primary",
-      cwd: fileURLToPath(new URL("../../../", import.meta.url)),
+      cwd: fileURLToPath(new URL("../../../../", import.meta.url)),
       isPrimary: true,
     });
     await db.insert(agents).values({

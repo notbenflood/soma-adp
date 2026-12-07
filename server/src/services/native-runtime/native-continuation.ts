@@ -15,6 +15,7 @@ export function buildNativeContinuationPrompt(input: {
   caseContext?: CaseExecutionContext | null;
   workflowCase?: ReturnType<typeof projectCaseContinuation>;
   previousGitHubReviewConfigurationKeys?: readonly string[];
+  sharedCommunicationGuidance?: string | null;
 }): string | null {
   const wake = normalizePaperclipWakePayload(input.wakePayload);
   const continuation = wake?.executionContinuation;
@@ -71,6 +72,9 @@ export function buildNativeContinuationPrompt(input: {
   const events = {
     ...(wake.githubReviewConfigurations.some((config) => !input.previousGitHubReviewConfigurationKeys?.includes(config.key))
       ? { reviewConfigurations: wake.githubReviewConfigurations.filter((config) => !input.previousGitHubReviewConfigurationKeys?.includes(config.key)) }
+      : {}),
+    ...(input.sharedCommunicationGuidance?.trim()
+      ? { sharedCommunicationGuidance: input.sharedCommunicationGuidance.trim() }
       : {}),
     // Only the current authenticated chat delivery belongs to this turn.
     // The generic delta can also include edited historical comments or an old

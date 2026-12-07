@@ -62,7 +62,7 @@ export function dotInvitationService(db: Db, provider: "openai_dot" | "grok_bot"
           adapterConfig: { provider, lifecycleMode: "per_turn", allowUnmeteredProvider: true,
             dotWorkspaceAccess: false, dotAttachmentAccess: false },
           runtimeConfig: { heartbeat: { enabled: false, wakeOnDemand: true } },
-          status: company.requireBoardApprovalForNewAgents ? "pending_approval" : "idle",
+          status: "idle",
           metadata: { [invitationKey]: { operatorId, ...(provider === "grok_bot" ? { botName: details?.botName ?? details?.name ?? providerName } : {}) } },
         }, { createdByUserId: operatorId });
         const bundle = await agentInstructionsService(database).materializeManagedBundle(created,
@@ -73,19 +73,9 @@ export function dotInvitationService(db: Db, provider: "openai_dot" | "grok_bot"
           const access = accessService(txDb);
           await access.ensureMembership(companyId, "agent", created.id, "member", "active");
           await access.setPrincipalPermission(companyId, "agent", created.id, "tasks:assign", true, operatorId);
-          const approval = await approvalService(txDb).findOpenHireApprovalForAgent(companyId, created.id) ?? (company.requireBoardApprovalForNewAgents ? await approvalService(txDb).create(companyId, {
-            type: "hire_agent", status: "pending", requestedByUserId: operatorId,
-            payload: { agentId: created.id, name: created.name, role: created.role, adapterType: created.adapterType,
-              adapterConfig: created.adapterConfig, runtimeConfig: created.runtimeConfig, metadata: created.metadata,
-              budgetMonthlyCents: created.budgetMonthlyCents, requestedConfigurationSnapshot: {
-                adapterType: created.adapterType, runtimeConfig: created.runtimeConfig, adapterConfig: created.adapterConfig,
-              } },
-          }) : null);
           await logActivity(txDb, { companyId, actorType: "user", actorId: operatorId, action: "agent.hire_created",
             entityType: "agent", entityId: created.id, details: { name: created.name, role: created.role,
-              requiresApproval: !!approval, approvalId: approval?.id ?? null, source } });
-          if (approval) await logActivity(txDb, { companyId, actorType: "user", actorId: operatorId, action: "approval.created",
-            entityType: "approval", entityId: approval.id, details: { type: "hire_agent", agentId: created.id } });
+              requiresApproval: created.status === "pending_approval", source } });
         });
         scheduleAgentLifecycle(db, created.id);
         return describe(created, database);

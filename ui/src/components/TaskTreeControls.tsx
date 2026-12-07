@@ -78,7 +78,6 @@ export function TaskTreeControlDialog({
   scope,
   affectedCount,
   affectedAgentCount,
-  warnings = [],
   loading,
   error,
   pending,
@@ -94,7 +93,6 @@ export function TaskTreeControlDialog({
   scope: "leaf" | "subtree";
   affectedCount: number;
   affectedAgentCount: number;
-  warnings?: string[];
   loading: boolean;
   error?: string | null;
   pending: boolean;
@@ -131,9 +129,7 @@ export function TaskTreeControlDialog({
               ? "Loading…"
               : cancel
                 ? `${tasks} will be cancelled.`
-                : mode === "restore"
-                  ? `${tasks} will be restored.`
-                  : `The pause will be removed from ${tasks}.`}
+                : `${tasks} will ${mode === "restore" ? "be restored" : "resume"}.`}
           </DialogDescription>
         </DialogHeader>
         {error ? (
@@ -155,16 +151,13 @@ export function TaskTreeControlDialog({
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
-              checked={wakeAgents && affectedAgentCount > 0}
+              checked={wakeAgents}
               disabled={pending || loading || affectedAgentCount === 0}
               onChange={(event) => onWakeAgentsChange(event.target.checked)}
             />
             Wake affected agents ({affectedAgentCount})
           </label>
         ) : null}
-        {!loading ? warnings.map((warning) => (
-          <p key={warning} className="text-sm text-muted-foreground">{warning}</p>
-        )) : null}
         <DialogFooter>
           <Button
             variant="outline"

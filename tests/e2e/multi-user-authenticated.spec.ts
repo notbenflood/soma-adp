@@ -1,3 +1,4 @@
+import { chooseStyledSelectValue, styledSelectFormControl } from "./helpers/styled-select.js";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -121,13 +122,11 @@ async function createCompanyForSession(page: Page, nextCompanyName: string) {
 }
 
 async function createAuthenticatedInvite(page: Page, companyPrefix: string) {
-  await page.goto(`${BASE}/${companyPrefix}/company/settings`);
-  await expect(page.getByTestId("company-settings-invites-section")).toBeVisible({
-    timeout: 20_000,
-  });
-  await page.getByTestId("company-settings-human-invite-role").selectOption("operator");
-  await page.getByTestId("company-settings-create-human-invite").click();
-  const inviteField = page.getByTestId("company-settings-human-invite-url");
+  await page.goto(`${BASE}/${companyPrefix}/company/settings/members?tab=invites`);
+  await expect(page.getByRole("heading", { name: "Invite a person", exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("radio", { name: /^Operator/ }).check();
+  await page.getByRole("button", { name: "Create invite", exact: true }).click();
+  const inviteField = page.getByRole("textbox", { name: "Latest invite URL" });
   await expect(inviteField).toBeVisible({ timeout: 20_000 });
   return (await inviteField.inputValue()).trim();
 }
@@ -292,20 +291,21 @@ test.describe("Multi-user: authenticated mode", () => {
 
       const joinedMember = await waitForMember(page, company.id, invitedUser.email);
 
-      await page.goto(`${BASE}/${companyPrefix}/company/settings`);
-      const roleSelect = page.getByTestId(`company-settings-member-role-${joinedMember.id}`);
-      await expect(roleSelect).toBeVisible({ timeout: 20_000 });
-      await roleSelect.selectOption("viewer");
-      await expect(roleSelect).toHaveValue("viewer");
+      await page.goto(`${BASE}/${companyPrefix}/company/settings/members`);
+      const memberRow = page.getByRole("row").filter({ hasText: invitedUser.email });
+      await memberRow.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 20_000 });
+      const editor = page.getByRole("dialog", { name: "Edit member" });
+      const roleSelect = editor.getByRole("combobox", { name: "Organization role" });
+      await chooseStyledSelectValue(roleSelect, "viewer");
+      await expect(styledSelectFormControl(roleSelect)).toHaveValue("viewer");
+      await editor.getByRole("button", { name: "Save member", exact: true }).click();
       await waitForMemberRole(page, company.id, joinedMember.id, "viewer");
 
-      await invited.page.goto(`${BASE}/${companyPrefix}/company/settings`);
+      await invited.page.goto(`${BASE}/${companyPrefix}/company/settings/members?tab=invites`);
       await expect(
-        invited.page.getByText("Your current company role cannot create human invites.")
+        invited.page.getByText(/You do not have permission to manage organization (invites|members)/)
       ).toBeVisible({ timeout: 20_000 });
-      await expect(
-        invited.page.getByTestId("company-settings-create-human-invite")
-      ).toHaveCount(0);
+      await expect(invited.page.getByRole("button", { name: "Create invite", exact: true })).toHaveCount(0);
 
       const forbiddenInviteRes = await sessionJsonRequest(
         invited.page,

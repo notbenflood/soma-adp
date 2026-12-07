@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { agents, agentWakeupRequests, caseAccessSources, caseDocuments, caseEvents, caseHandoffs, caseIssueLinks, cases, documents, heartbeatRuns, issues, pipelineCases, pipelines, pipelineStages, workflows } from "@paperclipai/db";
+import { agents, agentWakeupRequests, caseAccessSources, caseDocuments, caseEvents, caseHandoffs, caseIssueLinks, cases, documents, heartbeatRuns, issues, pipelineCases, pipelines, pipelineStages } from "@paperclipai/db";
 import { SYSTEM_ISSUE_DOCUMENT_KEYS } from "@paperclipai/shared";
 import { startRunnerApiTestServer } from "../../__tests__/helpers/runner-api-server.js";
 import { instanceSettingsService } from "../instance-settings.js";
@@ -83,47 +83,6 @@ describe("native case tools through authenticated production routes", () => {
       page = await f.call("read_case", { ...selector, offsetBytes, snapshot }) as DocumentPage;
     }
   }
-  it.each(["update_case", "create_workflow", "update_workflow"])("recovers a committed %s result without repeating its write", async tool => {
-    const f = await fixture();
-    const key = `lost-${tool}`;
-    let input: Record<string, unknown>;
-    if (tool === "update_case") input = { idempotencyKey: key, title: "Recovered case" };
-    else if (tool === "create_workflow") input = { idempotencyKey: key, name: "Recovered workflow", prompt: "Preserve this procedure." };
-    else {
-      const created = await f.call("create_workflow", { idempotencyKey: "seed", name: "Before", prompt: "Preserve this procedure." }) as { data: { id: string } };
-      input = { idempotencyKey: key, workflowId: created.data.id, name: "Recovered workflow" };
-    }
-    const original = await f.call(tool, input);
-    expect(original).toMatchObject({ ok: true });
-    const snapshot = async () => ({
-      cases: await server.db.select().from(cases).where(eq(cases.id, f.record.id)),
-      events: await server.db.select().from(caseEvents).where(eq(caseEvents.caseId, f.record.id)),
-      workflows: await server.db.select().from(workflows).where(eq(workflows.companyId, f.companyId)),
-    });
-    const before = await snapshot();
-    const replacement = new PaperclipRunnerToolAuthority(server.db, { ...f, casesEnabled: true, workMode: "standard" });
-    const recover = (arguments_: unknown = input) => replacement.recover({ tool, callId: "lost-provider-response", arguments: arguments_ });
-    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Recovery must not dispatch HTTP"));
-    try {
-      expect(await recover()).toEqual({ result: original });
-      expect(await recover({ ...input, idempotencyKey: "no-receipt" })).toBeNull();
-      expect(await recover({ ...input, ...(tool === "update_case" ? { title: "Different" } : { name: "Different" }) })).toBeNull();
-      const [run] = await server.db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, f.runId));
-      const completed = run!.resultJson!;
-      const receipts = completed.apiToolReceipts as Record<string, Record<string, unknown>>;
-      await server.db.update(heartbeatRuns).set({ resultJson: { ...completed, apiToolReceipts:
-        Object.fromEntries(Object.entries(receipts).map(([id, receipt]) => [id, { ...receipt, state: "pending" }])) } }).where(eq(heartbeatRuns.id, f.runId));
-      expect(await recover()).toBeNull();
-      await server.db.update(heartbeatRuns).set({ resultJson: completed }).where(eq(heartbeatRuns.id, f.runId));
-      const disabled = new PaperclipRunnerToolAuthority(server.db, { ...f, casesEnabled: false, workMode: "standard" });
-      await expect(disabled.recover({ tool, callId: "lost-provider-response", arguments: input })).rejects.toThrow("Cases are disabled");
-      await server.db.update(heartbeatRuns).set({ status: "cancelled" }).where(eq(heartbeatRuns.id, f.runId));
-      await expect(recover()).rejects.toThrow("paperclip_runner_tool_binding_not_authorized");
-      expect(await snapshot()).toEqual(before);
-      expect(fetch).not.toHaveBeenCalled();
-    } finally { fetch.mockRestore(); }
-  });
-
   it("exposes case facts and creation without a second document tool surface", async () => {
     const f = await fixture();
     const names = f.authority.definitions().map(tool => tool.name);
@@ -285,7 +244,7 @@ describe("native case tools through authenticated production routes", () => {
     expect(afterReplay.documentRevisions).toHaveLength(saved.documentRevisions.length);
     expect(afterReplay.comments).toHaveLength(saved.comments.length);
     await server.db.insert(caseAccessSources).values({ companyId: f.companyId, caseId: receipt.caseId, sourceKind: "issue", sourceId: f.blockerId });
-    await server.db.update(issues).set({ visibility: "private", assigneeAgentId: null }).where(eq(issues.id, f.blockerId));
+    await server.db.delete(issues).where(eq(issues.id, f.blockerId));
     await expect(later.execute({ tool: "create_case", callId: randomUUID(), arguments: input })).rejects.toThrow("Case not found");
   });
   it("rejects unsupported fields and reads only explicit standalone cases in the authorized company", async () => {
@@ -306,7 +265,7 @@ describe("native case tools through authenticated production routes", () => {
     await expect(f.call("read_case", { caseId: pipelineCase!.id })).rejects.toThrow("Case not found");
     const other = await fixture();
     await server.db.update(issues).set({ visibility: "private" }).where(eq(issues.id, f.blockerId));
-    await server.db.update(issues).set({ assigneeAgentId: null }).where(eq(issues.id, f.blockerId));
+    await server.db.delete(issues).where(eq(issues.id, f.blockerId));
     const [hidden] = await server.db.insert(cases).values({ companyId: f.companyId, caseNumber: 2,
       identifier: `C-${randomUUID()}`, caseType: "private", title: "hidden-case-canary" }).returning();
     await server.db.insert(caseAccessSources).values({ companyId: f.companyId, caseId: hidden!.id, sourceKind: "issue", sourceId: f.blockerId });
@@ -361,7 +320,7 @@ describe("native case tools through authenticated production routes", () => {
     await f.call("update_case", { idempotencyKey: "large-new-value", fields });
     expect(await f.call("read_case", { section: "fields" })).toMatchObject({ ok: true, data: { readPage: { mode: "json_text" } } });
     await server.db.insert(caseAccessSources).values({ companyId: f.companyId, caseId: f.record.id, sourceKind: "issue", sourceId: f.blockerId });
-    await server.db.update(issues).set({ visibility: "private", assigneeAgentId: null }).where(eq(issues.id, f.blockerId));
+    await server.db.delete(issues).where(eq(issues.id, f.blockerId));
     await expect(f.call("read_case", { section: "case", offsetBytes: first.data.readPage.nextOffsetBytes, snapshot })).rejects.toThrow("Case not found");
   });
 
@@ -399,8 +358,8 @@ describe("native case tools through authenticated production routes", () => {
     const [unlinked] = await server.db.insert(issues).values({ companyId: f.companyId, title: "Unlinked source" }).returning();
     const [foreign] = await server.db.insert(issues).values({ companyId: f.foreignCompanyId, title: "Foreign source" }).returning();
     await server.db.insert(caseIssueLinks).values({ companyId: f.companyId, caseId: f.record.id, issueId: f.blockerId, role: "reference" });
-    await server.db.update(issues).set({ visibility: "private", assigneeAgentId: null }).where(eq(issues.id, f.blockerId));
-    for (const issueId of [unlinked!.id, foreign!.id, f.blockerId]) {
+    await server.db.update(issues).set({ visibility: "private" }).where(eq(issues.id, f.blockerId));
+    for (const issueId of [unlinked!.id, foreign!.id]) {
       await documentService(server.db).upsertIssueDocument({ issueId, key: f.key, format: "markdown", body: "HIDDEN_DOCUMENT_BODY_CANARY" });
       const denied = await f.call("read_case", { ...f.selector, documentIssueId: issueId });
       expect(denied).toMatchObject({ ok: false, status: 404 });
@@ -413,7 +372,7 @@ describe("native case tools through authenticated production routes", () => {
     const first = await f.call("read_case", f.selector) as DocumentPage;
     expect(first).toMatchObject({ ok: true, status: 200 });
     expect(first.data.readPage.nextOffsetBytes).not.toBeNull();
-    if (change === "revoke") await server.db.update(issues).set({ visibility: "private", assigneeAgentId: null }).where(eq(issues.id, f.blockerId));
+    if (change === "revoke") await server.db.delete(issues).where(eq(issues.id, f.blockerId));
     else await server.db.delete(caseIssueLinks).where(and(eq(caseIssueLinks.caseId, f.record.id), eq(caseIssueLinks.issueId, f.blockerId)));
     const denied = await f.call("read_case", { ...f.selector, offsetBytes: first.data.readPage.nextOffsetBytes, snapshot: first.data.readPage.snapshot });
     expect(denied).toMatchObject({ ok: false, status: 404 });
@@ -445,7 +404,7 @@ describe("native case tools through authenticated production routes", () => {
     await server.db.insert(caseAccessSources).values({ companyId: f.companyId, caseId: f.record.id, sourceKind: "issue", sourceId: f.blockerId });
     const first = await f.call("read_case", f.selector) as DocumentPage;
     expect(first).toMatchObject({ ok: true, status: 200 });
-    await server.db.update(issues).set({ visibility: "private", assigneeAgentId: null }).where(eq(issues.id, f.blockerId));
+    await server.db.delete(issues).where(eq(issues.id, f.blockerId));
     await expect(f.call("read_case", { ...f.selector, offsetBytes: first.data.readPage.nextOffsetBytes, snapshot: first.data.readPage.snapshot }))
       .rejects.toThrow("Case not found");
   });
@@ -494,7 +453,7 @@ describe("native case tools through authenticated production routes", () => {
     } }) as { artifact: { artifactId: string; url: string } };
     const genericAsset = (await f.snapshot()).assets.find(asset => asset.id === genericRead.artifact.artifactId)!;
     expect(genericAsset.objectKey).toContain(`/cases/${f.record.id}/runner-api/`);
-    await server.db.update(issues).set({ visibility: "private", assigneeAgentId: null }).where(eq(issues.id, f.blockerId));
+    await server.db.delete(issues).where(eq(issues.id, f.blockerId));
     await expect(f.call("read_case")).rejects.toThrow("Case not found");
     const denied = await fetch(`${server.apiUrl}${saved.artifact.url}`, { headers });
     expect(denied.status).toBe(404); await denied.body?.cancel();
@@ -516,7 +475,7 @@ describe("native case tools through authenticated production routes", () => {
     expect(review.definitions().map(tool => tool.name)).not.toContain("read_case");
     await expect(review.execute({ tool: "update_case", callId: randomUUID(), arguments: { idempotencyKey: "review", title: "No" } })).rejects.toThrow("may only inspect");
     await server.db.update(issues).set({ workMode: "skill_test" }).where(eq(issues.id, f.issueId));
-    await expect(f.call("read_case")).rejects.toMatchObject({ status: 403 });
+    await expect(f.call("read_case")).rejects.toThrow("mode_denied");
     await server.db.update(issues).set({ workMode: "standard" }).where(eq(issues.id, f.issueId));
     await instanceSettingsService(server.db).updateExperimental({ enableCases: false });
     try { await expect(f.call("read_case")).rejects.toThrow("Cases are disabled"); }

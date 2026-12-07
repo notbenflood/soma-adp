@@ -10,6 +10,8 @@ import { defaultIssueFilterState } from "../lib/issue-filters";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
+vi.mock("../hooks/useTaskFilterPresets", async importOriginal => ({...await importOriginal<typeof import("../hooks/useTaskFilterPresets")>(), useTaskFilterPresets: (_context: unknown, _user: unknown, _state: unknown, onChange: unknown) => ({scope: "fixture", enabled: false, change: onChange})}));
+
 vi.mock("@/components/ui/popover", () => ({
   Popover: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   PopoverTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -29,11 +31,11 @@ vi.mock("@/components/ui/button", () => ({
 }));
 
 vi.mock("@/components/ui/checkbox", () => ({
-  Checkbox: ({ checked, onCheckedChange, ...props }: { checked?: boolean; onCheckedChange?: (checked: boolean) => void }) => <input {...props} type="checkbox" checked={checked} onChange={event => onCheckedChange?.(event.target.checked)} />,
+  Checkbox: ({ checked, onCheckedChange, "aria-label": label }: { checked?: boolean; onCheckedChange?: (checked: boolean) => void; "aria-label"?: string }) => <input type="checkbox" aria-label={label} checked={checked} onChange={event => onCheckedChange?.(event.target.checked)} />,
 }));
 
 vi.mock("./StatusIcon", () => ({
-  StatusIcon: ({ status }: { status: string }) => <span>{status}</span>,
+  StatusIcon: ({ status, working }: { status: string; working?: boolean }) => <span data-task-status={status} data-task-working={working || undefined}>{status}</span>,
 }));
 
 vi.mock("./PriorityIcon", () => ({
@@ -42,48 +44,24 @@ vi.mock("./PriorityIcon", () => ({
 
 describe("IssueFiltersPopover", () => {
   let container: HTMLDivElement;
+  let resize: (width: number) => void;
 
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) { resize = width => callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver); }
+      observe() { resize(960); }
+      disconnect() {}
+    });
   });
 
   afterEach(() => {
     document.body.innerHTML = "";
+    vi.unstubAllGlobals();
   });
 
-  it.each(["legacy", "streamlined", "refreshed"] as const)("groups the routine filter under Visibility in %s", presentation => {
-    const root = createRoot(container);
-    const onChange = vi.fn();
-    act(() => root.render(<IssueFiltersPopover enableAgentCreatedVisibilityFilter enableRoutineTasksFilter presentation={presentation} state={{ ...defaultIssueFilterState, routineTasksOnly: true }} onChange={onChange} activeFilterCount={1} />));
-    const visibility = container.querySelector('[data-filter-options="visibility"]');
-    expect(Array.from(visibility?.querySelectorAll("label") ?? []).map(label => label.textContent)).toEqual([
-      "Live runs only", "Show agent-created tasks", "Routine tasks",
-    ]);
-    expect(container.textContent).toContain("Visibility");
-    expect(container.textContent).not.toContain("Source");
-    const row = Array.from(visibility!.querySelectorAll("label")).find(label => label.textContent === "Routine tasks");
-    expect(row?.querySelector("input")?.checked).toBe(true);
-    act(() => row?.querySelector("input")?.click());
-    expect(onChange).toHaveBeenCalledWith({ routineTasksOnly: false });
-    act(() => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Clear")?.click());
-    expect(onChange).toHaveBeenCalledWith(defaultIssueFilterState);
-    act(() => root.unmount());
-  });
-
-  it.each(["legacy", "streamlined", "refreshed"] as const)("hides unsupported live filters in %s", presentation => {
-    const root = createRoot(container);
-    const props = { presentation, enableLiveRunsFilter: false, state: defaultIssueFilterState, onChange: vi.fn(), activeFilterCount: 0 };
-    act(() => root.render(<IssueFiltersPopover {...props} />));
-    expect(container.textContent).not.toContain("Live runs only");
-    expect(container.textContent).not.toContain("Visibility");
-    act(() => root.render(<IssueFiltersPopover {...props} enableRoutineTasksFilter />));
-    const visibility = container.querySelector('[data-filter-options="visibility"]');
-    expect(Array.from(visibility?.querySelectorAll("label") ?? []).map(label => label.textContent)).toEqual(["Routine tasks"]);
-    act(() => root.unmount());
-  });
-
-  it("uses a scrollable popover and a three-column desktop grid", () => {
+  it("uses four expanded columns including Projects when the actual popover is wide", () => {
     const root = createRoot(container);
 
     act(() => {
@@ -112,14 +90,160 @@ describe("IssueFiltersPopover", () => {
     expect(popoverContent?.className).toContain("max-h-(--sz-calc-9)");
     expect(popoverContent?.querySelectorAll(".overflow-y-auto").length).toBe(0);
 
-    const layoutGrid = Array.from(popoverContent?.querySelectorAll("div") ?? []).find((element) =>
-      element.className.includes("md:grid-cols-3"),
-    );
-    expect(layoutGrid?.className).toContain("grid-cols-1");
+    const layoutGrid = popoverContent?.querySelector('[data-filter-layout="wide"]');
+    expect(layoutGrid?.className).toContain("grid-cols-4");
+    expect(layoutGrid?.children.length).toBe(4);
+    expect(layoutGrid?.lastElementChild?.textContent).toContain("Projects");
+    for (const section of container.querySelectorAll('[data-filter-section]')) {
+      const button = section.querySelector<HTMLButtonElement>('button[aria-controls]')!;
+      expect(button.getAttribute("aria-expanded")).toBe("true");
+      const content = document.getElementById(button.getAttribute("aria-controls")!)!;
+      expect(content.hidden).toBe(false);
+      act(() => button.click());
+      expect(button.getAttribute("aria-expanded")).toBe("false");
+      expect(content.hidden).toBe(true);
+      act(() => button.click());
+      expect(content.hidden).toBe(false);
+    }
     expect(popoverContent?.textContent).toContain("Live runs only");
-    const creationToggle = Array.from(popoverContent?.querySelectorAll("label") ?? []).find((label) => label.textContent?.includes("Show agent-created tasks"));
-    expect(creationToggle?.textContent).toBe("Show agent-created tasks");
+    const creationToggle = Array.from(popoverContent?.querySelectorAll("label") ?? []).find((label) => label.textContent?.includes("show agent-created tasks"));
+    expect(creationToggle?.textContent).toBe("show agent-created tasks");
     expect(creationToggle?.querySelector("input")?.checked).toBe(false);
+  });
+
+  it("turns every group into an accordion in a narrow panel and preserves search through resizing", () => {
+    const root = createRoot(container);
+    act(() => root.render(<IssueFiltersPopover presentation="streamlined" state={{ ...defaultIssueFilterState, assignees: ["6"] }} onChange={vi.fn()} activeFilterCount={1}
+      agents={Array.from({ length: 7 }, (_, index) => ({ id: String(index), name: `Agent ${index}` }))}
+      projects={[{ id: "project", name: "My project" }]} />));
+    act(() => resize(400));
+    expect(container.querySelector('[data-filter-layout="compact"]')?.className).toContain("grid-cols-1");
+    for (const section of container.querySelectorAll('[data-filter-section]')) {
+      expect(section.querySelector('button[aria-expanded="false"]')).not.toBeNull();
+    }
+    const responsible = container.querySelector('[data-filter-section="Responsible"]')!;
+    act(() => (responsible.querySelector('button[aria-controls]') as HTMLButtonElement).click());
+    expect(responsible.querySelector('button[aria-expanded="true"]')).not.toBeNull();
+    const input = responsible.querySelector<HTMLInputElement>('input[aria-label="Search responsible"]')!;
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "Agent 6"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    act(() => resize(960));
+    expect(container.querySelector('[data-filter-layout="wide"]')).not.toBeNull();
+    expect(input.value).toBe("Agent 6");
+    expect(responsible.querySelectorAll('input[type="checkbox"]:checked').length).toBe(1);
+    act(() => resize(400));
+    expect(responsible.querySelector('button[aria-expanded="true"]')).not.toBeNull();
+    expect(input.value).toBe("Agent 6");
+    expect(responsible.querySelectorAll('input[type="checkbox"]:checked').length).toBe(1);
+    act(() => root.unmount());
+  });
+
+  it("keeps all agents selectable in the Responsible filter", () => {
+    const root = createRoot(container);
+    act(() => root.render(<IssueFiltersPopover currentUserId="user-1" state={defaultIssueFilterState} onChange={vi.fn()} activeFilterCount={0} agents={[
+      { id: "chief", name: "Chief" },
+      { id: "lead", name: "Lead" },
+      { id: "worker", name: "Worker" },
+    ]} />));
+    const options = container.querySelector('[data-filter-options="responsible"]')!;
+    expect(Array.from(options.querySelectorAll("label")).map(label => label.textContent)).toEqual(["No responsible", "Me", "Chief", "Lead", "Worker"]);
+    expect(options.querySelector("h4")).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it("uses workflow order, exclusive quick chips, archived icon and no Creator controls", () => {
+    const onChange = vi.fn(); const root = createRoot(container);
+    act(() => root.render(<IssueFiltersPopover enableArchiveFilter state={defaultIssueFilterState} onChange={onChange} activeFilterCount={0}
+      creators={[{id: "user:u1", label: "User One", kind: "user"}]} />));
+    const labels = Array.from(container.querySelectorAll('[data-filter-section="Status"] label'));
+    expect(labels.map(label => label.querySelector('span.text-sm')?.textContent)).toEqual([
+      "Inbox", "Up Next", "In Progress", "Needs Input", "Ready for Review", "Done", "Cancelled", "Archived",
+    ]);
+    expect(labels.at(-1)?.querySelector('svg.lucide-archive')).not.toBeNull();
+    expect(container.querySelector('[data-filter-section="Creator"]')).toBeNull();
+    expect(container.querySelector('input[placeholder="Search creators..."]')).toBeNull();
+    const quick = (text: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === text)!;
+    act(() => quick("Inbox").click()); expect(onChange).toHaveBeenLastCalledWith({statuses: ["backlog"]});
+    act(() => quick("Needs Input").click()); expect(onChange).toHaveBeenLastCalledWith({statuses: ["blocked"]});
+    expect(Array.from(container.querySelectorAll('button')).some(button => button.textContent === "Done")).toBe(false);
+    act(() => root.unmount());
+  });
+
+  it("does not leave a blank fourth column when Projects is unavailable", () => {
+    const root = createRoot(container);
+    act(() => root.render(<IssueFiltersPopover state={defaultIssueFilterState} onChange={vi.fn()} activeFilterCount={0} />));
+    expect(container.querySelector('[data-filter-layout="wide"]')?.children.length).toBe(3);
+    expect(container.querySelector('[data-filter-layout="wide"]')?.className).toContain("grid-cols-3");
+    act(() => root.unmount());
+  });
+
+  it("keeps Archived a visibility toggle and the Status choices static in the refreshed filter", () => {
+    const root = createRoot(container);
+    const onChange = vi.fn();
+    act(() => root.render(<IssueFiltersPopover presentation="refreshed" enableArchiveFilter
+      state={{ ...defaultIssueFilterState, statuses: ["todo"] }} onChange={onChange} activeFilterCount={1} />));
+    const statuses = container.querySelector('[data-filter-options="statuses"]')!;
+    const archived = statuses.querySelector<HTMLInputElement>('input[aria-label="Archived"]')!;
+    expect(statuses.querySelector('svg.lucide-archive')).not.toBeNull();
+    expect(statuses.querySelector('[data-task-status="in_progress"]')).not.toBeNull();
+    expect(statuses.querySelectorAll('[data-task-working]')).toHaveLength(1);
+    expect(statuses.querySelector('[data-task-working]')?.getAttribute('data-task-status')).toBe('in_progress');
+    act(() => archived.click());
+    expect(onChange).toHaveBeenLastCalledWith({ archiveState: "all" });
+    act(() => root.unmount());
+  });
+
+  it("includes archived chats from Status without changing selected statuses in either layout", () => {
+    const root = createRoot(container);
+    const onChange = vi.fn();
+    const state = { ...defaultIssueFilterState, statuses: ["todo"] };
+    const checkbox = () => Array.from(container.querySelectorAll<HTMLLabelElement>('[data-filter-section="Status"] label'))
+      .find(label => label.textContent === "Archived")?.querySelector<HTMLInputElement>('input')!;
+    act(() => root.render(<IssueFiltersPopover enableArchiveFilter state={state} onChange={onChange} activeFilterCount={1} />));
+    expect(checkbox().checked).toBe(false);
+    expect(container.querySelector('[data-filter-section="Visibility"] select')).toBeNull();
+    act(() => checkbox().click());
+    expect(onChange).toHaveBeenLastCalledWith({ archiveState: "all" });
+    act(() => root.render(<IssueFiltersPopover enableArchiveFilter state={{ ...state, archiveState: "all" }} onChange={onChange} activeFilterCount={2} />));
+    expect(checkbox().checked).toBe(true);
+    act(() => resize(400));
+    expect(checkbox().checked).toBe(true);
+    act(() => checkbox().click());
+    expect(onChange).toHaveBeenLastCalledWith({ archiveState: "active" });
+    expect(state.statuses).toEqual(["todo"]);
+    act(() => root.render(<IssueFiltersPopover enableArchiveFilter state={{...state, archiveState: "all"}} onChange={onChange} activeFilterCount={2} />));
+    const clear = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(button => button.textContent === "Clear")!;
+    act(() => clear.click());
+    expect(onChange).toHaveBeenLastCalledWith(defaultIssueFilterState);
+    act(() => root.render(<IssueFiltersPopover enableArchiveFilter state={defaultIssueFilterState} onChange={onChange} activeFilterCount={0} />));
+    expect(checkbox().checked).toBe(false);
+    act(() => root.render(<IssueFiltersPopover state={state} onChange={onChange} activeFilterCount={1} />));
+    expect(checkbox()).toBeUndefined();
+    act(() => root.unmount());
+  });
+
+  it("hides the Priority filter section while priority UI is off (PAP-411)", () => {
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <IssueFiltersPopover
+          presentation="streamlined"
+          state={defaultIssueFilterState}
+          onChange={vi.fn()}
+          activeFilterCount={0}
+          agents={[{ id: "agent-1", name: "Agent One" }]}
+          projects={[{ id: "project-1", name: "Project One" }]}
+          labels={[{ id: "label-1", name: "Bug", color: "#ff0000" }]}
+          enableAgentCreatedVisibilityFilter
+        />,
+      );
+    });
+
+    const popoverContent = container.querySelector("[data-testid='popover-content']");
+    expect(popoverContent).not.toBeNull();
+    // Status section still renders, Priority section is gated off (PAP-411).
+    expect(popoverContent?.textContent).toContain("Status");
+    expect(popoverContent?.textContent).not.toContain("Priority");
   });
 
   it("searches long option lists while the popover remains the only scroll owner", () => {
@@ -183,7 +307,7 @@ describe("IssueFiltersPopover", () => {
     });
 
     const popoverContent = container.querySelector("[data-testid='popover-content']");
-    expect(popoverContent?.className).not.toContain("overflow-y-auto");
+    expect(popoverContent?.className).toContain("overflow-y-auto");
     expect(container.querySelector('input[aria-label="Search responsible"]')).toBeNull();
     expect(container.querySelector('[data-filter-options="responsible"]')?.className).toContain("overflow-y-auto");
     expect(container.querySelector('[data-filter-options="projects"]')?.className).toContain("overflow-y-auto");

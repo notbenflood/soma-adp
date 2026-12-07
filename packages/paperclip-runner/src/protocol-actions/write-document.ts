@@ -1,5 +1,3 @@
-import { taskDocumentKeySchema } from "./task-document-key-schema.js";
-
 /** Canonical definition and documentation for `write_document`. */
 export const writeDocumentAction = {
   "id": "write_document",
@@ -92,7 +90,12 @@ export const writeDocumentAction = {
             "minLength": 1,
             "maxLength": 240
           },
-          "key": taskDocumentKeySchema,
+          "key": {
+            "type": "string",
+            "description": "Stable issue-document key.",
+            "minLength": 1,
+            "maxLength": 120
+          },
           "title": {
             "type": "string",
             "description": "Document title.",
@@ -207,7 +210,10 @@ export const writeDocumentAction = {
       "inputSchema": {
         "type": "object",
         "properties": {
-          "key": taskDocumentKeySchema,
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
           "title": {
             "type": "string",
             "minLength": 1

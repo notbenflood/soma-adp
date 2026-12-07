@@ -4,7 +4,7 @@ const inputSchema = {
   type: "object",
   properties: {
     idempotencyKey: { type: "string", minLength: 1, maxLength: 240, description: "Reuse this key on retries." },
-    title: { type: "string", minLength: 1, maxLength: 240, description: "Short title describing the requested outcome." },
+    title: { type: "string", minLength: 1, maxLength: 240, description: "Describe the outcome in at most four words for automatic naming." },
     onlyIfProvisional: { type: "boolean", description: "True for automatic initial naming; preserves any title already chosen by a user or agent." },
   },
   required: ["idempotencyKey", "title", "onlyIfProvisional"],

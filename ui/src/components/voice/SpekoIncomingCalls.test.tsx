@@ -26,7 +26,7 @@ describe("incoming call task selection", () => {
     await act(async () => retry.click());
     await vi.waitFor(() => expect(container.querySelector('option[value="task"]')).not.toBeNull());
     expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(document.activeElement).toBe(container.querySelector("select"));
+    expect(document.activeElement).toBe(container.querySelector('button[role="combobox"][aria-label="Conversation task"]'));
   });
   it("preserves previously loaded tasks when a background task request fails", async () => {
     mocks.list.mockResolvedValue(tasks); await render();

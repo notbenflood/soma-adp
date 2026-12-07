@@ -20,7 +20,7 @@ import {
   CornerDownRight,
   GripVertical,
   Loader2,
-  MoreHorizontal,
+  MoreVertical,
   Pencil,
   Trash2,
 } from "lucide-react";
@@ -71,7 +71,7 @@ export interface TaskChatQueuedMessagesProps {
   onEdit: (commentId: string) => void;
   onReorder: (orderedCommentIds: string[], revision: string) => Promise<void>;
   onSteer: (commentId: string, revision: string) => Promise<void>;
-  onInterrupt?: () => Promise<IssueQueuedCommentQueue | void>;
+  onInterrupt?: () => Promise<void>;
   onDiscard: (commentId: string, revision: string) => Promise<void>;
 }
 
@@ -116,7 +116,7 @@ function SortableQueuedMessage({
         : "Steer this message into the active turn";
 
   return (
-    <div
+    <div data-item-actions
       ref={sortable.setNodeRef}
       style={style}
       className={cn(
@@ -146,11 +146,10 @@ function SortableQueuedMessage({
         {label}
       </span>
 
-      {(queue.targetRunId || queue.state === "deferred") && (!queue.targetRunId || queue.protocol === "legacy" || entry.source?.requiresFreshSession ? (
+      {queue.targetRunId && (queue.protocol === "legacy" || entry.source?.requiresFreshSession ? (
         <button
           type="button"
           onClick={onInterrupt}
-          aria-label={!queue.targetRunId ? "Send queued messages" : undefined}
           disabled={busy || !queue.queueId || !onInterrupt}
           title={queue.targetRunId ? "Interrupt the active turn and send queued messages" : "Send queued messages now"}
           className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
@@ -161,7 +160,7 @@ function SortableQueuedMessage({
           ) : (
             <CornerDownRight className="h-3.5 w-3.5" aria-hidden />
           )}
-          {queue.targetRunId ? "Interrupt" : "Send"}
+          Interrupt
         </button>
       ) : (
         <button
@@ -202,7 +201,7 @@ function SortableQueuedMessage({
       </button>
 
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger itemActions asChild>
           <button
             type="button"
             disabled={queueMutationDisabled || immutableResponse}
@@ -210,7 +209,7 @@ function SortableQueuedMessage({
             aria-label={`Queued message actions: ${entry.comment.body}`}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
           >
-            <MoreHorizontal className="h-4 w-4" aria-hidden />
+            <MoreVertical className="h-4 w-4" aria-hidden />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
@@ -244,7 +243,6 @@ export function TaskChatQueuedMessages({
   const [reordering, setReordering] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [visibleError, setVisibleError] = useState<string | null>(null);
-  const [deferredStatus, setDeferredStatus] = useState<{ queueId: string | null; message: string } | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, {
@@ -258,15 +256,6 @@ export function TaskChatQueuedMessages({
       (entry) => !optimisticDeliveryIds.current.has(entry.comment.id),
     ));
   }, [queue.entries, queue.revision]);
-
-  useEffect(() => {
-    setDeferredStatus(current => {
-      if (!current) return null;
-      if (queue.state !== "deferred" || queue.queueId !== current.queueId || !queue.entries.length) return null;
-      const message = queue.executionWait?.message ?? "Messages are still queued. They will send when the task is ready.";
-      return current.message === message ? current : { ...current, message };
-    });
-  }, [queue.state, queue.queueId, queue.entries.length, queue.executionWait?.message]);
 
   const ids = useMemo(
     () => entries.map((entry) => entry.comment.id),
@@ -337,7 +326,7 @@ export function TaskChatQueuedMessages({
       ));
     }
     setPending({ commentId, action });
-    setVisibleError(null); setDeferredStatus(null);
+    setVisibleError(null);
     setAnnouncement(
       action === "steer"
         ? "Steering queued message."
@@ -347,16 +336,7 @@ export function TaskChatQueuedMessages({
     );
     try {
       if (action === "steer") await onSteer(commentId, queue.revision);
-      else if (action === "interrupt") {
-        const updatedQueue = await onInterrupt?.();
-        if (updatedQueue?.state === "deferred") {
-          for (const entry of updatedQueue.entries) optimisticDeliveryIds.current.delete(entry.comment.id);
-          setEntries(updatedQueue.entries.filter(entry => !optimisticDeliveryIds.current.has(entry.comment.id)));
-          setDeferredStatus({ queueId: updatedQueue.queueId, message: updatedQueue.executionWait?.message ?? "Messages are still queued. They will send when the task is ready." });
-          setAnnouncement("Messages are still queued.");
-          return;
-        }
-      }
+      else if (action === "interrupt") await onInterrupt?.();
       else await onDiscard(commentId, queue.revision);
       if (action === "discard") {
         setEntries((current) =>
@@ -367,9 +347,7 @@ export function TaskChatQueuedMessages({
         action === "steer"
           ? "Message steered into the active turn."
           : action === "interrupt"
-            ? queue.targetRunId
-              ? "Queued messages will be sent when the previous run has stopped."
-              : "Queued messages submitted. Waiting for the agent."
+            ? "Queued messages will be sent when the previous run has stopped."
             : "Queued message discarded.",
       );
     } catch (error) {
@@ -381,13 +359,17 @@ export function TaskChatQueuedMessages({
       }
       setAnnouncement("");
       const code = queueActionErrorCode(error);
+      if (action === "steer" && (code === "codex_input_too_large" || code === "command_payload_too_large")) {
+        setVisibleError("This message is too large to steer. It is still queued. Shorten it before sending again.");
+        return;
+      }
       setVisibleError(
         code === "queued_comment_already_dispatching"
           ? "Too late to discard: this message is already being sent."
           : action === "steer"
             ? "Couldn’t steer. Message is still queued."
             : action === "interrupt"
-              ? queue.targetRunId ? "Couldn’t interrupt. Message is still queued." : "Couldn’t send. Message is still queued."
+              ? "Couldn’t interrupt. Message is still queued."
               : code === "queued_comment_revision_conflict"
                 ? "The queue changed in another session. Review it and try again."
                 : "Couldn’t discard. Message is still queued.",
@@ -397,7 +379,7 @@ export function TaskChatQueuedMessages({
     }
   }
 
-  if (entries.length === 0 && !visibleError && !deferredStatus) return null;
+  if (entries.length === 0 && !visibleError) return null;
 
   return (
     <TaskChatComposerBar
@@ -438,7 +420,6 @@ export function TaskChatQueuedMessages({
           })}
         </SortableContext>
       </DndContext>
-      {deferredStatus ? <p role="status" className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground">{deferredStatus.message}</p> : null}
       {visibleError ? (
         <div
           role="status"

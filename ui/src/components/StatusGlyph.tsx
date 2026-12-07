@@ -1,7 +1,6 @@
 import type { CSSProperties } from "react";
 import {
   Ban,
-  Clock,
   Circle,
   CircleCheck,
   CircleDashed,
@@ -21,11 +20,10 @@ import { taskStatusIconVar, taskStatusIconVarDefault } from "../lib/status-color
  *
  *   backlog → circle-dashed · todo → circle · in_progress → animated open circle ·
  *   in_review → circle-dot · done → circle-check · blocked → circle-minus ·
- *   cancelled → ban · monitoring → clock · in_queue → circle-minus (blocked recoloured blue).
+ *   cancelled → ban · in_queue → circle-minus (blocked recoloured blue).
  *
- * The in-progress animation represents task workflow status, independently of
- * run execution. It remains between runs until the task status changes; live
- * indicators and run details report whether an agent is currently executing.
+ * Expose the workflow and observed activity to app-shell appearance plugins.
+ * A workflow status alone does not prove a run is working.
  *
  * Colour comes from the `--status-task-icon-*` CSS vars (AA-tuned, mode-aware;
  * see `index.css`). The glyph paints in `currentColor`, and the component
@@ -42,7 +40,6 @@ const SIZE_PX: Record<StatusGlyphSize, number> = { sm: 14, md: 16, lg: 20 };
 export type StatusGlyphStatus =
   | "backlog"
   | "todo"
-  | "monitoring"
   | "in_progress"
   | "in_review"
   | "done"
@@ -62,7 +59,6 @@ const STATUS_ICON: Record<string, LucideIcon> = {
   backlog: CircleDashed,
   todo: Circle,
   in_progress: TaskProgressSpinner,
-  monitoring: Clock,
   in_review: CircleDot,
   done: CircleCheck,
   blocked: CircleMinus,
@@ -75,6 +71,8 @@ const STATUS_ICON_DEFAULT = CircleDashed;
 
 interface StatusGlyphProps {
   status: string;
+  working?: boolean;
+  unread?: boolean;
   /** sm 14 / md 16 / lg 20. Default `md`. */
   size?: StatusGlyphSize;
   className?: string;
@@ -82,21 +80,60 @@ interface StatusGlyphProps {
   title?: string;
 }
 
-export function StatusGlyph({ status, size = "md", className, title }: StatusGlyphProps) {
+const sizeClasses: Record<StatusGlyphSize, string> = { sm: "size-3.5", md: "size-4", lg: "size-5" };
+
+export function StatusGlyph({ status, working, unread, size = "md", className, title }: StatusGlyphProps) {
   const px = SIZE_PX[size];
   const Icon = STATUS_ICON[status] ?? STATUS_ICON_DEFAULT;
   const cssVar = taskStatusIconVar[status] ?? taskStatusIconVarDefault;
-  const a11y = title
-    ? ({ role: "img", "aria-label": title } as const)
+  const showWork = status === "in_progress" && working;
+  const terminal = status === "done" || status === "cancelled";
+  const unreadSize = status === "backlog" || status === "idle" ? "18.75%" : "31.25%";
+  const label = title && unread ? `${title} · Unread` : title;
+  const a11y = label
+    ? ({ role: "img", "aria-label": label } as const)
     : ({ "aria-hidden": true } as const);
   return (
-    <Icon
-      size={px}
-      className={cn("inline-block shrink-0 align-middle", status === "in_progress" && "motion-safe:animate-spin", className)}
-      style={{ color: `var(${cssVar})` } as CSSProperties}
+    <span
+      className={cn("relative inline-flex shrink-0 items-center justify-center align-middle", sizeClasses[size], className)}
+      data-slot="task-status-glyph"
+      data-task-status={STATUS_ICON[status] ? status : "backlog"}
+      data-task-unread={unread || undefined}
+      data-task-working={showWork ? "true" : undefined}
+      title={label}
       {...a11y}
     >
-      {title ? <title>{title}</title> : null}
-    </Icon>
+      <Icon
+        aria-hidden="true"
+        size={px}
+        className={cn("size-full", showWork && "motion-safe:animate-spin")}
+        style={{ color: `var(${cssVar})` } as CSSProperties}
+      >
+        {label ? <title>{label}</title> : null}
+      </Icon>
+      {["todo", "in_progress", "blocked", "in_queue", "in_review", "done"].includes(status) && (
+        <svg data-slot="task-status-ring" className="hidden" aria-hidden="true" focusable="false">
+          <circle data-part="ring" cx="50%" cy="50%" fill="none" stroke="currentColor" />
+          {showWork && <circle data-part="arc" cx="50%" cy="50%" fill="none" stroke="currentColor" pathLength="100" strokeDasharray="25 75" />}
+          {status === "done" && <svg width="75%" height="75%" x="12.5%" y="12.5%" viewBox="0 0 24 24"><path d="m6 12 4 4 8-8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          {unread && !terminal && <circle cx="50%" cy="50%" r="15.625%" fill="currentColor" />}
+        </svg>
+      )}
+      {unread && (
+        <span
+          data-slot="task-status-unread"
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute block rounded-full",
+            terminal ? "right-0 top-0" : "inset-0 m-auto",
+          )}
+          style={{
+            width: unreadSize,
+            height: unreadSize,
+            backgroundColor: `var(--superclip-task-mark, var(${cssVar}))`,
+          }}
+        />
+      )}
+    </span>
   );
 }

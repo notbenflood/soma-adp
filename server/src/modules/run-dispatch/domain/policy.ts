@@ -118,7 +118,8 @@ export type QueuedRunStalenessErrorCode =
   | "issue_execution_lock_changed"
   | "issue_blocked"
   | "issue_review_participant_changed"
-  | "issue_continuation_waiting_on_review";
+  | "issue_continuation_waiting_on_review"
+  | "issue_interaction_unavailable";
 
 export type StalenessDecision =
   | { stale: false }
@@ -147,6 +148,7 @@ export type QueuedRunFacts = {
   isResolvedInteractionContinuation: boolean;
   /** A connection resolution or tool refresh can resume an agent waiting in review. */
   isConnectionContinuation?: boolean;
+  addressedInteraction?: "pending" | "unavailable";
   isInteractionWake: boolean;
   isAuthorizedSourceScopedRecovery: boolean;
   isNonAssigneeWorkspaceBusyRetry: boolean;
@@ -172,6 +174,7 @@ type OwnershipFacts = {
   issueAssigneeAgentId: string | null;
   isNonAssigneeWorkspaceBusyRetry: boolean;
   isInteractionWake?: boolean;
+  isAddressedInteraction?: boolean;
   isCurrentReviewParticipant?: boolean;
   isAuthorizedSourceScopedRecovery?: boolean;
 };
@@ -186,7 +189,7 @@ type OwnershipOutcome = "current_owner" | "reassigned";
 function decideIssueOwnership(facts: OwnershipFacts): OwnershipOutcome {
   if (facts.issueAssigneeAgentId === facts.runAgentId) return "current_owner";
   if (facts.isNonAssigneeWorkspaceBusyRetry) return "current_owner";
-  if (facts.isInteractionWake) return "current_owner";
+  if (facts.isInteractionWake || facts.isAddressedInteraction) return "current_owner";
   if (facts.isCurrentReviewParticipant) return "current_owner";
   if (facts.isAuthorizedSourceScopedRecovery) return "current_owner";
   return "reassigned";
@@ -569,11 +572,21 @@ export function decideQueuedRunStaleness(
     };
   }
 
+  if (facts.addressedInteraction === "unavailable") {
+    return {
+      stale: true,
+      errorCode: "issue_interaction_unavailable",
+      reason: "The addressed interaction is no longer pending for this recipient and task.",
+      details: { issueId: facts.issueId },
+    };
+  }
+
   const ownership = decideIssueOwnership({
     runAgentId: facts.runAgentId,
     issueAssigneeAgentId: facts.issueAssigneeAgentId,
     isNonAssigneeWorkspaceBusyRetry: facts.isNonAssigneeWorkspaceBusyRetry,
     isInteractionWake: facts.isInteractionWake,
+    isAddressedInteraction: facts.addressedInteraction === "pending",
     isCurrentReviewParticipant:
       facts.reviewParticipant.isInReview &&
       facts.reviewParticipant.participantIsAgent &&

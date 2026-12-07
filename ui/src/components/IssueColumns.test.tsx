@@ -78,6 +78,17 @@ describe("IssueColumnPicker presentation options", () => {
 });
 
 describe("InboxIssueMetaLeading live state", () => {
+  it("does not duplicate the unread marker when the status glyph is rendered elsewhere", () => {
+    renderLeading(<InboxIssueMetaLeading issue={makeIssue({ isUnreadForMe: true })} isLive={false} showStatus={false} />);
+    expect(container?.querySelector('[aria-label="Unread"]')).toBeNull();
+  });
+
+  it("keeps an unread indicator in desktop views with Status hidden", () => {
+    renderLeading(<InboxIssueMetaLeading issue={makeIssue({ isUnreadForMe: true })} isLive={false} showStatus={false} showUnreadWhenStatusHidden />);
+    expect(container?.querySelector('[role="img"][aria-label="Unread"]')).not.toBeNull();
+    expect(container?.querySelector('[data-slot="task-status-glyph"]')).toBeNull();
+  });
+
   it("describes the canonical identifier at the trailing edge", () => {
     expect(issueColumnDescription("id", "task")).toContain("trailing edge");
     expect(issueColumnDescription("id", "legacy")).not.toContain("trailing edge");

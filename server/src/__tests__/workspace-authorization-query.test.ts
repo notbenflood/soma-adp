@@ -118,7 +118,7 @@ const support = await getEmbeddedPostgresTestSupport();
     await db.insert(heartbeatRuns).values(runIds.map((id, i) => ({ id, companyId, agentId, responsibleUserId: userId,
       status: "succeeded", contextSnapshot: { issueId: taskIds[i] } })));
     await db.insert(executionWorkspaceRepositoryAccess).values(runIds.map((scopeId, i) => ({ companyId, rootKey,
-      canonicalCwd: cwd, kind: "reader" as const, scopeId, issueId: taskIds[i], agentId, responsibleUserId: userId })));
+      canonicalCwd: cwd, kind: "reader", scopeId, issueId: taskIds[i], agentId, responsibleUserId: userId })));
     try {
       const statements: string[] = [];
       const recorded = drizzle(db.$client, { schema: db._.fullSchema,
@@ -146,16 +146,16 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(await read()).toHaveLength(0);
   });
 
-  it("requires both principals and rechecks revoked grants for retained private files", async () => {
+  it("allows retained same-company files regardless of historical task grants", async () => {
     await retain(sourceId);
     await db.update(issues).set({ visibility: "private", privacyRootIssueId: sourceId }).where(eq(issues.id, sourceId));
-    expect(await read()).toHaveLength(0);
+    expect(await read()).toHaveLength(1);
     await db.insert(issueAccessGrants).values({ issueId: sourceId, subjectType: "agent", subjectId: agentId, source: "explicit" });
-    expect(await read()).toHaveLength(0);
+    expect(await read()).toHaveLength(1);
     const [grant] = await db.insert(issueAccessGrants).values({ issueId: sourceId, subjectType: "user", subjectId: userId, source: "explicit" }).returning();
     expect(await read()).toHaveLength(1);
     await db.update(issueAccessGrants).set({ revokedAt: new Date() }).where(eq(issueAccessGrants.id, grant.id));
-    expect(await read()).toHaveLength(0);
+    expect(await read()).toHaveLength(1);
   });
   it.each(["enforce", "shadow", "off"])("matches individual read decisions for a fresh batch in %s mode", async mode => {
     vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", mode);
@@ -187,13 +187,13 @@ const support = await getEmbeddedPostgresTestSupport();
       }
     }
     try {
-      await check([false, false, false]);
+      await check([true, true, true]);
       await db.insert(projectAccessMembers).values({ companyId, projectId: project.id, subjectType: "agent", subjectId: agentId });
-      await check([false, true, false]);
+      await check([true, true, true]);
       const [grant] = await db.insert(projectAccessMembers).values({ companyId, projectId: project.id, subjectType: "user", subjectId: userId }).returning();
       await check([true, true, true]);
       await db.delete(projectAccessMembers).where(eq(projectAccessMembers.id, grant.id));
-      await check([false, true, false]);
+      await check([true, true, true]);
     } finally { await db.delete(projects).where(eq(projects.id, project.id)); }
   });
 

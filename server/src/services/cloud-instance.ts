@@ -9,8 +9,6 @@ const CLOUD_STAGING_EXPERIMENTAL_KEYS: ReadonlySet<string> = new Set([
   "enableCases",
   "enableArtifactsV1",
   "enableChatConnectors",
-  "enableClassicTaskInterface",
-  "enableCombinedInboxTasks",
   "enableConferenceRoomChat",
   "enableDecisions",
   "enableEnvironments",
@@ -34,7 +32,6 @@ const CLOUD_STAGING_EXPERIMENTAL_KEYS: ReadonlySet<string> = new Set([
   "enableSimplifiedEnglishInteractions",
   "enableSmokeLab",
   "enableStatusCards",
-  "enableStreamlinedUi",
   "enableSummaries",
   "enableWorktreeRunExecution",
 ] satisfies ManagedExperimentalFeatureKey[]);

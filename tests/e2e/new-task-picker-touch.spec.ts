@@ -38,7 +38,8 @@ async function swipeToLastOption(page: Page, picker: Locator, list = picker.getB
         };
       }, targetHandle);
       if (target.y >= bounds.y && target.y + target.height <= bounds.y + bounds.height) break;
-      const x = bounds.x + bounds.width / 2;
+      // Start at the scroll container edge, outside sliders and selectable rows.
+      const x = bounds.x + 2;
       const y = bounds.y + bounds.height - 20;
       const distance = Math.min(180, bounds.height - 40);
       await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
@@ -86,15 +87,76 @@ test("touch scroll observation stays valid when momentum finishes between browse
   await expect(picker).toBeVisible();
 });
 
+test("new-task composer follows a panning visual viewport while typing", async ({ page, request }) => {
+  const company = await json(await request.post("/api/companies", {
+    data: { name: `Keyboard viewport ${randomUUID()}` },
+  }));
+  await json(await request.post(`/api/companies/${company.id}/agents`, {
+    data: { name: "CEO", role: "ceo", adapterType: "codex_local", runner: "legacy", runtimeConfig: { heartbeat: { enabled: false } } },
+  }));
+  await page.goto(`/${company.issuePrefix}/dashboard`);
+  await page.getByRole("button", { name: "Open sidebar" }).tap();
+  await page.getByRole("dialog", { name: "Navigation sidebar" }).getByRole("button", { name: /^new task$/i }).tap();
+
+  const dialog = page.getByRole("dialog", { name: "New task", exact: true });
+  const editor = dialog.getByRole("textbox", { name: "editable markdown" });
+  const composer = dialog.locator(".paperclip-task-chat-composer");
+  await editor.tap();
+  await expect(editor).toBeFocused();
+
+  const expectAboveKeyboard = async (top: number, height: number) => {
+    await expect.poll(() => dialog.evaluate((element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      return [Math.round(top), Math.round(bottom)];
+    })).toEqual([top, top + height]);
+    const composerBounds = (await composer.boundingBox())!;
+    expect(composerBounds.y).toBeGreaterThanOrEqual(top);
+    const keyboardGap = top + height - composerBounds.y - composerBounds.height;
+    expect(keyboardGap).toBeGreaterThanOrEqual(0);
+    expect(keyboardGap).toBeLessThanOrEqual(36);
+    await expect(editor).toBeFocused();
+  };
+
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, "height", { configurable: true, value: 360 });
+    Object.defineProperty(viewport, "offsetTop", { configurable: true, value: 300 });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  await expectAboveKeyboard(300, 360);
+
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, "offsetTop", { configurable: true, value: 330 });
+    viewport.dispatchEvent(new Event("scroll"));
+  });
+  await expectAboveKeyboard(330, 360);
+  await page.keyboard.insertText("Continue typing above the keyboard");
+  await expect(editor).toContainText("Continue typing above the keyboard");
+  await expect(dialog.getByRole("button", { name: "Create task" })).toBeInViewport();
+
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Reflect.deleteProperty(viewport, "height");
+    Reflect.deleteProperty(viewport, "offsetTop");
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  await expectAboveKeyboard(0, 844);
+  await expect(editor).toContainText("Continue typing above the keyboard");
+});
+
 test("new-task assignee, model, and project sheets scroll by touch and retain the selected values", async ({ page, request, browserName }, testInfo) => {
   test.skip(browserName !== "chromium", "Native touch drags use Chromium's input protocol.");
   const company = await json(await request.post("/api/companies", {
     data: { name: `Touch pickers ${randomUUID()}` },
   }));
+  const ceo = await json(await request.post(`/api/companies/${company.id}/agents`, {
+    data: { name: "CEO", role: "ceo", adapterType: "codex_local", runner: "legacy", adapterConfig: { model: "gpt-6-sol" }, runtimeConfig: { heartbeat: { enabled: false } } },
+  }));
   for (let index = 1; index <= 22; index += 1) {
     await json(await request.post(`/api/companies/${company.id}/agents`, {
       data: {
-        name: `Touch Agent ${String(index).padStart(2, "0")}`, role: "engineer",
+        reportsTo: ceo.id, name: `Touch Agent ${String(index).padStart(2, "0")}`, role: "engineer",
         adapterType: "codex_local", runner: "legacy", adapterConfig: { model: "gpt-6-sol" },
         runtimeConfig: { heartbeat: { enabled: false } },
       },
@@ -111,8 +173,14 @@ test("new-task assignee, model, and project sheets scroll by touch and retain th
     })),
   }));
   await page.goto(`/${company.issuePrefix}/dashboard`);
-  await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("button", { name: "New Task", exact: true }).tap();
+  await page.getByRole("button", { name: "Open sidebar" }).tap();
+  await page.getByRole("dialog", { name: "Navigation sidebar" }).getByRole("button", { name: /^new task$/i }).tap();
   const draft = page.getByRole("textbox", { name: "editable markdown" });
+  await expect(draft).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "New task" }).getByRole("button", { name: "Open sidebar" })).toBeFocused();
+  await page.setViewportSize({ width: 740, height: 844 });
+  expect((await page.getByRole("dialog", { name: "New task" }).boundingBox())?.width).toBe(740);
+  await page.setViewportSize({ width: 390, height: 844 });
   await draft.fill("Keep this touch selection draft");
   const assigneeTrigger = page.getByRole("button", { name: "Select assignee", exact: true });
   const modelTrigger = page.getByRole("button", { name: "Select model and effort", exact: true });
@@ -132,11 +200,11 @@ test("new-task assignee, model, and project sheets scroll by touch and retain th
     return control.width / sheet.width;
   }).toBeGreaterThan(0.8);
   // Short screens must also let a finger reach the settings below the fold.
-  const effort = picker.getByRole("slider", { name: "Effort" });
-  const effortBeforeScroll = await effort.inputValue();
+  const speed = picker.getByRole("button", { name: "Fast mode" });
+  await expect(picker.getByRole("group", { name: "Thinking" }).getByRole("button", { name: "High", exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 200 });
-  await swipeToLastOption(page, picker, picker.getByTestId("composer-run-settings-view"), effort);
-  await expect(effort).toHaveValue(effortBeforeScroll);
+  await swipeToLastOption(page, picker, picker.getByTestId("composer-run-settings-view"), speed);
+  await expect(speed).toHaveAttribute("aria-pressed", "false");
   await page.screenshot({ path: testInfo.outputPath("settings-after-touch-scroll.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Choose exact model" }).tap();
@@ -185,17 +253,208 @@ test("new-task assignee, model, and project sheets scroll by touch and retain th
   await expect(modelTrigger).toContainText("Touch Model 01");
 });
 
+test("task model settings preserve the draft and send overrides for the assigned agent", async ({ page, request }) => {
+  const company = await json(await request.post("/api/companies", {
+    data: { name: `Task model settings ${randomUUID()}` },
+  }));
+  const agent = await json(await request.post(`/api/companies/${company.id}/agents`, {
+    data: { name: "CEO", role: "ceo", adapterType: "codex_local", runner: "legacy",
+      adapterConfig: { model: "gpt-6.2-sol" }, runtimeConfig: { heartbeat: { enabled: false } } },
+  }));
+  const issue = await json(await request.post(`/api/companies/${company.id}/issues`, {
+    data: { title: "Follow-up fixture", status: "backlog", assigneeAgentId: agent.id },
+  }));
+  await page.goto(`/${company.issuePrefix}/issues/${issue.identifier}`);
+  const draft = page.getByRole("textbox", { name: "editable markdown" });
+  await draft.fill("Preserve this task follow-up");
+  await page.getByRole("button", { name: "Select model and effort" }).tap();
+
+  const sheet = page.getByRole("dialog", { name: "Select model and effort" });
+  await expect(sheet.getByRole("button", { name: "Choose assignee" })).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Choose exact model" }).tap();
+  await page.setViewportSize({ width: 390, height: 430 });
+  await sheet.getByRole("option", { name: /gpt-6\.2-astra/i }).tap();
+  await expect(sheet.getByRole("button", { name: "Choose exact model" })).toContainText("gpt-6.2-astra");
+  await sheet.getByRole("button", { name: "Ultra", exact: true }).tap();
+  await sheet.getByRole("button", { name: "Fast mode" }).tap();
+  await expect(sheet.getByRole("button", { name: "Fast mode" })).toHaveAttribute("aria-pressed", "true");
+  await sheet.getByRole("button", { name: "Close picker" }).tap();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(draft).toHaveText("Preserve this task follow-up");
+
+  // Capture the exact follow-up without waking the fixture agent.
+  const issuePath = `/api/issues/${issue.identifier}`;
+  await page.route(`**${issuePath}`, (route) => route.request().method() === "PATCH"
+    ? route.fulfill({ json: issue })
+    : route.continue());
+  const mutation = page.waitForRequest((request) => request.method() === "PATCH" && new URL(request.url()).pathname === issuePath);
+  await page.getByRole("button", { name: "Send", exact: true }).tap();
+  const body = (await mutation).postDataJSON();
+  expect(body).toMatchObject({
+    comment: "Preserve this task follow-up",
+    assigneeAdapterOverrides: { adapterConfig: { model: "gpt-6.2-astra", modelReasoningEffort: "ultra", fastMode: true } },
+  });
+  expect(body).not.toHaveProperty("assigneeAgentId");
+  expect(body).not.toHaveProperty("assigneeUserId");
+});
+
+test("mobile launch restores the draft, thread, and sidebar without an Inbox screen", async ({ page, request }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  const company = await json(await request.post("/api/companies", {
+    data: { name: `Mobile launch ${randomUUID()}` },
+  }));
+  await json(await request.post(`/api/companies/${company.id}/agents`, {
+    data: { name: "CEO", role: "ceo", adapterType: "codex_local", runner: "legacy",
+      adapterConfig: { model: "gpt-6.2-sol" }, runtimeConfig: { heartbeat: { enabled: false } } },
+  }));
+  const issue = await json(await request.post(`/api/companies/${company.id}/issues`, {
+    data: { title: "Existing mobile thread", status: "backlog" },
+  }));
+  const prefix = `/${company.issuePrefix}`;
+  const thread = `${prefix}/issues/${issue.identifier}`;
+  const draftPath = `${prefix}/new-thread`;
+  const navigation = page.getByRole("dialog", { name: "Navigation sidebar" });
+  const composer = page.getByRole("dialog", { name: "New task", exact: true });
+
+  await page.goto(thread);
+  await expect(page.getByRole("heading", { name: /Existing mobile thread/ }).first()).toBeVisible();
+  await page.goto("/");
+  await expect(page).toHaveURL(new RegExp(`${draftPath}$`));
+  await expect(composer).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toHaveCount(0);
+
+  const draft = composer.getByRole("textbox", { name: "editable markdown" });
+  const header = '[data-slot="mobile-thread-header"]';
+  const draftHeader = (await composer.locator(header).boundingBox())!;
+  const openSidebar = composer.getByRole("button", { name: "Open sidebar" });
+  const draftButton = (await openSidebar.boundingBox())!;
+  await expect(openSidebar).toBeFocused();
+  await expect(openSidebar).toHaveCSS("outline-style", "none");
+  await expect(openSidebar).toHaveCSS("box-shadow", "none");
+  await draft.fill("Keep the mobile draft");
+  await openSidebar.tap();
+  await expect(navigation).toBeVisible();
+  await expect(composer).toBeHidden();
+  expect(new URL(page.url()).searchParams.get("sidebar")).toBe("1");
+  await expect(navigation.getByRole("button", { name: "Open sidebar" })).toHaveCount(0);
+  await expect(navigation.getByRole("link", { name: "Inbox", exact: true })).toHaveCount(0);
+  // The editor remains mounted under the drawer, including during its motion.
+  await expect(page.getByRole("dialog", { name: "New task", exact: true, includeHidden: true })).toBeAttached();
+  expect(await navigation.evaluate((node) => getComputedStyle(node).animationName)).toBe("mobile-sidebar-enter");
+  const close = navigation.getByRole("button", { name: "Close sidebar" });
+  await expect.poll(async () => (await close.boundingBox())?.x ?? 0).toBeGreaterThan(300);
+  const sidebarHeader = (await navigation.locator(header).boundingBox())!;
+  const organization = navigation.locator(header).getByRole("button", { name: /organization switcher/i });
+  await expect(organization).toHaveCount(1);
+  await organization.focus();
+  await expect(organization).toHaveCSS("box-shadow", "none");
+  await close.focus();
+  await expect(close).toHaveCSS("box-shadow", "none");
+  const selectorSize = (await organization.boundingBox())!;
+  const closeButton = (await close.boundingBox())!;
+  expect(selectorSize.x + selectorSize.width).toBeLessThanOrEqual(closeButton.x);
+  expect(selectorSize.y + selectorSize.height / 2).toBeCloseTo(closeButton.y + closeButton.height / 2, 0);
+  expect(sidebarHeader.height).toBe(draftHeader.height);
+  expect(closeButton.width).toBe(draftButton.width);
+  expect(closeButton.height).toBe(draftButton.height);
+  await close.tap();
+  await expect(navigation).toBeHidden();
+  await expect(draft).toHaveText("Keep the mobile draft");
+  await expect(page).toHaveURL(new RegExp(`${draftPath}$`));
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await composer.getByRole("button", { name: "Open sidebar" }).tap();
+  await expect(navigation).toBeVisible();
+  expect(await navigation.evaluate((node) => getComputedStyle(node).animationName)).toBe("none");
+  await navigation.getByRole("link", { name: /Existing mobile thread/ }).tap();
+  await expect(page).toHaveURL(new RegExp(`${thread}$`));
+  await expect(composer).toBeHidden();
+  const taskHeader = page.locator(header).filter({ has: page.getByRole("heading", { name: /Existing mobile thread/ }) });
+  await expect(taskHeader).toBeVisible();
+  expect((await taskHeader.boundingBox())!.height).toBe(draftHeader.height);
+  await expect(page.getByRole("button", { name: "Open in Browser", exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /Existing mobile thread/ }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Open sidebar" }).tap();
+  await page.reload();
+  await expect(navigation).toBeVisible();
+  await close.tap();
+  await expect(navigation).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`${thread}$`));
+  await page.getByRole("button", { name: "Open sidebar" }).tap();
+  await page.goBack();
+  await expect(navigation).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`${thread}$`));
+
+  await page.goto(`${prefix}/inbox`);
+  await expect(navigation).toBeVisible();
+  await expect(page).toHaveURL((url) => url.pathname === draftPath && url.searchParams.get("sidebar") === "1");
+  await navigation.getByRole("link", { name: "Search", exact: true }).tap();
+  await expect(navigation).toBeHidden();
+  await expect(page).toHaveURL(/\/search/);
+  await expect(page.locator(header).getByRole("heading", { name: "Search", exact: true })).toBeVisible();
+  expect((await page.locator(header).boundingBox())!.height).toBe(draftHeader.height);
+  await expect(page.getByRole("button", { name: "Open in Browser", exact: true })).toHaveCount(0);
+
+  await page.goto(`${prefix}/issues`);
+  await expect(page.locator(header).getByRole("button", { name: "Open sidebar" })).toBeVisible();
+  expect((await page.locator(header).boundingBox())!.height).toBe(draftHeader.height);
+  await expect(page.getByRole("button", { name: "Open in Browser", exact: true })).toHaveCount(0);
+
+  await page.goto(`${prefix}/company/settings/general`);
+  await expect(page).toHaveURL(/\/company\/settings\/general$/);
+  await expect(composer).toBeHidden();
+  const settingsHeader = page.locator(header);
+  await expect(settingsHeader.getByRole("heading")).toBeVisible();
+  expect((await settingsHeader.boundingBox())!.height).toBe(draftHeader.height);
+  await expect(page.locator("select").filter({ has: page.locator('option[value="general"]') })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open in Browser", exact: true })).toHaveCount(0);
+  await settingsHeader.getByRole("button", { name: "Open sidebar" }).tap();
+  await navigation.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Appearance" }).tap();
+  await expect(page).toHaveURL(/\/company\/settings\/appearance$/);
+  await expect(navigation).toBeHidden();
+  await page.goto(draftPath);
+  await expect(draft).toHaveText("Keep the mobile draft");
+  await json(await request.post(`/api/companies/${company.id}/projects`, {
+    data: { name: "Mobile launch project" },
+  }));
+  await page.reload();
+  await composer.getByRole("button", { name: "Project", exact: true }).tap();
+  await page.getByRole("dialog", { name: "Select project" })
+    .getByRole("button", { name: "Mobile launch project" }).tap();
+  await composer.getByRole("button", { name: "Create task" }).tap();
+  await expect(page).toHaveURL(new RegExp(`${prefix}/issues/[^/]+$`));
+  await expect(composer).toBeHidden();
+});
+
 test.describe("desktop picker scrolling", () => {
   test.use({ viewport: { width: 1280, height: 900 }, hasTouch: false, isMobile: false });
+
+  test("desktop launch retains the Inbox destination", async ({ page, request }) => {
+    const company = await json(await request.post("/api/companies", {
+      data: { name: `Desktop Inbox ${randomUUID()}` },
+    }));
+    await json(await request.post(`/api/companies/${company.id}/agents`, {
+      data: { name: "CEO", role: "ceo", adapterType: "codex_local", runner: "legacy",
+        runtimeConfig: { heartbeat: { enabled: false } } },
+    }));
+    await page.goto(`/${company.issuePrefix}/dashboard`);
+    await page.goto("/");
+    await expect(page).toHaveURL((url) => url.pathname.endsWith("/issues") && url.searchParams.get("view") === "mine" && !url.searchParams.has("sidebar"));
+    await expect(page.getByRole("dialog", { name: "New task", exact: true })).toBeHidden();
+  });
 
   test("mouse wheels scroll nested model, assignee, and project lists without losing the draft", async ({ page, request }) => {
     const company = await json(await request.post("/api/companies", {
       data: { name: `Wheel pickers ${randomUUID()}` },
     }));
+    const ceo = await json(await request.post(`/api/companies/${company.id}/agents`, {
+      data: { name: "CEO", role: "ceo", adapterType: "codex_local", runner: "legacy", adapterConfig: { model: "gpt-6-sol" }, runtimeConfig: { heartbeat: { enabled: false } } },
+    }));
     for (let index = 1; index <= 22; index += 1) {
       await json(await request.post(`/api/companies/${company.id}/agents`, {
         data: {
-          name: `Wheel Agent ${String(index).padStart(2, "0")}`, role: "engineer",
+          reportsTo: ceo.id, name: `Wheel Agent ${String(index).padStart(2, "0")}`, role: "engineer",
           adapterType: "codex_local", runner: "legacy", adapterConfig: { model: "gpt-6-sol" },
           runtimeConfig: { heartbeat: { enabled: false } },
         },

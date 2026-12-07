@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "../lib/utils";
+import { ProjectTile, type ProjectTileProps } from "./ProjectTile";
 
 type IssueGroupHeaderProps = {
   label: string;
+  project?: Pick<ProjectTileProps, "icon" | "color"> | null;
   collapsible?: boolean;
   collapsed?: boolean;
   onToggle?: () => void;
@@ -13,12 +15,25 @@ type IssueGroupHeaderProps = {
 
 export function IssueGroupHeader({
   label,
+  project,
   collapsible = false,
   collapsed = false,
   onToggle,
   trailing,
   className,
 }: IssueGroupHeaderProps) {
+  const heading = (
+    <>
+      {project && (
+        <span data-slot="task-project-group-icon" className="inline-flex shrink-0" aria-hidden="true">
+          <ProjectTile icon={project.icon} color={project.color} size="xs" />
+        </span>
+      )}
+      <span className="truncate text-sm font-semibold uppercase tracking-wide">
+        {label}
+      </span>
+    </>
+  );
   return (
     <div className={cn("flex items-center py-1.5 pl-1 pr-3", className)}>
       {collapsible ? (
@@ -35,15 +50,11 @@ export function IssueGroupHeader({
               className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", !collapsed && "rotate-90")}
             />
           </span>
-          <span className="truncate text-sm font-semibold uppercase tracking-wide">
-            {label}
-          </span>
+          {heading}
         </button>
       ) : (
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-sm font-semibold uppercase tracking-wide">
-            {label}
-          </span>
+          {heading}
         </div>
       )}
       {trailing ? <div className="ml-auto">{trailing}</div> : null}

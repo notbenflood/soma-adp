@@ -94,6 +94,7 @@ export async function promptSecrets(current?: SecretsConfig): Promise<SecretsCon
   }
 
   return {
+    ...base,
     provider: provider as SecretProvider,
     strictMode,
     localEncrypted: {

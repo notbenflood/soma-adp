@@ -43,7 +43,7 @@ function boardActor(companyId: string, userId: string): Express.Request["actor"]
 }
 
 function agentActor(companyId: string, agentId: string): Express.Request["actor"] {
-  return { type: "agent", agentId, companyId, source: "agent_jwt" };
+  return { type: "agent", agentId, companyId, runId: null, source: "agent_jwt" };
 }
 
 async function createApp(db: Db, actor: Express.Request["actor"]) {
@@ -63,7 +63,7 @@ async function createApp(db: Db, actor: Express.Request["actor"]) {
   return app;
 }
 
-describeEmbeddedPostgres("issue access grant and locked edge routes", { concurrent: false }, () => {
+describeEmbeddedPostgres("company-wide task relation visibility", { concurrent: false }, () => {
   let db!: Db;
   let tempDb: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | null = null;
   const previousPrivacyMode = process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
@@ -214,202 +214,7 @@ describeEmbeddedPostgres("issue access grant and locked edge routes", { concurre
     };
   }
 
-  it("requires explicit owner/admin break-glass and records both audit evidence and an owner-visible notice", async () => {
-    const fixture = await seedFixture();
-    const adminApp = await createApp(db, boardActor(fixture.companyId, fixture.adminId));
-    const memberApp = await createApp(db, boardActor(fixture.companyId, fixture.memberId));
-
-    await request(adminApp).get(`/api/issues/${fixture.privateIssueId}`).expect(404);
-    await request(memberApp).get(`/api/issues/${fixture.privateIssueId}?breakGlass=true`).expect(404);
-
-    const accessed = await request(adminApp)
-      .get(`/api/issues/${fixture.privateIssueId}?breakGlass=true`);
-    expect(accessed.status, JSON.stringify(accessed.body)).toBe(200);
-    expect(accessed.body.id).toBe(fixture.privateIssueId);
-
-    const auditRows = await db.select().from(activityLog);
-    expect(auditRows).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        action: "issue.break_glass_read",
-        actorType: "user",
-        actorId: fixture.adminId,
-        entityType: "issue",
-        entityId: fixture.privateIssueId,
-      }),
-    ]));
-    const notices = await db.select().from(issueComments);
-    expect(notices).toEqual([
-      expect.objectContaining({
-        issueId: fixture.privateIssueId,
-        authorType: "system",
-        presentation: expect.objectContaining({
-          kind: "system_notice",
-          title: "Break-glass access used",
-          tone: "warning",
-        }),
-      }),
-    ]);
-  }, 20_000);
-
-  it("auto-grants child-subtree access on assignment and keeps it sticky until revoke", async () => {
-    const fixture = await seedFixture();
-    const ownerApp = await createApp(db, boardActor(fixture.companyId, fixture.ownerId));
-
-    const assigned = await request(ownerApp)
-      .patch(`/api/issues/${fixture.privateChild.id}`)
-      .send({ assigneeAgentId: fixture.assignedAgent.id });
-    expect(assigned.status, JSON.stringify(assigned.body)).toBe(200);
-
-    await request(ownerApp)
-      .patch(`/api/issues/${fixture.privateChild.id}`)
-      .send({ assigneeAgentId: fixture.assignedAgent.id })
-      .expect(200);
-    await request(ownerApp)
-      .patch(`/api/issues/${fixture.privateChild.id}`)
-      .send({ assigneeAgentId: null })
-      .expect(200);
-    const unassignedIssue = await db.select().from(issues).then((rows) => rows.find((row) => row.id === fixture.privateChild.id));
-    expect(unassignedIssue?.assigneeAgentId).toBeNull();
-
-    const grants = await db.select().from(issueAccessGrants);
-    expect(grants).toHaveLength(1);
-    expect(grants[0]).toMatchObject({
-      issueId: fixture.privateChild.id,
-      subjectType: "agent",
-      subjectId: fixture.assignedAgent.id,
-      source: "assignment",
-      grantedByUserId: fixture.ownerId,
-      revokedAt: null,
-    });
-
-    const readableBeforeRevoke = await request(await createApp(
-      db,
-      agentActor(fixture.companyId, fixture.assignedAgent.id),
-    )).get(`/api/issues/${fixture.privateChild.id}`);
-    expect(readableBeforeRevoke.status).toBe(200);
-
-    await request(ownerApp)
-      .post(`/api/issues/${fixture.privateChild.id}/access-grants/${grants[0]!.id}/revoke`)
-      .send({})
-      .expect(200);
-    const deniedAfterRevoke = await request(await createApp(
-      db,
-      agentActor(fixture.companyId, fixture.assignedAgent.id),
-    )).get(`/api/issues/${fixture.privateChild.id}`);
-    expect(deniedAfterRevoke.status).toBe(404);
-    expect(deniedAfterRevoke.body.error).toBe("Issue not found");
-  }, 20_000);
-
-  it("creates and enriches explicit grants idempotently while rejecting unauthorized and open shares", async () => {
-    const fixture = await seedFixture();
-    const ownerApp = await createApp(db, boardActor(fixture.companyId, fixture.ownerId));
-    const nonreaderApp = await createApp(db, boardActor(fixture.companyId, fixture.memberId));
-
-    await request(nonreaderApp)
-      .post(`/api/issues/${fixture.privateIssueId}/access-grants`)
-      .send({ subjectType: "agent", subjectId: fixture.sharedAgent.id })
-      .expect(404);
-    await request(nonreaderApp)
-      .patch(`/api/issues/${fixture.privateIssueId}`)
-      .send({ assigneeAgentId: fixture.assignedAgent.id })
-      .expect(404);
-    const openShare = await request(ownerApp)
-      .post(`/api/issues/${fixture.openIssue.id}/access-grants`)
-      .send({ subjectType: "agent", subjectId: fixture.sharedAgent.id });
-    expect(openShare.status).toBe(409);
-    expect(openShare.body.error).toContain("Open issues");
-
-    const first = await request(ownerApp)
-      .post(`/api/issues/${fixture.privateIssueId}/access-grants`)
-      .send({ subjectType: "agent", subjectId: fixture.sharedAgent.id });
-    expect(first.status, JSON.stringify(first.body)).toBe(201);
-    expect(first.body).toMatchObject({
-      issueId: fixture.privateIssueId,
-      source: "explicit",
-      subjectDisplayName: "Private Helper",
-      subjectInitials: "PH",
-      subjectAvatarUrl: null,
-      agentVisibility: "private",
-    });
-    const duplicate = await request(ownerApp)
-      .post(`/api/issues/${fixture.privateIssueId}/access-grants`)
-      .send({ subjectType: "agent", subjectId: fixture.sharedAgent.id });
-    expect(duplicate.status).toBe(200);
-    expect(duplicate.body.id).toBe(first.body.id);
-
-    await request(ownerApp)
-      .post(`/api/issues/${fixture.privateIssueId}/access-grants`)
-      .send({ subjectType: "user", subjectId: fixture.sharedUserId })
-      .expect(201);
-    const listed = await request(ownerApp).get(`/api/issues/${fixture.privateIssueId}/access-grants`);
-    expect(listed.status, JSON.stringify(listed.body)).toBe(200);
-    expect(listed.body).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        subjectId: fixture.sharedUserId,
-        subjectDisplayName: "Uma User",
-        subjectAvatarUrl: "https://example.test/uma.png",
-        subjectInitials: "UU",
-        agentVisibility: null,
-      }),
-    ]));
-    expect(await db.select().from(issueAccessGrants)).toHaveLength(2);
-    const createdActivities = await db.select().from(activityLog);
-    expect(createdActivities.filter((row) => row.action === "issue_access_grant.created")).toHaveLength(2);
-  }, 20_000);
-
-  it("keeps private project metadata hidden from user and agent issue grantees", async () => {
-    const fixture = await seedFixture();
-    await db.insert(issueAccessGrants).values([
-      {
-        issueId: fixture.privateIssueId,
-        subjectType: "user",
-        subjectId: fixture.sharedUserId,
-        source: "explicit",
-        grantedByUserId: fixture.ownerId,
-      },
-      {
-        issueId: fixture.privateIssueId,
-        subjectType: "agent",
-        subjectId: fixture.sharedAgent.id,
-        source: "explicit",
-        grantedByUserId: fixture.ownerId,
-      },
-    ]);
-
-    const granteeApps = [
-      await createApp(db, boardActor(fixture.companyId, fixture.sharedUserId)),
-      await createApp(db, agentActor(fixture.companyId, fixture.sharedAgent.id)),
-    ];
-
-    for (const app of granteeApps) {
-      const detail = await request(app).get(`/api/issues/${fixture.privateIssueId}`);
-      expect(detail.status, JSON.stringify(detail.body)).toBe(200);
-      expect(detail.body.projectId).toBe(fixture.privateProject.id);
-      expect(detail.body.project).toBeNull();
-
-      const heartbeatContext = await request(app)
-        .get(`/api/issues/${fixture.privateIssueId}/heartbeat-context`);
-      expect(heartbeatContext.status, JSON.stringify(heartbeatContext.body)).toBe(200);
-      expect(heartbeatContext.body.issue.projectId).toBe(fixture.privateProject.id);
-      expect(heartbeatContext.body.project).toBeNull();
-
-      await request(app).get(`/api/projects/${fixture.privateProject.id}`).expect(404);
-
-      const projectList = await request(app)
-        .get(`/api/companies/${fixture.companyId}/projects`);
-      expect(projectList.status, JSON.stringify(projectList.body)).toBe(200);
-      expect(projectList.body.map((project: { id: string }) => project.id))
-        .not.toContain(fixture.privateProject.id);
-
-      const projectSearch = await request(app)
-        .get(`/api/companies/${fixture.companyId}/search?q=Secret%20launch&scope=projects`);
-      expect(projectSearch.status, JSON.stringify(projectSearch.body)).toBe(200);
-      expect(projectSearch.body.results.map((project: { id: string }) => project.id))
-        .not.toContain(fixture.privateProject.id);
-    }
-  }, 20_000);
-
-  it("returns exact locked stubs only through visible blocker and mention edges", async () => {
+  it("shows same-company task records consistently through blocker, mention, detail, list, and search", async () => {
     const fixture = await seedFixture();
     const visibleIssue = await db.insert(issues).values({
       companyId: fixture.companyId,
@@ -439,24 +244,22 @@ describeEmbeddedPostgres("issue access grant and locked edge routes", { concurre
     const app = await createApp(db, boardActor(fixture.companyId, fixture.memberId));
     const detail = await request(app).get(`/api/issues/${visibleIssue.id}`);
     expect(detail.status, JSON.stringify(detail.body)).toBe(200);
-    const expectedStub = { id: fixture.privateIssueId, identifier: "PRV-1", locked: true };
-    expect(detail.body.blockedBy).toEqual([expectedStub]);
-    expect(detail.body.relatedWork.outbound[0].issue).toEqual(expectedStub);
-    expect(JSON.stringify(detail.body)).not.toContain("Confidential root");
+    const expectedIssue = { id: fixture.privateIssueId, identifier: "PRV-1", title: "Confidential root" };
+    expect(detail.body.blockedBy).toMatchObject([expectedIssue]);
+    expect(detail.body.relatedWork.outbound[0].issue).toMatchObject(expectedIssue);
 
-    const direct = await request(app).get(`/api/issues/${fixture.privateIssueId}`);
-    expect(direct.status).toBe(404);
+    await request(app).get(`/api/issues/${fixture.privateIssueId}`).expect(200);
 
     const list = await request(app)
       .get(`/api/companies/${fixture.companyId}/issues?includeBlockedBy=true`);
     expect(list.status, JSON.stringify(list.body)).toBe(200);
-    expect(list.body.map((row: { id: string }) => row.id)).not.toContain(fixture.privateIssueId);
+    expect(list.body.map((row: { id: string }) => row.id)).toContain(fixture.privateIssueId);
     const visibleRow = list.body.find((row: { id: string }) => row.id === visibleIssue.id);
-    expect(visibleRow.blockedBy).toEqual([expectedStub]);
+    expect(visibleRow.blockedBy).toMatchObject([expectedIssue]);
 
     const search = await request(app)
       .get(`/api/companies/${fixture.companyId}/search?q=Confidential%20root&scope=issues`);
     expect(search.status).toBe(200);
-    expect(search.body.results.map((row: { id: string }) => row.id)).not.toContain(fixture.privateIssueId);
+    expect(search.body.results.map((row: { id: string }) => row.id)).toContain(fixture.privateIssueId);
   }, 20_000);
 });

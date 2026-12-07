@@ -7,8 +7,169 @@ import { Popover, PopoverContent, PopoverTrigger } from "./popover"
 
 export const nativeSelectClassName = "w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
-export function NativeSelect({ className, ...props }: React.ComponentProps<"select">) {
-  return <select {...props} className={cn(nativeSelectClassName, className)} />
+type NativeSelectProps = React.ComponentProps<"select">;
+
+type NativeOption = {
+  label: string;
+  value: string;
+  index: number;
+  disabled: boolean;
+  group?: string;
+};
+
+function nativeOptions(children: React.ReactNode): NativeOption[] {
+  const result: NativeOption[] = [];
+  const visit = (nodes: React.ReactNode, group?: string, disabled = false) => {
+    React.Children.forEach(nodes, node => {
+      if (!React.isValidElement(node)) return;
+      const props = node.props as React.ComponentProps<"option">;
+      if (node.type === "option") {
+        const label = React.Children.toArray(props.children).join("");
+        result.push({
+          label: props.label ?? label,
+          value: String(props.value ?? label),
+          index: result.length,
+          disabled: disabled || Boolean(props.disabled),
+          group,
+        });
+      } else if (node.type === "optgroup") {
+        visit(props.children, props.label, Boolean(props.disabled));
+      } else if (node.type === React.Fragment) {
+        visit(props.children, group, disabled);
+      }
+    });
+  };
+  visit(children);
+  return result;
+}
+
+/** Styled picker with a hidden form control for native value and change semantics. */
+export function NativeSelect({
+  children,
+  className,
+  disabled,
+  id,
+  onChange,
+  onInvalid,
+  ref,
+  style,
+  tabIndex,
+  title,
+  ...props
+}: NativeSelectProps) {
+  const nativeRef = React.useRef<HTMLSelectElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const resetting = React.useRef(false);
+  const [selection, setSelection] = React.useState(-1);
+  const [validationMessage, setValidationMessage] = React.useState("");
+  const validationId = React.useId();
+  const options = nativeOptions(children);
+  React.useImperativeHandle(ref, () => nativeRef.current!, []);
+  React.useLayoutEffect(() => {
+    setSelection(nativeRef.current?.selectedIndex ?? -1);
+    if (validationMessage && nativeRef.current?.validity.valid) setValidationMessage("");
+  });
+  React.useEffect(() => {
+    const select = nativeRef.current;
+    const form = select?.form;
+    if (!form || !select) return;
+    const onReset = () => {
+      resetting.current = true;
+      queueMicrotask(() => {
+        resetting.current = false;
+        if (props.value !== undefined) select.value = String(props.value);
+        setSelection(select.selectedIndex);
+        setValidationMessage("");
+      });
+    };
+    form.addEventListener("reset", onReset, true);
+    return () => form.removeEventListener("reset", onReset, true);
+  }, [props.form, props.value]);
+
+  const triggerProps = Object.fromEntries(
+    Object.entries(props).filter(([key]) => key.startsWith("aria-") || key.startsWith("data-")),
+  );
+  const selected = options[selection];
+  const sections: Array<{ label?: string; items: NativeOption[] }> = [];
+  for (const option of options) {
+    const last = sections.at(-1);
+    if (last && last.label === option.group) last.items.push(option);
+    else sections.push({ label: option.group, items: [option] });
+  }
+  const renderOption = (option: NativeOption) => (
+    <SelectItem key={option.index} value={String(option.index)} data-value={option.value} disabled={option.disabled}>
+      {option.label}
+    </SelectItem>
+  );
+  const formProps = Object.fromEntries(
+    Object.entries(props).filter(([key]) => !key.startsWith("aria-") && !key.startsWith("data-")),
+  );
+  return (
+    // Use the provider without Radix’s extra form control. The select below owns
+    // submission, validation and unencoded option values.
+    <SelectPrimitive.unstable_Provider
+      disabled={disabled || options.length === 0}
+      required={props.required}
+      dir={props.dir === "rtl" || props.dir === "ltr" ? props.dir : undefined}
+      value={selected ? String(selected.index) : ""}
+      onValueChange={value => {
+        const select = nativeRef.current;
+        if (resetting.current || !select || select.selectedIndex === Number(value)) return;
+        select.selectedIndex = Number(value);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }}
+    >
+      <SelectTrigger
+        {...triggerProps}
+        ref={triggerRef}
+        id={id}
+        style={style}
+        tabIndex={tabIndex}
+        title={title}
+        aria-invalid={validationMessage ? true : props["aria-invalid"]}
+        aria-describedby={[props["aria-describedby"], validationMessage ? validationId : undefined].filter(Boolean).join(" ") || undefined}
+        className={cn(nativeSelectClassName, "min-w-0 justify-between", className)}
+      >
+        <SelectValue placeholder="Select…" />
+      </SelectTrigger>
+      <select
+        {...formProps}
+        hidden
+        aria-hidden="true"
+        tabIndex={-1}
+        disabled={disabled}
+        ref={nativeRef}
+        onChange={event => {
+          setSelection(event.currentTarget.selectedIndex);
+          onChange?.(event);
+        }}
+        onInvalid={event => {
+          onInvalid?.(event);
+          if (!event.defaultPrevented) {
+            event.preventDefault();
+            setValidationMessage(event.currentTarget.validationMessage);
+            triggerRef.current?.focus();
+          }
+        }}
+      >
+        {children}
+      </select>
+      {validationMessage && <span id={validationId} role="alert" className="block text-xs text-destructive">{validationMessage}</span>}
+      <SelectContent
+        position="popper"
+        align="start"
+        aria-label={props["aria-label"]}
+        aria-labelledby={props["aria-labelledby"]}
+      >
+        {sections.map(({ label, items }) => label ? (
+          <SelectGroup key={items[0].index}>
+            <SelectLabel>{label}</SelectLabel>
+            {items.map(renderOption)}
+          </SelectGroup>
+        ) : items.map(renderOption))}
+      </SelectContent>
+    </SelectPrimitive.unstable_Provider>
+  );
 }
 
 // Shared with searchable picker triggers so their size and states match Select.

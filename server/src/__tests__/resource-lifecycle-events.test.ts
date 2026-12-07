@@ -2,13 +2,13 @@ import { createAgentLifecycle, configureAgentLifecycle } from "../services/agent
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { and, eq, ne, sql } from "drizzle-orm";
-import { agentApiKeys, agents, budgetPolicies, companies, costEvents, createDb, pluginCompanySettings, pluginLifecycleAcknowledgments, plugins, projects, resourceLifecycleEvents, type Db } from "@paperclipai/db";
+import { agentApiKeys, agents, approvals, budgetPolicies, companies, costEvents, createDb, pluginCompanySettings, pluginLifecycleAcknowledgments, plugins, projects, resourceLifecycleEvents, type Db } from "@paperclipai/db";
 import { createHostClientHandlers } from "@paperclipai/plugin-sdk";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { agentService } from "../services/agents.js";
 import { approvalService } from "../services/approvals.js";
-import { budgetService, flushBudgetEvaluationWork } from "../services/budgets.js";
+import { budgetService } from "../services/budgets.js";
 import { projectService } from "../services/projects.js";
 import { recordResourceCreationEvent } from "../services/resource-lifecycle-events.js";
 import { pluginLifecycleInbox } from "../services/plugin-lifecycle-inbox.js";
@@ -60,7 +60,7 @@ describePostgres("Resource lifecycle events", () => {
   it("records pending hires only after approval and ignores repeated approval", async () => {
     const agent = await createAgent("pending_approval");
     expect(await events()).toEqual([]);
-    const approval = await approvalService(db).create(companyId, { type: "hire_agent", status: "pending", payload: { agentId: agent.id } });
+    const [approval] = await db.insert(approvals).values({ companyId, type: "hire_agent", status: "pending", payload: { agentId: agent.id } }).returning();
     await approvalService(db).approve(approval.id, "fixture-board");
     await approvalService(db).approve(approval.id, "fixture-board");
     await createAgentLifecycle(db).approveHire(agent.id);
@@ -68,7 +68,7 @@ describePostgres("Resource lifecycle events", () => {
   });
 
   it("records legacy approvals that create the agent at approval time", async () => {
-    const approval = await approvalService(db).create(companyId, { type: "hire_agent", status: "pending", payload: { name: "Legacy hire", adapterType: "process" } });
+    const [approval] = await db.insert(approvals).values({ companyId, type: "hire_agent", status: "pending", payload: { name: "Legacy hire", adapterType: "process" } }).returning();
     await approvalService(db).approve(approval.id, "fixture-board");
     const [intent] = await events();
     if (intent) await worker.process(intent.resourceId);
@@ -78,7 +78,7 @@ describePostgres("Resource lifecycle events", () => {
 
   it("does not allocate for rejected or terminated hires", async () => {
     const agent = await createAgent("pending_approval");
-    const approval = await approvalService(db).create(companyId, { type: "hire_agent", status: "pending", payload: { agentId: agent.id } });
+    const [approval] = await db.insert(approvals).values({ companyId, type: "hire_agent", status: "pending", payload: { agentId: agent.id } }).returning();
     await approvalService(db).reject(approval.id, "fixture-board");
     await createAgent("terminated");
     expect(await events()).toEqual([expect.objectContaining({ action: "terminate", resourceId: agent.id })]);
@@ -87,7 +87,7 @@ describePostgres("Resource lifecycle events", () => {
   it("rolls back hire rejection if termination cannot record its hook, allowing a retry", async () => {
     const agent = await createAgent("pending_approval");
     const service = approvalService(db);
-    const approval = await service.create(companyId, { type: "hire_agent", status: "pending", payload: { agentId: agent.id } });
+    const [approval] = await db.insert(approvals).values({ companyId, type: "hire_agent", status: "pending", payload: { agentId: agent.id } }).returning();
     await db.execute(sql`ALTER TABLE resource_lifecycle_events ADD CONSTRAINT fixture_reject_hook CHECK (false) NOT VALID`);
     try {
       await expect(service.reject(approval.id, "fixture-board")).rejects.toThrow();
@@ -154,12 +154,9 @@ describePostgres("Resource lifecycle events", () => {
     await db.insert(budgetPolicies).values({ companyId, scopeType: "agent", scopeId: agent.id, metric: "billed_cents", windowKind: "calendar_month_utc", amount: 100, notifyEnabled: false });
     const [event] = await db.insert(costEvents).values({ companyId, agentId: agent.id, provider: "fixture", model: "fixture", costCents: 150, occurredAt: new Date() }).returning();
     await service.evaluateCostEvent(event);
-    await flushBudgetEvaluationWork(db, { companyId });
     await service.evaluateCostEvent(event);
-    await flushBudgetEvaluationWork(db, { companyId });
     expect(await agentService(db).getById(agent.id)).toMatchObject({ status: "paused", pauseReason: "budget" });
     await service.upsertPolicy(companyId, { scopeType: "agent", scopeId: agent.id, amount: 200 }, "fixture-board");
-    await flushBudgetEvaluationWork(db, { companyId });
     await worker.process(agent.id);
     expect(await agentService(db).getById(agent.id)).toMatchObject({ status: "idle", pauseReason: null });
     expect((await events()).sort((a, b) => a.id - b.id).map(row => row.action)).toEqual(["create", "pause", "resume"]);
@@ -204,7 +201,7 @@ describePostgres("Resource lifecycle events", () => {
 
   it("fails creation and activation atomically if the intent cannot be persisted", async () => {
     const pending = await createAgent("pending_approval");
-    const approval = await approvalService(db).create(companyId, { type: "hire_agent", status: "pending", payload: { agentId: pending.id } });
+    const [approval] = await db.insert(approvals).values({ companyId, type: "hire_agent", status: "pending", payload: { agentId: pending.id } }).returning();
     await db.execute(sql`ALTER TABLE resource_lifecycle_events ADD CONSTRAINT fixture_reject_intent CHECK (false) NOT VALID`);
     try {
       await expect(createAgent()).rejects.toThrow();

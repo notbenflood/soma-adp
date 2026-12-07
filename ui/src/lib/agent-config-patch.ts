@@ -16,6 +16,11 @@ export function omitUndefinedEntries(value: Record<string, unknown>) {
   );
 }
 
+/** Test the same prospective adapter config that Save submits. */
+export function buildAgentAdapterConfigForTest(agent: Agent, overlay: AgentConfigOverlay) {
+  return (buildAgentUpdatePatch(agent, overlay).adapterConfig ?? agent.adapterConfig ?? {}) as Record<string, unknown>;
+}
+
 export function buildAgentUpdatePatch(agent: Agent, overlay: AgentConfigOverlay) {
   const patch: Record<string, unknown> = {};
   if (overlay.runner !== undefined) patch.runner = overlay.runner;

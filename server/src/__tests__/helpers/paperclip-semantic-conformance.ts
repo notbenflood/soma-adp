@@ -32,6 +32,7 @@ import {
 
 import { errorHandler } from "../../middleware/index.js";
 import { issueRoutes } from "../../routes/issues.js";
+import { reconcileTaskStatus } from "../../services/task-status-reconciliation.js";
 
 type Db = ReturnType<typeof createDb>;
 
@@ -51,7 +52,7 @@ interface IdempotencyRecord {
 
 interface ProductionWorld {
   readonly port: PaperclipRouteSemanticPort;
-  readonly dispatcher: InstanceType<typeof CapabilitySemanticDispatcher>;
+  readonly dispatcher: CapabilitySemanticDispatcher;
   readonly taskId: string;
   readonly runId: string;
 }
@@ -124,6 +125,10 @@ export async function seedPaperclipSemanticConformance(
     runtimeConfig: {},
     permissions: {},
   });
+  // Terminal vectors exercise agent completion of delegated work. Root work
+  // has its separate addressed-user acceptance contract and route regressions.
+  const completionParentId = "20000000-0000-4000-8000-000000000098";
+  await db.insert(issues).values({ id: completionParentId, companyId: ids.companyId, title: "Completion parent", status: "todo" });
   let sequence = 0;
   for (const [worldId, world] of Object.entries(ids.worlds)) {
     sequence += 1;
@@ -132,6 +137,7 @@ export async function seedPaperclipSemanticConformance(
       companyId: ids.companyId,
       identifier: `SCF-${sequence}`,
       title: `${worldId} semantic conformance`,
+      parentId: worldId.startsWith("terminal") ? completionParentId : null,
       status: "in_progress",
       workMode: "standard",
       priority: "medium",
@@ -291,7 +297,7 @@ class PaperclipRouteSemanticPort {
       tasks: [{
         id: issue.id,
         companyId: issue.companyId,
-        identifier: issue.identifier ?? "",
+        identifier: issue.identifier,
         title: issue.title,
         description: issue.description,
         status: issue.status as CapabilityFixtureState["tasks"][number]["status"],
@@ -336,10 +342,10 @@ class PaperclipRouteSemanticPort {
         status: interaction.status as CapabilityFixtureState["interactions"][number]["status"],
         title: interaction.title ?? "",
         prompt: readPrompt(interaction.payload),
-        payload: interaction.payload as unknown as CapabilityFixtureState["interactions"][number]["payload"],
+        payload: interaction.payload,
         targetRevisionId: readTargetRevisionId(interaction.payload),
         continuationPolicy: interaction.continuationPolicy as CapabilityFixtureState["interactions"][number]["continuationPolicy"],
-        result: (interaction.result ?? null) as unknown as CapabilityFixtureState["interactions"][number]["result"],
+        result: interaction.result ?? null,
         createdAt: interaction.createdAt.toISOString(),
         resolvedAt: interaction.resolvedAt?.toISOString() ?? null,
       })),
@@ -428,8 +434,10 @@ class PaperclipRouteSemanticPort {
           },
         });
         if (!isSuccess(response.status)) return this.routeDenial(command, response.status, response.body);
-        const transition = await this.patch(`/api/issues/${taskId}`, { status: "in_review" });
-        if (!isSuccess(transition.status)) return this.routeDenial(command, transition.status, transition.body);
+        // Observe the waiting state after the fixture actor ends its turn.
+        await this.db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() })
+          .where(eq(heartbeatRuns.id, this.binding.runId));
+        await reconcileTaskStatus(this.db, this.ids.companyId, taskId);
         return this.success(command, [`task:${taskId}`, `interaction:${String(response.body.id)}`]);
       }
       case "set_dependencies": {
@@ -501,15 +509,15 @@ class PaperclipRouteSemanticPort {
     };
   }
 
-  private post(path: string, body: object) {
+  private post(path: string, body: unknown) {
     return request(this.app).post(path).set("X-Paperclip-Run-Id", this.binding.runId).send(body);
   }
 
-  private put(path: string, body: object) {
+  private put(path: string, body: unknown) {
     return request(this.app).put(path).set("X-Paperclip-Run-Id", this.binding.runId).send(body);
   }
 
-  private patch(path: string, body: object) {
+  private patch(path: string, body: unknown) {
     return request(this.app).patch(path).set("X-Paperclip-Run-Id", this.binding.runId).send(body);
   }
 }

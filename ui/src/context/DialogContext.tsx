@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import type { IssueWorkMode } from "@paperclipai/shared";
+import type { Project, IssueWorkMode } from "@paperclipai/shared";
 
 interface NewIssueDefaults {
   status?: string;
@@ -20,6 +20,7 @@ interface NewIssueDefaults {
   description?: string;
   /** Open the created task after submission; disabled unless the caller opts in. */
   navigateOnCreate?: boolean;
+  mobileThreadLaunch?: boolean;
 }
 
 interface NewGoalDefaults {
@@ -37,7 +38,8 @@ interface DialogContextValue {
   openNewIssue: (defaults?: NewIssueDefaults) => void;
   closeNewIssue: () => void;
   newProjectOpen: boolean;
-  openNewProject: () => void;
+  openNewProject: (options?: { onCreated(project: Project): void }) => void;
+  newProjectOnCreated: ((project: Project) => void) | null;
   closeNewProject: () => void;
   newGoalOpen: boolean;
   newGoalDefaults: NewGoalDefaults;
@@ -62,6 +64,7 @@ type DialogStateValue = Pick<
   | "newIssueOpen"
   | "newIssueDefaults"
   | "newProjectOpen"
+  | "newProjectOnCreated"
   | "newGoalOpen"
   | "newGoalDefaults"
   | "newAgentOpen"
@@ -79,6 +82,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   const [newIssueOpen, setNewIssueOpen] = useState(false);
   const [newIssueDefaults, setNewIssueDefaults] = useState<NewIssueDefaults>({});
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [newProjectOnCreated, setNewProjectOnCreated] = useState<((project: Project) => void) | null>(null);
   const [newGoalOpen, setNewGoalOpen] = useState(false);
   const [newGoalDefaults, setNewGoalDefaults] = useState<NewGoalDefaults>({});
   const [newAgentOpen, setNewAgentOpen] = useState(false);
@@ -96,12 +100,14 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     setNewIssueDefaults({});
   }, []);
 
-  const openNewProject = useCallback(() => {
+  const openNewProject = useCallback((options?: { onCreated(project: Project): void }) => {
+    setNewProjectOnCreated(() => options?.onCreated ?? null);
     setNewProjectOpen(true);
   }, []);
 
   const closeNewProject = useCallback(() => {
     setNewProjectOpen(false);
+    setNewProjectOnCreated(null);
   }, []);
 
   const openNewGoal = useCallback((defaults: NewGoalDefaults = {}) => {
@@ -137,6 +143,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       newIssueOpen,
       newIssueDefaults,
       newProjectOpen,
+      newProjectOnCreated,
       newGoalOpen,
       newGoalDefaults,
       newAgentOpen,
@@ -148,6 +155,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       newIssueOpen,
       newIssueDefaults,
       newProjectOpen,
+      newProjectOnCreated,
       newGoalOpen,
       newGoalDefaults,
       newAgentOpen,

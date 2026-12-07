@@ -144,7 +144,7 @@ describeEmbeddedPostgres("issue comment attribution and patch audit routes", () 
       contextSnapshot: { issueId: sourceIssue.id },
     }).returning().then((rows) => rows[0]!);
 
-    return { company, actorAgent, responsibleUserId, boardUserId, run, issue };
+    return { company, actorAgent, responsibleUserId, boardUserId, run, issue, sourceIssue };
   }
 
   function agentActor(input: Awaited<ReturnType<typeof seed>>): Express.Request["actor"] {
@@ -168,12 +168,13 @@ describeEmbeddedPostgres("issue comment attribution and patch audit routes", () 
     const app = await createApp(db, agentActor(fixture));
     for (const [path, action] of [
       [`/api/companies/${fixture.company.id}/issues`, "issue.created"],
-      [`/api/issues/${fixture.issue.id}/children`, "issue.child_created"],
+      [`/api/issues/${fixture.sourceIssue.id}/children`, "issue.child_created"],
     ]) {
       const response = await request(app).post(path!).send({
         title: "Task for the human", status: "todo", assigneeUserId: fixture.responsibleUserId,
       });
       expect(response.status, JSON.stringify(response.body)).toBe(201);
+      expect(response.body.parentId).toBe(fixture.sourceIssue.id);
       const events = await db.select().from(activityLog).where(and(
         eq(activityLog.entityId, response.body.id), eq(activityLog.action, action!),
       ));
@@ -182,6 +183,17 @@ describeEmbeddedPostgres("issue comment attribution and patch audit routes", () 
         details: expect.objectContaining({ assigneeAgentId: null, assigneeUserId: fixture.responsibleUserId }),
       })]);
     }
+  });
+
+  it("rejects child creation outside the authenticated execution task", async () => {
+    const fixture = await seed();
+    const app = await createApp(db, agentActor(fixture));
+    const response = await request(app).post(`/api/issues/${fixture.issue.id}/children`).send({
+      title: "Invalid foreign delegation", status: "todo", assigneeUserId: fixture.responsibleUserId,
+    });
+    expect(response.status).toBe(403);
+    expect(response.body.error).toBe("Delegate implementation beneath the current execution task");
+    expect(await db.select().from(issues).where(eq(issues.parentId, fixture.issue.id))).toEqual([]);
   });
 
   it("attributes foreign-issue agent comments and emits complete agent and human PATCH receipts", async () => {

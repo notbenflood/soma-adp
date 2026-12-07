@@ -2,15 +2,10 @@ import { readWakeChatConversationId } from "../../run-dispatch/index.js";
 import { enrichPromotedWakeContext, wakeMustNotJoinActiveRun } from "../domain/context.js";
 import {
   decideQueuedCommentAction,
-  decideReleaseRecovery,
   decideWakeAdmission,
   decideWakeOutcome,
-  deriveImmediateRecoveryContextLabels,
 } from "../domain/policy.js";
 import {
-  EXECUTION_REVIEW_PARTICIPANT_RECOVERY_RETRY_REASON,
-  isConfigurationIncompleteFailedRun,
-  isWorkspaceValidationFailedRun,
   readNonEmptyString,
 } from "../domain/values.js";
 import type {
@@ -36,51 +31,6 @@ import type { PostCommitEffect, ReleaseOutcome } from "./types.js";
 import { WakeQueueApplicationError } from "./types.js";
 
 const DEFERRED_WAKE_CONTEXT_KEY = "_paperclipWakeContext";
-
-const ISSUE_DISPOSITION_REPAIR_RETRY_REASON = "issue_disposition_repair";
-const EXECUTION_REVIEW_PARTICIPANT_RECOVERY_WAKE_REASONS = new Set([
-  "execution_review_requested",
-  "execution_approval_requested",
-]);
-const HEARTBEAT_RUN_TERMINAL_STATUSES = new Set([
-  "succeeded",
-  "failed",
-  "timed_out",
-  "cancelled",
-]);
-const UNSUCCESSFUL_HEARTBEAT_RUN_TERMINAL_STATUSES = new Set([
-  "failed",
-  "timed_out",
-  "cancelled",
-]);
-const STRANDED_ISSUE_RECOVERY_ORIGIN_KIND = "stranded_issue_recovery";
-
-function isExecutionReviewParticipantRecoveryRun(run: Pick<RunSnapshot, "contextSnapshot">): boolean {
-  return readNonEmptyString(run.contextSnapshot.retryReason) === EXECUTION_REVIEW_PARTICIPANT_RECOVERY_RETRY_REASON;
-}
-
-function isExecutionReviewParticipantRecoveryEligibleRun(run: Pick<RunSnapshot, "contextSnapshot">): boolean {
-  const wakeReason = readNonEmptyString(run.contextSnapshot.wakeReason);
-  return (wakeReason !== null && EXECUTION_REVIEW_PARTICIPANT_RECOVERY_WAKE_REASONS.has(wakeReason))
-    || isExecutionReviewParticipantRecoveryRun(run);
-}
-
-function didAutomaticRecoveryFail(
-  run: Pick<RunSnapshot, "status" | "contextSnapshot">,
-  expectedRetryReason: "assignment_recovery" | "issue_continuation_needed",
-): boolean {
-  const latestRetryReason = readNonEmptyString(run.contextSnapshot.retryReason);
-  return latestRetryReason === expectedRetryReason && UNSUCCESSFUL_HEARTBEAT_RUN_TERMINAL_STATUSES.has(run.status);
-}
-
-function currentAgentParticipant(issue: IssueSnapshot): { agentId: string } | null {
-  const executionState = issue.executionState;
-  if (!executionState || executionState.status !== "pending") return null;
-  const participant = executionState.currentParticipant as Record<string, unknown> | null | undefined;
-  if (!participant || participant.type !== "agent") return null;
-  const agentId = readNonEmptyString(participant.agentId);
-  return agentId ? { agentId } : null;
-}
 
 /**
  * Resolves the responsible user for a heartbeat run the module is about to
@@ -125,10 +75,34 @@ export type ReleaseIssueExecutionInput = {
 
 type PauseHoldFacts = Awaited<ReturnType<WakeQueueTransaction["getPauseHoldFacts"]>>;
 
+async function releaseWithExplicitContinuationRetry(
+  issue: IssueSnapshot,
+  run: RunSnapshot,
+  transaction: WakeQueueTransaction,
+  input: ReleaseIssueExecutionInput,
+): Promise<ReleaseTransactionResult> {
+  const retry = !input.suppressImmediateRecovery && run.conversationContinuation &&
+    Boolean(run.contextSnapshot.explicitUserContinuation) &&
+    ["failed", "timed_out"].includes(run.status) && !run.operatorStopped &&
+    ["todo", "in_progress"].includes(issue.status) && issue.assigneeAgentId === run.agentId &&
+    !issue.assigneeUserId && !issue.hiddenAt && !issue.monitorNextCheckAt &&
+    !(await transaction.isAutomaticRecoverySuppressedByPauseHold({ companyId: issue.companyId, issueId: issue.id })) &&
+    !(await transaction.hasExplicitBlockerPath({ companyId: issue.companyId, issueId: issue.id })) &&
+    !(await transaction.hasExistingExecutionPath({
+      companyId: issue.companyId, issueId: issue.id, excludeRunId: run.id, agentId: null,
+    }));
+  // The bounded scheduler revalidates the durable user receipt and lease
+  // state. An empty queue supplies no retry authority by itself.
+  return {
+    outcome: { kind: "released" },
+    postCommitEffects: retry ? [{ kind: "conversation_retry_requested", companyId: run.companyId, runId: run.id, reviewParticipant: false }] : [],
+  };
+}
+
 /**
  * Drains the deferred-wake queue for the issue a run just released, in
  * `requestedAt` order, promoting at most one wake. When the queue empties
- * without a promotion, decides the release-recovery outcome. Every read and
+ * without a promotion, checks for a previously admitted explicit retry. Every read and
  * write happens through `ports`, already bound to the module's own
  * transaction by the caller.
  */
@@ -142,7 +116,7 @@ async function runReleaseDrain(
   const postCommitEffects: PostCommitEffect[] = [];
 
   if (locked.recoveryOnly) {
-    return runReleaseRecoveryTail(issue, run, ports.host, ports.transaction, input, postCommitEffects);
+    return releaseWithExplicitContinuationRetry(issue, run, ports.transaction, input);
   }
 
   // Each `continue` path either excludes a pending handoff receipt from
@@ -191,7 +165,6 @@ async function runReleaseDrain(
       await ports.transaction.cancelDeferredWake({
         companyId: run.companyId,
         wakeId: candidate.id,
-        agentId: candidate.agentId,
         reason: "Delegation closing note refers to completed child work",
         now: input.now,
       });
@@ -213,7 +186,6 @@ async function runReleaseDrain(
         await ports.transaction.cancelDeferredWake({
           companyId: run.companyId,
           wakeId: candidate.id,
-          agentId: candidate.agentId,
           reason: "Deferred task messages now belong to the current assignee",
           now: input.now,
         });
@@ -262,7 +234,6 @@ async function runReleaseDrain(
       await ports.transaction.cancelDeferredWake({
         companyId: run.companyId,
         wakeId: candidate.id,
-        agentId: candidate.agentId,
         reason: commentAction.selfAuthored
           ? "Deferred wake contained only comments authored by the finishing run"
           : "Queued messages were discarded before promotion",
@@ -291,7 +262,7 @@ async function runReleaseDrain(
     });
 
     if (wakeOutcome.kind === "fail_not_invokable") {
-      await ports.transaction.failDeferredWake({ companyId: run.companyId, wakeId: workingCandidate.id, agentId: workingCandidate.agentId, now: input.now });
+      await ports.transaction.failDeferredWake({ companyId: run.companyId, wakeId: workingCandidate.id, now: input.now });
       continue;
     }
 
@@ -303,7 +274,7 @@ async function runReleaseDrain(
     if (wakeOutcome.kind === "cancel_pause_hold") {
       await ports.transaction.cancelDeferredWake({
         companyId: run.companyId,
-        wakeId: workingCandidate.id, agentId: workingCandidate.agentId,
+        wakeId: workingCandidate.id,
         reason: "Deferred wake suppressed by active subtree pause hold",
         now: input.now,
       });
@@ -318,7 +289,7 @@ async function runReleaseDrain(
     return promoted;
   }
 
-  return runReleaseRecoveryTail(issue, run, ports.host, ports.transaction, input, postCommitEffects);
+  return releaseWithExplicitContinuationRetry(issue, run, ports.transaction, input);
 }
 
 /**
@@ -338,6 +309,7 @@ async function promoteDeferredWake(
 ): Promise<ReleaseTransactionResult | null> {
   let currentIssue = issue;
   let shouldReopen = false;
+  let humanFollowUp = false;
   if (
     !workingCandidate.authorizedFailedChatRetry &&
     workingCandidate.deferredCommentIds.length > 0 &&
@@ -349,9 +321,10 @@ async function promoteDeferredWake(
       finishingRunId: run.id,
       commentIds: workingCandidate.deferredCommentIds,
     });
+    humanFollowUp = workingCandidate.requestedByActorType === "user" && !selfAuthorship.allSelfAuthored;
     shouldReopen =
       !selfAuthorship.allSelfAuthored &&
-      (workingCandidate.requestedByActorType === "user" ||
+      ((humanFollowUp && workingCandidate.deferredContextSeed.resumeIntent === true) ||
         workingCandidate.wakeReason === "issue_reopened_via_comment" ||
         (currentIssue.status === "done" &&
           workingCandidate.agentId === currentIssue.assigneeAgentId &&
@@ -370,6 +343,7 @@ async function promoteDeferredWake(
       agentId: workingCandidate.agentId, reason: workingCandidate.wakeReason ?? workingCandidate.reason,
       contextSnapshot: workingCandidate.deferredContextSeed });
   if (
+    !(humanFollowUp && currentIssue.status === "done") &&
     !shouldReopen &&
     !onboardingResultReport &&
     (currentIssue.status === "done" || currentIssue.status === "cancelled") &&
@@ -377,7 +351,7 @@ async function promoteDeferredWake(
   ) {
     await ports.transaction.cancelDeferredWake({
       companyId: run.companyId,
-      wakeId: workingCandidate.id, agentId: workingCandidate.agentId,
+      wakeId: workingCandidate.id,
       reason: "Deferred execution wake no longer applies to a terminal task",
       now: input.now,
     });
@@ -494,271 +468,6 @@ async function promoteDeferredWake(
   return { outcome: { kind: "promoted", run: promotedRun }, postCommitEffects };
 }
 
-async function runReleaseRecoveryTail(
-  issue: IssueSnapshot,
-  run: RunSnapshot,
-  host: WakeQueueHost,
-  transaction: WakeQueueTransaction,
-  input: ReleaseIssueExecutionInput,
-  postCommitEffects: PostCommitEffect[],
-): Promise<ReleaseTransactionResult> {
-  // A run a person deliberately stopped (board cancel, operator interrupt, agent
-  // pause) is not stranded work. Re-queuing it here re-created the cancelled wake
-  // within a second of the cancel (issue_continuation_needed / assignment_recovery),
-  // and for a paused agent escalated the issue to `blocked`. The periodic sweep
-  // already stands down for operator cancels; this keeps release consistent.
-  const operatorStopped = run.status === "cancelled" && run.operatorStopped === true;
-  const suppressImmediateRecovery = input.suppressImmediateRecovery === true || operatorStopped || Boolean(
-    issue.conversationAgentId && issue.conversationUserId &&
-    issue.conversationState === "waiting" && issue.status === "in_review"
-  );
-  const isStrandedRecoveryOrigin =
-    issue.originKind === STRANDED_ISSUE_RECOVERY_ORIGIN_KIND;
-  const recoveryAgent = await transaction.findInvokableAgent({
-    companyId: issue.companyId,
-    agentId: run.agentId,
-  });
-
-  const currentParticipant = currentAgentParticipant(issue);
-  const reviewParticipantApplies =
-    issue.status === "in_review" &&
-    !issue.assigneeUserId &&
-    currentParticipant !== null &&
-    currentParticipant.agentId === run.agentId &&
-    isExecutionReviewParticipantRecoveryEligibleRun(run) &&
-    HEARTBEAT_RUN_TERMINAL_STATUSES.has(run.status);
-
-  const immediateApplies =
-    (issue.status === "todo" || issue.status === "in_progress") &&
-    !issue.assigneeUserId &&
-    !issue.hiddenAt &&
-    issue.assigneeAgentId === run.agentId &&
-    (run.status === "failed" ||
-      run.status === "timed_out" ||
-      run.status === "cancelled");
-
-  const suppressedByPauseHold =
-    reviewParticipantApplies || immediateApplies
-      ? await transaction.isAutomaticRecoverySuppressedByPauseHold({
-          companyId: issue.companyId,
-          issueId: issue.id,
-        })
-      : false;
-
-  const hasExistingExecutionPath = reviewParticipantApplies
-    ? await transaction.hasExistingExecutionPath({
-        companyId: issue.companyId,
-        issueId: issue.id,
-        excludeRunId: run.id,
-        agentId: currentParticipant?.agentId ?? null,
-      })
-    : immediateApplies
-      ? await transaction.hasExistingExecutionPath({
-          companyId: issue.companyId,
-          issueId: issue.id,
-          excludeRunId: run.id,
-          agentId: null,
-        })
-      : false;
-
-  const hasExplicitBlockerPath =
-    immediateApplies && !reviewParticipantApplies
-      ? await transaction.hasExplicitBlockerPath({
-          companyId: issue.companyId,
-          issueId: issue.id,
-        })
-      : false;
-
-  const expectedRetryReason:
-    "assignment_recovery" | "issue_continuation_needed" =
-    issue.status === "todo"
-      ? "assignment_recovery"
-      : "issue_continuation_needed";
-
-  // A separately admitted deferred wake has already had its chance to promote.
-  // Only the generic immediate-recovery tail consumes this deny-only fact.
-  const sourceRequiresExplicitRecovery =
-    immediateApplies &&
-    !reviewParticipantApplies &&
-    !suppressImmediateRecovery &&
-    readNonEmptyString(run.contextSnapshot.retryReason) !==
-      ISSUE_DISPOSITION_REPAIR_RETRY_REASON &&
-    !hasExistingExecutionPath &&
-    !issue.monitorNextCheckAt &&
-    !hasExplicitBlockerPath &&
-    !suppressedByPauseHold &&
-    !isStrandedRecoveryOrigin
-      ? await transaction.isImmediateRecoverySourceBlocked({
-          companyId: run.companyId,
-          runId: run.id,
-        })
-      : false;
-
-  const decision = decideReleaseRecovery({
-    suppressImmediateRecovery,
-    reviewParticipant: {
-      applies: reviewParticipantApplies,
-      isExecutionReviewParticipantRecoveryRun:
-        isExecutionReviewParticipantRecoveryRun(run),
-    },
-    immediate: {
-      applies: immediateApplies,
-      isDispositionRepairRetry:
-        readNonEmptyString(run.contextSnapshot.retryReason) ===
-        ISSUE_DISPOSITION_REPAIR_RETRY_REASON,
-      hasExplicitBlockerPath,
-      isWorkspaceValidationFailedRun: isWorkspaceValidationFailedRun(run),
-      isConfigurationIncompleteFailedRun:
-        isConfigurationIncompleteFailedRun(run),
-      automaticRecoveryAlreadyFailed: didAutomaticRecoveryFail(
-        run,
-        expectedRetryReason,
-      ),
-      sourceRequiresExplicitRecovery,
-    },
-    shared: {
-      hasExistingExecutionPath,
-      hasPersistedMonitor: Boolean(issue.monitorNextCheckAt),
-      suppressedByPauseHold,
-      isStrandedRecoveryOrigin,
-      recoveryAgentPresent: recoveryAgent !== null,
-      recoveryAgentInvokable: recoveryAgent?.invokable ?? false,
-    },
-  });
-
-  if (decision.kind === "released") {
-    return { outcome: { kind: "released" }, postCommitEffects };
-  }
-
-  if (decision.kind === "blocked_recovery_in_place") {
-    return {
-      outcome: {
-        kind: "blocked_recovery_in_place",
-        issue,
-        previousStatus: statusForBlock(issue),
-      },
-      postCommitEffects,
-    };
-  }
-
-  if (decision.kind === "blocked") {
-    return {
-      outcome: {
-        kind: "blocked",
-        issue,
-        previousStatus: statusForBlock(issue),
-        noticeKind: decision.notice,
-      },
-      postCommitEffects,
-    };
-  }
-
-  // Unreachable: decideReleaseRecovery only reaches "queue_review_participant_recovery" or "queue_recovery" when the shared recovery-agent facts are both true.
-  if (!recoveryAgent)
-    throw new Error(
-      "wake-queue: queued a recovery run with no invokable recovery agent",
-    );
-
-  if (run.conversationContinuation && ["failed", "timed_out", "interrupted"].includes(run.status)) {
-    // Do not create an uncounted immediate successor inside the issue lock.
-    // The host's idempotent scheduler claims it after commit with the same
-    // retry counter used by restart and process-loss recovery.
-    postCommitEffects.push({
-      kind: "conversation_retry_requested",
-      companyId: run.companyId,
-      runId: run.id,
-      reviewParticipant: decision.kind === "queue_review_participant_recovery",
-    });
-    return { outcome: { kind: "released" }, postCommitEffects };
-  }
-
-  const sessionBefore = await host.resolveSessionBeforeForWakeup({
-    companyId: issue.companyId,
-    agentId: recoveryAgent.id,
-    taskKey:
-      readNonEmptyString(run.contextSnapshot.taskKey) ??
-      readNonEmptyString(run.contextSnapshot.issueId),
-  });
-
-  if (decision.kind === "queue_review_participant_recovery") {
-    const queuedRun = await transaction.queueReviewParticipantRecoveryRun({
-      companyId: issue.companyId,
-      issue,
-      finishingRun: run,
-      recoveryAgent,
-      sessionBefore,
-      now: input.now,
-    });
-    postCommitEffects.push({ kind: "run_queued", run: queuedRun });
-    return {
-      outcome: { kind: "queued_review_participant_recovery", run: queuedRun },
-      postCommitEffects,
-    };
-  }
-
-  // decision.kind === "queue_recovery"; resolve the responsible user here,
-  // in the application layer, before the transaction port queues the run.
-  const { retryReason, recoveryReason, recoverySource } =
-    deriveImmediateRecoveryContextLabels(issue.status);
-  // This fresh normal-model seed carries no inherited recovery/model-profile fields.
-  const recoveryContextSnapshot: Record<string, unknown> = {
-    issueId: issue.id,
-    taskId: issue.id,
-    wakeReason: recoveryReason,
-    retryReason,
-    source: recoverySource,
-    retryOfRunId: run.id,
-  };
-
-  const recoveryResponsibleUserId = await resolveResponsibleUserForQueuedRun(
-    host,
-    {
-      companyId: issue.companyId,
-      contextSnapshot: recoveryContextSnapshot,
-      issue,
-      requestedByActorType: "system",
-      requestedByActorId: null,
-      source: "automation",
-      triggerDetail: "system",
-      existingRunResponsibleUserId: run.responsibleUserId,
-    },
-  );
-  if (!recoveryResponsibleUserId) {
-    throw new WakeQueueApplicationError(
-      "responsible_user_unresolved",
-      "Unable to resolve responsible user for recovery heartbeat run",
-      {
-        runId: run.id,
-        agentId: recoveryAgent.id,
-        companyId: issue.companyId,
-        issueId: issue.id,
-        wakeReason: recoveryReason,
-      },
-    );
-  }
-
-  const queuedRun = await transaction.queueImmediateRecoveryRun({
-    companyId: issue.companyId,
-    issue,
-    finishingRun: run,
-    recoveryAgent,
-    reason: recoveryReason,
-    contextSnapshot: recoveryContextSnapshot,
-    responsibleUserId: recoveryResponsibleUserId,
-    sessionBefore,
-    now: input.now,
-  });
-  postCommitEffects.push({ kind: "run_queued", run: queuedRun });
-  return {
-    outcome: { kind: "queued_recovery", run: queuedRun },
-    postCommitEffects,
-  };
-}
-
-function statusForBlock(issue: IssueSnapshot): "todo" | "in_progress" | "in_review" {
-  return issue.status === "todo" || issue.status === "in_review" ? issue.status : "in_progress";
-}
-
 export type AdmitWakeBehindIssueExecutionInput = {
   companyId: string;
   issueId: string;
@@ -870,7 +579,6 @@ export function createAdmitWakeBehindIssueExecution(deps: {
       const run = await deps.writer.coalesceIntoActiveExecutionRun(scope, {
         companyId: input.companyId,
         activeExecutionRunId: target.id,
-        activeExecutionRunStatus: target.status,
         mergedContextSnapshot,
         ...(input.durableReceipt
           ? { durableReceipt: input.durableReceipt }
@@ -883,9 +591,12 @@ export function createAdmitWakeBehindIssueExecution(deps: {
         requestedByActorId: input.requestedByActorId,
         idempotencyKey: input.idempotencyKey,
       });
-      if (run) return { kind: "coalesced", run };
+      return { kind: "coalesced", run };
     }
 
+    // decision.kind === "defer": only now does the module read for an
+    // existing deferred wake, so the coalesce path (the common path) never
+    // pays for this query.
     const existingDeferred =
       (interactionReceipt || input.allowRunCoalescing === false)
         ? null
@@ -924,8 +635,7 @@ export function createAdmitWakeBehindIssueExecution(deps: {
         mergedPayload,
         nextCoalescedCount: (existingDeferred.coalescedCount ?? 0) + 1,
         ...(manualUserWakeActorId ? { manualUserWakeActorId } : {}),
-        ...(input.durableReceipt || (input.requestedByActorType === "user" &&
-            readNonEmptyString(input.requestedByActorId) && readNonEmptyString(input.wakeCommentId))
+        ...(input.durableReceipt || (input.reason === "issue_commented" && input.requestedByActorType === "user")
           ? {
               coalescedReceipt: {
                 ...input.durableReceipt,
@@ -935,7 +645,6 @@ export function createAdmitWakeBehindIssueExecution(deps: {
                 reason: input.reason ?? null,
                 payload: {
                   ...(input.payload ?? {}),
-                  issueId: input.issueId,
                   coalescedIntoWakeupRequestId: existingDeferred.id,
                 },
                 requestedByActorType: input.requestedByActorType,

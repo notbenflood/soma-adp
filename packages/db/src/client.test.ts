@@ -294,6 +294,12 @@ describeEmbeddedPostgres("merged Muse migration histories", () => {
       const beforeHistory = baseline === "fresh" ? [] : await historyRows(sql);
       const retainedRows = baseline === "fresh" ? null : await seedRetainedRows(sql, baseline === "muse0348");
       const beforeRows = await retainedRows?.();
+      // Migration 0375 intentionally adds this defaulted field to existing
+      // tasks. Every historical value and all receipt rows must still match.
+      const expectedRetainedRows = beforeRows && {
+        ...beforeRows,
+        task: { ...beforeRows.task, child_counter: 0 },
+      };
       const state = await inspectMigrations(connectionString);
       expect(state.status).toBe("needsMigrations");
       const laterMigrations = journal.entries.filter(entry => entry.idx > 353).map(entry => `${entry.tag}.sql`);
@@ -319,7 +325,7 @@ describeEmbeddedPostgres("merged Muse migration histories", () => {
         const currentHash = await migrationHash(entry.file);
         expect(afterHistory.filter(row => row.hash === currentHash)).toHaveLength(1);
       }
-      if (retainedRows) expect(await retainedRows()).toEqual(beforeRows);
+      if (retainedRows) expect(await retainedRows()).toEqual(expectedRetainedRows);
       const indexes = await sql`
         SELECT c.relname, i.indisvalid, i.indisready, pg_get_indexdef(c.oid) AS definition
         FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -336,7 +342,7 @@ describeEmbeddedPostgres("merged Muse migration histories", () => {
       expect((await inspectMigrations(connectionString)).status).toBe("upToDate");
       expect(await historyRows(sql)).toEqual(afterHistory);
       expect(await schemaShape(sql)).toEqual(finalShape);
-      if (retainedRows) expect(await retainedRows()).toEqual(beforeRows);
+      if (retainedRows) expect(await retainedRows()).toEqual(expectedRetainedRows);
     } finally {
       await Promise.all([sql.end(), reference.end()]);
     }
@@ -2135,8 +2141,12 @@ describeEmbeddedPostgres("applyPendingMigrations", () => {
         await replaySql`UPDATE issues SET assignee_agent_id = ${agentId} WHERE id = ${issueId}`;
         expect(await replaySql`SELECT status_version::int FROM issues WHERE id = ${issueId}`)
           .toEqual([{ status_version: 2 }]);
-        await replaySql`UPDATE issues SET status = 'backlog', assignee_agent_id = null,
-          assignee_user_id = 'handoff-owner' WHERE id = ${issueId}`;
+        await expect(replaySql`UPDATE issues SET status = 'backlog', assignee_agent_id = null,
+          assignee_user_id = 'handoff-owner' WHERE id = ${issueId}`)
+          .rejects.toMatchObject({ code: "23514", constraint_name: "issues_owner_permanent" });
+        expect(await replaySql`SELECT status_version::int FROM issues WHERE id = ${issueId}`)
+          .toEqual([{ status_version: 2 }]);
+        await replaySql`UPDATE issues SET status = 'backlog' WHERE id = ${issueId}`;
         expect(await replaySql`SELECT status_version::int FROM issues WHERE id = ${issueId}`)
           .toEqual([{ status_version: 3 }]);
         const assignmentVersionHash = await migrationHash("0358_issue_assignment_status_version.sql");
@@ -2147,9 +2157,10 @@ describeEmbeddedPostgres("applyPendingMigrations", () => {
         expect(await replaySql`SELECT count(*)::int AS count FROM pg_trigger
           WHERE tgname = 'paperclip_issue_assignment_version_trigger' AND NOT tgisinternal`)
           .toEqual([{ count: 1 }]);
-        await replaySql`UPDATE issues SET assignee_user_id = null WHERE id = ${issueId}`;
-        expect(await replaySql`SELECT status_version::int FROM issues WHERE id = ${issueId}`)
-          .toEqual([{ status_version: 4 }]);
+        await expect(replaySql`UPDATE issues SET assignee_agent_id = null WHERE id = ${issueId}`)
+          .rejects.toMatchObject({ code: "23514", constraint_name: "issues_owner_permanent" });
+        expect(await replaySql`SELECT status_version::int, assignee_agent_id FROM issues WHERE id = ${issueId}`)
+          .toEqual([{ status_version: 3, assignee_agent_id: agentId }]);
       } finally {
         await replaySql.end();
       }

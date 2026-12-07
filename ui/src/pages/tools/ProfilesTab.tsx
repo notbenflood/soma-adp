@@ -23,6 +23,7 @@ import {
   type ToolProfileEntryInput,
   type UpdateToolProfileInput,
 } from "@/api/tools";
+import { ApiError } from "@/api/client";
 import { queryKeys } from "@/lib/queryKeys";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -49,15 +50,14 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/context/ToastContext";
 import { EmptyState } from "@/components/EmptyState";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import {
   CapabilityBadges,
+  ErrorState,
   LoadingState,
   RelativeTime,
   RiskBadge,
   ToolsPageHeader,
 } from "./shared";
-import { describeError } from "@/api/errors";
 
 const SELECTOR_TYPES: Array<{ value: ToolProfileEntrySelectorType; label: string }> = [
   { value: "tool_name", label: "Tool name" },
@@ -480,7 +480,6 @@ export function EffectiveAgentPanel({ companyId, agentOptions }: { companyId: st
     queryFn: () => toolsApi.getEffectiveProfilesForAgent(companyId, agentId),
     enabled: Boolean(agentId),
   });
-  const effectiveView = useQueryView(effective);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -492,15 +491,10 @@ export function EffectiveAgentPanel({ companyId, agentOptions }: { companyId: st
         <div className="rounded-lg border border-dashed border-border px-4 py-8 text-sm text-muted-foreground">
           Pick an agent to see what it can use right now.
         </div>
-      ) : effective.isLoading || effectiveView.kind === "reconnecting" ? (
+      ) : effective.isLoading ? (
         <LoadingState label="Checking access..." />
-      ) : effectiveView.kind === "error" ? (
-        <QueryErrorState
-          error={effective.error}
-          action="check this agent's access"
-          onRetry={effectiveView.retry}
-          retrying={effectiveView.isFetching}
-        />
+      ) : effective.error ? (
+        <ErrorState error={effective.error} onRetry={() => effective.refetch()} />
       ) : (
         <div className="min-h-0 space-y-5 overflow-y-auto pr-1">
           <div className="space-y-2">
@@ -677,7 +671,6 @@ export function ProfilesTab({ companyId }: { companyId: string }) {
     queryKey: queryKeys.tools.profiles(companyId),
     queryFn: () => toolsApi.listProfiles(companyId),
   });
-  const profilesView = useQueryView(profiles);
 
   const connectionList = lookups.connections.data?.connections ?? [];
   // Company-wide catalog, assembled per connection (there is no aggregate
@@ -738,7 +731,7 @@ export function ProfilesTab({ companyId }: { companyId: string }) {
     },
     onError: (error) => pushToast({
       title: "Could not create profile",
-      body: describeError(error).body,
+      body: error instanceof ApiError ? error.message : String(error),
       tone: "error",
     }),
   });
@@ -754,7 +747,7 @@ export function ProfilesTab({ companyId }: { companyId: string }) {
     },
     onError: (error) => pushToast({
       title: "Could not update profile",
-      body: describeError(error).body,
+      body: error instanceof ApiError ? error.message : String(error),
       tone: "error",
     }),
   });
@@ -770,7 +763,7 @@ export function ProfilesTab({ companyId }: { companyId: string }) {
     },
     onError: (error) => pushToast({
       title: "Could not add entry",
-      body: describeError(error).body,
+      body: error instanceof ApiError ? error.message : String(error),
       tone: "error",
     }),
   });
@@ -783,7 +776,7 @@ export function ProfilesTab({ companyId }: { companyId: string }) {
     },
     onError: (error) => pushToast({
       title: "Could not remove entry",
-      body: describeError(error).body,
+      body: error instanceof ApiError ? error.message : String(error),
       tone: "error",
     }),
   });
@@ -800,7 +793,7 @@ export function ProfilesTab({ companyId }: { companyId: string }) {
     },
     onError: (error) => pushToast({
       title: "Could not bind profile",
-      body: describeError(error).body,
+      body: error instanceof ApiError ? error.message : String(error),
       tone: "error",
     }),
   });
@@ -817,22 +810,13 @@ export function ProfilesTab({ companyId }: { companyId: string }) {
     },
     onError: (error) => pushToast({
       title: "Could not remove binding",
-      body: describeError(error).body,
+      body: error instanceof ApiError ? error.message : String(error),
       tone: "error",
     }),
   });
 
-  if (profiles.isLoading || profilesView.kind === "reconnecting") return <LoadingState />;
-  if (profilesView.kind === "error") {
-    return (
-      <QueryErrorState
-        error={profiles.error}
-        action="load profiles"
-        onRetry={profilesView.retry}
-        retrying={profilesView.isFetching}
-      />
-    );
-  }
+  if (profiles.isLoading) return <LoadingState />;
+  if (profiles.error) return <ErrorState error={profiles.error} onRetry={() => profiles.refetch()} />;
 
   const list = profiles.data?.profiles ?? [];
   const selected = list.find((p) => p.id === selectedId) ?? list[0] ?? null;

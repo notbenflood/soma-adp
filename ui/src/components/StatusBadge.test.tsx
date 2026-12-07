@@ -10,6 +10,12 @@ import { agentStatusVar, taskStatusVar } from "../lib/status-colors";
  * `--status-task-*` base hue via the `.status-chip` color-mix helper.
  */
 describe("IssueStatusBadge", () => {
+  it.each([
+    ["backlog", "Inbox"], ["todo", "Up Next"], ["in_progress", "In Progress"],
+    ["blocked", "Needs Input"], ["in_review", "Ready for Review"], ["done", "Done"], ["cancelled", "Cancelled"],
+  ])("labels persisted task status %s as %s", (status, label) => {
+    expect(renderToStaticMarkup(<IssueStatusBadge status={status} />)).toContain(`>${label}<`);
+  });
   it("wires each issue status to its --status-task-* base hue, with a glyph", () => {
     for (const [status, cssVar] of Object.entries(taskStatusVar)) {
       const html = renderToStaticMarkup(<IssueStatusBadge status={status} />);
@@ -25,10 +31,9 @@ describe("IssueStatusBadge", () => {
     expect(renderToStaticMarkup(<IssueStatusBadge status="todo" />)).toContain("var(--status-task-todo)");
   });
 
-  it("sentence-cases the label and uses regular weight", () => {
+  it("uses the canonical task label and regular weight", () => {
     const html = renderToStaticMarkup(<IssueStatusBadge status="in_review" />);
-    expect(html).toContain("In review");
-    expect(html).not.toContain("In Review"); // sentence case, not title case
+    expect(html).toContain("Ready for Review");
     expect(html).toContain("font-normal");
     expect(html).not.toContain("font-medium");
   });
@@ -45,7 +50,7 @@ describe("IssueStatusBadge", () => {
     const html = renderToStaticMarkup(<IssueStatusBadge status="todo" />);
     expect(html).toContain("status-chip");
     expect(html).toContain('viewBox="0 0 24 24"');
-    expect(html).toContain("Todo");
+    expect(html).toContain("Up Next");
   });
 });
 

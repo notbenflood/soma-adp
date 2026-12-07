@@ -1,3 +1,4 @@
+import { updateProjectSchema, PROJECT_ICON_NAMES, PROJECT_IMAGE_NAMES } from "@paperclipai/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ProjectTile } from "./ProjectTile";
@@ -17,6 +18,37 @@ describe("ProjectTile", () => {
     const markup = renderToStaticMarkup(<ProjectTile icon="rocket" />);
     expect(markup).toContain("lucide-rocket");
     expect(markup).not.toContain("lucide-folder");
+  });
+
+  it("accepts all 20 saved project images and fills the existing tile", () => {
+    expect(PROJECT_IMAGE_NAMES).toHaveLength(20);
+    for (const icon of PROJECT_IMAGE_NAMES) {
+      expect(updateProjectSchema.parse({ icon })).toEqual({ icon });
+      const markup = renderToStaticMarkup(<ProjectTile icon={icon} size="xs" />);
+      expect(markup).toContain(`src="/project-images/${icon.slice("image:".length)}.jpg"`);
+      expect(markup).toContain("h-4 w-4");
+      expect(markup).not.toContain("lucide-folder");
+    }
+    expect(updateProjectSchema.safeParse({ icon: "image:unknown" }).success).toBe(false);
+  });
+
+  it("saves and renders a full square with a solid color", () => {
+    expect(updateProjectSchema.parse({ icon: "square" })).toEqual({ icon: "square" });
+    const markup = renderToStaticMarkup(<ProjectTile icon="square" color="var(--foreground)" />);
+    expect(markup).toContain("bg-current");
+    expect(markup).toContain("color:var(--foreground)");
+    expect(markup).not.toContain("<svg");
+  });
+
+  it("fills an existing icon mask with a gradient image", () => {
+    const icon = "image:ocean-blue:rocket";
+    expect(updateProjectSchema.parse({ icon })).toEqual({ icon });
+    expect(updateProjectSchema.safeParse({ icon: "image:ocean-blue:unknown" }).success).toBe(false);
+    const markup = renderToStaticMarkup(<ProjectTile icon={icon} size="xs" />);
+    expect(markup).toContain("<mask id=");
+    expect(markup).toContain("lucide-rocket");
+    expect(markup).toContain('<image href="/project-images/ocean-blue.jpg"');
+    expect(markup).toContain('mask="url(#');
   });
 
   it("falls back to the folder icon for an unknown icon name", () => {
@@ -43,4 +75,8 @@ describe("ProjectTile", () => {
     const markup = renderToStaticMarkup(<ProjectTile size="lg" />);
     expect(markup).toContain("h-9 w-9");
   });
+});
+
+it.each(["building-2","house","dollar-sign","waves"] as const)("accepts and renders the persisted %s icon in the existing Lucide family",icon=>{
+ expect(PROJECT_ICON_NAMES).toContain(icon);expect(updateProjectSchema.parse({icon})).toEqual({icon});expect(renderToStaticMarkup(<ProjectTile icon={icon}/>)).toContain(`lucide-${icon}`);
 });

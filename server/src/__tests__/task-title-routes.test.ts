@@ -48,10 +48,10 @@ describe("task titles", () => {
   it("creates a provisional title from the prompt through the API and preserves the full description", async () => {
     const f = await server.fixture();
     const description = "  Investigate\n the sign-in redirect. " + "Keep this detail. ".repeat(20);
-    const response = await request(f, `/companies/${f.companyId}/issues`, "POST", { description, status: "backlog" });
+    const response = await request(f, `/companies/${f.companyId}/issues`, "POST", { description, status: "todo" });
     const result = await response.json();
     expect(response.status, JSON.stringify(result)).toBe(201);
-    expect(result).toMatchObject({ title: description.trim().replace(/\s+/g, " ").slice(0, 120), description, titleNeedsGeneration: true });
+    expect(result).toMatchObject({ title: "Investigate the sign-in redirect.", description, titleNeedsGeneration: true });
     expect(await issueService(server.db).create(f.companyId, { title: "Chosen title", description })).toMatchObject({ title: "Chosen title", titleNeedsGeneration: false });
     expect(createIssueSchema.safeParse({ title: "  ", description: "\n " }).success).toBe(false);
     expect(createIssueSchema.safeParse({ description: "A request" }).success).toBe(true);
@@ -68,7 +68,7 @@ describe("task titles", () => {
     ].join("\n\n");
     const result = await issueService(server.db).create(f.companyId, { description });
     expect(result).toMatchObject({
-      title: "Fix the sign-in redirect Keep returnTo working with saved sessions.",
+      title: "Fix the sign-in redirect",
       description,
       titleNeedsGeneration: true,
     });
@@ -96,7 +96,7 @@ describe("task titles", () => {
     try {
       const result = await issueService(server.db).create(f.companyId, { description });
       expect(result).toMatchObject({
-        title: description.trim().replace(/\s+/g, " ").slice(0, 120),
+        title: "Fix the login flow",
         description,
         titleNeedsGeneration: true,
       });
@@ -108,14 +108,21 @@ describe("task titles", () => {
   it("creates prompt-only children and still accepts explicit child titles", async () => {
     const f = await server.fixture();
     const description = "Investigate the child sign-in redirect";
-    const response = await request(f, `/issues/${f.issueId}/children`, "POST", { description, status: "backlog" });
+    const response = await request(f, `/issues/${f.issueId}/children`, "POST", { description, status: "todo" });
     const result = await response.json();
     expect(response.status, JSON.stringify(result)).toBe(201);
-    expect(result).toMatchObject({ parentId: f.issueId, title: description, description, titleNeedsGeneration: true });
-    const explicit = await request(f, `/issues/${f.issueId}/children`, "POST", { title: "Chosen child title", description, status: "backlog" });
+    expect(result).toMatchObject({ parentId: f.issueId, title: "Investigate the child sign-in", description, titleNeedsGeneration: true });
+    const explicit = await request(f, `/issues/${f.issueId}/children`, "POST", { title: "My deliberately longer chosen child title", description, status: "todo" });
     expect(explicit.status).toBe(201);
-    expect(await explicit.json()).toMatchObject({ title: "Chosen child title", titleNeedsGeneration: false });
+    expect(await explicit.json()).toMatchObject({ title: "My deliberately longer chosen child title", titleNeedsGeneration: false });
     expect(createChildIssueSchema.safeParse({ title: "  ", description: "\n " }).success).toBe(false);
+  });
+
+  it("caps automatic agent refinements at four words", async () => {
+    const f = await server.fixture();
+    await provisional(f);
+    const result = await rename(f, { title: "Fix sign-in redirect loop after timeout" });
+    expect(result).toMatchObject({ title: "Fix sign-in redirect loop", changed: true });
   });
 
   it("bounds title receipts without evicting replay protection across native and HTTP calls", async () => {

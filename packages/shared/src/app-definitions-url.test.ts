@@ -1,8 +1,9 @@
+import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "./__fixtures__/connection-metadata.js";
 import { describe, expect, it } from "vitest";
 import {
   getAppDefinitionForUrl,
-  CONNECTABLE_APP_DEFINITIONS,
-} from "./app-definitions.js";
+
+} from "./connection-metadata.js";
 
 describe("tool app gallery URL matching", () => {
   it("matches pasted links against gallery URL patterns", () => {

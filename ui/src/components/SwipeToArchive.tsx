@@ -207,7 +207,9 @@ export function SwipeToArchive({
         data-inbox-row-surface
         className={cn(
           "relative will-change-transform",
-          selected ? "rounded-lg bg-accent/50" : "bg-background",
+          // The resting row lets the workspace surface show through. Cover
+          // the archive control behind the row only when it slides aside.
+          selected ? "rounded-lg bg-accent/50" : offsetX !== 0 && "bg-background",
         )}
         style={{
           transform: `translate3d(${offsetX}px, 0, 0)`,

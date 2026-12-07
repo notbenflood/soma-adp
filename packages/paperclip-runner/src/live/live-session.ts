@@ -1,4 +1,4 @@
-import { parseAcpxCandidateAdmission } from "../drivers/acpx/candidate-admission.js";
+import { assertCodexInputSize } from "../drivers/codex/input-size.js";
 import { ACPX_CAPABILITY_PROFILES } from "../drivers/acpx/capability-profiles.js";
 import { resolvePiThinkingLevel } from "../drivers/acpx/pi-thinking.js";
 import { normalizeProviderNotice } from "../drivers/provider-notices.js";
@@ -908,13 +908,9 @@ export class CapabilityLiveSessionService {
 
   async create(input: CreateCapabilityLiveSessionInput = {}): Promise<CapabilityLiveSession> {
     resolvePiThinkingLevel(input.provider === "acpx" ? input.acpxAgent ?? "codex" : "", input.piThinkingLevel);
-    if (this.#transportOptions.acpxCandidateAdmission) {
-      parseAcpxCandidateAdmission(this.#transportOptions.acpxCandidateAdmission, { companyId: input.companyId ?? "", agent: input.acpxAgent ?? "", model: input.requestedModel ?? "" });
-    }
     if (input.provider === "acpx" && input.acpxAgent !== undefined
       && ACPX_CAPABILITY_PROFILES[input.acpxAgent].qualification === "pending"
-      && this.#transportOptions.acpxCandidateProfile !== input.acpxAgent
-      && !(input.acpxAgent === "antigravity" && this.#transportOptions.acpxCandidateAdmission)) {
+      && this.#transportOptions.acpxCandidateProfile !== input.acpxAgent) {
       throw new Error("The candidate ACPX profile requires explicit evaluation opt-in");
     }
     if (input.provider === "claude_managed" && !input.managedProfile) {
@@ -1616,12 +1612,16 @@ export class CapabilityLiveSession {
     // admission token excludes concurrent sends before this point.
     const terminal = this.#armTurnWaiter();
     try {
+      const turnInput = [userInput(value)];
+      if ((this.#config.provider ?? this.#transportOptions.provider ?? "codex") === "codex") {
+        assertCodexInputSize(turnInput);
+      }
       response = await admission.transport.request("turn/start", {
         threadId: this.#providerThreadId,
         cwd: this.#config.workingDirectory,
         permissions: CODEX_PERMISSION_PROFILE,
         runtimeWorkspaceRoots: [this.#config.workingDirectory],
-        input: [userInput(value)],
+        input: turnInput,
         ...(options.reasoningMode === undefined ? {} : { reasoningMode: options.reasoningMode }),
       });
     } catch (error) {

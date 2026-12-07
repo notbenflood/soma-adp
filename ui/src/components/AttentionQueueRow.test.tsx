@@ -6,7 +6,6 @@ import { useState, type AnchorHTMLAttributes, type ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AttentionItem, AttentionSourceKind } from "@paperclipai/shared";
-import { approvalsApi } from "../api/approvals";
 import { ApiError } from "../api/client";
 import { issuesApi } from "../api/issues";
 import { ToastViewport } from "./ToastViewport";
@@ -17,14 +16,6 @@ vi.mock("@/lib/router", () => ({
   Link: ({ children, to, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) => (
     <a href={to} {...props}>{children}</a>
   ),
-}));
-
-vi.mock("../api/approvals", () => ({
-  approvalsApi: {
-    approve: vi.fn(),
-    reject: vi.fn(),
-    requestRevision: vi.fn(),
-  },
 }));
 
 vi.mock("../api/issues", () => ({
@@ -134,23 +125,6 @@ function buildItem(overrides: Partial<AttentionItem> = {}): AttentionItem {
 const noop = () => {};
 
 describe("AttentionQueueRow", () => {
-  it("renders an inline approval resolver when expanded", () => {
-    const el = render(
-      <AttentionQueueRow
-        item={buildItem()}
-        companyId="c1"
-        expanded
-        onToggleExpand={noop}
-        onDismiss={noop}
-      />,
-    );
-    expect(el.textContent).toContain("Approve");
-    expect(el.textContent).toContain("Request revision");
-    expect(el.textContent).toContain("Reject");
-    // Inline rows show an expand chevron, not an "Open" deep-link.
-    expect(el.textContent).not.toContain("Open");
-  });
-
   it("inlines a stalled review with the three review verbs (PAP-16080 §4.4)", () => {
     const el = render(
       <AttentionQueueRow
@@ -315,7 +289,7 @@ describe("AttentionQueueRow", () => {
     const onToggleExpand = vi.fn();
     render(
       <AttentionQueueRow
-        item={buildItem()}
+        item={buildItem({ sourceKind: "join_request" })}
         companyId="c1"
         expanded={false}
         onToggleExpand={onToggleExpand}
@@ -335,7 +309,7 @@ describe("AttentionQueueRow", () => {
     const onToggleExpand = vi.fn();
     render(
       <AttentionQueueRow
-        item={buildItem()}
+        item={buildItem({ sourceKind: "join_request" })}
         companyId="c1"
         expanded={false}
         onToggleExpand={onToggleExpand}
@@ -499,6 +473,7 @@ describe("AttentionQueueRow", () => {
     render(
       <AttentionQueueRow
         item={buildItem({
+          sourceKind: "join_request",
           decisionVerbs: [
             { id: "approve", label: "Approve", description: null },
             { id: "reject", label: "Reject", description: null },
@@ -539,30 +514,18 @@ describe("AttentionQueueRow", () => {
     );
   });
 
-  it("submits a compact approval without expanding the card and confirms it", async () => {
-    const onToggleExpand = vi.fn();
-    vi.mocked(approvalsApi.approve).mockResolvedValue({} as never);
-    render(
+  it("keeps historical approvals read-only even if the feed sends old write verbs", () => {
+    const el = render(
       <AttentionQueueRow
-        item={buildItem({
-          decisionVerbs: [{ id: "approve", label: "Approve", description: null }],
-        })}
+        item={buildItem({ decisionVerbs: [{ id: "approve", label: "Approve", description: null }] })}
         companyId="c1"
-        expanded={false}
-        onToggleExpand={onToggleExpand}
+        expanded
+        onToggleExpand={noop}
         onDismiss={noop}
       />,
     );
-
-    const approve = Array.from(container?.querySelectorAll("button") ?? []).find(
-      (button) => button.textContent === "Approve",
-    );
-    act(() => approve?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(approvalsApi.approve).toHaveBeenCalledWith("approval-1");
-    expect(onToggleExpand).not.toHaveBeenCalled();
-    expect(container?.textContent).toContain("Approval approved");
+    expect(el.querySelector('[aria-label="Decision actions"]')).toBeNull();
+    expect(el.textContent).not.toContain("Request revision");
   });
 
   it("renders configured confirmation labels and accepts from the compact action area", async () => {

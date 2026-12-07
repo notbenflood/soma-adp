@@ -1,6 +1,5 @@
 /**
- * Canonical state inventory for the chat-style task thread (the default task
- * view; the classic legacy view sits behind enableClassicTaskInterface).
+ * Canonical state inventory for the chat-style task thread.
  *
  * This list is the single source of truth for:
  *   - the dev harness state switcher (/dev/task-chat-lab), and

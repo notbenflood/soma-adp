@@ -20,7 +20,6 @@ import {
 import {
   effectiveGitHubReviewPolicy,
   githubReviewSchedulingDecision,
-  type GitHubAutomaticPolicyContext,
 } from "./chat-github-review-policy.js";
 
 const id = z.union([
@@ -227,8 +226,8 @@ export function githubAutomaticReviewEvent(
 
 export async function githubAutomaticAdmission(
   db: Db | Parameters<Parameters<Db["transaction"]>[0]>[0],
-  endpoint: Pick<typeof chatEndpoints.$inferSelect, "id" | "companyId">,
-  context: GitHubAutomaticPolicyContext,
+  endpoint: typeof chatEndpoints.$inferSelect,
+  context: GitHubAutomaticEventContext,
 ) {
   const [saved] = await db
     .select()

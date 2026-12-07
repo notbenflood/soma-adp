@@ -61,6 +61,7 @@ export function SidePanelFrame({
       {(header || trailingControls) ? (
         <header className={cn(
           "flex h-(--side-panel-header-height) min-w-0 shrink-0 items-center gap-1 px-2",
+          headerSize === "task-detail" && "border-b border-border",
         )}>
           <div className="flex min-w-0 flex-1 self-stretch">{header}</div>
           {trailingControls ? (

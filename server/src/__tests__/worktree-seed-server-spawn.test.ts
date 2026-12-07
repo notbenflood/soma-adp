@@ -59,8 +59,8 @@ function verifiedSeedResult() {
       disabledTimerHeartbeats: 0,
       resetRunningAgents: 0,
       quarantinedInProgressIssues: 0,
-      unassignedTodoIssues: 0,
-      unassignedReviewIssues: 0,
+      quarantinedTodoIssues: 0,
+      quarantinedReviewIssues: 0,
       stoppedProjectWorkspaceRuntimes: 0,
       stoppedExecutionWorkspaceRuntimes: 0,
       stoppedRuntimeServices: 0,
@@ -128,7 +128,7 @@ describe("managed worktree seed source through the server spawn path", () => {
       const workspace = {
         baseCwd, cwd, source: "project_primary" as const, projectId: "project-1",
         workspaceId: "project-workspace-1", repoUrl: null, repoRef: "HEAD",
-        strategy: "git_worktree" as const, branchName: null, branchCreatedByRuntime: false, worktreePath: cwd,
+        strategy: "git_worktree" as const, branchName: null, worktreePath: cwd,
         warnings: [], created: false,
       };
       expect(resolveRuntimeProvisionCommand({ config: {}, workspace })).toBe("");

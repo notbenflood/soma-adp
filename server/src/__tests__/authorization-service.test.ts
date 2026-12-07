@@ -23,8 +23,6 @@ import {
 } from "./helpers/embedded-postgres.js";
 import {
   authorizationService,
-  canActorReadIssuePrivacy,
-  issuePrivacyMode,
   type AuthorizationActor,
 } from "../services/authorization.js";
 import { logger } from "../middleware/logger.js";
@@ -193,21 +191,6 @@ describeEmbeddedPostgres("authorization service", () => {
   let db!: ReturnType<typeof createDb>;
   let tempDb: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | null = null;
 
-  it("defaults issue privacy to enforce while retaining explicit rollout overrides", () => {
-    const previousMode = process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
-    try {
-      delete process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
-      expect(issuePrivacyMode()).toBe("enforce");
-      process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = "shadow";
-      expect(issuePrivacyMode()).toBe("shadow");
-      process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = "off";
-      expect(issuePrivacyMode()).toBe("off");
-    } finally {
-      if (previousMode === undefined) delete process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
-      else process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = previousMode;
-    }
-  });
-
   beforeAll(async () => {
     tempDb = await startEmbeddedPostgresTestDatabase("paperclip-authorization-service-");
     db = createDb(tempDb.connectionString);
@@ -269,47 +252,6 @@ describeEmbeddedPostgres("authorization service", () => {
     expect(decision.explanation).toContain("Allowed by explicit grant tasks:assign");
   });
 
-  it.each(["agent", "user"] as const)("allows %s read-only grants without configuration write authority", async (principalType) => {
-    const company = await createCompany(db, "ReadOnlyConfig");
-    const actorAgent = await createAgent(db, company.id);
-    const targetAgent = await createAgent(db, company.id);
-    const userId = await createUser(db);
-    const actor: AuthorizationActor = principalType === "agent"
-      ? { type: "agent", agentId: actorAgent.id, companyId: company.id, source: "agent_key" }
-      : { type: "board", userId, source: "session" };
-    if (principalType === "agent") await grantAgentPermission(db, company.id, actorAgent.id, "agents:read");
-    else await grantUserPermission(db, company.id, userId, "agents:read");
-    const authz = authorizationService(db);
-    const resource = { type: "agent" as const, companyId: company.id, agentId: targetAgent.id };
-
-    await expect(authz.decide({ actor, action: "agent_config:read", resource })).resolves.toMatchObject({
-      allowed: true, grant: { permissionKey: "agents:read" },
-    });
-    for (const action of ["agent_config:update", "agent_instructions:update"] as const) {
-      await expect(authz.decide({ actor, action, resource, scope: { requiresChangeGrant: true } }))
-        .resolves.toMatchObject({ allowed: false });
-    }
-  });
-
-  it("restricts configuration reads to the read grant's target scope", async () => {
-    const company = await createCompany(db, "ScopedReadOnlyConfig");
-    const actor = await createAgent(db, company.id);
-    const target = await createAgent(db, company.id);
-    const other = await createAgent(db, company.id);
-    await grantAgentPermission(db, company.id, actor.id, "agents:read", { agentIds: [target.id] });
-    const authz = authorizationService(db);
-    const read = (targetAgentId: string) => authz.decide({
-      actor: { type: "agent", companyId: company.id, agentId: actor.id, source: "agent_key" },
-      action: "agent_config:read",
-      resource: { type: "agent", companyId: company.id, agentId: targetAgentId },
-      scope: { targetAgentId },
-    });
-    await expect(read(target.id)).resolves.toMatchObject({ allowed: true });
-    await expect(read(other.id)).resolves.toMatchObject({ allowed: false, reason: "deny_scope" });
-    await db.delete(principalPermissionGrants).where(eq(principalPermissionGrants.principalId, actor.id));
-    await expect(read(target.id)).resolves.toMatchObject({ allowed: false, reason: "deny_missing_grant" });
-  });
-
   it("allows suggest grants to read peer agent configuration", async () => {
     const company = await createCompany(db, "AgentReadGrant");
     const actorAgent = await createAgent(db, company.id);
@@ -333,7 +275,7 @@ describeEmbeddedPostgres("authorization service", () => {
     });
   });
 
-  it("reports a scoped legacy read grant denial when no read grant applies", async () => {
+  it("falls back to the direct config-read grant decision when a suggest read grant is scoped away", async () => {
     const company = await createCompany(db, "AgentReadScopedSuggestGrant");
     const actorAgent = await createAgent(db, company.id);
     const targetAgent = await createAgent(db, company.id);
@@ -349,12 +291,12 @@ describeEmbeddedPostgres("authorization service", () => {
 
     expect(decision).toMatchObject({
       allowed: false,
-      reason: "deny_scope",
-      explanation: "Permission agents:suggest-changes does not cover the requested scope.",
+      reason: "deny_missing_grant",
+      explanation: "Missing permission: agents:configure.",
     });
   });
 
-  it("enforces direct or consented suggest grants for agent configuration changes", async () => {
+  it("requires a board user to change a peer agent even with grants or consent", async () => {
     const company = await createCompany(db, "AgentChangeGrant");
     const directAgent = await createAgent(db, company.id);
     const suggestAgent = await createAgent(db, company.id);
@@ -377,9 +319,8 @@ describeEmbeddedPostgres("authorization service", () => {
       resource: { type: "agent", companyId: company.id, agentId: targetAgent.id },
       scope: { requiresChangeGrant: true },
     })).resolves.toMatchObject({
-      allowed: true,
-      reason: "allow_direct_change",
-      grant: { permissionKey: "agents:configure" },
+      allowed: false,
+      reason: "deny_no_grant",
     });
 
     await expect(authz.decide({
@@ -389,8 +330,7 @@ describeEmbeddedPostgres("authorization service", () => {
       scope: { requiresChangeGrant: true },
     })).resolves.toMatchObject({
       allowed: false,
-      reason: "deny_missing_consent",
-      grant: { permissionKey: "agents:suggest-changes" },
+      reason: "deny_no_grant",
     });
 
     await expect(authz.decide({
@@ -399,9 +339,8 @@ describeEmbeddedPostgres("authorization service", () => {
       resource: { type: "agent", companyId: company.id, agentId: targetAgent.id },
       scope: { requiresChangeGrant: true, consentedChange: true },
     })).resolves.toMatchObject({
-      allowed: true,
-      reason: "allow_consented_change",
-      grant: { permissionKey: "agents:suggest-changes" },
+      allowed: false,
+      reason: "deny_no_grant",
     });
 
     await expect(authz.decide({
@@ -1215,7 +1154,7 @@ describeEmbeddedPostgres("authorization service", () => {
       action: "agent_config:update",
       resource: { type: "agent", companyId: company.id, agentId: targetAgent.id },
       scope: { requiresChangeGrant: true, consentedChange: true },
-    })).resolves.toMatchObject({ allowed: false, reason: "deny_low_trust_boundary" });
+    })).resolves.toMatchObject({ allowed: false, reason: "deny_no_grant" });
 
     await expect(authz.decide({
       actor,
@@ -2049,7 +1988,7 @@ describeEmbeddedPostgres("authorization service", () => {
     });
   });
 
-  it("preserves legacy CEO agent creator authority", async () => {
+  it("requires board authentication for CEO-proposed agent creation", async () => {
     const company = await createCompany(db, "Legacy");
     const actorAgent = await createAgent(db, company.id, { role: "ceo" });
 
@@ -2060,12 +1999,12 @@ describeEmbeddedPostgres("authorization service", () => {
     });
 
     expect(decision).toMatchObject({
-      allowed: true,
-      reason: "allow_legacy_agent_creator",
+      allowed: false,
+      reason: "deny_no_grant",
     });
   });
 
-  it("grants hire authority through the persisted new-agent default", async () => {
+  it("requires board authentication despite the legacy agent creation flag", async () => {
     const company = await createCompany(db, "DefaultHire");
     // The service create path persists the create-context default
     // (canCreateAgents: true for standard trust); enforcement reads it back.
@@ -2081,8 +2020,8 @@ describeEmbeddedPostgres("authorization service", () => {
     });
 
     expect(decision).toMatchObject({
-      allowed: true,
-      reason: "allow_legacy_agent_creator",
+      allowed: false,
+      reason: "deny_no_grant",
     });
   });
 
@@ -2098,7 +2037,7 @@ describeEmbeddedPostgres("authorization service", () => {
 
     expect(decision).toMatchObject({
       allowed: false,
-      reason: "deny_missing_grant",
+      reason: "deny_no_grant",
     });
   });
 
@@ -2126,7 +2065,7 @@ describeEmbeddedPostgres("authorization service", () => {
 
     expect(decision).toMatchObject({
       allowed: false,
-      reason: "deny_low_trust_boundary",
+      reason: "deny_no_grant",
     });
   });
 
@@ -2861,199 +2800,6 @@ describeEmbeddedPostgres("authorization service", () => {
       resource: { type: "company", companyId: company.id },
     })).resolves.toMatchObject({ allowed: false, reason: "deny_low_trust_boundary" });
   });
-
-  it("enforces private issue implicit principals, grants, revocation, and subtree inheritance", async () => {
-    const previousMode = process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
-    const previousTtl = process.env.PAPERCLIP_ISSUE_PRIVACY_CACHE_TTL_MS;
-    process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = "enforce";
-    process.env.PAPERCLIP_ISSUE_PRIVACY_CACHE_TTL_MS = "5000";
-    try {
-      const company = await createCompany(db, "IssuePrivacy");
-      const ownerId = await createUser(db);
-      const memberId = await createUser(db);
-      const granteeId = await createUser(db);
-      await db.insert(companyMemberships).values([ownerId, memberId, granteeId].map((principalId) => ({
-        companyId: company.id,
-        principalType: "user",
-        principalId,
-        status: "active",
-        membershipRole: "operator",
-      })));
-      const assignedAgent = await createAgent(db, company.id);
-      const otherAgent = await createAgent(db, company.id);
-      const authz = authorizationService(db);
-      const userActor = (userId: string): AuthorizationActor => ({ type: "board", userId, source: "session" });
-      const agentActor = (agentId: string): AuthorizationActor => ({
-        type: "agent",
-        agentId,
-        companyId: company.id,
-        source: "agent_key",
-      });
-      const decide = (actor: AuthorizationActor, issue: Awaited<ReturnType<typeof createIssue>>) => authz.decide({
-        actor,
-        action: "issue:read",
-        resource: { type: "issue", companyId: company.id, issueId: issue.id },
-      });
-
-      const openIssue = await createIssue(db, company.id);
-      await expect(decide(userActor(memberId), openIssue)).resolves.toMatchObject({ allowed: true });
-
-      const privateRootId = randomUUID();
-      const privateRoot = await createIssue(db, company.id, {
-        id: privateRootId,
-        visibility: "private",
-        privacyRootIssueId: privateRootId,
-        responsibleUserId: ownerId,
-        assigneeAgentId: assignedAgent.id,
-      });
-      await expect(decide(userActor(memberId), privateRoot)).resolves.toMatchObject({
-        allowed: false,
-        reason: "deny_issue_private",
-      });
-      await expect(decide(agentActor(otherAgent.id), privateRoot)).resolves.toMatchObject({
-        allowed: false,
-        reason: "deny_issue_private",
-      });
-      await expect(decide(userActor(ownerId), privateRoot)).resolves.toMatchObject({ allowed: true });
-      await expect(decide(agentActor(assignedAgent.id), privateRoot)).resolves.toMatchObject({ allowed: true });
-
-      const grant = await db.insert(issueAccessGrants).values({
-        issueId: privateRoot.id,
-        subjectType: "user",
-        subjectId: granteeId,
-        source: "explicit",
-        grantedByUserId: ownerId,
-      }).returning().then((rows) => rows[0]!);
-      await expect(decide(userActor(granteeId), privateRoot)).resolves.toMatchObject({ allowed: true });
-
-      const child = await createIssue(db, company.id, {
-        parentId: privateRoot.id,
-        privacyParentIssueId: privateRoot.id,
-        visibility: "private",
-        privacyRootIssueId: privateRoot.id,
-      });
-      await expect(decide(userActor(granteeId), child)).resolves.toMatchObject({ allowed: true });
-
-      await db.update(issueAccessGrants).set({ revokedAt: new Date() }).where(eq(issueAccessGrants.id, grant.id));
-      await expect(decide(userActor(granteeId), privateRoot)).resolves.toMatchObject({
-        allowed: false,
-        reason: "deny_issue_private",
-      });
-
-      process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = "shadow";
-      const warn = vi.spyOn(logger, "warn").mockImplementation(() => logger);
-      await expect(decide(userActor(memberId), privateRoot)).resolves.toMatchObject({ allowed: true });
-      expect(warn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          authzMode: "shadow",
-          issueId: privateRoot.id,
-          reason: "deny_issue_private",
-        }),
-        "issue privacy would deny read",
-      );
-      warn.mockRestore();
-    } finally {
-      if (previousMode === undefined) delete process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
-      else process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = previousMode;
-      if (previousTtl === undefined) delete process.env.PAPERCLIP_ISSUE_PRIVACY_CACHE_TTL_MS;
-      else process.env.PAPERCLIP_ISSUE_PRIVACY_CACHE_TTL_MS = previousTtl;
-    }
-  });
-
-  it("uses private-project membership as the same issue-read predicate while preserving issue grants", async () => {
-    const previousMode = process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
-    process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = "enforce";
-    try {
-      const company = await createCompany(db, "ProjectPrivacy");
-      const memberId = await createUser(db);
-      const granteeId = await createUser(db);
-      const outsiderId = await createUser(db);
-      await db.insert(companyMemberships).values([memberId, granteeId, outsiderId].map((principalId) => ({
-        companyId: company.id,
-        principalType: "user" as const,
-        principalId,
-        status: "active",
-        membershipRole: "operator",
-      })));
-      const project = await createProject(db, company.id, "Private", "private");
-      const memberAgent = await createAgent(db, company.id);
-      const outsiderAgent = await createAgent(db, company.id);
-      await db.insert(companyMemberships).values([memberAgent.id, outsiderAgent.id].map((principalId) => ({
-        companyId: company.id,
-        principalType: "agent" as const,
-        principalId,
-        status: "active",
-        membershipRole: "member",
-      })));
-      await db.insert(projectAccessMembers).values({
-        companyId: company.id,
-        projectId: project.id,
-        subjectType: "user",
-        subjectId: memberId,
-      });
-      await db.insert(projectAccessMembers).values({
-        companyId: company.id,
-        projectId: project.id,
-        subjectType: "agent",
-        subjectId: memberAgent.id,
-      });
-      const issue = await createIssue(db, company.id, { projectId: project.id });
-      await db.insert(issueAccessGrants).values({
-        issueId: issue.id,
-        subjectType: "user",
-        subjectId: granteeId,
-        source: "explicit",
-        grantedByUserId: memberId,
-      });
-      const authz = authorizationService(db);
-      const decideProject = (userId: string) => authz.decide({
-        actor: { type: "board", userId, source: "session" },
-        action: "project:read",
-        resource: { type: "project", companyId: company.id, projectId: project.id },
-      });
-      const decideIssue = (userId: string) => authz.decide({
-        actor: { type: "board", userId, source: "session" },
-        action: "issue:read",
-        resource: { type: "issue", companyId: company.id, issueId: issue.id },
-      });
-      const decideProjectAsAgent = (agentId: string) => authz.decide({
-        actor: { type: "agent", agentId, companyId: company.id, source: "agent_key" },
-        action: "project:read",
-        resource: { type: "project", companyId: company.id, projectId: project.id },
-      });
-      const decideIssueAsAgent = (agentId: string) => authz.decide({
-        actor: { type: "agent", agentId, companyId: company.id, source: "agent_key" },
-        action: "issue:read",
-        resource: { type: "issue", companyId: company.id, issueId: issue.id },
-      });
-
-      await expect(decideProject(memberId)).resolves.toMatchObject({ allowed: true });
-      await expect(decideProject(outsiderId)).resolves.toMatchObject({
-        allowed: false,
-        reason: "deny_project_private",
-      });
-      await expect(decideIssue(memberId)).resolves.toMatchObject({ allowed: true });
-      await expect(decideIssue(granteeId)).resolves.toMatchObject({ allowed: true });
-      await expect(decideIssue(outsiderId)).resolves.toMatchObject({
-        allowed: false,
-        reason: "deny_issue_private",
-      });
-      await expect(decideProjectAsAgent(memberAgent.id)).resolves.toMatchObject({ allowed: true });
-      await expect(decideIssueAsAgent(memberAgent.id)).resolves.toMatchObject({ allowed: true });
-      await expect(decideProjectAsAgent(outsiderAgent.id)).resolves.toMatchObject({
-        allowed: false,
-        reason: "deny_project_private",
-      });
-      await expect(decideIssueAsAgent(outsiderAgent.id)).resolves.toMatchObject({
-        allowed: false,
-        reason: "deny_issue_private",
-      });
-    } finally {
-      if (previousMode === undefined) delete process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
-      else process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = previousMode;
-    }
-  });
-
 
   it("denies secrets proposals for scoped tokens regardless of request source", async () => {
     const company = await createCompany(db, "SecretProposalScopes");

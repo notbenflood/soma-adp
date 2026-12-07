@@ -819,7 +819,7 @@ export function BoardChat() {
                 const agentName = agent?.name ?? "Assistant";
                 const agentIconValue = agent?.icon ?? null;
                 return (
-                  <div key={comment.id} className="flex flex-col items-start">
+                  <div key={comment.id} data-item-actions className="flex flex-col items-start">
                     <AgentBubbleHeader agent={agent ?? { id: comment.authorAgentId ?? undefined, name: agentName }} />
                     <div
                       className={cn(

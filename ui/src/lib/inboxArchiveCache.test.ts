@@ -3,6 +3,7 @@ import type { Issue } from "@paperclipai/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   beginLocalInboxArchive,
+  invalidateInboxIssueQueries,
   boundLocalInboxArchive,
   clearLocalInboxArchive,
   confirmLocalInboxArchive,
@@ -75,18 +76,6 @@ describe("inboxArchiveCache", () => {
     expect(filterLocalInboxArchivedIssues("company-1", issues)).toEqual(issues);
   });
 
-  it("does not let a completed archive release a newer operation's hide flag", () => {
-    const releaseOld = beginLocalInboxArchive("company-1", "issue-a");
-    const releaseNew = beginLocalInboxArchive("company-1", "issue-a");
-    releaseOld();
-    expect(getLocalInboxArchiveIssueIds("company-1").has("issue-a")).toBe(true);
-    releaseNew();
-    expect(getLocalInboxArchiveIssueIds("company-1").has("issue-a")).toBe(false);
-    releaseOld();
-    releaseNew();
-    expect(getLocalInboxArchiveIssueIds("company-1").size).toBe(0);
-  });
-
   it("does not expire an in-flight archive before post-settle bounding starts", () => {
     vi.useFakeTimers();
     beginLocalInboxArchive("company-1", "issue-a");
@@ -122,4 +111,15 @@ describe("inboxArchiveCache", () => {
 
     unsubscribe();
   });
+});
+
+it("invalidates the matching Settings archive scope after archive changes", async () => {
+  const client = new QueryClient();
+  const own = ["archived-chats", "company-1", "user-1"];
+  const other = ["archived-chats", "company-2", "user-1"];
+  client.setQueryData(own, []); client.setQueryData(other, []);
+  await invalidateInboxIssueQueries(client, "company-1");
+  expect(client.getQueryState(own)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  client.clear();
 });

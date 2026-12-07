@@ -1,8 +1,9 @@
-import { Readable, type Stream } from "node:stream";
+import { Readable } from "node:stream";
+import { createServer, type IncomingMessage, type Server } from "node:http";
 import express from "express";
 import request from "supertest";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PutFileInput, StorageService } from "../storage/types.js";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { StorageService } from "../storage/types.js";
 
 const mockIssueService = vi.hoisted(() => ({
   getById: vi.fn(),
@@ -114,7 +115,13 @@ function registerRouteMocks() {
 
 type TestStorageService = StorageService & {
   __calls: {
-    putFile?: PutFileInput;
+    putFile?: {
+      companyId: string;
+      namespace: string;
+      originalFilename?: string;
+      contentType: string;
+      body: Buffer;
+    };
   };
 };
 
@@ -129,7 +136,7 @@ function createStorageService(body = Buffer.from("test")): TestStorageService {
       provider: "local_disk",
       objectKey: `${input.namespace}/${input.originalFilename ?? "upload"}`,
       contentType: input.contentType,
-      byteSize: "byteSize" in input ? input.byteSize : input.body.length,
+      byteSize: input.body.length,
       sha256: "sha256-sample",
       originalFilename: input.originalFilename,
       };
@@ -146,6 +153,17 @@ function createStorageService(body = Buffer.from("test")): TestStorageService {
     deleteObject: vi.fn(),
   };
 }
+
+// Keep one listening socket across these sequential route cases. Supertest's
+// per-request servers can reuse a recently closed ephemeral port while the HTTP
+// client still has its keep-alive socket, producing a spurious ECONNRESET.
+let currentApp: ReturnType<typeof express>;
+let routeServer: Server | undefined;
+afterAll(async () => {
+  if (!routeServer) return;
+  routeServer.closeAllConnections();
+  await new Promise<void>((resolve, reject) => routeServer!.close(error => error ? reject(error) : resolve()));
+});
 
 async function createApp(storage: StorageService, options?: { companyIds?: string[]; source?: string }) {
   const [{ errorHandler }, { issueRoutes }] = await Promise.all([
@@ -166,7 +184,12 @@ async function createApp(storage: StorageService, options?: { companyIds?: strin
   });
   app.use("/api", issueRoutes({} as any, storage));
   app.use(errorHandler);
-  return app;
+  currentApp = app;
+  if (!routeServer) {
+    routeServer = createServer((req, res) => currentApp(req, res));
+    await new Promise<void>(resolve => routeServer!.listen(0, "127.0.0.1", resolve));
+  }
+  return routeServer;
 }
 
 function makeAttachment(contentType: string, originalFilename: string) {
@@ -190,7 +213,7 @@ function makeAttachment(contentType: string, originalFilename: string) {
   };
 }
 
-function parseBinaryResponse(res: Stream, callback: (error: Error | null, body?: Buffer) => void) {
+function parseBinaryResponse(res: IncomingMessage, callback: (error: Error | null, body?: Buffer) => void) {
   const chunks: Buffer[] = [];
   res.on("data", (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
   res.on("end", () => callback(null, Buffer.concat(chunks)));

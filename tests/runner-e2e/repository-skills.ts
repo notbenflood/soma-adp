@@ -35,7 +35,7 @@ export async function runRepositorySkillsFlow(input: {
 }) {
   const { api, page, fixtures, nonce, execution } = input;
   const company = `/api/companies/${fixtures.company.id}`;
-  await api.patch("/api/instance/settings/experimental", { enableBetaSkills: true, enableClassicTaskInterface: false });
+  await api.patch("/api/instance/settings/experimental", { enableBetaSkills: true });
   await api.patch(`${company}/budgets`, { budgetMonthlyCents: 1_000 });
   const github = await api.post<Row>(`${company}/tools/connections`, {
     name: `Repository E2E GitHub ${nonce}`, applicationName: "GitHub", transport: "mcp_remote", authKind: "api_key",

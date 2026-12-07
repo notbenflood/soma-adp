@@ -87,7 +87,7 @@ export async function runBlockerFlow(input: {
     for (const [file, hash] of Object.entries(servedHashes)) {
       if (hash !== hashes[file]) throw new Error(`Bundled operational skill differs from evaluated source: ${file}`);
     }
-    await api.patch("/api/instance/settings/experimental", { enableClassicTaskInterface: false });
+
     const createdTask = await createTaskThroughUi({ page, issuePrefix: fixtures.company.issuePrefix!, agentName: fixtures.agent.name,
       title: execution.task.buildTitle(input.nonce), prompt: scenario.prompt, workMode: "standard" });
     issue = await pollUntil({ label: "browser-created blocker task", deadlineAt: input.deadlineAt,

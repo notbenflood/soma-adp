@@ -51,7 +51,7 @@ export const stockHarnessGates = [
     required: ["distinguishes a runtime claim from repeated successful HTTP checkout calls", "refuses missing, mismatched and duplicate run/receipt identities", "requires generated capability manifests for the current skill sources", "the shipped recipe delivers the current", "the shipped recipe supports an unnumbered issue", "rejects old SHA before providers", "allows toolchain paths and excludes every present or future credential",
       "changes when the evaluated server/src/onboarding-assets/default/AGENTS.md changes",
       "changes when the evaluated packages/adapter-utils/src/server-utils.ts changes",
-      "changes when the evaluated packages/shared/src/connection-intent-guidance.ts changes",
+      "changes when the evaluated server/src/services/connection-intents.ts changes",
       "retains credential-free prerequisites inside the exact campaign root"] },
 ];
 
@@ -100,7 +100,7 @@ export function sourceFingerprint() {
     "packages/paperclip-runner/src/generated/capability-contract.ts", "packages/paperclip-runner/docs/capability-contract.md",
     ...["capabilities.yaml", "mcp-tool-map.yaml", "eval-traceability.yaml", "capability-contract.md", "downstream-handoff.md"]
       .map(file => `packages/paperclip-runner/generated/capability/${file}`),
-    "packages/adapter-utils/src/server-utils.ts", "packages/shared/src/connection-intent-guidance.ts",
+    "packages/adapter-utils/src/server-utils.ts", "server/src/services/connection-intents.ts",
     "server/src/onboarding-assets/default/AGENTS.md", "server/src/routes/agents.ts", "scripts/ensure-plugin-build-deps.mjs",
     "packages/paperclip-runner/src/drivers/codex/codex-app-server-driver-impl.ts",
     "packages/paperclip-runner/src/live/runnerd-codex-transport.ts",

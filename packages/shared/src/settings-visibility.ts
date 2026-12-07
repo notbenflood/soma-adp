@@ -80,6 +80,7 @@ export const HIDEABLE_GENERAL_SECTIONS = [
   "instance.general.deploymentStatus",
   "instance.general.censorUsernameInLogs",
   "instance.general.backupRetention",
+  "instance.general.includeLinkedProjectWorkspaces",
   "instance.general.feedbackDataSharingPreference",
   "instance.general.signOut",
 ] as const;

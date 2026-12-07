@@ -5,7 +5,7 @@ import type {
   PluginCommentAnnotationProps,
   PluginCommentContextMenuItemProps,
 } from "@paperclipai/plugin-sdk/ui";
-import { FileTree, usePluginAction, usePluginData } from "@paperclipai/plugin-sdk/ui";
+import { FileTree, PluginSelect, usePluginAction, usePluginData } from "@paperclipai/plugin-sdk/ui";
 import { useCallback, useMemo, useState, useEffect, useRef, type MouseEvent, type RefObject } from "react";
 import { EditorView } from "@codemirror/view";
 import { basicSetup } from "codemirror";
@@ -332,7 +332,6 @@ export function FilesTab({ context }: PluginDetailTabProps) {
     companyId,
   });
   const workspaces = workspacesData ?? [];
-  const workspaceSelectKey = workspaces.map((w) => `${w.id}:${workspaceLabel(w)}`).join("|");
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const resolvedWorkspaceId = workspaceId ?? workspaces[0]?.id ?? null;
   const selectedWorkspace = useMemo(
@@ -536,21 +535,13 @@ export function FilesTab({ context }: PluginDetailTabProps) {
     <div className="space-y-4">
       <div className="rounded-lg border border-border bg-card p-4">
         <label className="text-sm font-medium text-muted-foreground">Workspace</label>
-        <select
-          key={workspaceSelectKey}
-          className="mt-2 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+        <PluginSelect
+          aria-label="Workspace"
+          className="mt-2 w-full"
           value={resolvedWorkspaceId ?? ""}
-          onChange={(e) => setWorkspaceId(e.target.value || null)}
-        >
-          {workspaces.map((w) => {
-            const label = workspaceLabel(w);
-            return (
-              <option key={`${w.id}:${label}`} value={w.id} label={label} title={label}>
-                {label}
-              </option>
-            );
-          })}
-        </select>
+          onValueChange={(value) => setWorkspaceId(value || null)}
+          options={workspaces.map((workspace) => ({ value: workspace.id, label: workspaceLabel(workspace) }))}
+        />
       </div>
 
       <div

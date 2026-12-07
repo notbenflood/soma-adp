@@ -69,14 +69,6 @@ function makeExternalObjectSummary(overrides: Partial<ExternalObjectSummary> = {
   };
 }
 
-it("separates monitored waits from In Progress in task filters", () => {
-  const monitored = makeIssue({ id: "waiting", status: "in_progress", displayStatus: "monitoring" });
-  const working = makeIssue({ id: "working", status: "in_progress" });
-  const rows = [monitored, working];
-  expect(applyIssueFilters(rows, { ...defaultIssueFilterState, statuses: ["monitoring"] }).map(row => row.id)).toEqual(["waiting"]);
-  expect(applyIssueFilters(rows, { ...defaultIssueFilterState, statuses: ["in_progress"] }).map(row => row.id)).toEqual(["working"]);
-});
-
 describe("issue filters", () => {
   it("hides automation by default while an opt-in includes every creation source", () => {
     const issues = [makeIssue({ id: "human", createdByUserId: "person" }), makeIssue({ id: "agent", createdByAgentId: "agent" }), makeIssue({ id: "routine", originKind: "routine_execution", createdByUserId: "person" }), makeIssue({ id: "system" })];
@@ -86,18 +78,6 @@ describe("issue filters", () => {
     expect(applyIssueFilters(issues, defaultIssueFilterState, null, false)).toEqual(issues);
     expect(countActiveIssueFilters(defaultIssueFilterState, true)).toBe(0);
     expect(countActiveIssueFilters({ ...defaultIssueFilterState, showAgentCreatedTasks: true }, true)).toBe(1);
-  });
-
-  it("selects only routine executions even when automatic tasks are hidden", () => {
-    const routine = makeIssue({ id: "routine", originKind: "routine_execution", createdByUserId: "person" });
-    const issues = [makeIssue({ id: "manual", createdByUserId: "person" }), routine,
-      makeIssue({ id: "agent", createdByAgentId: "agent" }), makeIssue({ id: "channel", originKind: "chat_channel" })];
-    const filters = { ...defaultIssueFilterState, routineTasksOnly: true };
-    expect(applyIssueFilters(issues, filters, null, true)).toEqual([routine]);
-    expect(applyIssueFilters(issues, { ...filters, statuses: ["done"] })).toEqual([]);
-    expect(countActiveIssueFilters(filters, true)).toBe(1);
-    expect(normalizeIssueFilterState({ routineTasksOnly: true }).routineTasksOnly).toBe(true);
-    expect(normalizeIssueFilterState({ routineTasksOnly: "true" }).routineTasksOnly).toBe(false);
   });
 
   it("defaults legacy and invalid preferences to hidden without losing other filters", () => {
@@ -289,4 +269,42 @@ describe("issue filters", () => {
 
     expect(filtered).toEqual([]);
   });
+});
+
+
+describe("show child tasks", () => {
+  it("defaults to true roots even when child parents are not loaded, and explicitly includes children", () => {
+    const tasks = [makeIssue({ id: "root", parentId: null }), makeIssue({ id: "child", parentId: "missing-parent" }), makeIssue({ id: "grandchild", parentId: "child" })];
+    expect(applyIssueFilters(tasks, defaultIssueFilterState).map(task => task.id)).toEqual(["root"]);
+    expect(applyIssueFilters(tasks, { ...defaultIssueFilterState, showChildTasks: true })).toEqual(tasks);
+  });
+  it("migrates negative legacy preferences to the new default unless positively overridden", () => {
+    for (const saved of [{}, { hideChildTasks: true }, { hideChildTasks: false }, { hideChildTasks: "true" }, { showChildTasks: "true" }]) {
+      const normalized = normalizeIssueFilterState(saved);
+      expect(normalized.showChildTasks).toBe(false);
+      expect(normalized).not.toHaveProperty("hideChildTasks");
+      expect(countActiveIssueFilters(normalized)).toBe(0);
+    }
+    expect(normalizeIssueFilterState({ hideChildTasks: true, showChildTasks: true }).showChildTasks).toBe(true);
+    expect(countActiveIssueFilters({ ...defaultIssueFilterState, showChildTasks: true, statuses: ["todo"] })).toBe(2);
+    expect(countActiveIssueFilters(defaultIssueFilterState)).toBe(0);
+    expect(defaultIssueFilterState.showChildTasks).toBe(false);
+  });
+});
+
+
+it("normalizes remembered archive visibility without changing other filters", () => {
+  expect(normalizeIssueFilterState({ archiveState: "archived", statuses: ["todo"] })).toMatchObject({ archiveState: "all", statuses: ["todo"] });
+  expect(normalizeIssueFilterState({ archiveState: "unknown" }).archiveState).toBe("active");
+  expect(countActiveIssueFilters({ ...defaultIssueFilterState, archiveState: "all" })).toBe(1);
+  expect(defaultIssueFilterState.archiveState).toBe("active");
+  expect(countActiveIssueFilters(defaultIssueFilterState)).toBe(0);
+  const saved = JSON.parse(JSON.stringify(normalizeIssueFilterState({archiveState: "archived", statuses: ["todo"], assignees: ["user:me"]})));
+  expect(normalizeIssueFilterState(saved)).toMatchObject({archiveState: "all", statuses: ["todo"], assignees: ["user:me"]});
+  expect(normalizeIssueFilterState({...saved, archiveState: "active"}).archiveState).toBe("active");
+});
+
+it("clears retired saved Creator selections without changing visible filters", () => {
+  expect(normalizeIssueFilterState({creators: ["user:me", "agent:a1"], statuses: ["todo"], assignees: ["__me"], archiveState: "all"}))
+    .toMatchObject({creators: [], statuses: ["todo"], assignees: ["__me"], archiveState: "all"});
 });

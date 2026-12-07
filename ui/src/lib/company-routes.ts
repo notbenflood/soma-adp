@@ -1,5 +1,6 @@
 const BOARD_ROUTE_ROOTS = new Set([
   "dashboard",
+  "work",
   "companies",
   "company",
   "skills",
@@ -24,6 +25,7 @@ const BOARD_ROUTE_ROOTS = new Set([
   "audit",
   "decisions",
   "inbox",
+  "new-thread",
   "board-chat",
   "artifacts",
   "u",

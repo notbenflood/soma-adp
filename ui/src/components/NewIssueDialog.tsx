@@ -1,19 +1,22 @@
+import { MobileThreadHeader } from "./MobileThreadHeader";
+import { companyLeadership } from "../lib/agent-leadership";
 import { usePrimaryAgentPresentation } from "./primary-agent/PrimaryAgentPresentation";
 import { useWorkspaceIsolationControls } from "@/hooks/useWorkspaceIsolationControls";
-import { useState, useEffect, useRef, useCallback, useMemo, type CSSProperties } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAccountBoundMutation } from "@/hooks/useAccountBoundMutation";
+import { useState, useEffect, useRef, useCallback, useMemo, type CSSProperties, type DragEvent } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { AgentEnvConfig, EnvBinding, IssueWorkMode } from "@paperclipai/shared";
 import { useDialog } from "../context/DialogContext";
 import { useCompany } from "../context/CompanyContext";
 import { executionWorkspacesApi } from "../api/execution-workspaces";
 import { issuesApi } from "../api/issues";
+import { ApiError } from "../api/client";
 import { MissingUserSecretsBanner } from "../pages/secrets/MissingUserSecretsBanner";
 import { instanceSettingsApi } from "../api/instanceSettings";
 import { projectsApi } from "../api/projects";
 import { agentsApi } from "../api/agents";
 import { accessApi } from "../api/access";
 import { authApi } from "../api/auth";
+import { assetsApi } from "../api/assets";
 import { buildCompanyUserInlineOptions, buildMarkdownMentionOptions, isAgentTaskTarget } from "../lib/company-members";
 import { queryKeys } from "../lib/queryKeys";
 import { useNavigate } from "../lib/router";
@@ -23,97 +26,27 @@ import {
   issueExecutionWorkspaceModeForExistingWorkspace,
 } from "../lib/project-workspace-defaults";
 import { useProjectOrder } from "../hooks/useProjectOrder";
-import { useStreamlinedUiEnabled } from "../hooks/useStreamlinedUiEnabled";
-import { useCoordinatorWorkspaceEnabled } from "../hooks/useCoordinatorWorkspaceEnabled";
 import { getRecentAssigneeIds, getRecentAssigneeSelectionIds, sortAgentsByRecency, trackRecentAssignee, trackRecentAssigneeUser } from "../lib/recent-assignees";
 import { getLastProjectId, getRecentProjectIds, trackRecentProject } from "../lib/recent-projects";
 import { recordRecentTask } from "../lib/recent-tasks";
-import { buildExecutionPolicy } from "../lib/issue-execution-policy";
 import { createUuid } from "../lib/uuid";
 import { isIssueWorkMode, nextWorkMode } from "../lib/work-mode-meta";
 import { useToastActions } from "../context/ToastContext";
 import { assigneeValueFromSelection, currentUserAssigneeOption, parseAssigneeValue } from "../lib/assignees";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Paperclip, FileText, Flag, PauseCircle, ListTree, X, ShieldAlert, Folder, ChevronDown, Lock } from "lucide-react";
+import { Paperclip, FileText, Flag, PauseCircle, ListTree, X, ShieldAlert, Folder, ChevronDown, ArrowLeft, Menu } from "lucide-react";
+import { cn } from "../lib/utils";
 import type { MentionOption } from "./MarkdownEditor";
-import { TaskChatComposer } from "./task-chat/TaskChatComposer";
+import { parseRunnerGoalCommand, TaskChatComposer } from "./task-chat/TaskChatComposer";
 import { ComposerWorktreePicker } from "./task-chat/ComposerWorktreePicker";
-import { TaskChatPresentationProvider } from "./task-chat/presentation-mode";
 import { mergeComposerRunSettings, type ComposerRunSettings } from "./task-chat/composer-run-settings";
 import { useSidebar } from "../context/SidebarContext";
 import { InlineBanner } from "./InlineBanner";
-import { PendingSendNotice } from "./PendingSendNotice";
-import { useDurableSubmit } from "../hooks/useDurableSubmit";
-import { describeError, type ErrorDescription } from "../api/errors";
-import { clearPendingSend, pendingSendKeyFor, readPendingSend, writePendingSend, PendingSendAccountChangedError } from "../lib/pending-send";
-import { useDraftOwner, useDraftOwnerReader } from "../hooks/useDraftOwner";
 import { InlineEntitySelector, type InlineEntityOption } from "./InlineEntitySelector";
 import { getTrustPreset } from "../lib/trust-policy-ui";
-import { useStagedIssueFiles } from "../hooks/useStagedIssueFiles";
-import type { StagedIssueFile } from "../lib/staged-issue-files";
-import { isImageAttachment } from "./task-chat/task-chat-attachments";
 
 const DRAFT_KEY = "paperclip:issue-draft";
-/** A create that is waiting to resend: its request body and idempotency key. */
-const PENDING_CREATE_KEY = "paperclip:issue-draft:pending-create";
-
-/**
- * The create request keeps file names for reconciliation. File bytes are stored
- * separately in the account- and company-scoped browser draft.
- */
-type PendingCreate = { fingerprint: string; data: Record<string, unknown>; stagedFileNames?: string[] };
-
-function isPendingCreate(value: unknown): value is PendingCreate {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const row = value as Record<string, unknown>;
-  return (
-    typeof row.fingerprint === "string" &&
-    !!row.data && typeof row.data === "object" && !Array.isArray(row.data) &&
-    typeof (row.data as Record<string, unknown>).companyId === "string" &&
-    (row.stagedFileNames === undefined ||
-      (Array.isArray(row.stagedFileNames) && row.stagedFileNames.every((name) => typeof name === "string")))
-  );
-}
-
-/** Thrown before sending a restored create whose staged files are gone from memory. */
-class StagedFilesMissingError extends Error {
-  constructor(names: string[]) {
-    super(
-      `This page no longer has ${names.length === 1 ? "the file" : `the ${names.length} files`} staged for this task (${names.join(", ")}). Attach ${names.length === 1 ? "it" : "them"} again, then create the task.`,
-    );
-    this.name = "StagedFilesMissingError";
-  }
-}
-
-/**
- * A restored create that could not be sent for lack of its files. Its key is
- * kept until a create succeeds or the user cancels, so reattaching after any
- * number of reloads replays a create that already reached the server.
- */
-const CREATE_AWAITING_FILES_KEY = "paperclip:issue-draft:create-awaiting-files";
-
-function stagedFilesMissingDescription(names: string[]): ErrorDescription {
-  return describeError(new StagedFilesMissingError(names), { action: "create the task" });
-}
-
-/** Identifies a staged file across reselection from disk, unlike its per-staging `id`. */
-function stagedFileIdentity(file: StagedIssueFile): string {
-  return [file.kind, file.documentKey ?? "", file.file.name, file.file.size, file.file.lastModified].join(":");
-}
-function restoreStagedDocumentKeys(files: StagedIssueFile[], fingerprint: string | undefined): StagedIssueFile[] {
-  let required: unknown;
-  try { required = JSON.parse(fingerprint ?? "{}").stagedFiles; } catch { return files; }
-  if (!Array.isArray(required)) return files;
-  return files.map(file => {
-    if (file.kind !== "document") return file;
-    const suffix = `:${file.file.name}:${file.file.size}:${file.file.lastModified}`;
-    const matches = required.filter((identity): identity is string => typeof identity === "string" && identity.startsWith("document:") && identity.endsWith(suffix));
-    if (matches.length !== 1) return file;
-    return { ...file, documentKey: matches[0].slice("document:".length, -suffix.length) };
-  });
-}
-
 const DEBOUNCE_MS = 800;
 
 type VisualViewportLayout = {
@@ -181,14 +114,11 @@ function useVisualViewportLayout(enabled: boolean) {
 }
 
 interface IssueDraft {
-  isPrivate?: boolean;
   title: string;
   description: string;
   status: string;
   priority: string;
   assigneeValue: string;
-  reviewerValue: string;
-  approverValue: string;
   watchdogAgentId?: string;
   watchdogInstructions?: string;
   assigneeId?: string;
@@ -205,124 +135,33 @@ interface IssueDraft {
   composerSettings?: ComposerRunSettings | null;
 }
 
-/**
- * Files a keyed create has already added to its task. A replayed create (same
- * key, after a reload mid-upload) gets the existing task back from the
- * server, and must not add those files a second time.
- */
-const CREATE_UPLOAD_RECEIPTS_PREFIX = "paperclip:issue-draft:create-uploads:";
-
-function loadCreateUploadReceipts(idempotencyKey: string): Set<string> {
-  try {
-    const stored = JSON.parse(localStorage.getItem(CREATE_UPLOAD_RECEIPTS_PREFIX + idempotencyKey) ?? "[]");
-    return new Set(Array.isArray(stored) ? stored.filter((item): item is string => typeof item === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function saveCreateUploadReceipts(idempotencyKey: string, receipts: Set<string>) {
-  try {
-    localStorage.setItem(CREATE_UPLOAD_RECEIPTS_PREFIX + idempotencyKey, JSON.stringify([...receipts]));
-  } catch {
-    // Without storage a replay after reload may add a file twice; nothing is lost.
-  }
-}
-
-export function clearCreateUploadReceipts(idempotencyKey: string) {
-  try {
-    localStorage.removeItem(CREATE_UPLOAD_RECEIPTS_PREFIX + idempotencyKey);
-  } catch {
-    // Unavailable storage holds nothing to clear.
-  }
-}
-
-/** Add staged files to a created task, skipping any this create already added. Returns the names that failed. */
-export async function addStagedFilesToIssue(input: {
-  companyId: string;
-  issueId: string;
-  stagedFiles: StagedIssueFile[];
-  idempotencyKey?: string;
-  assertCurrentOwner?: () => void;
-}): Promise<string[]> {
-  const { companyId, issueId, stagedFiles, idempotencyKey } = input;
-  const receipts = idempotencyKey ? loadCreateUploadReceipts(idempotencyKey) : new Set<string>();
-  const failures: string[] = [];
-  for (const stagedFile of stagedFiles) {
-    input.assertCurrentOwner?.();
-    let identity: string | undefined;
-    if (idempotencyKey && globalThis.crypto?.subtle) {
-      try {
-        const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as ArrayBuffer);
-          reader.onerror = () => reject(reader.error);
-          reader.onabort = () => reject(new Error("File read cancelled"));
-          reader.readAsArrayBuffer(stagedFile.file);
-        });
-        const digest = await crypto.subtle.digest("SHA-256", bytes);
-        const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-        identity = JSON.stringify([stagedFileIdentity(stagedFile), hash]);
-      } catch {
-        identity = undefined;
-      }
-    }
-    input.assertCurrentOwner?.();
-    if (identity && receipts.has(identity)) continue;
-    try {
-      if (stagedFile.kind === "document") {
-        const body = await stagedFile.file.text();
-        input.assertCurrentOwner?.();
-        await issuesApi.upsertDocument(issueId, stagedFile.documentKey ?? "document", {
-          title: stagedFile.documentKey === "plan" ? null : (stagedFile.title ?? null),
-          format: "markdown",
-          body,
-          baseRevisionId: null,
-        });
-      } else {
-        await issuesApi.uploadAttachment(companyId, issueId, stagedFile.file);
-      }
-      if (identity && idempotencyKey) {
-        receipts.add(identity);
-        saveCreateUploadReceipts(idempotencyKey, receipts);
-      }
-      input.assertCurrentOwner?.();
-    } catch {
-      input.assertCurrentOwner?.();
-      failures.push(stagedFile.file.name);
-    }
-  }
-  return failures;
-}
+type StagedIssueFile = {
+  id: string;
+  file: File;
+  kind: "document" | "attachment";
+  documentKey?: string;
+  title?: string | null;
+};
 
 import { Badge } from "@/components/ui/badge";
 import { buildAssigneeAdapterOverrides, type IssueModelLane } from "../lib/issue-assignee-overrides";
 
-function loadDraft(owner: string | undefined): IssueDraft | null {
-  if (owner === undefined) return null;
+function loadDraft(): IssueDraft | null {
   try {
-    const raw = localStorage.getItem(pendingSendKeyFor(DRAFT_KEY, owner));
+    const raw = localStorage.getItem(DRAFT_KEY);
     if (!raw) return null;
-    const { successCriteria, ...draft } = JSON.parse(raw) as IssueDraft & { successCriteria?: string };
-    // Keep text entered in the retired field visible and editable in the brief.
-    const criteria = typeof successCriteria === "string" ? successCriteria.trim() : "";
-    return {
-      ...draft,
-      description: criteria
-        ? [draft.description, `## Success criteria\n${criteria}`].filter(Boolean).join("\n\n")
-        : draft.description,
-    };
+    return JSON.parse(raw) as IssueDraft;
   } catch {
     return null;
   }
 }
 
-function saveDraft(owner: string, draft: IssueDraft) {
-  try { localStorage.setItem(pendingSendKeyFor(DRAFT_KEY, owner), JSON.stringify(draft)); } catch {}
+function saveDraft(draft: IssueDraft) {
+  localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
 }
 
-function clearDraft(owner: string | undefined) {
-  try { if (owner !== undefined) localStorage.removeItem(pendingSendKeyFor(DRAFT_KEY, owner)); } catch {}
+function clearDraft() {
+  localStorage.removeItem(DRAFT_KEY);
 }
 
 function isTextDocumentFile(file: File) {
@@ -435,32 +274,17 @@ function isWorkModeEscapeShortcut(e: Pick<KeyboardEvent, "key" | "metaKey">) {
 }
 
 export function NewIssueDialog() {
-  const owner = useDraftOwner();
-  const { newIssueDefaults } = useDialog();
-  const [scope, setScope] = useState({ owner, generation: 0, ignoredDefaults: null as typeof newIssueDefaults | null });
-  const changed = scope.owner !== owner;
-  const knownChange = changed && scope.owner !== undefined;
-  const next = changed ? { owner, generation: scope.generation + (knownChange ? 1 : 0), ignoredDefaults: knownChange ? newIssueDefaults : scope.ignoredDefaults } : scope;
-  if (changed) setScope(next);
-  return <AccountNewIssueDialog key={next.generation} ignoreDefaults={next.ignoredDefaults === newIssueDefaults} />;
-}
-
-function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) {
   const { visible: workspaceIsolationControlsVisible } = useWorkspaceIsolationControls();
-  const { newIssueOpen, newIssueDefaults: sharedDefaults, closeNewIssue } = useDialog();
-  const newIssueDefaults = useMemo(() => ignoreDefaults ? {} as typeof sharedDefaults : sharedDefaults, [ignoreDefaults, sharedDefaults]);
-  const readOwner = useDraftOwnerReader();
-  const active = useRef(true);
-  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-  const unboundFormDraft = useRef<IssueDraft | null>(null);
+  const { newIssueOpen, newIssueDefaults, closeNewIssue, openNewProject, newProjectOpen } = useDialog();
   const visualViewportLayout = useVisualViewportLayout(newIssueOpen);
   const dialogBodyRef = useRef<HTMLDivElement>(null);
+  const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const { companies, selectedCompanyId: effectiveCompanyId } = useCompany();
+  const creationScope = useRef({ companyId: effectiveCompanyId, open: newIssueOpen }); creationScope.current = { companyId: effectiveCompanyId, open: newIssueOpen };
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { pushToast } = useToastActions();
-  const { enabled: streamlinedUiEnabled } = useStreamlinedUiEnabled();
-  const { enabled: coordinatorEnabled } = useCoordinatorWorkspaceEnabled();
+
   const [title, setTitle] = useState("");
   const [hasTitle, setHasTitle] = useState(false);
   const [description, setDescription] = useState("");
@@ -469,8 +293,6 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
   const [status, setStatus] = useState("todo");
   const [priority, setPriority] = useState("");
   const [assigneeValue, setAssigneeValue] = useState("");
-  const [reviewerValue, setReviewerValue] = useState("");
-  const [approverValue, setApproverValue] = useState("");
   const [watchdogAgentId, setWatchdogAgentId] = useState("");
   const [watchdogInstructions, setWatchdogInstructions] = useState("");
   const [projectId, setProjectId] = useState("");
@@ -482,33 +304,26 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
   const [executionWorkspaceMode, setExecutionWorkspaceMode] = useState<string>("shared_workspace");
   const [selectedExecutionWorkspaceId, setSelectedExecutionWorkspaceId] = useState("");
   const [workMode, setWorkMode] = useState<IssueWorkMode>("standard");
-  const [isPrivate, setIsPrivate] = useState(false);
-  const { isMobile } = useSidebar();
+  const { isMobile, sidebarOpen, setSidebarOpen } = useSidebar();
+  const mobileThread = isMobile && newIssueDefaults.mobileThreadLaunch === true;
   const [composerSettings, setComposerSettings] = useState<ComposerRunSettings | null>(null);
+  const [stagedFiles, setStagedFiles] = useState<StagedIssueFile[]>([]);
+  const [isFileDragOver, setIsFileDragOver] = useState(false);
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const executionWorkspaceDefaultProjectId = useRef<string | null>(null);
   const initializationKeyRef = useRef<string | null>(null);
   const defaultAssigneePendingRef = useRef(false);
   const defaultProjectPendingRef = useRef(false);
-  // `recovering`: a create restored without its files keeps its key until it is
-  // sent or cancelled, whatever the files and fields look like when resubmitted.
-  const createRequestRef = useRef<{ fingerprint: string; idempotencyKey: string; recovering?: boolean; payload?: PendingCreate } | null>(null);
-  const draftOwner = useDraftOwner();
-  const { files: stagedFiles, setFiles: setStagedFiles, restoring: filesRestoring, error: filesStorageError } = useStagedIssueFiles(draftOwner, effectiveCompanyId);
-  const [restoredLaunch, setRestoredLaunch] = useState<{ owner: string | undefined; parentId?: string; goalId?: string } | null>(null);
-  const savedLaunch = restoredLaunch?.owner === draftOwner ? restoredLaunch : null;
-  const parentId = savedLaunch ? savedLaunch.parentId : newIssueDefaults.parentId;
-  const goalId = savedLaunch ? savedLaunch.goalId : newIssueDefaults.goalId;
-  const restoreLaunch = (payload: PendingCreate) => setRestoredLaunch({ owner: draftOwner,
-    ...(typeof payload.data.parentId === "string" ? { parentId: payload.data.parentId } : {}),
-    ...(typeof payload.data.goalId === "string" ? { goalId: payload.data.goalId } : {}),
-  });
-  const awaitingFilesKey = draftOwner !== undefined ? pendingSendKeyFor(CREATE_AWAITING_FILES_KEY, draftOwner) : null;
+  const createRequestRef = useRef<{
+    fingerprint: string;
+    idempotencyKey: string;
+    savedGoalTaskHref?: string;
+  } | null>(null);
 
   const primaryAgent = usePrimaryAgentPresentation(effectiveCompanyId);
-  const isSubIssueMode = Boolean(parentId);
+  const isSubIssueMode = Boolean(newIssueDefaults.parentId);
   const parentIssueLabel =
-    (newIssueDefaults.parentId === parentId ? newIssueDefaults.parentIdentifier : undefined) ?? (parentId ? parentId.slice(0, 8) : "");
+    newIssueDefaults.parentIdentifier ?? (newIssueDefaults.parentId ? newIssueDefaults.parentId.slice(0, 8) : "");
   const parentExecutionWorkspaceId = newIssueDefaults.executionWorkspaceId ?? "";
   const parentExecutionWorkspaceLabel = newIssueDefaults.parentExecutionWorkspaceLabel ?? parentExecutionWorkspaceId;
 
@@ -546,6 +361,7 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
     queryKey: queryKeys.instance.experimentalSettings,
     queryFn: () => instanceSettingsApi.getExperimental(),
     enabled: newIssueOpen,
+    retry: false,
   });
   const currentUserId = session?.user?.id ?? session?.session?.userId ?? null;
   const activeProjects = useMemo(() => projects ?? [], [projects]);
@@ -574,23 +390,20 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
       reuseEligible: true,
     }),
     enabled: Boolean(effectiveCompanyId) && newIssueOpen && canChooseWorktrees,
+    retry: false,
   });
 
-  const { data: privacyParent, isError: parentPrivacyError, refetch: refetchParentPrivacy } = useQuery({
-    queryKey: queryKeys.issues.detail(parentId ?? ""),
-    queryFn: () => issuesApi.get(parentId!),
-    enabled: newIssueOpen && Boolean(parentId),
+  const { data: parentTask, isError: parentTaskError, refetch: refetchParentTask } = useQuery({
+    queryKey: queryKeys.issues.detail(newIssueDefaults.parentId ?? ""),
+    queryFn: () => issuesApi.get(newIssueDefaults.parentId!),
+    enabled: newIssueOpen && Boolean(newIssueDefaults.parentId),
+    retry: false,
   });
-  const parentPrivacyUnresolved = isSubIssueMode && !privacyParent;
-  const inheritsPrivateAccess = privacyParent?.visibility === "private" || privacyParent?.project?.visibility === "private";
-  const privateParentProject = privacyParent?.project?.visibility === "private" ? privacyParent.project : null;
-  const inheritedPrivateProject = privateParentProject ?? (!isPrivate && currentProject?.visibility === "private" ? currentProject : null);
-  const inheritedPrivacyReason = privacyParent?.visibility === "private"
-    ? `Subtask of private task ${privacyParent.title || newIssueDefaults.parentTitle || parentIssueLabel}`
-    : inheritedPrivateProject ? `In private project ${inheritedPrivateProject.name}` : undefined;
-  const effectivePrivate = isPrivate || inheritsPrivateAccess
-    || orderedProjects.some(project => project.id === projectId && project.visibility === "private");
-
+  const parentTaskUnresolved = isSubIssueMode && !parentTask;
+  useEffect(() => {
+    if (!newIssueOpen || !isSubIssueMode || newIssueDefaults.projectId || !parentTask?.projectId || projectId) return;
+    setProjectId(parentTask.projectId);
+  }, [newIssueOpen, isSubIssueMode, newIssueDefaults.projectId, parentTask?.projectId, projectId]);
   const selectedAssignee = useMemo(() => parseAssigneeValue(assigneeValue), [assigneeValue]);
   const selectedAssigneeAgentId = selectedAssignee.assigneeAgentId;
   const selectedAssigneeUserId = selectedAssignee.assigneeUserId;
@@ -600,6 +413,14 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
     [agents, selectedAssigneeAgentId],
   );
   const assigneeAdapterType = selectedAssigneeAgent?.adapterType ?? null;
+  const goalCapability = useQuery({
+    queryKey: ["runner-goal-capability", effectiveCompanyId, selectedAssigneeAgentId],
+    queryFn: () => issuesApi.getAgentRunnerGoalCapability(effectiveCompanyId!, selectedAssigneeAgentId!),
+    enabled: newIssueOpen && Boolean(effectiveCompanyId && selectedAssigneeAgentId),
+    retry: false,
+  });
+  const supportsInitialGoal = goalCapability.data?.availability === "available"
+    && goalCapability.data.actions.includes("set");
   const mentionOptions = useMemo<MentionOption[]>(() => {
     return buildMarkdownMentionOptions({
       agents,
@@ -609,37 +430,41 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
     });
   }, [agents, companyMembers?.users, orderedProjects, mentionIssues]);
 
-  const assertCurrentOwner = () => {
-    if (!active.current || draftOwner === undefined || readOwner() !== draftOwner) throw new PendingSendAccountChangedError();
-  };
-  const createIssue = useAccountBoundMutation({
+  const createIssue = useMutation({
     mutationFn: async ({
       companyId,
       stagedFiles: pendingStagedFiles,
       navigateOnCreate,
       ...data
-    }: { companyId: string; stagedFiles: StagedIssueFile[]; navigateOnCreate?: boolean } & Record<string, unknown>, { assertCurrentAccount }) => {
-      const assertVerifiedOwner = () => { assertCurrentAccount(); assertCurrentOwner(); };
-      assertVerifiedOwner();
+    }: { companyId: string; stagedFiles: StagedIssueFile[]; navigateOnCreate?: boolean } & Record<string, unknown>) => {
       const issue = await issuesApi.create(companyId, data);
-      assertVerifiedOwner();
-      const failures = await addStagedFilesToIssue({
-        companyId,
-        issueId: issue.id,
-        stagedFiles: pendingStagedFiles,
-        assertCurrentOwner: assertVerifiedOwner,
-        idempotencyKey: typeof data.idempotencyKey === "string" ? data.idempotencyKey : undefined,
-      });
+      const failures: string[] = [];
 
-      assertVerifiedOwner();
-      return { issue, companyId, failures, navigateOnCreate };
+      for (const stagedFile of pendingStagedFiles) {
+        try {
+          if (stagedFile.kind === "document") {
+            const body = await stagedFile.file.text();
+            await issuesApi.upsertDocument(issue.id, stagedFile.documentKey ?? "document", {
+              title: stagedFile.documentKey === "plan" ? null : (stagedFile.title ?? null),
+              format: "markdown",
+              body,
+              baseRevisionId: null,
+            });
+          } else {
+            await issuesApi.uploadAttachment(companyId, issue.id, stagedFile.file);
+          }
+        } catch {
+          failures.push(stagedFile.file.name);
+        }
+      }
+
+      return { issue, companyId, failures, navigateOnCreate, submittedProjectId: data.projectId as string };
     },
-    onSuccess: ({ issue, companyId, failures, navigateOnCreate }) => {
-      assertCurrentOwner();
-      trackRecentProject(issue.projectId ?? "", companyId);
+    onSuccess: ({ issue, companyId, failures, navigateOnCreate, submittedProjectId }) => {
+      trackRecentProject(issue.projectId ?? submittedProjectId, companyId);
       if (issue.assigneeAgentId) trackRecentAssignee(issue.assigneeAgentId, companyId);
       if (issue.assigneeUserId) trackRecentAssigneeUser(issue.assigneeUserId, companyId);
-      if (streamlinedUiEnabled) recordRecentTask(issue, currentUserId);
+      recordRecentTask(issue, currentUserId);
       queryClient.invalidateQueries({ queryKey: queryKeys.issues.list(companyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.issues.listMineByMe(companyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.issues.listTouchedByMe(companyId) });
@@ -665,94 +490,23 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
           action: openIssueAction,
         });
       }
-      clearDraft(draftOwner);
+      clearDraft();
       reset();
       closeNewIssue();
       if (navigateOnCreate) navigate(openIssueAction?.href ?? `/issues/${issueRef}`);
     },
   });
 
-  // Issue create is keyed: the server replays the original issue for a known
-  // idempotency key, so an outage or a lost response resends safely.
-  const stagedFilesByKey = useRef(new Map<string, StagedIssueFile[]>());
-  // The composer shows a rejection of the first attempt; later (automatic or
-  // Resend now) rejections show here.
-  const firstAttemptKey = useRef<string | null>(null);
-  const [resendError, setResendError] = useState<ErrorDescription | null>(null);
-  // Once the account is known, a create still waiting for its files keeps its
-  // key and asks for the files again.
-  useEffect(() => {
-    if (!awaitingFilesKey) return;
-    const awaiting = readPendingSend(awaitingFilesKey, isPendingCreate);
-    if (!awaiting) return;
-    createRequestRef.current ??= {
-      fingerprint: awaiting.payload.fingerprint,
-      idempotencyKey: awaiting.idempotencyKey,
-      recovering: true,
-      payload: awaiting.payload,
-    };
-    restoreLaunch(awaiting.payload);
-    const names = awaiting.payload.stagedFileNames;
-    if (names?.length) setResendError((current) => current ?? stagedFilesMissingDescription(names));
-  }, [awaitingFilesKey]);
-  const durableCreate = useDurableSubmit<PendingCreate, unknown>({
-    sourceId: "new-issue-dialog",
-    storageKey: PENDING_CREATE_KEY,
-    isPayload: isPendingCreate,
-    action: "create the task",
-    send: async (payload, idempotencyKey) => {
-      const stagedFiles = stagedFilesByKey.current.get(idempotencyKey);
-      // Never create a restored task without the files it was submitted with.
-      if (!stagedFiles && payload.stagedFileNames?.length) {
-        throw new StagedFilesMissingError(payload.stagedFileNames);
-      }
-      const result = await createIssue.mutateAsync({
-        ...(payload.data as { companyId: string }),
-        stagedFiles: stagedFiles ?? [],
-        idempotencyKey,
-      });
-      stagedFilesByKey.current.delete(idempotencyKey);
-      clearCreateUploadReceipts(idempotencyKey);
-      return result;
-    },
-    onRejected: (error, description, pending) => {
-      if (error instanceof StagedFilesMissingError) {
-        // Reattaching the same files resubmits under the original key, so a
-        // create that already reached the server is replayed, not duplicated.
-        createRequestRef.current = {
-          fingerprint: pending.payload.fingerprint,
-          idempotencyKey: pending.idempotencyKey,
-          recovering: true,
-          payload: pending.payload,
-        };
-        restoreLaunch(pending.payload);
-        if (awaitingFilesKey) writePendingSend(awaitingFilesKey, pending);
-      }
-      if (pending.idempotencyKey !== firstAttemptKey.current) setResendError(description);
-    },
-  });
-  // A create restored after reload without its files cannot be sent; say so
-  // now rather than after the first resend delay. Nothing reaches the network.
-  const pendingCreate = durableCreate.pending;
-  const { resendNow: resendCreateNow } = durableCreate;
-  useEffect(() => {
-    if (pendingCreate?.payload.stagedFileNames?.length && !stagedFilesByKey.current.has(pendingCreate.idempotencyKey)) {
-      resendCreateNow();
-    }
-  }, [pendingCreate, resendCreateNow]);
-
   // Debounced draft saving
-  const scheduleSave = useCallback((draft: IssueDraft) => {
-    if (draftOwner === undefined && (unboundFormDraft.current || draft.title.trim() || draft.description.trim())) unboundFormDraft.current = draft;
+  const scheduleSave = useCallback((draft: IssueDraft, immediate: boolean) => {
     if (draftTimer.current) clearTimeout(draftTimer.current);
-    draftTimer.current = setTimeout(() => {
-      const owner = readOwner();
-      if (owner !== undefined && (draftOwner === undefined || owner === draftOwner)) {
-        if (draft.title.trim() || draft.description.trim()) saveDraft(owner, draft);
-        else clearDraft(owner);
-      }
-    }, DEBOUNCE_MS);
-  }, [draftOwner, readOwner]);
+    const persist = () => {
+      draftTimer.current = null;
+      if (draft.title.trim() || draft.description.trim()) saveDraft(draft);
+    };
+    if (immediate) persist();
+    else draftTimer.current = setTimeout(persist, DEBOUNCE_MS);
+  }, []);
 
   const setIssueText = useCallback((nextTitle: string, nextDescription: string) => {
     setHasTitle(Boolean(nextTitle));
@@ -773,8 +527,6 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
         status,
         priority,
         assigneeValue,
-        reviewerValue,
-        approverValue,
         watchdogAgentId,
         watchdogInstructions,
         projectId,
@@ -786,18 +538,17 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
         executionWorkspaceMode,
         selectedExecutionWorkspaceId,
         workMode,
-        isPrivate,
         composerSettings,
-      });
+      }, mobileThread && sidebarOpen);
     },
     [
       newIssueOpen,
+      mobileThread,
+      sidebarOpen,
       scheduleSave,
       status,
       priority,
       assigneeValue,
-      reviewerValue,
-      approverValue,
       watchdogAgentId,
       watchdogInstructions,
       projectId,
@@ -808,7 +559,6 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
       executionWorkspaceMode,
       selectedExecutionWorkspaceId,
       workMode,
-      isPrivate,
       composerSettings,
     ],
   );
@@ -831,8 +581,6 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
     status,
     priority,
     assigneeValue,
-    reviewerValue,
-    approverValue,
     watchdogAgentId,
     watchdogInstructions,
     projectId,
@@ -856,27 +604,16 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
       defaultProjectPendingRef.current = false;
       return;
     }
-    const initializationKey = `${draftOwner ?? "unknown"}:${effectiveCompanyId ?? ""}:${JSON.stringify(newIssueDefaults)}`;
+    const initializationKey = `${effectiveCompanyId ?? ""}:${JSON.stringify(newIssueDefaults)}`;
     if (initializationKeyRef.current === initializationKey) return;
     initializationKeyRef.current = initializationKey;
-    if (draftTimer.current) {
-      clearTimeout(draftTimer.current);
-      draftTimer.current = null;
-    }
 
     executionWorkspaceDefaultProjectId.current = null;
 
-    if (draftOwner !== undefined && unboundFormDraft.current) {
-      if (unboundFormDraft.current.title.trim() || unboundFormDraft.current.description.trim()) saveDraft(draftOwner, unboundFormDraft.current);
-      else clearDraft(draftOwner);
-      unboundFormDraft.current = null;
-      return;
-    }
-    const draft = loadDraft(draftOwner);
+    const draft = loadDraft();
     defaultProjectPendingRef.current = newIssueDefaults.projectId === undefined && !newIssueDefaults.parentId;
     defaultAssigneePendingRef.current = !newIssueDefaults.assigneeAgentId && !newIssueDefaults.assigneeUserId;
     setComposerSettings(null);
-    setIsPrivate(false);
     createIssue.reset();
     if (newIssueDefaults.parentId) {
       const nextWorkMode = isIssueWorkMode(newIssueDefaults.workMode) ? newIssueDefaults.workMode : "standard";
@@ -915,8 +652,6 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
       setProjectId(defaultProjectId);
       setProjectWorkspaceId(newIssueDefaults.projectWorkspaceId ?? defaultProjectWorkspaceIdForProject(defaultProject));
       setAssigneeValue(assigneeValueFromSelection(newIssueDefaults));
-      setReviewerValue("");
-      setApproverValue("");
 
       setWatchdogAgentId("");
       setWatchdogInstructions("");
@@ -940,7 +675,6 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
       const hasExplicitProjectWorkspaceId = newIssueDefaults.projectWorkspaceId !== undefined;
       const hasExplicitExecutionWorkspaceId = newIssueDefaults.executionWorkspaceId !== undefined;
       const hasExplicitExecutionWorkspaceMode = newIssueDefaults.executionWorkspaceMode !== undefined;
-      setIsPrivate(draft.isPrivate ?? false);
       setIssueText(draft.title, draft.description);
       setComposerSettings(draft.composerSettings ?? null);
       setStatus(draft.status || "todo");
@@ -950,8 +684,6 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
           ? assigneeValueFromSelection(newIssueDefaults)
           : (draft.assigneeValue ?? draft.assigneeId ?? ""),
       );
-      setReviewerValue(draft.reviewerValue ?? "");
-      setApproverValue(draft.approverValue ?? "");
 
       setWatchdogAgentId(draft.watchdogAgentId ?? "");
       setWatchdogInstructions(draft.watchdogInstructions ?? "");
@@ -995,8 +727,6 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
       setProjectId(defaultProjectId);
       setProjectWorkspaceId(newIssueDefaults.projectWorkspaceId ?? defaultProjectWorkspaceIdForProject(defaultProject));
       setAssigneeValue(assigneeValueFromSelection(newIssueDefaults));
-      setReviewerValue("");
-      setApproverValue("");
 
       setWatchdogAgentId("");
       setWatchdogInstructions("");
@@ -1011,7 +741,7 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
           ? defaultProjectId || null
           : null;
     }
-  }, [newIssueOpen, newIssueDefaults, orderedProjects, effectiveCompanyId, setIssueText, draftOwner]);
+  }, [newIssueOpen, newIssueDefaults, orderedProjects, effectiveCompanyId, setIssueText]);
 
   // Cleanup timer on unmount
   useEffect(() => {
@@ -1021,15 +751,11 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
   }, []);
 
   function reset() {
-    unboundFormDraft.current = null;
-    createRequestRef.current = null; setRestoredLaunch(null);
-    if (awaitingFilesKey) clearPendingSend(awaitingFilesKey);
+    createRequestRef.current = null;
     setIssueText("", "");
     setStatus("todo");
     setPriority("");
     setAssigneeValue("");
-    setReviewerValue("");
-    setApproverValue("");
 
     setWatchdogAgentId("");
     setWatchdogInstructions("");
@@ -1045,9 +771,9 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
     setWorkMode("standard");
 
     setComposerSettings(null);
-    setIsPrivate(false);
 
     setStagedFiles([]);
+    setIsFileDragOver(false);
 
     executionWorkspaceDefaultProjectId.current = null;
     initializationKeyRef.current = null;
@@ -1055,8 +781,28 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
 
   async function handleSubmit(body: string, mode: IssueWorkMode, settings: ComposerRunSettings | null) {
     const currentTitle = titleRef.current.trim();
-    const currentDescription = body.trim();
-    if (!effectiveCompanyId || filesRestoring || (!currentTitle && !currentDescription) || createIssue.isPending || durableCreate.pending || worktreeSelectionIncomplete || parentPrivacyUnresolved) return;
+    const parsedGoal = parseRunnerGoalCommand(body);
+    if (parsedGoal.matched && ("error" in parsedGoal || parsedGoal.command.action !== "create")) {
+      pushToast({ title: "Describe your goal", body: "Enter a goal after /goal to start it with the new task.", tone: "warn" });
+      return;
+    }
+    const initialRunnerGoal = parsedGoal.matched && "command" in parsedGoal && parsedGoal.command.action === "create"
+      ? { objective: parsedGoal.command.objective } : undefined;
+    if (initialRunnerGoal && stagedFiles.length > 0) {
+      pushToast({ title: "Remove pending files", body: "Start the goal without staged files, or create a task first and attach them before starting the goal.", tone: "warn" });
+      return;
+    }
+    if (initialRunnerGoal && (!selectedAssigneeAgentId || status !== "todo" || mode !== "standard")) {
+      pushToast({ title: "Choose an agent for your goal", body: "Goals need an assigned agent, Up Next status, and standard work mode.", tone: "warn" });
+      return;
+    }
+    const currentDescription = initialRunnerGoal?.objective ?? body.trim();
+    if (!projectId || !orderedProjects.some(project => project.id === projectId)) { pushToast({title:"Choose a project",body:"Select a project or create one before creating this task.",tone:"warn"}); return; }
+    if (!effectiveCompanyId || (!currentTitle && !currentDescription) || createIssue.isPending || worktreeSelectionIncomplete || parentTaskUnresolved) return;
+    if (selectedAssigneeAgentId && !companyLeadership(agents ?? []).eligibleIds.has(selectedAssigneeAgentId)) {
+      pushToast({ title: "Choose the CEO or a team lead", body: "New tasks go to the CEO or the CEO’s direct reports. They can delegate to the rest of the team.", tone: "warn" });
+      return;
+    }
     const inheritedOverrides = buildAssigneeAdapterOverrides({
       adapterType: assigneeAdapterType,
       lane: assigneeChrome ? "custom" : assigneeModelLane,
@@ -1091,25 +837,22 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
       !workspaceIsolationControlsVisible && newIssueDefaults.projectId === projectId
         ? newIssueDefaults.executionWorkspaceId
         : undefined;
-    const executionPolicy = buildExecutionPolicy({
-      reviewerValues: reviewerValue ? [reviewerValue] : [],
-      approverValues: approverValue ? [approverValue] : [],
-    });
     const assigneeAdapterOverrides = settings
       ? mergeComposerRunSettings(inheritedOverrides, assigneeAdapterType ?? undefined, settings)
       : inheritedOverrides;
     const createData = {
       companyId: effectiveCompanyId,
+      stagedFiles,
       ...(currentTitle ? { title: currentTitle } : {}),
       description: currentDescription || undefined,
+      ...(initialRunnerGoal ? { initialRunnerGoal } : {}),
       status,
       priority: priority || "medium",
       workMode: mode,
-      ...(effectivePrivate ? { visibility: "private" } : {}),
       ...(selectedAssigneeAgentId ? { assigneeAgentId: selectedAssigneeAgentId } : {}),
       ...(selectedAssigneeUserId ? { assigneeUserId: selectedAssigneeUserId } : {}),
-      ...(parentId ? { parentId } : {}),
-      ...(goalId ? { goalId } : {}),
+      ...(newIssueDefaults.parentId ? { parentId: newIssueDefaults.parentId } : {}),
+      ...(newIssueDefaults.goalId ? { goalId: newIssueDefaults.goalId } : {}),
       ...(projectId ? { projectId } : {}),
       ...(requestedProjectWorkspaceId ? { projectWorkspaceId: requestedProjectWorkspaceId } : {}),
       ...(assigneeAdapterOverrides ? { assigneeAdapterOverrides } : {}),
@@ -1123,65 +866,62 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
       ...(contextualWorkspaceId
         ? { executionWorkspaceId: contextualWorkspaceId, executionWorkspacePreference: "reuse_existing" }
         : {}),
-      ...(executionPolicy ? { executionPolicy } : {}),
       ...(watchdogAgentId
         ? { watchdog: { agentId: watchdogAgentId, instructions: watchdogInstructions.trim() || null } }
         : {}),
     };
     // An explicit board create is a new task even when its title already exists.
-    // Reuse the request key only for retries of the same submitted draft, and
-    // always for a create waiting for its files: it may already have reached
-    // the server, and its key then replays that task instead of a second one.
-    // The file set is compared without regard to selection order.
-    let request = createRequestRef.current;
-    const createFiles = request?.recovering ? restoreStagedDocumentKeys(stagedFiles, request.payload?.fingerprint) : stagedFiles;
-    const fingerprint = JSON.stringify({ ...createData, stagedFiles: createFiles.map(stagedFileIdentity).sort() });
-    if (!request || (!request.recovering && request.fingerprint !== fingerprint)) {
-      request = { fingerprint, idempotencyKey: createUuid() };
-      createRequestRef.current = request;
-    }
-    let createPayload: PendingCreate = {
-      fingerprint, data: { ...createData, allowDuplicate: true, navigateOnCreate: newIssueDefaults.navigateOnCreate === true },
-      ...(stagedFiles.length ? { stagedFileNames: stagedFiles.map(file => file.file.name) } : {}),
-    };
-    if (request.recovering) {
-      const original = request.payload;
-      const rejectRecovery = (message: string): never => {
-        setResendError({ title: "Saved request needs attention", body: message, retryable: false });
-        throw new Error(message);
-      };
-      if (!original) rejectRecovery("The saved request is unavailable. Cancel it before creating another task.");
-      let originalFingerprint: Record<string, unknown> = {};
-      try { originalFingerprint = JSON.parse(original!.fingerprint); } catch {}
-      const requiredFiles = originalFingerprint.stagedFiles;
-      if (original!.stagedFileNames?.length && (!Array.isArray(requiredFiles) ||
-          JSON.stringify([...requiredFiles].sort()) !== JSON.stringify(createFiles.map(stagedFileIdentity).sort()))) {
-        rejectRecovery(`Attach the original files again: ${original!.stagedFileNames.join(", ")}.`);
+    // Reuse the request key only for retries of the same submitted draft.
+    const fingerprint = JSON.stringify(createData);
+    if (createRequestRef.current?.fingerprint !== fingerprint) {
+      if (createRequestRef.current?.savedGoalTaskHref) {
+        pushToast({
+          title: "The Goal task is already saved",
+          body: "Restore the original form values to retry the Goal, or open the saved task.",
+          tone: "warn",
+          action: { label: "Open task", href: createRequestRef.current.savedGoalTaskHref },
+        });
+        return;
       }
-      const normalize = (_key: string, value: unknown) => value && typeof value === "object" && !Array.isArray(value)
-        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value;
-      const fieldsChanged = Object.entries(original!.data).some(([key, value]) =>
-        !["allowDuplicate", "navigateOnCreate"].includes(key) && JSON.stringify(value, normalize) !== JSON.stringify((createData as Record<string, unknown>)[key], normalize));
-      if (fieldsChanged || (typeof originalFingerprint.companyId === "string" &&
-          JSON.stringify(originalFingerprint, normalize) !== JSON.stringify(JSON.parse(fingerprint), normalize))) {
-        rejectRecovery("Restore the saved task's original fields before retrying, or cancel the saved request to start another task.");
-      }
-      createPayload = original!;
+      createRequestRef.current = { fingerprint, idempotencyKey: createUuid() };
     }
-    request.payload = createPayload;
-    const { idempotencyKey } = request;
-    stagedFilesByKey.current.set(idempotencyKey, createFiles);
-    firstAttemptKey.current = idempotencyKey;
-    setResendError(null);
-    let result;
     try {
-      result = await durableCreate.submit(createPayload, { idempotencyKey });
-    } finally {
-      firstAttemptKey.current = null;
+      await createIssue.mutateAsync({
+        ...createData,
+        allowDuplicate: true,
+        idempotencyKey: createRequestRef.current.idempotencyKey,
+        navigateOnCreate: newIssueDefaults.navigateOnCreate === true,
+      });
+    } catch (error) {
+      const response = error instanceof ApiError && error.body && typeof error.body === "object"
+        ? error.body as { issueId?: unknown; code?: unknown } : null;
+      if (!initialRunnerGoal || !response || typeof response.issueId !== "string"
+          || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(response.issueId)) throw error;
+      const prefix = (companies.find(company => company.id === effectiveCompanyId)?.issuePrefix ?? "").trim();
+      const href = prefix ? `/${prefix}/issues/${response.issueId}` : `/issues/${response.issueId}`;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.issues.list(effectiveCompanyId) });
+      if ((response.code === "goal_control_wake_skipped" || response.code === "initial_goal_admission_pending")
+          && createRequestRef.current) {
+        createRequestRef.current.savedGoalTaskHref = href;
+        pushToast({
+          title: "Task saved. Goal start is pending.",
+          body: "Submit this form again to retry the Goal on the same task.",
+          tone: "warn",
+          action: { label: "Open task", href },
+        });
+        return;
+      }
+      if (draftTimer.current) clearTimeout(draftTimer.current);
+      clearDraft();
+      reset();
+      closeNewIssue();
+      pushToast({
+        title: "Task created. Goal did not start.",
+        body: "Open the task to review the Goal controls.",
+        tone: "warn",
+      });
+      navigate(href);
     }
-    // A transient failure keeps the request and shows the pending notice; a
-    // rejection goes back to the composer with readable copy.
-    if (result.kind === "rejected") throw result.error;
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -1193,7 +933,7 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
   }
 
   function stageFiles(files: File[]) {
-    if (files.length === 0 || filesRestoring || createIssue.isPending || durableCreate.pending) return;
+    if (files.length === 0 || createIssue.isPending) return;
     setStagedFiles((current) => {
       const next = [...current];
       for (const file of files) {
@@ -1217,6 +957,31 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
       }
       return next;
     });
+  }
+
+  function handleFileDragEnter(evt: DragEvent<HTMLDivElement>) {
+    if (!evt.dataTransfer.types.includes("Files")) return;
+    evt.preventDefault();
+    setIsFileDragOver(true);
+  }
+
+  function handleFileDragOver(evt: DragEvent<HTMLDivElement>) {
+    if (!evt.dataTransfer.types.includes("Files")) return;
+    evt.preventDefault();
+    evt.dataTransfer.dropEffect = "copy";
+    setIsFileDragOver(true);
+  }
+
+  function handleFileDragLeave(evt: DragEvent<HTMLDivElement>) {
+    if (evt.currentTarget.contains(evt.relatedTarget as Node | null)) return;
+    setIsFileDragOver(false);
+  }
+
+  function handleFileDrop(evt: DragEvent<HTMLDivElement>) {
+    if (!evt.dataTransfer.files.length) return;
+    evt.preventDefault();
+    setIsFileDragOver(false);
+    stageFiles(Array.from(evt.dataTransfer.files));
   }
 
   function removeStagedFile(id: string) {
@@ -1245,19 +1010,20 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
     currentProjectSupportsExecutionWorkspace &&
     Boolean(parentExecutionWorkspaceId) &&
     !isUsingParentExecutionWorkspace;
+  const leadership = useMemo(() => companyLeadership(agents ?? []), [agents]);
   const recentAssigneeIds = useMemo(() => getRecentAssigneeIds(), [newIssueOpen]);
   const recentProjectIds = useMemo(() => getRecentProjectIds(), [newIssueOpen]);
   const assigneeOptions = useMemo<InlineEntityOption[]>(
     () => [
       ...currentUserAssigneeOption(currentUserId),
       ...buildCompanyUserInlineOptions(companyMembers?.users, { excludeUserIds: [currentUserId] }),
-      ...sortAgentsByRecency((agents ?? []).filter(isAgentTaskTarget), recentAssigneeIds).map((agent) => ({
+      ...sortAgentsByRecency((agents ?? []).filter(agent => isAgentTaskTarget(agent) && leadership.eligibleIds.has(agent.id)), recentAssigneeIds).map((agent) => ({
         id: assigneeValueFromSelection({ assigneeAgentId: agent.id }),
         label: agent.name,
         searchText: `${agent.name} ${agent.role} ${agent.title ?? ""}`,
       })),
     ],
-    [agents, companyMembers?.users, currentUserId, recentAssigneeIds],
+    [agents, companyMembers?.users, currentUserId, recentAssigneeIds, leadership],
   );
   // Resolve once after the directory loads, without resetting text typed while
   // the queries were in flight or replacing an explicit/restored assignee.
@@ -1272,11 +1038,11 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
     const recents = scopedRecents.length ? scopedRecents
       : getRecentAssigneeSelectionIds().filter((value) => value.startsWith("agent:"));
     const recent = recents.find((value) => available.has(value));
-    const targets = agents.filter(isAgentTaskTarget);
+    const targets = agents.filter(agent => isAgentTaskTarget(agent) && leadership.eligibleIds.has(agent.id));
     const fallback = targets.find((agent) => agent.id === primaryAgent?.primaryAgentId)
-      ?? targets.find((agent) => agent.role === "ceo") ?? targets[0];
+      ?? leadership.ceo ?? targets[0];
     setAssigneeValue(recent ?? (fallback ? assigneeValueFromSelection({ assigneeAgentId: fallback.id }) : ""));
-  }, [newIssueOpen, effectiveCompanyId, agents, assigneeOptions, sessionFetched, membersFetched, primaryAgent?.loading, primaryAgent?.primaryAgentId]);
+  }, [newIssueOpen, effectiveCompanyId, agents, assigneeOptions, sessionFetched, membersFetched, primaryAgent?.loading, primaryAgent?.primaryAgentId, leadership]);
   useEffect(() => {
     if (!newIssueOpen || !effectiveCompanyId || !defaultProjectPendingRef.current || !projects) return;
     defaultProjectPendingRef.current = false;
@@ -1289,16 +1055,15 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
   }, [newIssueOpen, effectiveCompanyId, projects, orderedProjects]);
   const projectOptions = useMemo<InlineEntityOption[]>(
     () =>
-      orderedProjects.map((project) => ({
+      [...orderedProjects.map((project) => ({
         id: project.id,
         label: project.name,
         searchText: project.description ?? "",
-      })),
+      })), { id: "__create_project__", label: "Create new project…", searchText: "new create project" }],
     [orderedProjects],
   );
   const stagedDocuments = stagedFiles.filter((file) => file.kind === "document");
-  const isStagedImage = (item: StagedIssueFile) => isImageAttachment({ name: item.file.name, url: "", contentType: item.file.type });
-  const stagedAttachments = stagedFiles.filter((file) => file.kind === "attachment" && !isStagedImage(file));
+  const stagedAttachments = stagedFiles.filter((file) => file.kind === "attachment");
 
   const handleProjectChange = useCallback(
     (nextProjectId: string) => {
@@ -1362,19 +1127,26 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
   useEffect(() => {
     if (!visualViewportLayout?.constrained) return;
     const focusedElement = document.activeElement;
-    if (
-      !(focusedElement instanceof HTMLElement) ||
-      !dialogBodyRef.current?.contains(focusedElement) ||
-      typeof focusedElement.scrollIntoView !== "function"
-    ) {
-      return;
-    }
+    const body = dialogBodyRef.current;
+    if (!(focusedElement instanceof HTMLElement) || !body?.contains(focusedElement)) return;
 
     const frame = window.requestAnimationFrame(() => {
-      focusedElement.scrollIntoView({ block: "nearest" });
+      if (!isMobile) {
+        focusedElement.scrollIntoView?.({ block: "nearest" });
+        return;
+      }
+
+      // Keep keyboard-driven scrolling inside the dialog so it cannot pan the page again.
+      const fieldBounds = focusedElement.getBoundingClientRect();
+      const bodyBounds = body.getBoundingClientRect();
+      if (fieldBounds.top < bodyBounds.top) {
+        body.scrollTop += fieldBounds.top - bodyBounds.top;
+      } else if (fieldBounds.bottom > bodyBounds.bottom) {
+        body.scrollTop += fieldBounds.bottom - bodyBounds.bottom;
+      }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [visualViewportLayout]);
+  }, [isMobile, visualViewportLayout]);
 
   const modelAgents = useMemo(() => new Map((agents ?? []).map((agent) => [agent.id, agent])), [agents]);
   const inheritedOverrides = buildAssigneeAdapterOverrides({
@@ -1388,19 +1160,34 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
   return (
     <Dialog
       open={newIssueOpen}
+      modal={!mobileThread}
       onOpenChange={(open) => {
-        if (!open && !createIssue.isPending) closeNewIssue();
+        if (open || createIssue.isPending || newProjectOpen) return;
+        if (mobileThread) setSidebarOpen(true);
+        else closeNewIssue();
       }}
     >
       <DialogContent
         showCloseButton={false}
+        data-floating-surface="transparent"
+        data-mobile-task-draft={mobileThread ? "" : undefined}
         aria-describedby={undefined}
-        style={dialogViewportStyle}
-        className="flex max-h-(--new-issue-dialog-height) flex-col gap-0 overflow-hidden rounded-(--radius-task-composer) border-0 bg-transparent p-0 shadow-none sm:max-w-2xl"
+        style={isMobile ? {
+          ...dialogViewportStyle,
+          top: visualViewportLayout?.offsetTop ?? 0,
+          left: 0,
+          translate: "none",
+          height: "var(--new-issue-visual-viewport-height, 100dvh)",
+          maxHeight: "none",
+        } : dialogViewportStyle}
+        className={cn("flex max-h-(--new-issue-dialog-height) flex-col gap-0 overflow-hidden rounded-(--radius-task-composer) border-0 bg-transparent p-0 shadow-none sm:max-w-2xl", isMobile && "w-full max-w-none rounded-none bg-background pt-(--sz-safe-top) sm:max-w-none",
+          mobileThread && "z-40")}
         onKeyDown={handleKeyDown}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          dialogBodyRef.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
+          if (mobileThread && sidebarOpen) return;
+          if (isMobile) mobileCloseRef.current?.focus({ preventScroll: true });
+          else dialogBodyRef.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
         }}
         onEscapeKeyDown={(event) => {
           if (event.defaultPrevented) return;
@@ -1409,23 +1196,35 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
             setWorkMode((current) => nextWorkMode(current));
           } else if (createIssue.isPending) event.preventDefault();
         }}
+        onInteractOutside={mobileThread ? (event) => event.preventDefault() : undefined}
         onPointerDownOutside={(event) => {
           const target = event.detail.originalEvent.target as HTMLElement | null;
           if (
-            createIssue.isPending ||
+            newProjectOpen || createIssue.isPending ||
             target?.closest("[data-radix-popper-content-wrapper], [data-paperclip-floating-ui]")
           ) {
             event.preventDefault();
           }
         }}
       >
-        <DialogTitle className="sr-only">{isSubIssueMode ? "New sub-task" : "New task"}</DialogTitle>
+        {isMobile ? (
+          <MobileThreadHeader>
+            <Button ref={mobileCloseRef} type="button" variant="ghost" size="icon" className="size-11 shrink-0" aria-label={mobileThread ? "Open sidebar" : "Close new task"}
+              onClick={mobileThread ? () => setSidebarOpen(true) : closeNewIssue} disabled={createIssue.isPending}>
+              {mobileThread ? <Menu className="size-5" /> : <ArrowLeft className="size-5" />}
+            </Button>
+            <DialogTitle className="text-sm font-medium">{isSubIssueMode ? "New sub-task" : "New task"}</DialogTitle>
+          </MobileThreadHeader>
+        ) : <DialogTitle className="sr-only">{isSubIssueMode ? "New sub-task" : "New task"}</DialogTitle>}
         <div
           ref={dialogBodyRef}
-          className="min-h-0 overflow-y-auto overscroll-contain"
+          style={isMobile ? { paddingBottom: "max(var(--sz-safe-bottom), calc(var(--spacing) * 3))" } : undefined}
+          className={cn("min-h-0 overflow-y-auto overscroll-contain", isMobile && "flex flex-1 flex-col px-3 [&>:first-child]:mt-auto", isFileDragOver && "bg-accent/20")}
+          onDragEnter={handleFileDragEnter}
+          onDragOver={handleFileDragOver}
+          onDragLeave={handleFileDragLeave}
+          onDrop={handleFileDrop}
         >
-          {filesStorageError ? <p className="mb-2 text-sm text-destructive" role="alert">{filesStorageError}</p> : null}
-          <TaskChatPresentationProvider mode={streamlinedUiEnabled || coordinatorEnabled ? "streamlined" : "production"}>
             <TaskChatComposer
               workMode={workMode}
               onWorkModeChange={setWorkMode}
@@ -1433,6 +1232,11 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
               placeholder="Describe a task…"
               mobile={isMobile}
               mentions={mentionOptions}
+              onImageUpload={async (file) => {
+                if (!effectiveCompanyId) throw new Error("No organization selected");
+                const asset = await assetsApi.uploadImage(effectiveCompanyId, file, "issues/drafts");
+                return asset.contentPath;
+              }}
               companyId={effectiveCompanyId}
               enableReassign
               reassignOptions={assigneeOptions}
@@ -1458,64 +1262,28 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
                 value: description,
                 onChange: handleDescriptionChange,
                 onSubmit: handleSubmit,
-                privacy: parentPrivacyUnresolved ? undefined : {
-                  private: effectivePrivate,
-                  inherited: inheritedPrivacyReason,
-                  onChange: (checked) => {
-                    setIsPrivate(checked);
-                    if (!checked && currentProject?.visibility === "private") handleProjectChange("");
-                    if (checked && !projectId && currentUserId) {
-                      const personalProject = orderedProjects.find(project => project.personalOwnerUserId === currentUserId);
-                      if (personalProject) handleProjectChange(personalProject.id);
-                    }
-                  },
-                },
                 submitLabel: isSubIssueMode ? "Create sub-task" : "Create task",
                 canSubmitWithoutBody: Boolean(title.trim()),
+                allowGoal: Boolean(supportsInitialGoal && stagedFiles.length === 0 && status === "todo" && workMode === "standard"),
+                goalUnavailableReason: stagedFiles.length > 0 ? "Remove pending files before starting a goal."
+                  : status !== "todo" ? "Set the task to Up Next to start a goal."
+                  : workMode !== "standard" ? "Choose standard mode to start a goal."
+                  : supportsInitialGoal ? undefined : !selectedAssigneeAgentId ? "Choose an agent that supports goals."
+                  : goalCapability.isPending ? "Checking Goal support…"
+                  : goalCapability.isError ? "Could not check Goal support. Reopen this composer to retry."
+                  : goalCapability.data?.reason ?? "This agent does not support session goals.",
+                goalDetail: supportsInitialGoal && goalCapability.data?.verified === false ? "Support checked when the session starts" : undefined,
                 onSelectFiles: stageFiles,
-                images: stagedFiles.filter(isStagedImage).map(item => ({ id: item.id, name: item.file.name, file: item.file })),
-                onRemoveImage: removeStagedFile,
                 runSettings: composerSettings,
                 onRunSettingsChange: setComposerSettings,
                 header:
-                  hasTitle || isSubIssueMode || durableCreate.pending || resendError ? (
+                  hasTitle || isSubIssueMode ? (
                     <div className="mb-3 flex flex-col gap-2 text-xs">
-                      {durableCreate.pending && durableCreate.status !== "sending" ? (
-                        <PendingSendNotice
-                          noun="task"
-                          persisted={durableCreate.persisted}
-                          resending={durableCreate.resending}
-                          stalled={durableCreate.status === "stalled"}
-                          onResendNow={durableCreate.resendNow}
-                          onCancel={() => {
-                            // The draft (title and description) is still saved; only the send stops.
-                            const cancelledKey = durableCreate.pending?.idempotencyKey;
-                            const cancelled = durableCreate.cancel();
-                            if (cancelled) {
-                              createRequestRef.current = null; setRestoredLaunch(null);
-                              if (awaitingFilesKey) clearPendingSend(awaitingFilesKey, cancelledKey);
-                              if (cancelledKey) clearCreateUploadReceipts(cancelledKey);
-                            }
-                          }}
-                        />
-                      ) : null}
-                      {resendError && !durableCreate.pending ? (
-                        <div>
-                          <p role="alert" className="text-sm text-destructive">{resendError.title}. {resendError.body}</p>
-                          {createRequestRef.current?.recovering ? <Button type="button" size="sm" variant="ghost" onClick={() => {
-                            const key = createRequestRef.current?.idempotencyKey;
-                            if (awaitingFilesKey && key) clearPendingSend(awaitingFilesKey, key);
-                            if (key) { stagedFilesByKey.current.delete(key); clearCreateUploadReceipts(key); }
-                            createRequestRef.current = null; setRestoredLaunch(null); setResendError(null);
-                          }}>Cancel saved request</Button> : null}
-                        </div>
-                      ) : null}
                       {hasTitle ? (
                         <input
                           aria-label="Task title"
                           value={title}
-                          // The waiting request is what gets created; later edits would be lost.
-                          disabled={createIssue.isPending || Boolean(durableCreate.pending)}
+                          disabled={createIssue.isPending}
                           className="w-full bg-transparent text-sm text-foreground outline-none"
                           onChange={(event) => {
                             titleRef.current = event.target.value;
@@ -1542,10 +1310,10 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
                   ) : undefined,
                 details: (
                   <>
-                    {parentPrivacyUnresolved ? (
-                      <div role={parentPrivacyError ? "alert" : "status"} className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-                        <span>{parentPrivacyError ? "Couldn't check parent access." : "Checking parent access…"}</span>
-                        {parentPrivacyError ? <Button variant="ghost" size="sm" onClick={() => void refetchParentPrivacy()}>Retry</Button> : null}
+                    {parentTaskUnresolved ? (
+                      <div role={parentTaskError ? "alert" : "status"} className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                        <span>{parentTaskError ? "The parent task could not be loaded." : "Loading parent task…"}</span>
+                        {parentTaskError ? <Button variant="ghost" size="sm" onClick={() => void refetchParentTask()}>Retry</Button> : null}
                       </div>
                     ) : null}
                     {worktreeSelectionIncomplete && !worktreesLoading ? (
@@ -1554,7 +1322,7 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
                           : "The selected worktree is no longer available. Choose another worktree or start a new one."}
                       </p>
                     ) : null}
-                    {stagedDocuments.length > 0 || stagedAttachments.length > 0 ? (
+                    {stagedFiles.length > 0 ? (
                       <div className="mt-4 space-y-3 rounded-lg border border-border/70 p-3">
                         {stagedDocuments.length > 0 ? (
                           <div className="space-y-2">
@@ -1641,8 +1409,8 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
                         <Flag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
                         <span className="leading-snug">
                           Assigning implies executable intent - leave status as{" "}
-                          <span className="font-medium">Backlog</span> only to deliberately park this. The assignee will
-                          not be woken until status moves to <span className="font-medium">Todo</span> or{" "}
+                          <span className="font-medium">Inbox</span> only to deliberately park this. The assignee will
+                          not be woken until status moves to <span className="font-medium">Up Next</span> or{" "}
                           <span className="font-medium">In Progress</span>.
                         </span>
                       </div>
@@ -1687,8 +1455,7 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
                     ) : null}
                   </>
                 ),
-                submitDisabled: filesRestoring || worktreeSelectionIncomplete || parentPrivacyUnresolved || Boolean(durableCreate.pending),
-                readOnly: filesRestoring || Boolean(durableCreate.pending),
+                submitDisabled: !currentProject || worktreeSelectionIncomplete || parentTaskUnresolved,
                 contextBar: (
                   <>
                     <InlineEntitySelector
@@ -1702,17 +1469,20 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
                       disabled={createIssue.isPending}
                       triggerDataSlot="new-issue-compact-control"
                       contentStyle={entityPickerViewportStyle}
-                      noneLabel="No project"
-                      noneAtTop
+                      noneLabel="Select project"
+                      allowNone={false}
                       searchPlaceholder="Search projects..."
                       emptyMessage="No projects found."
-                      onChange={handleProjectChange}
+                      onChange={id => {
+                        if (id !== "__create_project__") { handleProjectChange(id); return; }
+                        const launchCompanyId = effectiveCompanyId;
+                        openNewProject({ onCreated: project => { if (!creationScope.current.open || creationScope.current.companyId !== launchCompanyId || project.companyId !== launchCompanyId) return; queryClient.setQueryData(queryKeys.projects.list(project.companyId), (old: typeof projects) => [...(old ?? []).filter(item => item.id !== project.id), project]); handleProjectChange(project.id); setProjectWorkspaceId(defaultProjectWorkspaceIdForProject(project)); setExecutionWorkspaceMode(defaultExecutionWorkspaceModeForProject(project)); } });
+                      }}
                       renderTriggerValue={(option) =>
                         option && currentProject ? (
                           <>
                             <Folder className="size-3.5 shrink-0" style={{ color: currentProject.color ?? "var(--project-seed)" }} aria-hidden />
                             <span className="truncate">{option.label}</span>
-                            {currentProject.visibility === "private" ? <Lock className="size-3 shrink-0 text-muted-foreground" aria-label="Private project" /> : null}
                             <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden />
                           </>
                         ) : (
@@ -1730,7 +1500,6 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
                           <>
                             <Folder className="size-4 shrink-0" style={{ color: project?.color ?? "var(--project-seed)" }} aria-hidden />
                             <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                            {project?.visibility === "private" ? <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Private project" /> : null}
                           </>
                         );
                       }}
@@ -1763,7 +1532,6 @@ function AccountNewIssueDialog({ ignoreDefaults }: { ignoreDefaults: boolean }) 
                 ),
               }}
             />
-          </TaskChatPresentationProvider>
         </div>
       </DialogContent>
     </Dialog>

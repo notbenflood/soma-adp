@@ -1,12 +1,11 @@
 import { existsSync } from "node:fs";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { chmod, writeFile, symlink, mkdir, open } from "node:fs/promises";
 import { join, dirname } from "node:path";
-import { and, eq } from "drizzle-orm";
-import { agents, agentWakeupRequests, assets, documents, heartbeatRuns, issues, projects, routineDocuments, routines, runnerApiResponseReservations, companySkills, companySkillVersions, companySkillTestRuns, companyMemberships, principalPermissionGrants } from "@paperclipai/db";
+import { eq } from "drizzle-orm";
+import { agents, agentWakeupRequests, assets, documents, heartbeatRuns, issues, projects, routineDocuments, routines, runnerApiResponseReservations, companySkills, companyMemberships, principalPermissionGrants } from "@paperclipai/db";
 import { initializeRunIdentity } from "../run-identity.js";
 import { beforeAll, afterAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import * as nativeSetupReadiness from "./setup-readiness.js";
 import { secretService } from "../secrets.js";
 import { authorizationService } from "../authorization.js";
 import { startRunnerApiTestServer } from "../../__tests__/helpers/runner-api-server.js";
@@ -17,18 +16,12 @@ import { createLocalAgentJwt } from "../../agent-auth-jwt.js";
 import { RUNNER_API_RESPONSE_MAX_BYTES, RUNNER_API_RESPONSE_RUN_MAX_BYTES } from "./runner-api-response-limits.js";
 import { PaperclipRunnerToolAuthority } from "./paperclip-runner-tool-authority.js";
 import { prepareHeartbeatTaskContext } from "../heartbeat/task-context.js";
-import { createHeartbeatRunPreparation } from "../heartbeat/run-preparation.js";
 import { createAssignedMcpTools } from "./assigned-mcp-tools.js";
 import type { ToolGatewayService } from "../tool-gateway.js";
 import { RUNNER_TOOL_RESULT_MAX_BYTES } from "./runner-tool-results.js";
 
 describe("runner API against real HTTP routes", () => {
   let server: Awaited<ReturnType<typeof startRunnerApiTestServer>>;
-  const nativeAuthProbe = vi.fn<typeof nativeSetupReadiness.testNativeRunnerAuthentication>(async () => ({
-    adapterType: "paperclip_runner", status: "fail", testedAt: new Date().toISOString(),
-    checks: [{ code: "codex_hello_probe_auth_required", level: "error", message: "The API authority fixture has no provider credentials." }],
-  }));
-  let restoreNativeAuthProbe: (() => void) | undefined;
   const oldSecret = process.env.PAPERCLIP_AGENT_JWT_SECRET;
   const oldMasterKeyFile = process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE;
   beforeEach(() => {
@@ -37,66 +30,16 @@ describe("runner API against real HTTP routes", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
   beforeAll(async () => {
-    // API authorization and replay use the real lifecycle; external model login is unavailable here.
-    const probe = vi.spyOn(nativeSetupReadiness, "testNativeRunnerAuthentication").mockImplementation(nativeAuthProbe);
-    restoreNativeAuthProbe = () => probe.mockRestore();
     process.env.PAPERCLIP_AGENT_JWT_SECRET = randomUUID();
     server = await startRunnerApiTestServer();
     process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE = join(server.root, "master.key");
   }, 60_000);
   afterAll(async () => {
-    try { await server?.close(); }
-    finally {
-      restoreNativeAuthProbe?.();
-      if (oldMasterKeyFile === undefined) delete process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE;
-      else process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE = oldMasterKeyFile;
-      if (oldSecret === undefined) delete process.env.PAPERCLIP_AGENT_JWT_SECRET;
-      else process.env.PAPERCLIP_AGENT_JWT_SECRET = oldSecret;
-    }
-  });
-
-  it.each(["http_response", "runner_response"])("counts committed effects independently after losing the %s", async boundary => {
-    const fixture = await server.fixture();
-    const name = `Recovery effect ${randomUUID()}`;
-    const call = { tool: "call_api", callId: "one-project-effect", arguments: {
-      operationId: "POST /api/companies/{companyId}/projects", body: { name },
-    } };
-    const effects = () => server.db.select({ id: projects.id, name: projects.name }).from(projects)
-      .where(and(eq(projects.companyId, fixture.companyId), eq(projects.name, name)));
-    const fetchActual = globalThis.fetch;
-    let dispatched = 0;
-    const network = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-      const response = await fetchActual(url, init);
-      if (String(url) === `${fixture.apiUrl}/api/companies/${fixture.companyId}/projects` && init?.method === "POST") {
-        dispatched += 1;
-        expect(response.ok).toBe(true);
-        expect(await effects()).toHaveLength(1);
-        if (boundary === "http_response") throw new TypeError("fixture lost the committed HTTP response");
-      }
-      return response;
-    });
-    try {
-      const first = await fixture.authority.execute(call);
-      const ledgerBeforeRecovery = await effects();
-      expect(ledgerBeforeRecovery).toHaveLength(1);
-      const replacement = new PaperclipRunnerToolAuthority(server.db, fixture);
-      const recovered = await replacement.recover(call);
-      if (boundary === "http_response") {
-        expect(first).toMatchObject({ outcome: "unknown" });
-        expect(recovered).toBeNull();
-        expect(await replacement.execute(call)).toMatchObject({ outcome: "unknown" });
-      } else {
-        expect(first).toMatchObject({ ok: true, status: 201 });
-        expect(recovered).toEqual({ result: first });
-        expect(await replacement.execute(call)).toEqual(first);
-      }
-      expect(await effects()).toEqual(ledgerBeforeRecovery);
-      expect(dispatched).toBe(1);
-      await server.db.update(heartbeatRuns).set({ status: "cancelled" }).where(eq(heartbeatRuns.id, fixture.runId));
-      await expect(replacement.recover(call)).rejects.toThrow("binding_not_authorized");
-      expect(await effects()).toEqual(ledgerBeforeRecovery);
-      expect(dispatched).toBe(1);
-    } finally { network.mockRestore(); }
+    await server?.close();
+    if (oldMasterKeyFile === undefined) delete process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE;
+    else process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE = oldMasterKeyFile;
+    if (oldSecret === undefined) delete process.env.PAPERCLIP_AGENT_JWT_SECRET;
+    else process.env.PAPERCLIP_AGENT_JWT_SECRET = oldSecret;
   });
 
   it.each(["standard", "low_trust_review"])("delivers oversized assigned results without repeating the action (%s)", async trust => {
@@ -238,9 +181,14 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
       operationId: "PATCH /api/issues/{id}", pathParams: { id: fixture.blockerId },
       body: { status: "blocked", billingCode: "REST-PARITY", blockedByIssueIds: [fixture.issueId] },
     } });
-    expect(result).toMatchObject({ ok: true, status: 200, data: { status: "blocked", billingCode: "REST-PARITY" } });
+    // The permissioned route accepts the dependency mutation. Presentation
+    // reconciliation returns inactive agent work to Up Next; dependency gates
+    // remain first-class and still prevent execution independently of status.
+    expect(result).toMatchObject({ ok: true, status: 200, data: {
+      status: "todo", billingCode: "REST-PARITY", blockedByIssueIds: [fixture.issueId],
+    } });
     expect((await fixture.snapshot()).issues.find(row => row.id === fixture.blockerId))
-      .toMatchObject({ status: "blocked", billingCode: "REST-PARITY" });
+      .toMatchObject({ status: "todo", billingCode: "REST-PARITY" });
   });
 
   it("manages owned routines and triggers with durable replay, attribution and owner denials", async () => {
@@ -306,21 +254,24 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
     const owner = createLocalAgentJwt(fixture.agentId, fixture.companyId, "paperclip_runner", fixture.runId);
     expect((await fetch(url, { headers: { Authorization: `Bearer ${owner}` } })).status).toBe(200);
     const [peer] = await server.db.insert(agents).values({ companyId: fixture.companyId, name: "Peer snapshot reader", status: "active", role: "ceo", adapterType: "paperclip_runner" }).returning();
-    const [peerRun] = await server.db.insert(heartbeatRuns).values({ companyId: fixture.companyId, agentId: peer.id, status: "running", runtimeMode: "native", nativeIssueId: fixture.blockerId, contextSnapshot: { issueId: fixture.blockerId } }).returning();
-    await server.db.update(issues).set({ assigneeAgentId: peer.id, status: "in_progress", executionRunId: peerRun.id,
+    // Ownership is permanent once set, so the peer's task is a fresh issue
+    // assigned to the peer from creation rather than a reassignment of fixture.blockerId.
+    const [peerIssue] = await server.db.insert(issues).values({ companyId: fixture.companyId, title: "Peer scoped task", status: "in_progress", assigneeAgentId: peer.id,
       description: `![private](/api/assets/${saved.artifact.artifactId}/content)`,
-    }).where(eq(issues.id, fixture.blockerId));
+    }).returning();
+    const [peerRun] = await server.db.insert(heartbeatRuns).values({ companyId: fixture.companyId, agentId: peer.id, status: "running", runtimeMode: "native", nativeIssueId: peerIssue.id, contextSnapshot: { issueId: peerIssue.id } }).returning();
+    await server.db.update(issues).set({ executionRunId: peerRun.id }).where(eq(issues.id, peerIssue.id));
     const token = createLocalAgentJwt(peer.id, fixture.companyId, "codex_local", peerRun.id);
     expect((await fetch(url, { headers: { Authorization: `Bearer ${token}` } })).status).toBe(404);
     const peerAuthority = new PaperclipRunnerToolAuthority(server.db, {
-      ...fixture.authority.binding, agentId: peer.id, runId: peerRun.id, issueId: fixture.blockerId,
+      ...fixture.authority.binding, agentId: peer.id, runId: peerRun.id, issueId: peerIssue.id,
     });
     await expect(peerAuthority.execute({ tool: "call_api", callId: "peer-snapshot-upload", arguments: {
-      operationId: "POST /api/companies/{companyId}/issues/{issueId}/attachments", pathParams: { issueId: fixture.blockerId },
+      operationId: "POST /api/companies/{companyId}/issues/{issueId}/attachments", pathParams: { issueId: peerIssue.id },
       files: [{ artifactId: saved.artifact.artifactId }],
     } })).rejects.toThrow("Artifact is not available to this actor");
     const exported = await peerAuthority.execute({ tool: "call_api", callId: "peer-snapshot-export", arguments: {
-      operationId: "POST /api/companies/{companyId}/exports", body: { include: { issues: true }, issues: [fixture.blockerId] },
+      operationId: "POST /api/companies/{companyId}/exports", body: { include: { issues: true }, issues: [peerIssue.id] },
     } }) as any;
     expect(exported).toMatchObject({ ok: true, status: 200 });
     for (const [path, file] of Object.entries(exported.data.files)) {
@@ -405,53 +356,6 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
     expect((await fixture.snapshot()).assets.filter(asset => asset.objectKey.includes("/runner-api/"))).toEqual([]);
   });
 
-  it.each(["comment_on_task", "write_task_document", "hire_agent"])("recovers completed %s receipts without repeating the write", async tool => {
-    const fixture = await server.fixture({ disableWakeOnDemand: true, conversation: true });
-    if (tool === "hire_agent") {
-      await server.db.insert(companyMemberships).values({ companyId: fixture.companyId, principalType: "agent", principalId: fixture.agentId, status: "active", membershipRole: "member" });
-      await server.db.insert(principalPermissionGrants).values([
-        { companyId: fixture.companyId, principalType: "agent", principalId: fixture.agentId, permissionKey: "agents:create" },
-        { companyId: fixture.companyId, principalType: "user", principalId: fixture.responsibleUserId!, permissionKey: "agents:create" },
-      ]);
-    }
-    const args = tool === "hire_agent" ? { name: "Recovery teammate", instructions: "Inspect the assigned task." }
-      : tool === "comment_on_task" ? { taskId: fixture.issueId, body: "  Persisted comment  " }
-      : { taskId: fixture.issueId, key: "recovery", title: "Recovery document", body: "Persisted document", baseRevisionId: null };
-    const call = { tool, callId: "completed-bridge-write", arguments: args };
-    const result = await fixture.authority.execute(call);
-    expect(result).toMatchObject({ ok: true, status: expect.any(Number), apiOperationId: expect.any(String) });
-    if (tool === "hire_agent") {
-      await expect.poll(() => nativeAuthProbe.mock.calls
-        .filter(([context]) => context.companyId === fixture.companyId)
-        .map(([context, provider]) => ({ companyId: context.companyId, provider, configProvider: context.config.provider })),
-      { timeout: 5_000 }).toEqual([{ companyId: fixture.companyId, provider: "codex", configProvider: "codex" }]);
-    }
-    const reopened = new PaperclipRunnerToolAuthority(server.db, fixture.authority.binding);
-    const effects = async () => {
-      const snapshot = await fixture.snapshot();
-      return { comments: snapshot.comments, revisions: snapshot.documentRevisions, approvals: snapshot.approvals,
-        agents: await server.db.select({ id: agents.id, name: agents.name }).from(agents).where(eq(agents.companyId, fixture.companyId)).orderBy(agents.id),
-        calls: snapshot.activity.filter(row => row.action === "runner.api_called") };
-    };
-    const before = await effects();
-    expect(before.calls).toHaveLength(1);
-    expect(await reopened.recover(call)).toEqual({ result });
-    expect(await reopened.recover({ ...call, arguments: { ...args, ...(tool === "hire_agent" ? { name: "Changed teammate" } : { body: "Changed body" }) } })).toBeNull();
-    expect(await reopened.recover({ ...call, callId: "missing-receipt" })).toBeNull();
-    const disabled = new PaperclipRunnerToolAuthority(server.db, { ...fixture.authority.binding, apiToolsEnabled: false });
-    expect(await disabled.recover(call)).toBeNull();
-    const [run] = await server.db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, fixture.runId));
-    const pending = structuredClone(run.resultJson!);
-    for (const receipt of Object.values(pending.apiToolReceipts as Record<string, { state: string }>)) receipt.state = "pending";
-    await server.db.update(heartbeatRuns).set({ resultJson: pending }).where(eq(heartbeatRuns.id, fixture.runId));
-    expect(await reopened.recover(call)).toBeNull();
-    await server.db.update(heartbeatRuns).set({ resultJson: run.resultJson }).where(eq(heartbeatRuns.id, fixture.runId));
-    await server.db.update(agents).set({ status: "paused" }).where(eq(agents.id, fixture.agentId));
-    await expect(reopened.recover(call)).rejects.toThrow("paperclip_runner_tool_binding_not_authorized");
-    await server.db.update(agents).set({ status: "active" }).where(eq(agents.id, fixture.agentId));
-    expect(await effects()).toEqual(before);
-  });
-
   it("returns and replays scoped secret values without plaintext receipts or response assets", async () => {
     const fixture = await server.fixture();
     const value = "disposable-private-credential-".repeat(1500);
@@ -462,12 +366,6 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
     const result = await fixture.authority.execute(call);
     expect(result).toMatchObject({ ok: true, status: 200, data: { key: secret.key, value } });
     expect(await fixture.authority.execute(call)).toEqual(result);
-    expect(await fixture.authority.recover(call)).toEqual({ result });
-    const disabled = new PaperclipRunnerToolAuthority(server.db, { ...fixture.authority.binding, apiToolsEnabled: false });
-    expect(await disabled.recover(call)).toBeNull();
-    await server.db.update(agents).set({ status: "paused" }).where(eq(agents.id, fixture.agentId));
-    await expect(fixture.authority.recover(call)).rejects.toThrow("paperclip_runner_tool_binding_not_authorized");
-    await server.db.update(agents).set({ status: "active" }).where(eq(agents.id, fixture.agentId));
     const snapshot = await fixture.snapshot();
     expect(snapshot.assets.filter(asset => asset.objectKey.includes("/runner-api/"))).toEqual([]);
     const [run] = await server.db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, fixture.runId));
@@ -476,8 +374,11 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
     expect(snapshot.activity.filter(row => row.action === "runner.api_called")).toHaveLength(1);
     const otherAgentId = randomUUID();
     await server.db.insert(agents).values({ id: otherAgentId, companyId: fixture.companyId, name: "Unbound peer", status: "active" });
-    const [peerRun] = await server.db.insert(heartbeatRuns).values({ companyId: fixture.companyId, agentId: otherAgentId, status: "running", runtimeMode: "native", nativeIssueId: fixture.blockerId, contextSnapshot: { issueId: fixture.blockerId } }).returning();
-    await server.db.update(issues).set({ assigneeAgentId: otherAgentId, status: "in_progress", executionRunId: peerRun.id }).where(eq(issues.id, fixture.blockerId));
+    // Ownership is permanent once set, so the unbound peer's task is a fresh
+    // issue assigned to it from creation rather than a reassignment of fixture.blockerId.
+    const [peerIssue] = await server.db.insert(issues).values({ companyId: fixture.companyId, title: "Unbound peer task", status: "in_progress", assigneeAgentId: otherAgentId }).returning();
+    const [peerRun] = await server.db.insert(heartbeatRuns).values({ companyId: fixture.companyId, agentId: otherAgentId, status: "running", runtimeMode: "native", nativeIssueId: peerIssue.id, contextSnapshot: { issueId: peerIssue.id } }).returning();
+    await server.db.update(issues).set({ executionRunId: peerRun.id }).where(eq(issues.id, peerIssue.id));
     const token = createLocalAgentJwt(otherAgentId, fixture.companyId, "paperclip_runner", peerRun.id);
     expect((await fetch(`${fixture.apiUrl}/api/agents/me/secrets/${secret.key}/value`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "X-Paperclip-Run-Id": peerRun.id } })).status).toBe(403);
   });
@@ -515,10 +416,9 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
     const [agent] = await server.db.select().from(agents).where(eq(agents.id, fixture.agentId));
     const context = structuredClone(run.contextSnapshot ?? {});
     await prepareHeartbeatTaskContext(server.db, { run, agent,
-      task: { issueRef: issue, issueContext: null, context, taskSession: null },
+      task: { issueRef: issue, issueContext: null, wakeCommentContext: null, context, taskSession: null },
       policy: { recovering: true, trustPreset: { kind: "standard" }, experimentalInstanceSettings: {} },
-      services: { issuesSvc: { getAncestors: async () => [] },
-        getPinnedSkillTestContext: createHeartbeatRunPreparation(server.db).getPinnedSkillTestContext },
+      services: { issuesSvc: { getAncestors: async () => [] }, getPinnedSkillTestContext: async () => null },
     });
     await server.db.update(heartbeatRuns).set({ contextSnapshot: context }).where(eq(heartbeatRuns.id, fixture.runId));
   }
@@ -530,17 +430,7 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
     } }).where(eq(heartbeatRuns.id, fixture.runId));
     await server.db.update(issues).set({ workMode: "skill_test" }).where(eq(issues.id, fixture.issueId));
     await server.db.update(issues).set({ workMode: "standard" }).where(eq(issues.id, fixture.issueId));
-    await expect(reprepareRun(fixture)).rejects.toThrow("The skill test's saved version is unavailable");
-    const [skill] = await server.db.insert(companySkills).values({ companyId: fixture.companyId,
-      key: `company/${fixture.companyId}/scope-test`, slug: "scope-test", name: "Scope test", markdown: "# Scope test", sourceType: "managed" }).returning();
-    const [version] = await server.db.insert(companySkillVersions).values({ companyId: fixture.companyId,
-      companySkillId: skill.id, revisionNumber: 1, fileInventory: [{ path: "SKILL.md", kind: "skill", content: "# Scope test" }] }).returning();
-    await server.db.insert(companySkillTestRuns).values({ companyId: fixture.companyId, skillId: skill.id,
-      skillVersionId: version.id, agentId: fixture.agentId, issueId: fixture.issueId, inputSnapshot: "Exercise the saved scope" });
     await reprepareRun(fixture);
-    const [prepared] = await server.db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, fixture.runId));
-    expect(prepared.contextSnapshot).toMatchObject({ paperclipAgentJwtScope: { kind: "skill_test", issueId: fixture.issueId },
-      paperclipSkillTest: { skillKey: skill.key, skillVersionId: version.id } });
     const body = { kind: "secret", name: "parity/skill-test", value: "disposable-skill-test-value", justification: "Must remain denied" };
     const token = createLocalAgentJwt(fixture.agentId, fixture.companyId, "paperclip_runner", fixture.runId,
       fixture.responsibleUserId, { kind: "skill_test", issueId: fixture.issueId });
@@ -1054,22 +944,6 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
     expect((await fixture.snapshot()).assets).toEqual(expect.arrayContaining([expect.objectContaining({ id: download.artifact.artifactId, companyId: fixture.companyId, createdByAgentId: fixture.agentId })]));
   });
 
-  it.each(["sample.txt", "/home/agent/proof.txt"])("uploads remote task bytes at %s and fails closed without the reader", async (sourcePath) => {
-    const fixture=await server.fixture();
-    const bytes=Buffer.from("proof exists only on the execution host\n");
-    const read=vi.fn(async(path:string,maxBytes:number)=>{expect(path).toBe(sourcePath);expect(maxBytes).toBeGreaterThan(bytes.length);return bytes;});
-    const binding={...fixture.authority.binding,executionTargetKind:"remote" as const,readRemoteApiFile:read};
-    const authority=new PaperclipRunnerToolAuthority(server.db,binding);
-    const call={tool:"call_api" as const,callId:randomUUID(),arguments:{operationId:"POST /api/companies/{companyId}/issues/{issueId}/attachments",pathParams:{issueId:fixture.issueId},files:[{path:sourcePath}]}};
-    await expect(authority.execute(call)).resolves.toMatchObject({status:201});
-    expect(read).toHaveBeenCalledOnce();
-    expect((await fixture.snapshot()).assets).toEqual(expect.arrayContaining([expect.objectContaining({sha256:createHash("sha256").update(bytes).digest("hex"),byteSize:bytes.length})]));
-    const unsupported=new PaperclipRunnerToolAuthority(server.db,{...binding,readRemoteApiFile:undefined});
-    await expect(unsupported.execute({...call,callId:randomUUID()})).rejects.toThrow("Remote workspace file uploads are unavailable");
-    const changing=new PaperclipRunnerToolAuthority(server.db,{...binding,readRemoteApiFile:async()=>{await server.db.update(heartbeatRuns).set({status:"cancelled"}).where(eq(heartbeatRuns.id,fixture.runId));return bytes;}});
-    await expect(changing.execute({...call,callId:randomUUID()})).rejects.toThrow();
-  });
-
   it("does not accept caller-supplied identity in an API comment", async () => {
     const fixture = await server.fixture();
     const result = await fixture.authority.execute({ tool: "call_api", callId: "comment", arguments: { operationId: "POST /api/issues/{id}/comments", pathParams: { id: fixture.issueId }, body: { body: "Identity proof", authorAgentId: randomUUID(), authorUserId: "spoofed", runId: randomUUID() } } });
@@ -1182,12 +1056,14 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
     }
   });
 
-  it("creates child tasks after seeding and preserves company numbering", async () => {
+  it("creates child tasks with parent-scoped numbering after seeding", async () => {
     const fixture = await server.fixture();
     await expect(fixture.authority.execute({ tool: "create_task", callId: "child", arguments: { title: "Verify release notes", description: "Check before shipping.", assigneeActorId: null, idempotencyKey: "child" } })).resolves.toBeDefined();
     const children = (await fixture.snapshot()).issues.filter(issue => issue.parentId === fixture.issueId);
     expect(children).toHaveLength(1);
-    expect(children[0].issueNumber).toBe(3);
+    expect(children[0].issueNumber).toBeNull();
+    const parent = (await fixture.snapshot()).issues.find(issue => issue.id === fixture.issueId)!;
+    expect(children[0].identifier).toBe(`${parent.identifier}.1`);
   });
 
   it("resets fixture data and identities for paired comparisons", async () => {

@@ -7,7 +7,7 @@ import type {
 import {
   Check,
   Copy,
-  MoreHorizontal,
+  MoreVertical,
   RotateCcw,
   X,
 } from "lucide-react";
@@ -127,17 +127,19 @@ export function AnnotationPanelBody(props: AnnotationPanelProps) {
     onReplyAdded: (threadId) => setReplyDrafts((current) => ({ ...current, [threadId]: "" })),
   });
 
+  // Show every thread that can be anchored in the document (orphaned threads have
+  // lost their anchor). Filters were removed in favour of a single simple list.
   // Sort in document order (top-to-bottom) — not by recency — so the comment list
   // stays congruent with the highlights as you scroll the document.
   const visibleThreads = useMemo(
     () =>
       props.threads
-        .filter((thread) => thread.anchorState !== "orphaned" || thread.id === props.focusedThreadId)
+        .filter((thread) => thread.anchorState !== "orphaned")
         .sort((a, b) =>
           (a.normalizedStart - b.normalizedStart)
           || (a.markdownStart - b.markdownStart)
           || (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())),
-    [props.threads, props.focusedThreadId],
+    [props.threads],
   );
 
 
@@ -333,7 +335,7 @@ export function ThreadCard(props: {
 
   return (
     <li>
-      <article
+      <article data-item-actions
         role="article"
         data-thread-id={thread.id}
         data-anchor-state={thread.anchorState}
@@ -413,7 +415,7 @@ export function ThreadCard(props: {
                 {props.pendingReply ? "Sending…" : "Reply"}
               </Button>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
+                <DropdownMenuTrigger itemActions asChild>
                   <Button
                     type="button"
                     variant="ghost"
@@ -422,7 +424,7 @@ export function ThreadCard(props: {
                     title="More actions"
                     aria-label="More thread actions"
                   >
-                    <MoreHorizontal className="h-3.5 w-3.5" />
+                    <MoreVertical className="h-3.5 w-3.5" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">

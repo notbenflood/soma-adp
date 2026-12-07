@@ -58,7 +58,6 @@ import {
   FRONTMATTER_FIELD_LABELS,
   FileTree,
 } from "../components/FileTree";
-import { describeError } from "@/api/errors";
 
 /**
  * Extract the set of agent/project/task slugs that are "checked" based on
@@ -623,7 +622,7 @@ function isAbortError(error: unknown): boolean {
 }
 
 function previewErrorMessage(error: unknown): string {
-  return describeError(error).body;
+  return error instanceof Error ? error.message : "Failed to load export data.";
 }
 
 export function CompanyExport() {
@@ -819,7 +818,7 @@ export function CompanyExport() {
       pushToast({
         tone: "error",
         title: "Export failed",
-        body: describeError(err).body,
+        body: err instanceof Error ? err.message : "Failed to build export package.",
       });
     },
   });
@@ -1045,7 +1044,7 @@ export function CompanyExport() {
     );
   }
 
-  if (exportPreviewMutation.isError && !exportData) { // query-error-ok: preview is a mutation; a loaded preview stays visible below
+  if (exportPreviewMutation.isError && !exportData) {
     return (
       <EmptyState
         icon={Package}
@@ -1277,7 +1276,7 @@ export function CompanyExport() {
                 </Button>
               </div>
             </div>
-          ) : exportPreviewMutation.isError ? ( // query-error-ok: preview is a mutation; the previous preview stays rendered behind this overlay
+          ) : exportPreviewMutation.isError ? (
             <div
               className="absolute inset-0 z-10 flex min-h-(--sz-520px) items-center justify-center bg-background/90 px-6 text-center"
               role="alert"

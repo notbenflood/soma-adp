@@ -15,6 +15,8 @@ import { join, resolve } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import {
   agents,
+  authUsers,
+  companyMemberships,
   companies,
   completionContracts,
   createDb,
@@ -24,6 +26,10 @@ import {
   nativeRunResults,
 } from "@paperclipai/db";
 import { describe, expect, it, vi } from "vitest";
+const commandResolver = vi.hoisted(() => vi.fn((): string => { throw new Error("Fixture Codex command not configured"); }));
+vi.mock("../../../../packages/paperclip-runner/src/drivers/codex/codex-command.js", async (importOriginal) => ({
+  ...await importOriginal<Record<string, unknown>>(), resolveCodexCommand: commandResolver,
+}));
 import {
   CodexAppServerDriver,
   HarnessDriverBackend,
@@ -32,7 +38,7 @@ import {
 } from "@paperclipai/paperclip-runner";
 import {
   getEmbeddedPostgresTestSupport,
-  startEmbeddedPostgresTestDatabase as startEmbeddedDatabase,
+  startEmbeddedPostgresTestDatabase,
 } from "../../__tests__/helpers/embedded-postgres.js";
 import {
   canonicalNativeRuntimeContextDigest,
@@ -62,7 +68,6 @@ import { buildNativeExecutionInput } from "./native-execution-input.js";
 import {
   buildNativeExecutionWithCheckpoint,
   findNativeSessionResumeRun,
-  NATIVE_PROVIDER_STATE_INCOMPATIBLE,
   NATIVE_TOOL_CONTRACT_FINGERPRINT,
   isUnusedLegacyNativeRetryReplacement,
   nativeToolContractFingerprintForTarget,
@@ -73,20 +78,6 @@ import {
   selectNativeSessionResumeRun,
 } from "./native-session-resume.js";
 import { nativeRuntimeContextFixture } from "./runtime-context.test-fixture.js";
-import { resolveExternalTestDatabaseUrl } from "../../__tests__/helpers/external-test-database.js";
-
-const externalTestDatabaseUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_TEST_DATABASE_URL");
-
-async function startEmbeddedPostgresTestDatabase(prefix: string) {
-  const externalUrl = externalTestDatabaseUrl;
-  if (!externalUrl) return startEmbeddedDatabase(prefix);
-  const { closeRegisteredClients } = await import("@paperclipai/db");
-  return { connectionString: externalUrl, cleanup: async () => {
-    const db = createDb(externalUrl);
-    try { await db.execute(sql`TRUNCATE TABLE companies CASCADE`); }
-    finally { await closeRegisteredClients(externalUrl); }
-  } };
-}
 
 const companyId = "10000000-0000-4000-8000-000000000001";
 const issueId = "20000000-0000-4000-8000-000000000002";
@@ -279,28 +270,6 @@ describe("capability-gated connection tool refresh", () => {
   });
 });
 
-describe("a source whose saved provider session the runner proved incompatible", () => {
-  it("continues the task in a fresh provider session with the same workspace", () => {
-    const current = execution(currentRunId);
-    expect(rebindNativeSessionCheckpoint({ previousRun: { ...previousRun(), errorCode: "native_session_interrupted" },
-      currentExecution: current })).not.toBeNull();
-    const source = { ...previousRun(), errorCode: NATIVE_PROVIDER_STATE_INCOMPATIBLE };
-    expect(rebindNativeSessionCheckpoint({ previousRun: source, currentExecution: current })).toBeNull();
-    const buildExecution = vi.fn(({ normalizedSessionId: sessionId, resumedSession }) => {
-      const built = execution(currentRunId);
-      built.session.normalizedSessionId = sessionId;
-      built.task.prompt = resumedSession ? "wake delta" : "original goal and complete handoff";
-      return built;
-    });
-    const result = buildNativeExecutionWithCheckpoint({ previousRun: source, normalizedSessionId, buildExecution });
-    expect(result.checkpoint).toBeNull();
-    expect(result.normalizedSessionId).not.toBe(normalizedSessionId);
-    expect(result.execution.task.prompt).toContain("complete handoff");
-    expect(result.execution.binding.executionWorkspaceId).toBe(current.binding.executionWorkspaceId);
-    expect(result.execution.workspace).toEqual(current.workspace);
-  });
-});
-
 it("wires exact-session recovery and guarded selected identity into heartbeat persistence", () => {
   const source = readFileSync(
     new URL("../heartbeat/runtime-selection.ts", import.meta.url),
@@ -320,13 +289,12 @@ it("wires exact-session recovery and guarded selected identity into heartbeat pe
 });
 
 const embeddedSupport = await getEmbeddedPostgresTestSupport();
-const databaseSupported = Boolean(externalTestDatabaseUrl) || embeddedSupport.supported;
 const recoveryFakeCodex = resolve(
   import.meta.dirname,
   "../../../../packages/paperclip-runner/test/fixtures/fake-final-burst-codex-app-server.mjs",
 );
 
-(databaseSupported && existsSync(defaultCapabilityRunnerdBinary())
+(embeddedSupport.supported && existsSync(defaultCapabilityRunnerdBinary())
   ? it
   : it.skip)(
   "keeps actual normalized driver events separate from raw maintenance receipts",
@@ -558,7 +526,7 @@ const recoveryFakeCodex = resolve(
   30_000,
 );
 
-(databaseSupported &&
+(embeddedSupport.supported &&
   existsSync(defaultCapabilityRunnerdBinary()) &&
   existsSync(recoveryFakeCodex)
   ? it
@@ -604,6 +572,7 @@ const recoveryFakeCodex = resolve(
       // rotation, prior-owner DB checks and archive/replacement are real.
       const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
       const command = join(bin, "codex");
+      commandResolver.mockReturnValue(command);
       await writeFile(
         command,
         `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(recoveryFakeCodex)} "$CODEX_HOME/fake-state.json" 16\n`,
@@ -651,6 +620,14 @@ const recoveryFakeCodex = resolve(
         name: "Damaged recovery",
         issuePrefix: "DNR",
       });
+      const responsibleUserId = "native-epoch-operator";
+      await db.insert(authUsers).values({
+        id: responsibleUserId, name: "Recovery operator", email: "recovery@example.test",
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+      await db.insert(companyMemberships).values({
+        companyId, principalId: responsibleUserId, principalType: "user", membershipRole: "operator", status: "active",
+      });
       await db.insert(agents).values({
         id: agentId,
         companyId,
@@ -663,6 +640,7 @@ const recoveryFakeCodex = resolve(
         companyId,
         title: "Preserve the same task",
         assigneeAgentId: agentId,
+        responsibleUserId,
         status: "in_progress",
       });
       await db.insert(completionContracts).values({
@@ -914,6 +892,7 @@ const recoveryFakeCodex = resolve(
           const eventCodes = eventRows.slice(-32).map((event) => ({
             eventType: event.eventType,
             code: event.payload?.code ?? null,
+            message: ["harness.diagnostic", "turn.failed"].includes(event.eventType) ? String(event.payload?.message ?? "").slice(0,500) : undefined,
           }));
           const fakeProvider = await readFile(
             join(root, "codex-home", "fake-state.json"),
@@ -1075,6 +1054,7 @@ const recoveryFakeCodex = resolve(
         .where(eq(issues.id, issueId));
       expect(task).toEqual({ id: issueId, assigneeAgentId: agentId });
     } finally {
+      commandResolver.mockReset();
       // onSession(null) quarantines the runtime owner before close finishes;
       // keep every published handle so an assertion/error cannot lose cleanup.
       if (firstSession) ownedSessions.add(firstSession);
@@ -1100,7 +1080,7 @@ const recoveryFakeCodex = resolve(
   60_000,
 );
 
-(databaseSupported ? describe : describe.skip)(
+(embeddedSupport.supported ? describe : describe.skip)(
   "native session recovery database orchestration",
   () => {
     it("uses scoped latest checkpoints, preserves progress barriers, and guards bootstrap persistence after the row lock", async () => {
@@ -1196,9 +1176,9 @@ const recoveryFakeCodex = resolve(
           currentRunId,
           beforeCreatedAt: at(10),
         };
-        expect((await findNativeSessionResumeRun(db, selection))?.id).toBe(
-          previousRunId,
-        );
+        expect(await findNativeSessionResumeRun(db, selection)).toMatchObject({ id: previousRunId, contextCompacted: false });
+        await db.insert(heartbeatRunEvents).values({ companyId, agentId, runId: previousRunId, seq: 1, eventType: "context.compacted" });
+        expect(await findNativeSessionResumeRun(db, selection)).toMatchObject({ id: previousRunId, contextCompacted: true });
         await db
           .update(heartbeatRuns)
           .set({ runnerProfileJson: source.runnerProfileJson })
@@ -1239,41 +1219,6 @@ const recoveryFakeCodex = resolve(
         expect(
           rebindNativeSessionCheckpoint({
             previousRun: incompatible!,
-            currentExecution: execution(currentRunId),
-          }),
-        ).toBeNull();
-        // A run whose saved provider session the runner proved unrestorable
-        // stays the barrier, and its checkpoint is not resumed.
-        const unrestorableId = randomUUID();
-        const sourceCheckpoint = source.runnerProfileJson.sessionCheckpoint;
-        await db.insert(heartbeatRuns).values({
-          ...unused,
-          id: unrestorableId,
-          createdAt: at(8),
-          errorCode: NATIVE_PROVIDER_STATE_INCOMPATIBLE,
-          runnerProfileJson: {
-            ...source.runnerProfileJson,
-            nativeExecutionInput: execution(unrestorableId),
-            sessionCheckpoint: {
-              ...sourceCheckpoint,
-              identity: { ...sourceCheckpoint.identity, runId: unrestorableId },
-            },
-          },
-        });
-        const unrestorable = await findNativeSessionResumeRun(db, selection);
-        expect(unrestorable).toMatchObject({
-          id: unrestorableId,
-          errorCode: NATIVE_PROVIDER_STATE_INCOMPATIBLE,
-        });
-        expect(
-          rebindNativeSessionCheckpoint({
-            previousRun: { ...unrestorable!, errorCode: null },
-            currentExecution: execution(currentRunId),
-          }),
-        ).not.toBeNull();
-        expect(
-          rebindNativeSessionCheckpoint({
-            previousRun: unrestorable!,
             currentExecution: execution(currentRunId),
           }),
         ).toBeNull();
@@ -1444,6 +1389,20 @@ const recoveryFakeCodex = resolve(
 );
 
 describe("rebindNativeSessionCheckpoint", () => {
+  it("keeps the prior startup prompt on a compatible saved thread", () => {
+    const withPrompt = (runId: string, revision: string, text: string) => {
+      const input = execution(runId);
+      const context = { ...input.runtimeContext, prompt: { revision, text, digest: createHash("sha256").update(text).digest("hex") } };
+      return { ...input, runtimeContext: { ...context, aggregateDigest: canonicalNativeRuntimeContextDigest(context) } };
+    };
+    const prior = previousRun();
+    const saved = withPrompt(previousRunId, "paperclip-execution.v7", "Saved startup instructions.");
+    prior.runnerProfileJson.nativeExecutionInput = saved;
+    const current = withPrompt(currentRunId, "paperclip-execution.v8", "Short startup instructions.");
+    const result = buildNativeExecutionWithCheckpoint({ previousRun: prior, normalizedSessionId, buildExecution: () => current });
+    expect(result.checkpoint?.providerSessionId).toBe("provider-thread-123");
+    expect(result.execution).toMatchObject({ runtimeContext: { prompt: saved.runtimeContext.prompt } });
+  });
   it("rotates a carried session id when no checkpoint source exists", () => {
     const calls: boolean[] = [];
     const result = buildNativeExecutionWithCheckpoint({
@@ -1832,13 +1791,6 @@ describe("rebindNativeSessionCheckpoint", () => {
         "sha256:f12fe3b1bf5d63b7954d8ab16f57764874806ab49acff7c6582c4de007f4ed4d",
     },
     {
-      contract: "regressed conditional run-scoped readers",
-      // Deployed v17 threads were opened without read_current_wake_comments
-      // and read_chat_attachment on ordinary turns; resume cannot add them.
-      retainedFingerprint:
-        "sha256:dc495475fb6a4bd034c6dbb2bbe0cf52e7ffc1635838889dc5f7d7251273f119",
-    },
-    {
       contract: "task-bound human-input description",
       // Deployed v9 still advertises the generic mock-task question description.
       retainedFingerprint:
@@ -1905,23 +1857,6 @@ describe("rebindNativeSessionCheckpoint", () => {
 
 
 
-  it.each(["local", "remote"] as const)("refreshes only OpenCode's former direct MCP catalog on %s", target => {
-    const legacy = nativeToolContractFingerprintForTarget(target);
-    expect(nativeToolContractFingerprintForTarget(target, "codex")).toBe(legacy);
-    expect(nativeToolContractFingerprintForTarget(target, "acpx")).toBe(legacy);
-    const current = nativeToolContractFingerprintForTarget(target, "opencode");
-    expect(current).not.toBe(legacy);
-    const shortenedCatalog = target === "local"
-      ? "sha256:2ae35faccbb63cfe009d94170ef1ef13f0d57e120af6160540598a3ec72001d7"
-      : "sha256:ee5285ca5118b8468c0afd1df4ef9c05d85b0934e882bccd0b193dc8722dbb7a";
-    expect(current).not.toBe(shortenedCatalog);
-    const currentExecution = { ...execution(currentRunId), provider: { kind: "opencode", model: "openrouter/deepseek/deepseek-v4.1-flash-1017", permissionMode: "allow" }, session: { ...execution(currentRunId).session, driverKind: "opencode_server" } } as NativeExecutionInput;
-    const previousExecution = { ...execution(previousRunId), provider: currentExecution.provider, session: currentExecution.session };
-    expect(rebindNativeSessionCheckpoint({ previousRun: previousRun({ nativeToolContractFingerprint: shortenedCatalog, nativeExecutionInput: previousExecution }), currentExecution, executionTargetKind: target })).toBeNull();
-    expect(rebindNativeSessionCheckpoint({ previousRun: previousRun({ nativeToolContractFingerprint: legacy, nativeExecutionInput: previousExecution }), currentExecution, executionTargetKind: target })).toBeNull();
-    expect(rebindNativeSessionCheckpoint({ previousRun: previousRun({ nativeToolContractFingerprint: current, nativeExecutionInput: previousExecution }), currentExecution, executionTargetKind: target })).not.toBeNull();
-  });
-
   it("binds the provider tool catalog to the local or remote execution target", () => {
     const remoteFingerprint = nativeToolContractFingerprintForTarget("remote");
     expect(remoteFingerprint).not.toBe(NATIVE_TOOL_CONTRACT_FINGERPRINT);
@@ -1941,17 +1876,6 @@ describe("rebindNativeSessionCheckpoint", () => {
         executionTargetKind: "remote",
       }),
     ).not.toBeNull();
-    // Deployed v17 remote threads were opened without the run-scoped readers.
-    expect(
-      rebindNativeSessionCheckpoint({
-        previousRun: previousRun({
-          nativeToolContractFingerprint:
-            "sha256:96dde421aab01f847468d1a8f12863d32dfdb3038a9aca61e1e6bdc81022d5a1",
-        }),
-        currentExecution: execution(currentRunId),
-        executionTargetKind: "remote",
-      }),
-    ).toBeNull();
   });
 
 

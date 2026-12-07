@@ -1,174 +1,397 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { agents, companies, companyMemberships, companySecrets, connectionGrants, createDb,
-  heartbeatRuns, issues, toolAccessAuditEvents, toolConnections, userSecretDeclarations } from "@paperclipai/db";
-import { toolAccessService } from "../services/tool-access.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import express from "express";
+import request from "supertest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import type { ConnectToolAppResult } from "@paperclipai/shared";
+import {
+  agents, companies, companyMemberships, createDb, heartbeatRuns, issues,
+  connectionGrants, projects, toolAccessAuditEvents, toolActionRequests, toolApplications, toolCatalogEntries,
+  toolConnectionInstalls, toolConnections, toolInvocations, toolProfileBindings,
+  toolPolicies, toolProfileEntries, toolProfiles, toolStdioCommandTemplates,
+} from "@paperclipai/db";
+import { buildPaperclipRuntimeMcpServers } from "../services/heartbeat/run-preparation.js";
+import { errorHandler } from "../middleware/index.js";
+import { toolAccessRoutes } from "../routes/tool-access.js";
+import { resolveNativeRuntimeMcpSnapshot } from "../services/native-runtime/runtime-context.js";
 import { createToolGatewayService } from "../services/tool-gateway.js";
-import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
+import { createLocalStdioProjectScope } from "../services/connectors/onepassword/project-credentials.js";
+import { startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 
-const live = process.env.PAPERCLIP_ONEPASSWORD_LIVE === "1";
-const fixtureState = vi.hoisted(() => ({ calls: 0, items: new Map<string, Record<string, unknown>>() }));
-vi.mock("../services/connectors/onepassword/client.js", async importOriginal => {
-  const actual = await importOriginal<typeof import("../services/connectors/onepassword/client.js")>();
-  const callOnePassword = async (headers: Record<string, string>, tool: string, parameters: unknown, ms?: number) => {
-    if (process.env.PAPERCLIP_ONEPASSWORD_LIVE === "1") return actual.callOnePassword(headers, tool, parameters, ms);
-    const { onePasswordArguments } = await import("../services/connectors/onepassword/catalog.js");
-    const args = onePasswordArguments(tool, parameters);
-    fixtureState.calls++;
-    if (headers.Authorization === "Bearer ops_rejected") throw new Error("1Password rejected the fixture credential");
-    if (tool === "onepassword_list_vaults") return [{ id: "a".repeat(26), title: "Disposable test vault" }];
-    if (tool === "onepassword_create_item") {
-      const item = { ...args, id: "b".repeat(26), version: 1 };
-      fixtureState.items.set(String(item.id), item); return item;
-    }
-    if (tool === "onepassword_update_item") {
-      const item = { ...fixtureState.items.get(String(args.itemId)), ...args };
-      fixtureState.items.set(String(args.itemId), item); return item;
-    }
-    if (tool === "onepassword_get_item") return fixtureState.items.get(String(args.itemId));
-    if (tool === "onepassword_list_items") return [...fixtureState.items.values()].filter(item => item.vaultId === args.vaultId && !item.archived);
-    if (tool === "onepassword_resolve_secret") return { value: "disposable-secret" };
-    if (tool === "onepassword_archive_item") {
-      const item = fixtureState.items.get(String(args.itemId));
-      if (item) item.archived = true;
-      return { archived: true };
-    }
-    if (tool === "onepassword_delete_item") {
-      fixtureState.items.delete(String(args.itemId));
-      return { deleted: true };
-    }
-    return { success: true };
-  };
-  return { ...actual, callOnePassword, executeOnePasswordTool: (input: Parameters<typeof actual.executeOnePasswordTool>[0]) =>
-    process.env.PAPERCLIP_ONEPASSWORD_LIVE === "1" ? actual.executeOnePasswordTool(input)
-      : callOnePassword(input.headers, input.toolName, input.parameters) };
-});
+const fixture = vi.hoisted(() => ({
+  vaultId: "a".repeat(26),
+  itemId: "b".repeat(26),
+  canary: "synthetic-private-field-1password",
+  list: vi.fn(),
+  get: vi.fn(),
+}));
 
-const support = await getEmbeddedPostgresTestSupport();
-const actor = { actorType: "user" as const, actorId: "onepassword-reviewer" };
-const credential = live ? process.env.OP_SERVICE_ACCOUNT_TOKEN! : "ops_fixture-credential";
+vi.mock("@1password/sdk", () => ({
+  createClient: async () => ({ items: { list: fixture.list, get: fixture.get } }),
+}));
 
-(support.supported ? describe : describe.skip)(live ? "1Password LIVE governed lifecycle" : "1Password governed lifecycle", () => {
-  let db: ReturnType<typeof createDb>;
-  let temp: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
-  beforeAll(async () => {
-    if (!credential) throw new Error("Live proof requires OP_SERVICE_ACCOUNT_TOKEN");
-    temp = await startEmbeddedPostgresTestDatabase("onepassword-connector-");
-    db = createDb(temp.connectionString);
-  }, 60_000);
-  afterAll(async () => { await db?.$client.end(); await temp?.cleanup(); });
-
-  async function fixture(personal = false) {
-    const [company] = await db.insert(companies).values({ name: "1Password connector test", issuePrefix: `OP${randomUUID().slice(0, 6)}` }).returning();
-    await db.insert(companyMemberships).values({ companyId: company.id, principalType: "user", principalId: actor.actorId, membershipRole: "admin", status: "active" });
-    const service = toolAccessService(db, { deploymentMode: "authenticated" });
-    const connected = await service.connectGalleryApp(company.id, { galleryKey: "1password", connectionMethodKey: "service-account",
-      ...(personal ? { grantKind: "user" as const } : {}), credentialValues: { "credentials.authorization": credential } }, actor);
-    const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Vault test agent", role: "engineer", adapterType: "process" }).returning();
-    await service.finishGalleryAppConnection(company.id, connected.connectionId, {
-      enabledCatalogEntryIds: connected.catalog.map(entry => entry.id), askFirstCatalogEntryIds: [], access: { agentIds: [agent.id] },
-    }, actor);
-    const [issue] = await db.insert(issues).values({ companyId: company.id, title: "Disposable connector proof", assigneeAgentId: agent.id }).returning();
-    const [run] = await db.insert(heartbeatRuns).values({ companyId: company.id, agentId: agent.id, issueId: issue.id,
-      scopeKind: "issue", invocationSource: "on_demand", status: "running", responsibleUserId: actor.actorId, contextSnapshot: { issueId: issue.id } }).returning();
-    const gateway = createToolGatewayService(db);
-    const session = await gateway.createSession({ companyId: company.id, agentId: agent.id, runId: run.id, issueId: issue.id });
-    const tools = await gateway.listToolsForSession(session.token);
-    const call = async (name: string, parameters: unknown) => {
-      if (live) console.info(`Live 1Password action: ${name}`);
-      const tool = tools.find(entry => entry.upstreamToolName === name);
-      if (!tool) throw new Error(`Missing reviewed tool: ${name}`);
-      const output = await gateway.executeTool({ sessionToken: session.token, tool: tool.name, parameters, idempotencyKey: randomUUID() });
-      expect(JSON.stringify(output).includes(credential)).toBe(false);
-      return output as { result?: { data?: { structuredContent?: unknown } } };
-    };
-    return { company, service, connected, agent, run, issue, gateway, session, tools, call };
-  }
-
-  it.each([false, true])("vaults credentials with the selected ownership and runs reads/writes (personal=%s)", async personal => {
-    const f = await fixture(personal);
-    const [grant] = await db.select().from(connectionGrants).where(eq(connectionGrants.connectionId, f.connected.connectionId));
-    const [secret] = await db.select().from(companySecrets).where(eq(companySecrets.id, grant.credentialSecretRefs[0]!.secretId));
-    expect(secret.scope).toBe(personal ? "user" : "company");
-    expect(secret.ownerUserId).toBe(personal ? actor.actorId : null);
-    if (personal) {
-      const declarations = await db.select().from(userSecretDeclarations).where(eq(userSecretDeclarations.companyId, f.company.id));
-      expect(declarations.some(entry => entry.configPath === "credentials.authorization")).toBe(true);
-    }
-    expect(f.tools).toHaveLength(8);
-    expect(f.connected.catalog.find(entry => entry.toolName === "onepassword_delete_item")?.riskLevel).toBe("destructive");
-    expect(f.connected.catalog.find(entry => entry.toolName === "onepassword_create_item")?.riskLevel).toBe("write");
-    expect(JSON.stringify(await f.service.getConnection(f.connected.connectionId)).includes(credential)).toBe(false);
-    const vaults = await f.call("onepassword_list_vaults", {});
-    const data = vaults.result?.data?.structuredContent as Array<{ id: string }>;
-    expect(Array.isArray(data) && data.length > 0).toBe(true);
-    const vaultId = data[0]!.id;
-    let itemId: string | undefined;
-    try {
-      const created = await f.call("onepassword_create_item", { vaultId, title: `Paperclip disposable connector proof ${randomUUID()}`,
-        category: "SecureNote", notes: "Synthetic connector test data", fields: [{ id: "test_secret", title: "Test secret", fieldType: "Concealed", value: "disposable-secret" }] });
-      itemId = (created.result?.data?.structuredContent as { id: string }).id;
-      expect(typeof itemId === "string").toBe(true);
-      const listed = await f.call("onepassword_list_items", { vaultId });
-      expect((listed.result?.data?.structuredContent as Array<{ id: string }>).some(item => item.id === itemId)).toBe(true);
-      const read = await f.call("onepassword_get_item", { vaultId, itemId });
-      expect(JSON.stringify(read).includes("Synthetic connector test data")).toBe(true);
-      await f.call("onepassword_update_item", { vaultId, itemId, notes: "Updated synthetic connector test data" });
-      const reread = await f.call("onepassword_get_item", { vaultId, itemId });
-      expect(JSON.stringify(reread).includes("Updated synthetic connector test data")).toBe(true);
-      const resolved = await f.call("onepassword_resolve_secret", { reference: `op://${vaultId}/${itemId}/test_secret` });
-      expect(JSON.stringify(resolved).includes("disposable-secret")).toBe(true);
-      await f.service.refreshCatalog(f.connected.connectionId, actor);
-      await f.service.reconnectGalleryApp(f.connected.connectionId, f.company.id, { credentialValues: { "credentials.authorization": credential } }, actor);
-      await f.call("onepassword_get_item", { vaultId, itemId });
-      const archived = await f.call("onepassword_archive_item", { vaultId, itemId });
-      expect(archived.result?.data?.structuredContent).toEqual({ archived: true });
-    } finally {
-      if (itemId) {
-        const deleted = await f.call("onepassword_delete_item", { vaultId, itemId });
-        expect(deleted.result?.data?.structuredContent).toEqual({ deleted: true });
+vi.mock("node:worker_threads", async importOriginal => {
+  const actual = await importOriginal<typeof import("node:worker_threads")>();
+  const { EventEmitter } = await import("node:events");
+  return {
+    ...actual,
+    Worker: class extends EventEmitter {
+      stdout = { resume() {} };
+      stderr = { resume() {} };
+      constructor(_url: unknown, options: { workerData: {
+        token: string; tool: string; parameters: unknown; mode?: string; vaultId: string;
+        fields: Parameters<typeof import("../services/connectors/onepassword/sdk.js").readOnePasswordFields>[2];
+      } }) {
+        super();
+        const { token, tool, parameters, mode, vaultId, fields } = options.workerData;
+        void import("../services/connectors/onepassword/sdk.js")
+          .then(({ executeOnePasswordSdk, readOnePasswordFields }) => mode === "project_fields"
+            ? readOnePasswordFields(token, vaultId, fields)
+            : executeOnePasswordSdk(token, tool, parameters))
+          .then(result => this.emit("message", { result }), error => this.emit("error", error));
       }
-    }
-    const remaining = await f.call("onepassword_list_items", { vaultId });
-    expect((remaining.result?.data?.structuredContent as Array<{ id: string }>).some(item => item.id === itemId)).toBe(false);
-    const audit = await db.select().from(toolAccessAuditEvents).where(eq(toolAccessAuditEvents.companyId, f.company.id));
-    expect(audit.length > 0).toBe(true);
-    expect(JSON.stringify(audit).includes(credential)).toBe(false);
-    await f.service.archiveConnection(f.connected.connectionId, f.company.id, actor);
-    await expect(f.call("onepassword_list_vaults", {})).rejects.toThrow();
-    expect(await f.gateway.listToolsForSession(f.session.token)).toHaveLength(0);
-  }, 180_000);
-
-  it.skipIf(live)("enforces action policy, company scope, and revocation on retained sessions", async () => {
-    const f = await fixture();
-    await f.service.finishGalleryAppConnection(f.company.id, f.connected.connectionId, {
-      enabledCatalogEntryIds: f.connected.catalog.filter(entry => entry.riskLevel === "read").map(entry => entry.id),
-      askFirstCatalogEntryIds: [], access: { agentIds: [f.agent.id] },
-    }, actor);
-    let before = fixtureState.calls;
-    await expect(f.call("onepassword_create_item", { vaultId: "a".repeat(26), title: "Blocked", category: "SecureNote" })).rejects.toThrow();
-    expect(fixtureState.calls).toBe(before);
-    await expect(f.gateway.createSession({ companyId: randomUUID(), agentId: f.agent.id, runId: f.run.id, issueId: f.issue.id })).rejects.toThrow();
-    await db.update(toolConnections).set({ enabled: false }).where(and(eq(toolConnections.id, f.connected.connectionId), eq(toolConnections.companyId, f.company.id)));
-    before = fixtureState.calls;
-    await expect(f.call("onepassword_list_vaults", {})).rejects.toThrow();
-    expect(fixtureState.calls).toBe(before);
-  });
-
-  it.skipIf(!live)("qualifies a read-only service account through connect, gateway, reconnect and removal", async () => {
-    const f = await fixture(true);
-    await f.call("onepassword_list_vaults", {});
-    await f.service.refreshCatalog(f.connected.connectionId, actor);
-    const reconnected = await f.service.reconnectGalleryApp(f.connected.connectionId, f.company.id, {
-      credentialValues: { "credentials.authorization": credential },
-    }, actor);
-    expect(reconnected.connection.id).toBe(f.connected.connectionId);
-    await f.call("onepassword_list_vaults", {});
-    const audit = await db.select().from(toolAccessAuditEvents).where(eq(toolAccessAuditEvents.companyId, f.company.id));
-    expect(audit.length > 0 && !JSON.stringify(audit).includes(credential)).toBe(true);
-    await f.service.archiveConnection(f.connected.connectionId, f.company.id, actor);
-    await expect(f.call("onepassword_list_vaults", {})).rejects.toThrow();
-    expect(await f.gateway.listToolsForSession(f.session.token)).toHaveLength(0);
-  }, 120_000);
+      async terminate() { return 0; }
+    },
+  };
 });
+
+let temp: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
+let db: ReturnType<typeof createDb>;
+beforeAll(async () => {
+  vi.stubEnv("PAPERCLIP_API_URL", "http://127.0.0.1:3100");
+  temp = await startEmbeddedPostgresTestDatabase("onepassword-connector-");
+  db = createDb(temp.connectionString);
+}, 60_000);
+afterAll(async () => {
+  await db?.$client.end();
+  await temp?.cleanup();
+  vi.unstubAllEnvs();
+});
+
+it("admits an owner tool only in the current assigned task project", async () => {
+  const [company] = await db.insert(companies).values({ name: "Scoped local tools fixture", issuePrefix: "SLT" }).returning();
+  const companyId = company!.id;
+  const [project, other] = await db.insert(projects).values([{ companyId, name: "Owner" }, { companyId, name: "Other" }]).returning();
+  const projectId = project!.id;
+  const [agent] = await db.insert(agents).values({ companyId, name: "Fixture agent", role: "engineer", adapterType: "process" }).returning();
+  const agentId = agent!.id;
+  const [issue] = await db.insert(issues).values({ companyId, projectId, title: "Scoped tool", assigneeAgentId: agentId }).returning();
+  const issueId = issue!.id;
+  const [run] = await db.insert(heartbeatRuns).values({ companyId, agentId, issueId,
+    scopeKind: "issue", invocationSource: "automation", status: "running", contextSnapshot: { issueId, projectId } }).returning();
+  const configDir = await mkdtemp(join(tmpdir(), "owner-tool-scope-"));
+  const configPath = join(configDir, "config.json");
+  const originalConfig = process.env.PAPERCLIP_CONFIG;
+  try {
+    await writeFile(configPath, JSON.stringify({
+      $meta: { version: 1, updatedAt: new Date().toISOString(), source: "configure" },
+      server: {}, database: {}, logging: { mode: "file" },
+      secrets: { localStdioProjectScopes: { [companyId]: { "owner-tool": projectId } } },
+    }));
+    process.env.PAPERCLIP_CONFIG = configPath;
+    const { check: checkScope } = createLocalStdioProjectScope(db);
+    const context = { companyId, projectId, agentId, issueId, runId: run!.id };
+    await expect(checkScope(context, "other-tool")).resolves.toBeNull();
+    await expect(checkScope({ ...context, projectId: null }, "owner-tool")).rejects.toMatchObject({ status: 403 });
+    await expect(checkScope({ ...context, projectId: other!.id }, "owner-tool")).rejects.toMatchObject({ status: 403 });
+    const revalidate = await checkScope(context, "owner-tool");
+    expect(revalidate).toBeTypeOf("function");
+    for (const status of ["done", "cancelled"] as const) {
+      await db.update(issues).set({ status }).where(eq(issues.id, issueId));
+      await expect(checkScope(context, "owner-tool")).rejects.toMatchObject({ status: 403 });
+      await expect(revalidate!()).rejects.toMatchObject({ status: 403 });
+    }
+    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+    await db.update(heartbeatRuns).set({ status: "succeeded" }).where(eq(heartbeatRuns.id, run!.id));
+    await expect(revalidate!()).rejects.toMatchObject({ status: 403 });
+    const approved = await checkScope({ ...context, approvedInvocationId: randomUUID() }, "owner-tool");
+    expect(approved).toBeTypeOf("function");
+    await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+    await expect(approved!()).rejects.toMatchObject({ status: 403 });
+    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+    await db.update(heartbeatRuns).set({ status: "running" }).where(eq(heartbeatRuns.id, run!.id));
+    await db.update(issues).set({ projectId: other!.id }).where(eq(issues.id, issueId));
+    await expect(revalidate!()).rejects.toMatchObject({ status: 403 });
+  } finally {
+    if (originalConfig === undefined) delete process.env.PAPERCLIP_CONFIG;
+    else process.env.PAPERCLIP_CONFIG = originalConfig;
+    await rm(configDir, { recursive: true, force: true });
+  }
+});
+
+async function connectorFixture(issuePrefix: string) {
+  fixture.list.mockClear();
+  fixture.list.mockResolvedValue([{
+    id: fixture.itemId, title: fixture.canary, notes: fixture.canary,
+    fields: [{ value: fixture.canary }], urls: [fixture.canary],
+  }]);
+  const actor = { actorType: "user" as const, actorId: "onepassword-fixture-owner" };
+  const credential = `ops_${Buffer.from(JSON.stringify({ signInAddress: "fixture.1password.com" })).toString("base64url")}`;
+  const [company] = await db.insert(companies).values({ name: "Fixture company", issuePrefix }).returning();
+  await db.insert(companyMemberships).values({ companyId: company!.id, principalType: "user", principalId: actor.actorId, membershipRole: "admin", status: "active" });
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    req.actor = { type: "board", source: "session", userId: actor.actorId, companyIds: [company!.id],
+      memberships: [{ companyId: company!.id, membershipRole: "admin", status: "active" }] };
+    next();
+  });
+  app.use("/api", toolAccessRoutes(db, { deploymentMode: "authenticated", paperclipCloudConnector: null }));
+  app.use(errorHandler);
+  const toolsPath = `/api/companies/${company!.id}/tools`;
+  const gallery = await request(app).get(`${toolsPath}/gallery`).expect(200);
+  expect(gallery.body.apps.map((entry: { slug: string }) => entry.slug)).toContain("1password");
+  const setup = {
+    galleryKey: "1password", connectionMethodKey: "service-account", grantKind: "user",
+    configValues: { vaultId: fixture.vaultId }, credentialValues: { "credentials.authorization": credential },
+  };
+  await request(app).post(`${toolsPath}/apps/connect`).send({ ...setup, configValues: { vaultId: "invalid" } }).expect(400);
+  expect(fixture.list).not.toHaveBeenCalled();
+  const connectedResponse = await request(app).post(`${toolsPath}/apps/connect`).send(setup).expect(201);
+  const connected: ConnectToolAppResult = connectedResponse.body;
+  expect(connected.catalog.map(entry => entry.toolName)).toEqual(["onepassword_list_items"]);
+  return { actor, credential, company: company!, app, toolsPath, connected };
+}
+
+it("admits the scoped metadata tool and keeps private provider fields out of responses and persisted history", async () => {
+  const { actor, credential, company, app, toolsPath, connected } = await connectorFixture("OPFIX");
+  const [agent] = await db.insert(agents).values({ companyId: company!.id, name: "Fixture agent", role: "engineer", adapterType: "process" }).returning();
+  await request(app).post(`${toolsPath}/apps/${connected.connectionId}/finish`).send({
+    enabledCatalogEntryIds: connected.catalog.map(entry => entry.id), askFirstCatalogEntryIds: [], access: { agentIds: [agent!.id] },
+  }).expect(200);
+  await db.insert(toolConnectionInstalls).values({ companyId: company!.id, connectionId: connected.connectionId, targetType: "agent", targetId: agent!.id }).onConflictDoNothing();
+  const [issue] = await db.insert(issues).values({ companyId: company!.id, title: "Metadata pilot fixture", assigneeAgentId: agent!.id }).returning();
+  const [run] = await db.insert(heartbeatRuns).values({ companyId: company!.id, agentId: agent!.id, issueId: issue!.id,
+    scopeKind: "issue", invocationSource: "on_demand", status: "running", responsibleUserId: actor.actorId, contextSnapshot: { issueId: issue!.id } }).returning();
+  const gateway = createToolGatewayService(db);
+  const snapshot = await resolveNativeRuntimeMcpSnapshot({ db, agent: agent!, runId: run!.id });
+  const servers = await buildPaperclipRuntimeMcpServers({ db, agent: agent!, runId: run!.id, expectedAssignmentDigest: snapshot.digest });
+  expect(servers).toHaveLength(1);
+  const gatewayPublicId = new URL(servers[0]!.url).pathname.split("/").at(-1)!;
+  const bearerToken = servers[0]!.token!;
+  const tools = await gateway.listToolsForNamedGateway({ gatewayPublicId, bearerToken });
+  expect(tools.map(tool => tool.upstreamToolName)).toEqual(["onepassword_list_items"]);
+  const name = tools[0]!.name;
+  const call = (tool: string, parameters: unknown) => gateway.executeTool({ sessionToken: bearerToken, gatewayPublicId, tool, parameters: parameters as Record<string, unknown>, idempotencyKey: randomUUID() });
+  const result = await call(name, { vaultId: fixture.vaultId });
+  expect(result.result).toMatchObject({ data: { structuredContent: [{ id: fixture.itemId }] } });
+  expect(JSON.stringify(result)).not.toContain(fixture.canary);
+  expect(JSON.stringify(result)).not.toContain(credential);
+
+  const calls = fixture.list.mock.calls.length;
+  await expect(call(name, { vaultId: "c".repeat(26) })).rejects.toThrow();
+  for (const action of ["list_vaults", "get_item", "resolve_secret", "create_item", "update_item", "archive_item", "delete_item"]) {
+    await expect(call(name.replace("list-items", action.replaceAll("_", "-")), { vaultId: fixture.vaultId })).rejects.toThrow();
+  }
+  expect(fixture.list).toHaveBeenCalledTimes(calls);
+  expect(fixture.list.mock.calls.every(([id]) => id === fixture.vaultId)).toBe(true);
+
+  const invocations = await db.select().from(toolInvocations).where(eq(toolInvocations.runId, run!.id));
+  const audit = await db.select().from(toolAccessAuditEvents).where(eq(toolAccessAuditEvents.companyId, company!.id));
+  expect(invocations.some(invocation => invocation.resultHash !== null)).toBe(true);
+  const history = JSON.stringify({ invocations, audit });
+  expect(history).not.toContain(fixture.canary);
+  expect(history).not.toContain(credential);
+}, 30_000);
+
+it("delivers the current field only to the approved tool and fails closed across project runs", async () => {
+  const { actor, credential, company, connected, app: setupApp, toolsPath } = await connectorFixture("OPRUN");
+  await request(setupApp).post(`${toolsPath}/apps/${connected.connectionId}/finish`).send({
+    enabledCatalogEntryIds: connected.catalog.map(entry => entry.id), askFirstCatalogEntryIds: [], access: { agentIds: [] },
+  }).expect(200);
+  const companyId = company.id;
+  const [grant] = await db.select().from(connectionGrants).where(eq(connectionGrants.connectionId, connected.connectionId));
+  expect(grant?.kind).toBe("user");
+  const [agent] = await db.insert(agents).values({ companyId, name: "Project fixture agent", role: "engineer", adapterType: "process" }).returning();
+  const [alto, linkSplash, unbound] = await db.insert(projects).values([
+    { companyId, name: "Alto fixture" }, { companyId, name: "LinkSplash fixture" }, { companyId, name: "Unbound fixture" },
+  ]).returning();
+  const [app] = await db.insert(toolApplications).values({ companyId, applicationKey: "project-test", name: "Project fixture tool", type: "mcp_stdio" }).returning();
+  const templateKey = "test.project-credential";
+  const operation = { name: "check", title: "Check credential", description: "Check credential", inputSchema: { type: "object", additionalProperties: false } };
+  await db.insert(toolStdioCommandTemplates).values({
+    companyId, templateKey, name: "Approved test tool", command: process.execPath, envKeys: ["SERVICE_TOKEN"], tools: [operation],
+    args: ["-e", `
+      require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+        const message = JSON.parse(line);
+        const value = process.env.SERVICE_TOKEN;
+        const result = message.method === "initialize" ? { protocolVersion: "2024-11-05", capabilities: {} }
+          : { content: [], structuredContent: { revision: value?.split("-").at(-1), echoed: value, [value]: true,
+              hasBootstrap: !!process.env.OP_SERVICE_ACCOUNT_TOKEN, hasSelection: !!message.params?.arguments?.paperclipCredentials } };
+        if (message.id) process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");
+      });`],
+  });
+  const [connection] = await db.insert(toolConnections).values({ companyId, applicationId: app!.id,
+    name: "Project test tool", uid: "test/project-credential", transport: "local_stdio", status: "active", enabled: true, healthStatus: "ok",
+    credentialPolicy: "shared", config: { templateId: templateKey }, transportConfig: { templateId: templateKey },
+  }).returning();
+  await db.insert(toolConnectionInstalls).values({ companyId, connectionId: connection!.id, targetType: "company", targetId: companyId });
+  await db.insert(connectionGrants).values({ companyId, connectionId: connection!.id, kind: "organization", status: "active", isDefault: true });
+  await db.insert(toolCatalogEntries).values({ companyId, applicationId: app!.id, connectionId: connection!.id,
+    entryKind: "tool", ...operation, toolName: operation.name, status: "active", versionHash: randomUUID(), riskLevel: "read",
+  });
+  const [profile] = await db.insert(toolProfiles).values({ companyId, profileKey: "fixture-project-tool", name: "Fixture tool access", defaultAction: "deny" }).returning();
+  await db.insert(toolProfileBindings).values({ companyId, profileId: profile!.id, targetType: "agent", targetId: agent!.id });
+  await db.insert(toolProfileEntries).values({ companyId, profileId: profile!.id, selectorType: "connection", effect: "include", connectionId: connection!.id });
+
+  const secondVault = "c".repeat(26);
+  const thirdVault = "d".repeat(26);
+  const firstValue = "fixture-only-project-credential-v1";
+  const secondValue = "fixture-only-project-credential-v2";
+  const otherValue = "fixture-only-project-credential-v3";
+  const sharedValue = "fixture-only-project-credential-shared";
+  let current = firstValue;
+  fixture.get.mockReset().mockImplementation(async (vaultId: string, id: string) => ({ id, vaultId, fields: [
+    { id: "production", value: vaultId === fixture.vaultId ? current : vaultId === secondVault ? otherValue : sharedValue },
+    { id: "test", value: fixture.canary },
+  ] }));
+  const originalConfig = process.env.PAPERCLIP_CONFIG;
+  const configDir = await mkdtemp(join(tmpdir(), "paperclip-onepassword-config-"));
+  try {
+    const configPath = join(configDir, "config.json");
+    const production = { name: "Production", itemId: fixture.itemId, fieldId: "production" };
+    const vault = (name: string, vaultId: string, fields = [production]) => ({ name, vaultId, fields: { SERVICE_TOKEN: fields } });
+    const onePassword = [{
+      companyId, grantId: grant!.id, shared: vault("Shared", thirdVault), toolTemplates: [templateKey],
+      projects: {
+        [alto!.id]: vault("Alto", fixture.vaultId, [production, { ...production, name: "Test", fieldId: "test" }]),
+        [linkSplash!.id]: vault("LinkSplash", secondVault),
+      },
+    }];
+    await writeFile(configPath, JSON.stringify({
+      $meta: { version: 1, updatedAt: new Date().toISOString(), source: "configure" },
+      server: {}, database: {}, logging: { mode: "file" }, secrets: { onePassword },
+    }));
+    process.env.PAPERCLIP_CONFIG = configPath;
+    const gateway = createToolGatewayService(db, { toolActionSigningSecret: "fixture-only-project-scope-approval-signing-secret" });
+    async function start(projectId: string | null, projectCredentialSelection = true, existingIssue?: typeof issues.$inferSelect) {
+      const issue = existingIssue ?? (await db.insert(issues).values({ companyId, projectId, title: "Credential pilot fixture", assigneeAgentId: agent!.id }).returning())[0]!;
+      const [run] = await db.insert(heartbeatRuns).values({ companyId, agentId: agent!.id, issueId: issue!.id,
+        scopeKind: "issue", invocationSource: "automation", status: "running", contextSnapshot: { issueId: issue!.id, projectId } }).returning();
+      const snapshot = await resolveNativeRuntimeMcpSnapshot({ db, agent: agent!, runId: run!.id });
+      const servers = await buildPaperclipRuntimeMcpServers({ db, agent: agent!, runId: run!.id, expectedAssignmentDigest: snapshot.digest });
+      expect(servers).toHaveLength(1);
+      const gatewayPublicId = new URL(servers[0]!.url).pathname.split("/").at(-1)!;
+      const tool = `mcp.project-test-${connection!.id.slice(0, 8)}:check`;
+      const descriptor = (await gateway.listToolsForNamedGateway({ gatewayPublicId, bearerToken: servers[0]!.token! })).find((row) => row.name === tool);
+      expect(descriptor).toBeDefined();
+      if (projectCredentialSelection) expect(descriptor?.parametersSchema).toHaveProperty("properties.paperclipCredentials");
+      else expect(descriptor?.parametersSchema).not.toHaveProperty("properties.paperclipCredentials");
+      return { issue, runId: run!.id, call: (vault?: string, name?: string) => gateway.executeTool({
+        sessionToken: servers[0]!.token!, gatewayPublicId, tool, idempotencyKey: randomUUID(),
+        parameters: vault ? { paperclipCredentials: { SERVICE_TOKEN: { vault, name } } } : {},
+      }) };
+    }
+    const altoRun = await start(alto!.id);
+    const assertRead = async (run: Awaited<ReturnType<typeof start>>, revision: string, vault?: string, name?: string) => {
+      const result = await run.call(vault, name);
+      expect(result.result).toMatchObject({ data: { structuredContent: { revision, echoed: "***REDACTED***", "***REDACTED***": true, hasBootstrap: false, hasSelection: false } } });
+      for (const secret of [firstValue, secondValue, otherValue, sharedValue, credential, fixture.canary]) expect(JSON.stringify(result)).not.toContain(secret);
+    };
+    await expect(altoRun.call()).rejects.toThrow("Choose a 1Password vault");
+    await expect(altoRun.call("Alto")).rejects.toThrow("Choose a 1Password vault");
+    await assertRead(altoRun, "v1", "Alto", "Production");
+    current = secondValue;
+    await assertRead(await start(alto!.id), "v2", "Alto", "Production");
+    const linkSplashRun = await start(linkSplash!.id);
+    await assertRead(linkSplashRun, "v3", "LinkSplash");
+    await expect(linkSplashRun.call("Alto")).rejects.toThrow("unavailable to this project");
+    await assertRead(altoRun, "shared", "Shared");
+    await assertRead(await start(unbound!.id), "shared");
+    await expect((await start(null)).call()).rejects.toThrow("approved 1Password binding");
+    await db.update(issues).set({ projectId: unbound!.id }).where(eq(issues.id, altoRun.issue.id));
+    await expect(altoRun.call()).rejects.toThrow();
+    expect(fixture.get.mock.calls).toEqual([
+      [fixture.vaultId, fixture.itemId], [fixture.vaultId, fixture.itemId], [secondVault, fixture.itemId],
+      [thirdVault, fixture.itemId], [thirdVault, fixture.itemId],
+    ]);
+    const movingRun = await start(alto!.id);
+    fixture.get.mockImplementationOnce(async (vaultId: string, id: string) => {
+      await db.update(issues).set({ projectId: unbound!.id }).where(eq(issues.id, movingRun.issue.id));
+      return { id, vaultId, fields: [{ id: "production", value: current }] };
+    });
+    await expect(movingRun.call("Alto", "Production")).rejects.toThrow("approved 1Password binding");
+    await db.update(connectionGrants).set({ status: "revoked" }).where(eq(connectionGrants.id, grant!.id));
+    await expect((await start(linkSplash!.id)).call("Shared")).rejects.toThrow("binding is unavailable");
+
+    const ownerConfigPath = join(configDir, "owner-tool-config.json");
+    await writeFile(ownerConfigPath, JSON.stringify({
+      $meta: { version: 1, updatedAt: new Date().toISOString(), source: "configure" },
+      server: {}, database: {}, logging: { mode: "file" },
+      secrets: { localStdioProjectScopes: { [companyId]: { [templateKey]: alto!.id } } },
+    }));
+    process.env.PAPERCLIP_CONFIG = ownerConfigPath;
+    const readsBeforeOwnerCall = fixture.get.mock.calls.length;
+    const ownerRun = await start(alto!.id, false);
+    expect((await ownerRun.call()).result).toMatchObject({ data: { structuredContent: { hasBootstrap: false } } });
+    const projectDenial = { status: 403, reasonCode: "local_stdio_project_scope_required" };
+    const otherProjectRun = await start(linkSplash!.id, false);
+    const contextGateway = await gateway.createNamedGateway({ companyId, body: { name: "Owner tool context", profileId: profile!.id } });
+    const contextToken = await gateway.createNamedGatewayToken({ companyId, gatewayId: contextGateway.id, body: { name: "Context fixture" } });
+    const namedContext = { gatewayId: contextGateway.id, bearerToken: contextToken.token };
+    await expect(gateway.executeContextForNamedGateway({ ...namedContext, method: "resources/list" })).resolves.toEqual({ resources: [] });
+    await expect(gateway.executeContextForNamedGateway({ ...namedContext, method: "prompts/list" })).resolves.toEqual({ prompts: [] });
+    const [askFirst] = await db.insert(toolPolicies).values({ companyId, name: "Ask about owner calls", policyType: "require_approval", selectors: { connectionId: connection!.id } }).returning();
+    await expect(otherProjectRun.call()).rejects.toMatchObject(projectDenial);
+    await expect((await start(null, false)).call()).rejects.toMatchObject(projectDenial);
+    expect(await db.select().from(toolActionRequests).where(eq(toolActionRequests.companyId, companyId))).toHaveLength(0);
+
+    const approvalRun = await start(alto!.id, false);
+    await expect(approvalRun.call()).rejects.toMatchObject({ reasonCode: "approval_required" });
+    const [action] = await db.select().from(toolActionRequests).where(eq(toolActionRequests.issueId, approvalRun.issue.id));
+    expect(action?.status).toBe("pending");
+    await db.update(heartbeatRuns).set({ status: "succeeded" }).where(eq(heartbeatRuns.id, approvalRun.runId));
+    await gateway.approveActionRequest({ companyId, actionRequestId: action!.id, actor: { userId: actor.actorId } });
+    const [executed] = await db.select().from(toolActionRequests).where(eq(toolActionRequests.id, action!.id));
+    expect(executed?.status).toBe("executed");
+    const [movedApprovalIssue] = await db.update(issues).set({ projectId: unbound!.id }).where(eq(issues.id, approvalRun.issue.id)).returning();
+    await expect((await start(unbound!.id, false, movedApprovalIssue)).call()).rejects.toMatchObject(projectDenial);
+    await db.delete(toolPolicies).where(eq(toolPolicies.id, askFirst!.id));
+
+    await db.update(issues).set({ projectId: unbound!.id }).where(eq(issues.id, ownerRun.issue.id));
+    await expect(ownerRun.call()).rejects.toMatchObject({ status: 401, reasonCode: "gateway_token_run_context_invalid" });
+
+    const handshakeDir = join(configDir, "handshake");
+    await mkdir(handshakeDir);
+    await db.update(toolStdioCommandTemplates).set({ args: ["-e", `
+      const fs = require("node:fs");
+      const dir = process.argv[1];
+      require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+        const request = JSON.parse(line);
+        if (request.method === "initialize") {
+          const watcher = fs.watch(dir, (_event, filename) => {
+            if (filename !== "release") return;
+            watcher.close();
+            const result = { protocolVersion: "2024-11-05", capabilities: {} };
+            process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, result }) + "\\n");
+          });
+          fs.writeFileSync(dir + "/ready", "ready");
+        }
+        if (request.method === "tools/call") fs.writeFileSync(dir + "/dispatched", "dispatched");
+      });`, handshakeDir] }).where(eq(toolStdioCommandTemplates.templateKey, templateKey));
+    const initializingRun = await start(alto!.id, false);
+    const initializingCall = initializingRun.call().catch(error => error);
+    try {
+      await vi.waitFor(async () => expect(await readFile(join(handshakeDir, "ready"), "utf8")).toBe("ready"), { timeout: 5_000 });
+      await db.update(issues).set({ projectId: unbound!.id }).where(eq(issues.id, initializingRun.issue.id));
+    } finally {
+      await writeFile(join(handshakeDir, "release"), "release");
+    }
+    expect(await initializingCall).toMatchObject(projectDenial);
+    await expect(readFile(join(handshakeDir, "dispatched"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(fixture.get).toHaveBeenCalledTimes(readsBeforeOwnerCall);
+
+    const history = JSON.stringify({
+      audit: await db.select().from(toolAccessAuditEvents).where(eq(toolAccessAuditEvents.companyId, companyId)),
+      invocations: await db.select().from(toolInvocations).where(eq(toolInvocations.companyId, companyId)),
+    });
+    for (const secret of [firstValue, secondValue, otherValue, sharedValue, credential, fixture.canary]) expect(history).not.toContain(secret);
+  } finally {
+    if (originalConfig === undefined) delete process.env.PAPERCLIP_CONFIG;
+    else process.env.PAPERCLIP_CONFIG = originalConfig;
+    await rm(configDir, { recursive: true, force: true });
+  }
+}, 30_000);

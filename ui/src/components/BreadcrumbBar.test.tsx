@@ -5,25 +5,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BreadcrumbProvider, useBreadcrumbs } from "../context/BreadcrumbContext";
 import { BreadcrumbBar } from "./BreadcrumbBar";
-import { CoordinatorAgentSwitcher } from "./CoordinatorAgentSwitcher";
-import type { Agent } from "@paperclipai/shared";
 
 const viewport = vi.hoisted(() => ({ isMobile: false }));
-const navigate = vi.hoisted(() => vi.fn());
-const chatAgents = vi.hoisted(() => [
-  { id: "first", name: "CodexCoder", role: "engineer", status: "idle" },
-  { id: "second", name: "Designer", role: "designer", status: "idle" },
-]);
-
-vi.mock("@/hooks/useAgentChatNavigation", () => ({
-  useAgentChatNavigation: () => ({
-    agents: { data: chatAgents, isPending: false, error: null },
-    chats: { data: [] },
-  }),
-}));
 
 vi.mock("@/lib/router", () => ({
-  useNavigate: () => navigate,
+  useLocation: () => ({pathname:"/issues/task"}),
   Link: ({ children, className, to }: { children: ReactNode; className?: string; to: string }) => (
     <a className={className} href={to}>{children}</a>
   ),
@@ -86,8 +72,8 @@ function TaskBreadcrumbs({
     ]);
     setBreadcrumbToolbar(
       onOpen ? (
-        <button type="button" aria-label="Show task side panel" onClick={onOpen}>
-          Show panel
+        <button type="button" aria-label="Task actions" onClick={onOpen}>
+          Actions
         </button>
       ) : null,
     );
@@ -118,8 +104,6 @@ describe("BreadcrumbBar", () => {
 
   beforeEach(() => {
     viewport.isMobile = false;
-    navigate.mockClear();
-    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -128,50 +112,6 @@ describe("BreadcrumbBar", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
-    vi.unstubAllGlobals();
-  });
-
-  it.each([
-    { mobile: false, taskDetailLayout: true },
-    { mobile: true, taskDetailLayout: true },
-    { mobile: false, taskDetailLayout: false },
-    { mobile: true, taskDetailLayout: false },
-  ])("opens the agent picker from the avatar, name and caret (mobile=$mobile, task=$taskDetailLayout)", async ({ mobile, taskDetailLayout }) => {
-    viewport.isMobile = mobile;
-    const agent = chatAgents[0] as Agent;
-    function AgentBreadcrumb() {
-      const { setBreadcrumbs } = useBreadcrumbs();
-      useEffect(() => {
-        setBreadcrumbs([{
-          label: agent.name,
-          control: <CoordinatorAgentSwitcher agent={agent} />,
-          controlKey: agent.id,
-        }]);
-      }, [setBreadcrumbs]);
-      return <BreadcrumbBar taskDetailLayout={taskDetailLayout} />;
-    }
-    await act(async () => root.render(<BreadcrumbProvider><AgentBreadcrumb /></BreadcrumbProvider>));
-    const button = container.querySelector<HTMLButtonElement>('button[aria-label="Switch agent. Currently CodexCoder"]')!;
-    expect(button).not.toBeNull();
-    expect(button.getAttribute("aria-current")).toBe("page");
-    expect(button.closest('[aria-disabled="true"]')).toBeNull();
-    expect(button.querySelector("button, a")).toBeNull();
-    expect(document.title).toBe("CodexCoder • Paperclip");
-    for (const selector of ['[data-slot="agent-avatar"]', "[data-agent-name]", "svg"]) {
-      const target = button.querySelector<HTMLElement>(selector);
-      expect(target).not.toBeNull();
-      await act(async () => { button.focus(); target!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
-      expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Chat with an agent");
-      expect(button.getAttribute("aria-expanded")).toBe("true");
-      await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-      expect(document.querySelector('[role="dialog"]')).toBeNull();
-      await vi.waitFor(() => expect(document.activeElement).toBe(button));
-    }
-    await act(async () => button.click());
-    const next = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes("Designer"))!;
-    await act(async () => next.click());
-    expect(navigate).toHaveBeenCalledWith("/chats/designer");
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("keeps a single task breadcrumb compact with adjacent identity and settings action", async () => {
@@ -231,7 +171,7 @@ describe("BreadcrumbBar", () => {
     });
 
     const launcher = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Show task side panel"]',
+      'button[aria-label="Task actions"]',
     );
     expect(launcher).not.toBeNull();
     expect(launcher?.closest(".h-\\(--sz-60px\\)")?.textContent).toContain("PAP-16679");
@@ -254,7 +194,7 @@ describe("BreadcrumbBar", () => {
     expect(identifier?.className).not.toContain("absolute");
     expect(identifier?.closest(".relative")?.className).toContain("border-b");
     expect(identifier?.closest(".relative")?.className).toContain("border-border");
-    expect(identifier?.closest(".relative")?.className).toContain("h-(--sz-60px)");
+    expect(identifier?.closest(".relative")?.className).toContain("h-(--side-panel-header-height)");
 
     const title = Array.from(container.querySelectorAll("span"))
       .find((element) => element.textContent === "Hire your first engineer and create a hiring plan");
@@ -292,11 +232,12 @@ describe("BreadcrumbBar", () => {
 
   it("routes the single task-detail panel button through a page override", async () => {
     const onToggle = vi.fn();
+    const onOpen = vi.fn();
     const panelControl = { open: false, onToggle };
     await act(async () => {
       root.render(
         <BreadcrumbProvider>
-          <TaskBreadcrumbs taskDetailLayout panelControl={panelControl} />
+          <TaskBreadcrumbs taskDetailLayout panelControl={panelControl} onOpen={onOpen} />
         </BreadcrumbProvider>,
       );
     });
@@ -305,6 +246,9 @@ describe("BreadcrumbBar", () => {
       'button[aria-label="Show properties"]',
     );
     expect(launcher).not.toBeNull();
+    const menu = container.querySelector('button[aria-label="Task actions"]');
+    expect(menu?.nextElementSibling).toBe(launcher);
+    expect(launcher?.parentElement?.parentElement?.classList).toContain("h-(--side-panel-header-height)");
     expect(container.querySelector('button[aria-label="Hide properties"]')).toBeNull();
 
     act(() => launcher?.click());
@@ -333,4 +277,9 @@ describe("BreadcrumbBar", () => {
     expect(rightControl?.className).not.toContain("rounded-none");
     expect(rightControl?.className).not.toContain("h-full");
   });
+ it.each([BreadcrumbBar])("uses the canonical Inbox heading style shared by the Projects link",async Bar=>{
+  function InboxTitle(){const {setBreadcrumbs}=useBreadcrumbs();useEffect(()=>setBreadcrumbs([{label:"Inbox"}]),[setBreadcrumbs]);return <Bar/>;}
+  await act(async()=>root.render(<BreadcrumbProvider><InboxTitle/></BreadcrumbProvider>));const heading=container.querySelector("h1")!;expect(heading.textContent).toBe("Inbox");for(const token of ["text-sm","font-semibold","uppercase","tracking-wider","text-foreground"])expect(heading.classList.contains(token)).toBe(true);
+ });
+
 });

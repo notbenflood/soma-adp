@@ -47,7 +47,7 @@ pnpm test:lifecycle-baseline integration
 pnpm test:lifecycle-baseline grading
 pnpm test:lifecycle-baseline
 pnpm test:lifecycle-baseline:support
-pnpm test:lifecycle-baseline:typecheck
+pnpm exec tsc -p tests/lifecycle-baseline/tsconfig.json
 ```
 
 All four lanes are credential-free. The integration lane uses disposable embedded

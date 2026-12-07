@@ -10,22 +10,10 @@ description: >
 
 Use this skill when you are asked to hire/create an agent.
 
-## Preconditions
+## Board approval
 
-You need either:
-
-- board access, or
-- agent permission `can_create_agents=true` in your company
-
-If you do not have this permission, keep the current task assigned to yourself
-and identify the missing hiring authority. A CEO or manager title does not grant
-hiring permission. Do not reassign the task or create an escalation task to bypass
-the denial. Use the applicable approval flow when available; otherwise save a
-human-input interaction on the current task with `resolverPolicy: "human_only"`
-and `continuationPolicy: "wake_assignee"`, then leave it `in_review`. Use the
-complete human-input payload in the `paperclip` skill; when the requesting user
-owns the decision, address it with their actual `addresseeUserId`. A human answer
-does not itself grant permission: recheck authorization before any hire.
+- A board user may create an agent directly.
+- An agent may apply an exact hire after a board user accepts the current task plan. Start the plan document with a fenced JSON block containing `{"operation":"create_agent","body":{...}}` and put the proposed hire request in `body`. Request the existing plan confirmation. When the task resumes, submit the same body with `boardApprovalInteractionId` set to that confirmation ID.
 
 ## Workflow
 
@@ -126,6 +114,7 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/agent-h
   -H "Content-Type: application/json" \
   -d '{
     "name": "CTO",
+    "boardApprovalInteractionId": "<accepted-plan-interaction-id>",
     "role": "cto",
     "title": "Chief Technology Officer",
     "icon": "crown",
@@ -140,44 +129,9 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/agent-h
   }'
 ```
 
-### 9. Handle governance state
+### 9. Verify the hire
 
-- if the response has `approval`, the hire is `pending_approval`
-- monitor and discuss on the approval thread
-- when the board approves, you will be woken with `PAPERCLIP_APPROVAL_ID`; read linked issues and close/comment follow-up
-
-```sh
-curl -sS "$PAPERCLIP_API_URL/api/approvals/<approval-id>" \
-  -H "Authorization: Bearer $PAPERCLIP_API_KEY"
-
-curl -sS -X POST "$PAPERCLIP_API_URL/api/approvals/<approval-id>/comments" \
-  -H "Authorization: Bearer $PAPERCLIP_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"body":"## CTO hire request submitted\n\n- Approval: [<approval-id>](/approvals/<approval-id>)\n- Pending agent: [<agent-ref>](/agents/<agent-url-key-or-id>)\n- Source issue: [<issue-ref>](/issues/<issue-identifier-or-id>)\n\nUpdated prompt and adapter config per board feedback."}'
-```
-
-If the approval already exists and needs manual linking to the issue:
-
-```sh
-curl -sS -X POST "$PAPERCLIP_API_URL/api/issues/<issue-id>/approvals" \
-  -H "Authorization: Bearer $PAPERCLIP_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"approvalId":"<approval-id>"}'
-```
-
-After approval is granted, run this follow-up loop:
-
-```sh
-curl -sS "$PAPERCLIP_API_URL/api/approvals/$PAPERCLIP_APPROVAL_ID" \
-  -H "Authorization: Bearer $PAPERCLIP_API_KEY"
-
-curl -sS "$PAPERCLIP_API_URL/api/approvals/$PAPERCLIP_APPROVAL_ID/issues" \
-  -H "Authorization: Bearer $PAPERCLIP_API_KEY"
-```
-
-For each linked issue, either:
-- close it if the approval resolved the request, or
-- comment in markdown with links to the approval and next actions.
+Read back the new agent and verify its role, manager, runtime, and instructions. Report the result on the current task.
 
 ## References
 

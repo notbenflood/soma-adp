@@ -1,3 +1,4 @@
+import { NativeSelect } from "../ui/select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useCopyAction } from "@/lib/use-copy-action";
@@ -181,7 +182,7 @@ export function TweakPanel() {
                         className="h-1.5 w-full"
                       />
                     ) : (
-                      <select
+                      <NativeSelect
                         aria-label={t.name}
                         value={values[t.name] ?? ""}
                         onChange={(e) => setToken(t.name, e.target.value)}
@@ -195,7 +196,7 @@ export function TweakPanel() {
                             {p.label}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     )}
                   </div>
                 ))}

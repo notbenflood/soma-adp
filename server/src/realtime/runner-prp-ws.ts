@@ -12,7 +12,6 @@ import {
 } from "../services/native-runtime/runtime-request-resolution-authority.js";
 
 import { logger } from "../middleware/logger.js";
-import { registerLocalRuntimeApiServer, resolveLocalRuntimeApiUrl, runtimeApiInternals } from "../runtime-api.js";
 
 const CONNECT_PATH_PREFIX = "/api/runner/v1/connect/";
 const UUID_PATTERN =
@@ -41,6 +40,7 @@ interface RunnerPrpUpgradeRequest extends IncomingMessage {
 
 const registrations = new Map<string, RegisteredAuthority>();
 const currentLiveAuthorities = new Map<string, CurrentLiveAuthority>();
+let loopbackOrigin: string | null = null;
 
 function liveAuthorityKey(input: {
   readonly companyId: string;
@@ -70,11 +70,19 @@ function rejectUpgrade(
 
 export function setupRunnerPrpWebSocketServer(
   server: Server,
-  _options?: { readonly apiUrl: string },
+  options: { readonly apiUrl: string },
 ): void {
-  // Older launchers may still pass an advertised apiUrl. Only the actual
-  // bound listener can authorize native transport, including ephemeral ports.
-  registerLocalRuntimeApiServer(server);
+  const apiUrl = new URL(options.apiUrl);
+  if (!["http:", "https:"].includes(apiUrl.protocol)) {
+    throw new Error("runner_prp_websocket_api_url_invalid");
+  }
+  apiUrl.protocol = apiUrl.protocol === "https:" ? "wss:" : "ws:";
+  apiUrl.username = "";
+  apiUrl.password = "";
+  apiUrl.pathname = "";
+  apiUrl.search = "";
+  apiUrl.hash = "";
+  loopbackOrigin = apiUrl.toString().replace(/\/$/, "");
   server.on(
     "upgrade",
     (request: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -113,9 +121,9 @@ export async function registerRunnerPrpAuthority(input: {
   readonly runId: string;
   readonly authority: DurablePrpControlPlane;
 }): Promise<{ readonly connectUrl: string; release(): Promise<void> }> {
-  const apiUrl = new URL(resolveLocalRuntimeApiUrl());
-  apiUrl.protocol = "ws:";
-  const loopbackOrigin = apiUrl.origin;
+  if (loopbackOrigin === null) {
+    throw new Error("runner_prp_websocket_server_not_configured");
+  }
   if (!UUID_PATTERN.test(input.runId) || input.companyId.length === 0) {
     throw new Error("runner_prp_authority_binding_invalid");
   }
@@ -234,7 +242,6 @@ export class RunnerPrpRuntimeRequestResolutionError extends Error {
  * the same request fails closed instead of answering the provider twice.
  */
 export function queueRunnerPrpRuntimeRequestResolution(input: {
-  readonly commandId?: string;
   readonly companyId: string;
   readonly runId: string;
   readonly pendingRequest: PendingNativeRuntimeRequest;
@@ -292,7 +299,7 @@ export function queueRunnerPrpRuntimeRequestResolution(input: {
       resolution: input.resolution,
       resolutionActor: input.actor,
     },
-    input.commandId,
+    undefined,
     true,
   );
   registration.runtimeRequestResolutions.set(pending.requestId, {
@@ -313,6 +320,6 @@ export const runnerPrpWebSocketInternals = {
   resetForTests(): void {
     registrations.clear();
     currentLiveAuthorities.clear();
-    runtimeApiInternals.resetForTests();
+    loopbackOrigin = null;
   },
 };

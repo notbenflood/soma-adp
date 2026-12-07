@@ -187,7 +187,7 @@ export const runnerApiReference: Record<string, { section: string; description?:
   },
   "POST /api/issues/{}/interactions": {
     "section": "Issues (Tasks)",
-    "description": "Create issue-thread interaction (`suggest_tasks`, `ask_user_questions`, `request_confirmation`, `request_checkbox_confirmation`, `request_item_verdicts`)",
+    "description": "Create a task suggestion, ask a question, or request confirmation of the current plan",
     "examples": [
       {
         "body": {
@@ -272,91 +272,6 @@ export const runnerApiReference: Record<string, { section: string; description?:
               "key": "plan",
               "revisionId": "{latestRevisionId}",
               "revisionNumber": 3
-            }
-          }
-        }
-      },
-      {
-        "body": {
-          "kind": "request_checkbox_confirmation",
-          "idempotencyKey": "checkbox:{issueId}:cleanup-files:{planRevisionId}",
-          "title": "Confirm files to delete",
-          "summary": "Pick the files you want removed before I run the cleanup.",
-          "continuationPolicy": "wake_assignee",
-          "payload": {
-            "version": 1,
-            "prompt": "Check the files you want deleted.",
-            "detailsMarkdown": "I will run the deletion against everything you check, then report back here.",
-            "options": [
-              {
-                "id": "draft-report-march",
-                "label": "Old draft report",
-                "description": "QA test pass, March."
-              },
-              {
-                "id": "tmp-export-2025",
-                "label": "tmp/export-2025.csv"
-              }
-            ],
-            "defaultSelectedOptionIds": [
-              "draft-report-march"
-            ],
-            "minSelected": 0,
-            "maxSelected": null,
-            "acceptLabel": "Delete selected",
-            "rejectLabel": "Request changes",
-            "rejectRequiresReason": true,
-            "rejectReasonLabel": "What should change?",
-            "allowDeclineReason": true,
-            "declineReasonPlaceholder": "Tell me what to revise.",
-            "supersedeOnUserComment": true,
-            "target": {
-              "type": "issue_document",
-              "issueId": "{issueId}",
-              "key": "plan",
-              "revisionId": "{latestPlanRevisionId}"
-            }
-          }
-        }
-      },
-      {
-        "body": {
-          "kind": "request_item_verdicts",
-          "idempotencyKey": "verdicts:{issueId}:generated-artifacts:{planRevisionId}",
-          "title": "Review generated artifacts",
-          "continuationPolicy": "wake_assignee",
-          "payload": {
-            "version": 1,
-            "prompt": "Review each generated artifact.",
-            "detailsMarkdown": "Approve artifacts that are ready. Reject items that need another pass.",
-            "items": [
-              {
-                "id": "api",
-                "label": "API route",
-                "description": "Partial verdict submit endpoint."
-              },
-              {
-                "id": "docs",
-                "label": "Docs update",
-                "previewMarkdown": "Documents the route and result shape."
-              }
-            ],
-            "verdicts": [
-              "approve",
-              "reject",
-              "defer"
-            ],
-            "requireReasonOn": [
-              "reject"
-            ],
-            "reasonLabel": "What should change?",
-            "allowBulkApprove": true,
-            "supersedeOnUserComment": true,
-            "target": {
-              "type": "issue_document",
-              "issueId": "{issueId}",
-              "key": "plan",
-              "revisionId": "{latestPlanRevisionId}"
             }
           }
         }
@@ -716,26 +631,6 @@ export const runnerApiReference: Record<string, { section: string; description?:
   "GET /api/approvals/{}/comments": {
     "section": "Approvals, Costs, Activity, Dashboard",
     "description": "Approval comments"
-  },
-  "POST /api/approvals/{}/comments": {
-    "section": "Approvals, Costs, Activity, Dashboard",
-    "description": "Add approval comment"
-  },
-  "POST /api/approvals/{}/approve": {
-    "section": "Approvals, Costs, Activity, Dashboard",
-    "description": "Approve approval request"
-  },
-  "POST /api/approvals/{}/reject": {
-    "section": "Approvals, Costs, Activity, Dashboard",
-    "description": "Reject approval request"
-  },
-  "POST /api/approvals/{}/request-revision": {
-    "section": "Approvals, Costs, Activity, Dashboard",
-    "description": "Board asks for revision"
-  },
-  "POST /api/approvals/{}/resubmit": {
-    "section": "Approvals, Costs, Activity, Dashboard",
-    "description": "Resubmit revised approval"
   },
   "POST /api/companies/{}/cost-events": {
     "section": "Approvals, Costs, Activity, Dashboard",

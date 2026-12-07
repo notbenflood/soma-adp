@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Project } from "@paperclipai/shared";
 import { projectsApi } from "../api/projects";
 import { useCompany } from "../context/CompanyContext";
@@ -7,13 +7,14 @@ import { useDialogActions } from "../context/DialogContext";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { queryKeys } from "../lib/queryKeys";
 import { EntityRow } from "../components/EntityRow";
-import { ProjectTile } from "../components/ProjectTile";
+import { ProjectTilePicker } from "../components/ProjectTilePicker";
+import { ProjectGlyph } from "../components/ProjectTile";
+import { accessApi } from "../api/access";
 import { StatusBadge } from "../components/StatusBadge";
 import { MembershipAction } from "../components/MembershipAction";
 import { StarToggle } from "../components/StarToggle";
 import { EmptyState } from "../components/EmptyState";
 import { PageSkeleton } from "../components/PageSkeleton";
-import { QueryErrorState, useQueryView } from "../components/QueryView";
 import { formatDate, formatNumber, formatProjectBudget, projectUrl } from "../lib/utils";
 import {
   isStarred,
@@ -69,6 +70,20 @@ function sortProjects(projects: Project[], sortField: ProjectSortField, sortDir:
 
 export function Projects() {
   const { selectedCompanyId } = useCompany();
+  const client = useQueryClient();
+  const access = useQuery({ queryKey: queryKeys.access.currentBoardAccess, queryFn: () => accessApi.getCurrentBoardAccess(), retry: false });
+  const canManage = !!selectedCompanyId && !!access.data?.companyIds.includes(selectedCompanyId);
+  const iconMutation = useMutation({
+    mutationFn: ({ project, patch }: { project: Project; patch: { icon?: string; color?: string | null } }) => {
+      if (!canManage || project.companyId !== selectedCompanyId) throw new Error("Project editing is unavailable");
+      return projectsApi.update(project.id, patch, project.companyId);
+    },
+    onSuccess: (updated, { project }) => {
+      client.setQueriesData<Project>({ queryKey: ["projects", "detail"], predicate: query => (query.state.data as Project | undefined)?.id === project.id }, updated);
+      client.setQueryData(queryKeys.projects.detail(project.id), updated);
+      return client.invalidateQueries({ queryKey: queryKeys.projects.all(project.companyId) });
+    },
+  });
   const { openNewProject } = useDialogActions();
   const { setBreadcrumbs } = useBreadcrumbs();
   const [query, setQuery] = useState("");
@@ -79,13 +94,11 @@ export function Projects() {
     setBreadcrumbs([{ label: "Projects" }]);
   }, [setBreadcrumbs]);
 
-  const projectsQuery = useQuery({
+  const { data: allProjects, isLoading, error } = useQuery({
     queryKey: queryKeys.projects.list(selectedCompanyId!),
     queryFn: () => projectsApi.list(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
-  const { data: allProjects, isLoading } = projectsQuery;
-  const projectsView = useQueryView(projectsQuery);
   const membershipsQuery = useResourceMemberships(selectedCompanyId);
   const membershipMutation = useResourceMembershipMutation(selectedCompanyId);
   const projects = useMemo(
@@ -122,27 +135,17 @@ export function Projects() {
     return <EmptyState icon={Hexagon} message="Select an organization to view projects." />;
   }
 
-  // Keep a loaded list on screen through a failed refetch; only a real
-  // failure, or an outage before the first load, replaces the page.
-  if (isLoading || projectsView.kind === "reconnecting") {
+  if (isLoading) {
     return <PageSkeleton variant="list" />;
-  }
-  if (projectsView.kind === "error") {
-    return (
-      <QueryErrorState
-        size="page"
-        error={projectsView.error}
-        action="load projects"
-        onRetry={projectsView.retry}
-        retrying={projectsView.isFetching}
-      />
-    );
   }
 
   return (
     <div className="space-y-4">
+      {iconMutation.error ? <p role="alert">{iconMutation.error.message}</p> : null}
       <ProjectsToolbar query={query} onQueryChange={setQuery} sortField={sortField} sortDir={sortDir}
         onSortChange={(field, direction) => { setSortField(field); setSortDir(direction); }} onNewProject={openNewProject} />
+
+      {error && <p className="text-sm text-destructive">{error.message}</p>}
 
       {!isLoading && projects.length === 0 && (
         <EmptyState
@@ -183,7 +186,16 @@ export function Projects() {
                     return (
                       <EntityRow
                         key={project.id}
-                        leading={<ProjectTile color={project.color ?? null} icon={project.icon ?? null} size="sm" />}
+                        leading={<span onClick={event => { event.stopPropagation(); event.preventDefault(); }}>
+                          {canManage ? <ProjectTilePicker
+                            key={`${selectedCompanyId}:${project.id}`}
+                            color={project.color ?? null}
+                            icon={project.icon ?? null}
+                            onSelect={(patch) => iconMutation.mutate({ project, patch })}
+                            saving={iconMutation.isPending}
+                          />
+                            : <ProjectGlyph icon={project.icon} className="h-5 w-5" style={{ color: project.color ?? "var(--muted-foreground)" }} /> }
+                        </span>}
                         title={project.name}
                         subtitle={project.description ?? undefined}
                         reserveSubtitleSpace

@@ -7,7 +7,7 @@ import type { AdapterExecutionContext } from "@paperclipai/adapter-utils";
 // Pi resolves its session directory at module load. Keep that test directory
 // under the temporary root instead of the operator's real home.
 vi.mock("node:os", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:os") & { default: typeof import("node:os") }>();
+  const actual = await importOriginal<typeof import("node:os")>();
   return { ...actual, default: { ...actual.default, homedir: actual.tmpdir }, homedir: actual.tmpdir };
 });
 vi.mock("@paperclipai/adapter-utils/execution-target", async (importOriginal) => {
@@ -28,7 +28,7 @@ describe("legacy environment tool access on resumed conversations", () => {
   it.each([
     ["gemini_local", gemini, "--resume"], ["kimi_local", kimi, "-r"],
     ["cursor", cursor, "--resume"], ["opencode_local", opencode, "--session"], ["pi_local", pi, "--session"],
-  ] as const)("refreshes %s without dropping its conversation", async (type, execute, resumeFlag) => {
+  ] as const)("ignores retired runtime tools for %s without dropping its conversation", async (type, execute, resumeFlag) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-cli-tool-refresh-")); roots.push(root);
     const command = path.join(root, "agent");
     await fs.writeFile(command, "#!/bin/sh\nprintf 'provider  model\\nopenai  gpt-5\\n'\n", { mode: 0o755 });
@@ -61,11 +61,11 @@ describe("legacy environment tool access on resumed conversations", () => {
     expect(result.exitCode).toBe(0);
     const invocation = invocations.at(-1)!;
     expect(invocation.args[invocation.args.indexOf(resumeFlag) + 1]).toBe(sessionId);
-    expect(invocation.env.PAPERCLIP_RUNTIME_TOOLS_MCP_URL).toBe(ctx.runtimeTools!.mcpEndpoint);
-    expect(invocation.env.PAPERCLIP_RUNTIME_TOOLS_TOKEN).toBe("current-tool-token");
+    expect(invocation.env.PAPERCLIP_RUNTIME_TOOLS_MCP_URL).toBeUndefined();
+    expect(invocation.env.PAPERCLIP_RUNTIME_TOOLS_TOKEN).toBeUndefined();
     expect(invocation.args.join(" ")).not.toContain("FRESH_HANDOFF_ONLY");
     expect(result.sessionParams?.sessionId).toBe(sessionId);
-    // Revocation likewise gets the current environment on the same session.
+    // A missing descriptor likewise keeps the conversation and exposes no catalog.
     await execute({ ...ctx, runtimeTools: undefined });
     expect(invocations.at(-1)!.env.PAPERCLIP_RUNTIME_TOOLS_MCP_URL).toBeUndefined();
     expect(getFreshSessionHandoff).not.toHaveBeenCalled();

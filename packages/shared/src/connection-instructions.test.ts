@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectionAgentInstructionsSchema, connectionInstructionContext, defaultConnectionAgentInstructions } from "./connection-instructions.js";
-import { getConnectableAppDefinition } from "./app-definitions.js";
+import { getConnectableAppDefinition } from "./connection-metadata.js";
 import { connectToolAppSchema, createToolConnectionSchema, finishToolAppSchema, updateToolConnectionSchema } from "./validators/tool-access.js";
 import { appDefinitionSchema } from "./validators/app-definition.js";
 
@@ -48,7 +48,7 @@ describe("generic connection instructions", () => {
     const generate = () => execFileSync(process.execPath, [join(root, "scripts/ingest-app-definitions.mjs"), "--definitions-only"], { cwd: fixture, stdio: "pipe" });
     try {
       for (const source of [
-        "ui/public/brands/apps/manifest.json",
+        "scripts/connection-brand-assets.json",
         "packages/shared/src/self-serve-mcp-research.json",
         "doc/connections/tool-method-permission-reviews.json",
         "packages/shared/src/app-definitions",

@@ -9,7 +9,6 @@ import type {
   ToolAppConnectionActionSummary,
   ToolOAuthStartResult,
 } from "@paperclipai/shared";
-import { QueryErrorState } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,7 +23,7 @@ import {
 } from "@/features/connections/ConnectionSetupFlow";
 import { endpointHost } from "@/pages/apps/generic-mcp-connect";
 import { McpConfigHelpDialog } from "./McpConfigHelpDialog";
-import { describeError } from "@/api/errors";
+import { ErrorState } from "./shared";
 
 const SAMPLE_CONFIG = `{
   "mcpServers": {
@@ -138,7 +137,7 @@ export function PasteConfigTab({ companyId }: { companyId: string }) {
       navigateTopLevel(target.url);
     } catch (error) {
       setOAuthPhase("error");
-      setOAuthError(describeError(error).body);
+      setOAuthError(error instanceof Error ? error.message : "Paperclip couldn’t start secure sign-in. Try again.");
     }
   };
 
@@ -148,7 +147,9 @@ export function PasteConfigTab({ companyId }: { companyId: string }) {
     onError: (error) => {
       setOAuthPhase("error");
       setOAuthError(
-        describeError(error).body,
+        error instanceof Error
+          ? error.message
+          : "Paperclip couldn’t start secure sign-in. Try again.",
       );
     },
   });
@@ -301,7 +302,7 @@ export function PasteConfigTab({ companyId }: { companyId: string }) {
         </span>
       </div>
 
-      {importMutation.error ? <QueryErrorState error={importMutation.error} action="check the config" /> : null}
+      {importMutation.isError ? <ErrorState error={importMutation.error} /> : null}
 
       {preview ? (
         drafts.length === 0 ? (
@@ -350,7 +351,7 @@ export function PasteConfigTab({ companyId }: { companyId: string }) {
         )
       ) : null}
 
-      {connectMutation.error ? <QueryErrorState error={connectMutation.error} action="check the app" /> : null}
+      {connectMutation.isError ? <ErrorState error={connectMutation.error} /> : null}
       {connectResult ? (
         <CatalogReview
           result={connectResult}
@@ -368,7 +369,7 @@ export function PasteConfigTab({ companyId }: { companyId: string }) {
           onFinish={() => finishMutation.mutate()}
         />
       ) : null}
-      {finishMutation.error ? <QueryErrorState error={finishMutation.error} action="finish setup" /> : null}
+      {finishMutation.isError ? <ErrorState error={finishMutation.error} /> : null}
     </div>
   );
 }

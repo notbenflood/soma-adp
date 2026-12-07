@@ -39,7 +39,7 @@ The catalog splits skills into two **kinds**:
   `qa-acceptance`, `wireframe`, `github-pr-workflow`, `doc-maintenance`). These carry the
   reserved `paperclipai/paperclip/...` key namespace.
 - **`optional`** — additional curated skills you opt into (e.g. `agent-browser`,
-  `design-critique`, `release-announcement`, `last30days`, `ramp`).
+  `design-critique`, `release-announcement`, `ramp`).
 
 Every catalog skill carries metadata used for discovery and safety:
 

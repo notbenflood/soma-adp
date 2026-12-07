@@ -1,4 +1,3 @@
-import { createDeliveryWorkCoordinator } from "../delivery-work-coordinator.js";
 import { getExecutionBlocker } from "../execution-blocker.js";
 import { createRunDispatch, deriveCommentId } from "../../modules/run-dispatch/index.js";
 import { buildExecutionContinuation } from "../execution-continuation.js";
@@ -72,7 +71,7 @@ const support = externalDatabaseUrl
       if (externalDatabaseUrl) await db?.$client.end();
       else await database?.cleanup();
     });
-    async function seed(attempt = 1) {
+    async function seed(attempt = 1, owned = true) {
       const companyId = randomUUID(),
         agentId = randomUUID(),
         issueId = randomUUID(),
@@ -94,7 +93,7 @@ const support = externalDatabaseUrl
         companyId,
         title: "Read fixture",
         status: "in_progress",
-        assigneeAgentId: agentId,
+        assigneeAgentId: owned ? agentId : null,
       });
       await db.insert(heartbeatRuns).values({
         id: runId,
@@ -137,6 +136,23 @@ const support = externalDatabaseUrl
       });
       return { companyId, agentId, issueId, runId };
     }
+    async function seedPreviousOwner(companyId: string) {
+      const [previous] = await db.insert(agents).values({
+        companyId, name: "Previous executor", role: "engineer", adapterType: "paperclip_runner",
+      }).returning({ id: agents.id });
+      return previous!.id;
+    }
+    it("hands a stopped child to its parent without allocating a replacement", async () => {
+      const source = await seed();
+      const handBackChildRun = vi.fn(async () => true);
+      await reconcileSafeNativeReplacements(db, new Date(), { handBackChildRun });
+      expect(handBackChildRun).toHaveBeenCalledTimes(1);
+      expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, source.runId))).toHaveLength(0);
+      const [coordinator] = await db.select().from(nativeRunFinalizations).where(eq(nativeRunFinalizations.runId, source.runId));
+      expect(coordinator.failureDetail).toMatchObject({ replacementDenied: "child_parent_handback" });
+      await reconcileSafeNativeReplacements(db, new Date(), { handBackChildRun });
+      expect(handBackChildRun).toHaveBeenCalledTimes(1);
+    });
     it.each(["verified", "unproven", "unknown_action"] as const)(
       "preserves saved work and a queued request at a controlled recovery boundary (%s)",
       async (mode) => {
@@ -352,13 +368,17 @@ const support = externalDatabaseUrl
       const [action] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.sourceIssueId, source.issueId));
       expect(action.status).toBe("active");
     });
-    it.each(["closed", "reassigned", "new_execution"])("closes stale recovery after %s without changing task state or granting replay", async change => {
+    it.each(["closed", "historical_owner_mismatch", "new_execution"])("closes stale recovery after %s without changing task state or granting replay", async change => {
       const source = await seed(3);
       await reconcileSafeNativeReplacements(db);
       const nextRun = randomUUID();
       if (change === "new_execution") await db.insert(heartbeatRuns).values({ id: nextRun, companyId: source.companyId, agentId: source.agentId, status: "running" });
-      const patch = change === "closed" ? { status: "done" } : change === "reassigned" ? { assigneeAgentId: null } : { executionRunId: nextRun };
-      await db.update(issues).set(patch).where(eq(issues.id, source.issueId));
+      const patch = change === "closed" ? { status: "done" } : change === "historical_owner_mismatch" ? { assigneeAgentId: source.agentId } : { executionRunId: nextRun };
+      if (change === "historical_owner_mismatch") {
+        await db.update(issueRecoveryActions).set({ returnOwnerAgentId: await seedPreviousOwner(source.companyId) }).where(eq(issueRecoveryActions.sourceIssueId, source.issueId));
+      } else {
+        await db.update(issues).set(patch).where(eq(issues.id, source.issueId));
+      }
       await settleUnrecoverableExecutions(db);
       const [task] = await db.select().from(issues).where(eq(issues.id, source.issueId));
       expect(task).toMatchObject(patch);
@@ -578,12 +598,7 @@ const support = externalDatabaseUrl
     });
     it("persists exactly one linked successor under competing sweepers and restarts", async () => {
       const source = await seed(2);
-      const owner = heartbeatService(db);
-      const coordinator = createDeliveryWorkCoordinator({ owner: db, canRun: () => true, onError: error => { throw error; } });
-      const worker = owner.registerRunDispatchWork(coordinator, () => true);
-      await worker.ready;
       const now = new Date();
-      try {
       await Promise.all([
         reconcileSafeNativeReplacements(db, now),
         reconcileSafeNativeReplacements(db, now),
@@ -614,10 +629,6 @@ const support = externalDatabaseUrl
             .where(eq(nativeRunFinalizations.runId, source.runId))
         )[0]?.failureDetail?.successorRunId,
       ).toBe(children[0]!.id);
-      await vi.waitFor(() => expect(coordinator.nextWakeAt()).toBe(children[0]!.scheduledRetryAt!.getTime()), { timeout: 5_000 });
-      } finally {
-        await worker.stop(); await coordinator.stop(); await owner.drainActiveRunExecutions();
-      }
     });
     it("retries status publication after a crash without dispatching provider work", async () => {
       await deliverExecutionStatuses(db);
@@ -1089,7 +1100,7 @@ const support = externalDatabaseUrl
         )[0]?.ownerType,
       ).toBe("board");
     });
-    it("does not release another run's checkout or replace a reassigned task", async () => {
+    it("does not release another run's checkout or replace work on an unowned task", async () => {
       const source = await seed();
       const otherRunId = randomUUID();
       await db.insert(heartbeatRuns).values({
@@ -1109,16 +1120,13 @@ const support = externalDatabaseUrl
           .from(heartbeatRuns)
           .where(eq(heartbeatRuns.retryOfRunId, source.runId)),
       ).toHaveLength(0);
-      await db
-        .update(issues)
-        .set({ assigneeAgentId: null })
-        .where(eq(issues.id, source.issueId));
+      const unowned = await seed(1, false);
       await reconcileSafeNativeReplacements(db);
       expect(
         await db
           .select()
           .from(heartbeatRuns)
-          .where(eq(heartbeatRuns.retryOfRunId, source.runId)),
+          .where(eq(heartbeatRuns.retryOfRunId, unowned.runId)),
       ).toHaveLength(0);
     });
     it("requires explicit reconciled outcomes and rejects a still-running provider", async () => {
@@ -1199,10 +1207,7 @@ const support = externalDatabaseUrl
             .where(eq(issueRecoveryActions.id, action!.id))
         )[0]?.evidence.continuationDelivery,
       ).toBe("pending");
-      await db
-        .update(issues)
-        .set({ assigneeAgentId: null })
-        .where(eq(issues.id, source.issueId));
+      await db.update(issueRecoveryActions).set({ returnOwnerAgentId: await seedPreviousOwner(source.companyId) }).where(eq(issueRecoveryActions.id, action!.id));
       let woke = false;
       await deliverReconciledExecutions(db, async () => {
         woke = true;

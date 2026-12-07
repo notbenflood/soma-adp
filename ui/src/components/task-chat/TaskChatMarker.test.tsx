@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { TaskChatMarker } from "./TaskChatMarker";
 import { TaskChatThreadView } from "./TaskChatThreadView";
-import { TaskChatPresentationProvider } from "./presentation-mode";
 
 vi.mock("@/lib/router", () => ({
   Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
@@ -33,12 +32,10 @@ describe("TaskChatMarker", () => {
     vi.useRealTimers();
   });
 
-  it.each(["production", "streamlined"] as const)("renders old failure markers without divider rules in %s mode", (mode) => {
+  it("renders old failure markers without divider rules", () => {
     flushSync(() => root!.render(
       <ThemeProvider>
-        <TaskChatPresentationProvider mode={mode}>
           <TaskChatMarker item={{ id: "old", kind: "marker", variant: "interrupted", label: "Run failed", detail: "Saved diagnostic", runHref: "/agents/coder/runs/old" }} />
-        </TaskChatPresentationProvider>
       </ThemeProvider>,
     ));
     expect(container.querySelector(".border-dashed, .h-px")).toBeNull();
@@ -46,16 +43,14 @@ describe("TaskChatMarker", () => {
     expect(container.textContent).toContain("Saved diagnostic");
   });
 
-  it.each(["production", "streamlined"] as const)("shows only the last adjacent error and retains retry in %s mode", async (mode) => {
+  it("shows only the last adjacent error and retains retry", async () => {
     const retry = vi.fn();
     flushSync(() => root!.render(
       <ThemeProvider>
-        <TaskChatPresentationProvider mode={mode}>
           <TaskChatThreadView scroll={false} onRetryFailedRun={retry} items={[
             { id: "notice", kind: "message", author: "system", text: "Paperclip retried continuation, but it still has no live execution path." },
             { id: "failed", kind: "marker", variant: "interrupted", label: "Run failed", collapsible: true, runId: "latest", detail: "Latest failure details" },
           ]} />
-        </TaskChatPresentationProvider>
       </ThemeProvider>,
     ));
     expect(container.textContent).toContain("Run failed");
@@ -65,16 +60,14 @@ describe("TaskChatMarker", () => {
     expect(retry).toHaveBeenCalledWith("latest");
   });
 
-  it.each(["production", "streamlined"] as const)("keeps the permitted run retry and its pending state on a later recovery notice in %s mode", async (mode) => {
+  it("keeps the permitted run retry and its pending state on a later recovery notice", async () => {
     const retry = vi.fn();
     const renderNotice = (pending: boolean) => flushSync(() => root!.render(
       <ThemeProvider>
-        <TaskChatPresentationProvider mode={mode}>
           <TaskChatThreadView scroll={false} onRetryFailedRun={retry} retryFailedRunId={pending ? "latest" : null} items={[
             { id: "failed", kind: "marker", variant: "interrupted", label: "Run failed", collapsible: true, runId: "latest" },
             { id: "notice", kind: "message", author: "system", text: "Paperclip retried continuation, but it still has no live execution path." },
           ]} />
-        </TaskChatPresentationProvider>
       </ThemeProvider>,
     ));
     renderNotice(true);

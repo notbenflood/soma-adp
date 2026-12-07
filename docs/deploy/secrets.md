@@ -58,6 +58,93 @@ GitHub repos for repo-only project workspaces and refreshing worktree base
 refs. See
 [Execution workspaces](../guides/board-operator/execution-workspaces-and-runtime-services.md#private-repositories-and-repo-only-project-workspaces).
 
+## 1Password Credentials For Project Tools
+
+An instance operator configures one Shared vault per company and can link each
+project to its own vault. Set `secrets.onePassword` in the Paperclip instance
+config to an array of company configurations:
+
+```json
+[
+  {
+    "companyId": "11111111-1111-4111-8111-111111111111",
+    "grantId": "33333333-3333-4333-8333-333333333333",
+    "toolTemplates": ["approved.project-tool"],
+    "shared": {
+      "name": "Shared",
+      "vaultId": "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fields": {
+        "STRIPE_SECRET_KEY": [{ "name": "Production", "itemId": "bbbbbbbbbbbbbbbbbbbbbbbbbb", "fieldId": "password" }]
+      }
+    },
+    "projects": {
+      "22222222-2222-4222-8222-222222222222": {
+        "name": "Alto",
+        "vaultId": "cccccccccccccccccccccccccc",
+        "fields": {
+          "STRIPE_SECRET_KEY": [{ "name": "Production", "itemId": "dddddddddddddddddddddddddd", "fieldId": "password" }]
+        }
+      }
+    }
+  }
+]
+```
+
+Use the grant ID of an active 1Password service-account connection registered
+in the same company. Setting that ID authorizes its unattended use for these
+project bindings. The service account must have read access to each configured
+vault. Configure each approved local stdio template once. The template's env
+allowlist determines which variables the tool can receive. Register fields by
+item ID and field ID once per vault and variable. Add `sectionId` if the item
+contains fields with the same ID in different sections.
+
+Every project inherits Shared. A project with its own vault can use it too.
+Paperclip automatically uses a unique match. If the same env key has multiple
+matches, the agent can select a vault and, when needed, a credential name in
+the `paperclipCredentials` tool argument. For example,
+`{"STRIPE_SECRET_KEY":{"vault":"Alto","name":"Production"}}` selects
+Alto's production binding for that call. The receiving tool gets the value
+under its usual env key.
+
+Paperclip checks the running task's project before resolving values and again
+before starting the tool. Missing or changed scope, an unapproved vault, and
+ambiguous selections cause the call to fail. The server fetches current values at tool invocation and
+holds the fetched fields in memory for that operation. The approved tool process
+receives only its bound fields. Use a trusted tool executable on a host
+where agents cannot inspect its process environment. Paperclip redacts literal
+values from tool responses and omits the tool's raw error output for these calls.
+
+This setup is managed in instance configuration. To change the project or tool
+mapping, update the server setting and restart Paperclip. To revoke a service
+account's runtime access, revoke its registered grant. Changing a field's value
+in 1Password does not require a restart.
+
+### Project scope for shared local tools
+
+Use `secrets.localStdioProjectScopes` to restrict an approved local stdio
+template to a task project, including tools that load their own credentials.
+The keys are company IDs and template IDs. Each value is a project ID in the
+corresponding company.
+
+```json
+{
+  "secrets": {
+    "localStdioProjectScopes": {
+      "11111111-1111-4111-8111-111111111111": {
+        "approved.owner-tool": "22222222-2222-4222-8222-222222222222"
+      }
+    }
+  }
+}
+```
+
+Keep the tool's existing connection, grants, and owner credential settings.
+Paperclip checks that the task is open and in the assigned project before it
+requests approval, replays a result, looks up credentials, or dispatches a call.
+Resource and prompt discovery skip connections outside the current task's scope.
+An approved call can resume while its task remains open in the assigned project.
+Restart Paperclip after updating the scope configuration.
+
 ## User-Specific Secrets
 
 User-specific secrets let a shared agent or project declare a slot such as

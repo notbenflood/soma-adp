@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { NavLink, useLocation } from "@/lib/router";
 import { useQuery } from "@tanstack/react-query";
-import { Lock, Loader2, LogOut, MoreHorizontal, Star } from "lucide-react";
+import { Lock, Loader2, LogOut, MoreVertical, Star } from "lucide-react";
 import { useCompany } from "../context/CompanyContext";
 import { useSidebar } from "../context/SidebarContext";
 import { projectsApi } from "../api/projects";
@@ -138,7 +138,7 @@ export function SidebarStarredProjects() {
         );
 
         return (
-          <div key={project.id} className="group/starred-project relative flex items-center">
+          <div data-item-actions key={project.id} className="group/starred-project relative flex items-center">
             {rail ? (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -168,14 +168,14 @@ export function SidebarStarredProjects() {
             {!rail && isMobile ? (
               // Touch: explicit ⋯ menu (no hover). Star action + separated Leave.
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
+                <DropdownMenuTrigger itemActions asChild>
                   <Button
                     variant="ghost"
                     size="icon-xs"
                     className="absolute right-3 top-1/2 h-6 w-6 -translate-y-1/2 opacity-100"
                     aria-label={`Open actions for ${project.name}`}
                   >
-                    <MoreHorizontal className="h-3.5 w-3.5" />
+                    <MoreVertical className="h-3.5 w-3.5" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">

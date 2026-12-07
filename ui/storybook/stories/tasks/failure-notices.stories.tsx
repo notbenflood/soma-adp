@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { TaskChatThreadView } from "@/components/task-chat/TaskChatThreadView";
-import { TaskChatPresentationProvider, type TaskChatPresentationMode } from "@/components/task-chat/presentation-mode";
 import type { TaskChatItem, TaskChatMarkerItem, TaskChatMessageItem } from "@/components/task-chat/task-chat-model";
 
 const failed: TaskChatMarkerItem = {
@@ -22,17 +21,15 @@ const request: TaskChatMessageItem = {
   text: "Please update the task summary.", timestamp: "12:00 PM",
 };
 
-function FailureNotices({ items, mode = "streamlined", recoveryRetryEnabled = true }: { items: TaskChatItem[]; mode?: TaskChatPresentationMode; recoveryRetryEnabled?: boolean }) {
+function FailureNotices({ items, recoveryRetryEnabled = true }: { items: TaskChatItem[]; recoveryRetryEnabled?: boolean }) {
   const [retry, setRetry] = useState<string | null>(null);
   return (
     <main className="min-h-screen bg-background p-4 text-foreground md:p-8">
       <div className="mx-auto max-w-(--tc-shell-max-w)">
         <h1 className="text-xl font-semibold">Task summary</h1>
-        <TaskChatPresentationProvider mode={mode}>
           <TaskChatThreadView items={[request, ...items]} scroll={false}
             onRetryFailedRun={(runId) => setRetry(`Retry requested for ${runId}`)}
             onTryAgainNoLiveExecutionPath={recoveryRetryEnabled ? () => setRetry("Recovery retry requested") : undefined} />
-        </TaskChatPresentationProvider>
         {retry ? <p role="status" className="text-sm text-muted-foreground">{retry}</p> : null}
       </div>
     </main>
@@ -50,7 +47,7 @@ const meta = {
     paperclip: {
       capabilities: ["tasks/discussion", "runs-adapters/runs"],
       status: "current", implementation: "production", boundary: "fixtures",
-      notes: "Uses the shared production thread and failure markers. Covers older and current markers, either order of adjacent run/recovery errors, intervening messages and unrelated system notices with quoted error text, saved Automatic recovery blocked metadata, both presentation modes, permitted legacy run retries, light and mobile. Retry callbacks record a local receipt; no agent runs or API changes occur.",
+      notes: "Uses the shared production thread and failure markers. Covers older and current markers, either order of adjacent run/recovery errors, intervening messages and unrelated system notices with quoted error text, saved Automatic recovery blocked metadata, permitted legacy run retries, light and mobile. Retry callbacks record a local receipt; no agent runs or API changes occur.",
     },
   },
 } satisfies Meta<typeof FailureNotices>;
@@ -75,7 +72,6 @@ export const OlderMarker: Story = {
     await expectNoRules(canvasElement);
   },
 };
-export const ProductionMode: Story = { args: { mode: "production" }, play: FailedRun.play };
 export const RecoveryIsLatest: Story = {
   args: { items: [failed, recovery] },
   play: async ({ canvasElement }) => {
@@ -138,7 +134,7 @@ export const SystemNoticeBetweenErrors: Story = {
 };
 export const ProductionSystemNoticeBetweenErrors: Story = {
   ...SystemNoticeBetweenErrors,
-  args: { ...SystemNoticeBetweenErrors.args, mode: "production" },
+  args: { ...SystemNoticeBetweenErrors.args },
 };
 export const Light: Story = { ...RecoveryIsLatest, globals: { theme: "light" } };
 export const Mobile: Story = { ...RecoveryIsLatest, globals: { viewport: { value: "mobile1", isRotated: false } } };
@@ -152,7 +148,7 @@ export const LegacyRunRetry: Story = {
     await expect(canvas.getByRole("status")).toHaveTextContent("Retry requested for failed-run");
   },
 };
-export const LegacyProductionRetry: Story = { ...LegacyRunRetry, args: { ...LegacyRunRetry.args, mode: "production" } };
+export const LegacyProductionRetry: Story = { ...LegacyRunRetry, args: { ...LegacyRunRetry.args } };
 
 export const AutomaticRecoveryBlocked: Story = {
   args: { items: [failed, {
@@ -175,4 +171,4 @@ export const AutomaticRecoveryBlocked: Story = {
     await expectNoRules(canvasElement);
   },
 };
-export const ProductionAutomaticRecoveryBlocked: Story = { ...AutomaticRecoveryBlocked, args: { ...AutomaticRecoveryBlocked.args, mode: "production" } };
+export const ProductionAutomaticRecoveryBlocked: Story = { ...AutomaticRecoveryBlocked, args: { ...AutomaticRecoveryBlocked.args } };

@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { sendChatMessage, type ChatFlowInput, type ChatIssue, type ChatRun } from "./chat-flow.js";
@@ -14,7 +14,7 @@ type Context = {
 
 /** Seed only the disabled setting; the browser performs the user's opt-in. */
 export async function enableChatThroughSettings(input: ChatFlowInput) {
-  await input.api.patch("/api/instance/settings/experimental", { enableAgentChat: false, enableClassicTaskInterface: false });
+  await input.api.patch("/api/instance/settings/experimental", { enableAgentChat: false });
   await setChatEnabled(input, true);
 }
 
@@ -55,16 +55,6 @@ export function assertInterruptedChat(input: {
   if (input.revisedPlan !== undefined) {
     const body = input.revisedPlan.trim().replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "");
     expect(JSON.parse(body)).toEqual({ launchDay: "Friday", reference: input.reference, revision: input.marker });
-  }
-}
-
-export async function publishChatBrief(gate: string, content: string) {
-  const staging = `${gate}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(staging, content, { encoding: "utf8", flag: "wx" });
-    await rename(staging, gate);
-  } finally {
-    await rm(staging, { force: true });
   }
 }
 
@@ -116,7 +106,7 @@ export async function runChatInterruption(context: Context & { refreshIssue(): P
     activeAtFollowup = await input.api.get<ChatRun>(`/api/heartbeat-runs/${boundaryRun!.id}`);
     await input.evidence("chat-interruption-boundary.json", { first, followup, boundaryRun, activeAtFollowup, comments: await comments() });
     expect(activeAtFollowup.status, "Follow-up must persist while the first provider run is active").toBe("running");
-    await publishChatBrief(gate, reference);
+    await writeFile(gate, reference, "utf8");
     await expect.poll(async () => (await comments()).filter(comment => comment.authorAgentId).at(-1)?.body ?? "", { timeout: 240_000 }).toContain(marker);
     await idle(1); // Providers may queue a new run or steer the current run.
     const plan = revise ? await input.api.get<{ body: string }>(`/api/issues/${context.issue().id}/documents/plan`) : undefined;
@@ -128,7 +118,7 @@ export async function runChatInterruption(context: Context & { refreshIssue(): P
     expect(await input.api.get(`/api/companies/${input.fixtures.company.id}/projects`)).toEqual([]);
   } finally {
     // Always release a provider that is still waiting, including failed UI runs.
-    await publishChatBrief(gate, reference);
+    await writeFile(gate, reference, "utf8");
     const chatPath = `/api/companies/${input.fixtures.company.id}/chats/${input.fixtures.agent.id}`;
     const current = await input.api.get<ChatIssue | null>(chatPath).catch(() => null);
     await input.evidence("chat-interruption-state.json", {

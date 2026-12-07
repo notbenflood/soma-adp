@@ -1,9 +1,15 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
+/** Shared height for collection search and create controls. */
+export const COLLECTION_TOOLBAR_CONTROL_HEIGHT = "h-8";
+export const COLLECTION_TOOLBAR_CREATE_CLASS = `${COLLECTION_TOOLBAR_CONTROL_HEIGHT} text-muted-foreground hover:text-foreground`;
+
 export interface CollectionToolbarProps {
   /** Primary context such as tabs, a view title, or a result count. */
   context?: ReactNode;
+  /** A canonical create/search cluster for task collection surfaces. */
+  primary?: ReactNode;
   /** The collection's canonical search control. */
   search?: ReactNode;
   /** Filter, sort, column, density, and view controls. */
@@ -14,6 +20,7 @@ export interface CollectionToolbarProps {
   feedback?: ReactNode;
   className?: string;
   ariaLabel?: string;
+  compact?: boolean;
 }
 
 /**
@@ -26,12 +33,14 @@ export interface CollectionToolbarProps {
  */
 export function CollectionToolbar({
   context,
+  primary,
   search,
   controls,
   actions,
   feedback,
   className,
   ariaLabel = "Collection controls",
+  compact = false,
 }: CollectionToolbarProps) {
   return (
     <div
@@ -40,21 +49,22 @@ export function CollectionToolbar({
       role="toolbar"
       aria-label={ariaLabel}
     >
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+      <div className={cn("flex min-w-0 gap-2",compact?"flex-nowrap items-center":primary?"flex-wrap items-center":"flex-col sm:flex-row sm:items-center")}>
+        {primary}
         {context ? (
-          <div data-slot="collection-toolbar-context" className="min-w-0 shrink-0">
+          <div data-slot="collection-toolbar-context" className={cn("min-w-0", compact ? "flex-1" : "shrink-0",!primary && "order-2 sm:order-none")}>
             {context}
           </div>
         ) : null}
         {search ? (
-          <div data-slot="collection-toolbar-search" className="min-w-0 flex-1">
+          <div data-slot="collection-toolbar-search" className="order-1 min-w-0 flex-1 sm:order-none">
             {search}
           </div>
         ) : null}
         {(controls || actions) ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-1 sm:ml-auto sm:flex-nowrap">
+          <div className={cn("flex min-w-0 items-center gap-1",compact ? "shrink-0 flex-nowrap" : "flex-wrap",primary?"ml-auto":"order-3 sm:order-none sm:ml-auto sm:flex-nowrap")}>
             {controls ? (
-              <div data-slot="collection-toolbar-controls" className="flex min-w-0 flex-wrap items-center gap-1">
+              <div data-slot="collection-toolbar-controls" className={cn("flex min-w-0 items-center gap-1", compact ? "flex-nowrap" : "flex-wrap")}>
                 {controls}
               </div>
             ) : null}

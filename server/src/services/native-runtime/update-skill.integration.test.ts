@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -33,11 +33,14 @@ describe("runner update_skill through the real skill API", () => {
   async function fixture(options: Parameters<typeof server.fixture>[0] = {}) {
     const result = await server.fixture(options);
     await server.db.insert(companyMemberships).values({ companyId: result.companyId, principalType: "agent", principalId: result.agentId, status: "active", membershipRole: "member" });
-    const skill = await companySkillService(server.db).createLocalSkill(result.companyId, {
-      name: "release-review", description: "Review releases.",
-      markdown: "---\nname: release-review\ndescription: Review releases.\n---\n\n# Review\nInspect the release.\n",
-    });
-    const args = { skillId: skill.id, expectedVersionId: skill.currentVersionId, idempotencyKey: randomUUID(),
+    const directory = join(result.workspace, "release-review");
+    await mkdir(directory);
+    await writeFile(join(directory, "SKILL.md"), "---\nname: release-review\ndescription: Review releases.\n---\n\n# Review\nInspect the release.\n");
+    const service = companySkillService(server.db);
+    const { imported: [skill] } = await service.importFromSource(result.companyId, directory);
+    if (!skill) throw new Error("Skill import failed");
+    const version = await service.createVersion(result.companyId, skill.id, {}, { type: "system" });
+    const args = { skillId: skill.id, expectedVersionId: version.id, idempotencyKey: randomUUID(),
       markdown: "---\nname: release-review\ndescription: Review releases.\n---\n\n# Review\nInspect the release and its tests.\n" };
     return { ...result, skill, args };
   }
@@ -92,7 +95,7 @@ describe("runner update_skill through the real skill API", () => {
     const service = companySkillService(server.db);
     const original = await service.readFile(testFixture.companyId, testFixture.skill.id, "SKILL.md");
     await expect(service.updateFile(testFixture.companyId, testFixture.skill.id, "SKILL.md", testFixture.args.markdown,
-      null, { expectedVersionId: testFixture.skill.currentVersionId, afterUpdate: async () => { throw new Error("audit unavailable"); } }))
+      null, { expectedVersionId: testFixture.args.expectedVersionId, afterUpdate: async () => { throw new Error("audit unavailable"); } }))
       .rejects.toThrow("audit unavailable");
     expect((await service.readFile(testFixture.companyId, testFixture.skill.id, "SKILL.md"))?.content).toBe(original?.content);
     expect(await service.listVersions(testFixture.companyId, testFixture.skill.id)).toHaveLength(1);

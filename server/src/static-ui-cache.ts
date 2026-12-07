@@ -2,7 +2,7 @@ import path from "node:path";
 
 /**
  * Cache-Control override for non-hashed UI static files (everything outside
- * /assets, which is content-hashed and immutable). Two files must always be
+ * /assets, which is content-hashed and immutable). These files must always be
  * revalidated:
  *
  * - `index.html` must never outlive the asset hashes it points at.
@@ -11,9 +11,12 @@ import path from "node:path";
  *   any cache TTL here delays every client's update by that long on top of
  *   the browser's own update timer.
  *
+ * - `site.webmanifest` describes the installed app and must follow the current
+ *   release rather than keep an obsolete launch mode for the default TTL.
+ *
  * Returns undefined for files where the middleware's default TTL applies.
  */
 export function staticUiCacheControl(filePath: string): "no-cache" | undefined {
   const basename = path.basename(filePath);
-  return basename === "index.html" || basename === "sw.js" ? "no-cache" : undefined;
+  return ["index.html", "sw.js", "site.webmanifest"].includes(basename) ? "no-cache" : undefined;
 }

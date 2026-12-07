@@ -61,13 +61,6 @@ type TransitionResult = {
   workflowControlledAssignment?: boolean;
 };
 
-/**
- * Consecutive agent-initiated changes-requested rounds tolerated on one stage
- * before the pending review escalates to the responsible human. Policies can
- * override via `maxReviewRounds`; human decisions always reset the counter.
- */
-export const DEFAULT_MAX_REVIEW_ROUNDS = 3;
-
 const COMPLETED_STATUS: IssueExecutionState["status"] = "completed";
 const PENDING_STATUS: IssueExecutionState["status"] = "pending";
 const CHANGES_REQUESTED_STATUS: IssueExecutionState["status"] = "changes_requested";
@@ -262,18 +255,20 @@ function buildClearedMonitorState(input: {
   };
 }
 
-function issueAllowsMonitor(status: string, assigneeAgentId: string | null, assigneeUserId: string | null) {
-  return Boolean(assigneeAgentId) && !assigneeUserId && (status === "in_progress" || status === "in_review");
+function issueAllowsMonitor(status: string, assigneeAgentId: string | null, assigneeUserId: string | null, executionState?: unknown) {
+  return Boolean(assigneeAgentId) && !assigneeUserId && (status === "in_progress" || status === "in_review" ||
+    (["todo", "blocked"].includes(status) && hasPendingAgentReview(executionState)));
 }
 
 function monitorClearReasonForIssue(
   status: string,
   assigneeAgentId: string | null,
   assigneeUserId: string | null,
+  executionState?: unknown,
 ): IssueExecutionMonitorClearReason | null {
   if (status === "done") return "done";
   if (status === "cancelled") return "cancelled";
-  if (!issueAllowsMonitor(status, assigneeAgentId, assigneeUserId)) {
+  if (!issueAllowsMonitor(status, assigneeAgentId, assigneeUserId, executionState)) {
     if (assigneeUserId || !assigneeAgentId) return "invalid_assignee";
     return "invalid_status";
   }
@@ -398,13 +393,12 @@ export function normalizeIssueExecutionPolicy(input: unknown): IssueExecutionPol
   const authorizationPolicy = parsed.data.authorizationPolicy;
 
   if (stages.length === 0 && !monitor && !reviewPreset && !authorizationPolicy
-    && parsed.data.maxReviewRounds == null && !parsed.data.requiredQualityReview) return null;
+    && parsed.data.maxReviewRounds == null) return null;
 
   return {
     mode: parsed.data.mode ?? "normal",
     commentRequired: true,
     stages,
-    ...(parsed.data.requiredQualityReview ? { requiredQualityReview: parsed.data.requiredQualityReview } : {}),
     ...(monitor ? { monitor } : {}),
     ...(reviewPreset ? { reviewPreset } : {}),
     ...(authorizationPolicy ? { authorizationPolicy } : {}),
@@ -417,6 +411,19 @@ export function parseIssueExecutionState(input: unknown): IssueExecutionState | 
   const parsed = issueExecutionStateSchema.safeParse(input);
   if (!parsed.success) return null;
   return parsed.data;
+}
+
+/** Internal agent review is execution state, never the visible review status. */
+export function hasPendingAgentReview(value: unknown): boolean {
+  const state = parseIssueExecutionState(value);
+  return state?.status === PENDING_STATUS && state.currentParticipant?.type === "agent";
+}
+
+/** Visible status only — never writes assigneeAgentId/assigneeUserId; the
+ * issue's permanent owner is immutable (see paperclip/AGENTS.md). Current
+ * stage responsibility lives solely in executionState.currentParticipant. */
+function pendingStageStatus(participant: IssueExecutionStagePrincipal): "todo" | "in_review" {
+  return participant.type === "agent" ? "todo" : "in_review";
 }
 
 export function assigneePrincipal(input: AssigneeLike): IssueExecutionStagePrincipal | null {
@@ -441,9 +448,9 @@ function principalsEqual(a: IssueExecutionStagePrincipal | null, b: IssueExecuti
   return a.type === "agent" ? a.agentId === b.agentId : a.userId === b.userId;
 }
 
-function resolveMaxReviewRounds(policy: IssueExecutionPolicy | null): number {
+function resolveMaxReviewRounds(policy: IssueExecutionPolicy | null): number | null {
   const configured = policy?.maxReviewRounds;
-  return typeof configured === "number" && configured > 0 ? configured : DEFAULT_MAX_REVIEW_ROUNDS;
+  return typeof configured === "number" && configured > 0 ? configured : null;
 }
 
 /**
@@ -499,15 +506,6 @@ function selectStageParticipant(
 function stageHasParticipant(stage: IssueExecutionStage, participant: IssueExecutionStagePrincipal | null): boolean {
   if (!participant) return false;
   return stage.participants.some((candidate) => principalsEqual(candidate, participant));
-}
-
-function patchForPrincipal(principal: IssueExecutionStagePrincipal | null) {
-  if (!principal) {
-    return { assigneeAgentId: null, assigneeUserId: null };
-  }
-  return principal.type === "agent"
-    ? { assigneeAgentId: principal.agentId ?? null, assigneeUserId: null }
-    : { assigneeAgentId: null, assigneeUserId: principal.userId ?? null };
 }
 
 function buildCompletedState(previous: IssueExecutionState | null, currentStage: IssueExecutionStage): IssueExecutionState {
@@ -619,8 +617,7 @@ function buildPendingStagePatch(input: {
   reviewRequest?: IssueExecutionState["reviewRequest"] | null;
   changesRequestedCount?: number;
 }) {
-  input.patch.status = "in_review";
-  Object.assign(input.patch, patchForPrincipal(input.participant));
+  input.patch.status = pendingStageStatus(input.participant);
   input.patch.executionState = buildPendingState({
     previous: input.previous,
     stage: input.stage,
@@ -635,13 +632,13 @@ function buildPendingStagePatch(input: {
 function clearExecutionStatePatch(input: {
   patch: Record<string, unknown>;
   issueStatus: string;
+  pendingAgentReview?: boolean;
   requestedStatus?: string;
   returnAssignee: IssueExecutionStagePrincipal | null;
 }) {
   input.patch.executionState = null;
-  if (input.requestedStatus === undefined && input.issueStatus === "in_review" && input.returnAssignee) {
+  if (input.requestedStatus === undefined && (input.issueStatus === "in_review" || input.pendingAgentReview) && input.returnAssignee) {
     input.patch.status = "in_progress";
-    Object.assign(input.patch, patchForPrincipal(input.returnAssignee));
   }
 }
 
@@ -675,9 +672,8 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
   if (!input.policy) {
     if (existingState) {
       patch.executionState = null;
-      if (input.issue.status === "in_review" && existingState.returnAssignee) {
+      if ((input.issue.status === "in_review" || hasPendingAgentReview(existingState)) && existingState.returnAssignee) {
         patch.status = "in_progress";
-        Object.assign(patch, patchForPrincipal(existingState.returnAssignee));
       }
     }
     return { patch };
@@ -715,6 +711,7 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
     clearExecutionStatePatch({
       patch,
       issueStatus: input.issue.status,
+      pendingAgentReview: hasPendingAgentReview(existingState),
       requestedStatus,
       returnAssignee: existingState.returnAssignee,
     });
@@ -739,7 +736,7 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
     const escalatedHold =
       currentParticipant.type === "user" &&
       !stageHasParticipant(activeStage, currentParticipant) &&
-      (existingState?.changesRequestedCount ?? 0) >= resolveMaxReviewRounds(input.policy);
+      (existingState?.changesRequestedCount ?? 0) > 0;
     if (escalatedHold && !principalsEqual(currentParticipant, actor)) {
       // An empty patch would not override the caller's own requested fields,
       // so a status or assignee change from a non-escalated actor must be
@@ -752,12 +749,9 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
       if (attemptedAdvanceDuringHold) {
         throw unprocessable("Only the escalated reviewer can advance the current execution stage");
       }
-      const holdDrifted =
-        input.issue.status !== "in_review" ||
-        !principalsEqual(currentAssignee, currentParticipant);
+      const holdDrifted = input.issue.status !== "in_review";
       if (holdDrifted) {
         patch.status = "in_review";
-        Object.assign(patch, patchForPrincipal(currentParticipant));
         patch.executionState = buildPendingState({
           previous: existingState,
           stage: activeStage,
@@ -778,6 +772,7 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
         clearExecutionStatePatch({
           patch,
           issueStatus: input.issue.status,
+      pendingAgentReview: hasPendingAgentReview(existingState),
           requestedStatus,
           returnAssignee: existingState?.returnAssignee ?? null,
         });
@@ -798,6 +793,10 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
         workflowControlledAssignment: true,
       };
     }
+
+    const waitingStatus = pendingStageStatus(currentParticipant);
+    const isWaitingStatus = (status: string | undefined) => status === "in_review" || status === waitingStatus ||
+      (currentParticipant.type === "agent" && status === input.issue.status && ["in_progress", "blocked"].includes(status ?? ""));
 
     if (principalsEqual(currentParticipant, actor)) {
       if (requestedStatus === "done") {
@@ -857,14 +856,14 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
       if (
         input.allowBoardOverride &&
         requestedStatus &&
-        requestedStatus !== "in_review" &&
+        !isWaitingStatus(requestedStatus) &&
         requestedStatus !== "in_progress"
       ) {
         patch.executionState = null;
         return { patch };
       }
 
-      if (requestedStatus && requestedStatus !== "in_review") {
+      if (requestedStatus && !isWaitingStatus(requestedStatus)) {
         if (!input.commentBody?.trim()) {
           throw unprocessable(`Requesting changes requires a comment. ${STAGE_DECISION_COMMENT_HINT}`);
         }
@@ -881,7 +880,8 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
         // unattended agent↔agent ping-pong, not to limit human review.
         const actorIsHuman = actor?.type === "user";
         const nextRounds = actorIsHuman ? 0 : (existingState.changesRequestedCount ?? 0) + 1;
-        if (!actorIsHuman && nextRounds >= resolveMaxReviewRounds(input.policy)) {
+        const maxReviewRounds = resolveMaxReviewRounds(input.policy);
+        if (!actorIsHuman && maxReviewRounds !== null && nextRounds >= maxReviewRounds) {
           const escalationUserId = reviewEscalationUserId(input.issue);
           if (escalationUserId) {
             // Rounds exhausted: keep the stage pending but hand it to the
@@ -907,7 +907,6 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
           }
         }
         patch.status = "in_progress";
-        Object.assign(patch, patchForPrincipal(existingState.returnAssignee));
         patch.executionState = buildChangesRequestedState(existingState, activeStage, nextRounds);
         return {
           patch,
@@ -918,15 +917,14 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
     }
 
     const attemptedStageAdvance =
-      (requestedStatus !== undefined && requestedStatus !== "in_review") ||
+      (requestedStatus !== undefined && !isWaitingStatus(requestedStatus)) ||
       (requestedAssigneePatchProvided && !principalsEqual(explicitAssignee, currentParticipant));
     const stageStateDrifted =
-      input.issue.status !== "in_review" ||
-      !principalsEqual(currentAssignee, currentParticipant) ||
+      !isWaitingStatus(input.issue.status) ||
       !principalsEqual(existingState?.currentParticipant ?? null, currentParticipant);
 
     if (input.allowBoardOverride && attemptedStageAdvance) {
-      if (requestedStatus !== undefined && requestedStatus !== "in_review") {
+      if (requestedStatus !== undefined && !isWaitingStatus(requestedStatus)) {
         patch.executionState = null;
         return { patch };
       }
@@ -950,7 +948,7 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
         return { patch };
       }
       patch.executionState = null;
-      if (input.issue.status === "in_review") {
+      if (input.issue.status === "in_review" || hasPendingAgentReview(existingState)) {
         patch.status = "in_progress";
       }
       return { patch };
@@ -974,6 +972,16 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
         patch,
         workflowControlledAssignment: true,
       };
+    }
+
+    // Nothing about the stage itself drifted, but the caller may still be
+    // attaching/clearing loose review instructions on the pending handoff.
+    if (
+      existingState &&
+      input.reviewRequest !== undefined &&
+      JSON.stringify(input.reviewRequest ?? null) !== JSON.stringify(existingState.reviewRequest ?? null)
+    ) {
+      patch.executionState = { ...existingState, reviewRequest: effectiveReviewRequest };
     }
 
     return { patch };
@@ -1083,7 +1091,7 @@ function applyMonitorTransition(input: TransitionInput, stagePatch: Record<strin
       ? parseIssueExecutionState(stagePatch.executionState)
       : existingState;
   const invalidReason = input.policy?.monitor
-    ? monitorClearReasonForIssue(nextStatus, assigneeAgentId, assigneeUserId)
+    ? monitorClearReasonForIssue(nextStatus, assigneeAgentId, assigneeUserId, stageState)
     : null;
 
   let targetMonitorState = currentMonitorState;
@@ -1135,7 +1143,7 @@ function applyMonitorTransition(input: TransitionInput, stagePatch: Record<strin
       clearReason:
         input.monitorExplicitlyUpdated
           ? "manual"
-          : monitorClearReasonForIssue(nextStatus, assigneeAgentId, assigneeUserId) ?? "manual",
+          : monitorClearReasonForIssue(nextStatus, assigneeAgentId, assigneeUserId, stageState) ?? "manual",
       clearedAt: new Date(),
     });
   }
@@ -1150,11 +1158,12 @@ function applyMonitorTransition(input: TransitionInput, stagePatch: Record<strin
 export function buildInitialIssueMonitorFields(input: {
   policy: IssueExecutionPolicy | null;
   status: string;
+  executionState?: unknown;
   assigneeAgentId?: string | null;
   assigneeUserId?: string | null;
 }) {
   if (!input.policy?.monitor) return {};
-  if (!issueAllowsMonitor(input.status, input.assigneeAgentId ?? null, input.assigneeUserId ?? null)) {
+  if (!issueAllowsMonitor(input.status, input.assigneeAgentId ?? null, input.assigneeUserId ?? null, input.executionState)) {
     throw unprocessable(MONITOR_INVALID_MESSAGE);
   }
   const exhaustedReason = exhaustedMonitorClearReason({

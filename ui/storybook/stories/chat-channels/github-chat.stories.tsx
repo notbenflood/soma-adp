@@ -23,7 +23,6 @@ const meta = {
       "implementation": "prototype",
       "boundary": "fixtures",
       "notes": "Historical wizard retained for original setup/access/review design; current GitHub setup is ui/src/pages/apps/chat/GitHubChatSetup.tsx.",
-      "replacement": "ui/storybook/stories/chat-channels/github-connections.stories.tsx"
     },
   },
   tags: ["autodocs"],

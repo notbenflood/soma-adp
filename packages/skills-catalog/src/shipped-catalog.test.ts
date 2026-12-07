@@ -23,7 +23,6 @@ const EXPECTED_OPTIONAL_KEYS = [
   "paperclipai/optional/content/simplified-english",
   "paperclipai/optional/finance/ramp",
   "paperclipai/optional/product/design-critique",
-  "paperclipai/optional/research/last30days",
   "paperclipai/optional/software-development/prepare-mcp-integration",
 ];
 
@@ -125,14 +124,9 @@ describe("shipped skills catalog", () => {
     expect(optionalKeys).toEqual(EXPECTED_OPTIONAL_KEYS);
   });
 
-  it("keeps script-bearing shipped skills explicit so install stays audit-gated", () => {
-    // The real install-time security boundary audits materialized bytes and blocks
-    // hard-stop findings. Static assets (svg/html templates, e.g. the wireframe skill)
-    // carry the "assets" trust level and are installable.
+  it("ships no script-bearing catalog skills", () => {
     const scriptBearing = catalogSkills.filter((skill) => skill.trustLevel === "scripts_executables");
-    expect(scriptBearing.map((skill) => skill.key)).toEqual([
-      "paperclipai/optional/research/last30days",
-    ]);
+    expect(scriptBearing).toEqual([]);
   });
 
   it("populates browse/search-relevant fields for every shipped skill", () => {

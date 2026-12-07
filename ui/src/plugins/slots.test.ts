@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   PluginSlotMount,
+  resolveCompanyNavigationSlot,
   _collectRegisterableExportNamesForTests,
   _resetPluginModuleLoader,
   registerPluginWebComponent,
@@ -83,5 +84,15 @@ describe("plugin slot export registration", () => {
 
     expect(container.textContent).not.toContain("Content Machine: Content");
     expect(container.querySelector("paperclip-test-sidebar")).not.toBeNull();
+  });
+});
+
+
+describe("company navigation selection", () => {
+  const slot = { type: "companyNavigation", id: "tree", displayName: "Tree", exportName: "Tree", pluginId: "tree", pluginKey: "tree", pluginDisplayName: "Tree", pluginVersion: "1" } satisfies ResolvedPluginSlot;
+  it("selects only a unique opt-in contribution independently of native route", () => {
+    expect(resolveCompanyNavigationSlot([])).toBeNull();
+    expect(resolveCompanyNavigationSlot([slot])).toBe(slot);
+    expect(resolveCompanyNavigationSlot([slot, { ...slot, id: "other" }])).toBeNull();
   });
 });

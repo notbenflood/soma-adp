@@ -3,14 +3,13 @@
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Agent, Environment, EnvironmentCapabilities } from "@paperclipai/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "@/api/client";
 import { ToastProvider } from "../context/ToastContext";
 import type { BuiltInAgentState } from "../api/builtInAgents";
 import { Agents, filterAgents, filterOrgTree } from "./Agents";
-import { Agents as ProductionAgents } from "./Agents.production";
+import { queryKeys } from "../lib/queryKeys";
 import type { AgentOrgChainHealth } from "@paperclipai/shared";
 
 const mockRouterState = vi.hoisted(() => ({
@@ -21,6 +20,9 @@ const mockRouterState = vi.hoisted(() => ({
 const mockAgentsApi = vi.hoisted(() => ({
   list: vi.fn(),
   org: vi.fn(),
+  get: vi.fn(),
+  terminate: vi.fn(),
+  update: vi.fn(),
 }));
 
 const mockBuiltInAgentsApi = vi.hoisted(() => ({
@@ -28,6 +30,8 @@ const mockBuiltInAgentsApi = vi.hoisted(() => ({
   provision: vi.fn(),
   reset: vi.fn(),
 }));
+
+const mockAdaptersApi = vi.hoisted(() => ({ list: vi.fn() }));
 
 const mockEnvironmentsApi = vi.hoisted(() => ({
   list: vi.fn(),
@@ -76,6 +80,8 @@ vi.mock("../context/SidebarContext", () => ({
 }));
 
 vi.mock("../api/ai-connections", () => ({ aiConnectionsApi: { list: vi.fn(async () => ({ currentUserId: "board", canManageConnections: true, connections: [] })) } }));
+
+vi.mock("../api/adapters", () => ({ adaptersApi: mockAdaptersApi }));
 
 vi.mock("../api/agents", () => ({
   agentsApi: mockAgentsApi,
@@ -313,6 +319,7 @@ describe("agent search", () => {
   it("retains the hierarchy above a matching report and promotes reports of hidden agents", () => {
     const child = { id: "child", name: "Designer", role: "designer", status: "paused", reports: [] };
     const root = { id: "root", name: "CEO", role: "ceo", status: "active", reports: [child] };
+    expect(filterOrgTree([root], "all", new Set(), undefined, new Set([child.id]))).toEqual([child]);
     expect(filterOrgTree([root], "all", new Set(), new Set([child.id]))).toEqual([root]);
     expect(filterOrgTree([root], "all", new Set(), new Set())).toEqual([]);
     expect(filterOrgTree([{ ...root, status: "terminated" }], "all", new Set(), new Set([child.id]))).toEqual([child]);
@@ -328,12 +335,24 @@ function renderAgentsView(root: ReturnType<typeof createRoot> | null, queryClien
   );
 }
 
+async function openBulkMenu(container: HTMLElement) {
+  const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Bulk actions"] button')!;
+  await act(async () => { trigger.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); });
+}
+
+async function chooseBulkAction(container: HTMLElement, label: string) {
+  await openBulkMenu(container);
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(option => option.textContent === label)!;
+  await act(async () => item.click());
+}
+
 describe("Agents", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot> | null;
   let queryClient: QueryClient;
 
   beforeEach(() => {
+    localStorage.clear();
     mockRouterState.pathname = "/agents/all";
     mockRouterState.navigate.mockClear();
     container = document.createElement("div");
@@ -414,9 +433,45 @@ describe("Agents", () => {
     expect(mockRouterState.navigate).not.toHaveBeenCalled();
   });
 
+  it.each([["streamlined", Agents], ["production", Agents]] as const)("searches the %s roster by name and capability", async (_mode, AgentList) => {
+    mockAgentsApi.list.mockResolvedValue([
+      makeAgent({ id: "alpha", name: "Alpha", capabilities: "Invoice reconciliation" }),
+      makeAgent({ id: "beta", name: "Beta", capabilities: "Browser testing", reportsTo: "alpha" }),
+    ]);
+    root = createRoot(container);
+    await act(async () => root!.render(<QueryClientProvider client={queryClient}><ToastProvider><AgentList /></ToastProvider></QueryClientProvider>));
+    await flushReact(); await flushReact();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="List view"]')!.click());
+    const search = container.querySelector<HTMLInputElement>('[aria-label="Search agents"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "invoice");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await flushReact();
+    expect(findAgentRow(container, "Alpha")).not.toBeNull();
+    expect(findAgentRow(container, "Beta")).toBeNull();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const chooseTier = async (label: string) => {
+      await act(async () => { container.querySelector<HTMLElement>('[aria-label="Agent tier"]')!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); });
+      const item = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(option => option.textContent === label);
+      await act(async () => item!.click());
+    };
+    await chooseTier("Team leads (CEO’s direct reports)");
+    await flushReact();
+    expect(findAgentRow(container, "Beta")).not.toBeNull();
+    expect(findAgentRow(container, "Alpha")).toBeNull();
+    await chooseTier("CEO + team leads");
+    await flushReact();
+    expect(findAgentRow(container, "Alpha")).not.toBeNull();
+    expect(findAgentRow(container, "Beta")).not.toBeNull();
+  });
+
   it.each([
     ["streamlined", Agents],
-    ["production", ProductionAgents],
+    ["production", Agents],
   ] as const)("omits the action bar from %s agent list rows", async (_mode, AgentList) => {
     mockAgentsApi.list.mockResolvedValue([
       makeAgent({ name: "Alpha", status: "active" }),
@@ -464,6 +519,143 @@ describe("Agents", () => {
     const heartbeatCell = container.querySelector('[title="Last heartbeat"]');
     expect(heartbeatCell).not.toBeNull();
     expect(heartbeatCell?.textContent).not.toContain("\n");
+  });
+
+  it("shows saved roles with direct managers and ignores retired department filters", async () => {
+    const key = "paperclip:agent-roster:v1:company-1:u1";
+    localStorage.setItem(key, JSON.stringify({ departmentIds: ["engineering"], view: "list" }));
+    queryClient.setQueryDefaults(queryKeys.auth.session, { staleTime: Infinity });
+    queryClient.setQueryData(queryKeys.auth.session, { user: { id: "u1" } });
+    mockAgentsApi.list.mockResolvedValue([
+      makeAgent({ id: "ceo", name: "Chief", role: "ceo", reportsTo: null }),
+      makeAgent({ id: "engineering", name: "Engineering", role: "engineer", reportsTo: "ceo" }),
+      makeAgent({ id: "worker", name: "Worker", role: "designer", reportsTo: "engineering" }),
+      makeAgent({ id: "helper", name: "Helper", role: "general", reportsTo: "worker" }),
+    ]);
+    root = createRoot(container);
+    await act(async () => root!.render(<QueryClientProvider client={queryClient}><ToastProvider><Agents /></ToastProvider></QueryClientProvider>));
+    await flushReact();
+    await flushReact();
+    expect(container.querySelector("th:last-child")?.textContent).toBe("Reports to");
+    for (const [name, role, manager] of [
+      ["Chief", "CEO", "—"],
+      ["Engineering", "Engineer", "Chief"],
+      ["Worker", "Designer", "Engineering"],
+      ["Helper", "General", "Worker"],
+    ]) {
+      const row = findAgentRow(container, name)?.closest("tr");
+      expect(row?.cells[1]?.textContent).toContain(role);
+      expect(row?.lastElementChild?.textContent).toBe(manager);
+    }
+    expect(container.querySelector('[aria-label="Filter by department"]')).toBeNull();
+  });
+
+
+  it("groups by direct manager, sorts within groups and filters without losing selections", async () => {
+    queryClient.setQueryDefaults(queryKeys.auth.session, { staleTime: Infinity });
+    queryClient.setQueryData(queryKeys.auth.session, { user: { id: "u1" } });
+    mockAgentsApi.list.mockResolvedValue([
+      makeAgent({ id: "chief", name: "Chief", role: "ceo", reportsTo: null }),
+      makeAgent({ id: "lead", name: "Lead", role: "engineer", reportsTo: "chief" }),
+      makeAgent({ id: "alpha", name: "Alpha", role: "qa", reportsTo: "lead" }),
+      makeAgent({ id: "beta", name: "Beta", role: "designer", reportsTo: "lead" }),
+    ]);
+    root = createRoot(container);
+    await act(async () => { renderAgentsView(root, queryClient); });
+    await flushReact();
+    await flushReact();
+
+    const click = async (button: HTMLElement) => {
+      await act(async () => button.click());
+    };
+    const option = (name: string) => Array.from(document.querySelectorAll<HTMLElement>('[data-slot="popover-content"] button'))
+      .find(button => button.textContent?.trim().startsWith(name))!;
+    const groupControl = container.querySelector<HTMLElement>('button[aria-label="Group"]')!;
+    const sortControl = container.querySelector<HTMLElement>('button[aria-label="Sort"]')!;
+    await click(container.querySelector<HTMLElement>('button[aria-label="Select Alpha"]')!);
+    await click(groupControl);
+    await click(option("Reports to"));
+    await click(groupControl);
+
+    const leadGroup = Array.from(container.querySelectorAll("tbody")).find(group => group.querySelector('th[scope="rowgroup"]')?.textContent?.trim() === "Lead")!;
+    expect(Array.from(leadGroup.querySelectorAll("tr td:nth-child(2) a")).map(row => row.textContent)).toEqual([
+      expect.stringContaining("Alpha"), expect.stringContaining("Beta"),
+    ]);
+    await click(sortControl);
+    await click(option("Name"));
+    expect(Array.from(leadGroup.querySelectorAll("tr td:nth-child(2) a")).map(row => row.textContent)).toEqual([
+      expect.stringContaining("Beta"), expect.stringContaining("Alpha"),
+    ]);
+    await click(sortControl);
+
+    await click(container.querySelector<HTMLElement>('button[aria-label="Filter agents"]')!);
+    const filter = Array.from(document.querySelectorAll<HTMLSelectElement>('[aria-label="Agent filters"] select'))
+      .find(select => Array.from(select.options).some(item => item.text === "Designer"))!;
+    await act(async () => {
+      filter.value = "designer";
+      filter.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(findAgentRow(container, "Beta")).not.toBeNull();
+    expect(findAgentRow(container, "Alpha")).toBeNull();
+    expect(container.querySelector('[aria-label="Bulk actions"]')?.textContent).toContain("1 hidden by filters");
+    await click(option("Clear all"));
+    expect(container.querySelector('[aria-label="Select Alpha"]')?.getAttribute("aria-checked")).toBe("true");
+    await click(container.querySelector<HTMLElement>('button[aria-label="Filter agents"]')!);
+
+    await click(sortControl);
+    await click(option("Role"));
+    await click(option("Role"));
+    expect(JSON.parse(localStorage.getItem("paperclip:agent-roster:v1:company-1:u1")!)).toMatchObject({
+      groupBy: "manager", sort: { field: "role", direction: "desc" },
+    });
+
+    await act(async () => root!.unmount());
+    root = createRoot(container);
+    await act(async () => { renderAgentsView(root, queryClient); });
+    await flushReact();
+    const restoredGroup = Array.from(container.querySelectorAll("tbody"))
+      .find(group => group.querySelector('th[scope="rowgroup"]')?.textContent?.trim() === "Lead")!;
+    expect(Array.from(restoredGroup.querySelectorAll("tr td:nth-child(2) a")).map(row => row.textContent)).toEqual([
+      expect.stringContaining("Alpha"), expect.stringContaining("Beta"),
+    ]);
+    await click(container.querySelector<HTMLElement>('button[aria-label="Sort"]')!);
+    expect(option("Role").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it.each([Agents])("explicit status URLs replace saved tab without changing search/tier/view (%s)", async Component => {
+    const key = "paperclip:agent-roster:v1:company-1:u1";
+    localStorage.setItem(key, JSON.stringify({ search: "Alpha", tier: "all", statusTab: "paused", view: "list" }));
+    queryClient.setQueryDefaults(queryKeys.auth.session, { staleTime: Infinity });
+    queryClient.setQueryData(queryKeys.auth.session, { user: { id: "u1" } });
+    root = createRoot(container);
+    const render = async () => { await act(async () => root!.render(<QueryClientProvider client={queryClient}><ToastProvider><Component /></ToastProvider></QueryClientProvider>)); await flushReact(); };
+    mockRouterState.pathname = "/agents/error"; await render();
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ statusTab: "error", search: "Alpha", tier: "all", view: "list" });
+    mockRouterState.pathname = "/agents/all"; await render();
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ statusTab: "all", search: "Alpha", tier: "all", view: "list" });
+  });
+
+  it.each([Agents])("disabled builtin follows All without leaving an unusable remembered tab (%s)", async Component => {
+    const key = "paperclip:agent-roster:v1:company-1:u1";
+    localStorage.setItem(key, JSON.stringify({ statusTab: "paused", search: "Alpha", tier: "leadership", view: "list" }));
+    queryClient.setQueryDefaults(queryKeys.auth.session, { staleTime: Infinity }); queryClient.setQueryData(queryKeys.auth.session, { user: { id: "u1" } });
+    mockInstanceSettingsApi.get.mockResolvedValue(makeInstanceSettings({ enableBuiltInAgents: false }));
+    mockRouterState.pathname = "/agents/builtin";
+    root = createRoot(container);
+    const render = async () => { await act(async () => root!.render(<QueryClientProvider client={queryClient}><ToastProvider><Component /></ToastProvider></QueryClientProvider>)); await flushReact(); await flushReact(); };
+    await render(); expect(mockRouterState.navigate).toHaveBeenCalledWith("/agents/all", { replace: true });
+    // Follow the router's redirect, rather than treating its request as completion.
+    mockRouterState.pathname = "/agents/all"; await render();
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ statusTab: "all", search: "Alpha", tier: "leadership", view: "list" });
+  });
+
+  it("restores a chosen org view on a fresh roster mount", async () => {
+    queryClient.setQueryDefaults(queryKeys.auth.session, { staleTime: Infinity }); queryClient.setQueryData(queryKeys.auth.session, { user: { id: "u1" } });
+    root = createRoot(container);
+    const render = async () => { await act(async () => root!.render(<QueryClientProvider client={queryClient}><ToastProvider><Agents /></ToastProvider></QueryClientProvider>)); await flushReact(); };
+    await render(); await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Org chart view"]')!.click());
+    await act(async () => root!.unmount()); root = createRoot(container); await render();
+    expect(container.querySelector('button[aria-label="Org chart view"]')?.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("switches between the preserved list and the interactive org chart with icon buttons", async () => {
@@ -831,7 +1023,7 @@ describe("Agents", () => {
 
   it.each([
     { mode: "streamlined", AgentList: Agents },
-    { mode: "production", AgentList: ProductionAgents },
+    { mode: "production", AgentList: Agents },
   ].flatMap(layout => ["active", "paused", "error", "builtin"].map(tab => ({ ...layout, tab }))))("redirects legacy /agents/$tab to the full $mode roster", async ({ tab, AgentList }) => {
     mockRouterState.pathname = `/agents/${tab}`;
     mockSidebarState.isMobile = true;
@@ -902,6 +1094,116 @@ describe("Agents", () => {
     expect(mockRouterState.navigate).toHaveBeenCalledWith("/agents/all", { replace: true });
   });
 
+  it("applies a role to selected agents and retains only the failed selection", async () => {
+    const alpha = makeAgent({ id: "alpha", name: "Alpha" });
+    const beta = makeAgent({ id: "beta", name: "Beta" });
+    mockAgentsApi.list.mockResolvedValue([alpha, beta]);
+    mockAgentsApi.update.mockResolvedValueOnce({ ...alpha, role: "qa" }).mockRejectedValueOnce(new Error("Agent edit denied"));
+    root = createRoot(container);
+    await act(async () => renderAgentsView(root, queryClient));
+    await flushReact();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Select all visible editable agents"]')!.click());
+    await chooseBulkAction(container, "Change role…");
+    const role = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
+    await act(async () => { role.value = "qa"; role.dispatchEvent(new Event("change", { bubbles: true })); });
+    const apply = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Apply")!;
+    await act(async () => apply.click());
+    expect(mockAgentsApi.update).toHaveBeenCalledWith("alpha", { role: "qa" }, "company-1");
+    expect(mockAgentsApi.update).toHaveBeenCalledWith("beta", { role: "qa" }, "company-1");
+    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent ?? "").toContain("Beta: Agent edit denied"));
+    expect(container.querySelector('[aria-label="Select Alpha"]')?.getAttribute("aria-checked")).toBe("false");
+    expect(container.querySelector('[aria-label="Select Beta"]')?.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("applies live search only to supported selected agents", async () => {
+    const codex = makeAgent({ id: "codex", name: "Codex", adapterType: "codex_local" });
+    const claude = makeAgent({ id: "claude", name: "Claude", adapterType: "claude_local" });
+    mockAgentsApi.list.mockResolvedValue([codex, claude]);
+    mockAgentsApi.get.mockResolvedValue(codex);
+    mockAgentsApi.update.mockResolvedValue({ ...codex, adapterConfig: { search: true } });
+    root = createRoot(container);
+    await act(async () => renderAgentsView(root, queryClient));
+    await flushReact();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Select all visible editable agents"]')!.click());
+    await chooseBulkAction(container, "Enable web search…");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("1 selected agent will be skipped");
+    const apply = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Apply")!;
+    await act(async () => apply.click());
+    expect(mockAgentsApi.update).toHaveBeenCalledExactlyOnceWith("codex", { adapterConfig: { search: true } }, "company-1");
+    expect(container.querySelector('[aria-label="Select Claude"]')?.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("excludes selected branches and changes the reporting relationship through the agent endpoint", async () => {
+    const lead = makeAgent({ id: "lead", name: "Lead" });
+    const report = makeAgent({ id: "report", name: "Report", reportsTo: "lead" });
+    const chief = makeAgent({ id: "chief", name: "Chief", role: "ceo" });
+    mockAgentsApi.list.mockResolvedValue([lead, report, chief]);
+    mockAgentsApi.update.mockResolvedValue({ ...lead, reportsTo: "chief" });
+    root = createRoot(container);
+    await act(async () => renderAgentsView(root, queryClient));
+    await flushReact();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Select Lead"]')!.click());
+    await chooseBulkAction(container, "Change reports to…");
+    const picker = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Choose manager…")!;
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    try {
+      await act(async () => picker.click());
+      const candidates = [...document.querySelectorAll<HTMLElement>('[data-slot="popover-content"] [cmdk-item]')];
+      expect(candidates.map(item => item.textContent)).toEqual(["No manager", "ChiefCEO"]);
+      await act(async () => candidates[1].click());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const apply = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Apply")!;
+    await act(async () => apply.click());
+    expect(mockAgentsApi.update).toHaveBeenCalledExactlyOnceWith("lead", { reportsTo: "chief" }, "company-1");
+  });
+
+  it("uses available harnesses and preserves shared configuration when switching", async () => {
+    const alpha = makeAgent({ id: "alpha", name: "Alpha", adapterType: "codex_local", adapterConfig: { model: "gpt-6.2-sol", search: true, cwd: "/workspace" } });
+    mockAgentsApi.list.mockResolvedValue([alpha]);
+    mockAgentsApi.get.mockResolvedValue(alpha);
+    mockAgentsApi.update.mockResolvedValue({ ...alpha, adapterType: "claude_local" });
+    mockAdaptersApi.list.mockResolvedValue([
+      { type: "claude_local", source: "builtin", loaded: true, disabled: false },
+      { type: "gemini_local", source: "builtin", loaded: true, disabled: true },
+    ]);
+    root = createRoot(container);
+    await act(async () => renderAgentsView(root, queryClient));
+    await flushReact();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Select Alpha"]')!.click());
+    await chooseBulkAction(container, "Change harness…");
+    await flushReact();
+    const select = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
+    expect([...select.options].map(option => option.value)).toEqual(["", "claude_local"]);
+    await act(async () => { select.value = "claude_local"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    const apply = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Apply")!;
+    await act(async () => apply.click());
+    expect(mockAgentsApi.update).toHaveBeenCalledExactlyOnceWith("alpha", {
+      adapterType: "claude_local", runner: "auto", replaceAdapterConfig: true, adapterConfig: { cwd: "/workspace" },
+    }, "company-1");
+  });
+
+  it("requires confirmation and uses the agent lifecycle endpoint for termination", async () => {
+    const alpha = makeAgent({ id: "alpha", name: "Alpha" });
+    mockAgentsApi.list.mockResolvedValue([alpha]);
+    mockAgentsApi.get.mockResolvedValue(alpha);
+    mockAgentsApi.terminate.mockResolvedValue({ ...alpha, status: "terminated" });
+    root = createRoot(container);
+    await act(async () => renderAgentsView(root, queryClient));
+    await flushReact();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Select Alpha"]')!.click());
+    await chooseBulkAction(container, "Terminate agents…");
+    expect(mockAgentsApi.terminate).not.toHaveBeenCalled();
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Terminate 1 agent")!;
+    await act(async () => confirm.click());
+    expect(mockAgentsApi.terminate).toHaveBeenCalledWith("alpha", "company-1");
+  });
+
   it("selects visible agents without navigating and exposes the harness edit action", async () => {
     root = createRoot(container);
     await act(async () => { renderAgentsView(root, queryClient); });
@@ -911,14 +1213,18 @@ describe("Agents", () => {
     expect(checkbox).not.toBeNull();
     await act(async () => { checkbox!.click(); });
     expect(container.querySelector('[aria-label="Bulk actions"]')?.textContent).toContain("1 selected");
-    expect(container.textContent).toContain("Edit connection & model");
+    await openBulkMenu(container);
+    expect([...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual([
+      "Change harness…", "Change default model…", "Change connection…", "Change reasoning effort…",
+      "Enable web search…", "Change role…", "Change reports to…", "Terminate agents…",
+    ]);
     expect(mockRouterState.navigate).not.toHaveBeenCalled();
-    expect(Array.from(container.querySelectorAll("th")).map(cell => cell.textContent)).toEqual(["", "Agent", "Harness", "Connection", "Default model"]);
+    expect(Array.from(container.querySelectorAll("th")).map(cell => cell.textContent)).toEqual(["", "Agent", "Harness", "Connection", "Default model", "Reasoning effort", "Reports to"]);
   });
 
   it.each([
     ["streamlined", Agents],
-    ["production", ProductionAgents],
+    ["production", Agents],
   ] as const)("omits star and leave/join actions from %s agent index list and org views", async (_mode, AgentList) => {
     root = createRoot(container);
     await act(async () => {
@@ -963,8 +1269,8 @@ describe("Agents", () => {
   it.each([
     { mode: "streamlined", AgentList: Agents, isMobile: false },
     { mode: "streamlined", AgentList: Agents, isMobile: true },
-    { mode: "production", AgentList: ProductionAgents, isMobile: false },
-    { mode: "production", AgentList: ProductionAgents, isMobile: true },
+    { mode: "production", AgentList: Agents, isMobile: false },
+    { mode: "production", AgentList: Agents, isMobile: true },
   ])("keeps paused and left-membership agent names readable in $mode (mobile: $isMobile)", async ({ AgentList, isMobile }) => {
     mockSidebarState.isMobile = isMobile;
     mockAgentsApi.list.mockResolvedValue([
@@ -1013,95 +1319,5 @@ describe("Agents", () => {
 
     expect(container.textContent).toContain("Alpha");
     expect(container.querySelector('[aria-label="Invalid reporting chain"]')).not.toBeNull();
-  });
-
-  describe("disconnect handling", () => {
-    it.each([
-      ["streamlined", Agents],
-      ["production", ProductionAgents],
-    ] as const)("%s: keeps a loaded list on screen when a refetch fails transiently", async (_mode, AgentList) => {
-      root = createRoot(container);
-      await act(async () => {
-        root!.render(
-          <QueryClientProvider client={queryClient}>
-            <ToastProvider>
-              <AgentList />
-            </ToastProvider>
-          </QueryClientProvider>,
-        );
-      });
-      await flushReact();
-      await flushReact();
-      expect(container.textContent).toContain("Alpha");
-
-      // A refetch during a deploy fails: the cached roster stays, no error UI.
-      mockAgentsApi.list.mockRejectedValueOnce(
-        new ApiError("Paperclip is restarting.", 503, { error: "tenant_app_unavailable" }),
-      );
-      await act(async () => {
-        await queryClient.invalidateQueries({ refetchType: "active" });
-      });
-      await flushReact();
-
-      expect(container.textContent).toContain("Alpha");
-      expect(container.querySelector('[data-query-view="error"]')).toBeNull();
-      expect(container.textContent).not.toContain("tenant_app_unavailable");
-    });
-
-    it.each([
-      ["streamlined", Agents],
-      ["production", ProductionAgents],
-    ] as const)("%s: shows readable copy with Retry on a real failure before the first load", async (_mode, AgentList) => {
-      mockAgentsApi.list.mockReset();
-      mockAgentsApi.list.mockRejectedValue(new ApiError("boom_stack_trace", 500, { error: "boom_stack_trace" }));
-      root = createRoot(container);
-      await act(async () => {
-        root!.render(
-          <QueryClientProvider client={queryClient}>
-            <ToastProvider>
-              <AgentList />
-            </ToastProvider>
-          </QueryClientProvider>,
-        );
-      });
-      await flushReact();
-      await flushReact();
-
-      const alert = container.querySelector('[data-query-view="error"]');
-      expect(alert).not.toBeNull();
-      expect(alert?.textContent).toContain("Couldn't load agents");
-      expect(alert?.textContent).not.toContain("boom_stack_trace");
-      expect(alert?.querySelector("button")?.textContent).toContain("Retry");
-    });
-
-    it.each([
-      ["streamlined", Agents],
-      ["production", ProductionAgents],
-    ] as const)("%s: shows the skeleton, not an empty roster, when the first load is paused on an outage", async (_mode, AgentList) => {
-      // Paused queries report isLoading=false, so gating on it alone would
-      // render the empty roster during an outage; the view state must win.
-      mockAgentsApi.list.mockReset();
-      mockAgentsApi.list.mockReturnValue(new Promise(() => {}));
-      onlineManager.setOnline(false);
-      try {
-        root = createRoot(container);
-        await act(async () => {
-          root!.render(
-            <QueryClientProvider client={queryClient}>
-              <ToastProvider>
-                <AgentList />
-              </ToastProvider>
-            </QueryClientProvider>,
-          );
-        });
-        await flushReact();
-
-        expect(container.textContent).not.toContain("Create your first agent");
-        expect(container.querySelector('[data-query-view="error"]')).toBeNull();
-        expect(findAgentRow(container, "Alpha")).toBeNull();
-      } finally {
-        onlineManager.setOnline(true);
-      }
-    });
   });
 });

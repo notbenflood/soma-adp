@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   CODEX_CHATGPT_MODEL_REJECTION_RE,
-  codexChatGptRetirementForModel,
   codexCliVersionAtLeast,
   codexLocalReasoningEffortsForModel,
   DEFAULT_CODEX_LOCAL_MODEL,
@@ -25,20 +24,6 @@ describe("codex model CLI floors", () => {
       expect(minimumCodexCliVersionForModel(model)).toBeNull();
     },
   );
-
-  it("records models retired from Codex with ChatGPT sign-in and keeps them selectable for API keys", () => {
-    expect(codexChatGptRetirementForModel("gpt-5.5")).toEqual({
-      retiredOn: "2026-10-14",
-      replacement: "gpt-6.1-sol (gpt-6-luna on Free and Go plans)",
-    });
-    expect(codexChatGptRetirementForModel(" gpt-5.4 ")).toEqual({ retiredOn: "2026-08-31", replacement: "gpt-6-sol" });
-    expect(codexChatGptRetirementForModel("gpt-5.4-mini")).toEqual({ retiredOn: "2026-08-31", replacement: "gpt-6-luna" });
-    for (const model of [DEFAULT_CODEX_LOCAL_MODEL, "gpt-6.1-sol", "custom-model", "", null, undefined]) {
-      expect(codexChatGptRetirementForModel(model)).toBeNull();
-    }
-    const modelIds = models.map((model) => model.id);
-    expect(modelIds).toEqual(expect.arrayContaining(["gpt-5.5", "gpt-5.4", "gpt-5.4-mini"]));
-  });
 
   it("compares stable versions numerically and rejects prerelease or ambiguous input", () => {
     expect(codexCliVersionAtLeast("0.159.0", "0.159.0")).toBe(true);
@@ -76,7 +61,9 @@ describe("codex local adapter metadata", () => {
     // alias, so it must not be advertised or used as the default (it triggers a fallback warning).
     expect(DEFAULT_CODEX_LOCAL_MODEL).toBe("gpt-5.6-sol");
     // Ordered like the ChatGPT app: newest version first, then by capability within a version (#14878).
-    expect(modelIds.slice(0, 13)).toEqual([
+    expect(modelIds.slice(0, 15)).toEqual([
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
       "gpt-6.1-sol",
       "gpt-6-astra",
       "gpt-6-sol",
@@ -93,6 +80,8 @@ describe("codex local adapter metadata", () => {
     ]);
     expect(modelIds).not.toContain("gpt-5.6");
     expect(isCodexLocalFastModeSupported(DEFAULT_CODEX_LOCAL_MODEL)).toBe(true);
+    expect(isCodexLocalFastModeSupported("gpt-6.2-astra")).toBe(true);
+    expect(isCodexLocalFastModeSupported("gpt-6.2-sol")).toBe(true);
     expect(isCodexLocalFastModeSupported("gpt-6-astra")).toBe(true);
     expect(isCodexLocalFastModeSupported("gpt-6.1-sol")).toBe(true);
     expect(isCodexLocalFastModeSupported("gpt-6-sol")).toBe(true);
@@ -100,7 +89,7 @@ describe("codex local adapter metadata", () => {
     expect(modelIds).not.toContain("gpt-5.3-codex-spark");
   });
 
-  it.each(["gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", " gpt-6-sol ", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6"])("uses the reasoning efforts advertised for %s", (model) => {
+  it.each(["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", " gpt-6-sol ", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6"])("uses the reasoning efforts advertised for %s", (model) => {
     expect(codexLocalReasoningEffortsForModel(model)).toEqual([
       "low",
       "medium",

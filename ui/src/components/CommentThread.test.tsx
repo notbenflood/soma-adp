@@ -1,3 +1,4 @@
+import { NativeSelect } from "./ui/select";
 // @vitest-environment jsdom
 
 import { act } from "react";
@@ -45,12 +46,12 @@ vi.mock("./MarkdownEditor", () => ({
 
 vi.mock("./InlineEntitySelector", () => ({
   InlineEntitySelector: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
-    <select aria-label="Test recipient" value={value} onChange={(event) => onChange(event.target.value)}>
+    <NativeSelect aria-label="Test recipient" value={value} onChange={(event) => onChange(event.target.value)}>
       <option value="agent:first">First agent</option>
       <option value="agent:latest">Latest agent</option>
       <option value="user:me">Me</option>
       <option value="">No responsible</option>
-    </select>
+    </NativeSelect>
   ),
 }));
 
@@ -94,7 +95,7 @@ describe("CommentThread", () => {
           currentAssigneeValue="user:me" suggestedAssigneeValue={suggestion} draftKey={draftKey} />
       </MemoryRouter>,
     ));
-    const selector = () => container.querySelector('select[aria-label="Test recipient"]') as HTMLSelectElement;
+    const selector = () => container.querySelector('button[aria-label="Test recipient"] + select') as HTMLSelectElement;
     render("agent:first");
     expect(selector().value).toBe("agent:first");
     render("agent:latest");
@@ -270,7 +271,7 @@ describe("CommentThread", () => {
     });
   });
 
-  it("hides the reopen control and infers reopen for closed agent-assigned issues", async () => {
+  it("sends a reply without reopening closed agent-assigned issues", async () => {
     const root = createRoot(container);
     const onAdd = vi.fn(async () => {});
 
@@ -309,7 +310,7 @@ describe("CommentThread", () => {
       submitButton?.click();
     });
 
-    expect(onAdd).toHaveBeenCalledWith("Please pick this back up", true, undefined);
+    expect(onAdd).toHaveBeenCalledWith("Please pick this back up", undefined, undefined);
 
     act(() => {
       root.unmount();
@@ -368,8 +369,6 @@ describe("CommentThread", () => {
             linkedApprovals={[approval]}
             agentMap={new Map([["agent-1", agent]])}
             onAdd={async () => {}}
-            onApproveApproval={async () => {}}
-            onRejectApproval={async () => {}}
           />
         </MemoryRouter>,
       );
@@ -379,8 +378,7 @@ describe("CommentThread", () => {
     expect(approvalRow).not.toBeNull();
     expect(container.textContent).toContain("request_board_approval");
     expect(container.textContent).toContain("Approve hosting spend");
-    expect(container.textContent).toContain("Approve");
-    expect(container.textContent).toContain("Reject");
+    expect(approvalRow?.querySelector("button")).toBeNull();
 
     act(() => {
       root.unmount();

@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/context/ToastContext";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { gatewaysQueryKey } from "../NewGatewayDialog";
-import { describeError } from "@/api/errors";
 
 /**
  * Advanced tab — raw protocol/transport details, config JSON and the archive
@@ -59,7 +58,7 @@ export function GatewayAdvancedPanel({
     onError: (error) =>
       pushToast({
         title: "Couldn't archive the gateway",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : String(error),
         tone: "error",
       }),
   });

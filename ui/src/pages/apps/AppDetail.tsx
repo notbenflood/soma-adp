@@ -1,9 +1,7 @@
-import { AppNotFound, AppReadError } from "./app-detail/AppReadError";
 import { AiConnectionPoolConnector } from "@/components/ai-connections/AiConnectionPoolConnector";
 import { aiConnectionRouterPluginKey } from "@paperclipai/shared";
 import { ConnectionInstructionsSettings } from "@/features/connections/ConnectionInstructions";
 import { HonchoWorkspaceSettings } from "@/features/connections/HonchoWorkspaceSettings";
-import { BrowserUseSettingsPanel } from "./app-detail/BrowserUseSettingsPanel";
 import { isRetiredComposioConnection, RETIRED_COMPOSIO_MESSAGE, isRemoteMcpConnectorId, isRemoteMcpConnectorMethod } from "@paperclipai/shared";
 import { RemoteMcpManagement } from "@/features/connections/remote-mcp/RemoteMcpManagement";
 import { remoteMcpProviders } from "@/features/connections/remote-mcp/providers";
@@ -14,9 +12,10 @@ import { EmailConnectionInboxes } from "./chat/EmailEndpointSetup";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, Pencil } from "lucide-react";
 import type {
+  ToolApplication,
   ToolConnection,
   ToolPolicy,
-  ToolProfileConfiguration,
+  ToolProfileWithDetails,
 } from "@paperclipai/shared";
 import {
   connectionDisplaySecondaryHint,
@@ -29,7 +28,6 @@ import { useCompany } from "@/context/CompanyContext";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { useToast } from "@/context/ToastContext";
 import { queryKeys } from "@/lib/queryKeys";
-import { retryTransientOnly } from "@/lib/query-client";
 import { consumeSkillSourceReturn } from "@/lib/skill-source-connect-return";
 import { toolsApi } from "@/api/tools";
 import { agentsApi } from "@/api/agents";
@@ -38,7 +36,6 @@ import { buildCompanyUserProfileMap } from "@/lib/company-members";
 import { installStateFrom, type InstallState } from "@/lib/tool-installs";
 import { navigateTopLevel } from "@/lib/browserNavigation";
 import { prepareOAuthNavigation, savePendingCloudHandoff } from "@/lib/oauthHandoff";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -52,7 +49,6 @@ import {
   appDefinitionLogoUrl,
   appDefinitionName,
   appDefinitionSlug,
-  galleryEntryFor,
   type AppGalleryDisplayEntry,
 } from "./app-definition-display";
 import { appTabHref, appTabLabel, isAppTabKey, type AppTabKey } from "./app-tabs";
@@ -65,7 +61,6 @@ import { isAppAggregator } from "@paperclipai/shared/aggregator-apps";
 import { actionPermissionMutation } from "./app-detail/action-permissions";
 import { RailwayAccessPanel } from "./app-detail/RailwayAccessPanel";
 import { ReviewPanel } from "./app-detail/ReviewPanel";
-import { AccessRetryBanner } from "./app-detail/AccessRetryBanner";
 import {
   ReconnectCard,
   DangerZone,
@@ -77,22 +72,16 @@ import {
   connectionDisplayNameForOwner,
   connectionOwnerProfile,
 } from "./connection-owner";
-import { describeError } from "@/api/errors";
 
 export { connectionAddress, connectionTransportLabel };
 
 export function AppDetail(props: { renderActions?: (connection: ToolConnection) => ReactNode; renderAgentSettings?: (connection: ToolConnection) => ReactNode; renderConnectionSettings?: (connection: ToolConnection) => ReactNode; onReconnect?: (connection: ToolConnection) => void } = {}) {
   const { connectionId = "" } = useParams<{ connectionId: string }>();
   const connection = useQuery({ queryKey: queryKeys.tools.connection(connectionId), queryFn: () => toolsApi.getConnection(connectionId), enabled: !!connectionId });
-  const view = useQueryView(connection);
-  if (connection.isPending || view.kind === "reconnecting") return <p role="status">Loading connection…</p>;
-  if (view.kind === "error" && view.errorKind === "not_found") return <AppNotFound />;
-  if (view.kind === "error") {
-    return <QueryErrorState size="page" error={connection.error} action="load the connection" onRetry={view.retry} retrying={view.isFetching} />;
-  }
+  if (connection.isPending) return <p role="status">Loading connection…</p>;
+  if (connection.error) return <p role="alert">{connection.error.message}</p>;
   const pluginKey = connection.data && aiConnectionRouterPluginKey(connection.data);
-  // Keyed so page state, such as a failed refresh's recovery link, never carries over to another connection.
-  return pluginKey ? <AiConnectionPoolConnector pluginKey={pluginKey} connection={connection.data} /> : <StandardAppDetail key={connectionId} {...props} />;
+  return pluginKey ? <AiConnectionPoolConnector pluginKey={pluginKey} connection={connection.data} /> : <StandardAppDetail {...props} />;
 }
 
 function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectionSettings, onReconnect }: {
@@ -140,9 +129,9 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
     enabled: !!connectionId && needsCatalog,
   });
   const profilesQuery = useQuery({
-    queryKey: queryKeys.tools.connectionProfileConfiguration(selectedCompanyId ?? "__none__", connectionId),
-    queryFn: () => toolsApi.listConnectionProfileConfiguration(connectionId),
-    enabled: !!selectedCompanyId && !!connectionId && (activeTab === "review" || activeTab === "permissions"),
+    queryKey: queryKeys.tools.profiles(selectedCompanyId ?? "__none__"),
+    queryFn: () => toolsApi.listProfiles(selectedCompanyId!),
+    enabled: !!selectedCompanyId && (activeTab === "review" || activeTab === "permissions"),
   });
   const policiesQuery = useQuery({
     queryKey: queryKeys.tools.policies(selectedCompanyId ?? "__none__"),
@@ -164,17 +153,9 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
   // the banner must not offer that action to anyone else.
   const grantsQuery = useQuery({
     queryKey: queryKeys.tools.connectionGrants(connectionId),
-    queryFn: ({ signal }) => toolsApi.listConnectionGrants(connectionId, { signal }),
-    retry: retryTransientOnly(1),
+    queryFn: () => toolsApi.listConnectionGrants(connectionId),
     enabled: !!connectionId && !!activeTab,
   });
-  const connectionView = useQueryView(connectionQuery);
-  const installsView = useQueryView(installsQuery);
-  const catalogView = useQueryView(catalogQuery);
-  const profilesView = useQueryView(profilesQuery);
-  const policiesView = useQueryView(policiesQuery);
-  const agentsView = useQueryView(agentsQuery);
-  const grantsView = useQueryView(grantsQuery);
 
   const connection = connectionQuery.data;
   const application = connection
@@ -217,10 +198,9 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
       && grantsQuery.data?.capabilities.canConnectAsCurrentUser,
     )
     : grantsQuery.data?.capabilities.canConfigure === true;
-  const grantsPending = grantsQuery.isLoading || grantsView.kind === "reconnecting";
-  const reconnectUnavailableMessage = grantsPending
+  const reconnectUnavailableMessage = grantsQuery.isLoading
     ? "Checking who can reconnect this identity…"
-    : grantsView.kind === "error"
+    : grantsQuery.isError
       ? "We couldn't verify who can reconnect this identity. Reload the page to try again."
       : managedIdentityGrant?.kind === "user"
         && managedPersonalUserId !== grantsQuery.data?.currentUserId
@@ -303,7 +283,7 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
       queryClient.invalidateQueries({ queryKey: queryKeys.apps.attention(selectedCompanyId!) });
       navigate("/apps");
     },
-    onError: (error) => pushToast({ title: "Couldn't disconnect", body: describeError(error).body, tone: "error" }),
+    onError: (error) => pushToast({ title: "Couldn't disconnect", body: error instanceof Error ? error.message : "Please try again.", tone: "error" }),
   });
   const [pending, setPending] = useState(false);
   const persist = useMutation({
@@ -336,7 +316,7 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
     onError: (error) =>
       pushToast({
         title: "Couldn't save that",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Please try again.",
         tone: "error",
       }),
     onSettled: () => setPending(false),
@@ -355,7 +335,7 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
     onError: (error) =>
       pushToast({
         title: "Couldn't rename the app",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Please try again.",
         tone: "error",
       }),
   });
@@ -372,7 +352,7 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
       } catch (error) {
         pushToast({
           title: "Couldn't start sign-in",
-          body: describeError(error).body,
+          body: error instanceof Error ? error.message : "Please try again.",
           tone: "error",
         });
       }
@@ -380,7 +360,7 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
     onError: (error) =>
       pushToast({
         title: "Couldn't start sign-in",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Please try again.",
         tone: "error",
       }),
   });
@@ -414,7 +394,7 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
       } catch (error) {
         pushToast({
           title: "Couldn't start sign-in",
-          body: describeError(error).body,
+          body: error instanceof Error ? error.message : "Please try again.",
           tone: "error",
         });
       }
@@ -422,7 +402,7 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
     onError: (error) =>
       pushToast({
         title: "Couldn't start sign-in",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Please try again.",
         tone: "error",
       }),
   });
@@ -447,7 +427,7 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
       });
     },
     onError: (error) =>
-      setAudienceError(describeError(error).body),
+      setAudienceError(error instanceof Error ? error.message : "We couldn't save that audience."),
   });
 
   const refreshTools = useMutation({
@@ -472,7 +452,7 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
     onError: (error) =>
       pushToast({
         title: "Couldn't refresh actions",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Please try again.",
         tone: "error",
       }),
   });
@@ -488,17 +468,11 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
         tone: "success",
       });
     },
-    onError: (error) => {
-      // The failed check is saved on the connection; refetch so the banner
-      // shows it next to any GitHub recovery link.
-      queryClient.invalidateQueries({ queryKey: queryKeys.tools.connection(connectionId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.apps.attention(selectedCompanyId!) });
-      pushToast({
-        title: "Couldn't refresh GitHub access",
-        body: describeError(error).body,
-        tone: "error",
-      });
-    },
+    onError: (error) => pushToast({
+      title: "Couldn't refresh GitHub access",
+      body: error instanceof Error ? error.message : "Please try again.",
+      tone: "error",
+    }),
   });
 
   const apply = (mutate: {
@@ -538,7 +512,7 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
   if (!selectedCompanyId) {
     return <div className="p-6 text-sm text-muted-foreground">Select an organization to manage apps.</div>;
   }
-  if (connectionQuery.isLoading || connectionView.kind === "reconnecting") {
+  if (connectionQuery.isLoading) {
     return (
       <div className="max-w-3xl space-y-4">
         <Skeleton className="h-10 w-56" />
@@ -547,11 +521,16 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
       </div>
     );
   }
-  if (connectionView.kind === "error" && connectionView.errorKind === "not_found") return <AppNotFound />;
-  if (connectionView.kind === "error") {
-    return <AppReadError size="page" action="load the connection" failure={connectionView} />;
+  if (!connection) {
+    return (
+      <div className="max-w-3xl p-6">
+        <p className="text-sm text-muted-foreground">We couldn't find that app.</p>
+        <Button className="mt-4" variant="outline" onClick={() => navigate("/apps")}>
+          Back to connectors
+        </Button>
+      </div>
+    );
   }
-  if (!connection) return <AppNotFound />;
 
   if (isRetiredComposioConnection(connection)) {
     return <div className="max-w-4xl space-y-6 pb-12">
@@ -581,15 +560,10 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
   const canChange = active.filter((e) => !e.isReadOnly);
   const actionsContent = renderActions?.(connection) ?? (connection.connectionPurpose === "ai" ? <ManagedAiConnectionDetails connection={connection} /> : undefined);
   const actionCount = actionsContent !== undefined ? null : catalogQuery.data ? active.length : null;
-  const reviewViews = [catalogView, profilesView, policiesView];
-  const permissionsViews = [...reviewViews, installsView, agentsView];
-  const reviewLoading = catalogQuery.isLoading || profilesQuery.isLoading || policiesQuery.isLoading
-    || reviewViews.some((view) => view.kind === "reconnecting");
-  const permissionsLoading = reviewLoading || installsQuery.isLoading || agentsQuery.isLoading
-    || permissionsViews.some((view) => view.kind === "reconnecting");
-  // Only a real failure replaces the panel; a transient refetch failure keeps the loaded tools.
-  const reviewFailure = reviewViews.find((view) => view.kind === "error");
-  const permissionsFailure = permissionsViews.find((view) => view.kind === "error");
+  const reviewLoading = catalogQuery.isLoading || profilesQuery.isLoading || policiesQuery.isLoading;
+  const permissionsLoading = reviewLoading || installsQuery.isLoading || agentsQuery.isLoading;
+  const reviewFailed = catalogQuery.isError || profilesQuery.isError || policiesQuery.isError;
+  const permissionsFailed = reviewFailed || installsQuery.isError || agentsQuery.isError;
 
   return (
     <div className="max-w-4xl space-y-10 pb-12">
@@ -617,12 +591,12 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
       />
 
       {status.tone === "attention" && connection.requiresReauthorization === false && (
-        <AccessRetryBanner
-          message={connection.healthMessage}
-          error={refreshGitHubAccess.error}
-          pending={refreshGitHubAccess.isPending}
-          onRetry={() => refreshGitHubAccess.mutate()}
-        />
+        <div role="status">
+          <p>{connection.healthMessage || "GitHub access could not be checked. Try again."}</p>
+          <Button variant="outline" disabled={refreshGitHubAccess.isPending} onClick={() => refreshGitHubAccess.mutate()}>
+            Retry access
+          </Button>
+        </div>
       )}
       {needsReconnect && (
         <ReconnectCard
@@ -640,8 +614,8 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
       )}
 
       {activeTab === "review" && (
-        reviewFailure
-          ? <AppReadError failure={reviewFailure} onRetry={() => {
+        reviewFailed
+          ? <ToolsLoadError onRetry={() => {
               void catalogQuery.refetch();
               void profilesQuery.refetch();
               void policiesQuery.refetch();
@@ -656,8 +630,8 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
             />
       )}
       {activeTab === "permissions" && (
-        permissionsFailure
-          ? <AppReadError failure={permissionsFailure} onRetry={() => {
+        permissionsFailed
+          ? <ToolsLoadError onRetry={() => {
               void catalogQuery.refetch();
               void profilesQuery.refetch();
               void policiesQuery.refetch();
@@ -671,7 +645,6 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
                 ? <ConnectedAggregatorApps key={connection.id} connection={connection} /> : null}
               {connection.config?.sourceTemplateKey === "honcho" && <HonchoWorkspaceSettings key={connection.id} connection={connection} canConfigure={grantsQuery.data?.capabilities?.canConfigure ?? false} />}
               {renderConnectionSettings?.(connection)}
-              {connection.config?.sourceTemplateKey === "browser-use-cloud" && <BrowserUseSettingsPanel connection={connection} grants={grantsQuery.data} />}
               {connection.config?.sourceTemplateKey === "railway" && <RailwayAccessPanel connection={connection} grants={grantsQuery.data} />}
               {connection.config?.provider === "agentmail" && <EmailConnectionInboxes companyId={connection.companyId} connectionId={connection.id} canConfigure={grantsQuery.data?.capabilities?.canConfigure ?? false} />}
               {connection.config?.provider === "agentmail" ? <EmailConnectionAccess companyId={connection.companyId} connectionId={connection.id} agents={agents} /> : <>
@@ -684,8 +657,8 @@ function StandardAppDetail({ renderActions, renderAgentSettings, renderConnectio
                   ? agents.find((agent) => agent.id === managedIdentityGrant.subjectAgentId) ?? null
                   : null}
                 grantsQuery={grantsQuery.data}
-                loading={grantsPending}
-                error={grantsView.kind === "error"}
+                loading={grantsQuery.isLoading}
+                error={grantsQuery.isError}
                 connectPending={startPersonalAuth.isPending || startOAuth.isPending}
                 audiencePending={replaceAudience.isPending}
                 audienceError={audienceError}
@@ -876,6 +849,14 @@ function ToolsLoading({ mcpActions = false }: { mcpActions?: boolean }) {
   );
 }
 
+function ToolsLoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="space-y-3 py-8">
+      <p className="text-sm text-destructive">Couldn’t load tools for this app.</p>
+      <Button size="sm" variant="outline" onClick={onRetry}>Try again</Button>
+    </div>
+  );
+}
 
 function unverifiedRemoteHost(connection: ToolConnection): string | null {
   const sourceTemplateKey = connection.config?.sourceTemplateKey ?? connection.transportConfig.sourceTemplateKey;
@@ -930,7 +911,7 @@ function StatusBadge({ status }: { status: StatusInfo }) {
   );
 }
 
-function enabledCatalogIds(profile: ToolProfileConfiguration | undefined): Set<string> {
+function enabledCatalogIds(profile: ToolProfileWithDetails | undefined): Set<string> {
   const ids = new Set<string>();
   for (const entry of profile?.entries ?? []) {
     if (entry.effect === "include" && entry.catalogEntryId) ids.add(entry.catalogEntryId);
@@ -966,7 +947,7 @@ function askFirstCatalogIds(policies: ToolPolicy[], connectionId: string): Set<s
  * one that agrees with what the tab displays.
  */
 function accessFrom(
-  profile: ToolProfileConfiguration | undefined,
+  profile: ToolProfileWithDetails | undefined,
   install: InstallState,
 ): AccessDraft {
   const bindings = profile?.bindings ?? [];
@@ -988,4 +969,21 @@ function accessIncludingInstalls(next: AccessDraft, install: InstallState): Acce
     mode: "specific",
     agentIds: new Set([...next.agentIds, ...install.agentIds]),
   };
+}
+
+function galleryEntryFor(
+  apps: AppGalleryDisplayEntry[],
+  connection: ToolConnection | undefined,
+  application: ToolApplication | undefined,
+): AppGalleryDisplayEntry | null {
+  if (!connection) return null;
+  const sourceSlug = appApplicationSourceSlug(application) ?? appConnectionSourceSlug(connection);
+  if (sourceSlug) {
+    const keyed = apps.find((app) => appDefinitionSlug(app) === sourceSlug);
+    if (keyed) return keyed;
+  }
+  const name = connection.name.toLowerCase();
+  return apps.find((app) => appDefinitionName(app).toLowerCase() === name) ??
+    apps.find((app) => appDefinitionSlug(app) === name) ??
+    null;
 }

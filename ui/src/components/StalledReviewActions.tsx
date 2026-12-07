@@ -24,8 +24,6 @@ interface StalledReviewActionsProps {
    * approve" is what every issue already does.
    */
   reviewPolicy?: IssueReviewPolicy | null;
-  /** Explicit task-level wording where a separate asset approval may already exist. */
-  approveLabel?: string;
   className?: string;
 }
 
@@ -38,8 +36,7 @@ const ACTION_PAST_TENSE: Record<StalledReviewDecisionAction, string> = {
 /**
  * The three review verbs an operator can take on a *stalled* in-review issue —
  * one with no reviewer, interaction, approval, or monitor path left (PAP-16080
- * §4.4). Shared by the issue-page review panel and the /decisions card so both
- * surfaces resolve the same way: POST /issues/:id/stalled-review-decision.
+ * §4.4). The issue review panel submits these through the stalled-review endpoint.
  *
  * `request_changes` requires a note (mirrors `stalledReviewDecisionSchema`);
  * `approve` and `send_back` take the note optionally. Approve → `done`; the
@@ -51,7 +48,6 @@ export function StalledReviewActions({
   footerSlot,
   onResolved,
   reviewPolicy,
-  approveLabel = "Approve",
   className,
 }: StalledReviewActionsProps) {
   const queryClient = useQueryClient();
@@ -161,7 +157,7 @@ export function StalledReviewActions({
             ) : (
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
             )}
-            {approveLabel}
+            Approve
           </Button>
         </div>
       </div>

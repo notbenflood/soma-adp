@@ -61,12 +61,7 @@ export async function resolveInstructionActor(
   }
   if (actor.runId) {
     const [run] = await db
-      .select({
-        id: heartbeatRuns.id,
-        companyId: heartbeatRuns.companyId,
-        responsibleUserId: heartbeatRuns.responsibleUserId,
-        activeIdentityContextId: heartbeatRuns.activeIdentityContextId,
-      })
+      .select()
       .from(heartbeatRuns)
       .where(
         and(

@@ -1,9 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, exists, inArray, isNotNull, ne, not, notInArray, or, sql } from "drizzle-orm";
-import {
-  heartbeatRunEvents, heartbeatRuns, nativeRunFinalizations, nativeRunnerCheckpoints, nativeRunResults, type Db,
-} from "@paperclipai/db";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { heartbeatRunEvents, heartbeatRuns, type Db } from "@paperclipai/db";
 import type {
   NativeExecutionInput,
   PersistedNativeSession,
@@ -31,28 +29,24 @@ export function nativeRuntimeContractForProvider(
  */
 export function nativeToolContractFingerprintForTarget(
   executionTargetKind: NativeToolExecutionTargetKind,
-  providerKind?: NativeExecutionInput["provider"]["kind"],
 ): string {
   return `sha256:${createHash("sha256")
     .update(
       JSON.stringify({
-        schema: "paperclip.native-tool-contract.v18",
+        schema: "paperclip.native-tool-contract.v17",
         executionTargetKind,
         advertisementPolicy: {
           // Direct provider threads retain declarations from thread/start.
           // Keep this explicit so changing a tool from conditional to stable
           // advertisement rotates checkpoints even when its schema is unchanged.
-          readCurrentWakeComments: "always_advertised_binding_gated.v2",
+          readCurrentWakeComments: "always_advertised_binding_gated.v1",
           historicalChatAttachments:
             "always_advertised_conversation_binding_gated.v1",
           registerDeliverable: "verified_local_or_remote_workspace.v2",
-          readChatAttachment: "always_advertised_run_scope_local_staging.v2",
+          readChatAttachment: "always_advertised_run_scope_local_staging.v1",
           structuredHumanInput:
             "always_advertised_run_issue_agent_binding_gated_current_task_description.v2",
           semanticCompletion: "finish_accessible_deliverable_evidence.v4",
-          ...(providerKind === "opencode"
-            ? { opencodeAssignedMcpTools: "server_gateway_prp_on_demand_exact_names.v2" }
-            : {}),
           connectorTools: "assigned_resources_and_pinned_skill_bundle.v1",
           chatTaskTools: "durable_task_binding_and_accepted_origin.v1",
           githubResponses: "bound_working_comment_progress_and_final.v1",
@@ -93,10 +87,6 @@ export function nativeToolContractFingerprintForTarget(
 /** Default local-target fingerprint retained for callers and test fixtures. */
 export const NATIVE_TOOL_CONTRACT_FINGERPRINT =
   nativeToolContractFingerprintForTarget("local");
-
-/** The runner proved that this run's saved provider session cannot be
- * restored by the current runner build. Its checkpoint is not resumable. */
-export const NATIVE_PROVIDER_STATE_INCOMPATIBLE = "native_provider_state_incompatible";
 
 function record(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -192,16 +182,6 @@ export function selectNativeSessionResumeRun<
   return null;
 }
 
-const NATIVE_SESSION_PROVIDER_EVENT_TYPES = [
-  "harness.ready",
-  "session.started",
-  "session.resumed",
-  "session.updated",
-  "turn.started",
-  "provider.event",
-  "provider.rpc_result",
-];
-
 export async function nativeSessionProviderEvidence(
   db: Pick<Db, "select">,
   runIds: string[],
@@ -213,129 +193,34 @@ export async function nativeSessionProviderEvidence(
     .where(
       and(
         inArray(heartbeatRunEvents.runId, runIds),
-        inArray(heartbeatRunEvents.eventType, NATIVE_SESSION_PROVIDER_EVENT_TYPES),
+        inArray(heartbeatRunEvents.eventType, [
+          "harness.ready",
+          "session.started",
+          "session.resumed",
+          "session.updated",
+          "turn.started",
+          "provider.event",
+          "provider.rpc_result",
+        ]),
       ),
     )
     .groupBy(heartbeatRunEvents.runId);
   return new Set(rows.map((row) => row.runId));
 }
 
-type NativeSessionResumeSelection = {
-  companyId: string;
-  agentId: string;
-  issueId: string;
-  normalizedSessionId: string;
-  currentRunId?: string;
-  beforeCreatedAt: Date;
-  /** Recovery discovery must retain an ineligible newest progress barrier. */
-  includeProgressBarrier?: boolean;
-};
-
-const NATIVE_RESUME_CANDIDATE_WINDOW = 32;
-const INHERITED_CHECKPOINT_SOURCE_FIELDS = ["backendKind", "driverKind", "sessionId", "providerSessionId"] as const;
-
-export async function findNativeSessionResumeRun(db: Db, input: NativeSessionResumeSelection) {
-  if (!isNativeSessionId(input.normalizedSessionId)) return null;
-  const barrier = await selectNativeSessionResumeBarrier(db, input, []);
-  // A follow-up that failed before any provider or controller work holds only
-  // the checkpoint it inherited. Select its source instead, but only when
-  // every skipped run proves that and inherited exactly that source session.
-  const skipped: NonNullable<typeof barrier>[] = [];
-  let selected = barrier;
-  while (selected && skipped.length < NATIVE_RESUME_CANDIDATE_WINDOW &&
-      await isUnstartedInheritedFollowUp(db, input, selected)) {
-    skipped.push(selected);
-    selected = await selectNativeSessionResumeBarrier(db, input, skipped.map(run => run.id));
-  }
-  if (!skipped.length) return selected;
-  const source = record(selected?.runnerProfileJson.sessionCheckpoint);
-  const inherited = selected !== null && typeof source.sessionId === "string" && skipped.every(run => {
-    const checkpoint = record(run.runnerProfileJson.sessionCheckpoint);
-    return INHERITED_CHECKPOINT_SOURCE_FIELDS.every(field => checkpoint[field] === source[field]);
-  });
-  return inherited ? selected : barrier;
-}
-
-/** The run row, its coordinator, and the absence of controller checkpoints,
- * results and provider events together prove no provider work started. */
-async function isUnstartedInheritedFollowUp(
+export async function findNativeSessionResumeRun(
   db: Db,
-  input: NativeSessionResumeSelection,
-  run: { id: string; runtimeMode: string | null; status: string; processPid: number | null;
-    processGroupId: number | null; processStartedAt: Date | null; runnerProfileJson: { sessionCheckpoint: unknown; nativeControllerRecovery: unknown } },
-): Promise<boolean> {
-  const checkpoint = record(run.runnerProfileJson.sessionCheckpoint);
-  const identity = record(checkpoint.identity);
-  if (run.runtimeMode !== "native" || run.status !== "failed" || run.processPid !== null ||
-      run.processGroupId !== null || run.processStartedAt !== null || run.runnerProfileJson.nativeControllerRecovery != null ||
-      identity.runId !== run.id || identity.sessionId !== input.normalizedSessionId || checkpoint.cursor !== null) return false;
-  const [evidence] = await db.select({
-    executionRecovery: sql<unknown>`${heartbeatRuns.resultJson}->'executionRecovery'`,
-    phase: nativeRunFinalizations.phase,
-    resultId: nativeRunFinalizations.resultId,
-    leaseOwner: nativeRunFinalizations.leaseOwner,
-    controllerPid: nativeRunFinalizations.controllerPid,
-    controllerCheckpoint: sql<boolean>`exists (select 1 from ${nativeRunnerCheckpoints}
-      where ${nativeRunnerCheckpoints.companyId} = ${heartbeatRuns.companyId} and ${nativeRunnerCheckpoints.runId} = ${heartbeatRuns.id})`,
-    result: sql<boolean>`exists (select 1 from ${nativeRunResults}
-      where ${nativeRunResults.companyId} = ${heartbeatRuns.companyId} and ${nativeRunResults.runId} = ${heartbeatRuns.id})`,
-  }).from(heartbeatRuns).innerJoin(nativeRunFinalizations, and(
-    eq(nativeRunFinalizations.runId, heartbeatRuns.id), eq(nativeRunFinalizations.companyId, heartbeatRuns.companyId),
-    eq(nativeRunFinalizations.issueId, input.issueId),
-  )).where(and(eq(heartbeatRuns.id, run.id), eq(heartbeatRuns.companyId, input.companyId),
-    eq(heartbeatRuns.agentId, input.agentId), eq(heartbeatRuns.nativeIssueId, input.issueId)));
-  const recovery = record(evidence?.executionRecovery);
-  return Boolean(evidence && recovery.kind === "bootstrap" && recovery.providerWorkStarted === false &&
-    evidence.phase === "terminal_failure" && evidence.resultId === null && evidence.leaseOwner === null &&
-    evidence.controllerPid === null && !evidence.controllerCheckpoint && !evidence.result &&
-    !(await nativeSessionProviderEvidence(db, [run.id])).has(run.id));
-}
-
-async function selectNativeSessionResumeBarrier(db: Db, input: NativeSessionResumeSelection, skippedRunIds: string[]) {
-  const candidates = db.$with("native_resume_candidates").as(db
-    .select({
-      id: heartbeatRuns.id,
-      runtimeMode: heartbeatRuns.runtimeMode,
-      status: heartbeatRuns.status,
-      createdAt: heartbeatRuns.createdAt,
-      processPid: heartbeatRuns.processPid,
-      processGroupId: heartbeatRuns.processGroupId,
-      processStartedAt: heartbeatRuns.processStartedAt,
-      hasCheckpoint: sql<boolean>`coalesce(${heartbeatRuns.runnerProfileJson}->'sessionCheckpoint' <> 'null'::jsonb, false)`.as("has_checkpoint"),
-    })
-    .from(heartbeatRuns)
-    .where(
-      and(
-        input.currentRunId ? ne(heartbeatRuns.id, input.currentRunId) : undefined,
-        eq(heartbeatRuns.companyId, input.companyId),
-        eq(heartbeatRuns.agentId, input.agentId),
-        eq(heartbeatRuns.nativeIssueId, input.issueId),
-        eq(heartbeatRuns.nativeSessionId, input.normalizedSessionId),
-      ),
-    )
-    .orderBy(desc(heartbeatRuns.createdAt), desc(heartbeatRuns.id))
-    .limit(NATIVE_RESUME_CANDIDATE_WINDOW));
-  const terminalStatuses = [...LEGACY_RETRY_SOURCE_TERMINAL_STATUSES];
-  const barrier = db.$with("native_resume_barrier").as(db
-    .select()
-    .from(candidates)
-    .where(and(skippedRunIds.length ? notInArray(candidates.id, skippedRunIds) : undefined, or(
-      ne(candidates.runtimeMode, "native"),
-      not(inArray(candidates.status, terminalStatuses)),
-      candidates.hasCheckpoint,
-      isNotNull(candidates.processPid),
-      isNotNull(candidates.processGroupId),
-      isNotNull(candidates.processStartedAt),
-      exists(db.select({ runId: heartbeatRunEvents.runId })
-        .from(heartbeatRunEvents)
-        .where(and(
-          eq(heartbeatRunEvents.runId, candidates.id),
-          inArray(heartbeatRunEvents.eventType, NATIVE_SESSION_PROVIDER_EVENT_TYPES),
-        ))),
-    )))
-    .orderBy(desc(candidates.createdAt), desc(candidates.id))
-    .limit(1));
-  const [run] = await db.with(candidates, barrier)
+  input: {
+    companyId: string;
+    agentId: string;
+    issueId: string;
+    normalizedSessionId: string;
+    currentRunId: string;
+    beforeCreatedAt: Date;
+  },
+) {
+  if (!isNativeSessionId(input.normalizedSessionId)) return null;
+  const runs = await db
     .select({
       id: heartbeatRuns.id,
       companyId: heartbeatRuns.companyId,
@@ -345,48 +230,38 @@ async function selectNativeSessionResumeBarrier(db: Db, input: NativeSessionResu
       nativeIssueId: heartbeatRuns.nativeIssueId,
       runtimeMode: heartbeatRuns.runtimeMode,
       status: heartbeatRuns.status,
-      errorCode: heartbeatRuns.errorCode,
       createdAt: heartbeatRuns.createdAt,
       processPid: heartbeatRuns.processPid,
       processGroupId: heartbeatRuns.processGroupId,
       processStartedAt: heartbeatRuns.processStartedAt,
-      runnerProfileJson: sql<{
-        nativeToolContractFingerprint: unknown;
-        nativeExecutionInput: unknown;
-        sessionCheckpoint: unknown;
-        nativeControllerRecovery: unknown;
-      }>`jsonb_build_object(
-        'nativeToolContractFingerprint', ${heartbeatRuns.runnerProfileJson}->'nativeToolContractFingerprint',
-        'nativeExecutionInput', ${heartbeatRuns.runnerProfileJson}->'nativeExecutionInput',
-        'sessionCheckpoint', ${heartbeatRuns.runnerProfileJson}->'sessionCheckpoint',
-        'nativeControllerRecovery', ${heartbeatRuns.runnerProfileJson}->'nativeControllerRecovery'
-      )`,
-      contextSnapshot: sql<{
-        paperclipWake: unknown;
-        paperclipIssue: unknown;
-      }>`jsonb_build_object(
-        'paperclipWake', ${heartbeatRuns.contextSnapshot}->'paperclipWake',
-        'paperclipIssue', case when jsonb_typeof(${heartbeatRuns.contextSnapshot}->'paperclipIssue') = 'object'
-          then (select coalesce(jsonb_object_agg(brief.key, brief.value), '{}'::jsonb)
-            from jsonb_each(${heartbeatRuns.contextSnapshot}->'paperclipIssue') as brief
-            where brief.key in ('id', 'title', 'description')) else ${heartbeatRuns.contextSnapshot}->'paperclipIssue' end
+      runnerProfileJson: heartbeatRuns.runnerProfileJson,
+      contextSnapshot: heartbeatRuns.contextSnapshot,
+      contextCompacted: sql<boolean>`exists (
+        select 1 from ${heartbeatRunEvents}
+        where ${heartbeatRunEvents.runId} = "heartbeat_runs"."id"
+          and ${heartbeatRunEvents.eventType} = 'context.compacted'
       )`,
     })
     .from(heartbeatRuns)
-    .innerJoin(barrier, eq(heartbeatRuns.id, barrier.id))
-    .where(and(
-      ...(input.includeProgressBarrier ? [] : [
-        eq(barrier.runtimeMode, "native"),
-        inArray(barrier.status, terminalStatuses),
-        eq(barrier.hasCheckpoint, true),
-        sql`date_trunc('milliseconds', ${barrier.createdAt}) <= ${input.beforeCreatedAt.toISOString()}::timestamptz`,
-      ]),
-      sql`${heartbeatRuns.companyId}::text = ${input.companyId}`,
-      sql`${heartbeatRuns.agentId}::text = ${input.agentId}`,
-      sql`${heartbeatRuns.nativeIssueId}::text = ${input.issueId}`,
-      sql`${heartbeatRuns.nativeSessionId}::text = ${input.normalizedSessionId}`,
-    ));
-  return run ?? null;
+    .where(
+      and(
+        ne(heartbeatRuns.id, input.currentRunId),
+        eq(heartbeatRuns.companyId, input.companyId),
+        eq(heartbeatRuns.agentId, input.agentId),
+        eq(heartbeatRuns.nativeIssueId, input.issueId),
+        eq(heartbeatRuns.nativeSessionId, input.normalizedSessionId),
+      ),
+    )
+    .orderBy(desc(heartbeatRuns.createdAt), desc(heartbeatRuns.id))
+    .limit(32);
+  return selectNativeSessionResumeRun({
+    ...input,
+    runs,
+    providerEvidenceRunIds: await nativeSessionProviderEvidence(
+      db,
+      runs.map((run) => run.id),
+    ),
+  });
 }
 
 /** A preassigned session id may rotate only before immutable native admission. */
@@ -540,10 +415,28 @@ export function buildNativeExecutionWithCheckpoint(input: {
   checkpoint: PersistedNativeSession | null;
   normalizedSessionId: string;
 } {
-  const execution = input.buildExecution({
+  let execution = input.buildExecution({
     normalizedSessionId: input.normalizedSessionId,
     resumedSession: input.previousRun !== null,
   });
+  if (input.previousRun && "runtimeContext" in execution &&
+      execution.runtimeContext.prompt.revision === "paperclip-execution.v8") {
+    const previous = record(input.previousRun.runnerProfileJson).nativeExecutionInput;
+    // The v8 text edit is for fresh threads. Retain v7 for a compatible saved
+    // thread, including its exact text and digest. The rebind below still
+    // validates the rest of the runtime context and all provider authority.
+    if (record(record(record(previous).runtimeContext).prompt).revision === "paperclip-execution.v7") {
+      try {
+        const saved = parseNativeExecutionInput(previous);
+        if ("runtimeContext" in saved) {
+          const runtimeContext = { ...execution.runtimeContext, prompt: saved.runtimeContext.prompt };
+          execution = { ...execution, runtimeContext: { ...runtimeContext, aggregateDigest: canonicalNativeRuntimeContextDigest(runtimeContext) } };
+        }
+      } catch {
+        // Rebind rejects an invalid saved input and builds a fresh execution.
+      }
+    }
+  }
   // A presentation-only upgrade must not rotate a healthy provider session or
   // lose a durable goal. Keep its v4/v5 format until that session naturally ends.
   // All ordinary identity, workspace, provider, tool and recovery checks still apply.
@@ -601,7 +494,6 @@ export function rebindNativeSessionCheckpoint(input: {
     companyId: string;
     agentId: string;
     nativeSessionId: string | null;
-    errorCode?: string | null;
     runnerProfileJson: unknown;
   };
   currentExecution: NativeExecutionInput;
@@ -610,13 +502,10 @@ export function rebindNativeSessionCheckpoint(input: {
   refreshTools?: boolean;
 }): PersistedNativeSession | null {
   if (input.refreshTools && input.toolRefreshOnResume !== true) return null;
-  // The source is still the progress barrier. Its provider session cannot be
-  // restored, so the next run starts a fresh session in the same workspace.
-  if (input.previousRun.errorCode === NATIVE_PROVIDER_STATE_INCOMPATIBLE) return null;
   const previousProfile = record(input.previousRun.runnerProfileJson);
   if (
     previousProfile.nativeToolContractFingerprint !==
-    nativeToolContractFingerprintForTarget(input.executionTargetKind ?? "local", input.currentExecution.provider.kind)
+    nativeToolContractFingerprintForTarget(input.executionTargetKind ?? "local")
   ) {
     return null;
   }
@@ -684,7 +573,8 @@ export function rebindNativeSessionCheckpoint(input: {
     rawGoal !== null &&
     rawGoal !== undefined &&
     record(rawGoal).status !== "complete";
-  const providerRecoveryPolicy = hasUnfinishedGoal
+  const sharedCodexHome = "homeMode" in current && current.homeMode === "shared";
+  const providerRecoveryPolicy = hasUnfinishedGoal || sharedCodexHome
     ? ("same_session_only" as const)
     : !input.refreshTools && priorSemanticResult.reportedWorkDisposition === "yielded" &&
         priorContinuation.kind === "response_wake"

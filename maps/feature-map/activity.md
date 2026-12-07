@@ -107,3 +107,7 @@ Summary contexts omit stored prompts and expand JSON once per returned row.
 The array response and run visibility/redaction checks remain in place.
 Agent detail links resolve older runs by ID outside the recent history page.
 Sources: Source: [AuditRuns.tsx](../../ui/src/pages/audit/AuditRuns.tsx), [heartbeats.ts](../../ui/src/api/heartbeats.ts), [routines.ts](../../ui/src/api/routines.ts). Tests: [AuditRuns.test.tsx](../../ui/src/pages/audit/AuditRuns.test.tsx), [heartbeat-run-privacy-routes.test.ts](../../server/src/__tests__/heartbeat-run-privacy-routes.test.ts), [routines-service.test.ts](../../server/src/__tests__/routines-service.test.ts)
+
+### Project/task navigation variant
+
+When the optional company-navigation tree contribution is active, Work → Audit opens Dashboard as its first tab. Activity, Runs, Commentary, Costs, Budgets and Timeline remain sibling Audit tabs; explicit legacy links remain supported. With the plugin disabled, the stock Dashboard and Audit navigation remain available. Verify browser history, deep links and native page actions across both states.

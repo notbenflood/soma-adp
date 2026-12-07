@@ -1,5 +1,3 @@
-import { isEvalRemoteOrigin } from "./eval-remote-gateway.js";
-import type { AiConnectionBinding } from "../../packages/shared/src/ai-connections.js";
 import { verifyInstalledDaytonaPlugin } from "./installed-daytona-plugin.js";
 import { NATIVE_COMPLETION_BUDGET_CENTS } from "./native-completion-defaults.js";
 import path from "node:path";
@@ -8,12 +6,10 @@ import { isManagedHiringCase } from "./chat-cases.js";
 import { FixtureRegistry } from "./fixture-registry.js";
 import { isImmutableDaytonaImage } from "./catalog.js";
 import { TASK_TITLE_BUDGET_CENTS } from "./task-titles.js";
-import { CHAT_FEATURE_SUITE, CHAT_FEATURE_BUDGET_CENTS } from "./chat-feature-cases.js";
 import { codexSubscriptionAgentConfig, stageCodexSubscriptionFixture } from "./codex-subscription-fixture.js";
 import { caseReceiptTask, CASE_RECEIPT_BUDGET_CENTS, CASE_RECEIPT_RUN_TIMEOUT_MS } from "./case-receipt-cases.js";
 import { stageGrokSubscriptionFixture } from "./grok-subscription-fixture.js";
-import { pollUntil, RunnerApiHttpError, type RunnerApi } from "./api.js";
-import { assertCursorCloudQualificationBudgetOptIn, configureCursorCloudQualificationBudget, type CursorCloudQualificationBudget } from "./cursor-cloud-budget.js";
+import type { RunnerApi } from "./api.js";
 import type {
   CredentialName,
   MatrixExecution,
@@ -48,7 +44,11 @@ interface AgentRecord {
 }
 interface ManagedAccountFixture {
   connectionId: string;
-  binding: AiConnectionBinding;
+  binding: {
+    provider: "openai" | "anthropic" | "github" | "openrouter";
+    method: "api_key";
+    mode: "responsible_user";
+  };
 }
 
 interface ProjectRecord {
@@ -67,7 +67,6 @@ export interface LiveFixtureValues {
   agent: AgentRecord;
   project?: ProjectRecord;
   aiConnection?: ManagedAccountFixture;
-  qualificationBudget?: CursorCloudQualificationBudget;
   setupProbe?: { leaseId: string; durationMs: number; defaultRunner?: string };
   setupLeases?: Array<{ leaseId: string; phase: "platform" | "adapter"; durationMs: number }>;
   setupLeaseAccountingIncomplete?: boolean;
@@ -107,28 +106,21 @@ export function fixtureRuntimeCostCoverage(usage: RunnerE2ERuntimeUsage, fixture
   return { ...known, costStatus: "unavailable", costSource: "provider_cost_unavailable" };
 }
 
-export async function deleteDaytonaEnvironment(api: Pick<RunnerApi, "delete">, environmentId: string, cleanupDeadlineAt?: number) {
-  const deadlineAt = cleanupDeadlineAt ?? Date.now() + 120_000;
-  if (!Number.isFinite(deadlineAt)) throw new Error("Daytona cleanup deadline must be finite");
+export async function deleteDaytonaEnvironment(api: Pick<RunnerApi, "delete">, environmentId: string) {
+  const deadlineAt = Date.now() + 120_000;
   let lastError: unknown;
   while (Date.now() < deadlineAt) {
-    const remaining = deadlineAt - Date.now();
-    if (remaining <= 0) break;
     try {
       await api.delete(
         `/api/environments/${environmentId}?destroyReusableSandboxLeases=true`,
         {
           allowNotFound: true,
-          timeout: Math.min(30_000, remaining),
         },
       );
-      if (Date.now() >= deadlineAt) throw new Error("Daytona cleanup deadline expired");
       return;
     } catch (error) {
       lastError = error;
-      const remaining = deadlineAt - Date.now();
-      if (remaining <= 0) break;
-      await new Promise((resolve) => setTimeout(resolve, Math.min(3_000, remaining)));
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
     }
   }
   throw new Error(
@@ -144,42 +136,6 @@ export async function installFixtureDaytonaProvider(api: Pick<RunnerApi, "post">
   }, { timeout: 120_000 });
 }
 
-/** HTTP liveness after a restart does not imply the provider worker is ready. */
-export async function waitForFixtureDaytonaProvider(
-  api: Pick<RunnerApi, "get">,
-  input: { companyId: string; deadlineAt: number },
-): Promise<void> {
-  const pluginKey = "paperclip.daytona-sandbox-provider";
-  const timeout = () => {
-    const remaining = input.deadlineAt - Date.now();
-    if (remaining <= 0) throw new Error("Daytona fixture readiness deadline expired");
-    return Math.min(5_000, remaining);
-  };
-  await pollUntil({
-    label: "Daytona fixture provider readiness",
-    deadlineAt: input.deadlineAt,
-    intervalMs: 250,
-    retryOnError: error => error instanceof RunnerApiHttpError && [404, 502, 503, 504].includes(error.status),
-    load: async () => {
-      const dashboard = await api.get<{ pluginId: string; worker: { status: string } | null }>(
-        `/api/plugins/${pluginKey}/dashboard`, { timeout: timeout() },
-      );
-      const capabilities = await api.get<{ sandboxProviders?: Record<string, {
-        status?: string; source?: string; pluginKey?: string; pluginId?: string; supportsRunExecution?: boolean;
-      }> }>(`/api/companies/${input.companyId}/environments/capabilities`, { timeout: timeout() });
-      return { dashboard, provider: capabilities.sandboxProviders?.daytona };
-    },
-    accept: ({ dashboard, provider }) => dashboard.worker?.status === "running"
-      && typeof dashboard.pluginId === "string" && dashboard.pluginId.length > 0
-      && provider?.status === "supported" && provider.source === "plugin"
-      && provider.pluginKey === pluginKey && provider.pluginId === dashboard.pluginId
-      && provider.supportsRunExecution === true,
-    reject: ({ dashboard, provider }) => provider?.status === "supported"
-      && (provider.source !== "plugin" || provider.pluginKey !== pluginKey || provider.pluginId !== dashboard.pluginId)
-      ? "advertised plugin identity does not match the running provider" : undefined,
-  });
-}
-
 export async function setupLiveFixtures(input: {
   api: RunnerApi;
   execution: MatrixExecution;
@@ -187,13 +143,8 @@ export async function setupLiveFixtures(input: {
   workspacePath: string;
   credentials: Partial<Record<CredentialName, string>>;
   daytonaImage?: string;
-  cleanupDeadlineAt?: number;
-  onCompanyCreated?: (companyId: string) => Promise<void>;
 }): Promise<LiveFixtureValues> {
   const { api, execution } = input;
-  const cursorCloudQualification = execution.suite.id === "cursor-cloud" && execution.profile.provider === "cursor_cloud";
-  if (cursorCloudQualification) assertCursorCloudQualificationBudgetOptIn();
-  let qualificationBudget: CursorCloudQualificationBudget | undefined;
   const receiptSmoke = execution.suite.id === "case-handoffs" && execution.task.id === caseReceiptTask.id;
   const registry = new FixtureRegistry();
   let setupProbe: LiveFixtureValues["setupProbe"];
@@ -215,18 +166,15 @@ export async function setupLiveFixtures(input: {
   registry.register<CompanyRecord>({
     id: "company",
     async setup() {
-      const company = await api.post<CompanyRecord>("/api/companies", {
+      return api.post<CompanyRecord>("/api/companies", {
         name: `Runner E2E ${execution.id} ${input.executionNonce}`,
         description: "Ephemeral paid full-stack runner acceptance fixture",
-        budgetMonthlyCents: execution.suite.id === CHAT_FEATURE_SUITE ? CHAT_FEATURE_BUDGET_CENTS
-          : receiptSmoke ? CASE_RECEIPT_BUDGET_CENTS
+        budgetMonthlyCents: receiptSmoke ? CASE_RECEIPT_BUDGET_CENTS
           : ["native-completion", "native-instruction-consolidation", "native-connection-guidance"].includes(execution.suite.id)
           || (execution.suite.id === "everyday-workflows" && ["hire-reuse", "delegate-feedback"].includes(execution.task.id)) ? NATIVE_COMPLETION_BUDGET_CENTS
           : execution.suite.id === "task-titles" ? TASK_TITLE_BUDGET_CENTS
-          : ["cursor-cloud", "stock-harness", "task-workspaces", "case-handoffs", "feedback-persistence", "daytona-restart-continuity", "remote-workspace-storage", "rolling-web-deployment"].includes(execution.suite.id) ? 1_000 : 0,
+          : ["stock-harness", "task-workspaces", "case-handoffs"].includes(execution.suite.id) ? 1_000 : 0,
       });
-      await input.onCompanyCreated?.(company.id);
-      return company;
     },
     async teardown() {
       // The isolated instance/database is removed by the launcher. Do not call
@@ -320,20 +268,14 @@ export async function setupLiveFixtures(input: {
     },
     async teardown(environment) {
       if (execution.environment.id === "daytona") {
-        await deleteDaytonaEnvironment(api, environment.id, input.cleanupDeadlineAt);
+        await deleteDaytonaEnvironment(api, environment.id);
       }
     },
   });
 
   const managedHiring = isManagedHiringCase(execution.suite.id, execution.task.id);
   const savedCopilot = execution.profile.qualificationCandidate === "copilot";
-  const gatewayUrl = process.env.PAPERCLIP_E2E_GATEWAY_BASE_URL;
-  const gatewayToken = process.env.PAPERCLIP_E2E_GATEWAY_TOKEN;
-  const budgetedGateway = Boolean(gatewayUrl || gatewayToken);
-  if (budgetedGateway && (!gatewayUrl || !gatewayToken || !(execution.environment.id === "local" ? /^http:\/\/127\.0\.0\.1:[0-9]+$/.test(gatewayUrl)
-        : isEvalRemoteOrigin(gatewayUrl) && gatewayUrl === process.env.PAPERCLIP_E2E_REMOTE_GATEWAY_ORIGIN)
-      || !["local", "daytona"].includes(execution.environment.id) || !["core-compatibility", "feedback-persistence"].includes(execution.suite.id))) throw new Error("Unqualified fixture gateway route");
-  if (managedHiring || savedCopilot || budgetedGateway) {
+  if (managedHiring || savedCopilot) {
     registry.register<ManagedAccountFixture>({
       id: "ai-connection",
       dependencies: ["company", ...(savedCopilot ? ["environment"] : [])],
@@ -346,26 +288,22 @@ export async function setupLiveFixtures(input: {
         if (!provider) throw new Error(`Unsupported managed hiring credential ${key}`);
         const apiKey = input.credentials[key];
         if (!apiKey) throw new Error(`Missing credential ${key}`);
-        const account = await api.postSensitive<{ connectionId: string; grantId: string }>(
+        const account = await api.postSensitive<{ connectionId: string }>(
           `/api/companies/${company.id}/ai-connections`,
           {
             provider,
             method: "api_key",
             name: `Runner E2E account ${input.executionNonce}`,
-            ownership: budgetedGateway ? "shared" : "personal",
-            ...(budgetedGateway ? { routing: { kind: "gateway", protocol: provider === "anthropic" ? "messages" : "responses",
-              baseUrl: provider === "anthropic" ? gatewayUrl : `${gatewayUrl}/v1`, auth: "bearer", models: [{ id: execution.profile.model }] } } : {}),
+            ownership: "personal",
             ...(savedCopilot ? { environmentId: value<EnvironmentRecord>(resolved, "environment").id } : {}),
-            apiKey: budgetedGateway ? gatewayToken : apiKey,
+            apiKey,
             agentIds: [],
-            allAgents: budgetedGateway,
+            allAgents: false,
           },
         );
         return {
           connectionId: account.connectionId,
-          binding: budgetedGateway
-            ? { provider, method: "api_key", mode: "shared", connectionId: account.connectionId, grantId: account.grantId }
-            : { provider, method: "api_key", mode: "responsible_user" },
+          binding: { provider, method: "api_key", mode: "responsible_user" },
         };
       },
     });
@@ -378,7 +316,7 @@ export async function setupLiveFixtures(input: {
       "secrets",
       "environment",
       ...((grokSubscription || codexSubscription) ? ["subscription-login"] : []),
-      ...(managedHiring || savedCopilot || budgetedGateway ? ["ai-connection"] : []),
+      ...(managedHiring || savedCopilot ? ["ai-connection"] : []),
     ],
     async setup(resolved) {
       const company = value<CompanyRecord>(resolved, "company");
@@ -418,7 +356,7 @@ export async function setupLiveFixtures(input: {
           setupProbe.defaultRunner = selected.defaultRunner;
         }
       }
-      if (["stock-harness", "native-connection-guidance", "feedback-persistence", "daytona-restart-continuity", "remote-workspace-storage", "rolling-web-deployment"].includes(execution.suite.id)
+      if (["stock-harness", "native-connection-guidance"].includes(execution.suite.id)
         || (execution.suite.id === "everyday-workflows" && ["hire-reuse", "delegate-feedback"].includes(execution.task.id))) {
         agent.budgetMonthlyCents = 1_000;
       }
@@ -431,24 +369,19 @@ export async function setupLiveFixtures(input: {
           heartbeat: { ...((runtimeConfig.heartbeat ?? {}) as Record<string, unknown>),
             enabled: false, maxConcurrentRuns: 1, maxDailyRuns: 1, maxDailyCostCents: CASE_RECEIPT_BUDGET_CENTS } };
       }
-      if (managedHiring || savedCopilot || budgetedGateway) {
+      if (managedHiring || savedCopilot) {
         const account = value<ManagedAccountFixture>(resolved, "ai-connection");
         const config = agent.adapterConfig as Record<string, unknown>;
-        if (budgetedGateway && execution.environment.id === "daytona") config.helloProbeTimeoutSec = 300;
         delete config.env;
         agent.runtimeConfig = {
           ...(agent.runtimeConfig as Record<string, unknown>),
           aiConnection: account.binding,
         };
       }
-      const createdAgent = await api.post<AgentRecord>(
+      return api.post<AgentRecord>(
         `/api/companies/${company.id}/agents`,
         codexSubscription ? codexSubscriptionAgentConfig(agent, process.env, company.id) : agent,
       );
-      if (cursorCloudQualification) {
-        qualificationBudget = await configureCursorCloudQualificationBudget({ api, companyId: company.id, agentId: createdAgent.id });
-      }
-      return createdAgent;
     },
     async teardown() {
       // Agent state is instance-local. Daytona environment teardown below is
@@ -460,7 +393,7 @@ export async function setupLiveFixtures(input: {
     || execution.task.flow === "finalization_recovery"
     || execution.task.flow === "followup_stop_resume"
     || execution.task.flow === "warm_three_turn"
-    || (["extended-harnesses", "kimi-qualification"].includes(execution.suite.id) && execution.task.id === "file-edit-validate")) {
+    || (execution.suite.id === "extended-harnesses" && execution.task.id === "file-edit-validate")) {
     registry.register<ProjectRecord>({
       id: "project",
       dependencies: ["company", "environment"],
@@ -502,7 +435,6 @@ export async function setupLiveFixtures(input: {
     secretRefs: value<SecretReferenceMap>(setup.values, "secrets"),
     environment: value<EnvironmentRecord>(setup.values, "environment"),
     agent: value<AgentRecord>(setup.values, "agent"),
-    ...(qualificationBudget ? { qualificationBudget } : {}),
     ...(setupProbe ? { setupProbe } : {}),
     ...(setup.values.has("project")
       ? { project: value<ProjectRecord>(setup.values, "project") }

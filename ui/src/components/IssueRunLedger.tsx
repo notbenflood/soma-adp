@@ -448,6 +448,7 @@ export function IssueRunLedger({
   const { data: boardAccess } = useQuery({
     queryKey: queryKeys.access.currentBoardAccess,
     queryFn: () => accessApi.getCurrentBoardAccess(),
+    retry: false,
   });
   const { data: runs } = useQuery({
     queryKey: queryKeys.issues.runs(issueId),
@@ -483,6 +484,7 @@ export function IssueRunLedger({
     queryKey: queryKeys.providerTraceMetadata(companyId, traceRunIds),
     queryFn: () => heartbeatsApi.providerTraceMetadata(companyId, traceRunIds),
     enabled: canInspectProviderTrace && traceRunIds.length > 0,
+    retry: false,
   });
   const providerTraceMetadata = useMemo(
     () => new Map((providerTraceRows ?? []).map((trace) => [trace.runId, trace])),
@@ -840,7 +842,6 @@ export function IssueRunLedgerContent({
               );
             }
             const run = item.run;
-            const nextAction = run.execution ? run.execution.nextAction : run.nextAction;
             const liveness = livenessCopyForRun(run);
             const stopReason = stopReasonLabel(run);
             const duration = formatDuration(run.startedAt, run.finishedAt);
@@ -1000,13 +1001,13 @@ export function IssueRunLedgerContent({
                   />
                 ) : null}
 
-                {nextAction ? (
+                {run.nextAction ? (
                   <div className="min-w-0 rounded-md bg-accent/40 px-2 py-1.5 text-xs leading-5">
                     <span className="font-medium text-foreground">
                       Next action:{" "}
                     </span>
                     <span className="break-words text-muted-foreground">
-                      {nextAction}
+                      {run.nextAction}
                     </span>
                   </div>
                 ) : null}

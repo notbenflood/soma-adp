@@ -45,9 +45,9 @@ describe("new project colors", () => {
     vi.mocked(projectsApi.create)
       .mockRejectedValueOnce(new Error("Try again"))
       .mockResolvedValueOnce({ id: "project-created" } as Awaited<ReturnType<typeof projectsApi.create>>);
-    const onClose = vi.fn();
+    const onClose = vi.fn(), onCreated = vi.fn();
     act(() => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>
-      <NewProjectForm companyId="company-1" onClose={onClose} />
+      <NewProjectForm companyId="company-1" onClose={onClose} onCreated={onCreated} />
     </QueryClientProvider>));
     const previewColor = container.querySelector<HTMLElement>('span[style]')!.style.backgroundColor;
     const input = container.querySelector<HTMLInputElement>('input[aria-label="Project name"]')!;
@@ -68,5 +68,6 @@ describe("new project colors", () => {
     expect(vi.mocked(projectsApi.create).mock.calls[1][1]).toEqual({ name: "Colorful project", color: firstColor, status: "planned", repositoryIds: [] });
     expect(getLastProjectId("company-1")).toBe("project-created");
     expect(onClose).toHaveBeenCalledOnce();
+    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({id:"project-created"}));
   });
 });

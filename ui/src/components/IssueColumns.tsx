@@ -1,6 +1,6 @@
 import { AgentIdentity } from "@/components/AgentIdentity";
 import type { AvatarAgent } from "./AgentAvatar";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { deriveOriginatingActor, type Issue } from "@paperclipai/shared";
 import { Columns3 } from "lucide-react";
 import { pickTextColorForPillBg } from "@/lib/color-contrast";
@@ -73,13 +73,13 @@ export function issueActivityText(issue: Issue): string {
 function issueTrailingGridTemplate(columns: InboxIssueColumn[]): string {
   return columns
     .map((column) => {
-      if (column === "assignee") return "minmax(6rem, 8rem)";
-      if (column === "kickedOffBy") return "minmax(6rem, 8rem)";
-      if (column === "project") return "minmax(4.5rem, 7rem)";
-      if (column === "workspace") return "minmax(6rem, 9rem)";
-      if (column === "parent") return "minmax(3.5rem, 5.5rem)";
-      if (column === "labels") return "minmax(3rem, 6rem)";
-      return "minmax(3.5rem, 4.5rem)";
+      if (column === "assignee") return "minmax(0, 8rem)";
+      if (column === "kickedOffBy") return "minmax(0, 8rem)";
+      if (column === "project") return "minmax(0, 7rem)";
+      if (column === "workspace") return "minmax(0, 9rem)";
+      if (column === "parent") return "minmax(0, 5.5rem)";
+      if (column === "labels") return "minmax(0, 6rem)";
+      return "minmax(0, 4.5rem)";
     })
     .join(" ");
 }
@@ -185,6 +185,7 @@ export function InboxIssueMetaLeading({
   subtreeLiveCount = 0,
   showSubtreeLiveChip = true,
   showStatus = true,
+  showUnreadWhenStatusHidden = false,
   showIdentifier = true,
   statusSlot,
   checklistStepNumber = null,
@@ -194,6 +195,7 @@ export function InboxIssueMetaLeading({
   subtreeLiveCount?: number;
   showSubtreeLiveChip?: boolean;
   showStatus?: boolean;
+  showUnreadWhenStatusHidden?: boolean;
   showIdentifier?: boolean;
   statusSlot?: ReactNode;
   checklistStepNumber?: number | string | null;
@@ -202,8 +204,10 @@ export function InboxIssueMetaLeading({
     <>
       {showStatus ? (
         <span className="hidden shrink-0 items-center sm:inline-flex">
-          {statusSlot ?? <StatusIcon status={issue.status} displayStatus={issue.displayStatus} externalConversationState={issue.externalConversationState} blockerAttention={issue.blockerAttention} />}
+          {statusSlot ?? <StatusIcon unread={issue.isUnreadForMe} status={issue.status} externalConversationState={issue.externalConversationState} blockerAttention={issue.blockerAttention} />}
         </span>
+      ) : showUnreadWhenStatusHidden && issue.isUnreadForMe ? (
+        <span role="img" aria-label="Unread" title="Unread" className="hidden size-1.5 shrink-0 rounded-full bg-primary sm:inline-block" />
       ) : null}
       {checklistStepNumber !== null ? (
         <span className="shrink-0 font-mono text-xs text-muted-foreground" aria-hidden="true">
@@ -316,8 +320,9 @@ export function InboxIssueTrailingColumns({
 
   return (
     <span
-      className="grid items-center gap-2"
-      style={{ gridTemplateColumns: issueTrailingGridTemplate(columns) }}
+      data-slot="task-row-columns"
+      className="grid min-w-0 items-center gap-2"
+      style={{ "--task-row-column-tracks": issueTrailingGridTemplate(columns) } as CSSProperties}
     >
       {columns.map((column) => {
         if (column === "assignee") {
@@ -356,6 +361,8 @@ export function InboxIssueTrailingColumns({
             </span>
           );
         }
+
+
 
         if (column === "kickedOffBy") {
           if (originatingActor?.kind === "agent") {
@@ -469,7 +476,7 @@ export function InboxIssueTrailingColumns({
                   <TooltipTrigger asChild>
                     <button
                       type="button"
-                      className="truncate rounded-sm text-left text-xs text-muted-foreground transition-colors hover:text-foreground hover:underline"
+                      className="max-w-full truncate rounded-sm text-left text-xs text-muted-foreground transition-colors hover:text-foreground hover:underline"
                       onClick={(event) => {
                         event.preventDefault();
                         event.stopPropagation();

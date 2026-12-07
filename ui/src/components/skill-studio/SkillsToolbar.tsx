@@ -32,8 +32,7 @@ export interface SkillsToolbarProps {
   setSourceBadgeFilter: (value: string) => void;
   onScan: () => void;
   scanPending: boolean;
-  onCreate: () => void;
-  onBrowseDiscover: () => void;
+  onBrowseDiscover?: () => void;
   onImport: () => void;
   onImportFromProject: () => void;
   folderControl?: ReactNode;
@@ -44,7 +43,7 @@ export interface SkillsToolbarProps {
 }
 
 /** Shared shipped Skills controls. Canonical proposal: Components / Toolbars / Skills. */
-export function SkillsToolbar({ viewTitle, viewDescription, searchLabel, search, onSearchChange, sort, onSortChange, availableSources, sourceBadgeFilter, setSourceBadgeFilter, onScan, scanPending, onCreate, onBrowseDiscover, onImport, onImportFromProject, folderControl, onCreateFolder, selectMode, onToggleSelectMode, navigation }: SkillsToolbarProps) {
+export function SkillsToolbar({ viewTitle, viewDescription, searchLabel, search, onSearchChange, sort, onSortChange, availableSources, sourceBadgeFilter, setSourceBadgeFilter, onScan, scanPending, onBrowseDiscover, onImport, onImportFromProject, folderControl, onCreateFolder, selectMode, onToggleSelectMode, navigation }: SkillsToolbarProps) {
   return (
     <div data-canonical-toolbar="skills" role="toolbar" aria-label="Skills controls" className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
       <div className="w-full">
@@ -120,20 +119,17 @@ export function SkillsToolbar({ viewTitle, viewDescription, searchLabel, search,
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="sm" variant="default" data-toolbar-primary>
-            <Plus className="mr-1 h-3.5 w-3.5" />
-            New
+            Actions
             <ChevronDown className="ml-1 h-3.5 w-3.5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={onCreate}>
-            <Pencil className="mr-2 h-4 w-4" />
-            Create new skill
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onBrowseDiscover}>
-            <Compass className="mr-2 h-4 w-4" />
-            Discover skills
-          </DropdownMenuItem>
+          {onBrowseDiscover ? (
+            <DropdownMenuItem onSelect={onBrowseDiscover}>
+              <Compass className="mr-2 h-4 w-4" />
+              Discover skills
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem asChild><Link to="/skills/sources/new"><GithubIcon className="mr-2 h-4 w-4" />Import from GitHub</Link></DropdownMenuItem>
           <DropdownMenuItem asChild><Link to="/skills/sources">Manage sources</Link></DropdownMenuItem>
           <DropdownMenuItem onSelect={onImport}>

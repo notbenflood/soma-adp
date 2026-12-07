@@ -115,30 +115,21 @@ export type EnrichPromotedWakeContextResult = {
 /**
  * Fills the promoted run's context snapshot with the fields the original
  * wake enrichment always fills, without overwriting a field the deferred
- * wake already carried. A deferred wake queued through the wake queue was
- * already enriched once, so most calls only normalize the
- * interaction-continuation keys.
+ * wake already carried. The deferred wake's own context snapshot was
+ * already enriched once when it was first queued, so most calls only
+ * normalize the interaction-continuation keys.
  */
 export function enrichPromotedWakeContext(
   input: EnrichPromotedWakeContextInput,
 ): EnrichPromotedWakeContextResult {
   const contextSnapshot = { ...input.contextSnapshot };
   const { reason, source, triggerDetail, payload } = input;
-  const issueIdFromPayload = readNonEmptyString(payload?.["issueId"]) ?? readNonEmptyString(payload?.["taskId"]);
   const commentIdFromPayload = readNonEmptyString(payload?.["commentId"]);
   const taskKey = deriveTaskKey(contextSnapshot, payload);
   const wakeCommentIds = mergeWakeCommentIds(contextSnapshot, commentIdFromPayload);
 
   if (!readNonEmptyString(contextSnapshot["wakeReason"]) && reason) {
     contextSnapshot.wakeReason = reason;
-  }
-  // Some durable receipts, such as a board Retry, store only the payload and
-  // never had a queued context snapshot. Keep their issue scope.
-  if (!readNonEmptyString(contextSnapshot["issueId"]) && issueIdFromPayload) {
-    contextSnapshot.issueId = issueIdFromPayload;
-  }
-  if (!readNonEmptyString(contextSnapshot["taskId"]) && issueIdFromPayload) {
-    contextSnapshot.taskId = issueIdFromPayload;
   }
   if (!readNonEmptyString(contextSnapshot["taskKey"]) && taskKey) {
     contextSnapshot.taskKey = taskKey;
@@ -169,6 +160,7 @@ export function enrichPromotedWakeContext(
   delete contextSnapshot[PAPERCLIP_WAKE_COMMENT_KEY];
   delete contextSnapshot[PAPERCLIP_TASK_MARKDOWN_KEY];
   delete contextSnapshot[PAPERCLIP_TASK_MARKDOWN_COMPACT_KEY];
+  delete contextSnapshot.paperclipTaskAssignmentParts;
   if (wakeCommentIds.length > 0) {
     const latestCommentId = wakeCommentIds[wakeCommentIds.length - 1];
     contextSnapshot[WAKE_COMMENT_IDS_KEY] = wakeCommentIds;

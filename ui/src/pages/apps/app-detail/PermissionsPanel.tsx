@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/select";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, FlaskConical, Loader2, RefreshCw, Search, ShieldQuestion } from "lucide-react";
@@ -404,7 +405,7 @@ function ActionGroup({
           // per-row overrides stay underneath.
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             <span className="sr-only">{`Set every action in ${title}`}</span>
-            <select
+            <NativeSelect
               aria-label={`Set every action in ${title}`}
               value={groupValue}
               disabled={disabled}
@@ -420,7 +421,7 @@ function ActionGroup({
               {PERMISSION_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>{`Set all: ${option.label}`}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         ) : null}
       </div>

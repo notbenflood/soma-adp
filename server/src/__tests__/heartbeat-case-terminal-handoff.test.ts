@@ -20,7 +20,7 @@ describe("terminal case handoff follows accepted task completion", () => {
   afterAll(async () => { await temporary?.cleanup(); });
 
   async function fixture() {
-    const companyId = randomUUID(), agentId = randomUUID(), otherAgentId = randomUUID(), issueId = randomUUID(),
+    const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(),
       caseId = randomUUID(), handoffId = randomUUID(), userId = randomUUID(), runId = randomUUID();
     await db.insert(authUsers).values({ id: userId, name: "Operator", email: `${userId}@example.test`, createdAt: new Date(), updatedAt: new Date() });
     await db.insert(companies).values({ id: companyId, name: "Terminal factory", issuePrefix: `T${companyId.slice(0, 6)}`,
@@ -28,7 +28,6 @@ describe("terminal case handoff follows accepted task completion", () => {
     await db.insert(companyMemberships).values({ companyId, principalId: userId, principalType: "user", status: "active", membershipRole: "owner" });
     await db.insert(agents).values([
       { id: agentId, companyId, name: "Builder", role: "ceo", status: "idle", adapterType: "process" },
-      { id: otherAgentId, companyId, name: "Other", role: "engineer", status: "idle", adapterType: "process", reportsTo: agentId },
     ]);
     await db.insert(issues).values({ id: issueId, companyId, title: "Verify a receipt", status: "in_progress",
       assigneeAgentId: agentId, responsibleUserId: userId });
@@ -44,7 +43,7 @@ describe("terminal case handoff follows accepted task completion", () => {
       actorType: "agent", actorId: agentId, sourceRunId: runId, responsibleUserId: userId,
       expectedIssueStatusVersion: 0, wakeupRequestId: randomUUID(), idempotencyKey: "finish", inputFingerprint: "fixture",
       state: "awaiting_completion" });
-    return { companyId, agentId, otherAgentId, issueId, caseId, handoffId, userId, runId };
+    return { companyId, agentId, issueId, caseId, handoffId, userId, runId };
   }
 
   async function read(f: Awaited<ReturnType<typeof fixture>>) {
@@ -116,15 +115,6 @@ describe("terminal case handoff follows accepted task completion", () => {
     expect((await read(f)).handoff.state).toBe("completed");
   });
 
-  it("cancels terminal intent on A to B to A reassignment and never closes it later", async () => {
-    const f = await fixture();
-    await issueService(db).update(f.issueId, { assigneeAgentId: f.otherAgentId, actorUserId: f.userId });
-    await issueService(db).update(f.issueId, { assigneeAgentId: f.agentId, actorUserId: f.userId });
-    await issueService(db).update(f.issueId, { status: "done", actorUserId: f.userId });
-    expect(await read(f)).toMatchObject({ issue: { status: "done", assigneeAgentId: f.agentId },
-      caseRow: { status: "in_progress", phase: "verification" }, handoff: { state: "cancelled", completedAt: null } });
-  });
-
   it("an explicit Stop cancels terminal intent after its original run already settled", async () => {
     const f = await fixture();
     await heartbeatService(db).cancelRun(f.runId, "Operator stopped this work", {
@@ -134,11 +124,20 @@ describe("terminal case handoff follows accepted task completion", () => {
     expect(await read(f)).toMatchObject({ issue: { status: "done" }, caseRow: { status: "in_progress" }, handoff: { state: "cancelled" } });
   });
 
-  it("task cancellation supersedes terminal intent without closing its case", async () => {
+  it("task cancellation supersedes terminal intent without closing its case, and never closes it later", async () => {
+    // Task ownership is permanent, so a cancel (not a reassignment) is now
+    // the reachable way to invalidate a stale terminal intent outside the
+    // accepted-done path, which exempts a done-destination handoff instead
+    // of cancelling it (see the other tests in this file).
     const f = await fixture();
     await issueService(db).update(f.issueId, { status: "cancelled", actorUserId: f.userId });
     expect(await read(f)).toMatchObject({ issue: { status: "cancelled" }, caseRow: { status: "in_progress", completedAt: null },
       handoff: { state: "cancelled", completedAt: null } });
+    await db.transaction(async transaction => {
+      const tx = transaction as unknown as Db;
+      await tx.select({ id: issues.id }).from(issues).where(eq(issues.id, f.issueId)).for("update");
+      expect(await completeTerminalCaseHandoffsForIssue(tx, f)).toBe(0);
+    });
   });
 
   it("revoked retained access cancels only the case effect, preserving accepted task completion", async () => {

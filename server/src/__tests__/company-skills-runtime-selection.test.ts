@@ -3,9 +3,9 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { agents, companies, companyMemberships, companySkillSources, companySkills, createDb, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS, projectAccessMembers, projects, projectSkillSources } from "@paperclipai/db";
+import { agents, companies, companyMemberships, companySkillSources, createDb, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS, projectAccessMembers, projects, projectSkillSources } from "@paperclipai/db";
 import { and, eq } from "drizzle-orm";
-import { PAPERCLIP_FEEDBACK_SKILL_KEYS, PAPERCLIP_OPERATIONAL_SKILL_KEY } from "@paperclipai/adapter-utils/server-utils";
+import { PAPERCLIP_OPERATIONAL_SKILL_KEY } from "@paperclipai/adapter-utils/server-utils";
 import { companySkillService } from "../services/company-skills.js";
 import { authorizationService, type AuthorizationActor } from "../services/authorization.js";
 import { skillAccessService, withSkillActor } from "../services/skill-access.js";
@@ -57,7 +57,7 @@ describeDatabase("selected runtime skill reconciliation", () => {
           cpuMicros: process.cpuUsage(cpu), selectBuilderCalls: select.mock.calls.length,
           insertBuilderCalls: insert.mock.calls.length, updateBuilderCalls: update.mock.calls.length,
           delivered: entries.map(entry => entry.key) }));
-        expect(entries.map(entry => entry.key).sort()).toEqual([PAPERCLIP_OPERATIONAL_SKILL_KEY, ...PAPERCLIP_FEEDBACK_SKILL_KEYS].sort());
+        expect(entries.map(entry => entry.key).sort()).toEqual([PAPERCLIP_OPERATIONAL_SKILL_KEY]);
         expect(entries.every(entry => entry.sourceStatus === "available" && entry.versionId)).toBe(true);
       } finally {
         select.mockRestore();
@@ -67,38 +67,7 @@ describeDatabase("selected runtime skill reconciliation", () => {
     }
   }, 30_000);
 
-  it("reuses installed explicit selections without importing the company inventory again", async () => {
-    const service = companySkillService(db);
-    const initial = await service.listRuntimeSkillEntries(companyId, { includeLegacy:true, snapshotLatest:true });
-    expect(initial.length).toBeGreaterThan(0);
-    const insert = vi.spyOn(db, "insert"), update = vi.spyOn(db, "update");
-    try {
-      const selected = await service.listRuntimeSkillEntries(companyId, {
-        onlyKeys:new Set([initial[0]!.key]), snapshotLatest:true,
-      });
-      expect(selected.map(entry => entry.key)).toEqual([initial[0]!.key]);
-      expect(selected[0]!.versionId).toBe(initial[0]!.versionId);
-      expect(insert).not.toHaveBeenCalled();
-      expect(update).not.toHaveBeenCalled();
-    } finally { insert.mockRestore(); update.mockRestore(); }
-  });
-
-  it("uses the committed bundled version even when a legacy installation path contains different bytes", async () => {
-    const service=companySkillService(db);
-    const initial=await service.listRuntimeSkillEntries(companyId,{includeLegacy:true,snapshotLatest:true});
-    const selected=initial[0]!;
-    const old=path.join(home,"previous-installation","skill");
-    await fs.mkdir(old,{recursive:true});
-    await fs.writeFile(path.join(old,"SKILL.md"),"Old installation content");
-    await db.update(companySkills).set({sourceLocator:old}).where(and(eq(companySkills.companyId,companyId),eq(companySkills.key,selected.key)));
-    const current=await service.listRuntimeSkillEntries(companyId,{onlyKeys:new Set([selected.key]),snapshotLatest:true});
-    expect(await fs.readFile(path.join(current[0]!.source,"SKILL.md"),"utf8")).toBe(await fs.readFile(path.join(selected.source,"SKILL.md"),"utf8"));
-    const [row]=await db.select().from(companySkills).where(and(eq(companySkills.companyId,companyId),eq(companySkills.key,selected.key)));
-    expect(row!.currentVersionId).toBe(selected.versionId);
-    expect(await fs.readFile(path.join(old,"SKILL.md"),"utf8")).toBe("Old installation content");
-  });
-
-  it("bounds project-source authorization work without caching changed permissions", async () => {
+  it("bounds project-source authorization work without caching removed source bindings", async () => {
     const [agent] = await db.insert(agents).values({ companyId, name: "Selected runtime reader", adapterType: "codex_local" }).returning();
     await db.insert(companyMemberships).values({ companyId, principalType: "agent", principalId: agent!.id, membershipRole: "member" });
     const actor: AuthorizationActor = { type: "agent", agentId: agent!.id, companyId, source: "agent_jwt" };
@@ -139,6 +108,9 @@ describeDatabase("selected runtime skill reconciliation", () => {
     }
     await db.delete(projectAccessMembers).where(and(eq(projectAccessMembers.projectId, revoked!.projectId),
       eq(projectAccessMembers.subjectId, agent!.id)));
+    expect(await skillAccessService(db, actor).visibleSourceIds(companyId)).toContain(revoked!.sourceId);
+    await db.delete(projectSkillSources).where(and(eq(projectSkillSources.projectId, revoked!.projectId),
+      eq(projectSkillSources.sourceId, revoked!.sourceId)));
     expect(await skillAccessService(db, actor).visibleSourceIds(companyId)).not.toContain(revoked!.sourceId);
     const select = vi.spyOn(db, "select");
     const runtimeStarted = performance.now();
@@ -148,7 +120,7 @@ describeDatabase("selected runtime skill reconciliation", () => {
       }));
       console.info(JSON.stringify({ phase: "actor-runtime", projects: 80, elapsedMs: performance.now() - runtimeStarted,
         selectBuilderCalls: select.mock.calls.length }));
-      expect(entries.map(entry => entry.key).sort()).toEqual([PAPERCLIP_OPERATIONAL_SKILL_KEY, ...PAPERCLIP_FEEDBACK_SKILL_KEYS].sort());
+      expect(entries.map(entry => entry.key).sort()).toEqual([PAPERCLIP_OPERATIONAL_SKILL_KEY]);
     } finally { select.mockRestore(); }
     expect(counts[1]).toBeLessThanOrEqual(counts[0]! + 2);
   }, 30_000);

@@ -1,3 +1,4 @@
+import { NativeSelect } from "./ui/select";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History as HistoryIcon, RotateCcw, Search } from "lucide-react";
@@ -17,8 +18,6 @@ import {
   type RestoreRoutineRevisionResponse,
 } from "../api/routines";
 import { ApiError } from "../api/client";
-import { describeError } from "../api/errors";
-import { QueryErrorState, useQueryView } from "./QueryView";
 import { queryKeys } from "../lib/queryKeys";
 import { buildLineDiff, type DiffRow } from "../lib/line-diff";
 import { relativeTime } from "../lib/utils";
@@ -90,7 +89,6 @@ export function RoutineHistoryTab({
     queryKey: queryKeys.routines.revisions(routine.id),
     queryFn: () => routinesApi.listRevisions(routine.id),
   });
-  const revisionsView = useQueryView(revisionsQuery);
 
   const revisions = useMemo(() => revisionsQuery.data ?? [], [revisionsQuery.data]);
   const sortedRevisions = useMemo(
@@ -157,7 +155,7 @@ export function RoutineHistoryTab({
     onError: (error) => {
       pushToast({
         title: "Failed to restore revision",
-        body: describeError(error, { action: "restore the revision" }).body,
+        body: error instanceof Error ? error.message : "Paperclip could not restore the revision.",
         tone: "error",
       });
     },
@@ -186,9 +184,7 @@ export function RoutineHistoryTab({
     });
   };
 
-  // A loaded revision list stays on screen through a failed refetch; an outage
-  // before the first load shows the skeleton, a real failure shows copy.
-  if (revisionsView.kind === "loading" || revisionsView.kind === "reconnecting") {
+  if (revisionsQuery.isLoading) {
     return (
       <div className="grid gap-5 md:grid-cols-(--gtc-9)">
         <div className="space-y-2">
@@ -201,14 +197,21 @@ export function RoutineHistoryTab({
     );
   }
 
-  if (revisionsView.kind === "error") {
+  if (revisionsQuery.error) {
     return (
-      <QueryErrorState
-        error={revisionsView.error}
-        action="load revisions"
-        onRetry={revisionsView.retry}
-        retrying={revisionsView.isFetching}
-      />
+      <div className="rounded-md border border-l-2 border-l-destructive border-border p-4 space-y-3">
+        <div>
+          <p className="text-sm font-medium">Could not load revisions</p>
+          <p className="text-xs text-muted-foreground">
+            {revisionsQuery.error instanceof Error
+              ? revisionsQuery.error.message
+              : "Unknown error loading revisions."}
+          </p>
+        </div>
+        <Button size="sm" variant="outline" onClick={() => revisionsQuery.refetch()}>
+          Retry
+        </Button>
+      </div>
     );
   }
 
@@ -915,10 +918,11 @@ function RevisionPicker({
       >
         {label}
       </Badge>
-      <select
+      <NativeSelect
+        aria-label={`${label} revision`}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-8 min-w-(--sz-12rem) rounded-md border border-border/60 bg-background px-2 text-xs"
+        className="h-8 w-auto min-w-(--sz-12rem) rounded-md border border-border/60 bg-background px-2 text-xs"
       >
         {revisions.map((revision) => (
           <option key={revision.id} value={revision.id}>
@@ -926,7 +930,7 @@ function RevisionPicker({
             {revision.changeSummary ? ` • ${revision.changeSummary}` : ""}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   );
 }

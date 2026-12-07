@@ -35,7 +35,6 @@ import { runningProcesses } from "../adapters/index.js";
 import { heartbeatService } from "../services/heartbeat.ts";
 import { issueThreadInteractionService } from "../services/issue-thread-interactions.js";
 import { isRetiredExternalChatQuestionSource, questionResponseDeliveryService } from "../services/question-response-delivery.js";
-import { SUCCESSFUL_RUN_HANDOFF_REQUIRED_NOTICE_BODY } from "../services/recovery/index.ts";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
@@ -959,7 +958,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
     }
   }, 120_000);
 
-  it("promotes deferred comment wakes after the active run closes the issue", async () => {
+  it("answers a queued human comment after the active run closes the task", async () => {
     const gateway = await createControlledGatewayServer();
     const companyId = randomUUID();
     const agentId = randomUUID();
@@ -973,7 +972,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
 
       await db.insert(agents).values(wakeGatewayAgentRow(agentId, companyId, "Gateway Agent", gateway));
 
-      await db.insert(issues).values(wakeIssueRow(issueId, companyId, "Reopen after deferred comment", agentId, issuePrefix));
+      await db.insert(issues).values(wakeIssueRow(issueId, companyId, "Answer queued comment on completed task", agentId, issuePrefix));
 
       const comment1 = await db
         .insert(issueComments)
@@ -1030,10 +1029,8 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
 
       expect(deferredRun).toBeNull();
 
-      await waitFor(async () => {
-        const deferred = await selectDeferredWakeForAgent(companyId, agentId);
-        return Boolean(deferred);
-      });
+      const deferred = await selectDeferredWakeForAgent(companyId, agentId);
+      expect(deferred).not.toBeNull();
 
       // Running records admission. Wait for provider acceptance before
       // simulating completion by that provider, or startup correctly rejects
@@ -1053,33 +1050,46 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
 
       gateway.releaseFirstWait();
 
-      await waitFor(() => gateway.getAgentPayloads().length >= 2, 90_000);
-      await waitFor(async () => {
-        const runs = await db
-          .select()
-          .from(heartbeatRuns)
-          .where(eq(heartbeatRuns.agentId, agentId))
-          .orderBy(asc(heartbeatRuns.createdAt));
-        const [initialRun, promotedRun] = runs;
-        return (
-          initialRun?.id === firstRun?.id &&
-          initialRun.status === "succeeded" &&
-          promotedRun?.status === "succeeded"
-        );
-      }, 90_000);
+      await heartbeat.drainActiveRunExecutions();
 
-      const reopenedIssue = await db
+      const runs = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.agentId, agentId)).orderBy(asc(heartbeatRuns.createdAt));
+      const [initialRun, promotedRun] = runs;
+      expect(runs).toHaveLength(2);
+      expect(initialRun).toMatchObject({ id: firstRun!.id, status: "succeeded" });
+      const [receipt] = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, deferred!.id));
+      expect(receipt).toMatchObject({
+        companyId,
+        agentId,
+        runId: promotedRun?.id,
+        reason: "issue_execution_promoted",
+        requestedByActorType: "user",
+        requestedByActorId: "user-1",
+        payload: {
+          issueId,
+          commentId: comment2.id,
+          _paperclipWakeContext: { wakeReason: "issue_commented" },
+        },
+      });
+      expect(promotedRun?.contextSnapshot).toMatchObject({ issueId, wakeCommentIds: [comment2.id] });
+      expect({ status: promotedRun?.status, errorCode: promotedRun?.errorCode }).toEqual({ status: "succeeded", errorCode: null });
+      expect(gateway.getAgentPayloads()).toHaveLength(2);
+
+      const closedIssue = await db
         .select({
           status: issues.status,
           completedAt: issues.completedAt,
+          assigneeAgentId: issues.assigneeAgentId,
+          executionRunId: issues.executionRunId,
         })
         .from(issues)
         .where(eq(issues.id, issueId))
         .then((rows) => rows[0] ?? null);
 
-      expect(reopenedIssue).toMatchObject({
-        status: "in_progress",
-        completedAt: null,
+      expect(closedIssue).toMatchObject({
+        status: "done",
+        completedAt: expect.any(Date),
+        assigneeAgentId: agentId,
+        executionRunId: null,
       });
 
       const secondPayload = gateway.getAgentPayloads()[1] ?? {};
@@ -1092,9 +1102,8 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         issue: {
           id: issueId,
           identifier: `${issuePrefix}-1`,
-          title: "Reopen after deferred comment",
-          status: "in_progress",
-          priority: "medium",
+          title: "Answer queued comment on completed task",
+          status: "done",
         },
       });
       expect(String(secondPayload.message ?? "")).toContain(
@@ -1290,6 +1299,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         agentId: targetAgentId,
         contextSnapshot: expect.objectContaining({ issueId }),
       });
+      await heartbeat.drainActiveRunExecutions();
       const issueAfterPromotion = await db
         .select({
           status: issues.status,
@@ -1301,7 +1311,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         .then((rows) => rows[0] ?? null);
 
       expect(issueAfterPromotion).toMatchObject({
-        status: shouldReopen ? "in_progress" : "done",
+        status: shouldReopen ? "todo" : "done",
         assigneeAgentId,
       });
       if (shouldReopen) expect(issueAfterPromotion?.completedAt).toBeNull();
@@ -1319,7 +1329,6 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
           identifier: `${issuePrefix}-1`,
           title: "Agent feedback at completion boundary",
           status: shouldReopen ? "in_progress" : "done",
-          priority: "medium",
         },
       });
       expect(String(secondPayload.message ?? "")).toContain(
@@ -1876,9 +1885,6 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
           expect(deniedRun).toMatchObject({
             status: "failed",
             error: "reviewed_chat_execution_binding_not_authorized",
-            resultJson: expect.objectContaining({
-              reviewedChatBinding: { denialReason: "question_response_missing" },
-            }),
             contextSnapshot: expect.objectContaining({
               interactionId: answered.id,
               sourceRunId,
@@ -1988,7 +1994,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
     120_000,
   );
 
-  it("still reopens a finished issue when a deferred batch mixes self-authored and human comments", async () => {
+  it("answers the human comment in a mixed deferred batch while keeping the task done", async () => {
     const gateway = await createControlledGatewayServer();
     const companyId = randomUUID();
     const agentId = randomUUID();
@@ -2082,10 +2088,8 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
 
       expect(secondDeferredRun).toBeNull();
 
-      await waitFor(async () => {
-        const deferred = await selectDeferredWakeForAgent(companyId, agentId);
-        return Boolean(deferred);
-      });
+      const deferred = await selectDeferredWakeForAgent(companyId, agentId);
+      expect(deferred).not.toBeNull();
 
       // Running records admission. Wait for provider acceptance before
       // simulating completion by that provider, or startup correctly rejects
@@ -2105,33 +2109,59 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
 
       gateway.releaseFirstWait();
 
-      await waitFor(() => gateway.getAgentPayloads().length >= 2, 90_000);
-      await waitFor(async () => {
-        const runs = await db
-          .select()
-          .from(heartbeatRuns)
-          .where(eq(heartbeatRuns.agentId, agentId))
-          .orderBy(asc(heartbeatRuns.createdAt));
-        const [initialRun, promotedRun] = runs;
-        return (
-          initialRun?.id === firstRun?.id &&
-          initialRun.status === "succeeded" &&
-          promotedRun?.status === "succeeded"
-        );
-      }, 90_000);
+      await heartbeat.drainActiveRunExecutions();
 
+      const runs = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.agentId, agentId)).orderBy(asc(heartbeatRuns.createdAt));
+      const [initialRun, promotedRun] = runs;
+      expect(runs).toHaveLength(2);
+      expect(initialRun).toMatchObject({ id: firstRun!.id, status: "succeeded" });
+      const [receipt] = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, deferred!.id));
+      expect(receipt).toMatchObject({
+        companyId,
+        agentId,
+        runId: promotedRun?.id,
+        reason: "issue_execution_promoted",
+        requestedByActorType: "user",
+        requestedByActorId: "local-cli-user",
+        payload: {
+          issueId,
+          commentId: humanComment.id,
+          _paperclipWakeContext: { wakeReason: "issue_commented" },
+        },
+      });
+      const mergedReceipts = await db.select().from(agentWakeupRequests).where(and(
+        eq(agentWakeupRequests.companyId, companyId), eq(agentWakeupRequests.status, "coalesced"),
+      ));
+      expect(mergedReceipts).toEqual([expect.objectContaining({
+        agentId,
+        reason: "issue_commented",
+        requestedByActorType: "user",
+        requestedByActorId: "user-1",
+        payload: expect.objectContaining({
+          issueId,
+          commentId: humanComment.id,
+          coalescedIntoWakeupRequestId: deferred!.id,
+        }),
+      })]);
+      expect(promotedRun?.contextSnapshot).toMatchObject({ issueId, wakeCommentIds: [humanComment.id] });
+      expect({ status: promotedRun?.status, errorCode: promotedRun?.errorCode }).toEqual({ status: "succeeded", errorCode: null });
+      expect(gateway.getAgentPayloads()).toHaveLength(2);
       const issueAfterPromotion = await db
         .select({
           status: issues.status,
           completedAt: issues.completedAt,
+          assigneeAgentId: issues.assigneeAgentId,
+          executionRunId: issues.executionRunId,
         })
         .from(issues)
         .where(eq(issues.id, issueId))
         .then((rows) => rows[0] ?? null);
 
       expect(issueAfterPromotion).toMatchObject({
-        status: "in_progress",
-        completedAt: null,
+        status: "done",
+        completedAt: expect.any(Date),
+        assigneeAgentId: agentId,
+        executionRunId: null,
       });
 
       const secondPayload = gateway.getAgentPayloads()[1] ?? {};
@@ -2145,8 +2175,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
           id: issueId,
           identifier: `${issuePrefix}-1`,
           title: "Human follow-up must survive mixed deferred batches",
-          status: "in_progress",
-          priority: "medium",
+          status: "done",
         },
       });
       expect(String(secondPayload.message ?? "")).toContain(
@@ -2581,7 +2610,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
     }
   }, 120_000);
 
-  it("queues exactly one follow-up run when an issue-bound run exits without a comment", async () => {
+  it("settles an issue-bound run without scheduling work to produce a missing comment", async () => {
     const gateway = await createControlledGatewayServer();
     const companyId = randomUUID();
     const agentId = randomUUID();
@@ -2655,56 +2684,25 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         executionRunId: firstRun?.id,
       });
       gateway.releaseFirstWait();
-      await waitFor(async () => {
-        const runs = await db
-          .select()
-          .from(heartbeatRuns)
-          .where(eq(heartbeatRuns.agentId, agentId))
-          .orderBy(asc(heartbeatRuns.createdAt));
-        return (
-          runs.length === 2 &&
-          runs.every((run) => run.status === "succeeded") &&
-          runs[0]?.issueCommentStatus === "retry_queued" &&
-          runs[1]?.issueCommentStatus === "retry_exhausted"
-        );
-      });
+      await heartbeat.drainActiveRunExecutions();
 
-      const runs = await db
-        .select()
-        .from(heartbeatRuns)
-        .where(eq(heartbeatRuns.agentId, agentId))
-        .orderBy(asc(heartbeatRuns.createdAt));
-
-      expect(runs).toHaveLength(2);
-      expect(runs[0]?.issueCommentStatus).toBe("retry_queued");
-      expect(runs[1]?.retryOfRunId).toBe(runs[0]?.id);
-      expect(runs[1]?.issueCommentStatus).toBe("retry_exhausted");
-
-      const comments = await db
-        .select()
-        .from(issueComments)
-        .where(eq(issueComments.issueId, issueId));
-      expect(comments).toHaveLength(0);
-
-      await waitFor(async () => {
-        const wakeups = await db
-          .select()
-          .from(agentWakeupRequests)
-          .where(
-            and(
-              eq(agentWakeupRequests.companyId, companyId),
-              eq(agentWakeupRequests.agentId, agentId),
-            ),
-          );
-        return wakeups.length >= 2;
-      });
-
-      const payloads = gateway.getAgentPayloads();
-      expect(payloads).toHaveLength(2);
-      expect(runs[1]?.contextSnapshot).toMatchObject({
-        retryReason: "missing_issue_comment",
-      });
-      expect(runs[1]?.contextSnapshot).not.toHaveProperty("modelProfile");
+      const runs = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.agentId, agentId));
+      expect(runs).toEqual([expect.objectContaining({
+        id: firstRun!.id,
+        status: "succeeded",
+        issueCommentStatus: "retry_exhausted",
+        issueCommentRetryQueuedAt: null,
+        issueCommentSatisfiedByCommentId: null,
+      })]);
+      expect(await db.select().from(issueComments).where(eq(issueComments.issueId, issueId))).toEqual([]);
+      const wakeups = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.companyId, companyId));
+      expect(wakeups).toEqual([expect.objectContaining({
+        runId: firstRun!.id,
+        reason: "issue_assigned",
+      })]);
+      const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
+      expect(issue).toMatchObject({ assigneeAgentId: agentId, checkoutRunId: null, executionRunId: null });
+      expect(gateway.getAgentPayloads()).toHaveLength(1);
     } finally {
       gateway.releaseFirstWait();
       await gateway.close();
@@ -2824,13 +2822,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
       expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, mentionedAgentId))).toEqual([]);
       expect(gateway.getAgentPayloads()).toHaveLength(1);
       gateway.releaseFirstWait();
-      await waitFor(async () => {
-        const runs = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.agentId, primaryAgentId));
-        // Terminal run status is persisted before comment policy and lock
-        // cleanup. Observe release before checking the final queue state.
-        const [issue] = await db.select({ executionRunId: issues.executionRunId }).from(issues).where(eq(issues.id, issueId));
-        return runs.length === 2 && runs.every((run) => run.status === "succeeded") && issue.executionRunId === null;
-      }, 90_000);
+      await heartbeat.drainActiveRunExecutions();
       const mentionedRuns = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.agentId, mentionedAgentId));
       expect(mentionedRuns).toEqual([]);
       expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, mentionedAgentId))).toEqual([]);
@@ -2856,25 +2848,11 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         .from(heartbeatRuns)
         .where(eq(heartbeatRuns.agentId, primaryAgentId))
         .orderBy(asc(heartbeatRuns.createdAt));
-      expect(primaryRuns).toHaveLength(2);
-      expect(primaryRuns[0]?.issueCommentStatus).toBe("retry_queued");
-      expect(primaryRuns[1]?.retryOfRunId).toBe(primaryRuns[0]?.id);
-      expect(primaryRuns[1]?.issueCommentStatus).toBe("retry_exhausted");
-
-      const missingCommentRetries = await db
-        .select()
-        .from(agentWakeupRequests)
-        .where(
-          and(
-            eq(agentWakeupRequests.companyId, companyId),
-            eq(agentWakeupRequests.agentId, primaryAgentId),
-            eq(agentWakeupRequests.reason, "missing_issue_comment"),
-          ),
-        );
-      expect(missingCommentRetries).toHaveLength(1);
-      expect(missingCommentRetries[0]?.payload).not.toHaveProperty(
-        "modelProfile",
-      );
+      expect(primaryRuns).toEqual([expect.objectContaining({ id: primaryRun!.id, status: "succeeded" })]);
+      expect(gateway.getAgentPayloads()).toHaveLength(1);
+      expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.companyId, companyId))).toEqual([
+        expect.objectContaining({ agentId: primaryAgentId, runId: primaryRun!.id, reason: "issue_assigned" }),
+      ]);
     } finally {
       gateway.releaseFirstWait();
       await gateway.close();
@@ -2988,9 +2966,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
     }
   }, 120_000);
   it("treats the automatic run summary as fallback-only when the run already posted a comment", async () => {
-    const gateway = await createControlledGatewayServer(async turn => {
-      if (turn === 2) await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
-    });
+    const gateway = await createControlledGatewayServer();
     const companyId = randomUUID();
     const agentId = randomUUID();
     const issueId = randomUUID();
@@ -3022,78 +2998,33 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
       expect(firstRun).not.toBeNull();
       await waitFor(() => gateway.getAgentPayloads().length === 1);
 
-      await db.insert(issueComments).values({
+      const [comment] = await db.insert(issueComments).values({
         companyId,
         issueId,
         authorAgentId: agentId,
         authorUserId: null,
         createdByRunId: firstRun!.id,
         body: "Manual completion comment from the run.",
-      });
+      }).returning();
 
       gateway.releaseFirstWait();
 
-      await waitFor(async () => {
-        const runs = await db
-          .select()
-          .from(heartbeatRuns)
-          .where(eq(heartbeatRuns.agentId, agentId));
-        const sourceRun = runs.find((run) => run.id === firstRun?.id);
-        return (
-          sourceRun?.status === "succeeded" &&
-          sourceRun.issueCommentStatus === "satisfied"
-        );
-      });
-
-      const runs = await db
-        .select()
-        .from(heartbeatRuns)
-        .where(eq(heartbeatRuns.agentId, agentId));
-
-      const sourceRun = runs.find((run) => run.id === firstRun?.id);
-      expect(sourceRun?.issueCommentStatus).toBe("satisfied");
-      expect(sourceRun?.issueCommentSatisfiedByCommentId).not.toBeNull();
-
-      await waitFor(async () => (await db.select().from(agentWakeupRequests)
-        .where(eq(agentWakeupRequests.companyId, companyId)))
-        .some(wake => wake.reason === "issue_disposition_repair"));
       await heartbeat.drainActiveRunExecutions();
 
-      const comments = await db
-        .select()
-        .from(issueComments)
-        .where(eq(issueComments.issueId, issueId))
-        .orderBy(asc(issueComments.createdAt));
-
-      expect(
-        comments.some(
-          (comment) =>
-            comment.body === "Manual completion comment from the run.",
-        ),
-      ).toBe(true);
-      expect(comments.some(comment => comment.body === SUCCESSFUL_RUN_HANDOFF_REQUIRED_NOTICE_BODY)).toBe(false);
-      expect(
-        comments.every((comment) => !comment.body.startsWith("## Run summary")),
-      ).toBe(true);
-
-      const wakeups = await db
-        .select()
-        .from(agentWakeupRequests)
-        .where(
-          and(
-            eq(agentWakeupRequests.companyId, companyId),
-            eq(agentWakeupRequests.agentId, agentId),
-          ),
-        );
-
-      expect(
-        wakeups.some((wakeup) => wakeup.reason === "missing_issue_comment"),
-      ).toBe(false);
-      expect(
-        wakeups.some(
-          (wakeup) => wakeup.reason === "issue_disposition_repair",
-        ),
-      ).toBe(true);
+      const runs = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.agentId, agentId));
+      expect(runs).toEqual([expect.objectContaining({
+        id: firstRun!.id,
+        status: "succeeded",
+        issueCommentStatus: "satisfied",
+        issueCommentSatisfiedByCommentId: comment.id,
+      })]);
+      expect(await db.select().from(issueComments).where(eq(issueComments.issueId, issueId))).toEqual([comment]);
+      expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.companyId, companyId))).toEqual([
+        expect.objectContaining({ runId: firstRun!.id, reason: "issue_assigned" }),
+      ]);
+      expect(gateway.getAgentPayloads()).toHaveLength(1);
+      const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
+      expect(issue).toMatchObject({ assigneeAgentId: agentId, checkoutRunId: null, executionRunId: null });
     } finally {
       gateway.releaseFirstWait();
       await gateway.close();

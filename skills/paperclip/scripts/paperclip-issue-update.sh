@@ -137,7 +137,7 @@ while :; do
     fi
     if [[ -n "$status" ]]; then
       returned_status="$(jq -r '.status // empty' <<<"$body" 2>/dev/null || true)"
-      if [[ "$returned_status" != "$status" ]]; then
+      if [[ "$returned_status" != "$status" && ! ( "$status" == done && "$returned_status" == in_review ) ]]; then
         printf 'Issue update FAILED: server echoed status %s instead of requested %s.\n' "${returned_status:-<none>}" "$status" >&2
         printf '%s\n' "$body" >&2
         exit 1

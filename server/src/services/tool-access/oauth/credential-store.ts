@@ -1,4 +1,3 @@
-import { connectionActorUserId } from "../actor.js";
 import type { ActorInfo, DbTransaction, ToolAccessMutationDb } from "../types.js";
 import { oauthConfig } from "./metadata.js";
 import { syncConnectionCredentialBindings } from "../../connection-credential-bindings.js";
@@ -81,7 +80,8 @@ async function syncCredentialBindings(
     let credentialSecretRefs = connection.credentialSecretRefs;
     if (
       connection.credentialPolicy === "per_user" &&
-      Boolean(connectionActorUserId(actor)) &&
+      actor?.actorType === "user" &&
+      actor.actorId &&
       !credentialSecretRefs.some(
         (ref) => ref.configPath === "oauth.client_secret",
       )
@@ -96,7 +96,7 @@ async function syncCredentialBindings(
             eq(connectionGrants.companyId, connection.companyId),
             eq(connectionGrants.connectionId, connection.id),
             eq(connectionGrants.kind, "user"),
-            eq(connectionGrants.subjectUserId, connectionActorUserId(actor)!),
+            eq(connectionGrants.subjectUserId, actor.actorId),
             eq(connectionGrants.status, "active"),
           ),
         )

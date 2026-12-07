@@ -10,8 +10,11 @@ export const sameBinding = (a: AiRuntimeConnectionBinding | undefined, b: AiRunt
 
 export function bulkAgentDisabledReason(agent: Agent): string | undefined {
   if (["terminated", "pending_approval"].includes(agent.status)) return "This agent is not available for bulk edits";
+}
+
+export function bulkRuntimeDisabledReason(agent: Agent): string | undefined {
   if (agentConnection(agent)?.mode === "router") return "Edit connection pool members on the agent's configuration page";
-  if (!["codex_local", "claude_local", "gemini_local", "grok_local", "opencode_local", "hermes_local", "pi_local", "copilot_runtime", "antigravity_runtime", "cursor_local"].includes(bulkAgentHarness(agent))) return "Connection and model are managed externally";
+  if (!["codex_local", "claude_local", "gemini_local", "grok_local", "kimi_local", "opencode_local", "hermes_local", "pi_local", "copilot_runtime", "cursor_local"].includes(bulkAgentHarness(agent))) return "Connection and model are managed externally";
 }
 
 export function resolveBulkConnection(binding: AiConnectionBinding | undefined, accounts: AiConnectionList) {
@@ -39,4 +42,17 @@ export async function mapBulkAgents<T, R>(items: T[], fn: (item: T) => Promise<R
     }
   }));
   return results;
+}
+
+export function agentReasoningKey(agent: Agent): string | undefined {
+  const harness = bulkAgentHarness(agent);
+  if (agent.adapterType === "paperclip_runner" && harness === "claude_local") return "modelReasoningEffort";
+  return ({ claude_local: "effort", kimi_local: "effort", codex_local: "modelReasoningEffort", opencode_local: "variant", grok_local: "reasoningEffort", pi_local: "thinking" } as Record<string, string>)[harness];
+}
+
+export function agentDefaultReasoningEffort(agent: Agent): string {
+  const key = agentReasoningKey(agent);
+  if (!key) return "—";
+  const value = agent.adapterConfig[key];
+  return typeof value === "string" && value.trim() ? value.trim() : "Auto";
 }

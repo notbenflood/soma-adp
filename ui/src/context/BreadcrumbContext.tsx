@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode, type MouseEventHandler } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type MouseEventHandler } from "react";
 
 export interface Breadcrumb {
   label: string;
@@ -22,13 +22,14 @@ export interface Breadcrumb {
   trailing?: ReactNode;
   /** Stable identity for the action, following leadingKey semantics. */
   trailingKey?: string;
-  /** Optional control that replaces the visible label and its leading/trailing nodes. */
-  control?: ReactNode;
-  /** Stable identity for the control, following leadingKey semantics. */
-  controlKey?: string;
 }
 
+export interface BreadcrumbHeaderContribution { companyId: string; pathname: string; node: ReactNode; }
+type BreadcrumbActions = { setBreadcrumbs(crumbs: Breadcrumb[]): void; registerBreadcrumbHeader(header: BreadcrumbHeaderContribution): () => void };
+const BreadcrumbActionsContext = createContext<BreadcrumbActions | null>(null);
+
 interface BreadcrumbContextValue {
+  breadcrumbHeader: BreadcrumbHeaderContribution | null;
   breadcrumbs: Breadcrumb[];
   setBreadcrumbs: (crumbs: Breadcrumb[]) => void;
   breadcrumbToolbar: ReactNode | null;
@@ -62,7 +63,6 @@ function breadcrumbsEqual(left: Breadcrumb[], right: Breadcrumb[]) {
       || left[index]?.identifier !== right[index]?.identifier
       || left[index]?.leadingKey !== right[index]?.leadingKey
       || left[index]?.trailingKey !== right[index]?.trailingKey
-      || left[index]?.controlKey !== right[index]?.controlKey
     ) {
       return false;
     }
@@ -80,6 +80,7 @@ export function buildDocumentTitle(breadcrumbs: Breadcrumb[], companyName?: stri
 }
 
 export function BreadcrumbProvider({ children, companyName }: BreadcrumbProviderProps) {
+  const [breadcrumbHeader, setBreadcrumbHeader] = useState<(BreadcrumbHeaderContribution & { owner: symbol }) | null>(null);
   const [breadcrumbs, setBreadcrumbsState] = useState<Breadcrumb[]>([]);
   const [breadcrumbToolbar, setBreadcrumbToolbarState] = useState<ReactNode | null>(null);
   const [breadcrumbPanelControl, setBreadcrumbPanelControlState] =
@@ -89,6 +90,13 @@ export function BreadcrumbProvider({ children, companyName }: BreadcrumbProvider
   const setBreadcrumbs = useCallback((crumbs: Breadcrumb[]) => {
     setBreadcrumbsState((current) => (breadcrumbsEqual(current, crumbs) ? current : crumbs));
   }, []);
+
+  const registerBreadcrumbHeader = useCallback((header: BreadcrumbHeaderContribution) => {
+    const owner = Symbol("breadcrumb-header");
+    setBreadcrumbHeader({ ...header, owner });
+    return () => setBreadcrumbHeader(current => current?.owner === owner ? null : current);
+  }, []);
+  const actions = useMemo(() => ({ setBreadcrumbs, registerBreadcrumbHeader }), [setBreadcrumbs, registerBreadcrumbHeader]);
 
   const setMobileToolbar = useCallback((node: ReactNode | null) => {
     setMobileToolbarState(node);
@@ -107,8 +115,10 @@ export function BreadcrumbProvider({ children, companyName }: BreadcrumbProvider
   }, [breadcrumbs, companyName]);
 
   return (
+    <BreadcrumbActionsContext.Provider value={actions}>
     <BreadcrumbContext.Provider
       value={{
+        breadcrumbHeader,
         breadcrumbs,
         setBreadcrumbs,
         breadcrumbToolbar,
@@ -121,6 +131,7 @@ export function BreadcrumbProvider({ children, companyName }: BreadcrumbProvider
     >
       {children}
     </BreadcrumbContext.Provider>
+    </BreadcrumbActionsContext.Provider>
   );
 }
 
@@ -130,4 +141,16 @@ export function useBreadcrumbs() {
     throw new Error("useBreadcrumbs must be used within BreadcrumbProvider");
   }
   return ctx;
+}
+
+export function useBreadcrumbActions() {
+ const actions = useContext(BreadcrumbActionsContext);
+ if (!actions) throw new Error("useBreadcrumbActions must be used within BreadcrumbProvider");
+ return actions;
+}
+/** A route owns the contribution; only the native shell mounts its content. */
+export function BreadcrumbHeader({ companyId, pathname, children }: { companyId: string; pathname: string; children: ReactNode }) {
+ const {registerBreadcrumbHeader} = useBreadcrumbActions();
+ useLayoutEffect(() => registerBreadcrumbHeader({ companyId, pathname, node: children }), [registerBreadcrumbHeader, companyId, pathname, children]);
+ return null;
 }

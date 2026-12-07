@@ -21,13 +21,15 @@ describe("native persisted case handoff runtime", () => {
   beforeAll(async () => { temporary = await startEmbeddedPostgresTestDatabase("case-handoff-runtime-"); db = createDb(temporary.connectionString); });
   afterAll(async () => { await temporary?.cleanup(); });
   async function fixture() {
-    const companyId = randomUUID(), agentId = randomUUID(), recipient = randomUUID(), issueId = randomUUID(), runId = randomUUID(), caseId = randomUUID(), handoffId = randomUUID();
+    const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), runId = randomUUID(), caseId = randomUUID(), handoffId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Factory", issuePrefix: `H${companyId.slice(0, 6)}` });
-    await db.insert(agents).values([{ id: agentId, companyId, name: "Triage", role: "ceo", status: "active" }, { id: recipient, companyId, name: "Builder", role: "engineer", status: "active" }]);
+    await db.insert(agents).values([{ id: agentId, companyId, name: "Triage", role: "ceo", status: "active" }]);
     await db.insert(issues).values({ id: issueId, companyId, title: "Build", status: "in_progress", assigneeAgentId: agentId });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, status: "running", runtimeMode: "legacy", contextSnapshot: { issueId } });
     await db.insert(cases).values({ id: caseId, companyId, caseNumber: 1, identifier: `CASE-${caseId}`, caseType: "work", title: "Build", workIssueId: issueId, handoffVersion: 1 });
-    await db.insert(caseHandoffs).values({ id: handoffId, companyId, caseId, issueId, version: 1, fromAgentId: agentId, toAgentId: recipient,
+    // Same-owner phase transition: toAgentId matches fromAgentId. A handoff
+    // to a different owner is no longer applicable (task ownership is permanent).
+    await db.insert(caseHandoffs).values({ id: handoffId, companyId, caseId, issueId, version: 1, fromAgentId: agentId, toAgentId: agentId,
       phase: "implementation", instructions: "Implement the saved specification", actorType: "agent", actorId: agentId, sourceRunId: runId,
       wakeupRequestId: randomUUID(), idempotencyKey: "phase-1", inputFingerprint: "test", state: "awaiting_release" });
     const input = { runId, issueId, completionContract: { revision: "revision-1", criteria: [{ id: "objective" }] } };
@@ -112,10 +114,17 @@ describe("native persisted case handoff runtime", () => {
       await rm(scratch.dir, { recursive: true, force: true });
     }
   });
-  it("manual reassignment invalidates pending intent and appends case history", async () => {
+  it("manual reassignment to a different owner is rejected and leaves the pending intent untouched", async () => {
     const f = await fixture(), next = randomUUID();
     await db.insert(agents).values({ id: next, companyId: f.companyId, name: "Other", role: "engineer", status: "active" });
-    await issueService(db).update(f.issueId, { assigneeAgentId: next });
+    // Task ownership is permanent: a reassignment attempt is rejected outright,
+    // so a pending native handoff for the task is never reached, let alone cancelled.
+    await expect(issueService(db).update(f.issueId, { assigneeAgentId: next })).rejects.toMatchObject({ status: 409 });
+    expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.handoffId)))[0]?.state).toBe("awaiting_release");
+  });
+  it("marking the task done invalidates pending intent and appends case history", async () => {
+    const f = await fixture();
+    await issueService(db).update(f.issueId, { status: "done" });
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.handoffId)))[0]?.state).toBe("cancelled");
     expect(await db.select().from(caseEvents).where(eq(caseEvents.caseId, (await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.handoffId)))[0]!.caseId))).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "handoff_cancelled" })]));
   });

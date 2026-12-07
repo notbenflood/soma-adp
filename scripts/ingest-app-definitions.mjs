@@ -13,7 +13,7 @@ const corpus =
 const out = path.join(root, "packages/shared/src/app-definitions");
 const brandingManifest = JSON.parse(
   fs.readFileSync(
-    path.join(root, "ui/public/brands/apps/manifest.json"),
+    path.join(root, "scripts/connection-brand-assets.json"),
     "utf8",
   ),
 );
@@ -911,16 +911,6 @@ const apps = [
         keyPlacement: { location: "header", name: "x-api-key" },
       },
     ),
-  ],
-  ["browser-use-cloud", "Browser Use Cloud", "Delegate browser tasks and watch them live in Paperclip.", "productivity", "browser-use.com", ["https://cloud.browser-use.com/*"],
-    method("cloud-v4", "rest_api", "api_key", { serverUrl: "https://api.browser-use.com/api/v4" }, "S3",
-      "Create an API key in [Browser Use settings](https://cloud.browser-use.com/settings) and paste it below. Your agents can browse websites while you watch and interact from the task's Browser tab.", {
-        label: "Browser Use Cloud",
-        credentialFields: [{ ...field("apiKey", "API key", "bu_…"), helperMd: "Open Browser Use → Settings → API keys. Create a key for the project agents should use." }],
-        keyPlacement: { location: "header", name: "X-Browser-Use-API-Key" },
-        consoleLinks: { keys: "https://cloud.browser-use.com/settings", docs: "https://docs.browser-use.com/cloud/api-v4-overview" },
-      }),
-    { docsUrl: "https://docs.browser-use.com/cloud/api-v4-overview" },
   ],
 ].map(
   ([
@@ -2199,8 +2189,8 @@ const imports = apps
   )
   .join("\n");
 fs.writeFileSync(
-  path.join(root, "packages/shared/src/app-definitions.generated.ts"),
-  `${imports}\nimport type { AppDefinition } from "./types/app-definition.js";\nexport const APP_DEFINITIONS=[${apps.map((_, i) => `a${i}`).join(",")}] as AppDefinition[];\n`,
+  path.join(root, "packages/shared/src/connection-metadata.generated.ts"),
+  `${imports}\nimport type { AppDefinition } from "./types/app-definition.js";\nexport const CONNECTION_METADATA_BY_SLUG: Readonly<Record<string, AppDefinition>>={${apps.map((_, i) => `[a${i}.slug]:a${i} as AppDefinition`).join(",")}};\n`,
 );
 const ambiguityCount = reviewReport.providers.reduce(
   (total, provider) => total + provider.ambiguities.length,

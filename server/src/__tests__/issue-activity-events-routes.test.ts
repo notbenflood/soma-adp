@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildIssueChanges } from "../services/issue-change-receipt.ts";
 import { normalizeIssueExecutionPolicy } from "../services/issue-execution-policy.ts";
 
+const mockTaskCompletion = vi.hoisted(() => ({
+  assertAllowed: vi.fn(async () => undefined),
+}));
 const mockIssueService = vi.hoisted(() => ({
   getById: vi.fn(),
   getByIdForUpdate: vi.fn(),
@@ -55,6 +58,10 @@ const mockRunnerGoalService = vi.hoisted(() => ({
 }));
 
 function registerModuleMocks() {
+  vi.doMock("../services/task-status-reconciliation.js", () => ({
+    reconcileTaskStatus: vi.fn(async () => undefined),
+    assertTaskCompletionAllowed: mockTaskCompletion.assertAllowed,
+  }));
   vi.doMock("../services/access.js", () => ({
     accessService: () => mockAccessService,
   }));
@@ -181,7 +188,7 @@ function makeIssue() {
     createdByUserId: "local-board",
     identifier: "PAP-580",
     title: "Activity event issue",
-    description: null as string | null,
+    description: null,
     priority: "medium",
     executionPolicy: null,
     executionState: null,
@@ -196,6 +203,7 @@ function issueUpdateWithReceipt(issue: ReturnType<typeof makeIssue>, patch: Reco
     actorRunStopId: _actorRunStopId,
     actorUserId: _actorUserId,
     workspaceSelectionActor: _workspaceSelectionActor,
+    archiveInCompletingUsersInbox: _archiveInCompletingUsersInbox,
     blockedByIssueIds: _blockedByIssueIds,
     ...issuePatch
   } = patch;
@@ -354,8 +362,11 @@ describe("issue activity event routes", () => {
   it("returns only the minimal receipt fields when requested", async () => {
     const issue = makeIssue();
     mockIssueService.getById.mockResolvedValue(issue);
-    mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) =>
-      issueUpdateWithReceipt(issue, patch));
+    mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => {
+      const updated = issueUpdateWithReceipt(issue, patch);
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
+    });
 
     const response = await request(await createApp())
       .patch(`/api/issues/${issue.id}`)
@@ -376,8 +387,11 @@ describe("issue activity event routes", () => {
   it("preserves the default full response body with additive receipt fields", async () => {
     const issue = makeIssue();
     mockIssueService.getById.mockResolvedValue(issue);
-    mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) =>
-      issueUpdateWithReceipt(issue, patch));
+    mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => {
+      const updated = issueUpdateWithReceipt(issue, patch);
+      mockIssueService.getById.mockResolvedValue(updated);
+      return updated;
+    });
 
     const response = await request(await createApp())
       .patch(`/api/issues/${issue.id}`)
@@ -598,6 +612,7 @@ describe("issue activity event routes", () => {
       .send({ status: "done" });
 
     expect(res.status).toBe(200);
+    expect(mockTaskCompletion.assertAllowed).toHaveBeenCalled();
     await vi.waitFor(() => {
       expect(mockLogActivity).toHaveBeenCalledWith(
         expect.anything(),

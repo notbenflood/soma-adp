@@ -1,3 +1,4 @@
+import { NativeSelect } from "../ui/select";
 import { useCallback, useEffect, useState } from "react";
 import {
   CalendarClock,
@@ -298,7 +299,7 @@ export function RoutineTriggerWizard({
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="repeat">Repeat</Label>
-                <select
+                <NativeSelect
                   id="repeat"
                   className={selectClass}
                   value={draft.frequency}
@@ -307,7 +308,7 @@ export function RoutineTriggerWizard({
                   <option value="daily">Every day</option>
                   <option value="weekdays">Weekdays (Monday–Friday)</option>
                   <option value="weekly">Every week</option>
-                </select>
+                </NativeSelect>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="run-time">Time</Label>
@@ -322,7 +323,7 @@ export function RoutineTriggerWizard({
             {draft.frequency === "weekly" && (
               <div className="space-y-2">
                 <Label htmlFor="run-day">Day</Label>
-                <select
+                <NativeSelect
                   id="run-day"
                   className={selectClass}
                   value={draft.weekday}
@@ -339,12 +340,12 @@ export function RoutineTriggerWizard({
                   ].map((day) => (
                     <option key={day}>{day}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             )}
             <div className="space-y-2">
               <Label htmlFor="timezone">Time zone</Label>
-              <select
+              <NativeSelect
                 id="timezone"
                 className={selectClass}
                 value={draft.timezone}
@@ -362,7 +363,7 @@ export function RoutineTriggerWizard({
                 ).map((zone) => (
                   <option key={zone}>{zone}</option>
                 ))}
-              </select>
+              </NativeSelect>
               <p className="text-xs text-muted-foreground">
                 The time follows this zone, including daylight saving changes.
               </p>

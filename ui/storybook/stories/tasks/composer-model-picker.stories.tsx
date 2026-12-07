@@ -303,7 +303,7 @@ export const ProductionComposer: Story = {
     const screen = within(canvasElement.ownerDocument.body);
     const capsule = screen.getByTestId("task-chat-composer-assignee");
     const send = screen.getByRole("button", { name: "Send message" });
-    await expect(send.getBoundingClientRect().left - capsule.getBoundingClientRect().right).toBeLessThanOrEqual(16);
+    await expect(send.getBoundingClientRect().left).toBeGreaterThanOrEqual(capsule.getBoundingClientRect().right);
   },
 };
 
@@ -312,8 +312,8 @@ export const ProductionRunnerCodexEffort: Story = {
   render: () => <ComposerRunSettingsLiveStory agentId="runner" initialPanel="settings" initialModel="gpt-6-astra" initialEffort="high" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("slider", { name: "Effort" })).toBeVisible();
-    await expect(screen.getByTestId("selected-effort")).toHaveTextContent("High");
+    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
+    await expect(within(screen.getByRole("group", { name: /^Thinking$/ })).getByRole("button", { name: /^High$/ })).toHaveAttribute("aria-pressed", "true");
   },
 };
 
@@ -322,8 +322,8 @@ export const ProductionClaudeEffort: Story = {
   render: () => <ComposerRunSettingsLiveStory agentId="claude" initialPanel="settings" initialEffort="max" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("slider", { name: "Effort" })).toBeVisible();
-    await expect(screen.getByTestId("selected-effort")).toHaveTextContent("Max");
+    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
+    await expect(within(screen.getByRole("group", { name: /^Thinking$/ })).getByRole("button", { name: /^Max$/ })).toHaveAttribute("aria-pressed", "true");
   },
 };
 
@@ -332,8 +332,8 @@ export const ProductionGrokEffort: Story = {
   render: () => <ComposerRunSettingsLiveStory agentId="grok" initialPanel="settings" initialModel="grok-4.7" initialEffort="xhigh" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("slider", { name: "Effort" })).toBeVisible();
-    await expect(screen.getByTestId("selected-effort")).toHaveTextContent("Extra High");
+    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
+    await expect(within(screen.getByRole("group", { name: /^Thinking$/ })).getByRole("button", { name: /^Extra High$/ })).toHaveAttribute("aria-pressed", "true");
   },
 };
 
@@ -342,7 +342,7 @@ export const ProductionGrokDefaultEffort: Story = {
   render: () => <ComposerRunSettingsLiveStory agentId="grok-default" initialPanel="settings" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("slider", { name: "Effort" })).toBeVisible();
+    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
   },
 };
 
@@ -351,7 +351,7 @@ export const ProductionKimiAcpNoEffort: Story = {
   render: () => <ComposerRunSettingsLiveStory agentId="kimi-acp" initialPanel="settings" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.queryByRole("slider")).toBeNull();
+    await expect(screen.queryByRole("group", { name: /^Thinking$/ })).toBeNull();
   },
 };
 
@@ -360,7 +360,7 @@ export const ProductionKimiCliEffort: Story = {
   render: () => <ComposerRunSettingsLiveStory agentId="kimi" initialPanel="settings" initialEffort="high" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("slider", { name: "Effort" })).toBeVisible();
+    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
   },
 };
 
@@ -369,7 +369,7 @@ export const ProductionKimiCliDefaultEffort: Story = {
   render: () => <ComposerRunSettingsLiveStory agentId="kimi-cli-default" initialPanel="settings" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("slider", { name: "Effort" })).toBeVisible();
+    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
   },
 };
 
@@ -392,7 +392,7 @@ export const ProductionMobileRunnerCodexEffort: Story = {
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
     await expect(screen.getByTestId("composer-mobile-dialog")).toBeVisible();
-    await expect(screen.getByRole("slider", { name: "Effort" })).toBeVisible();
+    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
   },
 };
 
@@ -421,7 +421,7 @@ export const ProductionIntermediateWidthPlan: Story = {
     const send = screen.getByRole("button", { name: "Send message" }).getBoundingClientRect();
     await expect(chip.height).toBe(capsule.height);
     await expect(Math.abs(send.top - capsule.top)).toBeLessThanOrEqual(1);
-    await expect(send.left - capsule.right).toBeLessThanOrEqual(16);
+    await expect(send.left).toBeGreaterThanOrEqual(capsule.right);
     await expect(screen.getByTestId("composer-model-popover")).toBeVisible();
   },
 };

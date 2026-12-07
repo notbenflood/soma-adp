@@ -38,7 +38,6 @@ import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
 } from "./helpers/embedded-postgres.js";
-import type { IssueBlockerAttention, IssueRelationIssueSummary } from "@paperclipai/shared";
 import { instanceSettingsService } from "../services/instance-settings.ts";
 import {
   clampIssueListLimit,
@@ -49,7 +48,6 @@ import {
   readIssueCommentRunLogText,
 } from "../services/issues.ts";
 import { getRunLogStore } from "../services/run-log-store.js";
-import * as nativeRunLogRecovery from "../services/native-runtime/native-run-log-recovery.js";
 import { terminalizeLegacyExecution } from "../services/legacy-execution-recovery.js";
 import { settleUnrecoverableExecutions } from "../services/execution-recovery-resolution.js";
 import {
@@ -58,8 +56,6 @@ import {
   WORKSPACE_WORKTREE_REQUIRES_PROJECT_REMEDIATION,
 } from "../services/execution-workspace-policy.ts";
 import { buildAgentMentionHref, buildProjectMentionHref, MAX_ISSUE_REQUEST_DEPTH, type IssueWorkMode } from "@paperclipai/shared";
-
-import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
 
 const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : describe.skip;
@@ -105,15 +101,6 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
-
-// list() adds these fields at runtime. The declared return type collapses the
-// union of its result shapes to the base row.
-type IssueListRow = Awaited<ReturnType<ReturnType<typeof issueService>["list"]>>[number] & {
-  lastActivityAt?: Date | null;
-  blockedBy?: IssueRelationIssueSummary[];
-  blockerAttention?: IssueBlockerAttention;
-  descriptionTruncated?: boolean;
-};
 
 describe("issue list limit helpers", () => {
   it("clamps untrusted issue-list limits to the server maximum", () => {
@@ -203,35 +190,6 @@ describeEmbeddedPostgres("issueService run attachment artifacts", () => {
 });
 
 describe("readIssueCommentRunLogText", () => {
-  it("does not read after a timed-out native repair", async () => {
-    const repair = vi.spyOn(nativeRunLogRecovery, "recoverSettledNativeRunLog").mockImplementationOnce((_db, _store, _ref, _redaction, signal) => new Promise((_resolve, reject) => {
-      signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
-    }));
-    const read = vi.spyOn(getRunLogStore(), "read").mockResolvedValue({ content: "too late" });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const pending = readIssueCommentRunLogText({ logStore: "s3_segments", logRef: "company/agent/run", logBytes: null }, {} as ReturnType<typeof createDb>);
-    try {
-      await vi.advanceTimersByTimeAsync(3_000);
-      await expect(pending).resolves.toBe("");
-      expect(read).not.toHaveBeenCalled();
-    } finally {
-      await pending;
-      vi.useRealTimers();
-      repair.mockRestore();
-      read.mockRestore();
-    }
-  });
-  it("keeps published evidence when a concurrent native repair wins ownership", async () => {
-    const repair = vi.spyOn(nativeRunLogRecovery, "recoverSettledNativeRunLog").mockRejectedValueOnce(new Error("The output journal is owned by another writer"));
-    const read = vi.spyOn(getRunLogStore(), "read").mockResolvedValueOnce({ content: "published evidence" });
-    try {
-      await expect(readIssueCommentRunLogText({ logStore: "s3_segments", logRef: "company/agent/run", logBytes: null }, {} as ReturnType<typeof createDb>)).resolves.toBe("published evidence");
-      expect(read).toHaveBeenCalledOnce();
-    } finally {
-      repair.mockRestore();
-      read.mockRestore();
-    }
-  });
   it("cancels timed-out storage reads so later listings can recover", async () => {
     let active = 0;
     const cleanups: Array<() => void> = [];
@@ -676,7 +634,9 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     expect(await svc.getById(issueId)).toMatchObject({ title: "Active task", status: "in_progress", statusVersion: original.statusVersion });
   });
 
-  it.each(["status", "assignment"])("rejects a prepared promotion after a %s decision returns to its old value", async (change) => {
+  it.each(["status"])("rejects a prepared promotion after a %s decision returns to its old value", async (change) => {
+    // Ownership is permanent: an "assignment decision returns to its old value"
+    // round trip can no longer happen, so only the status round trip remains.
     const companyId = randomUUID();
     const agentId = randomUUID();
     const otherAgentId = randomUUID();
@@ -686,13 +646,8 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     const issueId = randomUUID();
     await db.insert(issues).values({ id: issueId, companyId, title: "Prepared task", status: "backlog", assigneeAgentId: agentId });
     const original = (await svc.getById(issueId))!;
-    if (change === "status") {
-      await svc.update(issueId, { status: "cancelled" });
-      await svc.update(issueId, { status: "backlog" });
-    } else {
-      await svc.update(issueId, { assigneeAgentId: otherAgentId });
-      await svc.update(issueId, { assigneeAgentId: agentId });
-    }
+    await svc.update(issueId, { status: "cancelled" });
+    await svc.update(issueId, { status: "backlog" });
     const current = (await svc.getById(issueId))!;
     expect(current.statusVersion).toBeGreaterThan(original.statusVersion);
     await expect(svc.update(issueId, { status: "todo", expectedStatusVersion: original.statusVersion }))
@@ -700,35 +655,29 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     expect((await svc.getById(issueId))!).toMatchObject({ status: "backlog", assigneeAgentId: agentId, statusVersion: current.statusVersion });
   });
 
-  it.each(["release", "force release", "direct agent round trip", "direct human round trip"])(
-    "invalidates a prepared promotion after %s", async (change) => {
+  it.each(["agent", "human"])(
+    "invalidates a prepared promotion after a first %s assignment", async (kind) => {
+      // Ownership is permanent now: release/adminForceRelease no longer touch
+      // assigneeAgentId/assigneeUserId (so they no longer bump statusVersion
+      // via paperclip_bump_issue_assignment_version), and there is no more
+      // round trip to simulate on an already-assigned issue. The one
+      // remaining assignment-version-bumping event is a *first* assignment on
+      // a currently unassigned issue.
       const companyId = randomUUID();
       const agentId = randomUUID();
-      const otherAgentId = randomUUID();
       await seedIssueCompany(db, companyId);
       await seedCodexCoder(db, companyId, agentId);
-      await seedCodexCoder(db, companyId, otherAgentId);
-      const issueId = randomUUID();
-      const humanAssignment = change === "direct human round trip";
-      await db.insert(issues).values({
-        id: issueId, companyId, title: "Prepared ownership", status: "backlog",
-        assigneeAgentId: humanAssignment ? null : agentId,
-        assigneeUserId: humanAssignment ? "original-owner" : null,
+      await db.insert(companyMemberships).values({
+        companyId, principalType: "user", principalId: "original-owner", status: "active", membershipRole: "member",
       });
+      const issueId = randomUUID();
+      await db.insert(issues).values({ id: issueId, companyId, title: "Prepared ownership", status: "backlog" });
       const original = (await svc.getById(issueId))!;
-      if (change === "release") {
-        await svc.release(issueId, agentId);
-      } else if (change === "force release") {
-        await svc.adminForceRelease(issueId, { clearAssignee: true });
-      } else if (humanAssignment) {
-        await db.update(issues).set({ assigneeUserId: "another-owner" }).where(eq(issues.id, issueId));
-        await db.update(issues).set({ assigneeUserId: "original-owner" }).where(eq(issues.id, issueId));
-      } else {
-        await db.update(issues).set({ assigneeAgentId: otherAgentId }).where(eq(issues.id, issueId));
-        await db.update(issues).set({ assigneeAgentId: agentId }).where(eq(issues.id, issueId));
-      }
+      await svc.update(issueId, kind === "agent"
+        ? { assigneeAgentId: agentId }
+        : { assigneeAgentId: null, assigneeUserId: "original-owner" });
       const current = (await svc.getById(issueId))!;
-      expect(current.statusVersion).toBe(original.statusVersion + (change.startsWith("direct") ? 2 : 1));
+      expect(current.statusVersion).toBe(original.statusVersion + 1);
       await expect(svc.update(issueId, { status: "todo", expectedStatusVersion: original.statusVersion }))
         .rejects.toMatchObject({ status: 409, details: { code: "issue_status_version_changed" } });
       expect(await svc.getById(issueId)).toMatchObject({
@@ -872,7 +821,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     const expectedIds = variants.filter(v => v.counts).map(v => v.id).sort();
     expect((await svc.list(companyId, { touchedByUserId: userId })).map(v => v.id).sort()).toEqual(expectedIds);
     expect(await svc.countUnreadTouchedByUser(companyId, userId)).toBe(expectedIds.length);
-    const rows = await svc.list(companyId, {}) as IssueListRow[];
+    const rows = await svc.list(companyId, {});
     for (const variant of variants) {
       expect(rows.find(v => v.id === variant.id)?.lastActivityAt).toEqual(variant.counts ? recent : old);
     }
@@ -926,12 +875,13 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
   });
 
   it("rejects invalid ancestor-chain assignees and preserves the existing assignment", async () => {
+    // Ownership is permanent, so this now has to exercise ancestor-chain
+    // validation on a *first* assignment via update (an unassigned issue),
+    // not a reassignment away from an existing, already-valid assignee.
     const companyId = await seedAssignableAgentCompany();
-    const activeAgentId = randomUUID();
     const terminatedManagerId = randomUUID();
     const blockedAgentId = randomUUID();
     await db.insert(agents).values([
-      agentRow(companyId, { id: activeAgentId, name: "ActiveCoder" }),
       agentRow(companyId, {
         id: terminatedManagerId,
         name: "TerminatedManager",
@@ -948,7 +898,6 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       description: null,
       status: "todo",
       priority: "medium",
-      assigneeAgentId: activeAgentId,
     });
 
     await expect(svc.update(issue.id, {
@@ -968,7 +917,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       .from(issues)
       .where(eq(issues.id, issue.id))
       .then((rows) => rows[0] ?? null);
-    expect(persisted?.assigneeAgentId).toBe(activeAgentId);
+    expect(persisted?.assigneeAgentId).toBe(null);
   });
 
   it("rejects checkout by a terminated agent before assigning the issue", async () => {
@@ -1009,6 +958,9 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
   });
 
   it("expires a pending connection and its OAuth state when reassigned to a user without a status change", async () => {
+    // Ownership is permanent, so this now has to exercise the ownership-change
+    // expiry on a *first* assignment (an unassigned issue) rather than an
+    // agent-to-human reassignment of an already-assigned issue.
     const companyId = await seedAssignableAgentCompany();
     const agentId = randomUUID();
     const userId = randomUUID();
@@ -1017,10 +969,10 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       companyId, principalType: "user", principalId: userId, status: "active", membershipRole: "member",
     });
     const issue = await svc.create(companyId, {
-      title: "Waiting for a connection", status: "in_review", priority: "medium", assigneeAgentId: agentId,
+      title: "Waiting for a connection", status: "in_review", priority: "medium",
     });
     const [application] = await db.insert(toolApplications).values({
-      companyId, name: "Connection app", type: "mcp_http",
+      companyId, name: "Connection app", type: "mcp",
     }).returning();
     const [connection] = await db.insert(toolConnections).values({
       companyId, applicationId: application!.id, name: "Notion", uid: randomUUID(),
@@ -2271,7 +2223,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: visibleIssueId,
         companyId,
         title: "Visible issue",
-        status: "todo",
+        status: "done", // Archiving open work cancels it, which would clamp a backdated archive time.
         priority: "medium",
         createdByUserId: userId,
         createdAt: new Date("2026-03-26T10:00:00.000Z"),
@@ -2281,7 +2233,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: archivedIssueId,
         companyId,
         title: "Archived issue",
-        status: "todo",
+        status: "done", // Archiving open work cancels it, which would clamp a backdated archive time.
         priority: "medium",
         createdByUserId: userId,
         createdAt: new Date("2026-03-26T11:00:00.000Z"),
@@ -2291,7 +2243,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: resurfacedIssueId,
         companyId,
         title: "Resurfaced issue",
-        status: "todo",
+        status: "done", // Archiving open work cancels it, which would clamp a backdated archive time.
         priority: "medium",
         createdByUserId: userId,
         createdAt: new Date("2026-03-26T12:00:00.000Z"),
@@ -2373,7 +2325,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       id,
       companyId,
       title,
-      status: "todo",
+      status: "done", // Archiving open work cancels it, which would clamp a backdated archive time.
       priority: "medium" as const,
       createdByUserId: userId,
       createdAt: new Date("2026-03-26T10:00:00.000Z"),
@@ -2578,7 +2530,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       },
     ]);
 
-    const result = await svc.list(companyId, {}) as IssueListRow[];
+    const result = await svc.list(companyId, {});
 
     expect(result.map((issue) => issue.id)).toEqual([
       activityIssueId,
@@ -2872,10 +2824,10 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       type: "blocks",
     });
 
-    const defaultResult = await svc.list(companyId) as IssueListRow[];
+    const defaultResult = await svc.list(companyId);
     expect(defaultResult.find((issue) => issue.id === blockedId)?.blockedBy).toBeUndefined();
 
-    const result = await svc.list(companyId, { includeBlockedBy: true }) as IssueListRow[];
+    const result = await svc.list(companyId, { includeBlockedBy: true });
     const byId = new Map(result.map((issue) => [issue.id, issue]));
 
     expect(byId.get(blockedId)?.blockedBy).toEqual([
@@ -2928,7 +2880,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       },
     ]);
 
-    const byId = new Map((await svc.list(companyId) as IssueListRow[]).map((issue) => [issue.id, issue]));
+    const byId = new Map((await svc.list(companyId)).map((issue) => [issue.id, issue]));
     const result = byId.get(issueId);
 
     expect(result).toBeTruthy();
@@ -3217,7 +3169,10 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
     expect(child.responsibleUserId).toBe(responsibleUserId);
   });
 
-  it("creates children under a private issue in the same private subtree", async () => {
+  it("no longer inherits a private parent's visibility into a new child", async () => {
+    // Assignment/privacy grants are removed (archive visibility only is the
+    // approved contract now), so a child under a private parent stays open
+    // instead of inheriting privacy and a privacyRootIssueId.
     const companyId = randomUUID();
     const parentIssueId = randomUUID();
     await db.insert(companies).values({
@@ -3239,11 +3194,13 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       visibility: "open",
     });
 
-    expect(child.visibility).toBe("private");
-    expect(child.privacyRootIssueId).toBe(parentIssueId);
+    expect(child.visibility).toBe("open");
+    expect(child.privacyRootIssueId).toBe(null);
   });
 
-  it("creates one personal private project and parks private tasks there", async () => {
+  it("no longer auto-provisions a personal private project for private tasks", async () => {
+    // No assignment grants for privacy is the approved contract now: private
+    // tasks are no longer auto-parked into a dedicated personal project.
     const companyId = randomUUID();
     const responsibleUserId = randomUUID();
     await db.insert(companies).values({
@@ -3267,24 +3224,16 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
 
     const personalProjects = await db.select().from(projects)
       .where(eq(projects.personalOwnerUserId, responsibleUserId));
-    expect(personalProjects).toHaveLength(1);
-    expect(personalProjects[0]).toMatchObject({
-      companyId,
-      name: "My private tasks",
-      visibility: "private",
-    });
-    expect(first.projectId).toBe(personalProjects[0]!.id);
-    expect(second.projectId).toBe(personalProjects[0]!.id);
-    expect(first.privacyRootIssueId).toBe(first.id);
-    expect(second.privacyRootIssueId).toBe(second.id);
-    await expect(db.select().from(projectAccessMembers)
-      .where(eq(projectAccessMembers.projectId, personalProjects[0]!.id)))
-      .resolves.toEqual([
-        expect.objectContaining({ subjectType: "user", subjectId: responsibleUserId }),
-      ]);
+    expect(personalProjects).toHaveLength(0);
+    expect(first.projectId).toBe(null);
+    expect(second.projectId).toBe(null);
+    expect(first.privacyRootIssueId).toBe(null);
+    expect(second.privacyRootIssueId).toBe(null);
   });
 
-  it("keeps a responsible human and grants an agent access to its explicitly private task", async () => {
+  it("no longer grants an agent creator access to its explicitly private task", async () => {
+    // No assignment grants for privacy is the approved contract now: creating
+    // a private task no longer records a personal project or an issueAccessGrants row.
     const companyId = randomUUID();
     const responsibleUserId = randomUUID();
     const creatorAgentId = randomUUID();
@@ -3312,24 +3261,10 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
     });
 
     expect(issue.responsibleUserId).toBe(responsibleUserId);
-    const personalProject = await db.select().from(projects)
-      .where(eq(projects.id, issue.projectId!))
-      .then((rows) => rows[0]!);
-    expect(personalProject.personalOwnerUserId).toBe(responsibleUserId);
-    await expect(db.select().from(projectAccessMembers)
-      .where(eq(projectAccessMembers.projectId, personalProject.id)))
-      .resolves.toEqual([
-        expect.objectContaining({ subjectType: "user", subjectId: responsibleUserId }),
-      ]);
+    expect(issue.projectId).toBe(null);
     await expect(db.select().from(issueAccessGrants)
       .where(eq(issueAccessGrants.issueId, issue.id)))
-      .resolves.toEqual([
-        expect.objectContaining({
-          subjectType: "agent",
-          subjectId: creatorAgentId,
-          source: "explicit",
-        }),
-      ]);
+      .resolves.toEqual([]);
   });
 
   it("only honors explicit responsibleUserId for trusted issue create callers", async () => {
@@ -3382,6 +3317,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
     await db.insert(environments).values([
       {
         id: assigneeEnvironmentId,
+        companyId,
         name: "QA E2B",
         driver: "sandbox",
         status: "active",
@@ -3450,6 +3386,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
     await db.insert(environments).values([
       {
         id: projectEnvironmentId,
+        companyId,
         name: "QA SSH",
         driver: "ssh",
         status: "active",
@@ -3457,6 +3394,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       },
       {
         id: assigneeEnvironmentId,
+        companyId,
         name: "QA E2B",
         driver: "sandbox",
         status: "active",
@@ -3525,6 +3463,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
     await db.insert(environments).values([
       {
         id: firstEnvironmentId,
+        companyId,
         name: "QA SSH",
         driver: "ssh",
         status: "active",
@@ -3532,6 +3471,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       },
       {
         id: secondEnvironmentId,
+        companyId,
         name: "QA E2B",
         driver: "sandbox",
         status: "active",
@@ -3599,12 +3539,15 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       mode: "shared_workspace",
     });
 
-    const reassigned = await svc.update(created.id, {
-      assigneeAgentId: secondAgentId,
+    // Ownership is permanent now, so there is no later reassignment to prove
+    // doesn't rewrite these settings; a harmless unrelated update must not
+    // rewrite them either.
+    const updated = await svc.update(created.id, {
+      title: "Environment matrix: ssh / codex_local (renamed)",
     });
 
-    expect(reassigned).not.toBeNull();
-    expect(reassigned!.executionWorkspaceSettings).toEqual({
+    expect(updated).not.toBeNull();
+    expect(updated!.executionWorkspaceSettings).toEqual({
       mode: "shared_workspace",
     });
   });
@@ -3623,9 +3566,9 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
     await instanceSettingsService(db).updateExperimental({ enableIsolatedWorkspaces: true });
 
     await db.insert(environments).values([
-      { id: firstEnvironmentId, name: "Env 1", driver: "ssh", status: "active", config: {} },
-      { id: secondEnvironmentId, name: "Env 2", driver: "sandbox", status: "active", config: { provider: "e2b" } },
-      { id: operatorEnvironmentId, name: "Operator pick", driver: "ssh", status: "active", config: {} },
+      { id: firstEnvironmentId, companyId, name: "Env 1", driver: "ssh", status: "active", config: {} },
+      { id: secondEnvironmentId, companyId, name: "Env 2", driver: "sandbox", status: "active", config: { provider: "e2b" } },
+      { id: operatorEnvironmentId, companyId, name: "Operator pick", driver: "ssh", status: "active", config: {} },
     ]);
 
     await db.insert(agents).values([
@@ -3673,10 +3616,13 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       mode: "shared_workspace",
     });
 
-    const reassigned = await svc.update(created.id, {
-      assigneeAgentId: secondAgentId,
+    // Ownership is permanent now, so there is no later reassignment to prove
+    // doesn't re-introduce the stripped environmentId; a harmless unrelated
+    // update must not re-introduce it either.
+    const updated = await svc.update(created.id, {
+      title: "Operator overrides env (renamed)",
     });
-    expect(reassigned!.executionWorkspaceSettings).toEqual({
+    expect(updated!.executionWorkspaceSettings).toEqual({
       mode: "shared_workspace",
     });
   });
@@ -4148,15 +4094,14 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
   });
 });
 
-const dependencyTestDatabaseUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_ISSUE_DEPENDENCIES_TEST_DATABASE_URL");
-(dependencyTestDatabaseUrl ? describe : describeEmbeddedPostgres)("issueService blockers and dependency wake readiness", () => {
+describeEmbeddedPostgres("issueService blockers and dependency wake readiness", () => {
   let db!: ReturnType<typeof createDb>;
   let svc!: ReturnType<typeof issueService>;
   let tempDb: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | null = null;
 
   beforeAll(async () => {
-    if (!dependencyTestDatabaseUrl) tempDb = await startEmbeddedPostgresTestDatabase("paperclip-issues-blockers-");
-    db = createDb(dependencyTestDatabaseUrl ?? tempDb!.connectionString, { maxConnections: 6 });
+    tempDb = await startEmbeddedPostgresTestDatabase("paperclip-issues-blockers-");
+    db = createDb(tempDb.connectionString);
     svc = issueService(db);
     await ensureIssueRelationsTable(db);
   }, 20_000);
@@ -4171,14 +4116,12 @@ const dependencyTestDatabaseUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_ISSU
     await db.delete(executionWorkspaces);
     await db.delete(projectWorkspaces);
     await db.delete(projects);
-    await db.delete(heartbeatRuns);
     await db.delete(agents);
     await db.delete(instanceSettings);
     await db.delete(companies);
   });
 
   afterAll(async () => {
-    await db?.$client.end({ timeout: 5 });
     await tempDb?.cleanup();
   });
 
@@ -4670,7 +4613,7 @@ const dependencyTestDatabaseUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_ISSU
       startedAt: new Date("2026-05-23T22:05:00.000Z"),
     });
     expect(await svc.listWakeableBlockedDependents(blockerId)).toEqual([]);
-    const pendingDependent = (await svc.list(companyId, { status: "blocked" }) as IssueListRow[])
+    const pendingDependent = (await svc.list(companyId, { status: "blocked" }))
       .find((issue) => issue.id === dependentId);
     expect(pendingDependent?.blockerAttention).toMatchObject({
       state: "needs_attention",
@@ -4725,42 +4668,6 @@ const dependencyTestDatabaseUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_ISSU
       pendingFinalizeBlockerIssueIds: [],
     });
   });
-
-  it.each(["covered", "foreign-run", "unfinished", "failed-finalize", "late-finish", "later-operation"])(
-    "requires a successful owning finalize to cover a nested snapshot: %s", async kind => {
-      const f = await seedSharedWorkspaceDependency();
-      const runId = randomUUID(), foreignRunId = randomUUID();
-      await db.insert(heartbeatRuns).values([runId, foreignRunId].map(id => ({
-        id, companyId: f.companyId, agentId: f.assigneeAgentId, status: "succeeded",
-      })));
-      const started = new Date("2026-05-23T22:00:00.000Z");
-      const finished = new Date("2026-05-23T22:00:02.000Z");
-      await db.insert(workspaceOperations).values([
-        { companyId: f.companyId, executionWorkspaceId: f.executionWorkspaceId, issueId: f.blockerId,
-          heartbeatRunId: runId, phase: "workspace_finalize",
-          status: kind === "failed-finalize" ? "failed" : "succeeded", startedAt: started, finishedAt: finished },
-        { companyId: f.companyId, executionWorkspaceId: f.executionWorkspaceId, issueId: f.blockerId,
-          heartbeatRunId: kind === "foreign-run" ? foreignRunId : runId, phase: "remote_workspace_snapshot",
-          status: kind === "unfinished" ? "running" : "succeeded",
-          startedAt: new Date(started.getTime() + 100),
-          finishedAt: kind === "unfinished" ? null : new Date(finished.getTime() + (kind === "late-finish" ? 100 : -100)) },
-        ...(kind === "later-operation" ? [{
-          companyId: f.companyId, executionWorkspaceId: f.executionWorkspaceId, issueId: f.blockerId,
-          heartbeatRunId: runId, phase: "worktree_prepare", status: "succeeded",
-          startedAt: new Date(finished.getTime() + 100), finishedAt: new Date(finished.getTime() + 200),
-        }] : []),
-      ]);
-      const ready = kind === "covered";
-      expect((await svc.listWakeableBlockedDependents(f.blockerId)).map(issue => issue.id))
-        .toEqual(ready ? [f.dependentId] : []);
-      await expect(svc.getDependencyReadiness(f.dependentId)).resolves.toMatchObject({
-        isDependencyReady: ready,
-        pendingFinalizeBlockerIssueIds: ready ? [] : [f.blockerId],
-      });
-      const listed = (await svc.list(f.companyId, { status: "blocked" }) as IssueListRow[]).find(issue => issue.id === f.dependentId);
-      expect(listed?.blockerAttention?.pendingFinalizeBlockerIssueIds ?? []).toEqual(ready ? [] : [f.blockerId]);
-    },
-  );
 
   it("reports dependency readiness for blocked issue chains", async () => {
     const companyId = randomUUID();
@@ -4875,6 +4782,14 @@ const dependencyTestDatabaseUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_ISSU
         }],
       },
     });
+    // Cancellation is not prerequisite completion. A superseded prerequisite
+    // needs explicit supported cleanup; then it must stop gating revised work.
+    await svc.update(blockerId, { status: "cancelled" });
+    await expect(svc.checkout(blockedId, assigneeAgentId, ["todo", "blocked"], null))
+      .rejects.toMatchObject({ status: 422 });
+    await svc.update(blockedId, { blockedByIssueIds: [] });
+    await expect(svc.checkout(blockedId, assigneeAgentId, ["todo", "blocked"], null))
+      .resolves.toMatchObject({ id: blockedId, status: "in_progress" });
   });
 
   it("wakes parents only when all direct children are terminal", async () => {
@@ -5572,7 +5487,7 @@ describeEmbeddedPostgres("issueService.clearExecutionRunIfTerminal", () => {
 
     await seedIssueCompany(db, companyId);
     await seedCodexCoder(db, companyId, agentId);
-    if (runId && status) {
+    if (runId) {
       await db.insert(heartbeatRuns).values({
         id: runId,
         companyId,
@@ -6388,7 +6303,7 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
     expect(childrenRows.map((row) => row.title).sort()).toEqual(children.map((child) => child.title).sort());
   });
 
-  it("resumes a partial decomposition after reassignment when only actor metadata changes", async () => {
+  it("resumes a partial decomposition when only actor metadata changes", async () => {
     const { companyId, sourceIssueId, acceptedPlanRevisionId, assigneeAgentId } = await seedAcceptedPlanIssue();
     const reassignedAgentId = randomUUID();
     await db.insert(agents).values({
@@ -6435,10 +6350,9 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
     expect(secondChildId).toBeTruthy();
 
     await db.delete(issues).where(eq(issues.id, secondChildId!));
-    await db
-      .update(issues)
-      .set({ assigneeAgentId: reassignedAgentId, updatedAt: new Date() })
-      .where(eq(issues.id, sourceIssueId));
+    // decomposeAcceptedPlan tracks claim ownership on issuePlanDecompositions,
+    // independent of the source issue's own (now-permanent) assigneeAgentId;
+    // no issue reassignment is needed to resume with a different actor.
     await db
       .update(issuePlanDecompositions)
       .set({
@@ -6705,7 +6619,11 @@ describeEmbeddedPostgres("issueService.assertCheckoutOwner stale checkout adopti
     return { issueId, assigneeAgentId, actorAgentId, staleRunId, actorRunId };
   }
 
-  it.each(["succeeded", "failed"])("preserves a human handoff when the outgoing legacy run later %s", async status => {
+  it("rejects a human handoff attempt and leaves the checked-out run's ownership untouched", async () => {
+    // Ownership is permanent: handing a checked-out task off to a human by
+    // nulling assigneeAgentId is no longer possible at all, regardless of the
+    // outgoing legacy run's own status, so the outgoing run keeps full
+    // ownership and normal checkout-owner assertions keep passing for it.
     const seeded = await seedOwnershipIssue({ checkoutStatus: "failed" });
     const original = await svc.getById(seeded.issueId);
     await db.insert(companyMemberships).values({
@@ -6719,48 +6637,19 @@ describeEmbeddedPostgres("issueService.assertCheckoutOwner stale checkout adopti
     }).where(eq(heartbeatRuns.id, seeded.actorRunId));
     await svc.assertCheckoutOwner(seeded.issueId, seeded.actorAgentId, seeded.actorRunId);
 
-    const handoff = await svc.update(seeded.issueId, {
-      assigneeAgentId: null,
-      assigneeUserId: "handoff-reviewer",
-      status: "in_review",
-      actorAgentId: seeded.actorAgentId,
-      actorRunId: seeded.actorRunId,
-    });
-    expect(handoff).toMatchObject({
-      assigneeAgentId: null,
-      assigneeUserId: "handoff-reviewer",
-      status: "in_review",
-      checkoutRunId: null,
-      executionRunId: null,
-    });
-    const [run] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, seeded.actorRunId));
-    expect(run!.status).toBe("running");
-    await expect(svc.assertCheckoutOwner(seeded.issueId, seeded.actorAgentId, seeded.actorRunId))
-      .rejects.toMatchObject({ status: 409 });
     await expect(svc.update(seeded.issueId, {
-      title: "Late outgoing edit",
+      assigneeAgentId: null,
+      assigneeUserId: "handoff-reviewer",
+      status: "in_review",
       actorAgentId: seeded.actorAgentId,
       actorRunId: seeded.actorRunId,
-    })).rejects.toMatchObject({ status: 403, details: { code: "issue_handed_off" } });
+    })).rejects.toMatchObject({ status: 409, details: { code: "task_owner_permanent" } });
 
-    await terminalizeLegacyExecution({
-      db,
-      run: run!,
-      status,
-      fromStatuses: ["running"],
-      reconcileIfNeeded: true,
-      patch: { finishedAt: new Date(), ...(status === "failed" ? { errorCode: "process_lost" } : {}) },
-    });
-    await settleUnrecoverableExecutions(db);
-    await expect(svc.update(seeded.issueId, {
-      status: "done",
-      actorAgentId: seeded.actorAgentId,
-      actorRunId: seeded.actorRunId,
-    })).rejects.toMatchObject({ status: 403, details: { code: "issue_handed_off" } });
+    await svc.assertCheckoutOwner(seeded.issueId, seeded.actorAgentId, seeded.actorRunId);
     expect(await svc.getById(seeded.issueId)).toMatchObject({
-      status: "in_review",
-      assigneeAgentId: null,
-      assigneeUserId: "handoff-reviewer",
+      status: "in_progress",
+      assigneeAgentId: seeded.assigneeAgentId,
+      assigneeUserId: null,
     });
     expect(await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.sourceIssueId, seeded.issueId)))
       .toHaveLength(0);

@@ -9,11 +9,6 @@ setup from either Apps or a task that needs access. A saved draft, a completed
 provider login, a usable connection, and a resumed task are separate checkpoints.
 Chat channels additionally require an endpoint and linked sender identity.
 
-Google runtime setup offers a Gemini API key or a separate local Antigravity
-browser sign-in. The browser redirect requires no pasted code; setup displays
-the verified Google email before Connect. Connection setup does not qualify the
-pending Antigravity execution profile. See [AI connections](../../doc/connections/AI-CONNECTIONS.md#local-subscription-sign-in).
-
 Feature ID: `connection-setup`.
 
 Agent access: [companion](../agent-access-map/connection-setup.md).
@@ -22,10 +17,6 @@ Prompt Injection Prevention reuses shared OpenRouter API-key setup directly from
 Settings → Connections. It adds no Apps provider or transport. Credential ownership
 and audience rules are the existing connection rules; saving a connection alone
 does not activate the service. See [service configuration](../../doc/prompt-injection-prevention.md).
-
-1Password is available from Apps with a service-account token and an official
-service-account creation link. Its vault access is chosen in 1Password; action
-policies use the ordinary Permissions screen. See [connector notes](../../doc/connections/1PASSWORD.md).
 
 ## Sub-features
 
@@ -49,6 +40,10 @@ policies use the ordinary Permissions screen. See [connector notes](../../doc/co
 ## How to get to it (user POV)
 
 ### `apps-catalog`
+
+Connectors includes built-in account setup options before any account is
+connected. Choose the combined Google Workspace connector for a new Google
+account. Previously saved per-service Google connections remain manageable.
 
 Open Apps (`/apps`), choose an app, and connect from its landing page. Select an
 available method and access, then complete setup. Existing connections open
@@ -78,17 +73,6 @@ With chat connectors enabled, select a supported chat/email provider in Apps
 or open `/apps/chat/connect`. Complete that provider's endpoint setup, then
 open its settings (`/apps/chat/:endpointId/settings`). Follow identity linking
 as the intended sender before messaging the agent externally.
-
-### `delegated-configuration`
-
-Ask a standard agent to configure a disposable app or account from its assigned
-task. The agent uses REST or admitted native `search_api` / `call_api`, reuses
-saved accounts and drafts, and returns the exact saved setup link when human
-authentication, consent, credential entry or identity confirmation is required.
-Open that link as the addressed person. Personal ownership stays with that
-person; audit attribution stays with the acting agent. Existing agents retain
-their explicit grants and restrictions. See the [access companion](../agent-access-map/connection-setup.md)
-and [native admission contract](../agent-access-map/README.md#native-rest-transport).
 
 ## Driving it with Playwright and the Paperclip CLI
 
@@ -142,6 +126,12 @@ a Paperclip task or lease requirement. [Daytona browser setup](../../tests/e2e/d
 checks the catalog, password field, access controls, and optional organization
 pin. It does not submit a key or qualify a real provider account. See
 [Daytona](../../doc/connections/DAYTONA.md) for API-key authority and OAuth limits.
+
+1Password setup requires a service-account credential and an approved vault ID.
+The connection exposes item identifiers through the assigned agent's gateway.
+The [synthetic connection test](../../server/src/__tests__/onepassword-connection.test.ts)
+covers setup, runtime assignment, and invocation history. Live setup requires a
+verified existing runtime binding and approval for the specific vault.
 
 For Braintrust, verify US OAuth (default), US API key, EU OAuth, and EU API key
 from both Apps and `/apps/connect?source=braintrust`. Inspect the exact regional
@@ -221,37 +211,11 @@ configuration changes, saved retry deadlines, rollback, and parking pending
 repair while an endpoint or connection is inactive. The provider responses are
 fixtures. Settled maintenance leaves no discovery timer or database scans.
 
-GitHub Cloud setup also covers an older empty-queue backoff, concurrent setup and
-background leases, and retry after a Cloud error in the
-[event poller regression](../../server/src/services/github-connection-events.test.ts).
-Channel integration checks that active setup drains its signed ping through the
-normal webhook handler; a forged ping still cannot verify the endpoint. These
-fixtures do not establish live Cloud delivery. For live proof, start a disposable
-App after an idle personal GitHub connection, complete installation, and confirm
-that the same draft advances after authenticating the queued ping.
-
 Manual: complete setup for one named provider, reload endpoint settings, link
 the intended sender, and send a disposable message. Verify one task and a useful
 reply in the originating conversation. Inspect an unlinked sender's denial and
 the endpoint's pause behavior. Repeat independently for each provider at issue;
 Slack setup does not qualify Discord, Telegram, GitHub, email, or iMessage.
-
-### `delegated-configuration`
-
-Automated: [agent-authenticated integration](../../server/src/__tests__/connection-management.integration.test.ts)
-uses production agent creation, persistent keys, run JWTs, native tool bindings,
-human sessions, PostgreSQL and deterministic provider fixtures. It covers saved
-setup, ownership, attribution, scope, trust, work modes and revocation. The
-[Google service picker tests](../../ui/src/features/connections/GoogleWorkspaceServices.test.tsx)
-cover pending choices, consent precedence and failed grant loading with API mocks.
-These are separate from live provider setup and model success.
-
-Manual: Have the agent perform authorized setup, then open its saved handoff as
-the addressed person. Reload before completing the required human step; verify
-the same resource, saved access choices, human ownership and acting-agent audit
-remain. Complete the step, verify the exact task continues, and confirm that
-revoked authority or cancelled work prevents continuation. An ordinary bot-token
-repair or an unchanged credential must not complete a signing-key request.
 
 ## Gotchas
 
@@ -274,22 +238,3 @@ repair or an unchanged credential must not complete a signing-key request.
 ### Documentation scope: App catalog and connection setup
 
 Provider-specific authentication/revocation, credential-only accounts, and aggregator administrative variants still need their own detailed matrices.
-
-Supabase and Vercel deployment connections (2026-10-22): Apps offers Supabase
-browser sign-in, hosted MCP personal access token, and project-scoped Management
-API methods, plus Vercel's team-scoped access token method. Supabase's optional
-MCP project pin leaves project creation available when unset; the native method
-requires a project and offers Edge Function deployment and selected configuration.
-Vercel supports preview/production deployment, build settings, environment
-variables and existing domain attachment. Personal/shared credential ownership,
-action permissions, reconnect and removal use the regular setup flow. See
-[Supabase](../../doc/connections/SUPABASE.md) and
-[Vercel](../../doc/connections/vercel.md) for method boundaries and qualification.
-
-For these native methods, continue past a successful connection test into an
-actual native agent task: readiness, assigned-tool delivery, and task-card reuse
-must all work. The 2026-10-23 walkthrough exposed and repaired omitted REST
-admission at those boundaries. Verify a served deployment and provider settings,
-not only the catalog action count. Vercel preview requires an existing deployment;
-its provider makes the first deployment production, so an empty-project preview
-must fail before submission and explain the explicit production prerequisite.

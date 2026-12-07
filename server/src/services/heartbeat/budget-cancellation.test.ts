@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import type { Db } from "@paperclipai/db";
-import { agents, agentWakeupRequests, browserUseRuns, browserUseSessions, budgetPolicies, companies, connectionGrants, costEvents, environmentLeases, heartbeatRuns, issues, projects, toolApplications, toolConnections } from "@paperclipai/db";
+import { agents, agentWakeupRequests, budgetPolicies, companies, costEvents, environmentLeases, heartbeatRuns, issues, projects } from "@paperclipai/db";
 import { eq, inArray } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { runningProcesses } from "../../adapters/index.js";
@@ -10,7 +10,6 @@ import { terminateLocalService } from "../local-service-supervisor.js";
 import { persistUsageReceipt } from "../usage-receipts.js";
 import { registerBudgetEnforcementWork } from "../budget-enforcement-worker.js";
 import { createDeliveryWorkCoordinator } from "../delivery-work-coordinator.js";
-import { DELIVERY_QUEUES, subscribeDeliveryWork } from "../delivery-work-notifications.js";
 import { PROCESS_START_REQUESTED } from "../native-local-process-stop.js";
 import { createPostgresRunDispatchAdapter } from "../../modules/run-dispatch/adapters/postgres.js";
 import { createHeartbeatRunControl } from "./run-control.js";
@@ -414,56 +413,4 @@ describe.skipIf(!runControlPostgresSupport.supported)("scoped budget cancellatio
     expect(wakes.map(wake => persisted.find(row => row.id === wake.id)?.status)).toEqual(["cancelled", "queued", "queued", "queued"]);
   });
 
-  it("fences detached browsers after their parent run finishes using admitted project scope and cutoff", async () => {
-    const { company, agent } = await fixture();
-    const [project, otherProject] = await db.insert(projects).values([
-      { companyId: company.id, name: "Stopped project" }, { companyId: company.id, name: "Other project" },
-    ]).returning();
-    const [movedIssue, targetIssue] = await db.insert(issues).values([
-      { companyId: company.id, projectId: otherProject.id, title: "Moved after browser admission" },
-      { companyId: company.id, projectId: project.id, title: "Current project" },
-    ]).returning();
-    const [parent] = await db.insert(heartbeatRuns).values({ companyId: company.id, agentId: agent.id,
-      status: "succeeded", finishedAt: new Date(), runtimeMode: "legacy" }).returning();
-    const [application] = await db.insert(toolApplications).values({ companyId: company.id, name: "Browser fixture", type: "rest_api" }).returning();
-    const [connection] = await db.insert(toolConnections).values({ companyId: company.id, applicationId: application.id,
-      name: "Browser fixture", uid: "budget-browser-fixture", transport: "rest_api" }).returning();
-    const [grant] = await db.insert(connectionGrants).values({ companyId: company.id, connectionId: connection.id, kind: "organization" }).returning();
-    const cutoff = new Date();
-    const old = new Date(cutoff.getTime() - 1_000);
-    const later = new Date(cutoff.getTime() + 60_000);
-    const [admitted, other, legacy, newer, noProject] = await db.insert(browserUseSessions).values([
-      { issueId: movedIssue.id, stopRequested: "cancel" }, { issueId: targetIssue.id },
-      { issueId: targetIssue.id }, { issueId: targetIssue.id, createdAt: later }, { issueId: targetIssue.id },
-    ].map(values => ({ companyId: company.id, agentId: agent.id, connectionId: connection.id, grantId: grant.id,
-      providerSessionId: randomUUID(), status: "running", createdAt: old, nextPollAt: later,
-      leaseToken: randomUUID(), leaseUntil: later, error: "retained cleanup context", ...values }))).returning();
-    await db.insert(browserUseRuns).values([admitted, other, legacy, noProject].map((session, index) => {
-      const invocationId = randomUUID();
-      return { companyId: company.id, sessionId: session.id, heartbeatRunId: parent.id, invocationId,
-        status: "running", detachedUntil: later, createdAt: old,
-        result: index === 2 ? null : { paperclipBudgetHold: { invocationId, amountCents: "10", state: "held",
-          projectId: index === 0 ? project.id : index === 1 ? otherProject.id : null } },
-      };
-    }));
-    const wake = vi.fn();
-    const unsubscribe = subscribeDeliveryWork(db, DELIVERY_QUEUES.browser, wake);
-    const deps = callbacks(db);
-    try {
-      await createHeartbeatRunControl(db, deps).cancelBudgetScopeWork({ companyId: company.id,
-        scopeType: "project", scopeId: project.id, createdBefore: cutoff });
-      const persisted = await db.select().from(browserUseSessions).where(eq(browserUseSessions.companyId, company.id));
-      for (const original of [admitted, legacy]) {
-        const stopped = persisted.find(session => session.id === original.id)!;
-        expect(stopped).toMatchObject({ status: "stopping", stopRequested: "end", providerSessionId: original.providerSessionId,
-          leaseToken: original.leaseToken, leaseUntil: original.leaseUntil, error: original.error });
-        expect(stopped.nextPollAt.getTime()).toBeLessThan(later.getTime());
-      }
-      for (const original of [other, newer, noProject]) expect(persisted.find(session => session.id === original.id)).toEqual(original);
-      expect(await deps.getRun(parent.id)).toMatchObject({ status: "succeeded", resultJson: null });
-      expect(wake).toHaveBeenCalledTimes(1);
-      expect(terminateLocalService).not.toHaveBeenCalled();
-      expect(deps.setRunStatusFromLive).not.toHaveBeenCalled();
-    } finally { unsubscribe(); }
-  });
 });

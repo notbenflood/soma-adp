@@ -6,7 +6,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/client";
 import { CompanyProvider, useCompany } from "@/context/CompanyContext";
-import { queryKeys } from "@/lib/queryKeys";
 import { InstanceAccess } from "./InstanceAccess";
 
 const mocks = vi.hoisted(() => ({
@@ -109,55 +108,59 @@ describe("InstanceAccess company directory", () => {
     mocks.directory.mockRejectedValue(new Error("Unavailable"));
     await renderPage();
     await eventually(() => {
-      expect(container.textContent).toContain("Couldn't load organizations");
+      expect(container.textContent).toContain("Failed to load organizations.");
       expect(container.querySelector("nav")?.textContent).toBe("Company A");
     });
     expect(button("Save organization access")).toBeUndefined();
     expect(mocks.setUserCompanyAccess).not.toHaveBeenCalled();
     mocks.directory.mockResolvedValue([companyA, companyB]);
-    await act(async () => button("Retry")!.click());
+    await act(async () => button("Try again")!.click());
     await eventually(() => expect(button("Save organization access")).toBeDefined());
+  });
+
+  it("keeps archived organizations and memberships in collapsed history without changing desired access", async () => {
+    const archivedCompany = { ...companyB, status: "archived", name: "Agency Agents" };
+    const pausedCompany = { ...companyB, id: "paused-company", status: "paused", name: "Paused organization" };
+    mocks.directory.mockResolvedValue([companyA, archivedCompany, pausedCompany]);
+    mocks.getUserCompanyAccess.mockResolvedValue({ user, companyAccess: [
+      { ...membershipA, companyStatus: "active" },
+      { ...membershipA, id: "archived-company-member", companyId: archivedCompany.id, companyName: archivedCompany.name, companyStatus: "archived" },
+      { ...membershipA, id: "archived-membership", companyId: "old-company", companyName: "Former membership", status: "archived", companyStatus: "active" },
+      { ...membershipA, id: "paused-membership", companyId: pausedCompany.id, companyName: pausedCompany.name, companyStatus: "paused" },
+      { ...membershipA, id: "unknown-company", companyId: "unknown", companyName: "Unknown organization", companyStatus: null },
+    ] });
+    await renderPage();
+    await eventually(() => expect(container.querySelector('[aria-label="Current memberships"]')?.textContent).toContain("Paused organization"));
+    const editableOrganizations = Array.from(container.querySelectorAll("label")).filter(label => label.querySelector('[role="checkbox"]'));
+    expect(editableOrganizations.map(label => label.textContent)).toEqual([expect.stringContaining("Company A")]);
+    expect(editableOrganizations[0]?.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")).toBe("true");
+    const current = container.querySelector('[aria-label="Current memberships"]')!;
+    expect(current.textContent).toContain("Company A");
+    expect(current.textContent).toContain("Unknown organization");
+    expect(current.textContent).not.toContain("Agency Agents");
+    expect(current.textContent).not.toContain("Former membership");
+    const history = container.querySelector<HTMLDetailsElement>('details[aria-label="Historical memberships"]')!;
+    expect(history.open).toBe(false);
+    expect(history.querySelector("summary")?.textContent).toBe("Historical memberships (2)");
+    expect(history.textContent).toContain("Agency Agents");
+    expect(history.textContent).toContain("Organization: archived • Membership: active");
+    expect(history.textContent).toContain("Organization: active • Membership: archived");
+    await act(async () => { history.open = true; history.dispatchEvent(new Event("toggle")); });
+    expect(history.open).toBe(true);
+    await act(async () => button("Save organization access")!.click());
+    expect(mocks.setUserCompanyAccess).toHaveBeenCalledWith(user.id, [companyA.id, archivedCompany.id, pausedCompany.id, "unknown"]);
+  });
+
+  it("does not render historical controls when no archived entries exist", async () => {
+    await renderPage();
+    await eventually(() => expect(container.querySelector('[aria-label="Current memberships"]')?.textContent).toContain("Company A"));
+    expect(container.querySelector('details[aria-label="Historical memberships"]')).toBeNull();
   });
 
   it("does not request the directory when instance administration is forbidden", async () => {
     mocks.searchAdminUsers.mockRejectedValue(new ApiError("Forbidden", 403, {}));
     await renderPage();
     await eventually(() => expect(container.textContent).toContain("Instance admin access is required"));
-    expect(container.querySelector('[data-query-view="error"]')).toBeNull();
     expect(mocks.directory).not.toHaveBeenCalled();
-  });
-});
-
-describe("InstanceAccess read resilience", () => {
-  it("keeps the loaded user list when a refetch fails transiently", async () => {
-    await renderPage();
-    await eventually(() => expect(button("Save organization access")).toBeDefined());
-    expect(container.textContent).toContain("admin@example.com");
-
-    mocks.searchAdminUsers.mockRejectedValue(
-      new ApiError("Paperclip is restarting.", 503, { error: "tenant_app_unavailable" }),
-    );
-    await act(async () => {
-      await client.invalidateQueries({ queryKey: queryKeys.access.adminUsers("") });
-    });
-    await eventually(() => expect(mocks.searchAdminUsers).toHaveBeenCalledTimes(2));
-
-    expect(container.textContent).toContain("admin@example.com");
-    expect(button("Save organization access")).toBeDefined();
-    expect(container.querySelector('[data-query-view="error"]')).toBeNull();
-    expect(container.textContent).not.toContain("Paperclip is restarting.");
-    expect(container.textContent).not.toContain("tenant_app_unavailable");
-  });
-
-  it("shows readable copy and a Retry button when users fail to load", async () => {
-    mocks.searchAdminUsers.mockRejectedValueOnce(new ApiError("Boom", 500, { error: "Boom" }));
-    await renderPage();
-    await eventually(() => expect(container.textContent).toContain("Couldn't load users"));
-    expect(container.querySelector('[data-query-view="error"]')).not.toBeNull();
-    expect(container.textContent).not.toContain("Instance admin access is required");
-
-    await act(async () => button("Retry")!.click());
-    await eventually(() => expect(button("Save organization access")).toBeDefined());
-    expect(container.querySelector('[data-query-view="error"]')).toBeNull();
   });
 });

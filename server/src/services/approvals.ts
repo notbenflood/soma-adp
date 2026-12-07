@@ -1,12 +1,10 @@
-import { notifyToolReviewChange } from "./tool-review-work-notifications.js";
-import { writeApprovalChange } from "./approval-work-notifications.js";
+import { readBuiltInAgentMarker } from "../lib/built-in-agent-metadata.js";
 import { approvalResolutionRecords, resolvableApprovalStatuses as resolvableStatuses } from "../lib/approval-records.js";
 import { notifyHireApproved } from "./hire-hook.js";
 
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import { approvalComments, approvals } from "@paperclipai/db";
-import { unprocessable } from "../errors.js";
 import { redactCurrentUserText } from "../log-redaction.js";
 import { createAgentLifecycle } from "./agent-lifecycle.js";
 
@@ -54,23 +52,13 @@ export function approvalRecords(db: Db) {
       return rows[0] ?? null;
     },
 
-    create: (companyId: string, data: Omit<typeof approvals.$inferInsert, "companyId">) =>
-      writeApprovalChange(db, companyId, tx => tx
-        .insert(approvals)
-        .values({ ...data, companyId })
-        .returning()
-        .then((rows) => rows[0])),
-
     // Cancel an open (pending/revision_requested) approval without a board
     // decision — e.g. when its paired agent is terminated during duplicate
     // cleanup. Idempotent: a no-op on already-resolved approvals.
     cancel: async (id: string, reason?: string | null) => {
       const now = new Date();
-      const [existing] = await db.select({ companyId: approvals.companyId }).from(approvals).where(eq(approvals.id, id));
-      if (!existing) return null;
-      const updated = await writeApprovalChange(db, existing.companyId, async tx => {
-        await notifyToolReviewChange(tx, existing.companyId);
-        return tx.update(approvals)
+      const updated = await db
+        .update(approvals)
         .set({
           status: "cancelled",
           decisionNote: reason ?? null,
@@ -80,51 +68,7 @@ export function approvalRecords(db: Db) {
         .where(and(eq(approvals.id, id), inArray(approvals.status, resolvableStatuses)))
         .returning()
         .then((rows) => rows[0] ?? null);
-      }, { approvalId: id });
       return updated;
-    },
-
-    requestRevision: async (id: string, decidedByUserId: string, decisionNote?: string | null) => {
-      const existing = await getExistingApproval(id);
-      if (existing.status !== "pending") {
-        throw unprocessable("Only pending approvals can request revision");
-      }
-
-      const now = new Date();
-      return writeApprovalChange(db, existing.companyId, tx => tx
-        .update(approvals)
-        .set({
-          status: "revision_requested",
-          decidedByUserId,
-          decisionNote: decisionNote ?? null,
-          decidedAt: now,
-          updatedAt: now,
-        })
-        .where(eq(approvals.id, id))
-        .returning()
-        .then((rows) => rows[0]), { approvalId: id });
-    },
-
-    resubmit: async (id: string, payload?: Record<string, unknown>) => {
-      const existing = await getExistingApproval(id);
-      if (existing.status !== "revision_requested") {
-        throw unprocessable("Only revision requested approvals can be resubmitted");
-      }
-
-      const now = new Date();
-      return writeApprovalChange(db, existing.companyId, tx => tx
-        .update(approvals)
-        .set({
-          status: "pending",
-          payload: payload ?? existing.payload,
-          decisionNote: null,
-          decidedByUserId: null,
-          decidedAt: null,
-          updatedAt: now,
-        })
-        .where(eq(approvals.id, id))
-        .returning()
-        .then((rows) => rows[0]), { approvalId: id });
     },
 
     listComments: async (approvalId: string) => {
@@ -143,47 +87,25 @@ export function approvalRecords(db: Db) {
         .then((comments) => comments.map((comment) => redactApprovalComment(comment, censorUsernameInLogs)));
     },
 
-    addComment: async (
-      approvalId: string,
-      body: string,
-      actor: { agentId?: string; userId?: string },
-    ) => {
-      const existing = await getExistingApproval(approvalId);
-      const currentUserRedactionOptions = {
-        enabled: (await instanceSettings.getGeneral()).censorUsernameInLogs,
-      };
-      const redactedBody = redactCurrentUserText(body, currentUserRedactionOptions);
-      return db
-        .insert(approvalComments)
-        .values({
-          companyId: existing.companyId,
-          approvalId,
-          authorAgentId: actor.agentId ?? null,
-          authorUserId: actor.userId ?? null,
-          body: redactedBody,
-        })
-        .returning()
-        .then((rows) => redactApprovalComment(rows[0], currentUserRedactionOptions.enabled));
-    },
   };
 }
 
 export function approvalService(db: Db) {
   const { getExistingApproval, resolveApproval, ...records } = approvalRecords(db);
-  async function reconcileApprovedBuiltInAgent(companyId: string, payload: Record<string, unknown>, database: Db) {
-    const sourceBuiltInAgentKey = typeof payload.sourceBuiltInAgentKey === "string" ? payload.sourceBuiltInAgentKey : null;
-    if (!sourceBuiltInAgentKey) return;
-    const { builtInAgentService } = await import("./built-in-agents.js");
-    await builtInAgentService(database).ensure(companyId, sourceBuiltInAgentKey);
-  }
-
   async function decideHire(target: string | { approvalId: string }, status: "approved" | "rejected", userId: string, note?: string | null) {
     const lifecycle = createAgentLifecycle(db);
     const result = await (status === "approved" ? lifecycle.approveHire : lifecycle.rejectHire)(target, userId, note);
-    if (result?.hireApprovedAgentId && result.approval) {
-      await reconcileApprovedBuiltInAgent(result.approval.companyId, result.approval.payload, db);
-      void notifyHireApproved(db, { companyId: result.approval.companyId, agentId: result.hireApprovedAgentId,
-        source: "approval", sourceId: result.approval.id, approvedAt: result.approval.decidedAt ?? new Date() }).catch(() => {});
+    if (result?.hireApprovedAgentId && result.agent) {
+      const legacyKey = result.approval?.payload.sourceBuiltInAgentKey;
+      const builtInKey = typeof legacyKey === "string" ? legacyKey : readBuiltInAgentMarker(result.agent.metadata)?.key;
+      if (builtInKey) {
+        const { builtInAgentService } = await import("./built-in-agents.js");
+        await builtInAgentService(db).ensure(result.agent.companyId, builtInKey);
+      }
+      if (result.approval) {
+        void notifyHireApproved(db, { companyId: result.approval.companyId, agentId: result.hireApprovedAgentId,
+          source: "approval", sourceId: result.approval.id, approvedAt: result.approval.decidedAt ?? new Date() }).catch(() => {});
+      }
     }
     return result;
   }

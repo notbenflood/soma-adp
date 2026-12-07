@@ -1,6 +1,7 @@
 import type {
+  AttentionItem,
   Approval,
-  HeartbeatRun,
+  DashboardSummary,
   InboxDismissal,
   Issue,
   JoinRequest,
@@ -8,6 +9,7 @@ import type {
 import {
   applyIssueFilters,
   defaultIssueFilterState,
+  issueFilterLabel,
   normalizeIssueFilterState,
   type IssueFilterState,
   type IssueFilterWorkspaceContext,
@@ -31,10 +33,9 @@ export type InboxCategoryFilter =
   | "issues_i_touched"
   | "join_requests"
   | "approvals"
-  | "failed_runs"
   | "alerts";
 export type InboxApprovalFilter = "all" | "actionable" | "resolved";
-export type InboxWorkItemGroupBy = "none" | "type" | "assignee" | "project" | "workspace";
+export type InboxWorkItemGroupBy = "none" | "type" | "assignee" | "project" | "workspace" | "status" | "priority";
 export const inboxIssueColumns = [
   "status",
   "id",
@@ -65,15 +66,18 @@ export type InboxWorkItem =
       approval: Approval;
     }
   | {
-      kind: "failed_run";
-      timestamp: number;
-      run: HeartbeatRun;
-    }
-  | {
       kind: "join_request";
       timestamp: number;
       joinRequest: JoinRequest;
     };
+
+export interface InboxBadgeData {
+  inbox: number;
+  approvals: number;
+  joinRequests: number;
+  mineIssues: number;
+  alerts: number;
+}
 
 export interface InboxWorkItemGroup {
   key: string;
@@ -86,6 +90,7 @@ export type InboxSearchSection = "none" | "archived" | "other";
 export interface InboxGroupedSection {
   key: string;
   label: string | null;
+  projectId?: string;
   displayItems: InboxWorkItem[];
   childrenByIssueId: Map<string, Issue[]>;
   searchSection: InboxSearchSection;
@@ -157,7 +162,6 @@ function normalizeInboxCategoryFilter(value: unknown): InboxCategoryFilter {
   return value === "issues_i_touched"
     || value === "join_requests"
     || value === "approvals"
-    || value === "failed_runs"
     || value === "alerts"
     ? value
     : "everything";
@@ -388,12 +392,13 @@ export function saveInboxIssueColumns(columns: InboxIssueColumn[]) {
   }
 }
 
-export function loadInboxWorkItemGroupBy(): InboxWorkItemGroupBy {
+export function loadInboxWorkItemGroupBy(defaultGroupBy: InboxWorkItemGroupBy = "none"): InboxWorkItemGroupBy {
   try {
     const raw = localStorage.getItem(INBOX_GROUP_BY_KEY);
-    return raw === "type" || raw === "assignee" || raw === "project" || raw === "workspace" ? raw : "none";
+    return raw === "none" || raw === "type" || raw === "assignee" || raw === "project" || raw === "workspace"
+      || raw === "status" || raw === "priority" ? raw : defaultGroupBy;
   } catch {
-    return "none";
+    return defaultGroupBy;
   }
 }
 
@@ -416,22 +421,19 @@ export function shouldResetInboxWorkspaceGrouping(
 
 
 export function matchesInboxIssueSearch(
-  issue: Pick<Issue, "title" | "identifier" | "description" | "executionWorkspaceId" | "projectId" | "projectWorkspaceId"> & { id?: string },
+  issue: Pick<Issue, "title" | "identifier" | "description" | "executionWorkspaceId" | "projectId" | "projectWorkspaceId">,
   query: string,
   {
     isolatedWorkspacesEnabled = false,
-    matchedIssueIds,
     executionWorkspaceById,
     projectWorkspaceById,
     defaultProjectWorkspaceIdByProjectId,
   }: InboxWorkspaceGroupingOptions & {
     isolatedWorkspacesEnabled?: boolean;
-    matchedIssueIds?: ReadonlySet<string>;
   } = {},
 ): boolean {
   const normalizedQuery = query.trim().toLowerCase();
   if (!normalizedQuery) return true;
-  if (issue.id && matchedIssueIds?.has(issue.id)) return true;
   if (issue.title.toLowerCase().includes(normalizedQuery)) return true;
   if (issue.identifier?.toLowerCase().includes(normalizedQuery)) return true;
   if (issue.description?.toLowerCase().includes(normalizedQuery)) return true;
@@ -449,7 +451,6 @@ export function getArchivedInboxSearchIssues({
   visibleIssues,
   searchableIssues,
   query,
-  matchedIssueIds,
   isolatedWorkspacesEnabled = false,
   executionWorkspaceById,
   projectWorkspaceById,
@@ -458,7 +459,6 @@ export function getArchivedInboxSearchIssues({
   visibleIssues: Issue[];
   searchableIssues: Issue[];
   query: string;
-  matchedIssueIds?: ReadonlySet<string>;
   isolatedWorkspacesEnabled?: boolean;
   executionWorkspaceById?: ReadonlyMap<string, InboxExecutionWorkspaceLookup>;
   projectWorkspaceById?: ReadonlyMap<string, InboxProjectWorkspaceLookup>;
@@ -472,7 +472,6 @@ export function getArchivedInboxSearchIssues({
     .filter((issue) => !visibleIssueIds.has(issue.id))
     .filter((issue) =>
       matchesInboxIssueSearch(issue, normalizedQuery, {
-        matchedIssueIds,
         isolatedWorkspacesEnabled,
         executionWorkspaceById,
         projectWorkspaceById,
@@ -719,8 +718,6 @@ export function getInboxKeyboardSelectionIndex(
     : Math.max(previousIndex - 1, 0);
 }
 
-export { latestFailedRunsByAgent as getLatestFailedRunsByAgent } from "@paperclipai/shared";
-
 export function normalizeTimestamp(value: string | Date | null | undefined): number {
   if (!value) return 0;
   const timestamp = new Date(value).getTime();
@@ -778,11 +775,9 @@ export function getApprovalsForTab(
 
 export function isApprovalVisibleInMine(
   approval: Approval,
-  currentUserId?: string | null,
+  _currentUserId?: string | null,
 ): boolean {
-  if (ACTIONABLE_APPROVAL_STATUSES.has(approval.status)) return true;
-  if (!currentUserId) return false;
-  return approval.requestedByUserId === currentUserId || approval.decidedByUserId === currentUserId;
+  return ACTIONABLE_APPROVAL_STATUSES.has(approval.status);
 }
 
 export function approvalActivityTimestamp(approval: Approval): number {
@@ -794,12 +789,10 @@ export function approvalActivityTimestamp(approval: Approval): number {
 export function getInboxWorkItems({
   issues,
   approvals,
-  failedRuns = [],
   joinRequests = [],
 }: {
   issues: Issue[];
   approvals: Approval[];
-  failedRuns?: HeartbeatRun[];
   joinRequests?: JoinRequest[];
 }): InboxWorkItem[] {
   return [
@@ -812,11 +805,6 @@ export function getInboxWorkItems({
       kind: "approval" as const,
       timestamp: approvalActivityTimestamp(approval),
       approval,
-    })),
-    ...failedRuns.map((run) => ({
-      kind: "failed_run" as const,
-      timestamp: normalizeTimestamp(run.createdAt),
-      run,
     })),
     ...joinRequests.map((joinRequest) => ({
       kind: "join_request" as const,
@@ -841,14 +829,12 @@ export function getInboxWorkItems({
 const inboxWorkItemKindOrder: InboxWorkItem["kind"][] = [
   "issue",
   "approval",
-  "failed_run",
   "join_request",
 ];
 
 const inboxWorkItemKindLabels: Record<InboxWorkItem["kind"], string> = {
   issue: "Tasks",
   approval: "Approvals",
-  failed_run: "Failed runs",
   join_request: "Join requests",
 };
 
@@ -951,6 +937,13 @@ export function groupInboxWorkItems(
 
   if (groupBy === "project") {
     return groupInboxWorkItemsByIssueGroup(items, (issue) => resolveIssueProjectGroup(issue, options));
+  }
+
+  if (groupBy === "status" || groupBy === "priority") {
+    return groupInboxWorkItemsByIssueGroup(items, (issue) => ({
+      key: `${groupBy}:${issue[groupBy]}`,
+      label: issueFilterLabel(issue[groupBy]),
+    }));
   }
 
   const groups = new Map<InboxWorkItem["kind"], InboxWorkItem[]>();
@@ -1148,10 +1141,12 @@ export function buildGroupedInboxSections(
     const nestedGroup = nestingEnabled && group.items.some((item) => item.kind === "issue")
       ? buildInboxNesting(group.items)
       : { displayItems: group.items, childrenByIssueId: new Map<string, Issue[]>() };
+    const projectId = groupBy === "project" ? firstIssueFromInboxWorkItems(group.items)?.projectId : null;
 
     return {
       key: `${keyPrefix}${group.key}`,
       label: group.label,
+      ...(projectId ? { projectId } : {}),
       displayItems: nestedGroup.displayItems,
       childrenByIssueId: nestedGroup.childrenByIssueId,
       searchSection,
@@ -1162,7 +1157,6 @@ export function buildGroupedInboxSections(
 export function getInboxWorkItemKey(item: InboxWorkItem): string {
   if (item.kind === "issue") return `issue:${item.issue.id}`;
   if (item.kind === "approval") return `approval:${item.approval.id}`;
-  if (item.kind === "failed_run") return `run:${item.run.id}`;
   return `join:${item.joinRequest.id}`;
 }
 
@@ -1237,4 +1231,86 @@ export function shouldShowInboxSection({
   if (tab === "recent") return showOnRecent;
   if (tab === "unread") return showOnUnread;
   return showOnAll;
+}
+
+export function computeInboxBadgeData({
+  approvals,
+  joinRequests,
+  dashboard,
+  mineIssues,
+  dismissedAlerts,
+  dismissedAtByKey,
+  currentUserId,
+  attentionItems = [],
+  decisionIssues = [],
+}: {
+  attentionItems?: AttentionItem[];
+  decisionIssues?: Issue[];
+  approvals: Approval[];
+  joinRequests: JoinRequest[];
+  dashboard: DashboardSummary | undefined;
+  mineIssues: Issue[];
+  dismissedAlerts: Set<string>;
+  dismissedAtByKey: ReadonlyMap<string, number>;
+  currentUserId?: string | null;
+}): InboxBadgeData {
+  const actionableApprovals = approvals.filter(
+    (approval) =>
+      isApprovalVisibleInMine(approval, currentUserId) &&
+      ACTIONABLE_APPROVAL_STATUSES.has(approval.status) &&
+      !isInboxEntityDismissed(dismissedAtByKey, `approval:${approval.id}`, approval.updatedAt),
+  ).length;
+  const visibleJoinRequests = joinRequests.filter(
+    (jr) => !isInboxEntityDismissed(dismissedAtByKey, `join:${jr.id}`, jr.updatedAt ?? jr.createdAt),
+  ).length;
+  const visibleMineIssues = mineIssues.filter((issue) => issue.isUnreadForMe).length;
+  const monthBudgetCents = dashboard?.costs.monthBudgetCents ?? 0;
+  const monthUtilizationPercent = dashboard?.costs.monthUtilizationPercent ?? 0;
+  const showBudgetAlert =
+    monthBudgetCents > 0 &&
+    monthUtilizationPercent >= 80 &&
+    !dismissedAlerts.has("alert:budget");
+
+  const eligible = (issue: Issue) => issue.parentId == null && !issue.inboxArchivedAt && !issue.archivedAt;
+  const chats = new Set(mineIssues.filter(issue => eligible(issue) && issue.isUnreadReplyForMe).map(issue => issue.id));
+  const issuesById = new Map([...mineIssues, ...decisionIssues].map(issue => [issue.id, issue]));
+  for (const item of attentionItems) {
+    if (!["issue_thread_interaction", "decision", "approval"].includes(item.sourceKind)
+      || item.archivedAt || item.dismissal?.isActive
+      || (item.snoozedUntil && new Date(item.snoozedUntil).getTime() > Date.now())) continue;
+    if (item.resolverAudience?.addresseeUserId && item.resolverAudience.addresseeUserId !== currentUserId) continue;
+    const id = getAttentionChatId(item);
+    const issue = id ? resolveAttentionRootIssue(id, issuesById) : null;
+    if (issue && eligible(issue)) chats.add(issue.id);
+  }
+  return {
+    // Count unique top-level chats, never standalone control-plane entities.
+    inbox: currentUserId ? chats.size : 0,
+    approvals: actionableApprovals,
+    joinRequests: visibleJoinRequests,
+    mineIssues: visibleMineIssues,
+    alerts: Number(showBudgetAlert),
+  };
+}
+
+/** Only explicit persisted issue links identify a chat; no URL/prose inference. */
+export function getAttentionChatId(item: AttentionItem): string | null {
+  if (item.relatedIssue?.kind === "issue") return item.relatedIssue.id;
+  const id = item.subject.metadata?.issueId ?? item.subject.metadata?.originIssueId;
+  return typeof id === "string" ? id : null;
+}
+
+/** A child-bound decision contributes its readable root chat, never a separate child count. */
+export function resolveAttentionRootIssue(id: string, issues: ReadonlyMap<string, Issue>): Issue | null {
+  const companyId = issues.get(id)?.companyId;
+  const visited = new Set<string>();
+  for (let depth = 0; depth < 64; depth++) {
+    if (visited.has(id)) return null;
+    visited.add(id);
+    const issue = issues.get(id);
+    if (!issue || issue.companyId !== companyId) return null;
+    if (!issue.parentId) return issue;
+    id = issue.parentId;
+  }
+  return null;
 }

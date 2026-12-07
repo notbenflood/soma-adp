@@ -41,7 +41,7 @@ beforeAll(async () => {
     status: "succeeded", contextSnapshot: { issueId }, resultJson: { unusedPayload: "x".repeat(65536) } })));
   const rootKey = createHash("sha256").update(cwd).digest("hex");
   await db.insert(executionWorkspaceRepositoryAccess).values(runIds.map(scopeId => ({ companyId, rootKey,
-    canonicalCwd: cwd, kind: "reader" as const, scopeId, issueId, agentId, responsibleUserId: userId })));
+    canonicalCwd: cwd, kind: "reader", scopeId, issueId, agentId, responsibleUserId: userId })));
 }, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS);
 
 afterAll(async () => {
@@ -66,7 +66,7 @@ it("does no historical reader work and keeps query/path counts constant as peer 
     await db.insert(executionWorkspaces).values(sourceIds.map(id => ({ id, companyId, projectId, cwd,
       sourceIssueId: issueId, name: "Historical source", mode: "shared_workspace", strategyType: "operator_directory" })));
     await db.insert(executionWorkspaceRepositoryAccess).values(sourceIds.map(scopeId => ({ companyId,
-      canonicalCwd: cwd, rootKey: createHash("sha256").update(cwd).digest("hex"), kind: "reader" as const, scopeId,
+      canonicalCwd: cwd, rootKey: createHash("sha256").update(cwd).digest("hex"), kind: "reader", scopeId,
       issueId: randomUUID(), agentId: randomUUID(), responsibleUserId: "deleted-user" })));
     await service.assertPublicationAllowed(input());
     expect(queries).toHaveLength(smallQueries);
@@ -134,7 +134,7 @@ it("preserves each actor's saved policy in batched read decisions", async () => 
   expect((await service.decideReadsForActors(actors, resources))[1][0].allowed).toBe(true);
 });
 
-it("reloads project grants on every publication attempt", async () => {
+it("rechecks current membership for publication on a legacy private project", async () => {
   const service = executionWorkspaceRepositoryService(db);
   await db.update(projects).set({ visibility: "private" }).where(eq(projects.id, projectId));
   const grants = await db.insert(projectAccessMembers).values([
@@ -144,8 +144,15 @@ it("reloads project grants on every publication attempt", async () => {
   try {
     await expect(service.assertPublicationAllowed(input())).resolves.toBeUndefined();
     await db.delete(projectAccessMembers).where(and(eq(projectAccessMembers.projectId, projectId), eq(projectAccessMembers.subjectType, "user")));
+    await expect(service.assertPublicationAllowed(input())).resolves.toBeUndefined();
+    await db.update(companyMemberships).set({ status: "inactive" }).where(and(
+      eq(companyMemberships.companyId, companyId), eq(companyMemberships.principalId, userId),
+    ));
     await expect(service.assertPublicationAllowed(input())).rejects.toThrow();
   } finally {
+    await db.update(companyMemberships).set({ status: "active" }).where(and(
+      eq(companyMemberships.companyId, companyId), eq(companyMemberships.principalId, userId),
+    ));
     await db.delete(projectAccessMembers).where(inArray(projectAccessMembers.id, grants.map(grant => grant.id)));
     await db.update(projects).set({ visibility: "open" }).where(eq(projects.id, projectId));
   }

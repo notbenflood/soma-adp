@@ -114,9 +114,8 @@ export function SeedData({ children }: { children: React.ReactNode }) {
   return ready ? children : null;
 }
 
-export function TasksPanel({ items, ancestors = [] }: { items: Issue[]; ancestors?: NonNullable<Issue["ancestors"]> }) {
+export function TasksPanel({ items }: { items: Issue[] }) {
   return <TaskDetailTasksPanel
-    ancestors={ancestors}
     subtasks={items.filter((item) => item.parentId === sourceTask.id)}
     createdTasks={items.filter((item) => item.originRunId && runSources.get(item.originRunId) === sourceTask.id)}
     projects={storybookProjects}
@@ -238,9 +237,9 @@ function TaskRoute({ tasksTab }: { tasksTab?: React.ComponentProps<typeof IssueD
 export function OriginatingTasksReview({ scenario = "mixed", fullPage = true, narrow = false, baseline = false, withAncestors = false }: { scenario?: Scenario; fullPage?: boolean; narrow?: boolean; baseline?: boolean; withAncestors?: boolean }) {
   const [items, setItems] = useState(() => scenarioTasks(scenario));
   const tasksTab = useMemo(() => ({
-    count: items.length + (withAncestors ? sourceAncestors.length : 0),
-    content: <TasksPanel items={items} ancestors={withAncestors ? sourceAncestors : []} />,
-  }), [items, withAncestors]);
+    count: items.length,
+    content: <TasksPanel items={items} />,
+  }), [items]);
   if (!fullPage) return <div className={cn("min-h-screen bg-background p-4 text-foreground", narrow ? "max-w-md" : "max-w-3xl")}>{tasksTab.content}</div>;
   return (
     <TaskPageData scenario={scenario} withAncestors={withAncestors}>

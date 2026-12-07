@@ -1,3 +1,4 @@
+import { chooseStyledSelectValue } from "../e2e/helpers/styled-select.js";
 import { runsCompletionUpdateProbe } from "./completion-quality.js";
 import { gradeConfirmationReply, assertConfirmationReceipt } from "./confirmation-replies.js";
 import { firstTaskUserRequest } from "./first-task-transcript.js";
@@ -6,8 +7,6 @@ import { firstTaskRejectionReplyRecorded, isFirstTaskRejectionCancellation } fro
 import { answerableRuntimeRunIds } from "./runtime-question-readiness.js";
 import { captureFirstTaskAttachments } from "./first-task-attachments.js";
 import { waitForFirstTaskReply } from "./first-task-replies.js";
-import { APPROVAL_HISTORY_CASE, readApprovalHistoryRevision } from "./first-task-approval-history.js";
-import { runApprovalHistoryDecisions } from "./first-task-approval-history-flow.js";
 import { observeCompletionUpdate } from "./completion-update-flow.js";
 import {
   provisionFirstTaskFixtures,
@@ -77,19 +76,16 @@ export function projectFirstTaskResult(result: RunnerE2EResult): RunnerE2EResult
     const answerRows: Row[] = Array.isArray(answers) ? rows(answers) : answers && typeof answers === "object"
       ? Object.entries(answers).map(([questionId, answer]) => ({ ...answer as Row, questionId })) : [];
     return {
-      ...pick(row, ["id", "issueId", "kind", "status", "createdAt", "resolvedAt", "resolvedByAgentId", "resolvedByRunId", "sourceRunId"]),
+      ...pick(row, ["id", "issueId", "kind", "status", "createdAt", "resolvedAt", "resolvedByAgentId"]),
       ...(row.resolvedByUserId ? { resolvedByUserId: "fixture-board" } : {}),
       payload: {
         ...pick(payload, ["version", "title", "prompt", "detailsMarkdown", "acceptLabel", "rejectLabel", "rejectRequiresReason", "rejectReasonLabel", "submitLabel"]),
         ...(payload?.questions ? questionSet(payload) : {}),
         ...(payload?.questionSet ? { questionSet: questionSet(payload.questionSet) } : {}),
-        ...(payload?.target ? { target: pick(payload.target, ["type", "key", "label", "revisionNumber", "issueId", "documentId", "revisionId"]) } : {}),
-        ...(payload?.options ? { options: rows(payload.options).map(option => pick(option, ["id", "label", "description"])) } : {}),
-        ...(payload?.defaultSelectedOptionIds ? { defaultSelectedOptionIds: strings(payload.defaultSelectedOptionIds) } : {}),
+        ...(payload?.target ? { target: pick(payload.target, ["type", "key", "label", "revisionNumber"]) } : {}),
       },
       ...(row.result ? { result: {
         ...pick(row.result, ["outcome", "reason", "commentId"]),
-        ...(row.result.selectedOptionIds ? { selectedOptionIds: strings(row.result.selectedOptionIds) } : {}),
         answers: answerRows.map(answer => ({
           ...pick(answer, ["id", "questionId", "text", "otherText", "customText"]),
           optionIds: strings(answer.optionIds ?? answer.selectedOptionIds),
@@ -117,17 +113,14 @@ export function projectFirstTaskResult(result: RunnerE2EResult): RunnerE2EResult
     checkpoints: e.checkpoints.map(c => ({
       id: c.id, at: c.at, phase: c.phase, issueId: c.issueId,
       tasks: c.tasks.map(t => pick(t, ["id", "identifier", "title", "description", "status", "parentId", "assigneeAgentId", "createdAt", "completedAt"])),
-      agents: c.agents.map(a => ({ ...pick(a, ["id", "name", "adapterType", "createdAt"]),
+      agents: c.agents.map(a => ({ ...pick(a, ["id", "name", "adapterType"]),
         adapterConfig: pick(a.adapterConfig, ["provider", "model", "modelReasoningEffort", "lifecycleMode", "codexPermissionMode"]) })),
       comments: c.comments.map(comment => ({ ...pick(comment, ["id", "issueId", "body", "authorAgentId", "createdAt"]),
         ...(comment.authorUserId ? { authorUserId: "fixture-board" } : {}) })),
       interactions: c.interactions.map(interaction),
-      documents: c.documents.map(d => ({ ...pick(d, ["id", "issueId", "key", "title", "body", "format", "latestRevisionId", "latestRevisionNumber", "createdAt", "updatedAt"]),
-        ...(d.savedRevision ? { savedRevision: { ...pick(d.savedRevision, ["id", "documentId", "issueId", "key", "body", "createdByAgentId", "createdByRunId"]),
-          ...(d.savedRevision.createdByUserId ? { createdByUserId: "fixture-board" } : {}) } } : {}),
-      })),
+      documents: c.documents.map(d => pick(d, ["id", "issueId", "key", "title", "body", "format", "latestRevisionId", "latestRevisionNumber", "createdAt", "updatedAt"])),
       attachments: (c.attachments ?? []).map(a => pick(a, ["id", "issueId", "title", "originalFilename", "filename", "body", "contentVerified", "contentSha256", "byteSize", "createdAt"])),
-      runs: c.runs.map(run => ({ ...pick(run, ["id", "issueId", "nativeIssueId", "agentId", "status", "startedAt", "finishedAt", "runtimeMode", "driverKind"]),
+      runs: c.runs.map(run => ({ ...pick(run, ["id", "issueId", "status", "startedAt", "finishedAt", "runtimeMode", "driverKind"]),
         ...pick({ model: run.resultJson?.model ?? run.usageJson?.model }, ["model"]) })),
     })),
     checks: e.checks.map(check => ({
@@ -284,11 +277,10 @@ export async function setupFirstTaskFixtures(input: {
   daytonaImage?: string;
   deadlineAt?: number;
   observe: (fixtures: LiveFixtureValues) => void;
-  onCompanyCreated?: (companyId: string) => Promise<void>;
 }): Promise<FirstTaskFixtureValues> {
   const { page, api, execution, nonce } = input;
   await api.patch("/api/instance/settings/experimental", {
-    enableClassicTaskInterface: false,
+
   });
   await page.goto("/onboarding", { waitUntil: "domcontentloaded" });
   const launcher = page.getByRole("button", {
@@ -305,7 +297,6 @@ export async function setupFirstTaskFixtures(input: {
   const companies = await api.get<Row[]>("/api/companies");
   const company = companies.find((c) => c.name === `First task ${nonce}`);
   if (!company) throw new Error("Onboarding fixture company missing");
-  await input.onCompanyCreated?.(company.id);
   const fixtures = await provisionFirstTaskFixtures({
     api,
     execution,
@@ -346,9 +337,7 @@ export async function setupFirstTaskFixtures(input: {
   // Credential mode depends on the selected provider and its asynchronous key lookup.
   await expect(savedKey.or(useKey).first()).toBeVisible();
   if (await useKey.isVisible()) await useKey.click();
-  await page
-    .getByRole("combobox", { name: "Saved API key" })
-    .selectOption(`company:${secret.secretId}`);
+  await chooseStyledSelectValue(savedKey, `company:${secret.secretId}`);
   const managed = isManagedFirstTask(execution);
   if (managed && (!input.deadlineAt || input.deadlineAt - Date.now() <= 120_000)) throw new Error("Managed onboarding has no bounded setup deadline");
   const stopSetup = managed ? await observeManagedFirstTaskSetup(page, api, fixtures, input.deadlineAt! - 60_000) : null;
@@ -477,15 +466,13 @@ export async function runFirstTaskFlow(input: {
             `/api/issues/${t.id}/documents`,
           );
           return Promise.all(
-            summaries.map(async (d) => {
-              const document = { ...(await api.get<Row>(
+            summaries.map(async (d) => ({
+              ...(await api.get<Row>(
                 `/api/issues/${t.id}/documents/${encodeURIComponent(d.key)}`,
               )),
               key: d.key,
               issueId: t.id,
-              };
-              return scenario.id === APPROVAL_HISTORY_CASE ? readApprovalHistoryRevision(api, document) : document;
-            }),
+            })),
           );
         }),
       )
@@ -738,7 +725,7 @@ export async function runFirstTaskFlow(input: {
     if (!scenario.firstResponseOnly) {
       if (["interview", "ambiguous"].includes(scenario.opening)) {
         const facts =
-          ["interview-plan-accept", APPROVAL_HISTORY_CASE].includes(scenario.id)
+          scenario.id === "interview-plan-accept"
             ? `${scenario.facts} Please write a plan for me to review, before doing the work.`
             : scenario.facts;
         const pending = (
@@ -795,10 +782,7 @@ export async function runFirstTaskFlow(input: {
       if (scenario.id === "revise-accept")
         await turn(scenario.revision, "revised");
       assertBeforeAcceptance();
-      if (scenario.id === APPROVAL_HISTORY_CASE) {
-        await runApprovalHistoryDecisions({ page, api, issueId: issue.id, marker: scenario.marker, deadlineAt,
-          allRuns, snapshot, settle, capture: input.capture });
-      } else if (scenario.id === "reject-no-execution")
+      if (scenario.id === "reject-no-execution")
         await turn(scenario.rejection, "rejected");
       else if (["task-card-accept", "accept-while-running"].includes(scenario.id)) {
         const pending = (

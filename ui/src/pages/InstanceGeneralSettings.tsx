@@ -8,10 +8,8 @@ import {
   DEFAULT_BACKUP_RETENTION,
 } from "@paperclipai/shared";
 import { LogOut, SlidersHorizontal } from "lucide-react";
-import { describeError } from "@/api/errors";
 import { healthApi } from "@/api/health";
 import { instanceSettingsApi } from "@/api/instanceSettings";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { ModeBadge } from "@/components/access/ModeBadge";
 import { Button } from "../components/ui/button";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
@@ -41,10 +39,15 @@ export function InstanceGeneralSettings({ embedded = false }: { embedded?: boole
     queryKey: queryKeys.instance.generalSettings,
     queryFn: () => instanceSettingsApi.getGeneral(),
   });
-  const generalView = useQueryView(generalQuery);
+  const runtimeSources = useQuery({
+    queryKey: queryKeys.instance.runtimeSources,
+    queryFn: instanceSettingsApi.getRuntimeSources,
+    retry: false,
+  });
   const healthQuery = useQuery({
     queryKey: queryKeys.health,
     queryFn: () => healthApi.get(),
+    retry: false,
   });
 
   const updateGeneralMutation = useMutation({
@@ -59,23 +62,21 @@ export function InstanceGeneralSettings({ embedded = false }: { embedded?: boole
       await queryClient.invalidateQueries({ queryKey: queryKeys.instance.generalSettings });
     },
     onError: (error) => {
-      setActionError(describeError(error).body);
+      setActionError(error instanceof Error ? error.message : "Failed to update general settings.");
     },
   });
 
-  if (generalQuery.isLoading || generalView.kind === "reconnecting" || healthQuery.isLoading) {
+  if (generalQuery.isLoading || healthQuery.isLoading) {
     return <div className="text-sm text-muted-foreground">Loading general settings...</div>;
   }
 
-  if (generalView.kind === "error") {
+  if (generalQuery.error) {
     return (
-      <QueryErrorState
-        size={embedded ? "panel" : "page"}
-        error={generalQuery.error}
-        action="load general settings"
-        onRetry={generalView.retry}
-        retrying={generalView.isFetching}
-      />
+      <div className="text-sm text-destructive">
+        {generalQuery.error instanceof Error
+          ? generalQuery.error.message
+          : "Failed to load general settings."}
+      </div>
     );
   }
 
@@ -96,9 +97,11 @@ export function InstanceGeneralSettings({ embedded = false }: { embedded?: boole
   const topicSummary = visibleTopics.length > 2
     ? `${visibleTopics.slice(0, -1).join(", ")}, and ${visibleTopics[visibleTopics.length - 1]}`
     : visibleTopics.join(" and ");
-  const visibleActionError = signOutMutation.error
-    ? describeError(signOutMutation.error).body
-    : actionError;
+  const visibleActionError = signOutMutation.error instanceof Error
+    ? signOutMutation.error.message
+    : signOutMutation.error
+      ? "Failed to sign out."
+      : actionError;
 
   return (
     <div className={embedded ? "space-y-8" : "max-w-4xl space-y-8"}>
@@ -175,6 +178,31 @@ export function InstanceGeneralSettings({ embedded = false }: { embedded?: boole
           />
         </div>
       </section>
+      )}
+
+      {runtimeSources.data && !hiddenSettings.has("instance.general.includeLinkedProjectWorkspaces") && (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold">Workspace execution</h2>
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Include linked project workspaces</p>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                Give new runs access to authorized project workspaces linked in the task. The task’s working folder stays the same.
+              </p>
+              {runtimeSources.data.linkedProjectWorkspacesDisabledByServer ? (
+                <p className="text-xs text-muted-foreground">Disabled by server configuration.</p>
+              ) : runtimeSources.data.remoteLinkedProjectWorkspacesDisabledByServer ? (
+                <p className="text-xs text-muted-foreground">Remote workspace access is disabled by server configuration.</p>
+              ) : null}
+            </div>
+            <ToggleSwitch
+              aria-label="Include linked project workspaces"
+              checked={!runtimeSources.data.linkedProjectWorkspacesDisabledByServer && (generalQuery.data?.includeLinkedProjectWorkspaces ?? true)}
+              disabled={updateGeneralMutation.isPending || runtimeSources.data.linkedProjectWorkspacesDisabledByServer}
+              onCheckedChange={(checked) => updateGeneralMutation.mutate({ includeLinkedProjectWorkspaces: checked })}
+            />
+          </div>
+        </section>
       )}
 
       {showBackupRetention && (

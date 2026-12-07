@@ -1,9 +1,7 @@
-import * as connectorRuntime from "../connector-runtime.js";
+import { connectorToolDefinitionsForSkills } from "../connector-runtime.js";
 import * as cloudIdentity from "../cloud-runtime-identity.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
-import { createPaperclipHttpServer } from "../../http/server.js";
 import { LOW_TRUST_REVIEW_PRESET, upsertIssueDocumentSchema } from "@paperclipai/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import {
@@ -18,11 +16,13 @@ import {
   heartbeatRuns,
   issueApprovals,
   issueComments,
+  issueDocuments,
+  principalPermissionGrants,
   issueThreadInteractions,
   issues,
 } from "@paperclipai/db";
-import { createFullDatabaseResponseCapture, installDatabaseResponseCapture } from "../../__tests__/helpers/full-database-response-capture.js";
-import { startRecoveryPostgres } from "../../__tests__/helpers/recovery-postgres.js";
+import { startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
+import { consumeBoardApprovedAgentMutation } from "../board-approved-agent-mutation.js";
 import { initializeRunIdentity, reserveSteeredIdentity, reconcileSteeredIdentity } from "../run-identity.js";
 import { documentService } from "../documents.js";
 import { issueService } from "../issues.js";
@@ -30,16 +30,14 @@ import { PaperclipRunnerToolAuthority } from "./paperclip-runner-tool-authority.
 import { PaperclipRunnerSemanticAuthority } from "./runner-semantic-authority.js";
 import { createAssignedMcpTools } from "./assigned-mcp-tools.js";
 import type { ToolGatewayService } from "../tool-gateway.js";
-import { CURRENT_WAKE_COMMENTS_BINDING_SCHEMA, READ_CURRENT_WAKE_COMMENTS_TOOL_NAME } from "./current-wake-comments.js";
-import { NativeChatAttachmentReadScope, READ_CHAT_ATTACHMENT_TOOL_NAME } from "./chat-attachment-read.js";
+import { READ_CURRENT_WAKE_COMMENTS_TOOL_NAME } from "./current-wake-comments.js";
 import { buildLowTrustSourceTrust, buildPromotedSourceTrust, LOW_TRUST_QUARANTINED_BODY } from "../source-trust.js";
 import { CAPABILITY_SEMANTIC_TOOL_CATALOG, runnerCodexDynamicToolsFit } from "../../vendor/paperclip-runner/index.js";
-import { resolveLocalRuntimeApiUrl } from "../../runtime-api.js";
 
 describe("PaperclipRunnerToolAuthority", () => {
   const credentialDocumentBody = "Use a secret manager for credential handling.\nAuthorization: Bearer intentional-document-credential";
   let temporary: Awaited<
-    ReturnType<typeof startRecoveryPostgres>
+    ReturnType<typeof startEmbeddedPostgresTestDatabase>
   > | null = null;
   let db: ReturnType<typeof createDb>;
   const companyId = "00000000-0000-4000-8000-000000000101";
@@ -54,7 +52,7 @@ describe("PaperclipRunnerToolAuthority", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   beforeAll(async () => {
-    temporary = await startRecoveryPostgres(
+    temporary = await startEmbeddedPostgresTestDatabase(
       "paperclip-runner-tools-",
     );
     db = createDb(temporary.connectionString);
@@ -104,49 +102,9 @@ describe("PaperclipRunnerToolAuthority", () => {
     await temporary?.cleanup();
   });
 
-  it("routes call_api through the private controller instead of the public callback origin", async () => {
-    const privateRequests: Array<{ path: string | undefined; authenticated: boolean }> = [];
-    const callbackRequests: string[] = [];
-    const controller = createPaperclipHttpServer((request, response) => {
-      privateRequests.push({ path: request.url, authenticated: /^Bearer /.test(request.headers.authorization ?? "") });
-      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ workProducts: [] }));
-    }, { apiUrl: "https://advertised.example.test" });
-    const callback = createServer((request, response) => {
-      callbackRequests.push(request.url ?? "");
-      response.writeHead(404).end();
-    });
-    await Promise.all([controller, callback].map(server => new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve))));
-    try {
-      const controllerAddress = controller.address();
-      const callbackAddress = callback.address();
-      if (!controllerAddress || typeof controllerAddress === "string" || !callbackAddress || typeof callbackAddress === "string") throw new Error("Expected owned TCP listeners");
-      vi.stubEnv("PAPERCLIP_AGENT_JWT_SECRET", "private-controller-test-secret");
-      vi.stubEnv("PAPERCLIP_RUNNER_API_TOOLS_ENABLED", "true");
-      vi.stubEnv("PAPERCLIP_API_URL", `http://127.0.0.1:${callbackAddress.port}`);
-      vi.stubEnv("PAPERCLIP_AUTH_PUBLIC_BASE_URL", "https://callback-only.example.test");
-      vi.stubEnv("PAPERCLIP_LISTEN_HOST", "127.0.0.1");
-      vi.stubEnv("PAPERCLIP_LISTEN_PORT", String(controllerAddress.port));
-      vi.stubEnv("PORT", "3100");
-      const authority = new PaperclipRunnerToolAuthority(db, { companyId, agentId, issueId, runId,
-        apiUrl: resolveLocalRuntimeApiUrl() });
-      const result = await authority.execute({ tool: "call_api", callId: "private-controller-read", arguments: {
-        operationId: "GET /api/issues/{id}/work-products", pathParams: { id: issueId },
-      } });
-      expect(result).toMatchObject({ ok: true, status: 200 });
-      expect(privateRequests).toEqual([{ path: `/api/issues/${issueId}/work-products`, authenticated: true }]);
-      expect(callbackRequests).toEqual([]);
-      expect(process.env.PAPERCLIP_API_URL).toBe(`http://127.0.0.1:${callbackAddress.port}`);
-    } finally {
-      await Promise.all([controller, callback].map(server => new Promise<void>((resolve, reject) => {
-        server.closeAllConnections();
-        server.close(error => error ? reject(error) : resolve());
-      })));
-    }
-  });
-
   it("registers pinned connector definitions without discovery and rejects revoked assignments at use", async () => {
-    const connectorAssignments = connectorRuntime.connectorToolDefinitionsForSkills(new Set([
-      "paperclipai/paperclip/slack", "paperclipai/paperclip/browser-use-cloud", "custom/agentmail",
+    const connectorAssignments = connectorToolDefinitionsForSkills(new Set([
+      "paperclipai/paperclip/slack", "custom/agentmail",
     ]));
     expect(connectorAssignments).toHaveLength(1);
     const authority = new PaperclipRunnerToolAuthority(db, { companyId, agentId, issueId, runId, connectorAssignments });
@@ -163,10 +121,15 @@ describe("PaperclipRunnerToolAuthority", () => {
       issueId,
       runId,
     });
-    expect(authority.definitions()).toHaveLength(51);
+    expect(authority.definitions()).toHaveLength(44);
+    expect(authority.definitions().map(tool => tool.name)).not.toContain("create_skill");
+    expect(authority.definitions().map(tool => tool.name)).not.toContain("connections_search");
+    expect(authority.definitions().map(tool => tool.name)).not.toContain("connection_request");
     expect(authority.definitions().map(tool => tool.name)).toEqual(expect.arrayContaining([
       "get_workspace", "list_workspaces", "select_workspace", "prepare_repository",
     ]));
+    expect(authority.definitions().map(tool => tool.name)).not.toContain("read_chat_attachment");
+    expect(authority.definitions().map(tool => tool.name)).not.toContain("read_current_wake_comments");
     const questions = authority.definitions().find(tool => tool.name === "request_human_input")!;
     expect(questions.description).toContain("ask only the next unanswered question");
     expect(questions.description).toContain("Never fabricate answers");
@@ -180,8 +143,7 @@ describe("PaperclipRunnerToolAuthority", () => {
 
     expect(authority.definitions().map((tool) => tool.name)).toEqual(
       expect.arrayContaining([
-        "connections_search",
-        "connection_request", "create_project", "list_project_repositories", "list_projects",
+        "create_project", "list_project_repositories", "list_projects",
         "search_api", "call_api", "hire_agent",
         "get_task_context",
         "get_task_history",
@@ -197,7 +159,6 @@ describe("PaperclipRunnerToolAuthority", () => {
         "read_document",
         "list_document_revisions",
         "write_document",
-        "create_skill",
         "update_skill",
         "list_agents",
         "get_agent",
@@ -239,159 +200,6 @@ describe("PaperclipRunnerToolAuthority", () => {
         arguments: {},
       }),
     ).rejects.toThrow("paperclip_runner_tool_not_advertised");
-    await expect(
-      authority.execute({
-        tool: READ_CHAT_ATTACHMENT_TOOL_NAME,
-        callId: "attachment-read-without-run-scope",
-        arguments: { sourceCommentId: randomUUID(), attachmentId: randomUUID() },
-      }),
-    ).rejects.toThrow("paperclip_runner_chat_attachment_read_scope_unavailable");
-  });
-
-  it("keeps run-scoped reader declarations stable for resumed provider threads", () => {
-    // Codex thread/resume has no dynamicTools parameter: a resumed thread keeps
-    // the catalog from its original thread/start. A truncated chat wake that
-    // resumes a thread opened on an ordinary turn still needs both readers.
-    const ordinary = new PaperclipRunnerToolAuthority(db, { companyId, agentId, issueId, runId });
-    const chatBinding = { companyId, agentId, issueId, runId };
-    const truncatedChat = new PaperclipRunnerToolAuthority(db, {
-      ...chatBinding,
-      currentWakeComments: {
-        schema: CURRENT_WAKE_COMMENTS_BINDING_SCHEMA,
-        ...chatBinding,
-        provider: "github",
-        commentIds: [randomUUID()],
-        attachmentOmissions: [],
-        bindingDigest: "binding-digest",
-      },
-      chatAttachmentReadScope: new NativeChatAttachmentReadScope({
-        db, binding: chatBinding, workspaceRoot: "/workspace", executionTargetKind: "local",
-      }),
-    });
-    expect(ordinary.definitions().map(tool => tool.name)).toEqual(expect.arrayContaining([
-      READ_CURRENT_WAKE_COMMENTS_TOOL_NAME, READ_CHAT_ATTACHMENT_TOOL_NAME,
-    ]));
-    expect(ordinary.definitions()).toEqual(truncatedChat.definitions());
-  });
-
-  it("reads current tool authority without transferring saved profiles or output", async () => {
-    const binding = { companyId, agentId, issueId, runId };
-    const authority = new PaperclipRunnerToolAuthority(db, binding);
-    const contextCall = { tool: "get_task_context", callId: "context-read-width", arguments: {} };
-    const apiCall = { tool: "search_api", callId: "api-read-width", arguments: { query: "read task" } };
-    const expectedContext = await authority.execute(contextCall);
-    const expectedApi = await authority.execute(apiCall);
-    const [original] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
-    const [actor] = await db.select({ status: agents.status }).from(agents).where(eq(agents.id, agentId));
-    const payload = "saved-profile-and-output🙂".repeat(32_768);
-    await db.update(heartbeatRuns).set({
-      runnerProfileJson: { ...original.runnerProfileJson, retainedPayload: payload },
-      stdoutExcerpt: payload,
-      stderrExcerpt: payload,
-    }).where(eq(heartbeatRuns.id, runId));
-    const [expanded] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
-    const observed = createDb(temporary!.connectionString), events: Array<Record<string, unknown>> = [], now = Date.now();
-    const capture = createFullDatabaseResponseCapture({ start: now - 100, end: now + 59_000 }, event => events.push(event));
-    installDatabaseResponseCapture(observed, { heartbeatRuns, issues, agents, companies }, capture);
-    try {
-      const reader = new PaperclipRunnerToolAuthority(observed, binding);
-      const context = await reader.execute(contextCall), api = await reader.execute(apiCall);
-      expect(context).toEqual(expectedContext);
-      expect(api).toEqual(expectedApi);
-      expect(JSON.stringify([context, api])).not.toContain("saved-profile-and-output");
-      capture.flush();
-      const reads = events.filter(event => event.table === "heartbeat_runs" && event.operation === "select");
-      expect(reads.length).toBeGreaterThan(0);
-      expect(reads.reduce((bytes, event) => bytes + Number(event.responseValueBytes), 0)).toBeLessThan(16 * 1024);
-      expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId)))[0]).toEqual(expanded);
-      await db.update(agents).set({ status: "paused" }).where(eq(agents.id, agentId));
-      await expect(reader.execute(contextCall)).rejects.toThrow("paperclip_runner_tool_binding_not_authorized");
-      await expect(reader.execute(apiCall)).rejects.toThrow("paperclip_runner_tool_binding_not_authorized");
-    } finally {
-      capture.flush();
-      await observed.$client.end();
-      await db.update(agents).set({ status: actor.status }).where(eq(agents.id, agentId));
-      await db.update(heartbeatRuns).set({
-        runnerProfileJson: original.runnerProfileJson,
-        stdoutExcerpt: original.stdoutExcerpt,
-        stderrExcerpt: original.stderrExcerpt,
-      }).where(eq(heartbeatRuns.id, runId));
-    }
-  });
-
-  it("reads tool authority without transferring unused launch renderings or wake payloads", async () => {
-    const binding = { companyId, agentId, issueId, runId };
-    const authority = new PaperclipRunnerToolAuthority(db, binding);
-    const contextCall = { tool: "get_task_context", callId: "launch-context-read", arguments: {} };
-    const apiCall = { tool: "search_api", callId: "launch-api-read", arguments: { query: "read task" } };
-    const expectedContext = await authority.execute(contextCall), expectedApi = await authority.execute(apiCall);
-    const [original] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
-    const payload = "retained-launch-rendering🙂".repeat(8192);
-    const context = { ...original.contextSnapshot, executionContinuation: { savedInput: payload }, paperclipTaskMarkdown: payload,
-      paperclipTaskMarkdownCompact: payload, paperclipTaskMarkdownAssignment: payload, paperclipTaskMarkdownAssignmentCompact: payload,
-      paperclipWorkspace: { savedInput: payload }, paperclipEnvironment: { savedInput: payload },
-      paperclipContinuationSummary: payload, paperclipWakeComment: payload, paperclipWake: { retainedPayload: payload } };
-    await db.update(heartbeatRuns).set({ contextSnapshot: context }).where(eq(heartbeatRuns.id, runId));
-    const [expanded] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
-    const observed = createDb(temporary!.connectionString), events: Array<Record<string, unknown>> = [], now = Date.now();
-    const capture = createFullDatabaseResponseCapture({ start: now - 100, end: now + 59_000 }, event => events.push(event));
-    installDatabaseResponseCapture(observed, { heartbeatRuns, issues, agents, companies }, capture);
-    try {
-      const reader = new PaperclipRunnerToolAuthority(observed, binding);
-      const actualContext = await reader.execute(contextCall), actualApi = await reader.execute(apiCall);
-      capture.flush();
-      const reads = events.filter(event => event.table === "heartbeat_runs" && event.operation === "select");
-      expect(reads.length).toBeGreaterThan(0);
-      expect(reads.reduce((bytes, event) => bytes + Number(event.responseValueBytes), 0)).toBeLessThan(16 * 1024);
-      expect(actualContext).toEqual(expectedContext);
-      expect(actualApi).toEqual(expectedApi);
-      expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId)))[0]).toEqual(expanded);
-      await db.update(heartbeatRuns).set({ status: "cancelled" }).where(eq(heartbeatRuns.id, runId));
-      await expect(reader.execute(contextCall)).rejects.toThrow("paperclip_runner_tool_binding_not_authorized");
-      await expect(reader.execute(apiCall)).rejects.toThrow("paperclip_runner_tool_binding_not_authorized");
-    } finally {
-      capture.flush(); await observed.$client.end();
-      await db.update(heartbeatRuns).set({ contextSnapshot: original.contextSnapshot, status: original.status }).where(eq(heartbeatRuns.id, runId));
-    }
-  });
-
-  it("checks the current full wake before mail actions while ordinary tools omit its payload", async () => {
-    const connectorAssignments = connectorRuntime.connectorToolDefinitionsForSkills(new Set(["paperclipai/paperclip/agentmail"]));
-    const name = connectorAssignments.flatMap(assignment => assignment.tools).find(tool => tool.name.startsWith("agentmail_"))!.name;
-    const authority = new PaperclipRunnerToolAuthority(db, { companyId, agentId, issueId, runId, connectorAssignments });
-    const [original] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
-    const dispatch = vi.spyOn(connectorRuntime, "executeConnectorTool").mockResolvedValue({ outcome: "mail-dispatched" });
-    const wake = {
-      reason: "External chat message received", externalChatProvider: "github", checkedOutByHarness: true,
-      issue: { id: issueId, identifier: "RNT-1", title: "Conversation", description: "Task", descriptionTruncated: false,
-        status: "in_progress", workMode: "standard" },
-      commentWindow: { requestedCount: 1, includedCount: 1, missingCount: 0 }, commentIds: ["wake-comment"],
-      latestCommentId: "wake-comment", comments: [{ id: "wake-comment", issueId, body: "Reply here", bodyTruncated: false, authorType: "user" }],
-      fallbackFetchNeeded: false,
-    };
-    const call = { tool: name, callId: "current-mail-wake", arguments: {} };
-    try {
-      await db.update(heartbeatRuns).set({ contextSnapshot: { issueId, paperclipWake: wake } }).where(eq(heartbeatRuns.id, runId));
-      await expect(authority.execute(call)).rejects.toThrow("Restricted chat runs cannot use email actions");
-      expect(dispatch).not.toHaveBeenCalled();
-      await expect(authority.execute({ tool: "get_task_context", callId: "chat-task-context", arguments: {} }))
-        .resolves.toMatchObject({ activeTask: { id: issueId } });
-      await db.update(heartbeatRuns).set({ contextSnapshot: { issueId } }).where(eq(heartbeatRuns.id, runId));
-      await expect(authority.execute(call)).resolves.toEqual({ outcome: "mail-dispatched" });
-      expect(dispatch).toHaveBeenCalledTimes(1);
-      await db.update(heartbeatRuns).set({ contextSnapshot: { issueId, paperclipWake: { ...wake, checkedOutByHarness: false,
-        externalChatExecutionBound: true, issue: { ...wake.issue, status: "in_review" } } } }).where(eq(heartbeatRuns.id, runId));
-      await expect(authority.execute(call)).rejects.toThrow("Restricted chat runs cannot use email actions");
-      expect(dispatch).toHaveBeenCalledTimes(1);
-      for (const context of [{ issueId, source: "chat:github" }, { issueId, paperclipExternalChatQuestionResponse: true }]) {
-        await db.update(heartbeatRuns).set({ contextSnapshot: context }).where(eq(heartbeatRuns.id, runId));
-        await expect(authority.execute(call)).rejects.toThrow("Restricted chat runs cannot use email actions");
-        expect(dispatch).toHaveBeenCalledTimes(1);
-      }
-    } finally {
-      dispatch.mockRestore();
-      await db.update(heartbeatRuns).set({ contextSnapshot: original.contextSnapshot }).where(eq(heartbeatRuns.id, runId));
-    }
   });
 
   it("preserves platform receipt provenance in both mixed task history readers", async () => {
@@ -494,41 +302,6 @@ describe("PaperclipRunnerToolAuthority", () => {
       await db.update(heartbeatRuns).set({ contextSnapshot: originalRun!.contextSnapshot }).where(eq(heartbeatRuns.id, runId));
       await db.update(issues).set({ executionPolicy: originalIssue!.executionPolicy }).where(eq(issues.id, issueId));
       await db.delete(issueComments).where(inArray(issueComments.id, commentIds));
-    }
-  });
-
-  it("paginates complete native task inventories beyond one hundred results", async () => {
-    const ids = Array.from({ length: 205 }, () => randomUUID()).sort();
-    const foreignCompanyId = randomUUID();
-    const foreignId = randomUUID();
-    await db.insert(companies).values({ id: foreignCompanyId, name: "Foreign inventory", issuePrefix: "FINV" });
-    await db.insert(issues).values({ id: foreignId, companyId: foreignCompanyId, title: "synthetic-inventory-key foreign canary", status: "done" });
-    await db.insert(issues).values(ids.map((id, index) => ({
-      id, companyId, title: `Inventory pagination ${index}`,
-      description: "synthetic-inventory-key", status: index < 200 ? "done" : "blocked",
-    })));
-    const authority = new PaperclipRunnerToolAuthority(db, { companyId, agentId, issueId, runId });
-    const search = (arguments_: Record<string, unknown>) => authority.execute({
-      tool: "search_tasks", callId: randomUUID(), arguments: { query: "synthetic-inventory-key", ...arguments_ },
-    }) as Promise<{ tasks: Array<{ id: string }>; limit: number; returnedCount: number; hasMore: boolean; nextCursor: string | null }>;
-    try {
-      const first = await search({ limit: 200 });
-      expect(first.tasks).toHaveLength(200);
-      expect(JSON.stringify(first)).not.toContain(foreignId);
-      expect(first).toMatchObject({ limit: 200, returnedCount: 200, hasMore: true, nextCursor: ids[199] });
-      expect(first.tasks.map(task => task.id)).toEqual(ids.slice(0, 200));
-      const last = await search({ limit: 200, cursor: first.nextCursor });
-      expect(last.tasks.map(task => task.id)).toEqual(ids.slice(200));
-      expect(last).toMatchObject({ limit: 200, returnedCount: 5, hasMore: false, nextCursor: null });
-      expect(new Set([...first.tasks, ...last.tasks].map(task => task.id)).size).toBe(205);
-      expect(await search({ cursor: ids[204] })).toMatchObject({ tasks: [], limit: 50, returnedCount: 0, hasMore: false, nextCursor: null });
-      expect(await search({ statuses: ["blocked"], limit: 200 })).toMatchObject({ tasks: ids.slice(200).map(id => ({ id })), returnedCount: 5, hasMore: false });
-      expect(await search({})).toMatchObject({ limit: 50, returnedCount: 50, hasMore: true });
-      expect((await search({ limit: 200, cursor: ids[199]!.toUpperCase() })).tasks.map(task => task.id)).toEqual(ids.slice(200));
-      await expect(search({ cursor: "invalid" })).rejects.toThrow("paperclip_runner_tool_input_invalid");
-    } finally {
-      await db.delete(issues).where(inArray(issues.id, [...ids, foreignId]));
-      await db.delete(companies).where(eq(companies.id, foreignCompanyId));
     }
   });
 
@@ -660,7 +433,54 @@ describe("PaperclipRunnerToolAuthority", () => {
     }
   });
 
+  it("binds board approval to the plan, task and exact agent change and consumes it once", async () => {
+    const boardUserId = "board-agent-change-test";
+    const taskId = randomUUID();
+    const originRunId = randomUUID();
+    const executionRunId = randomUUID();
+    const revisionId = randomUUID();
+    const change = { operation: "edit_agent", agentId: randomUUID(), body: { title: "Quality lead" } } as const;
+    const fence = String.fromCharCode(96).repeat(3);
+    await db.insert(companyMemberships).values({
+      companyId, principalType: "user", principalId: boardUserId, status: "active", membershipRole: "owner",
+    });
+    await db.insert(principalPermissionGrants).values({
+      companyId, principalType: "user", principalId: boardUserId, permissionKey: "agents:configure",
+    });
+    await db.insert(issues).values({
+      id: taskId, companyId, title: "Approve an exact agent edit", status: "in_progress", assigneeAgentId: agentId,
+    });
+    await db.insert(heartbeatRuns).values([
+      { id: originRunId, companyId, agentId, status: "succeeded", contextSnapshot: { issueId: taskId } },
+      { id: executionRunId, companyId, agentId, status: "running", contextSnapshot: { issueId: taskId } },
+    ]);
+    const [document] = await db.insert(documents).values({
+      companyId, latestRevisionId: revisionId, latestBody: [fence + "json", JSON.stringify(change), fence].join("\n"),
+    }).returning();
+    await db.insert(issueDocuments).values({ companyId, issueId: taskId, documentId: document.id, key: "plan" });
+    const [approval] = await db.insert(issueThreadInteractions).values({
+      companyId, issueId: taskId, kind: "request_confirmation", status: "accepted", sourceRunId: originRunId,
+      createdByAgentId: agentId, resolvedByUserId: boardUserId,
+      payload: { version: 1, prompt: "Approve the exact agent change", target: {
+        type: "issue_document", key: "plan", issueId: taskId, documentId: document.id, revisionId,
+      } },
+      result: { version: 1, outcome: "accepted" },
+    }).returning();
+    const input = { companyId, agentId, runId: executionRunId, approvalId: approval.id, change };
+    await expect(consumeBoardApprovedAgentMutation(db, { ...input, runId })).rejects.toMatchObject({ status: 403 });
+    await expect(consumeBoardApprovedAgentMutation(db, {
+      ...input, change: { ...change, body: { title: "Changed after review" } },
+    })).rejects.toMatchObject({ status: 403 });
+    const writes = await Promise.allSettled([
+      consumeBoardApprovedAgentMutation(db, input),
+      consumeBoardApprovedAgentMutation(db, input),
+    ]);
+    expect(writes.map(write => write.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await db.select().from(approvals).where(eq(approvals.companyId, companyId))).toHaveLength(0);
+  });
+
   it("dispatches hire_agent with fixed caller context and replays its API receipt", async () => {
+    const boardApprovalInteractionId = randomUUID();
     const previousEnabled = process.env.PAPERCLIP_RUNNER_API_TOOLS_ENABLED;
     const previousCompanies = process.env.PAPERCLIP_RUNNER_API_TOOLS_COMPANY_IDS;
     const previousSecret = process.env.PAPERCLIP_AGENT_JWT_SECRET;
@@ -686,6 +506,7 @@ describe("PaperclipRunnerToolAuthority", () => {
         callId: "hire-agent-receipt",
         arguments: {
           name: "QA teammate",
+          boardApprovalInteractionId,
           role: "qa",
           title: "Quality lead",
           capabilities: "Test native workflows",
@@ -700,6 +521,7 @@ describe("PaperclipRunnerToolAuthority", () => {
       const body = JSON.parse(String(request.body));
       expect(body).toMatchObject({
         name: "QA teammate",
+        boardApprovalInteractionId,
         role: "qa",
         title: "Quality lead",
         capabilities: "Test native workflows",
@@ -1154,7 +976,7 @@ describe("PaperclipRunnerToolAuthority", () => {
     ).rejects.toThrow("paperclip_runner_tool_idempotency_conflict");
   });
 
-  it("creates checkbox interactions through the real interaction service", async () => {
+  it("rejects retired standalone checkbox interactions without persisting a card", async () => {
     const authority = new PaperclipRunnerToolAuthority(db, {
       companyId,
       agentId,
@@ -1178,37 +1000,11 @@ describe("PaperclipRunnerToolAuthority", () => {
         },
       },
     };
-    const first = await authority.execute(call);
-    await expect(
-      authority.execute({ ...call, callId: "ask-checkbox-replay" }),
-    ).resolves.toEqual(first);
-    expect(first).toMatchObject({
-      interaction: { kind: "request_checkbox_confirmation", status: "pending" },
-    });
+    await expect(authority.execute(call)).rejects.toThrow("Standalone decision cards are turned off");
     expect(
-      await db
-        .select()
-        .from(issueThreadInteractions)
-        .where(eq(issueThreadInteractions.issueId, issueId)),
-    ).toHaveLength(1);
-    expect(
-      (
-        await db
-          .select()
-          .from(activityLog)
-          .where(eq(activityLog.entityId, issueId))
-      ).filter((entry) => entry.action === "issue.thread_interaction_created"),
-    ).toHaveLength(1);
-    await expect(
-      authority.execute({
-        ...call,
-        callId: "ask-checkbox-conflict",
-        arguments: {
-          ...call.arguments,
-          prompt: "Use the same key for a different prompt.",
-        },
-      }),
-    ).rejects.toThrow("paperclip_runner_tool_idempotency_conflict");
+      await db.select().from(issueThreadInteractions)
+        .where(and(eq(issueThreadInteractions.issueId, issueId), eq(issueThreadInteractions.title, "Favorite zoo animals"))),
+    ).toHaveLength(0);
   });
 
   it("writes a real revisioned document and replays the mutation receipt", async () => {
@@ -1248,8 +1044,8 @@ describe("PaperclipRunnerToolAuthority", () => {
     expect(
       await db
         .select()
-        .from(documents)
-        .where(eq(documents.companyId, companyId)),
+        .from(issueDocuments)
+        .where(and(eq(issueDocuments.issueId, issueId), eq(issueDocuments.key, "plan"))),
     ).toHaveLength(1);
     expect(await documentService(db).getIssueDocumentByKey(issueId, "plan"))
       .toMatchObject({ body: credentialDocumentBody });
@@ -1611,7 +1407,9 @@ describe("PaperclipRunnerToolAuthority", () => {
       title: "Guard mutation authorization",
       status: "in_progress",
       workMode: "standard",
-      assigneeAgentId: agentId,
+      // Starts unassigned: ownership is permanent once set, and this test needs
+      // to both clear and (re)assign the owner across its mutation checks.
+      assigneeAgentId: null,
     });
     await db.insert(heartbeatRuns).values({
       id: guardedRunId,
@@ -1693,7 +1491,7 @@ describe("PaperclipRunnerToolAuthority", () => {
     ).toHaveLength(0);
   });
 
-  it("captures delegation and approval origins before steering and preserves replay identity", async () => {
+  it("captures delegation and conversation origins across steering and preserves replay identity", async () => {
     const issueId = "00000000-0000-4000-8000-000000000120";
     const runId = "00000000-0000-4000-8000-000000000121";
 
@@ -1728,12 +1526,17 @@ describe("PaperclipRunnerToolAuthority", () => {
     } }) as { task: { id: string } };
     const [nextChild] = await db.select().from(issues).where(eq(issues.id, second.task.id));
     expect(nextChild.originIdentityContextId).toBe(pending!.id);
-    await authority.execute({ tool: "request_human_input", callId: "identity-approval", arguments: {
-      idempotencyKey: "identity-approval", interactionKind: "confirmation", title: "Approve continuation",
-      prompt: "Continue?", continuationPolicy: "wake_assignee", payload: {},
+    await authority.execute({ tool: "request_human_input", callId: "identity-question", arguments: {
+      idempotencyKey: "identity-question", interactionKind: "questions", title: "Clarify continuation",
+      prompt: "What should we do next?", continuationPolicy: "wake_assignee", payload: {
+        questionSet: {
+          schema: "paperclip.question_set.v1",
+          questions: [{ id: "next-step", prompt: "What should we do next?", answerMode: "text", required: true }],
+        },
+      },
     } });
     const interactions = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, issueId));
-    expect(interactions.find((row) => row.title === "Approve continuation")?.sourceIdentityContextId).toBe(pending!.id);
+    expect(interactions.find((row) => row.title === "Clarify continuation")?.sourceIdentityContextId).toBe(pending!.id);
   });
 
   it("fails closed once the run is no longer active", async () => {
@@ -1754,29 +1557,5 @@ describe("PaperclipRunnerToolAuthority", () => {
         arguments: {},
       }),
     ).rejects.toThrow("paperclip_runner_tool_binding_not_authorized");
-  });
-});
-
-describe("deliverable tool location guidance", () => {
-  const binding = { companyId: "company", agentId: "agent", issueId: "issue", runId: "run", workspaceRoot: "/task-workspace", apiToolsEnabled: false };
-  const db = new Proxy({} as ConstructorParameters<typeof PaperclipRunnerToolAuthority>[0], {
-    get() { throw new Error("Tool definitions must not query the database"); },
-  });
-  it.each(["local", "remote"] as const)("directs %s workspace-only deliverables to the task cwd", (executionTargetKind) => {
-    const authority = new PaperclipRunnerToolAuthority(db, { ...binding, executionTargetKind,
-      ...(executionTargetKind === "remote" ? { readRemoteWorkspaceFile: async () => Buffer.alloc(0) } : {}),
-    });
-    const tool = authority.definitions().find(tool => tool.name === "register_deliverable")!;
-    const description = (tool.inputSchema as { properties: { contentRef: { description: string } } }).properties.contentRef.description;
-    expect(description).toContain("get_workspace.cwd");
-    expect(description).toContain("AGENT_HOME");
-    expect(description).toContain("Create or copy");
-  });
-  it("preserves the granted-location reader contract", () => {
-    const authority = new PaperclipRunnerToolAuthority(db, { ...binding, executionTargetKind: "remote", readRemoteTaskFile: async () => Buffer.alloc(0) });
-    const tool = authority.definitions().find(tool => tool.name === "register_deliverable")!;
-    const description = (tool.inputSchema as { properties: { contentRef: { description: string } } }).properties.contentRef.description;
-    expect(description).toContain("absolute within a location granted to this task");
-    expect(description).toContain("including its agent home");
   });
 });

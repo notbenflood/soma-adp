@@ -44,14 +44,15 @@ async function running(
 
 describe("Capability semantic catalog and authorization", () => {
   it("updates an existing skill once, rejects a stale version, and denies an ungranted capability", async () => {
-    const adapter = await running();
-    const dispatcher = new CapabilitySemanticDispatcher(adapter);
     const markdown = "---\nname: release-review\ndescription: Review release notes.\n---\n# Review\nCheck each note.";
-    const created = await dispatcher.dispatch({ runId: OPEN.identity.runId, callId: "create", operationId: "create_skill",
-      input: { name: "release-review", description: "Review release notes.", markdown, idempotencyKey: "create" } });
-    expect(created.ok).toBe(true);
-    if (!created.ok) return;
-    const args = { skillId: (created.result as { id: string }).id, expectedVersionId: (created.result as { versionId: string }).versionId,
+    const skillId = "00000000-0000-4000-8000-000000000007";
+    const versionId = "00000000-0000-4000-8000-000000000008";
+    const adapter = await running(undefined, { skills: [{
+      id: skillId, versionId, companyId: OPEN.identity.companyId, name: "release-review",
+      slug: "release-review", description: "Review release notes.", markdown,
+    }] });
+    const dispatcher = new CapabilitySemanticDispatcher(adapter);
+    const args = { skillId, expectedVersionId: versionId,
       markdown: markdown + " Inspect tests.", idempotencyKey: "update-once" };
     const call = { runId: OPEN.identity.runId, callId: "update", operationId: "update_skill" as const, input: args };
     const first = await dispatcher.dispatch(call);
@@ -60,47 +61,6 @@ describe("Capability semantic catalog and authorization", () => {
     expect(await dispatcher.dispatch({ ...call, callId: "stale", input: { ...args, idempotencyKey: "next" } })).toMatchObject({ ok: false });
     const denied = new CapabilitySemanticDispatcher(adapter, { scenario: { id: "no-update", claims: [], denyOperations: ["update_skill"] } });
     expect(await denied.dispatch({ ...call, callId: "denied", input: { ...args, idempotencyKey: "denied" } })).toMatchObject({ ok: false, denial: { code: "scenario_denied" } });
-  });
-
-  it("creates a durable skill once and returns its reference on retry", async () => {
-    const adapter = await running();
-    const dispatcher = new CapabilitySemanticDispatcher(adapter);
-    const input = { name: "release-review", description: "Review release notes.",
-      markdown: "---\nname: release-review\ndescription: Review release notes.\n---\n# Review\nCheck each note.", idempotencyKey: "create-skill-once" };
-    const call = { runId: OPEN.identity.runId, callId: "skill-1", operationId: "create_skill" as const, input };
-    const first = await dispatcher.dispatch(call);
-    expect(first).toMatchObject({ ok: true, result: { name: input.name, slug: input.name, versionId: expect.any(String) } });
-    expect(await dispatcher.dispatch({ ...call, callId: "skill-retry" })).toMatchObject({ ok: true, result: first.ok ? first.result : {} });
-    expect(adapter.snapshot().skills).toEqual([expect.objectContaining({ markdown: input.markdown })]);
-    expect(await dispatcher.dispatch({ ...call, callId: "skill-conflict", input: { ...input, markdown: input.markdown + " changed" } })).toMatchObject({ ok: false });
-    expect(adapter.snapshot().skills).toHaveLength(1);
-  });
-
-  it.each([
-    ["missing frontmatter", "# Review\nCheck each note."],
-    ["mismatched frontmatter name", "---\nname: other-skill\ndescription: Review release notes.\n---\n# Review\nCheck each note."],
-    ["mismatched frontmatter description", "---\nname: release-review\ndescription: Other description.\n---\n# Review\nCheck each note."],
-    ["empty body", "---\nname: release-review\ndescription: Review release notes.\n---\n   "],
-    ["invalid YAML", "---\nname: [\ndescription: Review release notes.\n---\n# Review\nCheck each note."],
-    ["slug conflict", "---\nname: release-review\ndescription: Review release notes.\n---\n# Review\nCheck each note."],
-  ])("rejects %s without mutating the skill library", async (label, markdown) => {
-    const adapter = await running();
-    const dispatcher = new CapabilitySemanticDispatcher(adapter);
-    const input = {
-      name: label === "mismatched frontmatter name" ? "release-review" : "release-review",
-      slug: label === "slug conflict" ? "other-slug" : undefined,
-      description: "Review release notes.", markdown, idempotencyKey: `invalid-${label}`,
-    };
-    const result = await dispatcher.dispatch({ runId: OPEN.identity.runId, callId: `invalid-${label}`, operationId: "create_skill", input });
-    expect(result).toMatchObject({ ok: false });
-    expect(adapter.snapshot().skills ?? []).toHaveLength(0);
-  });
-
-  it("denies skill creation when the scenario policy forbids it", async () => {
-    const adapter = await running();
-    const dispatcher = new CapabilitySemanticDispatcher(adapter, { scenario: { id: "restricted-skills", claims: [], denyOperations: ["create_skill"] } });
-    expect(await dispatcher.dispatch({ runId: OPEN.identity.runId, callId: "denied-skill", operationId: "create_skill", input: { name: "no-create", description: "Denied", markdown: "Denied", idempotencyKey: "deny" } })).toMatchObject({ ok: false, denial: { code: "scenario_denied" } });
-    expect(adapter.snapshot().skills ?? []).toHaveLength(0);
   });
 
   it("accepts the conventional ten-result capability discovery limit", () => {
@@ -113,8 +73,8 @@ describe("Capability semantic catalog and authorization", () => {
   it("publishes a stable narrow catalog without credentials or control-plane-owned tools", () => {
     const names = CAPABILITY_SEMANTIC_TOOL_CATALOG.map((tool) => tool.operationId);
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toHaveLength(58);
-    expect(names).toContain("send_chat_message");
+    expect(names).toHaveLength(56);
+    expect(names).not.toContain("create_skill");
     expect(names).toEqual(expect.arrayContaining(["list_workflows", "read_workflow", "create_workflow", "update_workflow"]));
     expect(names).toContain("set_task_monitor");
     expect(names).toEqual(expect.arrayContaining(["submit_complaint", "submit_suggestion"]));

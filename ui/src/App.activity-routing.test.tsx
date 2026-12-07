@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+vi.mock("./plugins/slots", async (importOriginal) => ({ ...await importOriginal<object>(), useCompanyNavigationSlot: () => navigationUiState.enabled ? { id: "tree" } : null }));
+
 // Regression guard for the Audit hub: Activity remains the canonical root,
 // while Runs, Costs, and Budgets live beneath it. Company-prefixed and bare
 // legacy routes must keep resolving with their query filters intact; `/audit`
@@ -13,12 +15,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
-const streamlinedUiState = vi.hoisted(() => ({ enabled: true, loaded: true }));
-
-vi.mock("./hooks/useStreamlinedUiEnabled", () => ({
-  useStreamlinedUiEnabled: () => streamlinedUiState,
-}));
-
+const navigationUiState = vi.hoisted(() => ({ enabled: false }));
 // jsdom's CSS parser rejects the custom-property marker rule stitches inserts
 // (`--sxs{--sxs:N}`), pulled into <App>'s eager import graph transitively via
 // @codesandbox/sandpack-react. Substitute a benign, valid rule on parse failure
@@ -53,11 +50,6 @@ vi.mock("./components/Layout", async () => {
   return { Layout: () => <Outlet /> };
 });
 
-vi.mock("./components/Layout.production", async () => {
-  const { Outlet } = await import("react-router-dom");
-  return { Layout: () => <Outlet /> };
-});
-
 // Rendered by <App> outside <Routes> and needs DialogProvider; irrelevant here.
 vi.mock("./components/OnboardingWizardVariant", () => ({
   OnboardingWizardVariant: () => null,
@@ -86,17 +78,23 @@ vi.mock("./pages/audit/AuditHub", () => ({
   },
 }));
 
-vi.mock("./pages/Issues", () => ({
-  Issues: () => {
-    const location = useLocation();
-    return <div>{`TASKS_PAGE@${location.pathname}`}</div>;
+vi.mock("./pages/OrgChart", () => ({
+  OrgChart: () => {
+    const { pathname, search, hash } = useLocation();
+    return <div>{`ORG_CHART@${pathname}${search}${hash}`}</div>;
   },
 }));
 
-vi.mock("./pages/audit/CompanyActivity.production", () => ({
-  CompanyActivity: () => {
+vi.mock("./pages/Projects", () => ({ Projects: () => { const location = useLocation(); return <div>{`PROJECTS_PAGE@${location.pathname}${location.search}`}</div>; } }));
+
+vi.mock("./pages/Inbox", () => ({ Inbox: () => {
+  const location = useLocation();
+  return <div>{`INBOX_PAGE@${location.pathname}`}</div>;
+} }));
+vi.mock("./pages/Issues", () => ({
+  Issues: () => {
     const location = useLocation();
-    return <div>{`PRODUCTION_ACTIVITY@${location.pathname}${location.search}`}</div>;
+    return <div>{`TASKS_PAGE@${location.pathname}${location.search}`}</div>;
   },
 }));
 
@@ -166,7 +164,7 @@ function renderAppAt(container: HTMLElement, path: string) {
  * loaded worker gets more turns rather than a failure.
  */
 async function waitForRoute(container: HTMLElement, text: string) {
-  await vi.waitFor(() => expect(container.textContent).toContain(text));
+  await vi.waitFor(() => expect(container.textContent).toContain(text), { timeout: 3_000 });
 }
 
 describe("App Activity routing (PAP-16302)", () => {
@@ -176,14 +174,20 @@ describe("App Activity routing (PAP-16302)", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     companyState = { companies: [PAP_COMPANY], selected: PAP_COMPANY };
-    streamlinedUiState.enabled = true;
-    streamlinedUiState.loaded = true;
+    navigationUiState.enabled = false;
   });
 
   afterEach(() => {
     container.remove();
     document.body.innerHTML = "";
     vi.clearAllMocks();
+  });
+
+  it.each([false, true])("preserves Org Chart deep links with Superclip enabled=%s", async (enabled) => {
+    navigationUiState.enabled = enabled;
+    const root = renderAppAt(container, "/PAP/org?view=reports#operations");
+    await waitForRoute(container, "ORG_CHART@/PAP/company/settings/org?view=reports#operations");
+    flushSync(() => root.unmount());
   });
 
   it("serves the merged Activity page at /:company/activity", async () => {
@@ -267,19 +271,17 @@ describe("App Activity routing (PAP-16302)", () => {
     flushSync(() => root.unmount());
   });
 
-  it("uses legacy Activity and the shared standalone Costs page when Streamlined UI is disabled", async () => {
-    streamlinedUiState.enabled = false;
+  it("opens Activity and preserves the date range on the Costs deep link", async () => {
     const activityRoot = renderAppAt(container, "/PAP/activity");
-    await waitForRoute(container, "PRODUCTION_ACTIVITY@/PAP/activity");
+    await waitForRoute(container, "ACTIVITY_PAGE@/PAP/activity");
     flushSync(() => activityRoot.unmount());
 
     const costsRoot = renderAppAt(container, "/PAP/costs?range=30d");
-    await waitForRoute(container, "SHARED_COSTS@/PAP/costs?range=30d");
+    await waitForRoute(container, "AUDIT_COSTS@/PAP/activity/costs?range=30d");
     flushSync(() => costsRoot.unmount());
   });
 
-  it.each([true, false])("serves all Audit tab destinations with Streamlined UI set to %s", async (enabled) => {
-    streamlinedUiState.enabled = enabled;
+  it("serves all Audit tab destinations", async () => {
     for (const section of ["runs", "costs", "budgets", "timeline", "commentary"]) {
       const path = `/PAP/activity/${section}?agentId=agent-1`;
       const root = renderAppAt(container, path);
@@ -289,22 +291,23 @@ describe("App Activity routing (PAP-16302)", () => {
     }
   });
 
-  it("does not mount streamlined routes before the experiment setting loads", async () => {
-    streamlinedUiState.loaded = false;
-    const root = renderAppAt(container, "/PAP/activity");
-    expect(container.textContent).not.toContain("ACTIVITY_PAGE");
-    expect(container.textContent).not.toContain("PRODUCTION_ACTIVITY");
-
-    streamlinedUiState.enabled = false;
-    streamlinedUiState.loaded = true;
-    flushSync(() => {
-      root.render(
-        <MemoryRouter initialEntries={["/PAP/activity"]}>
-          <App />
-        </MemoryRouter>,
-      );
-    });
-    await waitForRoute(container, "PRODUCTION_ACTIVITY@/PAP/activity");
+  it("opens Dashboard as Work Audit's default with tree navigation enabled", async () => {
+    navigationUiState.enabled = true;
+    const root = renderAppAt(container, "/PAP/dashboard?range=30d");
+    await waitForRoute(container, "AUDIT_DASHBOARD@/PAP/work/audit?range=30d");
     flushSync(() => root.unmount());
   });
+  it.each(["/", "/PAP"])("defaults bare landing %s to Inbox", async (path) => {
+    navigationUiState.enabled = true;
+    const root = renderAppAt(container, path);
+    await waitForRoute(container, "TASKS_PAGE@/PAP/issues?view=mine");
+    flushSync(() => root.unmount());
+  });
+  it("moves legacy project management to Settings while preserving its query", async () => {
+    navigationUiState.enabled = true;
+    const root = renderAppAt(container, "/PAP/projects?view=list");
+    await waitForRoute(container, "PROJECTS_PAGE@/PAP/company/settings/projects?view=list");
+    flushSync(() => root.unmount());
+  });
+
 });

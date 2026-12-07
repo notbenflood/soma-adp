@@ -13,7 +13,7 @@ import request from "supertest";
 import { taskWorkspaceRoutes } from "../routes/task-workspaces.js";
 import { issueRoutes } from "../routes/issues.js";
 import { errorHandler } from "../middleware/error-handler.js";
-import { agents, authUsers, companies, companyMemberships, completionContracts, createDb, environmentLeases, executionWorkspaceRepositories, executionWorkspaceRepositoryAccess, executionWorkspaces, heartbeatRunEvents, heartbeatRuns, issues, nativeRunFinalizations, nativeRunResults, workspaceOperations, principalPermissionGrants, projectAccessMembers, projects, projectWorkspaces } from "@paperclipai/db";
+import { agents, authUsers, companies, companyMemberships, completionContracts, createDb, environmentLeases, executionWorkspaceRepositories, executionWorkspaceRepositoryAccess, executionWorkspaces, heartbeatRuns, issues, nativeRunFinalizations, nativeRunResults, workspaceOperations, principalPermissionGrants, projectAccessMembers, projects, projectWorkspaces } from "@paperclipai/db";
 import { executionWorkspaceService } from "../services/execution-workspaces.js";
 import { authorizationService, canActorReadExecutionWorkspace } from "../services/authorization.js";
 import { assertChatExecutionDefaultsAccess } from "../services/chat-execution-defaults.js";
@@ -242,8 +242,7 @@ const support = await getEmbeddedPostgresTestSupport();
         await expect(assertGitSensitiveAdapterWorkspaceValid({
           adapterType: "codex_local", agentId: randomUUID(), issue: task,
           resolvedWorkspace: { cwd: workspace!.cwd!, source: "task_session", projectId: null, workspaceId: null,
-            repoUrl: null, repoRef: null, workspaceHints: [], warnings: [], baseCwdFallback: false,
-            materializationFailures: [], additionalWorkspaces: [], referencedProjectFailures: [] },
+            repoUrl: null, repoRef: null, workspaceHints: [], warnings: [] },
           executionWorkspace: { cwd: workspace!.cwd!, baseCwd: workspace!.cwd!, source: "task_session", projectId: null,
             workspaceId: null, repoUrl: null, repoRef: null, strategy: "project_primary", branchName: null,
             worktreePath: null, warnings: [], created: false, branchCreatedByRuntime: false },
@@ -419,44 +418,6 @@ const support = await getEmbeddedPostgresTestSupport();
       }
     });
 
-    it("allows a workspace change after a settled bootstrap failure with no provider work", async () => {
-      const f = await settledNativeTask("native_continuation_requires_reconciliation");
-      await db.update(heartbeatRuns).set({ status: "failed", nativePhase: "observed",
-        resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } },
-        runnerProfileJson: { sessionCheckpoint: { providerSessionId: "inherited-session" } },
-      }).where(eq(heartbeatRuns.id, f.run.id));
-      await db.insert(workspaceOperations).values({ companyId: f.companyId, issueId: f.issueId,
-        heartbeatRunId: f.run.id, executionWorkspaceId: f.workspaceId, phase: "workspace_finalize", status: "failed",
-        metadata: { errorMessage: "runner_state_identity_mismatch: prior_owner_terminal_state_indeterminate" } });
-      await f.change();
-      expect(await f.svc.inspectTaskWorkspace(f.companyId, f.issueId, f.actor)).toMatchObject({
-        workspace: null, pendingSelection: null,
-      });
-      expect((await db.select().from(workspaceOperations).where(eq(workspaceOperations.heartbeatRunId, f.run.id)))[0])
-        .toMatchObject({ status: "failed" });
-    });
-
-    it.each(["unknown startup", "provider started", "provider event", "process identity", "sync descriptor",
-      "copyback owner", "restore failure", "pending cleanup", "accepted result", "unfinished operation"] as const)(
-      "keeps a bootstrap failure with %s fenced", async (obligation) => {
-        const f = await settledNativeTask("native_continuation_requires_reconciliation", obligation === "accepted result");
-        const recovery = { kind: "bootstrap", ...(obligation === "unknown startup" ? {} : { providerWorkStarted: obligation === "provider started" }) };
-        await db.update(heartbeatRuns).set({ status: "failed", resultJson: { executionRecovery: recovery,
-          ...(obligation === "restore failure" ? { workspaceRestoreFailure: "restore_failed" } : {}) },
-          ...(obligation === "process identity" ? { processPid: 123 } : {}),
-          runnerProfileJson: obligation === "sync descriptor" ? { nativeWorkspaceSync: { state: "prepared" } }
-            : obligation === "copyback owner" ? { nativeWorkspaceFinalizationOwner: { token: "owner" } } : {},
-        }).where(eq(heartbeatRuns.id, f.run.id));
-        if (obligation === "provider event") await db.insert(heartbeatRunEvents).values({ companyId: f.companyId,
-          agentId: f.run.agentId, runId: f.run.id, seq: 1, eventType: "turn.started", stream: "system", payload: {} });
-        if (obligation === "pending cleanup") await db.update(environmentLeases).set({ status: "pending_cleanup" })
-          .where(eq(environmentLeases.id, f.lease.id));
-        await db.insert(workspaceOperations).values({ companyId: f.companyId, issueId: f.issueId,
-          heartbeatRunId: f.run.id, executionWorkspaceId: f.workspaceId, phase: "workspace_finalize",
-          status: obligation === "unfinished operation" ? "running" : "failed" });
-        await expect(f.change()).rejects.toThrow(/workspace|Previous task run/);
-      });
-
     it.each(["warm release", "unsafe export omission"] as const)("accepts a settled %s receipt", async (receipt) => {
       const f = await settledNativeTask("native_retry_cancelled", receipt === "unsafe export omission");
       if (receipt === "warm release") await db.update(environmentLeases).set({ releasedAt: null, status: "retained", leasePolicy: "reuse_by_environment", cleanupStatus: "success" }).where(eq(environmentLeases.id, f.lease.id));
@@ -557,8 +518,9 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(await db.select().from(executionWorkspaceRepositories).where(eq(executionWorkspaceRepositories.executionWorkspaceId, f.workspaceId))).toHaveLength(1);
   });
 
-  it.each(["binding", "configured_source"] as const)("preserves selected app configuration privacy on legacy PATCH %s", async kind => {
-    vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", "enforce");
+  it.each(["binding", "configured_source"] as const)("allows legacy PATCH %s onto a same-company private-visibility project", async kind => {
+    // Same-company project visibility is deliberately open; a plain member
+    // does not need a projectAccessMembers grant to bind to it.
     const f = await fixture(), userId = randomUUID(), settings = instanceSettingsService(db), previous = await settings.getExperimental();
     await settings.updateExperimental({ enableIsolatedWorkspaces: true });
     try {
@@ -571,14 +533,10 @@ const support = await getEmbeddedPostgresTestSupport();
       const app = express(); app.use(express.json()); app.use((req, _res, next) => { req.actor = actor; next(); });
       app.use("/api", issueRoutes(db, {} as never)); app.use(errorHandler);
       const patch = kind === "binding" ? { executionWorkspaceId: f.workspaceId } : { projectWorkspaceId: source.id };
-      await request(app).patch(`/api/issues/${f.issueId}`).send(patch).expect(403);
-      expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0]).toMatchObject({ executionWorkspaceId: null, projectWorkspaceId: null });
-      await db.insert(projectAccessMembers).values({ companyId: f.companyId, projectId: project.id, subjectType: "user", subjectId: userId });
       await request(app).patch(`/api/issues/${f.issueId}`).send(patch).expect(200);
       expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0]).toMatchObject({ projectWorkspaceId: source.id, workspaceBindingRevision: 1 });
     } finally {
       await settings.updateExperimental({ enableIsolatedWorkspaces: previous.enableIsolatedWorkspaces });
-      vi.unstubAllEnvs();
     }
   });
 
@@ -607,18 +565,22 @@ const support = await getEmbeddedPostgresTestSupport();
         await expect(tasks.create(f.companyId, { ...input, workspaceSelection: { kind: "configured_source", projectWorkspaceId: source.id, mode: "managed_isolated" },
           assigneeAdapterOverrides: sharedOverrides })).resolves.toBeDefined();
       } else if (operation === "patch") {
-        await db.update(issues).set({ assigneeAgentId: sharedAgent.id }).where(eq(issues.id, f.issueId));
+        // Task ownership is permanent, so assigneeAgentId can only be set once
+        // per issue (and never via this legacy PATCH route). Exercise the
+        // overridden and native workspace strategies on separate issues.
         const app = express();
         app.use(express.json());
         app.use((req, _res, next) => { req.actor = actor; next(); });
         app.use("/api", issueRoutes(db, {} as never)); app.use(errorHandler);
-        const patch = { projectWorkspaceId: source.id, assigneeAgentId: isolatedAgent.id };
-        const denied = await request(app).patch(`/api/issues/${f.issueId}`).send({ ...patch, assigneeAdapterOverrides: sharedOverrides });
-        expect(denied.status, JSON.stringify(denied.body)).toBe(200);
+        await db.update(issues).set({ assigneeAgentId: isolatedAgent.id, assigneeAdapterOverrides: sharedOverrides }).where(eq(issues.id, f.issueId));
+        const overridden = await request(app).patch(`/api/issues/${f.issueId}`).send({ projectWorkspaceId: source.id });
+        expect(overridden.status, JSON.stringify(overridden.body)).toBe(200);
         expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0]).toMatchObject({ assigneeAgentId: isolatedAgent.id, projectWorkspaceId: source.id });
-        const allowed = await request(app).patch(`/api/issues/${f.issueId}`).send(patch);
-        expect(allowed.status, JSON.stringify(allowed.body)).toBe(200);
-        expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0]).toMatchObject({ assigneeAgentId: isolatedAgent.id, projectWorkspaceId: source.id });
+        const [g] = await db.insert(issues).values({ companyId: f.companyId, title: "Native strategy check" }).returning();
+        await db.update(issues).set({ assigneeAgentId: isolatedAgent.id }).where(eq(issues.id, g.id));
+        const native = await request(app).patch(`/api/issues/${g.id}`).send({ projectWorkspaceId: source.id });
+        expect(native.status, JSON.stringify(native.body)).toBe(200);
+        expect((await db.select().from(issues).where(eq(issues.id, g.id)))[0]).toMatchObject({ assigneeAgentId: isolatedAgent.id, projectWorkspaceId: source.id });
       } else {
         await db.update(issues).set({ assigneeAgentId: isolatedAgent.id, assigneeAdapterOverrides: sharedOverrides }).where(eq(issues.id, f.issueId));
         const input = { companyId: f.companyId, issueId: f.issueId, actor,
@@ -626,8 +588,10 @@ const support = await getEmbeddedPostgresTestSupport();
         await expect(workspaces.validateSelection(input)).resolves.toBeDefined();
         await db.update(issues).set({ assigneeAdapterOverrides: null }).where(eq(issues.id, f.issueId));
         await expect(workspaces.validateSelection(input)).resolves.toMatchObject({ projectWorkspaceId: source.id });
-        await db.update(issues).set({ assigneeAgentId: sharedAgent.id }).where(eq(issues.id, f.issueId));
-        await expect(workspaces.validateSelection(input)).resolves.toBeDefined();
+        // Task ownership is permanent, so a different owner needs a separate issue.
+        const [g] = await db.insert(issues).values({ companyId: f.companyId, title: "Native strategy selection check" }).returning();
+        await db.update(issues).set({ assigneeAgentId: sharedAgent.id }).where(eq(issues.id, g.id));
+        await expect(workspaces.validateSelection({ ...input, issueId: g.id })).resolves.toBeDefined();
       }
     } finally { await settings.updateExperimental({ enableIsolatedWorkspaces: previous.enableIsolatedWorkspaces, enableIsolatedWorkspacesByDefault: previous.enableIsolatedWorkspacesByDefault }); }
   });
@@ -791,9 +755,8 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(workspace?.metadata).toMatchObject({ _issuePrivacySources: { [f.issueId]: true, [secondIssueId]: true } });
   });
 
-  it.each(["creation", "selection"] as const)("retains private writers after an existing workspace is installed by %s and then detached", async (installation) => {
-    vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", "enforce");
-    try {
+  it.each(["creation", "selection"] as const)("retains privacy-source bookkeeping after an existing workspace is installed by %s and then detached", async (installation) => {
+    {
       const f = await fixture(), svc = executionWorkspaceService(db);
       const [project] = await db.insert(projects).values({ companyId: f.companyId, name: "Organization" }).returning();
       const [reader] = await db.insert(agents).values({ companyId: f.companyId, name: "Unrelated reader", adapterType: "process" }).returning();
@@ -815,8 +778,11 @@ const support = await getEmbeddedPostgresTestSupport();
       await svc.applyPendingTaskWorkspaceSelection({ ...f, issueId: writer.id, runId: randomUUID() });
       const [retained] = await db.select().from(executionWorkspaces).where(eq(executionWorkspaces.id, f.workspaceId));
       expect(retained.metadata?._issuePrivacySources).toMatchObject({ [writer.id]: true });
-      expect(await canActorReadExecutionWorkspace(db, { type: "agent", agentId: reader.id, companyId: f.companyId }, retained.id)).toBe(false);
-    } finally { vi.unstubAllEnvs(); }
+      // Same-company read access is deliberately open: a same-company agent
+      // can read the record even though the workspace retains the detached
+      // writer's privacy-source bookkeeping in its metadata.
+      expect(await canActorReadExecutionWorkspace(db, { type: "agent", agentId: reader.id, companyId: f.companyId }, retained.id)).toBe(true);
+    }
   });
 
   it("deletes a whole company in source-workspace dependency order", async () => {

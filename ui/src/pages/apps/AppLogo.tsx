@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { loadLocalAppBrandAssets, type LocalAppBrandAssets } from "@/lib/app-brand-assets";
+import { isLocalAppBrandAssetPath, loadLocalAppBrandAssets, type LocalAppBrandAssets } from "@/lib/app-brand-assets";
 import { cn } from "@/lib/utils";
 
 const TILE_COLORS = [
@@ -31,7 +31,7 @@ interface AppLogoProps {
 }
 
 /**
- * App icon for the gallery and connected-apps surfaces. Renders the manifest
+ * App icon for saved accounts and AI sign-in. Renders the exact account's
  * official local provider mark when available, including a dark-mode variant.
  * The deterministic letter tile is reserved for runtime image failures.
  */
@@ -55,16 +55,16 @@ export function AppLogo({
   const localAssets = localLookupComplete ? localAssetResult.assets : null;
   const letter = (name.trim()[0] ?? "?").toUpperCase();
   const dimension = { width: size, height: size };
-  // Do not expose a remote caller URL until the local manifest has had a
+  // Do not expose a remote caller URL until the local account metadata has had a
   // chance to resolve this provider. Otherwise the browser requests the
   // remote asset during the first render even when a bundled mark exists.
   const resolvedLogoUrl = localLookupComplete
-    ? localAssets?.light ?? (allowRemoteFallback ? logoUrl : null)
+    ? localAssets?.light ?? (allowRemoteFallback || isLocalAppBrandAssetPath(logoUrl) ? logoUrl : null)
     : null;
   const resolvedDarkLogoUrl = localLookupComplete
     ? localAssets
       ? localAssets.dark ?? localAssets.light
-      : (allowRemoteFallback ? darkLogoUrl : null)
+      : (allowRemoteFallback || isLocalAppBrandAssetPath(darkLogoUrl) ? darkLogoUrl : null)
     : null;
   const lightLogoUrlForRender = resolvedLogoUrl && !failedLogoUrls.has(resolvedLogoUrl)
     ? resolvedLogoUrl

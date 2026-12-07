@@ -1,5 +1,4 @@
-import { useCoordinatorWorkspaceEnabled } from "@/hooks/useCoordinatorWorkspaceEnabled";
-import { createContext, useCallback, useContext, useLayoutEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import type { SidePanelContentMode } from "@/components/side-panel";
 
 const STORAGE_KEY = "paperclip:panel-visible";
@@ -45,13 +44,7 @@ function writePreference(visible: boolean) {
 export function PanelProvider({ children }: { children: ReactNode }) {
   const [panelContent, setPanelContent] = useState<ReactNode | null>(null);
   const [panelContentMode, setPanelContentMode] = useState<SidePanelContentMode>("padded");
-  const [classicPanelVisible, setPanelVisibleState] = useState(readPreference);
-  const [coordinatorPanelVisible, setCoordinatorPanelVisible] = useState(false);
-  const { enabled: coordinatorWorkspaceEnabled, userId } = useCoordinatorWorkspaceEnabled();
-  // The experiment has an on-demand panel. Its visibility never overwrites
-  // the classic workspace preference, including when the experiment is off.
-  const panelVisible = coordinatorWorkspaceEnabled ? coordinatorPanelVisible : classicPanelVisible;
-  useLayoutEffect(() => setCoordinatorPanelVisible(false), [coordinatorWorkspaceEnabled, userId]);
+  const [panelVisible, setPanelVisibleState] = useState(readPreference);
   const [panelMaximizeRequested, setPanelMaximizeRequested] = useState(false);
 
   const requestPanelMaximize = useCallback(() => {
@@ -73,21 +66,17 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setPanelVisible = useCallback((visible: boolean) => {
-    if (coordinatorWorkspaceEnabled) setCoordinatorPanelVisible(visible);
-    else { setPanelVisibleState(visible); writePreference(visible); }
-  }, [coordinatorWorkspaceEnabled]);
+    setPanelVisibleState(visible);
+    writePreference(visible);
+  }, []);
 
   const togglePanelVisible = useCallback(() => {
-    if (coordinatorWorkspaceEnabled) {
-      setCoordinatorPanelVisible(previous => !previous);
-      return;
-    }
     setPanelVisibleState((prev) => {
       const next = !prev;
       writePreference(next);
       return next;
     });
-  }, [coordinatorWorkspaceEnabled]);
+  }, []);
 
   return (
     <PanelContext.Provider

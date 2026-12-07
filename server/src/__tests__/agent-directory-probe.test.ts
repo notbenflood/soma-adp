@@ -65,9 +65,9 @@ describe("stable live agent directory observation", () => {
     expect(remote).toEqual(observed);
   });
   it.runIf(process.platform === "darwin")("accepts only the observing Darwin host's fixed system aliases", () => {
-    const alias = root.replace(/^\/private(?=\/(tmp|var|etc)\/)/, "");
-    expect(alias).not.toBe(root);
-    const observed = probeAgentDirectory(root);
+    // Exercise the real fixed alias read-only; TMPDIR may be on an external SSD.
+    const alias = "/var/empty";
+    const observed = probeAgentDirectory("/private/var/empty");
     expect(probeAgentDirectory(alias)).toEqual(observed);
     const remote = JSON.parse(execFileSync(process.execPath, ["-e", agentDirectoryProbeProgram, alias], { encoding: "utf8", env: {}, timeout: 10_000 }));
     expect(remote).toEqual(observed);
@@ -75,7 +75,7 @@ describe("stable live agent directory observation", () => {
     expect(() => execFileSync(process.execPath, ["-e", agentDirectoryProbeProgram.replace("platform:process.platform", "platform:'linux'"), alias],
       { encoding: "utf8", env: {}, timeout: 10_000, stdio: "pipe" })).toThrow();
     fs.symlinkSync(root, join(root, "redirect"));
-    expect(() => probeAgentDirectory(`${alias}/redirect`)).toThrow();
+    expect(() => probeAgentDirectory(`${root}/redirect`)).toThrow();
   });
   it("observes the complete agent directory after the actual remote transfer", async () => {
     const remote = `${root}-remote`;
@@ -182,7 +182,7 @@ describe("stable live agent directory observation", () => {
       traversal: `${reserved}/../../scratch`, "trailing-slash": `${reserved}/scratch/`, nul: `${reserved}/scratch\0`,
     }[kind]!;
     await expect(prepareSandboxManagedRuntime({
-      spec: { transport: "sandbox", provider: "fixture", sandboxId: "owned", remoteCwd: root, timeoutMs: 30_000, apiKey: null },
+      spec: { transport: "sandbox", provider: "fixture", sandboxId: "owned", remoteCwd: root, apiKey: null },
       adapterKey: "agent-files", client: {} as never, workspaceLocalDir: root, runtimeRootDir: invalid,
     })).rejects.toThrow("Transfer scratch must remain within the lease runtime tree");
     expect(fs.existsSync(reserved)).toBe(false);

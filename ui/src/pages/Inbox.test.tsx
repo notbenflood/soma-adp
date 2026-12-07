@@ -1,42 +1,41 @@
+import { GLOBAL_TASK_SURFACE_LABEL } from "../lib/task-views";
 // @vitest-environment jsdom
 
-import { CoordinatorPresentation } from "../components/coordinator/CoordinatorPresentation";
-import { queryKeys } from "../lib/queryKeys";
 import type { ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { Approval, CompactIssue, HeartbeatRun, InboxMineSnapshot, Issue } from "@paperclipai/shared";
+import type { Approval, HeartbeatRun, Issue } from "@paperclipai/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJoinRequest } from "../api/access";
-import { ApiError } from "../api/client";
 import {
   clearLocalInboxArchive,
   getLocalInboxArchiveIssueIds,
 } from "../lib/inboxArchiveCache";
-import { taskCollectionPreferencesStorageKey } from "../lib/task-collection-preferences";
+import { loadSharedTaskView, saveSharedTaskView, taskCollectionPreferencesStorageKey } from "../lib/task-collection-preferences";
 
 const routerMock = vi.hoisted(() => ({
   location: { pathname: "/", search: "", hash: "" },
   navigate: vi.fn(),
+  setSearchParams: vi.fn(),
+  mobilePlugin: false,
 }));
-const companyState = vi.hoisted(() => ({ selectedCompanyId: "company-1" as string | null }));
 
 const externalObjectMocks = vi.hoisted(() => ({
   summaries: new Map(),
-  error: null as Error | null,
-  retry: vi.fn(),
 }));
 
+const breadcrumbSpy = vi.hoisted(() => vi.fn());
 const apiMocks = vi.hoisted(() => ({
+  pushToast: vi.fn(),
   approvalsList: vi.fn(),
+  rejectApproval: vi.fn(),
   joinRequestsList: vi.fn(),
   userDirectoryList: vi.fn(),
   authSession: vi.fn(),
   dashboardSummary: vi.fn(),
   executionWorkspaceSummaries: vi.fn(),
   issuesList: vi.fn(),
-  inboxMine: vi.fn(),
   issuesCount: vi.fn(),
   issueLabels: vi.fn(),
   retryTask: vi.fn(),
@@ -50,7 +49,7 @@ const apiMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../api/approvals", () => ({
-  approvalsApi: { list: apiMocks.approvalsList },
+  approvalsApi: { list: apiMocks.approvalsList, reject: apiMocks.rejectApproval },
 }));
 
 vi.mock("../api/access", async () => {
@@ -80,7 +79,6 @@ vi.mock("../api/issues", () => ({
   issuesApi: {
     list: apiMocks.issuesList,
     listCompact: apiMocks.issuesList,
-    inboxMine: apiMocks.inboxMine,
     count: apiMocks.issuesCount,
     listLabels: apiMocks.issueLabels,
     retryTask: apiMocks.retryTask,
@@ -111,15 +109,16 @@ vi.mock("../api/projects", () => ({
 }));
 
 vi.mock("../context/CompanyContext", () => ({
-  useCompany: () => companyState,
+  useCompany: () => ({ selectedCompanyId: "company-1" }),
 }));
 
 vi.mock("../context/BreadcrumbContext", () => ({
-  useBreadcrumbs: () => ({ setBreadcrumbs: vi.fn() }),
+  useBreadcrumbs: () => ({ setBreadcrumbs: breadcrumbSpy }),
 }));
 
 vi.mock("../context/ToastContext", () => ({
-  useToastActions: () => ({ pushToast: vi.fn() }),
+  useToastActions: () => ({ pushToast: apiMocks.pushToast }),
+  useOptionalToastActions: () => ({pushToast: apiMocks.pushToast}),
 }));
 
 vi.mock("../context/DialogContext", () => ({
@@ -127,10 +126,17 @@ vi.mock("../context/DialogContext", () => ({
 }));
 
 vi.mock("../context/SidebarContext", () => ({
-  useSidebar: () => ({ isMobile: false }),
+  useSidebar: () => ({ isMobile: routerMock.mobilePlugin }),
+}));
+
+vi.mock("@/plugins/slots", async importOriginal => ({
+  ...await importOriginal<typeof import("@/plugins/slots")>(),
+  useCompanyNavigationSlot: () => routerMock.mobilePlugin ? { id: "mobile-navigation" } : null,
+  PluginSlotMount: () => <div>Plugin task navigation</div>,
 }));
 
 vi.mock("../hooks/useInboxBadge", () => ({
+  useInboxBadge: () => ({ inbox: 0 }),
   useDismissedInboxAlerts: () => ({ dismissed: new Set(), dismiss: vi.fn() }),
   useInboxDismissals: () => ({ dismissedAtByKey: new Map(), dismiss: vi.fn() }),
   useReadInboxItems: () => ({
@@ -144,14 +150,14 @@ vi.mock("../hooks/useIssueExternalObjects", () => ({
   useIssueExternalObjectSummaries: () => ({
     summaries: externalObjectMocks.summaries,
     isLoading: false,
-    isReady: !externalObjectMocks.error,
-    error: externalObjectMocks.error,
-    refetch: externalObjectMocks.retry,
+    isReady: true,
   }),
 }));
 
+import { ApiError } from "../api/client";
+import { queryKeys } from "../lib/queryKeys";
+import { Issues } from "./Issues";
 import {
-  FailedRunInboxRow,
   Inbox,
   InboxGroupHeader,
   InboxIssueMetaLeading,
@@ -160,11 +166,13 @@ import {
 } from "./Inbox";
 
 vi.mock("@/lib/router", () => ({
+  useActiveCompanyPrefix: () => "PAP",
   Link: ({ children, className, to, ...props }: ComponentProps<"a"> & { to?: string }) => (
     <a className={className} href={to} {...props}>{children}</a>
   ),
   useLocation: () => routerMock.location,
   useNavigate: () => routerMock.navigate,
+  useSearchParams: () => [new URLSearchParams(routerMock.location.search), routerMock.setSearchParams],
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -178,14 +186,21 @@ async function act(callback: () => void | Promise<void>) {
   await result;
 }
 
+async function archiveThroughTaskMenu(container: HTMLElement, index = 0) {
+  const trigger = container.querySelectorAll<HTMLButtonElement>('button[aria-label^="Actions for"]')[index];
+  expect(trigger).toBeDefined(); expect(trigger!.disabled).toBe(false);
+  await act(async () => { trigger!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })); });
+  const item = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item => item.textContent === "Archive from inbox");
+  expect(item).toBeDefined();
+  await act(async () => { item!.click(); });
+}
+
 // jsdom doesn't implement scrollIntoView; the inbox calls it from a passive effect.
 if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {};
 }
 
-type InboxIssueFixture = Issue & CompactIssue;
-
-function createIssue(overrides: Partial<Issue> = {}): InboxIssueFixture {
+function createIssue(overrides: Partial<Issue> = {}): Issue {
   return {
     id: "issue-1",
     identifier: "PAP-904",
@@ -229,8 +244,6 @@ function createIssue(overrides: Partial<Issue> = {}): InboxIssueFixture {
     isUnreadForMe: false,
     ...overrides,
     workMode: overrides.workMode ?? "standard",
-    activeRecoveryAction: overrides.activeRecoveryAction ?? null,
-    successfulRunHandoff: overrides.successfulRunHandoff ?? null,
   };
 }
 
@@ -351,37 +364,14 @@ function createFailedRun(overrides: Partial<HeartbeatRun> = {}): HeartbeatRun {
   };
 }
 
-let mineFixture: InboxMineSnapshot;
-
-function createMineSnapshot(overrides: Partial<InboxMineSnapshot> = {}): InboxMineSnapshot {
-  return { userId: "local-board", issues: [], contextIssues: [], failureRuns: [], failureIssueIds: [], ...overrides };
-}
-
-// Mine's API response is a complete server-owned snapshot. These fixture helpers
-// also populate the independent legacy/Recent readers without calling them from
-// the aggregate mock, so request-budget assertions observe actual client reads.
-function setIssueRows(rows: InboxIssueFixture[]) {
-  apiMocks.issuesList.mockResolvedValue(rows);
-  mineFixture = { ...mineFixture, issues: rows };
-}
-
-function setFailureRuns(runs: HeartbeatRun[]) {
-  apiMocks.heartbeatRunsList.mockResolvedValue(runs);
-  mineFixture = { ...mineFixture, failureRuns: runs };
-}
-
 function resetInboxApiMocks() {
-  companyState.selectedCompanyId = "company-1";
   for (const mock of Object.values(apiMocks)) mock.mockReset();
-  mineFixture = createMineSnapshot();
-  apiMocks.inboxMine.mockImplementation(async () => mineFixture);
   externalObjectMocks.summaries.clear();
-  externalObjectMocks.error = null;
-  externalObjectMocks.retry.mockReset();
   routerMock.location.pathname = "/";
   routerMock.location.search = "";
   routerMock.location.hash = "";
   routerMock.navigate.mockReset();
+  routerMock.mobilePlugin = false;
   apiMocks.approvalsList.mockResolvedValue([]);
   apiMocks.joinRequestsList.mockResolvedValue([]);
   apiMocks.userDirectoryList.mockResolvedValue({ users: [] });
@@ -394,18 +384,18 @@ function resetInboxApiMocks() {
     costs: { monthBudgetCents: 0, monthUtilizationPercent: 0 },
   });
   apiMocks.executionWorkspaceSummaries.mockResolvedValue([]);
-  setIssueRows([]);
+  apiMocks.issuesList.mockResolvedValue([]);
   apiMocks.issuesCount.mockResolvedValue({ count: 0 });
   apiMocks.issueLabels.mockResolvedValue([]);
   apiMocks.retryTask.mockReset().mockResolvedValue({ accepted: true, requestId: "retry-intent", presentation: null });
   apiMocks.archiveFromInbox.mockResolvedValue({ id: "issue-1", archivedAt: new Date() });
   apiMocks.unarchiveFromInbox.mockResolvedValue({ id: "issue-1", archivedAt: new Date() });
   apiMocks.agentsList.mockResolvedValue([]);
-  setFailureRuns([]);
+  apiMocks.heartbeatRunsList.mockResolvedValue([]);
   apiMocks.liveRunsForCompany.mockResolvedValue([]);
   apiMocks.experimentalSettings.mockResolvedValue({
     enableIsolatedWorkspaces: false,
-    enableStreamlinedUi: true,
+
   });
   apiMocks.projectsList.mockResolvedValue([]);
 }
@@ -427,23 +417,120 @@ describe("Inbox toolbar", () => {
     container.remove();
   });
 
-  it.each([
-    { tab: "mine", userId: "user-1", visible: ["own-failure"], hidden: ["other-failure", "unowned-failure"] },
-    { tab: "mine", userId: "user-2", visible: ["other-failure"], hidden: ["own-failure", "unowned-failure"] },
-    { tab: "mine", userId: "local-board", visible: ["unowned-failure"], hidden: ["own-failure", "other-failure"] },
-    { tab: "mine", userId: null, visible: [], hidden: ["own-failure", "other-failure", "unowned-failure"] },
-    { tab: "all", userId: "user-1", visible: ["own-failure", "other-failure", "unowned-failure"], hidden: [] },
-  ].flatMap((scenario) => [true, false].map((streamlined) => ({ ...scenario, streamlined }))))(
-    "scopes failed runs on $tab for $userId (streamlined=$streamlined)",
-    async ({ tab, userId, visible, hidden, streamlined }) => {
-      apiMocks.experimentalSettings.mockResolvedValue({ enableIsolatedWorkspaces: false, enableStreamlinedUi: streamlined });
+  it.each([true])("shows the project icon to the left of the Inbox group name (streamlined=%s)", async (streamlined) => {
+    routerMock.location.pathname = "/inbox/mine";
+    apiMocks.experimentalSettings.mockResolvedValue({ enableIsolatedWorkspaces: false });
+    apiMocks.projectsList.mockResolvedValue([{ id: "project-1", name: "Atlas", icon: "rocket" }]);
+    apiMocks.issuesList.mockResolvedValue([
+      createIssue({ id: "atlas-task", title: "Atlas task", projectId: "project-1" }),
+      createIssue({ id: "unassigned-task", title: "Unassigned task", projectId: null }),
+    ]);
+    saveSharedTaskView("company-1", { groupBy: "project" });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const root = createRoot(container);
+    try {
+      await act(async () => root.render(<QueryClientProvider client={queryClient}><Inbox /></QueryClientProvider>));
+      await vi.waitFor(() => {
+        const headers = [...container.querySelectorAll("button[aria-expanded]")];
+        const name = headers.find((header) => header.textContent === "Atlas")?.lastElementChild;
+        expect(name?.previousElementSibling?.querySelector(".lucide-rocket")).toBeTruthy();
+        const unassigned = headers.find((header) => header.textContent?.toLowerCase() === "no project");
+        expect(unassigned?.querySelectorAll("svg")).toHaveLength(1);
+      });
+    } finally {
+      act(() => root.unmount());
+      queryClient.clear();
+    }
+  });
+
+  it.each([true])("uses and updates the shared filters and grouping (streamlined=%s)", async (streamlined) => {
+    routerMock.location.pathname = "/inbox/mine";
+    apiMocks.experimentalSettings.mockResolvedValue({ enableIsolatedWorkspaces: false });
+    apiMocks.issuesList.mockResolvedValue([
+      createIssue({ id: "root", identifier: "PAP-1", title: "Shared view root", status: "todo" }),
+      createIssue({ id: "child", identifier: "PAP-2", title: "Shared view child", parentId: "root", status: "todo" }),
+      createIssue({ id: "done", identifier: "PAP-3", title: "Shared view done", status: "done" }),
+    ]);
+    saveSharedTaskView("company-1", { filters: { statuses: ["todo"], showChildTasks: false }, groupBy: "status" });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const root = createRoot(container);
+    try {
+      await act(async () => root.render(<QueryClientProvider client={queryClient}><Inbox /></QueryClientProvider>));
+      await vi.waitFor(() => {
+        expect(container.textContent).toContain("Shared view root");
+        expect(container.textContent).not.toContain("Shared view child");
+        expect(container.textContent).not.toContain("Shared view done");
+        expect(container.querySelector('button[title="Group"]')?.className).toContain("bg-accent");
+      });
+
+      await act(async () => container.querySelector<HTMLButtonElement>('button[title="Group"]')!.click());
+      const priority = Array.from(document.body.querySelectorAll("button")).find((button) => button.textContent === "Priority");
+      expect(priority).toBeDefined();
+      await act(async () => priority!.click());
+      expect(loadSharedTaskView("company-1").groupBy).toBe("priority");
+      expect(loadSharedTaskView("company-1").filters?.statuses).toEqual(["todo"]);
+
+      await act(async () => saveSharedTaskView("company-1", { filters: { showChildTasks: true } }));
+      await vi.waitFor(() => expect(container.textContent).toContain("Shared view child"));
+    } finally {
+      act(() => root.unmount());
+      queryClient.clear();
+    }
+  });
+
+  it.each([true])("restores Blocked grouping and sort after remount (streamlined=%s)", async (streamlined) => {
+    routerMock.location.pathname = "/inbox/blocked";
+    apiMocks.experimentalSettings.mockResolvedValue({ enableIsolatedWorkspaces: false });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const render = async () => {
+      const root = createRoot(container);
+      await act(async () => root.render(<QueryClientProvider client={queryClient}><Inbox /></QueryClientProvider>));
+      return root;
+    };
+    const select = async (control: string, choice: string) => {
+      const button = container.querySelector<HTMLButtonElement>(`button[title="${control}"]`);
+      expect(button).not.toBeNull();
+      await act(async () => button!.click());
+      const option = Array.from(document.body.querySelectorAll("button")).find((candidate) => candidate.textContent === choice);
+      expect(option).toBeDefined();
+      await act(async () => option!.click());
+    };
+    const first = await render();
+    try {
+      await select("Group", "Blocker type");
+      await select("Sort", "Longest stopped");
+      expect(loadSharedTaskView("company-1")).toMatchObject({ blockedGroupBy: "blocker_type", blockedSortBy: "longest_stopped" });
+    } finally {
+      act(() => first.unmount());
+    }
+    const restored = await render();
+    try {
+      expect(container.querySelector('button[title="Group"]')?.className).toContain("bg-accent");
+      await act(async () => container.querySelector<HTMLButtonElement>('button[title="Sort"]')!.click());
+      const option = Array.from(document.body.querySelectorAll("button")).find((candidate) => candidate.textContent === "Longest stopped");
+      expect(option?.className).toContain("bg-accent/50");
+    } finally {
+      act(() => restored.unmount());
+      queryClient.clear();
+    }
+  });
+
+  it.each(["mine", "all"].flatMap((tab) => [true].map((streamlined) => ({ tab, streamlined }))))(
+    "keeps failed attempts out of $tab alongside the actual task (streamlined=$streamlined)",
+    async ({ tab, streamlined }) => {
+      apiMocks.experimentalSettings.mockResolvedValue({ enableIsolatedWorkspaces: false });
       routerMock.location.pathname = `/inbox/${tab}`;
-      apiMocks.authSession.mockResolvedValue(userId ? { user: { id: userId }, session: { userId } } : null);
-      mineFixture.userId = userId ?? "local-board";
-      setFailureRuns([
-        createFailedRun({ id: "own-failure", agentId: "agent-1", responsibleUserId: "user-1" }),
+      apiMocks.authSession.mockResolvedValue({ user: { id: "user-1" }, session: { userId: "user-1" } });
+      apiMocks.issuesList.mockResolvedValue([
+        createIssue({ id: "parent-task", title: "Parent task", isUnreadForMe: true }),
+        createIssue({ id: "child-task", title: "Child task", parentId: "parent-task" }),
+      ]);
+      apiMocks.heartbeatRunsList.mockResolvedValue([
+        createFailedRun({ id: "own-failure", agentId: "agent-1", responsibleUserId: "user-1", issueId: "parent-task", error: "Parent run failed" }),
         createFailedRun({ id: "other-failure", agentId: "agent-2", responsibleUserId: "user-2", status: "timed_out" }),
         createFailedRun({ id: "unowned-failure", agentId: "agent-3" }),
+        createFailedRun({ id: "child-failure", agentId: "agent-4", responsibleUserId: "user-1", issueId: "child-task", error: "Child run failed" }),
+        createFailedRun({ id: "historical-child-failure", agentId: "agent-5", responsibleUserId: "user-1", contextSnapshot: { taskId: "child-task" }, error: "Historical run failed" }),
       ]);
       const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: 0 } },
@@ -454,15 +541,10 @@ describe("Inbox toolbar", () => {
           root.render(<QueryClientProvider client={queryClient}><Inbox /></QueryClientProvider>);
         });
         await vi.waitFor(() => {
-          if (tab === "mine" && userId) expect(apiMocks.inboxMine).toHaveBeenCalledOnce();
-          if (tab !== "mine") expect(apiMocks.heartbeatRunsList).toHaveBeenCalled();
-          expect(queryClient.isFetching()).toBe(0);
-          if (tab === "mine" && !userId) {
-            expect(apiMocks.inboxMine).not.toHaveBeenCalled();
-            expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-          }
-          for (const id of visible) expect(container.querySelector(`a[href$="/runs/${id}"]`)).not.toBeNull();
-          for (const id of hidden) expect(container.querySelector(`a[href$="/runs/${id}"]`)).toBeNull();
+          expect(container.textContent).toContain("Parent task");
+          expect(container.textContent).not.toMatch(/failed runs?|agent has errors/i);
+          expect(container.querySelector('a[href*="/runs/"]')).toBeNull();
+          expect(apiMocks.heartbeatRunsList).not.toHaveBeenCalled();
         });
       } finally {
         act(() => root.unmount());
@@ -471,56 +553,11 @@ describe("Inbox toolbar", () => {
     },
   );
 
-  it("restores the legacy toolbar and issue-row presentation when Streamlined UI is off", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    apiMocks.experimentalSettings.mockResolvedValue({
-      enableIsolatedWorkspaces: false,
-      enableStreamlinedUi: false,
-    });
-    setIssueRows([
-      createIssue({ id: "legacy-row", identifier: "PAP-1904", title: "Legacy inbox task" }),
-    ]);
-    localStorage.setItem(
-      taskCollectionPreferencesStorageKey({ companyId: "company-1", collectionKey: "inbox" }),
-      JSON.stringify({
-        version: 1,
-        companyId: "company-1",
-        collectionKey: "inbox",
-        viewState: {},
-        columns: [],
-      }),
-    );
-
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } },
-    });
-    const root = createRoot(container);
-
-    await act(async () => {
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <Inbox />
-        </QueryClientProvider>,
-      );
-    });
-    await vi.waitFor(() => expect(container.textContent).toContain("Legacy inbox task"));
-
-    expect(container.querySelector('[data-slot="collection-toolbar"]')).toBeNull();
-    expect(container.querySelector('[role="toolbar"][aria-label="Inbox controls"]')).toBeNull();
-    expect(container.textContent).toContain("Mine");
-    expect(container.querySelector('[data-slot="task-row"]')).toBeNull();
-    const issueLink = container.querySelector('[data-inbox-issue-link]');
-    // Production reads the legacy Inbox column key and must ignore the
-    // Streamlined collection envelope above when the experiment is disabled.
-    expect(issueLink?.parentElement?.textContent).toContain("PAP-1904");
-
-    act(() => root.unmount());
-  });
 
   it("does not render external-object summaries in inbox rows", async () => {
     routerMock.location.pathname = "/inbox/mine";
     const issue = createIssue({ title: "Inbox row without external object column" });
-    setIssueRows([issue]);
+    apiMocks.issuesList.mockResolvedValue([issue]);
     externalObjectMocks.summaries.set(issue.id, {
       total: 1,
       highestSeverity: "failed",
@@ -549,11 +586,29 @@ describe("Inbox toolbar", () => {
     act(() => root.unmount());
   });
 
-  it("keeps archive hover actions and swipe targets on every unread non-task Mine row", async () => {
+  it("does not keep cached approvals visible after the organization denies access", async () => {
+    const list = queryKeys.approvals.list("company-1");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(list, [createApproval()]);
+    apiMocks.approvalsList.mockRejectedValue(new ApiError("Forbidden", 403, null));
+    const root = createRoot(container);
+    try {
+      await act(() => root.render(<QueryClientProvider client={client}><Inbox tab="all" /></QueryClientProvider>));
+      await vi.waitFor(() => {
+        expect(client.getQueryState(list)?.status).toBe("error");
+        expect(container.querySelector('a[href="/approvals/approval-1"]')).toBeNull();
+        expect(container.querySelector("[data-pending-inbox-approvals]")).toBeNull();
+      });
+    } finally {
+      await act(() => root.unmount());
+      client.clear();
+    }
+  });
+
+  it("keeps join requests archivable without reviving the pending hire workflow", async () => {
     routerMock.location.pathname = "/inbox/mine";
     localStorage.setItem("paperclip:inbox:group-by", "none");
     apiMocks.approvalsList.mockResolvedValue([createApproval()]);
-    setFailureRuns([createFailedRun()]);
     apiMocks.joinRequestsList.mockResolvedValue([createJoinRequest()]);
 
     const queryClient = new QueryClient({
@@ -569,8 +624,7 @@ describe("Inbox toolbar", () => {
       );
     });
     await vi.waitFor(() => {
-      expect(container.textContent).toContain("Hire Agent: New teammate");
-      expect(container.textContent).toContain("Failed run");
+      expect(container.textContent).not.toContain("Hire Agent: New teammate");
       expect(container.textContent).toContain("Jordan Example");
     });
 
@@ -578,10 +632,10 @@ describe("Inbox toolbar", () => {
       [...container.querySelectorAll("[data-inbox-item]")]
         .find((row) => row.textContent?.includes(text));
 
-    for (const text of ["Hire Agent: New teammate", "Failed run", "Jordan Example"]) {
+    for (const text of ["Jordan Example"]) {
       const row = rowFor(text);
       expect(row, `missing inbox row for ${text}`).toBeDefined();
-      expect(row?.querySelector('button[aria-label="Mark as read"]')).not.toBeNull();
+      expect(row?.querySelector('button[aria-label="Mark as read"]')).toBeNull();
       const archiveButton = row?.querySelector<HTMLButtonElement>('button[aria-label="Archive"]');
       expect(archiveButton).not.toBeNull();
       expect(archiveButton?.className).toContain("opacity-0");
@@ -589,21 +643,12 @@ describe("Inbox toolbar", () => {
       expect(row?.querySelector("[data-inbox-row-surface]")).not.toBeNull();
     }
 
-    const approvalRow = rowFor("Hire Agent: New teammate");
-    const approvalActions = [...(approvalRow?.querySelectorAll("button") ?? [])]
-      .filter((button) => button.textContent === "Approve" || button.textContent === "Reject");
-    expect(approvalActions.length).toBeGreaterThanOrEqual(2);
-    approvalActions.forEach((button) => {
-      expect(button.className).toContain("h-8");
-      expect(button.className).toContain("min-w-(--sz-64px)");
-      expect(button.className).toContain("justify-center");
-    });
-
     act(() => root.unmount());
   });
 
   it("restores folded and unfolded sub-tasks across remounts", async () => {
     routerMock.location.pathname = "/inbox/mine";
+    localStorage.setItem("paperclip:inbox:filters:company-1", JSON.stringify({issueFilters: {showChildTasks: true}}));
     const storageKey = "paperclip:inbox:collapsed-parents:company-1";
     localStorage.removeItem(storageKey);
 
@@ -624,7 +669,7 @@ describe("Inbox toolbar", () => {
       parentId: child.id,
       title: "Deeply nested inbox task",
     });
-    setIssueRows([parent, child, grandchild]);
+    apiMocks.issuesList.mockResolvedValue([parent, child, grandchild]);
 
     const mountInbox = async () => {
       const queryClient = new QueryClient({
@@ -752,7 +797,33 @@ describe("Inbox toolbar", () => {
     }
   });
 
-  it("explains that live-run filtering is different from active task statuses", async () => {
+  it("filters archived task-backed chats on the Tasks Mine surface while preserving Mine identity", async () => {
+    routerMock.location.pathname = "/PAP/issues"; routerMock.location.search = "?view=mine";
+    const active = createIssue({ id: "active", title: "Active Mine task" });
+    const archived = createIssue({ id: "archived", title: "Archived Mine chat", archivedAt: new Date() });
+    apiMocks.issuesList.mockImplementation(async (_company: string, filters: { archiveState?: string }) => filters.archiveState === "archived" ? [archived] : filters.archiveState === "all" ? [active, archived] : [active]);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } } });
+    const root = createRoot(container);
+    await act(async () => root.render(<QueryClientProvider client={queryClient}><Inbox tab="mine" surfaceLabel={GLOBAL_TASK_SURFACE_LABEL} /></QueryClientProvider>));
+    await vi.waitFor(() => expect(container.textContent).toContain("Active Mine task"));
+    expect(container.textContent).not.toContain("Archived Mine chat");
+    expect(breadcrumbSpy).toHaveBeenCalledWith([{label:"Inbox"}]);
+    expect(container.querySelector('[aria-label="Inbox controls"]')).not.toBeNull();
+    const button = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(button => /^(Filter|Filters)/.test(button.title || button.textContent || ""));
+    expect(button).toBeDefined(); await act(async () => button!.click());
+    const checkbox = Array.from(document.body.querySelectorAll<HTMLLabelElement>('[data-filter-section="Status"] label'))
+      .find(label => label.textContent === "Archived")?.querySelector<HTMLButtonElement>('[role="checkbox"]');
+    expect(checkbox).toBeDefined();
+    await act(async () => checkbox!.click());
+    await vi.waitFor(() => {
+      expect(apiMocks.issuesList).toHaveBeenCalledWith("company-1", expect.objectContaining({ archiveState: "all", touchedByUserId: "me", inboxArchivedByUserId: "me" }));
+      expect(container.textContent).toContain("Archived Mine chat");
+      expect(container.textContent).toContain("Active Mine task");
+    });
+    await act(async () => root.unmount()); queryClient.clear();
+  });
+
+  it("does not show an explanatory line below the task filters", async () => {
     routerMock.location.pathname = "/inbox/mine";
     localStorage.setItem("paperclip:inbox:filters:company-1", JSON.stringify({
       allCategoryFilter: "everything",
@@ -772,8 +843,7 @@ describe("Inbox toolbar", () => {
       );
     });
 
-    expect(container.querySelector('[data-testid="inbox-filter-scope-feedback"]')?.textContent)
-      .toBe("Live runs only — tasks currently connected to an agent run.");
+    expect(container.querySelector('[data-testid="inbox-filter-scope-feedback"]')).toBeNull();
     const migrated = JSON.parse(
       localStorage.getItem("paperclip:task-collection:v1:company-1:inbox") ?? "null",
     ) as { companyId?: string; collectionKey?: string } | null;
@@ -787,7 +857,7 @@ describe("Inbox toolbar", () => {
     const now = new Date();
     const localNoon = (daysAgo: number) =>
       new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12, 0, 0);
-    setIssueRows([
+    apiMocks.issuesList.mockResolvedValue([
       createIssue({ id: "today", title: "Today task", lastActivityAt: localNoon(0) }),
       createIssue({ id: "yesterday", title: "Yesterday task", lastActivityAt: localNoon(1) }),
       createIssue({ id: "earlier", title: "Earlier task", lastActivityAt: localNoon(3) }),
@@ -837,7 +907,7 @@ describe("Inbox toolbar", () => {
     const now = new Date();
     const localNoon = (daysAgo: number) =>
       new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 12, 0, 0);
-    setIssueRows([
+    apiMocks.issuesList.mockResolvedValue([
       createIssue({ id: "today", title: "Today task", lastActivityAt: localNoon(0) }),
       createIssue({ id: "earlier", title: "Earlier task", lastActivityAt: localNoon(3) }),
     ]);
@@ -878,7 +948,7 @@ describe("Inbox toolbar", () => {
       executionWorkspacePolicy: { defaultProjectWorkspaceId: "project-workspace-1" },
       primaryWorkspace: null,
     }]);
-    setIssueRows([createIssue({
+    apiMocks.issuesList.mockResolvedValue([createIssue({
       projectId: "project-1",
       executionWorkspaceId: "execution-workspace-1",
       title: "Workspace-aware task",
@@ -944,649 +1014,8 @@ describe("Inbox toolbar", () => {
     });
   });
 
-  it("waits for the complete Mine bundle before revealing tasks or failed runs", async () => {
+  it("requests live descendant summaries for issue rows", async () => {
     routerMock.location.pathname = "/inbox/mine";
-    const bundle = createDeferred<InboxMineSnapshot>();
-    apiMocks.inboxMine.mockReturnValue(bundle.promise);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={queryClient}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(apiMocks.inboxMine).toHaveBeenCalledOnce());
-      expect(container.querySelector('[aria-label="Loading tasks"]')).not.toBeNull();
-      expect(container.querySelector('[data-inbox-item]')).toBeNull();
-      expect(apiMocks.issuesList).not.toHaveBeenCalled();
-      expect(apiMocks.heartbeatRunsList).not.toHaveBeenCalled();
-      await act(() => bundle.resolve(createMineSnapshot({
-        issues: [createIssue({ title: "Bundled task" })], failureRuns: [createFailedRun()],
-      })));
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain("Bundled task");
-        expect(container.textContent).toContain("Failed run");
-      });
-      expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-    } finally { await act(() => root.unmount()); queryClient.clear(); }
-  });
-
-  it.each([true, false])("can select a company after a cold inbox mount (Streamlined UI=%s)", async streamlined => {
-    companyState.selectedCompanyId = null;
-    const settings = { enableStreamlinedUi: streamlined, enableIsolatedWorkspaces: false };
-    apiMocks.experimentalSettings.mockResolvedValue(settings);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    queryClient.setQueryData(queryKeys.instance.experimentalSettings, settings);
-    const root = createRoot(container);
-    const render = () => root.render(<QueryClientProvider client={queryClient}><Inbox /></QueryClientProvider>);
-    await act(render);
-    await vi.waitFor(() => expect(container.textContent).toContain(streamlined ? "Select an organization" : "Select a company"));
-    companyState.selectedCompanyId = "company-1";
-    setIssueRows([createIssue({ title: "Cold company task" })]);
-    await act(render);
-    await vi.waitFor(() => expect(container.textContent).toContain("Cold company task"));
-    act(() => root.unmount());
-  });
-
-  it("uses bundled parent and failure context without separate startup reads", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    const parent = createIssue({ id: "context-parent", title: "Bundled parent", listProjection: "index" });
-    const task = createIssue({ id: "task", title: "Bundled child", parentId: parent.id, listProjection: "index" });
-    const resolvedRun = createFailedRun({ id: "resolved-run", issueId: parent.id });
-    const missingRun = createFailedRun({ id: "missing-run", issueId: "deleted-task", agentId: "missing-agent" });
-    mineFixture = createMineSnapshot({
-      issues: [task],
-      contextIssues: [{ ...parent, listProjection: "rows", interruption: {
-        intentId: "resolved-input", responsibility: "system", state: "resolved", nextRetryAt: null,
-        canRetry: false, userAction: null, sourceRunIds: [resolvedRun.id], observedRunId: resolvedRun.id,
-      } }],
-      failureRuns: [resolvedRun, missingRun],
-      failureIssueIds: [parent.id, "deleted-task"],
-    });
-    apiMocks.issuesList.mockImplementation((_company, filters) => Promise.resolve(
-      filters.ids?.includes(task.id) ? [task] : [],
-    ));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain(task.title);
-        expect(container.querySelector('a[href="/issues/deleted-task"]')).not.toBeNull();
-        expect(client.isFetching()).toBe(0);
-      });
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(2);
-      expect(apiMocks.inboxMine).toHaveBeenCalledOnce();
-      expect(apiMocks.heartbeatRunsList).not.toHaveBeenCalled();
-      // Post-reveal diagnostics may read the visible task, but neither a primary
-      // index nor parent/failure context is fetched by the Mine client.
-      for (const [, filters] of apiMocks.issuesList.mock.calls) {
-        expect(filters).toMatchObject({ projection: "rows", ids: [task.id] });
-      }
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("rejects a Mine bundle stamped for another account before caching its rows or context", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    mineFixture = createMineSnapshot({ userId: "other-account", issues: [createIssue({ title: "Private other-account task" })] });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.textContent).toContain("Your account changed. Refresh the inbox."));
-      expect(container.textContent).not.toContain("Private other-account task");
-      expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-      expect(client.getQueryData([...queryKeys.issues.list("company-1"), "mine-context", "local-board"])).toBeUndefined();
-      expect(apiMocks.issuesList).not.toHaveBeenCalled();
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it.each(["network", 429, 503] as const)("keeps cached Mine rows and their DOM nodes during a %s aggregate refresh failure", async status => {
-    routerMock.location.pathname = "/inbox/mine";
-    setIssueRows([createIssue({ title: "Cached readable task" })]);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.textContent).toContain("Cached readable task"));
-      const row = container.querySelector("[data-inbox-item]");
-      apiMocks.inboxMine.mockRejectedValue(status === "network" ? new TypeError("Failed to fetch") : new ApiError("Refresh unavailable", status, null));
-      await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.issues.listMineByMe("company-1") }); });
-      expect(document.body.textContent).not.toContain("Some inbox items couldn’t load.");
-      expect(container.querySelector("[data-inbox-item]")).toBe(row);
-      expect(container.textContent).toContain("Cached readable task");
-      expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-      expect(apiMocks.inboxMine).toHaveBeenCalledTimes(2);
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it.each([401, 403])("hides cached Mine rows after a %s access denial", async status => {
-    routerMock.location.pathname = "/inbox/mine";
-    setIssueRows([createIssue({ title: "Previously accessible private task" })]);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    const message = `Company access denied (${status})`;
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.textContent).toContain("Previously accessible private task"));
-      apiMocks.inboxMine.mockRejectedValue(new ApiError(message, status, null));
-      await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.issues.listMineByMe("company-1") }); });
-      await vi.waitFor(() => expect(container.textContent).toContain(message));
-      expect(container.textContent).not.toContain("Previously accessible private task");
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(0);
-      expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-      expect(apiMocks.inboxMine).toHaveBeenCalledTimes(2);
-      expect(apiMocks.inboxMine).toHaveBeenLastCalledWith("company-1", expect.anything());
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("fails closed when a refresh returns another account's bundle despite cached Mine rows", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    setIssueRows([createIssue({ title: "Previous authenticated task" })]);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.textContent).toContain("Previous authenticated task"));
-      apiMocks.inboxMine.mockResolvedValue(createMineSnapshot({
-        userId: "another-account", issues: [createIssue({ title: "Another account secret" })],
-      }));
-      await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.issues.listMineByMe("company-1") }); });
-      await vi.waitFor(() => {
-        expect(container.textContent).toContain("Your account changed. Refresh the inbox.");
-        expect(apiMocks.authSession).toHaveBeenCalledTimes(2);
-      });
-      expect(container.textContent).not.toContain("Previous authenticated task");
-      expect(container.textContent).not.toContain("Another account secret");
-      expect(client.getQueryData<InboxMineSnapshot>([...queryKeys.issues.list("company-1"), "mine-context", "local-board"])?.userId).toBe("local-board");
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("isolates an account switch from a late response for the previous account", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    const previous = createDeferred<InboxMineSnapshot>();
-    const next = createDeferred<InboxMineSnapshot>();
-    apiMocks.inboxMine.mockReturnValueOnce(previous.promise).mockReturnValueOnce(next.promise);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(apiMocks.inboxMine).toHaveBeenCalledOnce());
-      await act(() => { client.setQueryData(queryKeys.auth.session, { user: { id: "next-account" }, session: { userId: "next-account" } }); });
-      await vi.waitFor(() => expect(apiMocks.inboxMine).toHaveBeenCalledTimes(2));
-      await act(() => next.resolve(createMineSnapshot({ userId: "next-account", issues: [createIssue({ title: "Next account task" })] })));
-      await vi.waitFor(() => expect(container.textContent).toContain("Next account task"));
-      await act(() => previous.resolve(createMineSnapshot({ issues: [createIssue({ title: "Previous account secret" })] })));
-      await vi.waitFor(() => expect(client.isFetching()).toBe(0));
-      expect(container.textContent).toContain("Next account task");
-      expect(container.textContent).not.toContain("Previous account secret");
-      expect(client.getQueryData<InboxMineSnapshot>([...queryKeys.issues.list("company-1"), "mine-context", "next-account"])?.userId).toBe("next-account");
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("holds the initial reveal barrier for a new account in the same company", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    setIssueRows([createIssue({ title: "First account task" })]);
-    const next = createDeferred<InboxMineSnapshot>();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.textContent).toContain("First account task"));
-      apiMocks.inboxMine.mockReturnValue(next.promise);
-      await act(() => { client.setQueryData(queryKeys.auth.session, { user: { id: "next-account" }, session: { userId: "next-account" } }); });
-      await vi.waitFor(() => expect(apiMocks.inboxMine).toHaveBeenCalledTimes(2));
-      expect(container.querySelector('[aria-label="Loading tasks"]')).not.toBeNull();
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(0);
-      expect(container.textContent).not.toContain("First account task");
-      expect(container.textContent).not.toContain("Inbox zero.");
-      await act(() => next.resolve(createMineSnapshot({
-        userId: "next-account", issues: [createIssue({ title: "Second account task" })],
-      })));
-      await vi.waitFor(() => expect(container.textContent).toContain("Second account task"));
-      expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("keeps aggregate context scoped to the selected company", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    apiMocks.inboxMine.mockImplementation(async companyId => createMineSnapshot({
-      issues: [createIssue({ id: `task-${companyId}`, companyId, title: `Task for ${companyId}` })],
-    }));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    const render = () => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>);
-    try {
-      await act(render);
-      await vi.waitFor(() => expect(container.textContent).toContain("Task for company-1"));
-      companyState.selectedCompanyId = "company-2";
-      await act(render);
-      await vi.waitFor(() => expect(container.textContent).toContain("Task for company-2"));
-      expect(container.textContent).not.toContain("Task for company-1");
-      expect(apiMocks.inboxMine).toHaveBeenCalledWith("company-2", expect.objectContaining({ signal: expect.any(AbortSignal) }));
-      expect(client.getQueryData<InboxMineSnapshot>([...queryKeys.issues.list("company-2"), "mine-context", "local-board"])?.issues[0]?.companyId).toBe("company-2");
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("cannot reuse another account's private parent caption in a cached Mine fallback", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    localStorage.setItem("paperclip:inbox:nesting", "false");
-    localStorage.setItem(taskCollectionPreferencesStorageKey({ companyId: "company-1", collectionKey: "inbox" }), JSON.stringify({
-      version: 1, companyId: "company-1", collectionKey: "inbox", columns: ["parent"], viewState: {},
-    }));
-    const parent = createIssue({ id: "private-parent", title: "First account private caption", identifier: "PAP-SECRET", listProjection: "index" });
-    const child = createIssue({ id: "shared-child", title: "Cached fallback child", parentId: parent.id, listProjection: "index" });
-    const pendingParent = createDeferred<Issue[]>();
-    const pendingBundle = createDeferred<InboxMineSnapshot>();
-    let switched = false;
-    apiMocks.inboxMine.mockRejectedValueOnce(new ApiError("tenant_app_unavailable", 503, null)).mockReturnValueOnce(pendingBundle.promise);
-    apiMocks.issuesList.mockImplementation((_company, filters) => {
-      if (filters.ids?.includes(parent.id)) return switched ? pendingParent.promise : Promise.resolve([parent]);
-      return Promise.resolve([child]);
-    });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    client.setQueryData(queryKeys.auth.session, { user: { id: "local-board" }, session: { userId: "local-board" } });
-    const sourceKey = (userId: string) => [...queryKeys.issues.listMineByMe("company-1"), "index", "with-routine-executions", "live-descendant-summary", 100, userId];
-    client.setQueryData(sourceKey("local-board"), [child]);
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.querySelector(`[title="${parent.title}"]`)?.textContent).toBe(parent.identifier));
-      switched = true;
-      client.setQueryData(sourceKey("next-account"), [child]);
-      await act(() => { client.setQueryData(queryKeys.auth.session, { user: { id: "next-account" }, session: { userId: "next-account" } }); });
-      await vi.waitFor(() => expect(apiMocks.inboxMine).toHaveBeenCalledTimes(2));
-      expect(apiMocks.issuesList.mock.calls.filter(([, filters]) => filters.ids?.includes(parent.id))).toHaveLength(1);
-      expect(container.querySelector(`[title="${parent.title}"]`)).toBeNull();
-      await act(() => pendingBundle.reject(new ApiError("tenant_app_unavailable", 503, null)));
-      await vi.waitFor(() => expect(apiMocks.issuesList.mock.calls.filter(([, filters]) => filters.ids?.includes(parent.id))).toHaveLength(2));
-      expect(container.querySelector(`[title="${parent.title}"]`)).toBeNull();
-      expect(container.textContent).not.toContain(parent.identifier);
-      await act(() => pendingParent.resolve([]));
-      await vi.waitFor(() => expect(container.textContent).toContain(child.title));
-      expect(container.querySelector(`[title="${parent.title}"]`)).toBeNull();
-      expect(container.textContent).not.toContain(parent.identifier);
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("cannot reuse another account's resolved rich state for a fallback failure", async () => {
-    routerMock.location.pathname = "/inbox/recent";
-    const task = createIssue({ id: "private-failure-task", title: "First account failure context", listProjection: "rows" });
-    const failure = createFailedRun({ issueId: task.id });
-    setFailureRuns([failure]);
-    const pendingContext = createDeferred<Issue[]>();
-    let switched = false;
-    apiMocks.issuesList.mockImplementation((_company, filters) => {
-      if (!filters.ids?.includes(task.id)) return Promise.resolve([]);
-      return switched ? pendingContext.promise : Promise.resolve([{ ...task, interruption: {
-        intentId: "private-resolved", responsibility: "system", state: "resolved", nextRetryAt: null,
-        canRetry: false, userAction: null, sourceRunIds: [failure.id], observedRunId: failure.id,
-      } }]);
-    });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(client.isFetching()).toBe(0));
-      expect(container.querySelector(`a[href="/issues/${task.id}"]`)).toBeNull();
-      switched = true;
-      await act(() => { client.setQueryData(queryKeys.auth.session, { user: { id: "next-account" }, session: { userId: "next-account" } }); });
-      await vi.waitFor(() => expect(apiMocks.issuesList.mock.calls.filter(([, filters]) => filters.ids?.includes(task.id))).toHaveLength(2));
-      expect(container.textContent).not.toContain(task.title);
-      await act(() => pendingContext.resolve([]));
-      await vi.waitFor(() => expect(container.querySelector(`a[href="/issues/${task.id}"]`)).not.toBeNull());
-      expect(container.textContent).not.toContain(task.title);
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("loads only missing parent metadata before revealing Recent", async () => {
-    routerMock.location.pathname = "/inbox/recent";
-    localStorage.setItem(taskCollectionPreferencesStorageKey({ companyId: "company-1", collectionKey: "inbox" }), JSON.stringify({
-      version: 1, companyId: "company-1", collectionKey: "inbox", columns: ["parent"], viewState: {},
-    }));
-    const loadedParent = createIssue({ id: "loaded-parent", title: "Loaded parent", listProjection: "index" });
-    const missingParent = createIssue({ id: "missing-parent", title: "Missing parent", identifier: "PAP-2000", listProjection: "index" });
-    const rows = [loadedParent,
-      createIssue({ id: "child-a", parentId: loadedParent.id, title: "First child", listProjection: "index" }),
-      createIssue({ id: "child-b", parentId: missingParent.id, title: "Second child", listProjection: "index" }),
-    ];
-    let releaseParent!: (rows: Issue[]) => void;
-    const pendingParent = new Promise<Issue[]>(resolve => { releaseParent = resolve; });
-    apiMocks.issuesList.mockImplementation((_company, filters) => {
-      if (!filters.ids) return Promise.resolve(rows);
-      if (filters.ids.includes(missingParent.id)) return pendingParent;
-      return Promise.resolve(rows.filter(row => filters.ids.includes(row.id)));
-    });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(apiMocks.issuesList.mock.calls.some(([, filters]) => filters.ids?.includes(missingParent.id))).toBe(true));
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(0);
-      expect(apiMocks.issuesList).toHaveBeenCalledWith("company-1", expect.objectContaining({
-        ids: [missingParent.id], projection: "index",
-      }), expect.anything());
-      await act(() => releaseParent([missingParent]));
-      await vi.waitFor(() => expect(container.textContent).toContain("Second child"));
-      // Rich visible-row reads still happen after reveal, but never include a
-      // context-only parent or precede the structural metadata response.
-      expect(apiMocks.issuesList.mock.calls.filter(([, filters]) => filters.ids?.includes(missingParent.id))).toHaveLength(1);
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(3);
-      expect(container.querySelector(`[title="${missingParent.title}"]`)?.textContent).toBe(missingParent.identifier);
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("discards old parent context when a refreshed index supplies the parent", async () => {
-    routerMock.location.pathname = "/inbox/recent";
-    localStorage.setItem("paperclip:inbox:nesting", "false");
-    localStorage.setItem(taskCollectionPreferencesStorageKey({ companyId: "company-1", collectionKey: "inbox" }), JSON.stringify({
-      version: 1, companyId: "company-1", collectionKey: "inbox", columns: ["parent"], viewState: {},
-    }));
-    const parent = createIssue({ id: "parent", title: "Old parent caption", identifier: "PAP-2000", listProjection: "index" });
-    const child = createIssue({ id: "child", parentId: parent.id, title: "Readable child", listProjection: "index" });
-    let source = [child];
-    apiMocks.issuesList.mockImplementation((_company, filters) => !filters.ids
-      ? Promise.resolve(source) : Promise.resolve(filters.ids.includes(parent.id) ? [parent] : [child]));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.querySelector(`[title="${parent.title}"]`)?.textContent).toBe(parent.identifier));
-      source = [{ ...parent, title: "Fresh indexed caption", identifier: "PAP-2001" }, child];
-      await act(() => { client.setQueriesData({ predicate: query => query.queryKey.includes("live-descendant-summary") }, source); });
-      await vi.waitFor(() => expect(container.querySelector('[title="Fresh indexed caption"]')?.textContent).toBe("PAP-2001"));
-      expect(container.querySelector(`[title="${parent.title}"]`)).toBeNull();
-      expect(apiMocks.issuesList.mock.calls.filter(([, filters]) => filters.projection === "index" && filters.ids?.includes(parent.id))).toHaveLength(1);
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it.each([true, false])("waits for failure context even when its parent is already indexed=%s", async (indexed) => {
-    routerMock.location.pathname = "/inbox/recent";
-    const parent = createIssue({ id: "parent", title: "Parent metadata", listProjection: "index" });
-    const child = createIssue({ id: "child", parentId: parent.id, title: "Readable child", listProjection: "index" });
-    const failure = createFailedRun({ issueId: parent.id, responsibleUserId: "local-board" });
-    setFailureRuns([failure]);
-    let releaseFailure!: (rows: Issue[]) => void;
-    const pendingFailure = new Promise<Issue[]>(resolve => { releaseFailure = resolve; });
-    apiMocks.issuesList.mockImplementation((_company, filters) => !filters.ids
-      ? Promise.resolve(indexed ? [parent, child] : [child])
-      : filters.ids.includes(parent.id) ? pendingFailure : Promise.resolve([child]));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(apiMocks.issuesList).toHaveBeenCalledWith("company-1", expect.objectContaining({
-        ids: [parent.id], projection: "rows",
-      }), expect.anything()));
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(0);
-      expect(apiMocks.issuesList.mock.calls.filter(([, filters]) => filters.ids && filters.projection === "index")).toHaveLength(0);
-      await act(() => releaseFailure([{ ...parent, interruption: {
-        intentId: "saved-input", responsibility: "system", state: "resolved", nextRetryAt: null,
-        canRetry: false, userAction: null, sourceRunIds: [failure.id], observedRunId: failure.id,
-      } }]));
-      await vi.waitFor(() => expect(container.textContent).toContain(child.title));
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(indexed ? 2 : 1);
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("upgrades cached parent metadata when the same task becomes a failure context", async () => {
-    routerMock.location.pathname = "/inbox/recent";
-    const parent = createIssue({ id: "parent", title: "Parent metadata", listProjection: "index" });
-    const child = createIssue({ id: "child", parentId: parent.id, title: "Readable child", listProjection: "index" });
-    const failure = createFailedRun({ issueId: parent.id, responsibleUserId: "local-board" });
-    const resolved = { ...parent, listProjection: "rows" as const, interruption: {
-      intentId: "saved-input", responsibility: "system" as const, state: "resolved" as const,
-      nextRetryAt: null, canRetry: false, userAction: null, sourceRunIds: [failure.id], observedRunId: failure.id,
-    } };
-    let releaseFailure!: (rows: Issue[]) => void;
-    const pendingFailure = new Promise<Issue[]>(resolve => { releaseFailure = resolve; });
-    apiMocks.issuesList.mockImplementation((_company, filters) => {
-      if (!filters.ids) return Promise.resolve([child]);
-      if (filters.ids.includes(parent.id)) return filters.projection === "rows" ? pendingFailure : Promise.resolve([parent]);
-      return Promise.resolve([child]);
-    });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.textContent).toContain(child.title));
-      // The union of context IDs is unchanged when this parent becomes a failed
-      // task. It must still fetch interruption state instead of reusing index.
-      await act(() => { client.setQueriesData({ queryKey: queryKeys.heartbeats("company-1") }, [failure]); });
-      await vi.waitFor(() => expect(apiMocks.issuesList).toHaveBeenCalledWith("company-1", expect.objectContaining({
-        ids: [parent.id], projection: "rows",
-      }), expect.anything()));
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(1);
-      await act(() => releaseFailure([resolved]));
-      await vi.waitFor(() => expect(client.isFetching()).toBe(0));
-      expect(container.textContent).toContain(child.title);
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(1);
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("reveals an empty view after leaving a Mine view with parent context", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    const parent = createIssue({ id: "parent", title: "Parent metadata", listProjection: "index" });
-    const child = createIssue({ id: "child", parentId: parent.id, title: "Mine child", listProjection: "index" });
-    mineFixture = createMineSnapshot({ issues: [child], contextIssues: [parent] });
-    apiMocks.issuesList.mockImplementation((_company, filters) => Promise.resolve(filters.ids ? [parent] : []));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox tab="mine" /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.textContent).toContain(child.title));
-      routerMock.location.pathname = "/inbox/recent";
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox tab="recent" /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.textContent).toContain("No recent inbox items."));
-      expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("waits for rich failure state when heartbeat data arrives after parent captions", async () => {
-    routerMock.location.pathname = "/inbox/recent";
-    const parent = createIssue({ id: "parent", title: "Parent metadata", listProjection: "index" });
-    const child = createIssue({ id: "child", parentId: parent.id, title: "Mine child", listProjection: "index" });
-    const failure = createFailedRun({ issueId: parent.id, responsibleUserId: "local-board" });
-    let releaseRuns!: (rows: HeartbeatRun[]) => void;
-    apiMocks.heartbeatRunsList.mockImplementation(() => new Promise(resolve => { releaseRuns = resolve; }));
-    let releaseFailure!: (rows: Issue[]) => void;
-    const pendingFailure = new Promise<Issue[]>(resolve => { releaseFailure = resolve; });
-    apiMocks.issuesList.mockImplementation((_company, filters) => !filters.ids ? Promise.resolve([child])
-      : filters.projection === "index" ? Promise.resolve([parent]) : filters.ids.includes(parent.id) ? pendingFailure : Promise.resolve([child]));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(client.isFetching()).toBe(1));
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(0);
-      await act(() => releaseRuns([failure]));
-      await vi.waitFor(() => expect(apiMocks.issuesList).toHaveBeenCalledWith("company-1", expect.objectContaining({
-        ids: [parent.id], projection: "rows",
-      }), expect.anything()));
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(0);
-      await act(() => releaseFailure([{ ...parent, interruption: {
-        intentId: "saved-input", responsibility: "system", state: "resolved", nextRetryAt: null,
-        canRetry: false, userAction: null, sourceRunIds: [failure.id], observedRunId: failure.id,
-      } }]));
-      await vi.waitFor(() => expect(container.textContent).toContain(child.title));
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(1);
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("keeps known missing-task failures visible while new failure context is pending", async () => {
-    routerMock.location.pathname = "/inbox/recent";
-    const child = createIssue({ title: "Readable task", listProjection: "index" });
-    const first = createFailedRun({ id: "failure-a", issueId: "missing-a", agentId: "agent-a", responsibleUserId: "local-board" });
-    const second = createFailedRun({ id: "failure-b", issueId: "missing-b", agentId: "agent-b", responsibleUserId: "local-board" });
-    setFailureRuns([first]);
-    let releaseFailures!: (rows: Issue[]) => void;
-    const pendingFailures = new Promise<Issue[]>(resolve => { releaseFailures = resolve; });
-    apiMocks.issuesList.mockImplementation((_company, filters) => !filters.ids ? Promise.resolve([child])
-      : filters.ids.includes(second.issueId) ? pendingFailures : Promise.resolve([]));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.querySelector('a[href="/issues/missing-a"]')).not.toBeNull());
-      const node = container.querySelector('a[href="/issues/missing-a"]');
-      await act(() => { client.setQueriesData({ queryKey: queryKeys.heartbeats("company-1") }, [first, second]); });
-      await vi.waitFor(() => expect(apiMocks.issuesList).toHaveBeenCalledWith("company-1", expect.objectContaining({
-        ids: [first.issueId, second.issueId], projection: "rows",
-      }), expect.anything()));
-      expect(container.querySelector('a[href="/issues/missing-a"]')).toBe(node);
-      expect(container.querySelector('a[href="/issues/missing-b"]')).toBeNull();
-      expect(container.textContent).toContain(child.title);
-      await act(() => releaseFailures([]));
-      await vi.waitFor(() => expect(container.querySelector('a[href="/issues/missing-b"]')).not.toBeNull());
-      expect(container.querySelectorAll("[data-inbox-item]")).toHaveLength(3);
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it("keeps more than 25 description-only matches in Mine with archive actions", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    const rows = Array.from({ length: 30 }, (_, index) => createIssue({ id: `source-${index}`, title: `Source task ${index}`, identifier: `PAP-${index}`, listProjection: "index" }));
-    mineFixture = createMineSnapshot({ issues: rows });
-    apiMocks.issuesList.mockImplementation((_company, filters) => Promise.resolve(filters.q && !filters.ids ? [] : rows));
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    await act(() => root.render(<QueryClientProvider client={queryClient}><Inbox /></QueryClientProvider>));
-    await vi.waitFor(() => expect(container.querySelectorAll('[data-inbox-item]')).toHaveLength(30));
-    await act(() => {
-      const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "only-in-description");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await vi.waitFor(() => expect(apiMocks.issuesList).toHaveBeenCalledWith("company-1", expect.objectContaining({ q: "only-in-description", ids: expect.arrayContaining(rows.map((row) => row.id)), projection: "index", limit: 100 }), expect.anything()));
-    await vi.waitFor(() => expect(container.querySelectorAll('[data-inbox-item]')).toHaveLength(30));
-    expect(container.querySelectorAll('button[aria-label="Archive"]')).toHaveLength(30);
-    expect(container.textContent).not.toContain("Other matching tasks");
-    act(() => root.unmount());
-  });
-
-  it("keeps rows readable and offers retry when optional details fail", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    let failDetails = true;
-    mineFixture = createMineSnapshot({ issues: [createIssue({ title: "Readable task" })] });
-    apiMocks.issuesList.mockImplementation((_company, filters) => filters.projection === "rows" && failDetails
-      ? Promise.reject(new Error("Details unavailable")) : Promise.resolve([createIssue({ title: "Readable task" })]));
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    await act(() => root.render(<QueryClientProvider client={queryClient}><Inbox /></QueryClientProvider>));
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Some task details couldn’t load."));
-    expect(container.textContent).toContain("Readable task");
-    failDetails = false;
-    await act(() => Array.from(document.body.querySelectorAll('button')).find((button) => button.textContent === "Retry details")!.click());
-    await vi.waitFor(() => expect(document.body.textContent).not.toContain("Some task details couldn’t load."));
-    expect(container.textContent).toContain("Readable task");
-    act(() => root.unmount());
-  });
-
-  it("refreshes diagnostics when a visible index row changes without changing its ID", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    const row = createIssue({ title: "Live task", listProjection: "index" });
-    setIssueRows([row]);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    await act(() => root.render(<QueryClientProvider client={queryClient}><Inbox /></QueryClientProvider>));
-    const detailsReads = () => apiMocks.issuesList.mock.calls.filter(([, filters]) => filters.projection === "rows").length;
-    await vi.waitFor(() => expect(detailsReads()).toBe(1));
-    const updated = { ...row, updatedAt: new Date(new Date(row.updatedAt).getTime() + 1000) };
-    setIssueRows([updated]);
-    await act(() => {
-      queryClient.setQueriesData({ predicate: (query) => query.queryKey.includes("index") }, [updated]);
-    });
-    await vi.waitFor(() => expect(detailsReads()).toBe(2));
-    expect(container.textContent).toContain("Live task");
-    act(() => root.unmount());
-  });
-
-  it.each(["approvalsList", "joinRequestsList", "failureError", "contextError"] as const)(
-    "keeps available tasks visible when %s fails and during retry", async (source) => {
-      routerMock.location.pathname = "/inbox/mine";
-      setIssueRows([createIssue({ title: "Available task" })]);
-      const bundled = source === "failureError" || source === "contextError";
-      if (bundled) mineFixture = { ...mineFixture, [source]: { status: 403, message: "Optional source access denied" } };
-      else apiMocks[source].mockRejectedValue(new Error("Optional source unavailable"));
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-      const root = createRoot(container);
-      try {
-        await act(() => root.render(<QueryClientProvider client={queryClient}><Inbox /></QueryClientProvider>));
-        await vi.waitFor(() => expect(container.textContent).toContain("Available task"));
-        expect(document.body.textContent).toContain("Some inbox items couldn’t load.");
-        const row = container.querySelector("[data-inbox-item]");
-        const retry = createDeferred<InboxMineSnapshot | []>();
-        if (bundled) apiMocks.inboxMine.mockReturnValue(retry.promise);
-        else apiMocks[source].mockReturnValue(retry.promise);
-        await act(() => Array.from(document.body.querySelectorAll("button")).find(button => button.textContent === "Retry missing items")!.click());
-        await vi.waitFor(() => expect(bundled ? apiMocks.inboxMine : apiMocks[source]).toHaveBeenCalledTimes(2));
-        expect(container.querySelector("[data-inbox-item]")).toBe(row);
-        expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-        await act(() => retry.resolve(bundled ? createMineSnapshot({ issues: mineFixture.issues }) : []));
-        await vi.waitFor(() => expect(document.body.textContent).not.toContain("Some inbox items couldn’t load."));
-        if (bundled) expect(apiMocks.heartbeatRunsList).not.toHaveBeenCalled();
-      } finally { await act(() => root.unmount()); queryClient.clear(); }
-    },
-  );
-
-  it.each([429, 503])("offers retry after an initial %s when the server remains reachable", async status => {
-    routerMock.location.pathname = "/inbox/mine";
-    apiMocks.inboxMine.mockRejectedValue(new ApiError("temporarily_unavailable", status, null));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull());
-      expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-      expect(container.textContent).not.toContain("temporarily_unavailable");
-      apiMocks.inboxMine.mockResolvedValue(createMineSnapshot({ issues: [createIssue({ title: "Recovered task" })] }));
-      await act(() => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Retry")!.click());
-      await vi.waitFor(() => expect(container.textContent).toContain("Recovered task"));
-      expect(container.querySelector('[role="alert"]')).toBeNull();
-    } finally { await act(() => root.unmount()); client.clear(); }
-  });
-
-  it.each(["failureError", "contextError"] as const)("automatically recovers a transient %s without hiding loaded tasks", async source => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    routerMock.location.pathname = "/inbox/mine";
-    setIssueRows([createIssue({ title: "Available task" })]);
-    mineFixture = { ...mineFixture, [source]: { status: 503, message: "tenant_app_unavailable" } };
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    try {
-      await act(() => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
-      await vi.waitFor(() => expect(container.textContent).toContain("Available task"));
-      expect(document.body.textContent).not.toContain("Some inbox items couldn’t load.");
-      expect(document.body.textContent).not.toContain("tenant_app_unavailable");
-      const row = container.querySelector("[data-inbox-item]");
-      apiMocks.inboxMine.mockResolvedValue(createMineSnapshot({ issues: mineFixture.issues }));
-      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
-      await vi.waitFor(() => expect(apiMocks.inboxMine).toHaveBeenCalledTimes(2));
-      expect(client.getQueryData<InboxMineSnapshot>([...queryKeys.issues.list("company-1"), "mine-context", "local-board"])?.[source]).toBeUndefined();
-      expect(container.querySelector("[data-inbox-item]")).toBe(row);
-      expect(container.textContent).toContain("Available task");
-      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-      expect(apiMocks.inboxMine).toHaveBeenCalledTimes(2);
-    } finally { await act(() => root.unmount()); client.clear(); vi.useRealTimers(); }
-  });
-
-  it("shows an error and retry instead of an endless skeleton when a required external status filter fails", async () => {
-    routerMock.location.pathname = "/inbox/mine";
-    localStorage.setItem(taskCollectionPreferencesStorageKey({ companyId: "company-1", collectionKey: "inbox" }), JSON.stringify({
-      version: 1, companyId: "company-1", collectionKey: "inbox", columns: [],
-      viewState: { issueFilters: { externalObjectStatuses: ["failed"] } },
-    }));
-    apiMocks.experimentalSettings.mockResolvedValue({ enableStreamlinedUi: true, enableExternalObjects: true });
-    setIssueRows([createIssue()]);
-    externalObjectMocks.error = new Error("External statuses unavailable");
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const root = createRoot(container);
-    await act(() => root.render(<QueryClientProvider client={queryClient}><Inbox /></QueryClientProvider>));
-    await vi.waitFor(() => expect(container.textContent).toContain("External statuses unavailable"));
-    expect(container.querySelector('[aria-label="Loading tasks"]')).toBeNull();
-    await act(() => Array.from(container.querySelectorAll('button')).find((button) => button.textContent === "Retry")!.click());
-    expect(externalObjectMocks.retry).toHaveBeenCalledOnce();
-    act(() => root.unmount());
-  });
-
-  it("requests live descendant summaries for Recent issue rows", async () => {
-    routerMock.location.pathname = "/inbox/recent";
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } },
@@ -1601,11 +1030,20 @@ describe("Inbox toolbar", () => {
       );
     });
 
-    await vi.waitFor(() => expect(apiMocks.issuesList).toHaveBeenCalledTimes(1));
-    expect(apiMocks.issuesList).toHaveBeenCalledWith("company-1", expect.objectContaining({
-      touchedByUserId: "me", projection: "index",
-      includeLiveDescendantSummary: true, limit: 100, sortField: "updated", sortDir: "desc",
-    }));
+    await vi.waitFor(() => {
+      expect(apiMocks.issuesList).toHaveBeenCalledTimes(3);
+    });
+
+    expect(apiMocks.issuesList.mock.calls.map((call) => call[1]?.includeLiveDescendantSummary)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(apiMocks.issuesList.mock.calls.map((call) => call[1]?.limit)).toEqual([
+      500,
+      500,
+      500,
+    ]);
 
     act(() => {
       root.unmount();
@@ -1616,7 +1054,7 @@ describe("Inbox toolbar", () => {
     routerMock.location.pathname = "/inbox/mine";
     const issueA = createIssue({ id: "issue-a", identifier: "PAP-1001", title: "First inbox row" });
     const issueB = createIssue({ id: "issue-b", identifier: "PAP-1002", title: "Second inbox row" });
-    setIssueRows([issueA, issueB]);
+    apiMocks.issuesList.mockResolvedValue([issueA, issueB]);
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } },
@@ -1679,7 +1117,7 @@ describe("Inbox toolbar", () => {
       title: "Read inbox row",
       isUnreadForMe: false,
     });
-    setIssueRows([unread, read]);
+    apiMocks.issuesList.mockResolvedValue([unread, read]);
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } },
@@ -1712,17 +1150,10 @@ describe("Inbox toolbar", () => {
     const unreadRow = rowFor("Unread inbox row")!;
     const readRow = rowFor("Read inbox row")!;
 
-    // Both rows share the canonical task-row geometry. The dot is absolutely
-    // positioned in the row gutter, so Inbox does not gain a column that Tasks
-    // lacks and unread state cannot shift status/title alignment.
-    const unreadSlot = dotSlot(unreadRow);
-    const readSlot = dotSlot(readRow);
-    expect(unreadSlot).not.toBeNull();
-    expect(readSlot).not.toBeNull();
-    expect(unreadSlot?.className).toContain("absolute");
-    // Only the unread row carries the dot button; the read slot is empty.
-    expect(markReadButton(unreadSlot!)).not.toBeNull();
-    expect(readSlot?.querySelector('button[aria-label="Mark as read"]')).toBeNull();
+    for (const row of [readRow, unreadRow]) {
+      expect(dotSlot(row)).toBeNull();
+      expect(markReadButton(row)).toBeNull();
+    }
     expect(hasLeadingSpacer(unreadRow)).toBe(true);
 
     // Read rows keep the same spacer, so both rows line up.
@@ -1738,7 +1169,7 @@ describe("Inbox toolbar", () => {
     const issueA = createIssue({ id: "issue-a", identifier: "PAP-2001", title: "Sync row A" });
     const issueB = createIssue({ id: "issue-b", identifier: "PAP-2002", title: "Sync row B" });
     const issueC = createIssue({ id: "issue-c", identifier: "PAP-2003", title: "Sync row C" });
-    setIssueRows([issueA, issueB, issueC]);
+    apiMocks.issuesList.mockResolvedValue([issueA, issueB, issueC]);
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } },
@@ -1777,7 +1208,7 @@ describe("Inbox toolbar", () => {
       // A poll reshapes the list (row B's title changes → new nav array) before
       // the keypress. This is what used to null the hovered index and strand
       // j/k back at the top.
-      setIssueRows([issueA, { ...issueB, title: "Sync row B (updated)" }, issueC]);
+      apiMocks.issuesList.mockResolvedValue([issueA, { ...issueB, title: "Sync row B (updated)" }, issueC]);
       await act(async () => {
         await queryClient.invalidateQueries();
       });
@@ -1819,7 +1250,7 @@ describe("Inbox toolbar", () => {
       title: "Pin row C",
       lastActivityAt: new Date(base + 1000),
     });
-    setIssueRows([issueA, issueB, issueC]);
+    apiMocks.issuesList.mockResolvedValue([issueA, issueB, issueC]);
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } },
@@ -1857,7 +1288,7 @@ describe("Inbox toolbar", () => {
       expect(orderOf()).toEqual(["A", "B", "C"]);
 
       // A poll makes row C the most-recently-active: the fresh sort is now [C, A, B].
-      setIssueRows([
+      apiMocks.issuesList.mockResolvedValue([
         { ...issueA },
         { ...issueB },
         { ...issueC, lastActivityAt: new Date(base + 9000) },
@@ -1903,7 +1334,7 @@ describe("Inbox toolbar", () => {
     routerMock.location.pathname = "/inbox/mine";
     const issueA = createIssue({ id: "issue-a", identifier: "PAP-1001", title: "First inbox row" });
     const issueB = createIssue({ id: "issue-b", identifier: "PAP-1002", title: "Second inbox row" });
-    setIssueRows([issueA, issueB]);
+    apiMocks.issuesList.mockResolvedValue([issueA, issueB]);
     const archiveA = createDeferred<{ id: string; archivedAt: Date }>();
     apiMocks.archiveFromInbox.mockImplementation((id: string) =>
       id === "issue-a" ? archiveA.promise : Promise.resolve({ id, archivedAt: new Date() }),
@@ -1926,30 +1357,16 @@ describe("Inbox toolbar", () => {
       expect(container.textContent).toContain("Second inbox row");
     });
 
-    const initialArchiveButtons = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('button[aria-label="Archive"]'),
-    );
-    expect(initialArchiveButtons.length).toBeGreaterThanOrEqual(2);
-
-    await act(async () => {
-      initialArchiveButtons[0]!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    });
+    expect(container.querySelectorAll('button[aria-label^="Actions for"]').length).toBeGreaterThanOrEqual(2);
+    await archiveThroughTaskMenu(container);
 
     await vi.waitFor(() => {
       expect(apiMocks.archiveFromInbox).toHaveBeenCalledWith("issue-a");
-      expect(container.textContent).not.toContain("First inbox row");
+      expect(container.textContent).toContain("First inbox row");
       expect(container.textContent).toContain("Second inbox row");
     });
 
-    const remainingArchiveButton = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Archive"]',
-    );
-    expect(remainingArchiveButton).not.toBeNull();
-    expect(remainingArchiveButton?.disabled).toBe(false);
-
-    await act(async () => {
-      remainingArchiveButton!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    });
+    await archiveThroughTaskMenu(container, 1);
 
     await vi.waitFor(() => {
       expect(apiMocks.archiveFromInbox).toHaveBeenCalledWith("issue-b");
@@ -1964,6 +1381,29 @@ describe("Inbox toolbar", () => {
     });
   });
 
+  it.each([true])("keeps pending/rejected archives visible and notifies status restriction (streamlined=%s)", async streamlined => {
+    routerMock.location.pathname = "/inbox/mine";
+    apiMocks.experimentalSettings.mockResolvedValue({});
+    const task = createIssue({id: "issue-a", title: "Working task", status: "in_progress"});
+    apiMocks.issuesList.mockResolvedValue([task]);
+    let reject!: (error: Error) => void;
+    apiMocks.archiveFromInbox.mockImplementationOnce(() => new Promise((_resolve, fail) => {reject = fail;}));
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    const root = createRoot(container);
+    try {
+      await act(async () => root.render(<QueryClientProvider client={client}><Inbox /></QueryClientProvider>));
+      await vi.waitFor(() => expect(container.textContent).toContain("Working task"));
+      await archiveThroughTaskMenu(container);
+      expect(container.textContent).toContain("Working task");
+      expect(getLocalInboxArchiveIssueIds("company-1").has("issue-a")).toBe(false);
+      await vi.waitFor(() => expect(reject).toBeTypeOf("function"));
+      await act(async () => reject(new Error("Change this task’s status before archiving.")));
+      await vi.waitFor(() => expect(apiMocks.pushToast).toHaveBeenCalledWith({title: "Change this task’s status before archiving.", tone: "error"}));
+      expect(container.textContent).toContain("Working task");
+      expect(getLocalInboxArchiveIssueIds("company-1").has("issue-a")).toBe(false);
+    } finally { await act(async () => root.unmount()); client.clear(); }
+  });
+
   it("keeps a successful archive hidden when stale query data arrives", async () => {
     routerMock.location.pathname = "/inbox/mine";
     const archivedIssue = createIssue({
@@ -1971,7 +1411,7 @@ describe("Inbox toolbar", () => {
       identifier: "PAP-1001",
       title: "Archived inbox row",
     });
-    setIssueRows([archivedIssue]);
+    apiMocks.issuesList.mockResolvedValue([archivedIssue]);
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } },
@@ -1989,12 +1429,7 @@ describe("Inbox toolbar", () => {
       expect(container.textContent).toContain("Archived inbox row");
     });
 
-    const archiveButton = container.querySelector<HTMLButtonElement>('button[aria-label="Archive"]');
-    expect(archiveButton).not.toBeNull();
-
-    await act(async () => {
-      archiveButton!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    });
+    await archiveThroughTaskMenu(container);
     await vi.waitFor(() => {
       expect(apiMocks.archiveFromInbox).toHaveBeenCalledWith("issue-a");
       expect(container.textContent).not.toContain("Archived inbox row");
@@ -2021,7 +1456,7 @@ describe("Inbox toolbar", () => {
       identifier: "PAP-1001",
       title: "Undoable inbox row",
     });
-    setIssueRows([archivedIssue]);
+    apiMocks.issuesList.mockResolvedValue([archivedIssue]);
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } },
@@ -2040,11 +1475,7 @@ describe("Inbox toolbar", () => {
         expect(container.textContent).toContain("Undoable inbox row");
       });
 
-      const archiveButton = container.querySelector<HTMLButtonElement>('button[aria-label="Archive"]');
-      expect(archiveButton).not.toBeNull();
-      await act(async () => {
-        archiveButton!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-      });
+      await archiveThroughTaskMenu(container);
       await vi.waitFor(() => {
         expect(container.textContent).not.toContain("Undoable inbox row");
         expect(queryClient.isMutating()).toBe(0);
@@ -2060,62 +1491,6 @@ describe("Inbox toolbar", () => {
     } finally {
       act(() => root.unmount());
     }
-  });
-});
-
-describe("FailedRunInboxRow", () => {
-  let container: HTMLDivElement;
-
-  beforeEach(() => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-  });
-
-  afterEach(() => {
-    container.remove();
-  });
-
-  it("uses task presentation instead of infrastructure errors and keeps Retry in the task", () => {
-    const root = createRoot(container);
-    const issue = createIssue({ interruption: { intentId: "saved-input", responsibility: "system", state: "failed",
-      nextRetryAt: null, canRetry: true, userAction: null, sourceRunIds: ["run-1"], observedRunId: "run-1" } });
-    act(() => root.render(<FailedRunInboxRow run={createFailedRun({ issueId: issue.id, error: "Internal process identity missing" })}
-      issueById={new Map([[issue.id, issue]])} agentName="Worker" issueLinkState={null}
-      onDismiss={() => {}} onRetry={() => {}} isRetrying={false} />));
-    expect(container.textContent).toContain("Couldn’t finish this attempt. Your message is saved.");
-    expect(container.textContent).not.toContain("Internal process identity missing");
-    expect(container.querySelector("a")?.getAttribute("href")).toBe(`/issues/${issue.id}`);
-    expect(container.textContent).toContain("Retry");
-    act(() => root.unmount());
-  });
-
-  it("suppresses accent hover styling when selected", () => {
-    const root = createRoot(container);
-    const run = createFailedRun();
-
-    act(() => {
-      root.render(
-        <FailedRunInboxRow
-          run={run}
-          issueById={new Map()}
-          agentName="Agent"
-          issueLinkState={null}
-          onDismiss={() => {}}
-          onRetry={() => {}}
-          isRetrying={false}
-          selected
-        />,
-      );
-    });
-
-    const link = container.querySelector("a");
-    expect(link).not.toBeNull();
-    expect(link?.className).toContain("hover:bg-transparent");
-    expect(link?.className).not.toContain("hover:bg-accent/50");
-
-    act(() => {
-      root.unmount();
-    });
   });
 });
 
@@ -2298,27 +1673,5 @@ describe("InboxGroupHeader", () => {
     act(() => {
       root.unmount();
     });
-  });
-});
-
-
-describe("Coordinator Inbox collection reads", () => {
-  it.each([true, false])("keeps optimized reads with Coordinator and Streamlined=%s", async (streamlined) => {
-    resetInboxApiMocks(); localStorage.clear();
-    routerMock.location.pathname = "/inbox/mine";
-    const settings = { enableIsolatedWorkspaces: false, enableStreamlinedUi: streamlined };
-    apiMocks.experimentalSettings.mockResolvedValue(settings);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: 0 } } });
-    client.setQueryData(queryKeys.instance.experimentalSettings, settings);
-    const container = document.createElement("div"); document.body.appendChild(container);
-    const root = createRoot(container);
-    try {
-      await act(async () => root.render(<QueryClientProvider client={client}><CoordinatorPresentation.Provider value={true}><Inbox /></CoordinatorPresentation.Provider></QueryClientProvider>));
-      await vi.waitFor(() => expect(apiMocks.inboxMine).toHaveBeenCalledOnce());
-      await vi.waitFor(() => expect(client.isFetching()).toBe(0));
-      expect(apiMocks.issuesList).not.toHaveBeenCalled();
-      expect(apiMocks.heartbeatRunsList).not.toHaveBeenCalled();
-      expect(apiMocks.dashboardSummary).not.toHaveBeenCalled();
-    } finally { await act(async () => root.unmount()); client.clear(); container.remove(); }
   });
 });

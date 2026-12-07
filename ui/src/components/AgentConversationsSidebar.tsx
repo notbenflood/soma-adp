@@ -1,8 +1,6 @@
 import { AgentConversationSidebar } from "./AgentConversationSidebar";
-import { queryViewKind } from "./QueryView";
 import { useAgentChatNavigation, useOpenAgentChat } from "@/hooks/useAgentChatNavigation";
 import { useLocation, useNavigate } from "@/lib/router";
-import { useSidebar } from "@/context/SidebarContext";
 import { agentRouteRef } from "@/lib/utils";
 import { useQueries } from "@tanstack/react-query";
 import { agentsApi } from "@/api/agents";
@@ -15,7 +13,6 @@ export function AgentConversationsSidebar() {
   const openChat = useOpenAgentChat(companyId, userId);
   const navigate = useNavigate();
   const memberships = useResourceMemberships(companyId);
-  const { isMobile, setSidebarOpen } = useSidebar();
   const { pathname } = useLocation();
   const activeRef = pathname.split("/chats/")[1]?.split("/")[0];
   const roster = agents.data ?? [];
@@ -47,18 +44,14 @@ export function AgentConversationsSidebar() {
   return <AgentConversationSidebar key={`${companyId}:${userId}`} agents={[...conversations, ...teammates]} availableAgents={roster}
     existingChatAgentIds={conversations.map(agent => agent.id)}
     activeId={active?.id} previews={previews}
-    unreadAgentIds={(chats.data ?? []).filter(chat => chat.isUnreadForMe).flatMap(chat => chat.conversationAgentId ? [chat.conversationAgentId] : [])}
-    // Loaded chats stay listed through an outage (the banner covers it); an
-    // outage before the first load is a skeleton, and only a real failure is an error.
-    loading={[agents, chats, session].some(query => { const kind = queryViewKind(query); return kind === "loading" || kind === "reconnecting"; })}
-    error={[agents, chats, session].find(query => queryViewKind(query) === "error")?.error ?? null}
+    loading={agents.isPending || chats.isPending || session.isPending}
+    error={agents.error ?? chats.error ?? session.error}
     onRetry={() => { void agents.refetch(); void chats.refetch(); void session.refetch(); }}
     historyLoading={historyAgents.some(result => result.isPending)}
-    historyError={historyAgents.find(result => queryViewKind(result) === "error")?.error}
+    historyError={historyAgents.find(result => result.error)?.error}
     onRetryHistory={() => { historyAgents.filter(result => result.isError).forEach(result => { void result.refetch(); }); }}
     onAddChat={openChat}
     onSelect={agent => {
       navigate(`/chats/${encodeURIComponent(agent.status === "terminated" ? agent.id : agentRouteRef(agent))}`);
-      if (isMobile) setSidebarOpen(false);
     }} />;
 }

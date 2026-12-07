@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Issue } from "@paperclipai/shared";
 import { issuesApi } from "@/api/issues";
 import { queryKeys } from "@/lib/queryKeys";
+import { useLocalInboxArchiveIssueIds } from "@/lib/inboxArchiveCache";
 import {
   RECENT_TASKS_UPDATED_EVENT,
   getRecentTasksStorageKey,
@@ -33,6 +34,9 @@ export function useRecentTasks({
     [companyId, userId],
   );
   const queryClient = useQueryClient();
+  const locallyArchivedIds = useLocalInboxArchiveIssueIds(companyId);
+  // Re-evaluate archive/delegation when an already cached task detail changes.
+  const [detailRevision, setDetailRevision] = useState(0);
   const [snapshot, setSnapshot] = useState(() => ({
     storageKey,
     entries: storageKey && companyId ? readRecentTasks(storageKey, companyId) : [],
@@ -83,6 +87,7 @@ export function useRecentTasks({
     queryKey: summaryKey,
     queryFn: ({ signal }) => issuesApi.summaries(companyId!, queryIds, { signal }),
     enabled: Boolean(companyId && queryIds.length),
+    retry: false,
     staleTime: 30_000,
   });
   // Observe completion even when structural sharing preserves the data object.
@@ -135,7 +140,10 @@ export function useRecentTasks({
       if (event.type !== "updated" || event.action.type !== "success") return;
       const key = event.query.queryKey;
       if (key.length === 3 && key[0] === "issues" && key[1] === "detail"
-        && event.query.state.status === "success") mergeCached(event.query.state.data);
+        && event.query.state.status === "success") {
+        mergeCached(event.query.state.data);
+        setDetailRevision((revision) => revision + 1);
+      }
     });
   }, [companyId, queryClient, summaries, storageKey]);
 
@@ -156,8 +164,24 @@ export function useRecentTasks({
   const entryById = new Map(refreshedEntries.map((entry) => [entry.id, entry]));
   const hasSameMembership = settledOrder.length === entries.length && settledOrder.every((id) => entryById.has(id));
 
+  // Delegated work stays on its parent task, and an active inbox archive hides history
+  // (kept so Undo can restore it). New activity clears the server-side archive.
+  void detailRevision;
+  const hiddenIds = new Set(entries.flatMap((entry) => {
+    const summary = confirmed.get(entry.id);
+    const detail = queryClient.getQueryData<Issue>(queryKeys.issues.detail(entry.id));
+    const detailIsNewer = Boolean(detail && summary
+      && new Date(detail.updatedAt).getTime() >= new Date(summary.updatedAt).getTime());
+    const current = detailIsNewer ? detail : summary;
+    const parentId = summary?.parentId ?? detail?.parentId;
+    const archived = current && "archivedAt" in current ? current.archivedAt : null;
+    return parentId || archived || locallyArchivedIds.has(entry.id) ? [entry.id] : [];
+  }));
+
+  const orderedEntries = hasSameMembership ? settledOrder.map((id) => entryById.get(id)!) : refreshedEntries;
+
   return {
-    entries: hasSameMembership ? settledOrder.map((id) => entryById.get(id)!) : refreshedEntries,
+    entries: orderedEntries.filter((entry) => !hiddenIds.has(entry.id)),
     storageKey,
   };
 }

@@ -1,4 +1,3 @@
-import { issueDisplayStatusSql } from "./issue-display-status.js";
 import { sql, type SQL } from "drizzle-orm";
 import { COMPANY_SEARCH_MAX_QUERY_LENGTH, COMPANY_SEARCH_MAX_TOKENS } from "@paperclipai/shared";
 import { visibleIssueCondition } from "./issue-visibility.js";
@@ -24,7 +23,7 @@ export function parseTaskSearch(text: string) {
   const tokens = terms.map((term) => term.text);
   const phrase = tokens.join(" ");
   // A copied/typed task identifier is navigation, never a fuzzy number match.
-  const identifier = /^([a-z][a-z0-9]*)[- ](\d+)$/i.exec(normalizedQuery) ?? /^([a-z]+)(\d+)$/i.exec(normalizedQuery);
+  const identifier = /^([a-z][a-z0-9]*)[- ](\d+(?:\.\d+)*)$/i.exec(normalizedQuery) ?? /^([a-z]+)(\d+(?:\.\d+)*)$/i.exec(normalizedQuery);
   const identifierQuery = identifier ? `${identifier[1]}-${identifier[2]}` : normalizedQuery;
   const patterns = tokens.map((token) => `%${escapeTaskSearchPattern(token)}%`);
   const containsPattern = `%${escapeTaskSearchPattern(phrase)}%`;
@@ -110,7 +109,7 @@ export function taskSearchCtes(companyId: string, search: TaskSearch, includeCon
   const identStarts = n > 0 ? sql`issues.identifier ILIKE ${escapeTaskSearchPattern(search.identifierQuery) + "%"}` : sql`false`;
   const fuzzyAllowed = !search.terms.some((term) => term.quoted)
     && search.terms.some((term) => /^[\p{L}]{4,255}$/u.test(term.text))
-    && !/^[a-z][a-z0-9]*[- ]?\d+$/i.test(search.normalizedQuery);
+    && !/^[a-z][a-z0-9]*[- ]?\d+(?:\.\d+)*$/i.test(search.normalizedQuery);
   const fuzzyTerms = search.terms.map((term, index) => {
     if (!/^[\p{L}]{4,255}$/u.test(term.text)) return titleTerms[index]!;
     // Bound both arguments before calling fuzzystrmatch (255-character limit).
@@ -135,7 +134,7 @@ export function taskSearchCtes(companyId: string, search: TaskSearch, includeCon
   // The search page fetches descriptions only for its result window.
   const flags = (fuzzyMatch: SQL) => sql`
       SELECT issues.id, issues.identifier, issues.title,
-        issues.status, ${issueDisplayStatusSql()} AS display_status, issues.priority, issues.assignee_agent_id, issues.assignee_user_id,
+        issues.status, issues.priority, issues.assignee_agent_id, issues.assignee_user_id,
         issues.project_id, issues.created_at, issues.updated_at,
         ${identExact} AS ident_exact, ${identStarts} AS ident_starts,
         ${phraseMatch(sql`issues.identifier`)} AS ident_phrase,

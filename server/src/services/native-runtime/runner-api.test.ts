@@ -11,7 +11,6 @@ import {
   validateRunnerApiCall,
   type RunnerApiIo,
 } from "./runner-api-client.js";
-import { runnerApiSensitiveResponse } from "./runner-api-sensitive-response.js";
 import { RUNNER_API_RESPONSE_MAX_BYTES } from "./runner-api-response-limits.js";
 
 const context = {
@@ -55,26 +54,6 @@ describe("bounded response capture receipts", () => {
     input.saveResponse = async () => { throw new Error("storage unavailable"); };
     await expect(executeRunnerApi({ operationId: projects }, context, input)).rejects.toThrow("storage unavailable");
     expect(settle).toHaveBeenCalledExactlyOnceWith(bytes.length, true);
-  });
-});
-
-describe("connection setup response protection", () => {
-  it.each([
-    ["POST", "/api/chat-endpoints/{endpointId}/setup"],
-    ["POST", "/api/chat-endpoints/{endpointId}/setup-secret"],
-    ["POST", "/api/chat-endpoints/{endpointId}/github/setup"],
-    ["POST", "/api/chat-endpoints/{endpointId}/slack/resume"],
-    ["POST", "/api/companies/{companyId}/adapters/{type}/login-sessions"],
-    ["GET", "/api/companies/{companyId}/setup-token-login-sessions/{sessionId}/prompt"],
-    ["POST", "/api/tool-gateway/gateways/{gatewayId}/tokens"],
-    ["POST", "/api/companies/{companyId}/ai-connections/local/check"],
-    ["POST", "/api/tool-connections/{connectionId}/test-calls"],
-    ["GET", "/api/tool-connections/{connectionId}/test-calls/{actionRequestId}"],
-  ])("protects %s %s receipts and history", (method, path) => {
-    expect(runnerApiSensitiveResponse(method, path)).toBe(true);
-  });
-  it("keeps ordinary connection metadata shareable", () => {
-    expect(runnerApiSensitiveResponse("GET", "/api/tool-connections/{connectionId}")).toBe(false);
   });
 });
 
@@ -141,7 +120,7 @@ describe("runner API catalog", () => {
       catalog.length,
     );
     expect(JSON.stringify(catalog)).not.toContain('"$ref"');
-    expect(runnerApiOperation("GET /api/companies/{companyId}/decisions").authorization.actor).toBe("board");
+    expect(catalog.some(operation => operation.operationId === "GET /api/companies/{companyId}/decisions")).toBe(false);
     expect(runnerApiOperation("DELETE /api/issues/{id}/documents/{key}").authorization.actor).toBe("board");
     expect(runnerApiOperation("DELETE /api/issues/{id}/documents/{key}").dedicatedTools).toEqual([]);
     expect(runnerApiOperation(createProject).requestBody?.content["application/json"].schema.required).toContain("name");
@@ -153,7 +132,7 @@ describe("runner API catalog", () => {
     expect(runnerApiOperation("GET /api/agents/{id}/instructions-bundle/history").dedicatedTools).toEqual(["get_agent_instruction_history"]);
     expect(runnerApiOperation("POST /api/agents/{id}/instructions-bundle/restore").dedicatedTools).toEqual(["restore_agent_instructions"]);
     expect(runnerApiOperation("POST /api/companies/{companyId}/agent-hires").dedicatedTools).toEqual(["hire_agent"]);
-    expect(runnerApiOperation("POST /api/companies/{companyId}/agent-hires").dedicatedToolGuidance).toContain("inherits the caller's native runtime");
+    expect(runnerApiOperation("POST /api/companies/{companyId}/agent-hires").dedicatedToolGuidance).toContain("boardApprovalInteractionId");
   });
   it.each(runnerApiCatalog().filter(operation => operation.transport === "rest"))("resolves the catalog route $operationId inside the bound origin", operation => {
     const pathParams = Object.fromEntries(operation.parameters.filter(parameter => parameter.in === "path").map(parameter => [parameter.name, parameter.name === "companyId" ? context.companyId : "fixture-id"]));
@@ -175,22 +154,6 @@ describe("runner API catalog", () => {
         .results[0].dedicatedTools,
     ).toContain("search_tasks");
     expect(searchRunnerApi({ query: "nothing-zzzzzzzzzz" }).total).toBe(0);
-  });
-  it("finds the actual instance-restart operation and explains its authority boundary", () => {
-    const operation = searchRunnerApi({ query: "restart instance", limit: 1 }).results[0]!;
-    expect(operation.operationId).toBe("POST /api/health/dev-server/restart");
-    expect(operation.authorization.actor).toBe("board");
-    expect(operation.description).toMatch(/authenticated.*board/i);
-    expect(operation.description).toMatch(/agent credential/i);
-    expect(operation.description).toMatch(/supervisor/i);
-  });
-  it("discovers where to save project defaults without rewriting existing tasks", () => {
-    const operation = searchRunnerApi({ query: "save project defaults", limit: 1 }).results[0]!;
-    expect(operation.operationId).toBe("PATCH /api/projects/{id}");
-    expect(operation.description).toContain("goalIds");
-    expect(operation.description).toContain("description");
-    expect(operation.description).toMatch(/existing tasks/i);
-    expect(operation.requestBody?.content["application/json"].schema.properties).toHaveProperty("goalIds");
   });
   it("paginates without duplicates and rejects stale or mismatched cursors", () => {
     const first = searchRunnerApi({ query: "project", limit: 1 });
@@ -234,6 +197,8 @@ describe("runner API request boundary", () => {
   it.each([
     "POST /api/mcp/project-tools",
     "POST /api/agents/{id}/claude-login",
+    "POST /api/companies/{companyId}/adapters/{type}/login-sessions",
+    "POST /api/agents/me/connections/{connectionId}/start-authorization",
   ])(
     "directs authentication handshake %s to its existing client",
     async (operationId) => {
@@ -245,16 +210,6 @@ describe("runner API request boundary", () => {
       expect(request).not.toHaveBeenCalled();
     },
   );
-  it.each([
-    "POST /api/companies/{companyId}/adapters/{type}/login-sessions",
-    "POST /api/agents/me/connections/{connectionId}/start-authorization",
-  ])("calls JSON authentication initiation through REST: %s", async operationId => {
-    const request = vi.fn<typeof fetch>(async () => Response.json({ error: "Route permission required" }, { status: 403 }));
-    expect(runnerApiOperation(operationId).transport).toBe("rest");
-    const result = await executeRunnerApi({ operationId, pathParams: operationId.includes("{type}") ? { type: "codex_local" } : { connectionId: "connection-a" }, body: {} }, context, io(request));
-    expect(result).toMatchObject({ status: 403 });
-    expect(request).toHaveBeenCalledOnce();
-  });
   it.each(
     runnerApiCatalog().filter(
       (operation) =>

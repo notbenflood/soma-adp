@@ -1,6 +1,5 @@
 import { AGGREGATOR_NAMES, aggregatorManagementUrl, isAppAggregator, type AggregatorAppSnapshot, type AggregatorAppsResponse } from "@paperclipai/shared/aggregator-apps";
 import type { CatalogSource } from "./CatalogSourceFilters";
-import { ConnectorsToolbar } from "./ConnectorsToolbar";
 import { ExecutorManagementSetup } from "./ExecutorManagementSetup";
 import { ArcadeDiscoverySetup } from "./ArcadeDiscoverySetup";
 import { AggregatorAppManager } from "./AggregatorAppManager";
@@ -8,6 +7,8 @@ import {
   aiConnectionRouterPluginKey,
   connectionSetupVerbForApp,
   getConnectableAppDefinition,
+  appSupportsToolCatalogSetup,
+  isFreshAiConnectorAvailable,
   isRetiredComposioConnection,
   RETIRED_COMPOSIO_MESSAGE,
 } from "@paperclipai/shared";
@@ -24,8 +25,9 @@ import {
   ExternalLink,
   Link2,
   Loader2,
-  MoreHorizontal,
+  MoreVertical,
   PauseCircle,
+  Search,
   ServerCog,
   Trash2,
 } from "lucide-react";
@@ -34,11 +36,9 @@ import {
   getAppDefinitionForUrl,
   getAppDefinitionForApplicationKey,
   isMemoryConnectorId,
-  getAppStoreDefinition,
   isToolConnectionAttentionHealth,
   aiSubscriptionNeedsIsolatedLogin,
   GOOGLE_WORKSPACE_CONNECTOR_PROFILES,
-  CONNECTABLE_APP_DEFINITIONS,
   normalizeConnectionQuery,
 } from "@paperclipai/shared";
 import { useNavigate } from "@/lib/router";
@@ -50,9 +50,6 @@ import { useCompany } from "@/context/CompanyContext";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { useToast } from "@/context/ToastContext";
 import { queryKeys } from "@/lib/queryKeys";
-import { retryTransientOnly } from "@/lib/query-client";
-import { useConnectivity } from "@/lib/connectivity";
-import { describeError } from "@/api/errors";
 import { aiConnectionPoolsApi } from "@/api/ai-connection-pools";
 import { toolsApi } from "@/api/tools";
 import { emailApi } from "@/api/email";
@@ -64,7 +61,6 @@ import {
 } from "@/api/chatEndpoints";
 import { agentsApi } from "@/api/agents";
 import { AgentAvatar, type AvatarAgent } from "@/components/AgentAvatar";
-import { QueryErrorState, queryViewKind, useQueryView } from "@/components/QueryView";
 import { accessApi } from "@/api/access";
 import {
   AlertDialog,
@@ -77,6 +73,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   DropdownMenu,
@@ -104,7 +101,6 @@ import {
 import {
   appSourceConnectHref,
   appSourceResumeHref,
-  appSupportsToolCatalogSetup,
 } from "./app-connect-policy";
 import {
   ConnectionOwnerIdentity,
@@ -156,7 +152,7 @@ const LEGACY_GOOGLE_CONNECTOR_SLUGS = new Set(
 );
 
 function chatProviderForSlug(slug: string): ChatProvider | null {
-  const method = getAppStoreDefinition(slug)?.methods.find(
+  const method = getConnectableAppDefinition(slug)?.methods.find(
     (candidate) =>
       candidate.purpose === "channel" &&
       candidate.provider,
@@ -169,7 +165,7 @@ function chatConnectHref(
   toolHref: string | null,
   agentId?: string | null,
 ): string | null {
-  const definition = getAppStoreDefinition(slug);
+  const definition = getConnectableAppDefinition(slug);
   const provider = chatProviderForSlug(slug);
   if (!definition || !provider) return null;
   const params = new URLSearchParams({ provider });
@@ -188,7 +184,7 @@ function chatConnectHref(
 function connectHrefFor(entry: AppGalleryDisplayEntry): string | null {
   const slug = appDefinitionSlug(entry);
   if (entry.aiConnectionRouter) return appSourceConnectHref(slug);
-  const definition = getAppStoreDefinition(slug);
+  const definition = getConnectableAppDefinition(slug);
   return appSupportsToolCatalogSetup(definition)
     ? appSourceConnectHref(slug)
     : null;
@@ -334,6 +330,23 @@ function connectorAction(
   };
 }
 
+function canOfferNewCatalogSetup(
+  row: ConnectorRowModel,
+  chatConnectorsEnabled: boolean,
+): boolean {
+  if (row.aggregatorApp && isInstalled(row)) return true;
+  if (LEGACY_GOOGLE_CONNECTOR_SLUGS.has(row.slug)) return false;
+  const definition = getConnectableAppDefinition(row.slug) ?? row.entry;
+  if (!definition) return false; // Saved custom apps retain management, not fresh catalog setup.
+  if (definition.aiConnectionRouter) return true;
+  if (appSupportsToolCatalogSetup(definition)) return true;
+  const methods = definition.methods ?? [];
+  if (methods.length > 0 && methods.every(method => method.purpose === "ai") &&
+      isFreshAiConnectorAvailable(getConnectableAppDefinition(row.slug))) return true;
+  // Chat setup uses its dedicated setup flow.
+  return chatConnectorsEnabled && methods.some((method) => method.purpose === "channel");
+}
+
 function accountActionHref(
   row: ConnectorRowModel,
   connection: ToolConnection,
@@ -355,9 +368,8 @@ function accountActionHref(
 }
 
 /**
- * The Apps landing page is the single connector catalog and account-management
- * surface. Connected providers sort first and expand in place to show every
- * account; unconnected providers retain the same catalog setup flows.
+ * The Apps landing page is the account-management surface for apps that are
+ * already connected. Each provider expands in place to show every account.
  */
 export function Browse({ renderAccountDetails = (connection) => connection.connectionPurpose === "ai" && !aiConnectionRouterPluginKey(connection) ? <ManagedAiConnectionRow connection={connection} /> : null }: { renderAccountDetails?: (connection: ToolConnection) => ReactNode } = {}) {
   const navigate = useNavigate();
@@ -374,7 +386,6 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
   const { enabled: memoryConnectorsEnabled } = useMemoryConnectorsEnabled();
   const connectorAvailability = useConnectorAvailability();
   const { setBreadcrumbs } = useBreadcrumbs();
-  const { status: connectivityStatus } = useConnectivity();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [source, setSource] = useState<CatalogSource>("paperclip");
@@ -393,10 +404,9 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
     return () => setBreadcrumbs([]);
   }, [setBreadcrumbs]);
 
-  useEffect(() => { setQuery(""); setPage(1); setSource("paperclip"); setExpandedSearch(false); setArcadeToConfigure(null); setAggregatorToConnect(null); setAggregatorToManage(null); setInitialAggregatorProvider(undefined); setConnectionToRemove(null); }, [selectedCompanyId]);
+  useEffect(() => { setQuery(""); setSource("paperclip"); setExpandedSearch(false); setArcadeToConfigure(null); setAggregatorToConnect(null); setAggregatorToManage(null); setInitialAggregatorProvider(undefined); setConnectionToRemove(null); }, [selectedCompanyId]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("source") === "installed") setSource("installed");
     if (params.get("source") === "composio") {
       setAggregatorToConnect((params.get("targetToolkit") ? findComposioCatalogApp(params.get("targetToolkit")!) : null) ?? null);
       setInitialAggregatorProvider("composio");
@@ -436,10 +446,6 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
     queryFn: () => accessApi.listUserDirectory(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
-  const galleryView = useQueryView(galleryQuery);
-  const applicationsView = useQueryView(applicationsQuery);
-  const connectionsView = useQueryView(connectionsQuery);
-  const chatEndpointsView = useQueryView(chatEndpointsQuery);
   const aggregatorGateways = useMemo(() => (connectionsQuery.data?.connections ?? []).filter(connection =>
     isAppAggregator(appConnectionSourceSlug(connection)) && connection.transport === "mcp_remote" &&
     connection.status !== "archived" && !isRetiredComposioConnection(connection)), [connectionsQuery.data]);
@@ -447,29 +453,12 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
     queryKey: queryKeys.tools.aggregatorApps(connection.id, viewingUserId),
     queryFn: () => toolsApi.listAggregatorApps(connection.id),
     enabled: identitySettled,
-    staleTime: Infinity, refetchOnWindowFocus: "always" as const,
+    staleTime: Infinity, refetchOnWindowFocus: "always" as const, retry: false,
     refetchInterval: (query: { state: { data?: { sync?: { status: string } } } }) => query.state.data?.sync?.status === "syncing" ? 1500 : 60_000,
   })) });
-  const aggregatorSyncQueries = useQueries({ queries: aggregatorGateways.map((connection, index) => ({
-    queryKey: [...queryKeys.tools.aggregatorApps(connection.id, viewingUserId), "sync"],
-    queryFn: async () => {
-      const result = await toolsApi.syncAggregatorApps(connection.id);
-      queryClient.setQueryData(queryKeys.tools.aggregatorApps(connection.id, viewingUserId), result);
-      return result;
-    },
-    enabled: identitySettled && aggregatorAccountsQueries[index]?.isSuccess === true && aggregatorAccountsQueries[index].data?.discovery.availability === "available",
-    staleTime: 60_000, refetchInterval: 60_000, refetchOnMount: "always" as const, refetchOnWindowFocus: "always" as const,
-    // Every attempt starts an upstream account sync; the 60s poll already repeats it, so a backoff retry would only pile syncs on a struggling gateway.
-    retry: retryTransientOnly(0),
-  })) });
-  // `useQueryView` cannot run inside a loop, so the per-gateway state comes from the pure
-  // classifier. Only a real failure counts as a load error: a transient blip keeps the
-  // last known accounts and their status untouched.
-  const aggregatorAccountsKinds = aggregatorAccountsQueries.map((result) => queryViewKind(result, connectivityStatus));
-  const aggregatorSyncKinds = aggregatorSyncQueries.map((result) => queryViewKind(result, connectivityStatus));
   const upstreamApps = aggregatorAccountsQueries.flatMap((result, index) => {
-    const loadFailed = aggregatorAccountsKinds[index] === "error" || aggregatorSyncKinds[index] === "error";
-    return (identitySettled ? result.data?.apps ?? [] : []).map(snapshot => loadFailed || result.data?.sync.status === "error" ? { ...snapshot, errorAt: snapshot.errorAt ?? new Date().toISOString() } : snapshot);
+    const syncFailed = queryClient.getQueryState([...queryKeys.tools.aggregatorApps(aggregatorGateways[index].id, viewingUserId), "sync"])?.status === "error";
+    return (identitySettled ? result.data?.apps ?? [] : []).map(snapshot => result.isError || syncFailed || result.data?.sync.status === "error" ? { ...snapshot, errorAt: snapshot.errorAt ?? new Date().toISOString() } : snapshot);
   });
   const upstreamAppsBySlug = new Map<string, AggregatorAppSnapshot[]>();
   for (const snapshot of upstreamApps) {
@@ -486,6 +475,7 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
     if (!app.routes.some(route => route.provider === snapshot.provider)) app.routes.push(route);
   }
   const removeConnection = useMutation({
+    retry: false,
     mutationFn: async (target: ConnectionRemovalTarget) => {
       if (target.kind === "chat") {
         if (target.provider === "agentmail") {
@@ -529,7 +519,7 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
     onError: (error) =>
       pushToast({
         title: "Couldn't remove the connection",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Please try again.",
         tone: "error",
       }),
   });
@@ -543,7 +533,7 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
       // it at submission time: concurrent edits must invalidate this consent.
       setConnectionToRemove({ ...target, accountName: pool.name, poolRevision: pool.revision });
     } catch (error) {
-      pushToast({ title: "Couldn't open the connection pool", body: describeError(error).body, tone: "error" });
+      pushToast({ title: "Couldn't open the connection pool", body: error instanceof Error ? error.message : "Please try again.", tone: "error" });
     }
   }
 
@@ -552,7 +542,7 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
   ).filter((entry) => {
     if (!memoryConnectorsEnabled && isMemoryConnectorId(appDefinitionSlug(entry))) return false;
     if (!connectorAvailability.enabled(entry)) return false;
-    const definition = getAppStoreDefinition(appDefinitionSlug(entry));
+    const definition = getConnectableAppDefinition(appDefinitionSlug(entry));
     return (
       chatProviderVisible(appDefinitionSlug(entry), chatConnectorsEnabled, githubEnabled) ||
       !definition?.methods.some((method) => method.purpose === "channel") ||
@@ -773,7 +763,7 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
 
     // Native definitions take precedence even when temporarily hidden or unavailable.
     // Public metadata never creates an application, account, or installed status.
-    const nativeIdentities = new Set([...CONNECTABLE_APP_DEFINITIONS, ...(galleryQuery.data?.apps ?? [])].flatMap((app) =>
+    const nativeIdentities = new Set([...rowsBySlug.values(), ...customRows].flatMap((row) => { const app = row.entry ?? getConnectableAppDefinition(row.slug); return app ? [app] : []; }).flatMap((app) =>
       [appDefinitionName(app), appDefinitionSlug(app)].map(aggregatorAppIdentity)));
     for (const app of managedCatalog) {
       const snapshots = upstreamAppsBySlug.get(app.slug) ?? [];
@@ -847,13 +837,20 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
       return terms.every((term) => text.includes(term));
     });
   }, [rows, trimmed, source]);
-  const installedRows = visibleRows.filter(isInstalled);
-  const catalogRows = visibleRows.filter(row => !isInstalled(row));
-  const pageCount = Math.max(1, Math.ceil(catalogRows.length / CATALOG_PAGE_SIZE));
-  const currentPage = Math.min(page, pageCount);
-  const pageStart = (currentPage - 1) * CATALOG_PAGE_SIZE;
-  const paginatedRows = [...installedRows, ...catalogRows.slice(pageStart, pageStart + CATALOG_PAGE_SIZE)];
-  const accountLoadErrors = aggregatorGateways.flatMap((connection, index) => aggregatorAccountsKinds[index] === "error" || aggregatorSyncKinds[index] === "error" ? [AGGREGATOR_NAMES[appConnectionSourceSlug(connection) as keyof typeof AGGREGATOR_NAMES]] : []);
+  const displayedRows = visibleRows.filter((row) => isInstalled(row) || canOfferNewCatalogSetup(
+    row, chatProviderVisible(row.slug, chatConnectorsEnabled, githubEnabled),
+  ));
+  const aggregatorSyncQueries = useQueries({ queries: aggregatorGateways.map((connection, index) => ({
+    queryKey: [...queryKeys.tools.aggregatorApps(connection.id, viewingUserId), "sync"],
+    queryFn: async () => {
+      const result = await toolsApi.syncAggregatorApps(connection.id);
+      queryClient.setQueryData(queryKeys.tools.aggregatorApps(connection.id, viewingUserId), result);
+      return result;
+    },
+    enabled: identitySettled && aggregatorAccountsQueries[index]?.isSuccess === true && aggregatorAccountsQueries[index].data?.discovery.availability === "available",
+    staleTime: 60_000, refetchInterval: 60_000, refetchOnMount: "always" as const, refetchOnWindowFocus: "always" as const, retry: false,
+  })) });
+  const accountLoadErrors = aggregatorAccountsQueries.flatMap((result, index) => result.isError || aggregatorSyncQueries[index]?.isError ? [AGGREGATOR_NAMES[appConnectionSourceSlug(aggregatorGateways[index]) as keyof typeof AGGREGATOR_NAMES]] : []);
   const refreshAggregator = useMutation({ mutationFn: async (connectionId: string) => {
     await toolsApi.refreshCatalog(connectionId);
     const result = await toolsApi.syncAggregatorApps(connectionId, true);
@@ -872,7 +869,7 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
   function changeQuery(value: string) {
     if (source === "paperclip" && !query.trim() && value.trim()) { setSource("all"); setExpandedSearch(true); }
     if (expandedSearch && !value.trim()) { setSource("paperclip"); setExpandedSearch(false); }
-    setQuery(value); setPage(1);
+    setQuery(value);
   }
   function closeAggregatorSetup() {
     setAggregatorToConnect(null);
@@ -890,7 +887,7 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
     setAggregatorToConnect(app);
   }
   const showAssistantConnection = (source === "paperclip" || source === "all" ||
-    (source === "installed" && (!assistantConnections.loaded || assistantConnections.rows.some(row => !row.revokedAt)))) &&
+    (source === "installed" && (!assistantConnections.isSuccess || assistantConnections.rows.some(row => !row.revokedAt)))) &&
     (!trimmed || "assistant connection (mcp) paperclip codex claude opencode".includes(trimmed));
   const showCustomConnector =
     (source === "paperclip" || source === "all") && (!trimmed || "connect your own tool custom mcp server".includes(trimmed));
@@ -903,39 +900,55 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
     );
   }
 
-  const catalogViews = [galleryView, applicationsView, connectionsView, chatEndpointsView];
   const loading =
     galleryQuery.isLoading ||
     applicationsQuery.isLoading ||
     connectionsQuery.isLoading ||
-    chatEndpointsQuery.isLoading ||
-    catalogViews.some((view) => view.kind === "reconnecting");
-  // Only a real failure shows the notice; loaded connectors stay through a transient refetch failure.
-  const loadFailure = catalogViews.find((view) => view.kind === "error");
-  const loadFailed = loadFailure !== undefined;
-  const nothingMatches = visibleRows.length === 0 && !showCustomConnector && !showAssistantConnection;
+    chatEndpointsQuery.isLoading;
+  const loadFailed =
+    galleryQuery.isError ||
+    applicationsQuery.isError ||
+    connectionsQuery.isError ||
+    chatEndpointsQuery.isError;
+  const nothingMatches = displayedRows.length === 0 && !showCustomConnector && !showAssistantConnection;
 
   return (
     <div ref={catalogTop} className="max-w-5xl space-y-5 pb-12">
-      <ConnectorsToolbar query={query} onQueryChange={changeQuery} source={source}
-        onSourceChange={value => { setSource(value); setExpandedSearch(false); setPage(1); }} />
+      <header className="flex flex-col items-start gap-3">
+        <div className="relative w-full max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input type="search" value={query} onChange={(event) => changeQuery(event.target.value)}
+            placeholder="Search connected apps…" aria-label="Search connected apps" className="pl-9" />
+        </div>
+      </header>
 
-      {loadFailure ? (
-        <QueryErrorState
-          error={loadFailure.error}
-          action="load every connector"
-          onRetry={() => {
-            loadFailure.retry();
-            void galleryQuery.refetch();
-            void applicationsQuery.refetch();
-            void connectionsQuery.refetch();
-            void chatEndpointsQuery.refetch();
-          }}
-          retrying={loadFailure.isFetching}
-        />
+      {loadFailed ? (
+        <div
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+          role="alert"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <p className="min-w-0 flex-1">
+            Couldn’t load every connector. Existing accounts are shown where
+            available.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              void galleryQuery.refetch();
+              void applicationsQuery.refetch();
+              void connectionsQuery.refetch();
+              void chatEndpointsQuery.refetch();
+            }}
+          >
+            Try again
+          </Button>
+        </div>
       ) : null}
 
-      {refreshAggregator.error ? <p role="alert" className="text-sm text-destructive">Couldn’t refresh the gateway. Last known accounts are shown.</p> : null}
+      {refreshAggregator.isError ? <p role="alert" className="text-sm text-destructive">Couldn’t refresh the gateway. Last known accounts are shown.</p> : null}
 
       {loading ? (
         <div className="space-y-3" aria-label="Loading connectors">
@@ -951,7 +964,7 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
       ) : (
         <div className="space-y-3" role="list" aria-label="Connector list">
           {showAssistantConnection && <AssistantConnectionCard onNavigate={navigate} />}
-          {paginatedRows.map((row) => (
+          {displayedRows.map((row) => (
             <ConnectorCard
               renderAccountDetails={renderAccountDetails}
               key={row.key}
@@ -985,14 +998,6 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
 
       {accountLoadErrors.length ? <p role="alert" className="text-sm text-destructive">Couldn’t load {Array.from(new Set(accountLoadErrors)).join(" or ")} accounts. Use Refresh in the connection’s menu to try again.</p> : null}
 
-      {!loading && catalogRows.length > 0 ? <nav aria-label="Connector catalog pages" className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <p className="text-muted-foreground" role="status">{pageStart + 1}–{Math.min(pageStart + CATALOG_PAGE_SIZE, catalogRows.length)} of {catalogRows.length.toLocaleString()} connectors</p>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled={currentPage === 1} onClick={() => { setPage(currentPage - 1); catalogTop.current?.scrollIntoView?.({ block: "start" }); }}>Previous</Button>
-          <span className="text-xs text-muted-foreground">Page {currentPage} of {pageCount}</span>
-          <Button variant="outline" size="sm" disabled={currentPage === pageCount} onClick={() => { setPage(currentPage + 1); catalogTop.current?.scrollIntoView?.({ block: "start" }); }}>Next</Button>
-        </div>
-      </nav> : null}
 
       {aggregatorToConnect && !loading && !loadFailed ? <AggregatorConnectDialog key={aggregatorToConnect.slug} app={aggregatorToConnect} initialProvider={initialAggregatorProvider} connections={aggregatorConnections} onClose={closeAggregatorSetup} onNavigate={navigate} /> : null}
       {aggregatorToManage ? <AggregatorAppManager key={aggregatorToManage.app.slug} {...aggregatorToManage} initialConnectionId={aggregatorToManage.connectionId} connections={aggregatorGateways.filter(connection => aggregatorToManage.app.routes.some(route => route.provider === appConnectionSourceSlug(connection)))} onClose={() => setAggregatorToManage(null)} /> : null}
@@ -1025,8 +1030,8 @@ export function Browse({ renderAccountDetails = (connection) => connection.conne
                   : "The saved credentials are deleted and agents lose access immediately. Connecting it again later requires a new sign-in or key."}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {removeConnection.error ? <p role="alert" className="text-sm text-destructive">
-            {describeError(removeConnection.error).body}
+          {removeConnection.isError ? <p role="alert" className="text-sm text-destructive">
+            {removeConnection.error instanceof Error ? removeConnection.error.message : "Couldn’t remove the connection. Please try again."}
           </p> : null}
           <AlertDialogFooter className="sm:justify-between">
             <AlertDialogCancel disabled={removeConnection.isPending}>
@@ -1113,8 +1118,11 @@ export function ConnectorCard({
     chatProviderVisible(row.slug, chatConnectorsEnabled, githubReviewBotsEnabled),
     preselectedAgentId,
   );
+  const allowNewCatalogSetup = canOfferNewCatalogSetup(
+    row, chatProviderVisible(row.slug, chatConnectorsEnabled, githubReviewBotsEnabled),
+  );
   const copilotMethod = row.slug === "github"
-    ? getAppStoreDefinition(row.slug)?.methods.find(method => method.purpose === "ai" && method.ai?.provider === "github")
+    ? getConnectableAppDefinition(row.slug)?.methods.find(method => method.purpose === "ai" && method.ai?.provider === "github")
     : undefined;
   const upstreamAccounts = (row.upstreamApps ?? []).flatMap(snapshot => {
     const connection = connectionById?.get(snapshot.connectionId);
@@ -1177,7 +1185,7 @@ export function ConnectorCard({
         >
           Connect Copilot
         </Button>}
-        {setupEnabled && <Button
+        {setupEnabled && allowNewCatalogSetup && <Button
           type="button"
           size="sm"
           variant="outline"
@@ -1254,7 +1262,7 @@ export function ConnectorCard({
               return <ConnectionAccountRowLayout key={`${connection.id}:${snapshot.toolkit}:${account.id}`} state={state} accountName={name}
                 source={<><AppLogo name={providerName} brandKey={provider} size={16} compact /><span>Managed by {providerName} ·</span><button type="button" className="max-w-full truncate hover:underline" onClick={() => onNavigate(`/apps/${connection.id}/permissions`)}>“{connection.name}”</button></>}
                 onOpen={manage} openLabel={`Manage ${name}`}>
-                <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon-sm" aria-label={`Manage ${name} connection`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                <DropdownMenu><DropdownMenuTrigger itemActions asChild><Button type="button" variant="ghost" size="icon-sm" aria-label={`Manage ${name} connection`}><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     {managementUrl ? <DropdownMenuItem asChild><a href={managementUrl} target="_blank" rel="noopener noreferrer">Open in {providerName}<ExternalLink className="size-4" /></a></DropdownMenuItem>
                       : <DropdownMenuItem disabled title="Set the management URL on this gateway to open its console">Open in {providerName}<ExternalLink className="size-4" /></DropdownMenuItem>}
@@ -1266,7 +1274,7 @@ export function ConnectorCard({
           {row.chatEndpoints.length > 0 ? (
             <div className="divide-y divide-border border-t border-border">
               {row.chatEndpoints.map((endpoint) => (
-                <div
+                <div data-item-actions
                   key={endpoint.id}
                   className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3"
                 >
@@ -1307,14 +1315,14 @@ export function ConnectorCard({
                       </Button>
                     ) : null}
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
+                      <DropdownMenuTrigger itemActions asChild>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-sm"
                           aria-label={`Manage ${endpoint.assignedAgentName} ${row.name} connection`}
                         >
-                          <MoreHorizontal className="h-4 w-4" />
+                          <MoreVertical className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
@@ -1402,14 +1410,14 @@ function ConnectionAccountRow({
           </Button>
         ) : null}
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+          <DropdownMenuTrigger itemActions asChild>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
               aria-label={`Manage ${accountName} connection`}
             >
-              <MoreHorizontal className="h-4 w-4" />
+              <MoreVertical className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -1441,7 +1449,7 @@ function ConnectionAccountRowLayout({ state, accountName, owner, source, details
   openLabel: string; onOpen: () => void; children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
+    <div data-item-actions className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
         <ConnectionStatusIcon state={state} />
         <div className="min-w-0">

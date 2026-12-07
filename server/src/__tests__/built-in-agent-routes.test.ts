@@ -356,55 +356,23 @@ describe("built-in agent routes", () => {
     expect(mockBuiltInAgentService.runRoutine).not.toHaveBeenCalled();
   });
 
-  it("returns pending hire approvals instead of provisioning immediately when company policy requires it", async () => {
-    const approval = {
-      id: "approval-1",
-      status: "pending",
-      type: "hire_agent",
-    };
-    mockBuiltInAgentService.provision.mockResolvedValue({
-      state: builtInState({
-        status: "pending_approval",
-        agent: { ...builtInState().agent, status: "pending_approval" },
-      }),
-      approval,
-    });
+  it("rejects agent provisioning even when the general permission check would allow it", async () => {
     const app = await createApp({
-      type: "agent",
-      agentId: "manager-agent",
-      companyId,
-      source: "agent_key",
+      type: "agent", agentId: "manager-agent", companyId, source: "agent_key",
     });
-
     const res = await request(app)
       .post(`/api/companies/${companyId}/built-in-agents/briefs/provision`)
       .send({ adapterType: "codex_local", adapterConfig: { model: "gpt-5.4" } });
-
-    expect(res.status, JSON.stringify(res.body)).toBe(202);
-    expect(res.body.status).toBe("pending_approval");
-    expect(res.body.approval).toMatchObject({ id: "approval-1", status: "pending", type: "hire_agent" });
-    expect(mockBuiltInAgentService.ensure).not.toHaveBeenCalled();
-    expect(mockBuiltInAgentService.provision).toHaveBeenCalledWith(
-      companyId,
-      "briefs",
-      { adapterType: "codex_local", adapterConfig: { model: "gpt-5.4" } },
-      { requestedByAgentId: "manager-agent", requestedByUserId: null },
-    );
-    expect(mockLogActivity).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-      companyId,
-      actorType: "agent",
-      actorId: "manager-agent",
-      action: "approval.created",
-      entityId: "approval-1",
-    }));
+    expect(res.status).toBe(403);
+    expect(mockBuiltInAgentService.provision).not.toHaveBeenCalled();
   });
 
   it("resets registry defaults through the same agents:create gate", async () => {
     const app = await createApp({
-      type: "agent",
-      agentId: "manager-agent",
-      companyId,
-      source: "agent_key",
+      type: "board",
+      userId: "board-user",
+      companyIds: [companyId],
+      source: "session",
     });
 
     const res = await request(app)
@@ -412,12 +380,11 @@ describe("built-in agent routes", () => {
       .send({});
 
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(mockBuiltInAgentService.reset).toHaveBeenCalledWith(companyId, "briefs", {}, expect.objectContaining({ type: "agent", agentId: "manager-agent" }));
+    expect(mockBuiltInAgentService.reset).toHaveBeenCalledWith(companyId, "briefs", {}, expect.objectContaining({ type: "board", userId: "board-user" }));
     expect(mockLogActivity).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       companyId,
-      actorType: "agent",
-      actorId: "manager-agent",
-      agentId: "manager-agent",
+      actorType: "user",
+      actorId: "board-user",
       action: "built_in_agent.reset",
       entityId: agentId,
     }));

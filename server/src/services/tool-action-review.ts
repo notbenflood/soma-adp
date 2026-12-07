@@ -1,5 +1,3 @@
-import { notifyChatRunMilestones } from "./chat-run-milestone-notifications.js";
-import { notifyToolReviewChange } from "./tool-review-work-notifications.js";
 import { notifyDeliveryWork, DELIVERY_QUEUES } from "./delivery-work-notifications.js";
 import { and, eq } from "drizzle-orm";
 import {
@@ -10,6 +8,7 @@ import {
   toolActionDeliveries,
   type Db,
 } from "@paperclipai/db";
+import { accessService } from "./access.js";
 import { conflict, forbidden, notFound } from "../errors.js";
 import { assertIssueThreadInteractionResolverAudience } from "./issue-thread-interaction-resolution.js";
 import { emitConnectionInvoked } from "./connector-telemetry.js";
@@ -117,9 +116,15 @@ export async function commitToolActionReview(
       !invocation ||
       invocation.issueId !== current.issueId ||
       (current.requestedByAgentId &&
-        (invocation.actorType === "agent" ? invocation.actorId : invocation.agentId) !== current.requestedByAgentId)
+        invocation.agentId !== current.requestedByAgentId)
     )
       throw conflict("Tool invocation context does not match");
+    if (input.decision === "approved" && invocation.riskLevel === "destructive") {
+      if (!input.actor.userId || !await accessService(tx as unknown as Db).canUser(input.companyId, input.actor.userId, "tools:manage_runtime")) {
+        throw forbidden("An authorized board user must approve a destructive tool action");
+      }
+      if (input.rememberAction) throw forbidden("Destructive tool actions require a separate review for each call");
+    }
     if (current.expiresAt && current.expiresAt <= new Date())
       throw conflict("This review has expired");
     if (current.interactionId) {
@@ -142,8 +147,6 @@ export async function commitToolActionReview(
         throw conflict("This review has already been resolved");
     }
     const now = new Date();
-    if (interaction && issue) await notifyChatRunMilestones(tx, interaction);
-    await notifyToolReviewChange(tx, current.companyId);
     const [updated] = await tx
       .update(toolActionRequests)
       .set({

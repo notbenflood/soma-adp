@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Shield, ShieldCheck } from "lucide-react";
-import { accessApi } from "@/api/access";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
+import { accessApi, type UserCompanyAccessEntry } from "@/api/access";
+import { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
@@ -10,6 +10,20 @@ import { Card } from "@/components/ui/card";
 import { companyDirectoryQueryOptions, useAccountIdentity } from "@/api/companies-query";
 import { useToast } from "@/context/ToastContext";
 import { queryKeys } from "@/lib/queryKeys";
+
+function MembershipRow({ membership }: { membership: UserCompanyAccessEntry }) {
+  return (
+    <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm">
+      <div>
+        <div className="font-medium">{membership.companyName || membership.companyId}</div>
+        <div className="text-muted-foreground">
+          {membership.membershipRole || "unset"} • Organization: {membership.companyStatus ?? "unknown"} • Membership: {membership.status}
+        </div>
+      </div>
+      <div className="text-xs text-muted-foreground">{new Date(membership.updatedAt).toLocaleDateString()}</div>
+    </div>
+  );
+}
 
 export function InstanceAccess() {
   const { userId: accountUserId, settled: accountSettled } = useAccountIdentity();
@@ -32,14 +46,13 @@ export function InstanceAccess() {
     queryKey: queryKeys.access.adminUsers(search),
     queryFn: () => accessApi.searchAdminUsers(search),
   });
-  const usersView = useQueryView(usersQuery);
 
   const companiesQuery = useQuery({
     ...companyDirectoryQueryOptions(accountUserId),
     enabled: accountSettled && usersQuery.isSuccess,
   });
-  const companiesView = useQueryView(companiesQuery);
-  const companies = companiesQuery.data ?? [];
+  const activeCompanies = useMemo(() => (companiesQuery.data ?? []).filter(company => company.status === "active"), [companiesQuery.data]);
+  const activeCompanyIds = useMemo(() => new Set(activeCompanies.map(company => company.id)), [activeCompanies]);
 
   const selectedUser = useMemo(
     () => usersQuery.data?.find((user) => user.id === selectedUserId) ?? null,
@@ -51,7 +64,12 @@ export function InstanceAccess() {
     queryFn: () => accessApi.getUserCompanyAccess(selectedUserId!),
     enabled: !!selectedUserId,
   });
-  const userAccessView = useQueryView(userAccessQuery);
+
+  const memberships = userAccessQuery.data?.companyAccess ?? [];
+  const isHistoricalMembership = (membership: UserCompanyAccessEntry) =>
+    membership.status === "archived" || membership.companyStatus === "archived";
+  const currentMemberships = memberships.filter((membership) => !isHistoricalMembership(membership));
+  const historicalMemberships = memberships.filter(isHistoricalMembership);
 
   useEffect(() => {
     if (!selectedUserId && usersQuery.data?.[0]) {
@@ -64,14 +82,20 @@ export function InstanceAccess() {
     setSelectedCompanyIds(
       new Set(
         userAccessQuery.data.companyAccess
-          .filter((membership) => membership.status === "active")
+          .filter((membership) => membership.status === "active" && activeCompanyIds.has(membership.companyId))
           .map((membership) => membership.companyId),
       ),
     );
-  }, [userAccessQuery.data]);
+  }, [userAccessQuery.data, activeCompanyIds]);
 
   const updateCompanyAccessMutation = useMutation({
-    mutationFn: () => accessApi.setUserCompanyAccess(selectedUserId!, [...selectedCompanyIds]),
+    mutationFn: () => {
+      // Hidden organizations are not editable here. Retain their existing active
+      // membership IDs, so saving visible choices neither removes history nor
+      // submits archived memberships for reactivation.
+      const preserved = memberships.filter(membership => membership.status === "active" && !activeCompanyIds.has(membership.companyId)).map(membership => membership.companyId);
+      return accessApi.setUserCompanyAccess(selectedUserId!, [...selectedCompanyIds, ...preserved]);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.access.userCompanyAccess(selectedUserId!) });
       await queryClient.invalidateQueries({ queryKey: queryKeys.access.adminUsers(search) });
@@ -95,39 +119,26 @@ export function InstanceAccess() {
     },
   });
 
-  if (
-    usersQuery.isLoading ||
-    usersView.kind === "reconnecting" ||
-    !accountSettled ||
-    (usersQuery.isSuccess && (companiesQuery.isPending || companiesView.kind === "reconnecting"))
-  ) {
+  if (usersQuery.isLoading || !accountSettled || (usersQuery.isSuccess && companiesQuery.isPending)) {
     return <div className="text-sm text-muted-foreground">Loading instance access…</div>;
   }
 
-  if (usersView.kind === "error") {
-    if (usersView.errorKind === "forbidden") {
-      return <div className="text-sm text-destructive">Instance admin access is required to manage users.</div>;
-    }
-    return (
-      <QueryErrorState
-        size="page"
-        error={usersQuery.error}
-        action="load users"
-        onRetry={usersView.retry}
-        retrying={usersView.isFetching}
-      />
-    );
+  if (usersQuery.error) {
+    const message =
+      usersQuery.error instanceof ApiError && usersQuery.error.status === 403
+        ? "Instance admin access is required to manage users."
+        : usersQuery.error instanceof Error
+          ? usersQuery.error.message
+          : "Failed to load users.";
+    return <div className="text-sm text-destructive">{message}</div>;
   }
 
-  if (companiesView.kind === "error") {
+  if (companiesQuery.error) {
     return (
-      <QueryErrorState
-        size="page"
-        error={companiesQuery.error}
-        action="load organizations"
-        onRetry={companiesView.retry}
-        retrying={companiesView.isFetching}
-      />
+      <div className="space-y-3">
+        <p className="text-sm text-destructive">Failed to load organizations. Try again before changing access.</p>
+        <Button onClick={() => void companiesQuery.refetch()}>Try again</Button>
+      </div>
     );
   }
 
@@ -186,15 +197,12 @@ export function InstanceAccess() {
         <Card className="block space-y-4 p-5">
           {!selectedUserId ? (
             <div className="text-sm text-muted-foreground">Select a user to inspect instance access.</div>
-          ) : userAccessQuery.isLoading || userAccessView.kind === "reconnecting" ? (
+          ) : userAccessQuery.isLoading ? (
             <div className="text-sm text-muted-foreground">Loading user access…</div>
-          ) : userAccessView.kind === "error" ? (
-            <QueryErrorState
-              error={userAccessQuery.error}
-              action="load user access"
-              onRetry={userAccessView.retry}
-              retrying={userAccessView.isFetching}
-            />
+          ) : userAccessQuery.error ? (
+            <div className="text-sm text-destructive">
+              {userAccessQuery.error instanceof Error ? userAccessQuery.error.message : "Failed to load user access."}
+            </div>
           ) : (
             <>
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -223,7 +231,7 @@ export function InstanceAccess() {
                   </p>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
-                  {companies.map((company) => (
+                  {activeCompanies.map((company) => (
                     <label
                       key={company.id}
                       className="flex items-start gap-3 rounded-lg border border-border px-3 py-3"
@@ -256,27 +264,21 @@ export function InstanceAccess() {
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <section aria-label="Current memberships" className="space-y-2">
                 <h2 className="text-sm font-semibold">Current memberships</h2>
                 <div className="space-y-2">
-                  {(userAccessQuery.data?.companyAccess ?? []).map((membership) => (
-                    <div
-                      key={membership.id}
-                      className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm"
-                    >
-                      <div>
-                        <div className="font-medium">{membership.companyName || membership.companyId}</div>
-                        <div className="text-muted-foreground">
-                          {membership.membershipRole || "unset"} • {membership.status}
-                        </div>
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {new Date(membership.updatedAt).toLocaleDateString()}
-                      </div>
-                    </div>
-                  ))}
+                  {currentMemberships.map((membership) => <MembershipRow key={membership.id} membership={membership} />)}
+                  {!currentMemberships.length && <p className="text-sm text-muted-foreground">No current memberships.</p>}
                 </div>
-              </div>
+              </section>
+              {historicalMemberships.length > 0 && (
+                <details key={selectedUserId} aria-label="Historical memberships" className="space-y-2">
+                  <summary className="cursor-pointer text-sm font-semibold">Historical memberships ({historicalMemberships.length})</summary>
+                  <div className="space-y-2">
+                    {historicalMemberships.map((membership) => <MembershipRow key={membership.id} membership={membership} />)}
+                  </div>
+                </details>
+              )}
             </>
           )}
         </Card>

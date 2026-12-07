@@ -31,6 +31,32 @@ describe("runner backlog task creation", () => {
     return { companyId, agentId, issueId, runId, binding, enqueueWakeup, authority: new PaperclipRunnerToolAuthority(db, binding) };
   }
 
+  it.each([true, false])("dispatches CEO work to a direct report with the correct parent (conversation=%s)", async conversation => {
+    const f = await fixture(conversation);
+    const reportId = randomUUID();
+    await db.insert(agents).values({
+      id: reportId,
+      companyId: f.companyId,
+      name: "Direct report",
+      role: "engineer",
+      reportsTo: f.agentId,
+      status: "active",
+      adapterType: "paperclip_runner",
+    });
+    const result = await f.authority.execute({
+      tool: "create_task",
+      callId: "delegate",
+      arguments: { idempotencyKey: "delegate", title: "Verify the report", assigneeActorId: reportId },
+    });
+    expect(result).toMatchObject({
+      task: { parentId: conversation ? null : f.issueId, assigneeActorId: reportId },
+    });
+    expect(f.enqueueWakeup).toHaveBeenCalledTimes(1);
+    expect(f.enqueueWakeup.mock.calls[0]?.[0]).toBe(reportId);
+    const [source] = await db.select().from(issues).where(eq(issues.id, f.issueId));
+    expect(source?.assigneeAgentId).toBe(f.agentId);
+  });
+
   it("never repeats a completed or uncertain workspace mutation and fences replay", async () => {
     const f = await fixture(false);
     const root = await mkdtemp(join(tmpdir(), "dot-workspace-receipt-"));
@@ -56,7 +82,7 @@ describe("runner backlog task creation", () => {
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 
-  it("creates and reassigns human tasks with company membership and retry checks", async () => {
+  it("creates human-owned tasks with membership and retry checks and rejects reassignment", async () => {
     const f = await fixture(false), userId = randomUUID();
     await db.insert(authUsers).values({ id: userId, name: "Owner", email: userId + "@test.example", createdAt: new Date(), updatedAt: new Date() });
     await db.insert(companyMemberships).values({ companyId: f.companyId, principalType: "user", principalId: userId, membershipRole: "owner", status: "active" });
@@ -71,43 +97,38 @@ describe("runner backlog task creation", () => {
     const [human] = await db.select().from(issues).where(eq(issues.id, receipt.task.id));
     const reassign = { tool: "reassign_task", callId: "back-to-agent", arguments: { taskId: human!.id, assigneeActorId: f.agentId,
       expectedAssigneeActorId: null, expectedAssigneeUserId: userId, expectedStatusVersion: human!.statusVersion, reason: "Agent will help", idempotencyKey: "back-to-agent" } };
-    await f.authority.execute(reassign);
-    const [assigned] = await db.select().from(issues).where(eq(issues.id, human!.id));
-    expect(assigned).toMatchObject({ assigneeAgentId: f.agentId, assigneeUserId: null });
-    await f.authority.execute({ tool: "reassign_task", callId: "back-to-person", arguments: { taskId: human!.id, assigneeActorId: null, assigneeUserId: userId,
-      expectedAssigneeActorId: f.agentId, expectedStatusVersion: assigned!.statusVersion, reason: "Owner takes over", idempotencyKey: "back-to-person" } });
-    expect((await db.select().from(issues).where(eq(issues.id, human!.id)))[0]).toMatchObject({ assigneeAgentId: null, assigneeUserId: userId });
+    await expect(f.authority.execute(reassign)).rejects.toMatchObject({ status: 409 });
+    expect((await db.select().from(issues).where(eq(issues.id, human!.id)))[0]).toMatchObject({
+      assigneeAgentId: null,
+      assigneeUserId: userId,
+      statusVersion: human!.statusVersion,
+    });
+    expect(f.enqueueWakeup).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])("persists the plan without waking an assigned backlog task (conversation=%s)", async conversation => {
+  it.each([false, true])("rejects agent-created Inbox ideas without saving a plan or waking work (conversation=%s)", async conversation => {
     const f = await fixture(conversation);
-    const call = { tool: "create_task", callId: "save-later", arguments: { idempotencyKey: "save-later", title: "Plan for later", status: "backlog", initialPlan: "1. Check status.\n2. Save the plan.\n3. Confirm creation." } };
-    const receipt = await f.authority.execute(call) as { task: { id: string } };
-    expect(receipt).toMatchObject({ scheduledWakeIds: [], task: { status: "backlog", assigneeActorId: f.agentId, parentId: conversation ? null : f.issueId } });
-    const [task] = await db.select().from(issues).where(eq(issues.id, receipt.task.id));
-    expect(task).toMatchObject({ status: "backlog", executionRunId: null, startedAt: null });
-    expect(await documentService(db).getIssueDocumentByKey(task!.id, "plan")).toMatchObject({ body: call.arguments.initialPlan });
+    const call = { tool: "create_task", callId: "save-later", arguments: { idempotencyKey: "save-later", title: "Plan for later", status: "backlog", initialPlan: "Do this later" } };
+    await expect(f.authority.execute(call)).rejects.toThrow("Agents cannot create Inbox ideas");
+    expect(await db.select().from(issues).where(eq(issues.companyId, f.companyId))).toHaveLength(1);
+    expect(await db.select().from(activityLog).where(and(eq(activityLog.companyId, f.companyId), eq(activityLog.action, "issue.created")))).toHaveLength(0);
     expect(f.enqueueWakeup).not.toHaveBeenCalled();
-    await expect(f.authority.execute({ ...call, callId: "retry" })).resolves.toEqual(receipt);
-
-    const replacement = randomUUID();
-    await db.insert(heartbeatRuns).values({ id: replacement, companyId: f.companyId, agentId: f.agentId, status: "running", runtimeMode: "native", nativeIssueId: f.issueId, invocationSource: "assignment", triggerDetail: "system" });
-    await db.update(issues).set({ executionRunId: replacement }).where(eq(issues.id, f.issueId));
-    await expect(new PaperclipRunnerToolAuthority(db, { ...f.binding, runId: replacement }).execute(call)).resolves.toMatchObject({ task: { id: task!.id, status: "backlog" }, scheduledWakeIds: [] });
-    expect(f.enqueueWakeup).not.toHaveBeenCalled();
-    const events = await db.select().from(activityLog).where(and(eq(activityLog.entityId, task!.id), eq(activityLog.action, "issue.created")));
-    expect(events).toHaveLength(1);
-    expect(events[0]!.details).toMatchObject({ status: "backlog" });
   });
 
-  it.each(["todo", "done"])("keeps an explicit backlog hold with a %s prerequisite", async status => {
+  it.each(["todo", "done"])("creates Up Next work with a %s prerequisite and only wakes ready work", async status => {
     const f = await fixture(true);
     const blockerId = randomUUID();
     await db.insert(issues).values({ id: blockerId, companyId: f.companyId, title: "Prerequisite", status });
-    const receipt = await f.authority.execute({ tool: "create_task", callId: "held", arguments: { idempotencyKey: "held", title: "Held task", status: "backlog", blockedByTaskIds: [blockerId] } }) as { task: { id: string } };
-    expect(receipt).toMatchObject({ task: { status: "backlog" }, scheduledWakeIds: [] });
+    const call = { tool: "create_task", callId: "held", arguments: { idempotencyKey: "held", title: "Held task", status: "todo", initialPlan: "Verify the prerequisite first", blockedByTaskIds: [blockerId] } };
+    const receipt = await f.authority.execute(call) as { task: { id: string } };
+    expect(receipt).toMatchObject({ task: { status: status === "done" ? "todo" : "blocked" }, scheduledWakeIds: status === "done" ? [expect.any(String)] : [] });
     expect(await issueService(db).getRelationSummaries(receipt.task.id)).toMatchObject({ blockedBy: [expect.objectContaining({ id: blockerId })] });
-    expect(f.enqueueWakeup).not.toHaveBeenCalled();
+    expect(await documentService(db).getIssueDocumentByKey(receipt.task.id, "plan")).toMatchObject({ body: call.arguments.initialPlan });
+    expect(f.enqueueWakeup).toHaveBeenCalledTimes(status === "done" ? 1 : 0);
+    expect(await f.authority.execute(call)).toEqual(receipt);
+    // Delivery may be retried; the stable wake key makes the queue idempotent.
+    expect(f.enqueueWakeup).toHaveBeenCalledTimes(status === "done" ? 2 : 0);
+    if (status === "done") expect(f.enqueueWakeup.mock.calls[1]).toEqual(f.enqueueWakeup.mock.calls[0]);
   });
 
   it.each(["in_progress", "done", "blocked", null])("rejects unsupported initial status %s before mutation", async status => {

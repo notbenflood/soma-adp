@@ -61,14 +61,20 @@ interface SidebarSectionProps {
   };
   menu?: SidebarSectionMenu;
   headerAction?: SidebarSectionHeaderAction;
+  controlsPosition?: "start" | "end";
+  trailingControls?: ReactNode;
+  caretAlwaysVisible?: boolean;
 }
 
-function SidebarSectionHeader({
+export function SidebarSectionHeader({
   collapsible,
+  controlsPosition = "start",
+  trailingControls,
+  caretAlwaysVisible,
   headerAction,
   label,
   menu,
-}: Pick<SidebarSectionProps, "collapsible" | "headerAction" | "label" | "menu">) {
+}: Pick<SidebarSectionProps, "collapsible" | "trailingControls" | "caretAlwaysVisible" | "controlsPosition" | "headerAction" | "label" | "menu">) {
   const { isMobile } = useSidebar();
   const [menuOpen, setMenuOpen] = useState(false);
   const hasMenu = Boolean(
@@ -80,7 +86,7 @@ function SidebarSectionHeader({
     : "opacity-0 group-hover/sidebar-section:opacity-100 group-focus-within/sidebar-section:opacity-100";
   const caretClassName = cn(
     "h-3 w-3 shrink-0 text-muted-foreground/60 transition-all",
-    headerControlVisibilityClassName,
+    caretAlwaysVisible ? "opacity-100" : headerControlVisibilityClassName,
     collapsible?.open && "rotate-90",
     menuOpen && "opacity-100",
   );
@@ -153,8 +159,16 @@ function SidebarSectionHeader({
 
   return (
     <div className="group/sidebar-section px-3 py-1.5 pointer-coarse:py-1">
-      <div className="relative flex min-h-6 min-w-0 items-center gap-1">
-        {collapsible ? (
+      <div data-item-actions={trailingControls ? "" : undefined} className="relative flex min-h-6 min-w-0 items-center gap-1" onClick={event => {
+        const target = event.target as HTMLElement;
+        // Portaled menu events bubble through React, but are not header clicks.
+        if (!event.currentTarget.contains(target)) return;
+        if (collapsible && !target.closest("button,a,input,select,[role=menuitem]")) {
+          collapsible.onOpenChange(!collapsible.open);
+        }
+      }}>
+        {headingControl && controlsPosition === "end" ? <div className="min-w-0 flex-1">{headingControl}</div> : null}
+        {collapsible && controlsPosition === "start" ? (
           <CollapsibleTrigger asChild>
             <button
               type="button"
@@ -166,7 +180,8 @@ function SidebarSectionHeader({
             </button>
           </CollapsibleTrigger>
         ) : null}
-        {headingControl}
+        {controlsPosition === "start" ? headingControl : null}
+        {trailingControls}
         {headerAction && HeaderActionIcon ? (
           <Button
             variant="ghost"
@@ -178,6 +193,7 @@ function SidebarSectionHeader({
             <HeaderActionIcon className="h-3.5 w-3.5" />
           </Button>
         ) : null}
+        {collapsible && controlsPosition === "end" ? <CollapsibleTrigger asChild><button type="button" data-slot="icon-button" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1" aria-label={collapsible.open ? `Collapse ${label}` : `Expand ${label}`}><ChevronRight className={caretClassName} aria-hidden="true" /></button></CollapsibleTrigger> : null}
       </div>
     </div>
   );
@@ -189,6 +205,9 @@ export function SidebarSection({
   collapsible,
   menu,
   headerAction,
+  controlsPosition,
+  trailingControls,
+  caretAlwaysVisible,
 }: SidebarSectionProps) {
   const { collapsed, peeking } = useSidebar();
   const forceExpanded = useSidebarNavExpanded();
@@ -223,6 +242,9 @@ export function SidebarSection({
       <Collapsible open={collapsible.open} onOpenChange={collapsible.onOpenChange}>
         <SidebarSectionHeader
           label={label}
+          controlsPosition={controlsPosition}
+          trailingControls={trailingControls}
+          caretAlwaysVisible={caretAlwaysVisible}
           collapsible={collapsible}
           menu={menu}
           headerAction={headerAction}

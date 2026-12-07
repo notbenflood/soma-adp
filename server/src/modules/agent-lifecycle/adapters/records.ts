@@ -4,7 +4,6 @@ import { and, eq, sql } from "drizzle-orm";
 import { agents, agentApiKeys, companies, type Db } from "@paperclipai/db";
 import { conflict, notFound } from "../../../errors.js";
 import { agentRecordQueries, type CreateAgentOptions, type CreateAgentData } from "../../../lib/agent-records.js";
-import { isAgentSetupDraft } from "../domain/policy.js";
 
 export function agentRecords(db: Db, effects: LifecycleEffects) {
   const { getById } = agentRecordQueries(db);
@@ -26,19 +25,26 @@ export function agentRecords(db: Db, effects: LifecycleEffects) {
           if (!existing) throw notFound("Agent setup not found");
           return existing;
         }
-        if (setup && (!isAgentSetupDraft(setup) || setup.lifecycleState === "pausing" || !setup.lifecycleHolds.includes("setup"))) {
+        if (setup && (setup.lifecycleState !== "paused" || !setup.lifecycleHolds.includes("setup"))) {
           throw conflict("Agent setup is no longer available");
         }
         if (options?.setupAgentId && !setup) throw notFound("Agent setup not found");
-        const prepared = await effects.prepareHire(txDb, companyId, data, options);
+        const preparedHire = await effects.prepareHire(txDb, companyId, data, options);
+        // Agents that resolve to the legacy Codex adapter use the durable CLI lane. Existing
+        // records, explicit engine choices (including legacy auto) and Paperclip Runner
+        // agents (which resolve their own CLI app-server) are not changed.
+        const prepared = preparedHire.adapterType === "codex_local" && preparedHire.adapterConfig?.engine === undefined
+          ? { ...preparedHire, adapterConfig: { ...preparedHire.adapterConfig, engine: "cli" } }
+          : preparedHire;
         const status = options?.setupOnly ? "paused" : data.status;
         const pauseReason = options?.setupOnly ? "setup" : data.pauseReason;
         const [company] = await tx.select({ status: companies.status }).from(companies).where(eq(companies.id, companyId));
         const companyHolds = company?.status === "paused" ? ["company_paused"] : company?.status === "archived" ? ["company_archived"] : [];
-        const holds = [...(status === "paused" ? [pauseReason ?? "manual"] : []), ...companyHolds];
-        const prepareSetup = options?.setupOnly && !companyHolds.length && await effects.setupRequiresPreparation(txDb, companyId, prepared.defaultEnvironmentId, prepared);
+        const pauseHolds = status === "paused" ? [pauseReason ?? "manual"]
+          : status === "pending_approval" && pauseReason ? [pauseReason] : [];
+        const holds = [...pauseHolds, ...companyHolds];
         const lifecycleState = status === "pending_approval" ? "pending_approval" : status === "terminated" ? "terminated"
-          : prepareSetup ? "preparing" : status === "paused" ? "paused" : companyHolds.length ? "pausing" : "preparing";
+          : status === "paused" ? "paused" : companyHolds.length ? "pausing" : "preparing";
         if (lifecycleState === "preparing" || lifecycleState === "pausing") await effects.notifyWork(tx);
         const values: typeof agents.$inferInsert = {
           ...prepared,
@@ -80,28 +86,26 @@ export function agentRecords(db: Db, effects: LifecycleEffects) {
         throw conflict("Only agents in error status can have their error cleared");
       }
 
-      const updated = await effects.transaction(db, existing.companyId, async tx => {
-        const [current] = await tx.select({ status: agents.status, lifecycleState: agents.lifecycleState })
-          .from(agents).where(and(eq(agents.id, id), eq(agents.companyId, existing.companyId))).for("no key update");
-        if (current?.status !== "error" || current.lifecycleState !== "ready") {
-          throw conflict("Only agents in error status can have their error cleared");
-        }
-        await effects.beforeStatusChange(tx, existing.companyId, id, "error", "idle");
-        const [saved] = await tx.update(agents).set({
-          status: "idle", pauseReason: null, pausedAt: null, errorReason: null, updatedAt: new Date(),
-        }).where(and(eq(agents.id, id), eq(agents.status, "error"), eq(agents.lifecycleState, "ready"))).returning();
-        if (!saved) throw conflict("Only agents in error status can have their error cleared");
-        return saved;
-      });
+      const updated = await db
+        .update(agents)
+        .set({
+          status: "idle",
+          pauseReason: null,
+          pausedAt: null,
+          errorReason: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(agents.id, id), eq(agents.status, "error"), eq(agents.lifecycleState, "ready")))
+        .returning()
+        .then((rows) => rows[0] ?? null);
 
+      if (!updated) {
+        throw conflict("Only agents in error status can have their error cleared");
+      }
       return getById(updated.id);
     },
 
     rejectPendingHire: async (id: string) => {
-      const [pending] = await db.select({ companyId: agents.companyId, status: agents.status }).from(agents)
-        .where(and(eq(agents.id, id), eq(agents.lifecycleState, "pending_approval"))).for("update");
-      if (!pending) return [];
-      await effects.beforeStatusChange(db, pending.companyId, id, pending.status, "terminated");
       const rows = await db.update(agents).set({ status: "terminated", lifecycleState: "rejected",
         lifecycleVersion: sql`${agents.lifecycleVersion} + 1`, lifecycleOperation: null,
         updatedAt: new Date() }).where(and(eq(agents.id, id), eq(agents.lifecycleState, "pending_approval"))).returning();

@@ -81,6 +81,7 @@ export interface RunnerGoalProjection {
   workingNow: boolean;
   activeRunId: string | null;
   pendingAction: RunnerGoalPendingAction | null;
+  initialGoalRetryable?: boolean;
   revision: number;
   observedAt: string | null;
 }
@@ -90,6 +91,12 @@ const objectiveSchema = z
   .trim()
   .min(1)
   .max(RUNNER_GOAL_MAX_OBJECTIVE_CHARS);
+
+export const initialRunnerGoalSchema = z.object({
+  objective: objectiveSchema,
+  tokenBudget: z.number().int().positive().nullable().optional(),
+}).strict();
+export type InitialRunnerGoal = z.infer<typeof initialRunnerGoalSchema>;
 
 export const runnerGoalActionRequestSchema = z
   .object({

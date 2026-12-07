@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CONNECTION_INTENT_AGENT_GUIDANCE } from "@paperclipai/shared";
+const RUNTIME_TOOLS_GUIDANCE = "Runtime tools guidance.";
 import {
   readPaperclipRuntimeSkillEntries,
   applyPaperclipWorkspaceEnv,
@@ -22,12 +22,12 @@ import {
   materializePaperclipSkillCopy,
   normalizePaperclipRunnerAdapterConfig,
   PAPERCLIP_OPERATIONAL_SKILL_KEY,
-  PAPERCLIP_FEEDBACK_SKILL_KEYS,
   refreshPaperclipWorkspaceEnvForExecution,
   renderPaperclipWakePrompt,
   resolveLegacyPaperclipDesiredSkillNames,
   resolvePaperclipDesiredSkillNames,
   selectPaperclipTaskMarkdown,
+  selectPaperclipPromptSections,
   selectInitialCommunicationGuidance,
   hydrateFreshSessionHandoff,
   runningProcesses,
@@ -50,32 +50,6 @@ it("keeps Pi draft models empty and preserves saved native Pi settings", () => {
   expect(normalizePaperclipRunnerAdapterConfig("paperclip_runner", saved)).toMatchObject(saved);
 });
 
-it("preserves Cursor Cloud settings without injecting Codex permission defaults", () => {
-  const config = { provider: "cursor_cloud", model: "caller-model", repoUrl: "https://github.com/acme/repo",
-    env: { CURSOR_API_KEY: { type: "secret_ref", secretId: "saved-key", version: "latest" } } };
-  const saved = normalizePaperclipRunnerAdapterConfig("paperclip_runner", config);
-  expect(saved).toMatchObject({ ...config, lifecycleMode: "per_turn" });
-  expect(saved).not.toHaveProperty("codexPermissionMode");
-  expect(normalizePaperclipRunnerAdapterConfig("paperclip_runner", saved)).toEqual(saved);
-  expect(normalizePaperclipRunnerAdapterConfig("paperclip_runner", { ...config, codexPermissionMode: "never" }))
-    .toHaveProperty("codexPermissionMode", "never");
-});
-
-it.each([undefined, "", "kimi-for-coding"])("keeps Kimi draft model selection explicit: %s", model => {
-  const config = { provider: "acpx", acpxAgent: "kimi", ...(model === undefined ? {} : { model }),
-    acpxPermissionMode: "approve-reads", lifecycleMode: "warm" };
-  const normalized = normalizePaperclipRunnerAdapterConfig("paperclip_runner", config);
-  expect(normalized).toMatchObject(config);
-  expect(normalized.model).toBe(model);
-});
-
-it("keeps Claude draft defaults and explicit model selection", () => {
-  expect(normalizePaperclipRunnerAdapterConfig("paperclip_runner", { provider: "acpx", acpxAgent: "claude" }))
-    .toMatchObject({ model: "claude-opus-5-5" });
-  expect(normalizePaperclipRunnerAdapterConfig("paperclip_runner", { provider: "acpx", acpxAgent: "claude", model: "claude-sonnet-5" }))
-    .toMatchObject({ model: "claude-sonnet-5" });
-});
-
 it("reserves identity credentials even for mixed-case inherited or configured keys", () => {
   const keys = ["PAPERCLIP_AGENT_KEY_ID", "Paperclip_Agent_Public_Key", "paperclip_agent_private_key"];
   const inherited = Object.fromEntries(keys.map(key => [key, "host-override"]));
@@ -86,7 +60,7 @@ it("reserves identity credentials even for mixed-case inherited or configured ke
 describe("runtime connection tool delivery", () => {
   const access = {
     version: 1 as const,
-    guidance: CONNECTION_INTENT_AGENT_GUIDANCE,
+    guidance: RUNTIME_TOOLS_GUIDANCE,
     mcpEndpoint: "https://paperclip.test/mcp/runtime-tools",
     rest: {
       connectionsSearch:
@@ -99,40 +73,20 @@ describe("runtime connection tool delivery", () => {
     tools: ["connections_search", "connection_request"] as const,
   };
 
-  it("delivers the complete environment contract and canonical guidance", () => {
-    expect(buildRuntimeToolsEnv(access)).toEqual({
-      PAPERCLIP_RUNTIME_TOOLS_MCP_URL: access.mcpEndpoint,
-      PAPERCLIP_RUNTIME_TOOLS_TOKEN: access.bearerToken,
-      PAPERCLIP_RUNTIME_TOOLS_EXPIRES_AT: access.expiresAt,
-      PAPERCLIP_RUNTIME_TOOLS_CONNECTIONS_SEARCH_URL:
-        access.rest.connectionsSearch,
-      PAPERCLIP_RUNTIME_TOOLS_CONNECTION_REQUEST_URL:
-        access.rest.connectionRequest,
-      PAPERCLIP_RUNTIME_TOOLS_AVAILABLE:
-        "connections_search,connection_request",
-      PAPERCLIP_RUNTIME_TOOLS_GUIDANCE: CONNECTION_INTENT_AGENT_GUIDANCE,
-    });
-  });
-
-  it("does not leak descriptor identity through guidance", () => {
-    const env = buildRuntimeToolsEnv(access);
-    expect(env.PAPERCLIP_RUNTIME_TOOLS_GUIDANCE).not.toContain(
-      access.bearerToken,
-    );
-    expect(env.PAPERCLIP_RUNTIME_TOOLS_GUIDANCE).not.toContain(
-      access.mcpEndpoint,
-    );
+  it("ignores stale descriptors instead of exposing catalog URLs, tokens or guidance", () => {
+    expect(buildRuntimeToolsEnv(access)).toEqual({});
   });
 
   it("is absent outside an active runtime descriptor", () => {
     expect(buildRuntimeToolsEnv(undefined)).toEqual({});
   });
 
-  it("uses the exact same guidance in the default heartbeat prompt", () => {
-    expect(DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE).toContain(
-      CONNECTION_INTENT_AGENT_GUIDANCE,
-    );
-    expect(DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE).toContain(CONNECTION_INTENT_AGENT_GUIDANCE);
+  it("keeps connection-catalog guidance out of the default heartbeat prompt", () => {
+    for (const template of [DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE, DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE]) {
+      expect(template).not.toContain("Connection tools:");
+      expect(template).not.toContain("connections_search");
+      expect(template).not.toContain("connection_request");
+    }
     expect(DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE).not.toContain("Execution contract:");
     expect(DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE).not.toContain("child issues");
   });
@@ -187,15 +141,18 @@ describe("legacy adapter skill selection", () => {
     );
   });
 
-  it("makes feedback available to existing legacy agents without opting native agents into API skills", () => {
-    const inventory = [operationalEntry, ...PAPERCLIP_FEEDBACK_SKILL_KEYS.map((key) => ({ key }))];
+  it("keeps optional feedback out of defaults for legacy and native agents", () => {
+    const optionalKeys = ["paperclipai/paperclip/complain", "paperclipai/paperclip/suggestion-box"];
+    const inventory = [operationalEntry, ...optionalKeys.map((key) => ({ key }))];
     for (const config of [{}, { paperclipSkillSync: { desiredSkills: [] } }]) {
       expect(resolveLegacyPaperclipDesiredSkillNames(config, inventory)).toEqual([
-        PAPERCLIP_OPERATIONAL_SKILL_KEY, ...PAPERCLIP_FEEDBACK_SKILL_KEYS,
+        PAPERCLIP_OPERATIONAL_SKILL_KEY,
       ]);
       expect(resolvePaperclipDesiredSkillNames(config, inventory)).toEqual([]);
     }
     expect(resolveLegacyPaperclipDesiredSkillNames({}, inventory.slice(1))).toEqual([]);
+    expect(resolveLegacyPaperclipDesiredSkillNames({ paperclipSkillSync: { desiredSkills: optionalKeys } }, inventory))
+      .toEqual([PAPERCLIP_OPERATIONAL_SKILL_KEY, ...optionalKeys]);
   });
 });
 
@@ -1513,13 +1470,13 @@ describe("renderPaperclipWakePrompt", () => {
     );
   });
 
-  it("keeps task and chat defaults to identity and connection guidance", () => {
+  it("keeps task and chat defaults to agent identity only", () => {
     for (const template of [
       DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
       DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE,
     ]) {
       expect(template).toBe(
-        `You are agent {{agent.id}} ({{agent.name}}).\n\n${CONNECTION_INTENT_AGENT_GUIDANCE}`,
+        "You are agent {{agent.id}} ({{agent.name}}).",
       );
     }
   });
@@ -1995,7 +1952,7 @@ describe("renderPaperclipWakePrompt", () => {
     const composed = [wakePrompt, DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE].join(
       "\n\n",
     );
-    expect(composed).toContain(CONNECTION_INTENT_AGENT_GUIDANCE);
+    expect(composed).not.toContain("Connection tools:");
     expect(composed).not.toContain("Execution contract:");
   });
 
@@ -3896,6 +3853,8 @@ describe("buildPaperclipEnv", () => {
 describe("runtime skill assignment boundaries", () => {
   it("preserves an explicitly empty assignment instead of discovering bundled connector skills", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-skills-empty-"));
+    const previousSkillsRoot = process.env.PAPERCLIP_SKILLS_ROOT;
+    process.env.PAPERCLIP_SKILLS_ROOT = root;
     try {
       await fs.mkdir(path.join(root, "agentmail"));
       await fs.writeFile(path.join(root, "agentmail", "SKILL.md"), "---\nname: agentmail\ndescription: Email connector\n---\n");
@@ -3903,6 +3862,8 @@ describe("runtime skill assignment boundaries", () => {
       expect(discovered.some((entry) => entry.runtimeName === "agentmail")).toBe(true);
       expect(await readPaperclipRuntimeSkillEntries({ paperclipRuntimeSkills: [] }, root, [root])).toEqual([]);
     } finally {
+      if (previousSkillsRoot === undefined) delete process.env.PAPERCLIP_SKILLS_ROOT;
+      else process.env.PAPERCLIP_SKILLS_ROOT = previousSkillsRoot;
       await fs.rm(root, { recursive: true, force: true });
     }
   });
@@ -4064,4 +4025,26 @@ describe("wake continuation comment ownership", () => {
     }, { suppressIssueDescription: true });
     expect(legacy).toContain(`"objective":"${objective}"`);
   });
+});
+
+
+describe("shared communication policy delivery", () => {
+  it.each([false, true])("refreshes presentation guidance on every provider attempt (resumed=%s)", (resumedSession) => {
+    const sections = selectPaperclipPromptSections({
+      paperclipSharedCommunicationGuidance: "Current canonical presentation guidance",
+      paperclipTaskCommunicationGuidance: "Frozen channel preference",
+      paperclipTaskMarkdown: "Keep the full task artifact contract.",
+    }, { resumedSession });
+    expect(sections.taskContextNote.match(/Current canonical presentation guidance/g)).toHaveLength(1);
+    expect(sections.taskContextNote).toContain("Keep the full task artifact contract.");
+    expect(sections.taskContextNote.includes("Frozen channel preference")).toBe(!resumedSession);
+  });
+});
+
+
+it("shared policy alone never turns an empty wake into a compact resume delta", () => {
+  const original = selectPaperclipPromptSections({}, { resumedSession: true });
+  const overlaid = selectPaperclipPromptSections({ paperclipSharedCommunicationGuidance: "Current policy" }, { resumedSession: true });
+  expect(overlaid.wakePrompt).toBe(original.wakePrompt);
+  expect(overlaid.taskContextNote).toBe("Current policy");
 });

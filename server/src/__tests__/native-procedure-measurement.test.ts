@@ -72,10 +72,11 @@ describe("production native procedure instruction measurement", () => {
     expect(measure(value).sha256).not.toBe(measure(value).normalizedComparison.sha256);
   });
 
-  it("uses the real standard-mode authority, including optional and connection tools", () => {
+  it("uses the real standard-mode authority, including optional tools and no connection-catalog tools", () => {
     expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
-      "hire_agent", "list_agents", "create_task", "set_dependencies", "connections_search", "connection_request", "register_deliverable",
+      "hire_agent", "list_agents", "create_task", "set_dependencies", "register_deliverable",
     ]));
+    expect(tools.some(tool => tool.name === "connections_search" || tool.name === "connection_request")).toBe(false);
     expect(new Set(tools.map(tool => tool.name)).size).toBe(tools.length);
     const withoutApi = new PaperclipRunnerToolAuthority({} as Db, { ...identity, apiToolsEnabled: false }).definitions();
     expect(withoutApi.some(tool => tool.name === "hire_agent")).toBe(false);
@@ -94,7 +95,7 @@ describe("production native procedure instruction measurement", () => {
       const session = recovery?.session ?? await backend.openSession({ identity, workingDirectory: WORKSPACE });
       try {
         checkpoint ??= await session.snapshot();
-        const envelope = phase === "continuation" ? buildNativeModelEnvelope(current, { resumedSession: true }) : buildNativeModelEnvelope(current);
+        const envelope = buildNativeModelEnvelope(current, phase === "continuation" ? { resumedSession: true } : undefined);
         if ("requestedSkills" in envelope && backend.preparedTaskConstraints) envelope.constraints = [...backend.preparedTaskConstraints];
         await session.startTurn({ message: { role: "user", text: JSON.stringify(envelope) } });
         const setup = captured.calls.find(call => call.method === (phase === "start" ? "thread/start" : "thread/resume"))!.params;
@@ -144,8 +145,6 @@ afterAll(() => {
     "packages/paperclip-runner/src/backends/codex-native-backend.ts",
     "packages/paperclip-runner/src/drivers/opencode/mcp-bridge.ts",
     "server/src/services/native-runtime/paperclip-runner-tool-authority.ts",
-    "server/src/services/connection-tool-definitions.ts",
-    "packages/shared/src/connection-intent-guidance.ts",
     "packages/shared/src/validators/connection-intent.ts",
     "server/src/services/native-runtime/native-session-resume.ts",
     "server/src/__tests__/native-procedure-measurement.test.ts",

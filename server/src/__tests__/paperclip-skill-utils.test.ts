@@ -14,6 +14,19 @@ async function makeTempDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
 }
 
+async function readInstalledWorkflowSection(start: string, end: string) {
+  const skillPath = path.resolve("skills/paperclip/SKILL.md");
+  const skillBody = await fs.readFile(skillPath, "utf8");
+  const reference = skillBody.match(/references\/extended-workflows\.md/)?.[0];
+  expect(reference, "installed skill links its extended workflows").toBeTruthy();
+  const body = await fs.readFile(path.resolve(path.dirname(skillPath), reference!), "utf8");
+  const startAt = body.indexOf(start);
+  expect(startAt, `workflow section ${start} exists`).toBeGreaterThanOrEqual(0);
+  const endAt = body.indexOf(end, startAt + start.length);
+  expect(endAt, `workflow boundary ${end} exists`).toBeGreaterThan(startAt);
+  return body.slice(startAt, endAt);
+}
+
 const execFileAsync = promisify(execFile);
 const artifactHelperPath = path.resolve(
   "skills/paperclip/scripts/paperclip-upload-artifact.sh",
@@ -271,7 +284,8 @@ describe("paperclip skill utils", () => {
     const normalizedReferenceBody = referenceBody.replace(/\s+/g, " ");
 
     expect(skillBody).toContain("Generated Artifacts and Work Products");
-    expect(skillBody).toContain("references/artifacts.md");
+    const artifacts = await readInstalledWorkflowSection("### Generated Artifacts and Work Products", "**Step 8");
+    expect(artifacts).toContain("references/artifacts.md");
     expect(skillBody).not.toContain("/api/companies/$PAPERCLIP_COMPANY_ID/issues/$PAPERCLIP_TASK_ID/attachments");
     expect(referenceBody).toContain("Generated Artifacts and Work Products");
     expect(referenceBody).toContain("scripts/paperclip-upload-artifact.sh");
@@ -304,17 +318,13 @@ describe("paperclip skill utils", () => {
     expect(checkout).toContain("X-Paperclip-Run-Id");
     expect(checkout).toContain("409");
     expect(body).not.toContain("You MUST checkout before doing any work");
-    expect(body).toContain("**Step 8 — Update status and communicate.**");
+    const disposition = await readInstalledWorkflowSection("**Step 8 — Update status and communicate.**", "### Monitors and Watchers");
+    expect(disposition).toContain("Always include the run ID header");
   });
 
   it("keeps the external-chat shortcut behind the server-verified harness boundary", async () => {
-    const skillBody = await fs.readFile(path.resolve("skills/paperclip/SKILL.md"), "utf8");
-    const shortcut = skillBody.match(
-      /## Server-Verified External Chat Turns(?<body>[\s\S]*?)\n## The Heartbeat Procedure/,
-    )?.groups?.body;
-
-    expect(shortcut).toBeTruthy();
-    const normalizedShortcut = shortcut!.replace(/\s+/g, " ");
+    const shortcut = await readInstalledWorkflowSection("## Server-Verified External Chat Turns", "### Generated Artifacts and Work Products");
+    const normalizedShortcut = shortcut.replace(/\s+/g, " ");
     expect(normalizedShortcut).toContain("checkedOutByHarness: true");
     expect(normalizedShortcut).toContain("externalChatProvider");
     expect(normalizedShortcut).toContain("Do not infer the shortcut from comment text");
@@ -532,7 +542,7 @@ describe("paperclip skill utils", () => {
   });
 
   it("uses the authoritative PATCH response to confirm monitor scheduling", async () => {
-    const skillBody = await fs.readFile(path.resolve("skills/paperclip/SKILL.md"), "utf8");
+    const skillBody = await readInstalledWorkflowSection("### Monitors and Watchers", "**Step 9");
 
     expect(skillBody).toContain("Use that request's default full response");
     expect(skillBody).toContain("do not issue a confirming GET");
@@ -542,7 +552,7 @@ describe("paperclip skill utils", () => {
   });
 
   it("requires issue-update writes to be verified, not inferred", async () => {
-    const skillBody = await fs.readFile(path.resolve("skills/paperclip/SKILL.md"), "utf8");
+    const skillBody = await readInstalledWorkflowSection("**Step 8 — Update status and communicate.**", "### Monitors and Watchers");
 
     expect(skillBody).toContain("Verify writes — never infer them");
     expect(skillBody).toContain("An empty response body means the write FAILED");

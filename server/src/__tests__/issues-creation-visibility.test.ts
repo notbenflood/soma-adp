@@ -1,8 +1,9 @@
+import { issueTreeControlService } from "../services/issue-tree-control.js";
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import request from "supertest";
 import { expect, it } from "vitest";
-import { activityLog, agents, authUsers, chatConversations, chatEndpoints, chatMessageLinks, issueComments, issueReadStates, issues, issueThreadInteractions, toolApplications, toolConnections } from "@paperclipai/db";
+import { activityLog, agents, authUsers, chatConversations, chatEndpoints, chatMessageLinks, issueComments, issueReadStates, issueInboxArchives, issues, issueThreadInteractions, toolApplications, toolConnections } from "@paperclipai/db";
 import { isAgentCreatedIssue } from "@paperclipai/shared";
 import { issueRoutes } from "../routes/issues.js";
 import { issueService } from "../services/issues.js";
@@ -38,20 +39,25 @@ describeEmbeddedPostgres("issue creation visibility", () => {
       ...["routine_execution", "task_watchdog", "stranded_issue_recovery", "plugin:workflow:task", "harness_liveness_escalation", "manual"].map((originKind) => ({ id: randomUUID(), companyId, title: `Visibility ${originKind}`, originKind, responsibleUserId: userId })),
       { id: randomUUID(), companyId, title: "Visibility manually run routine", createdByUserId: userId, originKind: "routine_execution" },
     ];
+    const historicalId = randomUUID(), foreignId = randomUUID();
     await ctx.db.insert(issues).values([
       ...rows.map((row, index) => ({ ...row, status: "todo", updatedAt: new Date(2026, 9, 13, 0, index) })),
-      { companyId: other.companyId, title: "Visibility other company", createdByUserId: other.userId },
-      { companyId, title: "Visibility private task", createdByUserId: other.userId, visibility: "private" },
+      { id: foreignId, companyId: other.companyId, title: "Visibility other company", createdByUserId: other.userId },
+      { id: historicalId, companyId, title: "Visibility historical task", createdByUserId: other.userId, visibility: "private", updatedAt: new Date(2026, 9, 13, 0, 30) },
     ]);
     const app = routeApp(ctx.db, actor, issueRoutes);
     const path = `/api/companies/${companyId}/issues`;
     const defaults = await request(app).get(`${path}?includeRoutineExecutions=true`).expect(200);
-    expect(defaults.body).toHaveLength(rows.length);
+    expect(defaults.body.map((row: { id: string }) => row.id).sort()).toEqual([...rows.map(row => row.id), historicalId].sort());
     for (const view of ["", "&view=compact"]) {
       const first = await request(app).get(`${path}?includeAgentCreatedTasks=false&q=Visibility&sortField=updated&limit=2${view}`).expect(200);
       const second = await request(app).get(`${path}?includeAgentCreatedTasks=false&q=Visibility&sortField=updated&limit=2&offset=2${view}`).expect(200);
       expect(first.body).toHaveLength(2);
-      expect(second.body).toHaveLength(1);
+      expect(second.body).toHaveLength(2);
+      const pagedIds = [...first.body, ...second.body].map((row: { id: string }) => row.id);
+      expect(new Set(pagedIds).size).toBe(4);
+      expect(pagedIds).toContain(historicalId);
+      expect(pagedIds).not.toContain(foreignId);
       expect([...first.body, ...second.body].every((issue: Parameters<typeof isAgentCreatedIssue>[0]) => !isAgentCreatedIssue(issue))).toBe(true);
     }
     await request(app).get(`${path}?includeAgentCreatedTasks=invalid`).expect(400);
@@ -109,7 +115,7 @@ describeEmbeddedPostgres("issue creation visibility", () => {
           : name === "legacySender" ? { version: 1 as const, sections: [{ title: "GitHub sender", rows: [{ type: "key_value" as const, label: "Provider ID", value: "external-user" }] }] } : null,
       })),
     ).returning();
-    const [appRow] = await ctx.db.insert(toolApplications).values({ companyId, name: "Chat", type: "mcp_http" }).returning();
+    const [appRow] = await ctx.db.insert(toolApplications).values({ companyId, name: "Chat", type: "mcp" }).returning();
     const [connection] = await ctx.db.insert(toolConnections).values({ companyId, applicationId: appRow!.id, name: "GitHub", uid: randomUUID(), transport: "mcp_remote", authKind: "api_key" }).returning();
     const [endpoint] = await ctx.db.insert(chatEndpoints).values({ companyId, connectionId: connection!.id, assignedAgentId: agent!.id, provider: "github", publicId: randomUUID(), sponsorUserId: userId }).returning();
     const conversations = await ctx.db.insert(chatConversations).values(["legacyLink", "outbound"].map((name) => ({
@@ -124,16 +130,16 @@ describeEmbeddedPostgres("issue creation visibility", () => {
     await ctx.db.insert(issueComments).values(names.map((name) => ({ companyId, issueId: ids[name]!, body: "New agent result", createdAt: newer })));
     const app = routeApp(ctx.db, actor, issueRoutes);
     const path = `/api/companies/${companyId}/issues`;
-    const expected = [ids.direct, ids.outbound, ids.human].sort();
+    const expected = [ids.direct, ids.outbound, ids.human, ids.private].sort();
     for (const view of ["", "&view=compact"]) {
       const mine = await request(app).get(`${path}?touchedByUserId=me&includeRoutineExecutions=true${view}`).expect(200);
       expect(mine.body.map((issue: { id: string }) => issue.id).sort()).toEqual(expected);
       const unread = await request(app).get(`${path}?unreadForUserId=me&includeRoutineExecutions=true${view}`).expect(200);
       expect(unread.body.map((issue: { id: string }) => issue.id).sort()).toEqual(expected);
     }
+    expect(await svc.countUnreadTouchedByUser(companyId, userId)).toBe(4);
     await ctx.db.delete(issues).where(eq(issues.id, ids.private!));
     expect(await svc.countUnreadTouchedByUser(companyId, userId)).toBe(3);
-    expect((await svc.unreadInboxIssueIds(companyId, userId, sql<boolean>`true`)).sort()).toEqual(expected);
     await ctx.db.insert(issueComments).values({ companyId, issueId: ids.github!, authorUserId: userId, body: "Direct API reply" });
     const beforeReply = await request(app).get(`${path}?includeRoutineExecutions=true&inboxArchivedByUserId=me`).expect(200);
     const imported = beforeReply.body.find((issue: { id: string }) => issue.id === ids.slack);
@@ -158,7 +164,7 @@ describeEmbeddedPostgres("issue creation visibility", () => {
     const path = `/api/companies/${companyId}/issues`;
     for (const filter of ["touchedByUserId=me", "unreadForUserId=me", "includeAgentCreatedTasks=false&includeParticipatedTasks=true"]) {
       const result = await request(app).get(`${path}?${filter}`).expect(200);
-      expect(result.body.map((issue: { id: string }) => issue.id).sort()).toEqual([ids.question, ids.confirmation].sort());
+      expect(result.body.map((issue: { id: string }) => issue.id).sort()).toEqual([ids.question, ids.confirmation, ids.private].sort());
       if (!filter.includes("includeParticipatedTasks")) {
         expect(result.body.every((issue: { isUnreadForMe: boolean }) => issue.isUnreadForMe)).toBe(true);
       }
@@ -166,7 +172,7 @@ describeEmbeddedPostgres("issue creation visibility", () => {
     const svc = issueService(ctx.db);
     await svc.markRead(companyId, ids.question!, userId);
     const unread = await request(app).get(`${path}?unreadForUserId=me`).expect(200);
-    expect(unread.body.map((issue: { id: string }) => issue.id)).toEqual([ids.confirmation]);
+    expect(unread.body.map((issue: { id: string }) => issue.id).sort()).toEqual([ids.confirmation, ids.private].sort());
     for (const interaction of requests) await ctx.db.update(issueThreadInteractions).set({ status: "accepted" }).where(eq(issueThreadInteractions.id, interaction.id));
     const resolved = await request(app).get(`${path}?touchedByUserId=me`).expect(200);
     expect(resolved.body).toEqual([]);
@@ -202,7 +208,7 @@ describeEmbeddedPostgres("issue creation visibility", () => {
     expect(read.body[0].isUnreadForMe).toBe(false);
   });
 
-  it.each(["request_checkbox_confirmation", "request_item_verdicts"] as const)("resurfaces archived automatic work for an addressed %s", async (kind) => {
+  it.each(["request_checkbox_confirmation", "request_item_verdicts"] as const)("resurfaces historically archived automatic work for an addressed %s", async (kind) => {
     const { companyId, userId, actor } = await seedCompanyWithBoardAccess(ctx.db, "Archived requests");
     await ctx.db.insert(authUsers).values({ id: userId, name: "Recipient", email: `${userId}@example.test`, createdAt: new Date(), updatedAt: new Date() });
     const [agent] = await ctx.db.insert(agents).values({ companyId, name: "Requester", role: "engineer", adapterType: "process" }).returning();
@@ -212,7 +218,9 @@ describeEmbeddedPostgres("issue creation visibility", () => {
     }))).returning();
     const svc = issueService(ctx.db);
     for (const task of tasks) {
-      await svc.archiveInbox(companyId, task.id, userId, new Date("2026-01-02"));
+      // Preserve the historical archive shape: today's archive action closes
+      // Up Next work, while older open archived tasks must still resurface.
+      await ctx.db.insert(issueInboxArchives).values({ companyId, issueId: task.id, userId, archivedAt: new Date("2026-01-02") });
       await svc.markRead(companyId, task.id, userId, new Date("2026-01-02"));
     }
     const app = routeApp(ctx.db, actor, issueRoutes);
@@ -261,7 +269,7 @@ describeEmbeddedPostgres("issue creation visibility", () => {
     await ctx.db.insert(issueThreadInteractions).values(names.map((name) => ({
       companyId, issueId: ids[name]!, kind: "ask_user_questions", addresseeUserId: userId,
       effectiveResolverPolicy: "human_only" as const, createdAt: new Date("2026-01-02"),
-      payload: { version: 1 as const, questions: [], ...(name === "authorization" ? { connectionAuthorization: {} } : {}),
+      payload: { version: 1 as const, ...(name === "authorization" ? { connectionAuthorization: {} } : {}),
         questionSet: { schema: "paperclip.question_set.v1" as const, questions: [{ id: "answer", prompt: "What result do you need?", answerMode: "text" as const, required: true }] } },
     })));
     await ctx.db.insert(issueComments).values(["historical", "authorization"].map((name) => ({
@@ -274,6 +282,73 @@ describeEmbeddedPostgres("issue creation visibility", () => {
       expect(result.body.map((row: { id: string }) => row.id).sort()).toEqual([ids.current, ids.authorization].sort());
     }
     expect(await issueService(ctx.db).countUnreadTouchedByUser(companyId, userId)).toBe(2);
+  });
+
+  it("isolates sidebar and full response shapes while enforcing company scope and bounded IDs", async () => {
+    const { companyId, userId, actor } = await seedCompanyWithBoardAccess(ctx.db, "Sidebar navigation");
+    const other = await seedCompanyWithBoardAccess(ctx.db, "Other sidebar company");
+    const id = randomUUID(), privateId = randomUUID(), foreignId = randomUUID();
+    await ctx.db.insert(issues).values([
+      { id, companyId, title: "Visible sidebar task", description: "Full-only conversation content", createdByUserId: userId },
+      { id: privateId, companyId, title: "Private sidebar task", visibility: "private", createdByUserId: other.userId },
+      { id: foreignId, companyId: other.companyId, title: "Foreign sidebar task", createdByUserId: other.userId },
+    ]);
+    const app = routeApp(ctx.db, actor, issueRoutes);
+    const path = `/api/companies/${companyId}/issues?ids=${[id, privateId, foreignId].join(",")}&includeAgentCreatedTasks=true&archiveState=all&limit=250`;
+    const [sidebar, full] = await Promise.all([request(app).get(`${path}&view=sidebar`), request(app).get(path)]);
+    expect(sidebar.status).toBe(200); expect(full.status).toBe(200);
+    for (const response of [sidebar, full]) {
+      expect(response.body.map((row: { id: string }) => row.id).sort()).toEqual([id, privateId].sort());
+    }
+    expect(sidebar.body.every((row: object) => !("description" in row))).toBe(true);
+    expect(sidebar.body.find((row: { id: string }) => row.id === id))
+      .toMatchObject({ navigationPaused: false, title: "Visible sidebar task" });
+    expect(sidebar.body.find((row: { id: string }) => row.id === id)?.lastActivityAt).toEqual(expect.any(String));
+    expect(sidebar.body.find((row: { id: string }) => row.id === id)?.lastActivityAt).toBe(full.body.find((row: { id: string }) => row.id === id)?.lastActivityAt);
+    expect(full.body.find((row: { id: string }) => row.id === id)?.description).toBe("Full-only conversation content");
+    expect((await request(app).get(`/api/companies/${companyId}/issues?view=sidebar&ids=invalid`)).status).toBe(422);
+    expect((await request(app).get(`/api/companies/${companyId}/issues?view=sidebar&limit=251`)).status).toBe(422);
+    expect((await request(app).get(`/api/companies/${companyId}/issues?view=sidebar&ids=${Array(251).fill(id).join(",")}`)).status).toBe(422);
+  });
+
+  it("projects live inherited pauses for new and reparented children rather than stale hold membership", async () => {
+    const { companyId, userId, actor } = await seedCompanyWithBoardAccess(ctx.db, "Sidebar pause gates");
+    const parent = randomUUID(), child = randomUUID(), added = randomUUID();
+    await ctx.db.insert(issues).values([
+      { id: parent, companyId, title: "Paused parent", createdByUserId: userId },
+      { id: child, companyId, title: "Snapshot child", parentId: parent, createdByUserId: userId },
+    ]);
+    await issueTreeControlService(ctx.db).createHold(companyId, parent, { mode: "pause", reason: null, actor: { actorType: "user", actorId: userId, userId } });
+    await ctx.db.insert(issues).values({ id: added, companyId, title: "New child", parentId: parent, createdByUserId: userId });
+    const app = routeApp(ctx.db, actor, issueRoutes);
+    const path = `/api/companies/${companyId}/issues?view=sidebar&ids=${child},${added}&includeAgentCreatedTasks=true`;
+    const paused = await request(app).get(path);
+    expect(paused.status).toBe(200);
+    expect(paused.body).toHaveLength(2);
+    expect(paused.body.every((row: { navigationPaused: boolean }) => row.navigationPaused)).toBe(true);
+    await ctx.db.update(issues).set({ parentId: null }).where(eq(issues.id, child));
+    const moved = await request(app).get(path);
+    expect(moved.body.find((row: { id: string }) => row.id === child).navigationPaused).toBe(false);
+    expect(moved.body.find((row: { id: string }) => row.id === added).navigationPaused).toBe(true);
+  });
+
+  it("keeps hidden discovery a company-scoped board sidebar opt-in", async () => {
+    const { companyId, userId, actor } = await seedCompanyWithBoardAccess(ctx.db, "Hidden sidebar navigation");
+    const other = await seedCompanyWithBoardAccess(ctx.db, "Other hidden owner");
+    const hidden = randomUUID(), privateHidden = randomUUID(), foreignHidden = randomUUID();
+    await ctx.db.insert(issues).values([
+      { id: hidden, companyId, title: "Hidden own task", createdByUserId: userId, hiddenAt: new Date() },
+      { id: privateHidden, companyId, title: "Private hidden task", createdByUserId: other.userId, visibility: "private", hiddenAt: new Date() },
+      { id: foreignHidden, companyId: other.companyId, title: "Foreign hidden task", createdByUserId: other.userId, hiddenAt: new Date() },
+    ]);
+    const app = routeApp(ctx.db, actor, issueRoutes);
+    const path = `/api/companies/${companyId}/issues?ids=${hidden},${privateHidden},${foreignHidden}&includeAgentCreatedTasks=true`;
+    expect((await request(app).get(`${path}&view=sidebar`)).body).toEqual([]);
+    expect((await request(app).get(`${path}&includeHidden=true`)).body).toEqual([]);
+    const opted = await request(app).get(`${path}&view=sidebar&includeHidden=true`);
+    expect(opted.status).toBe(200);
+    expect(opted.body.map((row: { id: string }) => row.id).sort()).toEqual([hidden, privateHidden].sort());
+    expect(opted.body.every((row: { hiddenAt: string | null }) => Boolean(row.hiddenAt))).toBe(true);
   });
 
 });

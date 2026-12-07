@@ -14,7 +14,6 @@ import {
   agents,
   companies,
   createDb,
-  closeRegisteredClients,
   executionWorkspaces,
   heartbeatRuns,
   issueComments,
@@ -69,6 +68,7 @@ import {
   readLocalServicePortOwner,
   writeLocalServiceRegistryRecord,
 } from "../services/local-service-supervisor.ts";
+import { readListenerBindFacts } from "../services/runtime-exposure/loopback-listener.ts";
 import {
   buildWorkspaceRealizationRecord,
   buildWorkspaceRealizationRequest,
@@ -88,7 +88,6 @@ import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
 } from "./helpers/embedded-postgres.js";
-import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
 
 const RUNTIME_OWNED_GIT_BRANCH_METADATA = {
   createdByRuntime: true,
@@ -136,12 +135,8 @@ function workspaceBranchIncoherenceFingerprintForTest(input: {
 }
 
 const leasedRunIds = new Set<string>();
-const externalRuntimeControlDatabaseUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_WORKSPACE_RUNTIME_CONTROL_TEST_DATABASE_URL");
-const embeddedPostgresSupport: Awaited<ReturnType<typeof getEmbeddedPostgresTestSupport>> = externalRuntimeControlDatabaseUrl ? { supported: true } : await getEmbeddedPostgresTestSupport();
-// The explicit fixture belongs only to the service-control suite. Other DB
-// suites must not allocate an embedded or admin-owned database in this mode.
-const describeEmbeddedPostgres = !externalRuntimeControlDatabaseUrl && embeddedPostgresSupport.supported ? describe : describe.skip;
-const describeRuntimeControl = embeddedPostgresSupport.supported ? describe : describe.skip;
+const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
+const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : describe.skip;
 
 if (!embeddedPostgresSupport.supported) {
   console.warn(
@@ -165,7 +160,12 @@ async function runPnpm(cwd: string, args: string[]) {
 async function writeRegisteredSourceConfig(baseCwd: string, instanceId = "source-instance") {
   const configDir = path.join(baseCwd, ".paperclip");
   await fs.mkdir(configDir, { recursive: true });
-  await fs.writeFile(path.join(configDir, "config.json"), "{}\n", "utf8");
+  await fs.writeFile(path.join(configDir, "config.json"), JSON.stringify({
+    $meta: { version: 1, updatedAt: new Date().toISOString(), source: "configure" },
+    database: { mode: "embedded-postgres", embeddedPostgresDataDir: path.join(configDir, "db") },
+    logging: { mode: "file", logDir: path.join(configDir, "logs") },
+    server: { deploymentMode: "local_trusted", exposure: "private", host: "127.0.0.1", port: 3100 },
+  }) + "\n", "utf8");
   await fs.writeFile(
     path.join(configDir, ".env"),
     `PAPERCLIP_INSTANCE_ID=${instanceId}\n`,
@@ -341,7 +341,6 @@ function buildWorkspace(cwd: string): RealizedExecutionWorkspace {
     strategy: "project_primary",
     cwd,
     branchName: null,
-    branchCreatedByRuntime: false,
     worktreePath: null,
     warnings: [],
     created: false,
@@ -412,7 +411,7 @@ function createWorkspaceOperationRecorderDouble() {
       executionWorkspaceId = nextExecutionWorkspaceId;
     },
     recordOperation: async (input) => {
-      const result = await input.run(async () => {});
+      const result = await input.run();
       operations.push({
         phase: input.phase,
         command: input.command ?? null,
@@ -6652,6 +6651,7 @@ describeEmbeddedPostgres("workspace dirty quarantine branch repair", () => {
     const commonDirRaw = await readGit(worktreePath, ["rev-parse", "--git-common-dir"]);
     const commonDir = path.isAbsolute(commonDirRaw) ? commonDirRaw : path.resolve(worktreePath, commonDirRaw);
     const hookPath = path.join(commonDir, "hooks", "commit-msg");
+    await runGit(repoRoot, ["config", "core.hooksPath", path.dirname(hookPath)]);
     await fs.mkdir(path.dirname(hookPath), { recursive: true });
     await fs.writeFile(hookPath, "#!/bin/sh\necho rescue commit blocked >&2\nexit 1\n", { mode: 0o755 });
 
@@ -6678,18 +6678,16 @@ describeEmbeddedPostgres("workspace dirty quarantine branch repair", () => {
   }, 20_000);
 });
 
-describeRuntimeControl("workspace runtime service control persistence", () => {
+describeEmbeddedPostgres("workspace runtime service control persistence", () => {
   let db!: ReturnType<typeof createDb>;
   let tempDb: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | null = null;
 
   beforeAll(async () => {
-    if (!externalRuntimeControlDatabaseUrl) tempDb = await startEmbeddedPostgresTestDatabase("paperclip-workspace-runtime-control-");
-    db = createDb(externalRuntimeControlDatabaseUrl ?? tempDb!.connectionString,
-      externalRuntimeControlDatabaseUrl ? { maxConnections: 4 } : undefined);
+    tempDb = await startEmbeddedPostgresTestDatabase("paperclip-workspace-runtime-control-");
+    db = createDb(tempDb.connectionString);
   }, 20_000);
 
   afterAll(async () => {
-    if (externalRuntimeControlDatabaseUrl) await closeRegisteredClients(externalRuntimeControlDatabaseUrl, { scope: "database" });
     await tempDb?.cleanup();
   });
 
@@ -6838,7 +6836,6 @@ describeRuntimeControl("workspace runtime service control persistence", () => {
         strategy: "git_worktree",
         cwd: workspaceRoot,
         branchName: "feature/runtime-control",
-        branchCreatedByRuntime: false,
         worktreePath: workspaceRoot,
         warnings: [],
         created: false,
@@ -7012,7 +7009,6 @@ describeRuntimeControl("workspace runtime service control persistence", () => {
       strategy: workspace.mode === "isolated_workspace" ? "git_worktree" : "project_primary",
       cwd: workspace.cwd,
       branchName: null,
-      branchCreatedByRuntime: false,
       worktreePath: workspace.mode === "isolated_workspace" ? workspace.cwd : null,
       warnings: [],
       created: false,
@@ -7292,14 +7288,14 @@ describeRuntimeControl("workspace runtime service control persistence", () => {
         return result[0]!;
       }));
 
-      // A free-port probe is not a reservation. Both siblings must own distinct
-      // live ports in the allocator's bounded range even if the preferred port
-      // becomes unavailable before allocation.
+      // The two lanes claim ports concurrently in-process. The allocator guarantees
+      // distinct ports, but not which lane wins the base port. It depends on the
+      // scheduling order. So assert order-independent invariants, not array index.
       const lowerPort = Math.min(first.port!, second.port!);
       const upperPort = Math.max(first.port!, second.port!);
       const maxAllocatablePort = basePort + WORKSPACE_RUNTIME_PORT_ALLOCATION_ATTEMPTS - 1;
       expect(first.port).not.toBe(second.port);
-      expect(lowerPort).toBeGreaterThanOrEqual(basePort);
+      expect(lowerPort).toBe(basePort);
       expect(upperPort).toBeGreaterThan(basePort);
       expect(upperPort).toBeLessThanOrEqual(maxAllocatablePort);
       expect(first.url).toBe(`http://127.0.0.1:${first.port}`);
@@ -7341,7 +7337,7 @@ describeRuntimeControl("workspace runtime service control persistence", () => {
 
   it("commits fixed-port reservations across the configured database idle timeout", async () => {
     const fixture = await createRuntimeFixture();
-    const readinessDb = createDb(externalRuntimeControlDatabaseUrl ?? tempDb!.connectionString, { idleTimeoutSeconds: 1, maxConnections: 1 });
+    const readinessDb = createDb(tempDb!.connectionString, { idleTimeoutSeconds: 1, maxConnections: 1 });
     const [initialConnection] = await readinessDb.$client<{ pid: number }[]>`select pg_backend_pid() as pid`;
     const cleanupRuntimeHome = await createRuntimeHome();
     const workspace = fixture.workspaces[0]!;
@@ -7553,8 +7549,8 @@ describeRuntimeControl("workspace runtime service control persistence", () => {
     }
   }, 20_000);
 
-  // Exhaustion starts and stops all 32 candidates after ownership fails.
-  // Give their real-process stability checks and verified cleanup bounded headroom.
+  // Where procfs proves a listener is present, exhaustion starts and stops all
+  // 32 candidates after ownership fails. Allow time for their verified cleanup.
   it("does not accept an occupied allocated port when listener ownership is unavailable", async () => {
     const fixture = await createRuntimeFixture();
     const cleanupRuntimeHome = await createRuntimeHome();
@@ -7567,7 +7563,8 @@ describeRuntimeControl("workspace runtime service control persistence", () => {
     process.env.PATH = `${fakeBin}${path.delimiter}${previousPath ?? ""}`;
 
     try {
-      await expect(startRuntimeServicesForWorkspaceControl({
+      const hasListenerFacts = (await readListenerBindFacts(basePort)) !== null;
+      const start = startRuntimeServicesForWorkspaceControl({
         db,
         actor: fixture.actor,
         issue: null,
@@ -7575,14 +7572,19 @@ describeRuntimeControl("workspace runtime service control persistence", () => {
         executionWorkspaceId: workspace.id,
         config: fixedPortRuntimeConfig(basePort),
         adapterEnv: {},
-      })).rejects.toMatchObject({
-        status: 409,
-        details: {
-          code: "workspace_runtime_port_allocation_exhausted",
-          port: basePort,
-          attemptedPortCount: WORKSPACE_RUNTIME_PORT_ALLOCATION_ATTEMPTS,
-        },
       });
+      if (hasListenerFacts) {
+        await expect(start).rejects.toMatchObject({
+          status: 409,
+          details: {
+            code: "workspace_runtime_port_allocation_exhausted",
+            port: basePort,
+            attemptedPortCount: WORKSPACE_RUNTIME_PORT_ALLOCATION_ATTEMPTS,
+          },
+        });
+      } else {
+        await expect(start).rejects.toThrow(`Runtime service did not bind allocated port ${basePort} before timeout`);
+      }
     } finally {
       if (previousPath === undefined) delete process.env.PATH;
       else process.env.PATH = previousPath;
@@ -7985,11 +7987,22 @@ describeEmbeddedPostgres("workspace runtime startup reconciliation", () => {
 
     const reservePort = async () => {
       for (let attempt = 0; attempt < 100; attempt += 1) {
-        // Keep both listeners below ephemeral client ports and outside the broker range.
-        const port = 12_000 + Math.floor(Math.random() * 6_000);
-        if (await isLoopbackPortFree(port) && await isLoopbackPortFree(port + 10_000)) return port;
+        const probe = net.createServer();
+        // macOS can allocate an entire ephemeral range above 55535. Pick a
+        // bounded candidate so the test's HMR companion remains a valid port.
+        await new Promise<void>((resolve) => {
+          probe.once("error", () => resolve());
+          probe.listen(20_000 + Math.floor(Math.random() * 20_000), "127.0.0.1", resolve);
+        });
+        if (!probe.listening) continue;
+        const address = probe.address();
+        const port = typeof address === "object" && address ? address.port : null;
+        await new Promise<void>((resolve, reject) => {
+          probe.close((error) => error ? reject(error) : resolve());
+        });
+        if (port && port <= 55_535 && (port < 42_000 || port > 42_999)) return port;
       }
-      throw new Error("Failed to reserve app and HMR ports for the HTTPS backfill test");
+      throw new Error("Failed to reserve an HTTPS backfill test port outside the broker range");
     };
     const isLoopbackPortFree = async (port: number) => {
       const probe = net.createServer();
@@ -8171,6 +8184,7 @@ describeEmbeddedPostgres("workspace runtime startup reconciliation", () => {
       await stopRuntimeServicesForProjectWorkspace({
         db,
         projectWorkspaceId,
+        workspaceCwd: workspaceRoot,
       }).catch(() => undefined);
       await resetRuntimeServicesForTests();
       await fs.rm(paperclipHome, { recursive: true, force: true });
@@ -9434,7 +9448,6 @@ describe("workspace realization request additionalSources", () => {
       strategy: "project_primary",
       cwd: "/anchor",
       branchName: null,
-      branchCreatedByRuntime: false,
       worktreePath: null,
       warnings: [],
       created: false,

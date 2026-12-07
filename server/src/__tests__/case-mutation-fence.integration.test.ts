@@ -40,12 +40,11 @@ describePostgres("case REST mutation fencing", () => {
   });
 
   async function fixture(runtimeMode: "native" | "legacy") {
-    const companyId = randomUUID(), agentId = randomUUID(), recipientId = randomUUID(), runId = randomUUID();
+    const companyId = randomUUID(), agentId = randomUUID(), runId = randomUUID();
     const prefix = `F${companyId.slice(0, 6).toUpperCase()}`;
     await db.insert(companies).values({ id: companyId, name: "Case mutation fence", issuePrefix: prefix });
     await db.insert(agents).values([
       { id: agentId, companyId, name: "Case author", role: "ceo", status: "active", adapterType: "process" },
-      { id: recipientId, companyId, name: "Successor", role: "engineer", reportsTo: agentId, status: "active", adapterType: "process" },
     ]);
     const [source] = await db.insert(issues).values({ companyId, title: "Workflow source", assigneeAgentId: agentId, status: "in_progress" }).returning();
     const [reference] = await db.insert(issues).values({ companyId, title: "Unchanged reference task", status: "todo" }).returning();
@@ -98,7 +97,7 @@ describePostgres("case REST mutation fencing", () => {
     const authorization = `Bearer ${createLocalAgentJwt(agentId, companyId, "process", runId)}`;
     const acceptHandoff = async () => {
       const response = await http.post(`/api/companies/${companyId}/case-handoffs`).set("Authorization", authorization)
-        .send({ idempotencyKey: randomUUID(), case: { id: workflow!.id }, toAgentId: recipientId,
+        .send({ idempotencyKey: randomUUID(), case: { id: workflow!.id }, toAgentId: agentId,
           phase: "verification", instructions: "Verify the saved findings.", expectedHandoffVersion: 0,
           expectedIssueStatusVersion: source!.statusVersion }).expect(202);
       expect(response.body).toMatchObject({ state: "awaiting_release", taskId: source!.id, callerMustYield: true });

@@ -221,7 +221,7 @@ describe("IssueWorkspaceCard", () => {
 
     const selects = container.querySelectorAll("select");
     expect(selects).toHaveLength(1);
-    expect(container.querySelector("button[role='combobox']")?.textContent).toContain("Issue sandbox");
+    expect(Array.from(container.querySelectorAll("button[role='combobox']")).map(button => button.textContent).join(" ")).toContain("Issue sandbox");
 
     const saveButton = Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("Save"));
     expect(saveButton).not.toBeUndefined();
@@ -285,7 +285,7 @@ describe("IssueWorkspaceCard", () => {
 
     const selects = container.querySelectorAll("select");
     expect(selects).toHaveLength(1);
-    expect(container.querySelector("button[role='combobox']")?.textContent).toContain("Issue sandbox");
+    expect(Array.from(container.querySelectorAll("button[role='combobox']")).map(button => button.textContent).join(" ")).toContain("Issue sandbox");
     expect(container.textContent).not.toContain("Project default environment");
 
     act(() => {

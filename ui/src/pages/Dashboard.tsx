@@ -35,7 +35,6 @@ import { Bot, CircleDot, DollarSign, ShieldCheck, LayoutDashboard, PauseCircle }
 import { ActiveAgentsPanel } from "../components/ActiveAgentsPanel";
 import { ChartCard, RunActivityChart, PriorityChart, IssueStatusChart, SuccessRateChart } from "../components/ActivityCharts";
 import { PageSkeleton } from "../components/PageSkeleton";
-import { QueryErrorState, useQueryView } from "../components/QueryView";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InlineBanner } from "../components/InlineBanner";
@@ -170,13 +169,11 @@ export function Dashboard() {
     queryKey: dashboardQueryKey,
     enabled: !!selectedCompanyId,
   });
-  const dashboardQuery = useQuery({
+  const { data, isLoading, error, dataUpdatedAt: dashboardUpdatedAt } = useQuery({
     queryKey: dashboardQueryKey,
     queryFn: () => dashboardApi.summary(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
-  const { data, isLoading, dataUpdatedAt: dashboardUpdatedAt } = dashboardQuery;
-  const dashboardView = useQueryView(dashboardQuery);
   usePublishSharedQueryData(sharedDashboard, data, dashboardUpdatedAt);
 
   const activityQueryKey = [...queryKeys.activity(selectedCompanyId!), { limit: DASHBOARD_ACTIVITY_LIMIT }] as const;
@@ -315,21 +312,8 @@ export function Dashboard() {
     );
   }
 
-  // An outage before the first load shows the skeleton; loaded data stays on
-  // screen through a failed refetch, and only a real failure replaces it.
-  if (isLoading || dashboardView.kind === "reconnecting") {
+  if (isLoading) {
     return <PageSkeleton variant="dashboard" />;
-  }
-  if (dashboardView.kind === "error") {
-    return (
-      <QueryErrorState
-        size="page"
-        error={dashboardView.error}
-        action="load the dashboard"
-        onRetry={dashboardView.retry}
-        retrying={dashboardView.isFetching}
-      />
-    );
   }
 
   // Same rule as the auto-offer above: a list still being refreshed may be the
@@ -342,6 +326,8 @@ export function Dashboard() {
 
   return (
     <div className="space-y-6">
+      {error && <p className="text-sm text-destructive">{error.message}</p>}
+
       {pausedBanner?.kind === "imported" ? (
         <InlineBanner
           tone="warning"
@@ -405,7 +391,7 @@ export function Dashboard() {
                     {data.budgets.activeIncidents} active budget incident{data.budgets.activeIncidents === 1 ? "" : "s"}
                   </p>
                   <p className="text-xs text-red-900/70 dark:text-red-100/70">
-                    {data.budgets.pausedAgents} agents paused · {data.budgets.pausedProjects} projects paused · {data.budgets.pendingApprovals} pending budget approvals
+                    {data.budgets.pausedAgents} agents paused · {data.budgets.pausedProjects} projects paused
                   </p>
                 </div>
               </div>
@@ -460,22 +446,15 @@ export function Dashboard() {
             <MetricCard
               appearance={designSandbox ? "card" : "plain"}
               icon={ShieldCheck}
-              value={data.pendingApprovals + data.budgets.pendingApprovals}
-              label="Pending Approvals"
-              to="/approvals"
-              description={
-                <span>
-                  {data.budgets.pendingApprovals > 0
-                    ? `${data.budgets.pendingApprovals} budget overrides awaiting board review`
-                    : "Awaiting board review"}
-                </span>
-              }
+              value={data.budgets.activeIncidents}
+              label="Budget Incidents"
+              to="/costs"
             />
           </div>
 
           <SmokeLabDashboardCard companyId={selectedCompanyId!} />
 
-          <div className={cn("grid grid-cols-2 gap-4", SHOW_TASK_PRIORITY_UI ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
+          <div className={cn("grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2", SHOW_TASK_PRIORITY_UI ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
             <ChartCard title="Run Activity" subtitle="Last 14 days">
               <RunActivityChart activity={data.runActivity} />
             </ChartCard>
@@ -498,7 +477,7 @@ export function Dashboard() {
             context={{ companyId: selectedCompanyId }}
             className="grid gap-4 md:grid-cols-2"
             // design-allow(card-pattern): class-string prop consumed by the plugin outlet; a component can't be passed here (C5a Run 3)
-            itemClassName="rounded-lg border bg-card p-4 shadow-sm"
+            itemClassName="rounded-lg border bg-workspace-panel p-4 shadow-sm"
           />
 
           <div className="grid md:grid-cols-2 gap-4">
@@ -508,7 +487,7 @@ export function Dashboard() {
                 <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
                   Recent Activity
                 </h3>
-                <Card className="@container block py-0 divide-y divide-border overflow-hidden">
+                <Card className="@container block bg-workspace-panel py-0 divide-y divide-border overflow-hidden">
                   {designSandbox ? <ActivityList events={recentActivity} agentMap={agentMap} userProfileMap={userProfileMap} entityNameMap={entityNameMap} entityTitleMap={entityTitleMap} rowClassName={event => animatedActivityIds.has(event.id) ? "activity-row-enter" : undefined} /> : recentActivity.map((event) => (
                     <ActivityRow
                       key={event.id}
@@ -530,13 +509,13 @@ export function Dashboard() {
                 Recent Tasks
               </h3>
               {recentIssues.length === 0 ? (
-                <Card className="block p-4">
+                <Card className="block bg-workspace-panel p-4">
                   <p className="text-sm text-muted-foreground">No tasks yet.</p>
                 </Card>
               ) : (
-                designSandbox ? <Card className="block overflow-hidden py-0">
+                designSandbox ? <Card className="block overflow-hidden bg-workspace-panel py-0">
                   <TaskSummaryList issues={recentIssues.slice(0, 10)} />
-                </Card> : <Card className="@container block py-0 divide-y divide-border overflow-hidden">
+                </Card> : <Card className="@container block bg-workspace-panel py-0 divide-y divide-border overflow-hidden">
                   {recentIssues.slice(0, 10).map((issue) => (
                     <Link
                       key={issue.id}
@@ -545,7 +524,7 @@ export function Dashboard() {
                     >
                       <div className="flex items-start gap-2 @xl:grid @xl:grid-cols-(--dashboard-task-list-columns) @xl:items-baseline">
                         <span className="flex size-6 shrink-0 items-center justify-end @xl:self-center">
-                          <StatusIcon status={issue.status} displayStatus={issue.displayStatus} externalConversationState={issue.externalConversationState} blockerAttention={issue.blockerAttention} />
+                          <StatusIcon unread={issue.isUnreadForMe} status={issue.status} externalConversationState={issue.externalConversationState} blockerAttention={issue.blockerAttention} />
                         </span>
                         <span className="flex min-w-0 flex-1 flex-col gap-1 @xl:contents">
                           <span className="flex min-w-0 items-baseline gap-2 @xl:contents">

@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArchiveRestore, MoreHorizontal, Plus, ShieldCheck, Users } from "lucide-react";
+import { ArchiveRestore, MoreVertical, Plus, ShieldCheck, Users } from "lucide-react";
 import type { ToolProfileWithDetails } from "@paperclipai/shared";
 import { useNavigate } from "@/lib/router";
 import { toolsApi } from "@/api/tools";
 import { queryKeys } from "@/lib/queryKeys";
 import { cn } from "@/lib/utils";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -25,7 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/context/ToastContext";
 import { EffectiveAgentPanel } from "../ProfilesTab";
-import { LoadingState, RelativeTime, ToolsPageHeader } from "../shared";
+import { ErrorState, LoadingState, RelativeTime, ToolsPageHeader } from "../shared";
 import { ProfileActionDialog, type ProfileActionDialogKind } from "./ProfileActionDialog";
 import { TEMPLATES, type TemplateKey } from "./profile-model";
 import { useProfilesData } from "./useProfilesData";
@@ -57,7 +56,6 @@ export function ProfilesIndex({
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
   const { profiles, agents } = useProfilesData(companyId);
-  const profilesView = useQueryView(profiles);
   const [resolverOpen, setResolverOpen] = useState(Boolean(initialResolverOpen));
   const [statusFilter, setStatusFilter] = useState<"active" | "archived">(initialStatusFilter ?? "active");
   const [actionDialog, setActionDialog] = useState<{
@@ -156,7 +154,7 @@ export function ProfilesIndex({
     </Sheet>
   );
 
-  if (profiles.isLoading || profilesView.kind === "reconnecting") {
+  if (profiles.isLoading) {
     return (
       <div className="space-y-5">
         {header}
@@ -164,16 +162,11 @@ export function ProfilesIndex({
       </div>
     );
   }
-  if (profilesView.kind === "error") {
+  if (profiles.isError) {
     return (
       <div className="space-y-5">
         {header}
-        <QueryErrorState
-          error={profiles.error}
-          action="load profiles"
-          onRetry={profilesView.retry}
-          retrying={profilesView.isFetching}
-        />
+        <ErrorState error={profiles.error} onRetry={() => profiles.refetch()} />
       </div>
     );
   }
@@ -237,6 +230,7 @@ export function ProfilesIndex({
                 const open = () => navigate(draft ? `/apps/advanced/profiles/${profile.id}/edit` : `/apps/advanced/profiles/${profile.id}`);
                 return (
                   <tr
+                    data-item-actions
                     key={profile.id}
                     className="group h-10 border-b border-border last:border-0 hover:bg-accent/40"
                   >
@@ -347,13 +341,13 @@ function RowMenu({
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+      <DropdownMenuTrigger itemActions asChild>
         <button
           type="button"
           aria-label="Profile actions"
           className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-accent group-hover:opacity-100 data-[state=open]:opacity-100"
         >
-          <MoreHorizontal className="h-4 w-4" />
+          <MoreVertical className="h-4 w-4" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

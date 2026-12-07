@@ -1,4 +1,3 @@
-import { nextWorkspaceRecoveryAt } from "./system-recovery.js";
 import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { adapterAuthSessions, heartbeatRuns, issueRecoveryActions, nativeRunFinalizations, type Db } from "@paperclipai/db";
 import type { createDeliveryWorkCoordinator } from "./delivery-work-coordinator.js";
@@ -13,7 +12,6 @@ export function registerExecutionControlWork(
     queue: DeliveryQueue;
     run: () => Promise<unknown>;
     next: () => Promise<number | null>;
-    onSettled?: () => void;
   }>,
   canRun: () => boolean = () => true,
 ) {
@@ -22,10 +20,10 @@ export function registerExecutionControlWork(
     let reconciled = 0;
     let next: number | null = null;
     let earliestRunAt = 0;
-    const worker = coordinator.register(duty.queue, {
+    return coordinator.register(duty.queue, {
       retryMs: EXECUTION_RECONCILIATION_INTERVAL_MS,
       pausePassiveMaintenance: true,
-      onSettled: () => { requested += 1; duty.onSettled?.(); },
+      onSettled: () => { requested += 1; },
       run: async () => {
         if (!canRun()) { requested += 1; next = null; return; }
         const now = Date.now();
@@ -43,9 +41,8 @@ export function registerExecutionControlWork(
       hasPending: async () => reconciled !== requested,
       nextRunAt: () => next,
     });
-    return { ...worker, wake: () => { requested += 1; worker.wake(); } };
   });
-  return { ready: Promise.all(workers.map(worker => worker.ready)), wake: () => { for (const worker of workers) worker.wake(); } };
+  return { ready: Promise.all(workers.map(worker => worker.ready)) };
 }
 
 export function executionControlSchedule(db: Db) {
@@ -57,6 +54,13 @@ export function executionControlSchedule(db: Db) {
     return earliest > Date.now() ? earliest : retry();
   };
   return {
+    async childHandbacks() {
+      const rows = await db.select({ id: heartbeatRuns.id }).from(heartbeatRuns).where(and(
+        sql`${heartbeatRuns.resultJson}->'childRunHandback'->>'state' = 'pending'`,
+        sql`${heartbeatRuns.status} in ('succeeded', 'failed', 'timed_out', 'interrupted', 'cancelled')`,
+      )).limit(1);
+      return rows.length ? retry() : null;
+    },
     async finalization() {
       const [native, legacy] = await Promise.all([
         db.select({ at: nativeRunFinalizations.controlDeadlineAt }).from(nativeRunFinalizations)
@@ -65,10 +69,6 @@ export function executionControlSchedule(db: Db) {
           .where(isNotNull(heartbeatRuns.executionControlDeadlineAt)).orderBy(asc(heartbeatRuns.executionControlDeadlineAt)).limit(1),
       ]);
       return deadline([native[0]?.at, legacy[0]?.at]);
-    },
-    async workspaceRecovery() {
-      const at = await nextWorkspaceRecoveryAt(db);
-      return at === null ? null : deadline([new Date(at)]);
     },
     async replacement() {
       const rows = await db.select({ id: heartbeatRuns.id }).from(heartbeatRuns)

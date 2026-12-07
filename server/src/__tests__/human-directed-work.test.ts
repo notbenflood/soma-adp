@@ -60,7 +60,7 @@ const support = await getEmbeddedPostgresTestSupport();
       companyId: f.companyId, agentId: f.agent.id, runId: current.run.id, agent: f.agent, issue,
     }) };
   }
-  async function resolve(f: Awaited<ReturnType<typeof seed>>, issue: Parameters<typeof resolveCoreTrustPreset>[0]["issue"], runId: string) {
+  async function resolve(f: Awaited<ReturnType<typeof seed>>, issue: Awaited<ReturnType<typeof task>>, runId: string) {
     return withHumanDirectedWork(db, resolveCoreTrustPreset({ companyId: f.companyId, agent: f.agent, issue }),
       { companyId: f.companyId, agentId: f.agent.id, runId });
   }
@@ -191,39 +191,28 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(await resolve(f, issue, a.run.id)).not.toHaveProperty("humanDirectedIssueId");
   });
 
-  it("revokes direction in service/plugin assignment transactions even while the old run remains running", async () => {
-    const f = await seed(); const issue = await task(f); const first = await execution(f, issue, { human: true });
-    let release!: () => void; let ready!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    const changed = new Promise<void>((resolve) => { ready = resolve; });
-    const reassignment = db.transaction(async (tx) => {
-      await issueService(db).update(issue.id, { assigneeAgentId: f.other.id }, tx);
-      ready(); await held;
-    });
-    try {
-      await Promise.race([changed, reassignment]);
-      // With the reassignment deliberately held open, reads see the old committed
-      // assignment and live run together. After commit the wake is revoked even
-      // without route-level cancellation of the run.
-      expect(await resolve(f, issue, first.run.id)).toHaveProperty("humanDirectedIssueId", issue.id);
-    } finally { release(); await reassignment; }
-    expect(await resolve(f, issue, first.run.id)).not.toHaveProperty("humanDirectedIssueId");
-    await issueService(db).update(issue.id, { assigneeAgentId: f.agent.id });
-    expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, first.run.id)))[0].status).toBe("running");
-    expect((await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, first.wake.id)))[0].status).toBe("cancelled");
-    expect(await resolve(f, issue, first.run.id)).not.toHaveProperty("humanDirectedIssueId");
-    const oldRetry = await launch(f, issue, { retryOfRunId: first.run.id });
-    expect(oldRetry.trustPreset).not.toHaveProperty("humanDirectedIssueId");
+  it("rejects service and plugin owner changes without transferring the active run's authority", async () => {
+    const f = await seed();
+    const issue = await task(f);
+    const first = await execution(f, issue, { human: true });
+    await expect(db.transaction(tx =>
+      issueService(db).update(issue.id, { assigneeAgentId: f.other.id }, tx),
+    )).rejects.toMatchObject({ status: 409 });
+    expect(await resolve(f, issue, first.run.id)).toHaveProperty("humanDirectedIssueId", issue.id);
+    const [current] = await db.select().from(issues).where(eq(issues.id, issue.id));
+    expect(current?.assigneeAgentId).toBe(f.agent.id);
+    const [run] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, first.run.id));
+    expect(run?.status).toBe("running");
     const automatic = await launch(f, issue);
     expect(automatic.trustPreset).not.toHaveProperty("humanDirectedIssueId");
-    const human = await launch(f, issue, { human: true });
-    expect(human.trustPreset).toHaveProperty("humanDirectedIssueId", issue.id);
   });
 
-  it("a late watchdog success cannot restore a request revoked by reassignment", async () => {
-    const f = await seed(); const issue = await task(f); const first = await execution(f, issue, { human: true });
-    await issueService(db).update(issue.id, { assigneeAgentId: f.other.id });
-    const completed = (await issueService(db).update(issue.id, { assigneeAgentId: f.agent.id, status: "done" }))!;
+  it("a late watchdog success cannot restore a revoked wake", async () => {
+    const f = await seed();
+    const issue = await task(f);
+    const first = await execution(f, issue, { human: true });
+    await db.update(agentWakeupRequests).set({ status: "cancelled" }).where(eq(agentWakeupRequests.id, first.wake.id));
+    const completed = (await issueService(db).update(issue.id, { status: "done" }))!;
     const watchdog = createPostgresWatchdogAdapter(db);
     expect(await watchdog.foldSourceResolvedRun(f.companyId, {
       run: { ...first.run, sourceIssueId: issue.id },
@@ -237,19 +226,24 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(retry.trustPreset).not.toHaveProperty("humanDirectedIssueId");
   });
 
-  it("retains backlog direction for a later system run and rejects stale or nonhuman assignment callbacks", async () => {
-    const f = await seed(); const issue = await task(f);
+  it("retains backlog direction for a genuine later activation and rejects stale or nonhuman callbacks", async () => {
+    const f = await seed();
+    const issue = await task(f);
     await retainBacklogHumanAssignment(db, issue, { actorType: "agent", actorId: "owner" });
-    const automatic = await execution(f, issue);
-    expect(await resolve(f, issue, automatic.run.id)).not.toHaveProperty("humanDirectedIssueId");
+    const earlier = await execution(f, issue);
+    expect(await resolve(f, issue, earlier.run.id)).not.toHaveProperty("humanDirectedIssueId");
     await retainBacklogHumanAssignment(db, issue, { actorType: "user", actorId: "owner" });
     const promoted = (await issueService(db).update(issue.id, { status: "todo" }))!;
-    expect(await resolve(f, promoted, automatic.run.id)).toHaveProperty("humanDirectedIssueId", issue.id);
-    await issueService(db).update(issue.id, { assigneeAgentId: f.other.id });
-    await issueService(db).update(issue.id, { assigneeAgentId: f.agent.id, status: "backlog" });
-    // A delayed callback holding the original issue snapshot cannot regrant.
+    const active = await execution(f, promoted);
+    await db.update(agentWakeupRequests).set({
+      reason: "issue_ready", payload: { issueId: issue.id, _paperclipWakeContext: { source: "automatic_promotion" } },
+    }).where(eq(agentWakeupRequests.id, active.wake.id));
+    expect(await resolve(f, promoted, active.run.id)).toHaveProperty("humanDirectedIssueId", issue.id);
+    expect(await resolve(f, promoted, earlier.run.id)).not.toHaveProperty("humanDirectedIssueId");
+    await issueService(db).update(issue.id, { status: "backlog" });
     await retainBacklogHumanAssignment(db, issue, { actorType: "user", actorId: "owner" });
-    expect(await resolve(f, issue, automatic.run.id)).not.toHaveProperty("humanDirectedIssueId");
+    expect((await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.reason, "issue_human_assignment")))
+      .filter(wake => wake.companyId === f.companyId)).toHaveLength(1);
   });
 
   it("does not authorize a cancelled chat or an uncommitted human request", async () => {

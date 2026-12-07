@@ -3,9 +3,30 @@ import {
   findPaperclipConfigKeyWarnings,
   mergePaperclipConfig,
   paperclipConfigSchema,
+  secretsConfigSchema,
 } from "./config-schema.js";
 
 describe("paperclip config schema", () => {
+  it("accepts a shared vault and a distinct reference-only vault per project", () => {
+    const projectId = "22222222-2222-4222-8222-222222222222";
+    const field = { name: "Production", itemId: "b".repeat(26), fieldId: "password" };
+    const binding = {
+      companyId: "11111111-1111-4111-8111-111111111111",
+      grantId: "33333333-3333-4333-8333-333333333333",
+      shared: { name: "Shared", vaultId: "a".repeat(26), fields: { SERVICE_TOKEN: [field] } },
+      projects: { [projectId]: { name: "Alto", vaultId: "c".repeat(26), fields: { SERVICE_TOKEN: [field] } } },
+      toolTemplates: ["approved.tool"],
+    };
+    expect(secretsConfigSchema.parse({ onePassword: [binding] }).onePassword).toEqual([binding]);
+    expect(secretsConfigSchema.safeParse({ onePassword: [binding, binding] }).success).toBe(false);
+    expect(secretsConfigSchema.safeParse({ onePassword: [{ ...binding, projects: { [projectId]: binding.shared } }] }).success).toBe(false);
+    for (const fields of [{ OP_SERVICE_ACCOUNT_TOKEN: [field] }, { SERVICE_TOKEN: [{ ...field, value: "synthetic" }] }]) {
+      expect(secretsConfigSchema.safeParse({
+        onePassword: [{ ...binding, shared: { ...binding.shared, fields } }],
+      }).success).toBe(false);
+    }
+  });
+
   it("defaults omitted runtime paths to legacy instance-root locations", () => {
     const parsed = paperclipConfigSchema.parse({
       $meta: {

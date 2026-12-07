@@ -4,9 +4,7 @@ import type {
   SlackSearchStatus,
   SlackToolCapabilities,
 } from "@paperclipai/shared";
-import { describeError } from "@/api/errors";
 import { slackToolsApi } from "@/api/slackTools";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -89,7 +87,7 @@ export function SlackSearchView({
       await action();
     } catch (e) {
       setError(
-        describeError(e).body,
+        e instanceof Error ? e.message : "Unable to update Slack search",
       );
     } finally {
       setPending(false);
@@ -210,12 +208,11 @@ export function SlackToolsSettings({
     queryFn: () => slackToolsApi.capabilities(companyId, endpointId),
     staleTime: 60_000,
   });
-  const view = useQueryView(query);
   return (
     <div className="space-y-3">
       <SlackCapabilitiesView
         capabilities={query.data}
-        error={view.kind === "error" ? describeError(query.error).body : undefined}
+        error={query.error?.message}
       />
 
     </div>
@@ -232,15 +229,11 @@ export function SlackSearchAccess({
     queryKey: ["slack-search", companyId, endpointId],
     queryFn: () => slackToolsApi.search(companyId, endpointId),
   });
-  const view = useQueryView(query);
-  if (view.kind === "error")
+  if (query.error)
     return (
-      <QueryErrorState
-        error={query.error}
-        action="load Slack search access"
-        onRetry={view.retry}
-        retrying={view.isFetching}
-      />
+      <p role="alert" className="text-sm text-destructive">
+        {query.error.message}
+      </p>
     );
   if (!query.data)
     return (

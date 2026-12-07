@@ -1,4 +1,4 @@
-import type { Approval, HeartbeatRun, Issue, JoinRequest } from "@paperclipai/shared";
+import type { Approval, Issue, JoinRequest } from "@paperclipai/shared";
 import { describe, expect, it } from "vitest";
 import {
   getInboxWorkItemKey,
@@ -183,16 +183,11 @@ describe("inboxOrderPin", () => {
     });
   });
 
-  it("pins approval, failed-run, and join-request rows by their stable keys", () => {
+  it("pins approval and join-request rows by their stable keys", () => {
     const approval = {
       kind: "approval",
       timestamp: 3,
       approval: { id: "approval", status: "pending" } as Approval,
-    } satisfies InboxWorkItem;
-    const failedRun = {
-      kind: "failed_run",
-      timestamp: 2,
-      run: { id: "run", status: "failed" } as HeartbeatRun,
     } satisfies InboxWorkItem;
     const joinRequest = {
       kind: "join_request",
@@ -200,14 +195,13 @@ describe("inboxOrderPin", () => {
       joinRequest: { id: "join", status: "pending_approval" } as JoinRequest,
     } satisfies InboxWorkItem;
     const pin = captureInboxOrderPin([
-      workItemSection("mixed", [approval, failedRun, joinRequest]),
+      workItemSection("mixed", [approval, joinRequest]),
     ]);
 
     const result = reconcileInboxOrderPin(
       pin,
       [workItemSection("mixed", [
         { ...joinRequest, timestamp: 4 },
-        { ...failedRun, timestamp: 5 },
         {
           ...approval,
           timestamp: 6,
@@ -219,7 +213,6 @@ describe("inboxOrderPin", () => {
 
     expect(result.sections[0]!.displayItems.map(getInboxWorkItemKey)).toEqual([
       "approval:approval",
-      "run:run",
       "join:join",
     ]);
     expect(result.sections[0]!.displayItems[0]).toMatchObject({

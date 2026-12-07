@@ -154,3 +154,8 @@ describe("company routes", () => {
     expect(applyCompanyPrefix("/PAP/artifacts", "PAP")).toBe("/PAP/artifacts");
   });
 });
+
+it("scopes Work Audit navigation without mistaking Work for a company prefix", () => {
+  expect(applyCompanyPrefix("/work/audit?range=30d#usage", "PAP")).toBe("/PAP/work/audit?range=30d#usage");
+  expect(toCompanyRelativePath("/PAP/work/audit")).toBe("/work/audit");
+});

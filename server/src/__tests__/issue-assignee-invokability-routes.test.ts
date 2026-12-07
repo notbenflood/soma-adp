@@ -1,5 +1,6 @@
 import express from "express";
 import request from "supertest";
+import { heartbeatRuns, issues } from "@paperclipai/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const AGENT_ACTOR_ID = "11111111-1111-4111-8111-111111111111";
@@ -156,25 +157,43 @@ function agentActor(): Actor {
   };
 }
 
-// Minimal chainable/thenable db stub: any query resolves to an empty row set.
-// Run containment is mocked because this suite targets assignee invokability.
-function stubDb(): any {
-  const query: any = {};
-  for (const method of ["select", "from", "where", "innerJoin", "leftJoin", "orderBy", "limit", "groupBy", "for"]) {
-    query[method] = () => query;
-  }
-  query.then = (resolve: (rows: unknown[]) => unknown) => Promise.resolve(resolve([]));
-  return { select: () => query };
+// Model the authenticated source frame while leaving unrelated query results
+// empty. The actual route still resolves run/task binding before assignee rules.
+function stubDb(withRunFrame = true): any {
+  return {
+    select: () => {
+      let table: unknown;
+      const query: any = {};
+      query.from = (value: unknown) => { table = value; return query; };
+      for (const method of ["where", "innerJoin", "leftJoin", "orderBy", "limit", "groupBy", "for"]) {
+        query[method] = () => query;
+      }
+      query.then = (resolve: (rows: unknown[]) => unknown, reject: (error: unknown) => unknown) => {
+        const source = makeIssue();
+        const rows = !withRunFrame ? [] : table === heartbeatRuns ? [{
+          id: AGENT_RUN_ID,
+          companyId: source.companyId,
+          agentId: AGENT_ACTOR_ID,
+          issueId: source.id,
+          nativeIssueId: null,
+          status: "running",
+          contextSnapshot: { issueId: source.id },
+        }] : table === issues ? [source] : [];
+        return Promise.resolve(rows).then(resolve, reject);
+      };
+      return query;
+    },
+  };
 }
 
-function createApp(actor: Actor) {
+function createApp(actor: Actor, withRunFrame = true) {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
     (req as any).actor = actor;
     next();
   });
-  app.use("/api", issueRoutes(stubDb() as any, {} as any));
+  app.use("/api", issueRoutes(stubDb(withRunFrame) as any, {} as any));
   app.use(errorHandler);
   return app;
 }
@@ -214,7 +233,7 @@ describe("issue assignee invokability guard", () => {
     mockObserveCrossIssueInfluence.mockResolvedValue(null);
   });
 
-  it("refuses an agent assigning an issue to a paused agent", async () => {
+  it("rejects changing an existing owner through PATCH before assignee checks", async () => {
     const existing = makeIssue();
     mockIssueService.getById.mockResolvedValue(existing);
 
@@ -222,9 +241,20 @@ describe("issue assignee invokability guard", () => {
       .patch(`/api/issues/${existing.id}`)
       .send({ assigneeAgentId: PAUSED_AGENT_ID });
 
-    expect(res.status).toBe(409);
-    expect(res.body.error).toContain("paused agent");
+    expect(res.status).toBe(400);
+    expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
     expect(mockIssueService.update).not.toHaveBeenCalled();
+  });
+
+  it("requires a bound source task before applying child assignee checks", async () => {
+    const parent = makeIssue();
+    mockIssueService.getById.mockResolvedValue(parent);
+    const res = await request(createApp(agentActor(), false))
+      .post(`/api/issues/${parent.id}/children`)
+      .send({ title: "No authenticated source", assigneeAgentId: IDLE_AGENT_ID });
+    expect(res.status).toBe(403);
+    expect(res.body.error).toContain("authenticated task run");
+    expect(mockIssueService.createChild).not.toHaveBeenCalled();
   });
 
   it("refuses an agent creating a child issue assigned to a paused agent", async () => {
@@ -245,32 +275,23 @@ describe("issue assignee invokability guard", () => {
     expect(mockIssueService.create).not.toHaveBeenCalled();
   });
 
-  it("still allows an agent to assign to an invokable agent", async () => {
-    const existing = makeIssue();
-    const updated = makeIssue({ assigneeAgentId: IDLE_AGENT_ID });
-    mockIssueService.getById.mockResolvedValue(existing);
-    mockIssueService.update.mockResolvedValue(updated);
+  it.each([
+    { actor: agentActor(), assigneeAgentId: IDLE_AGENT_ID, label: "an agent selecting an invokable owner" },
+    { actor: boardActor(), assigneeAgentId: PAUSED_AGENT_ID, label: "the board deliberately selecting a paused owner" },
+  ])("allows child creation by $label", async ({ actor, assigneeAgentId }) => {
+    const parent = makeIssue();
+    const child = makeIssue({ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", parentId: parent.id, assigneeAgentId });
+    mockIssueService.getById.mockResolvedValue(parent);
+    mockIssueService.createChild.mockResolvedValue({ issue: child, parentBlockerAdded: false });
 
-    const res = await request(createApp(agentActor()))
-      .patch(`/api/issues/${existing.id}`)
-      .send({ assigneeAgentId: IDLE_AGENT_ID });
+    const res = await request(createApp(actor))
+      .post(`/api/issues/${parent.id}/children`)
+      .send({ title: "Assigned child", assigneeAgentId });
 
-    expect(res.status).toBe(200);
-    expect(mockIssueService.update).toHaveBeenCalled();
-  });
-
-  it("allows a board user to assign to a paused agent deliberately", async () => {
-    const existing = makeIssue({ assigneeAgentId: null });
-    const updated = makeIssue({ assigneeAgentId: PAUSED_AGENT_ID });
-    mockIssueService.getById.mockResolvedValue(existing);
-    mockIssueService.update.mockResolvedValue(updated);
-
-    const res = await request(createApp(boardActor()))
-      .patch(`/api/issues/${existing.id}`)
-      .send({ assigneeAgentId: PAUSED_AGENT_ID });
-
-    expect(res.status).toBe(200);
-    expect(mockIssueService.update).toHaveBeenCalled();
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(res.body).toMatchObject({ assigneeAgentId });
+    expect(mockIssueService.createChild).toHaveBeenCalledOnce();
+    expect(mockIssueService.update).not.toHaveBeenCalled();
   });
 });
 

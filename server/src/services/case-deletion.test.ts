@@ -45,11 +45,16 @@ describe("deletion with retained case handoffs", () => {
     expect(await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, other.handoff.id))).toEqual([other.handoff]);
   });
 
-  it.each(["sourceId", "targetId"] as const)("preserves history and explains why its %s cannot be purged", async role => {
+  it.each([
+    ["sourceId", "agent_case_history_retained"],
+    // targetId still owns the task; task ownership is permanent, so that
+    // retention check now fires ahead of the case-handoff retention check.
+    ["targetId", "agent_task_history_retained"],
+  ] as const)("preserves history and explains why its %s cannot be purged", async (role, code) => {
     const f = await fixture();
 
     await expect(createAgentLifecycle(db).purgeAgent(f[role])).rejects.toMatchObject({ status: 409,
-      details: { code: "agent_case_history_retained" } });
+      details: { code } });
 
     expect(await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.handoff.id))).toEqual([f.handoff]);
     expect(await db.select().from(issues).where(eq(issues.id, f.issue.id))).toEqual([f.issue]);

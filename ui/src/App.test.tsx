@@ -168,7 +168,7 @@ describe("CloudAccessGate", () => {
 
   it("admits signed-in nonmembers only for the private invitation landing page", async () => {
     mockAuthApi.getSession.mockResolvedValue({ user: { id: "invitee" } });
-    mockAccessApi.getCurrentBoardAccess.mockResolvedValue({ userId: "invitee", isInstanceAdmin: false, companyIds: [] });
+    mockAccessApi.getCurrentBoardAccess.mockResolvedValue({ isInstanceAdmin: false, companyIds: [] });
     const root = renderGate(container, true);
     await waitForText(container, "Outlet content");
     unmountRoot(root);
@@ -324,13 +324,13 @@ describe("Skill Studio routes", () => {
 
 describe("Apps routes", () => {
   it("uses one connector landing page and redirects retired browse, connections, and audit URLs", () => {
-    expect(appSource).toContain('<Route path="apps" element={<Browse />} />');
+    expect(appSource).toContain('<Route path="apps" element={<NavigationDestination to={PROJECT_NAV_SETTINGS_REDIRECTS.apps}><Browse /></NavigationDestination>} />');
     expect(appSource).toContain('<Route path="apps/browse" element={<Navigate to="/apps" replace />} />');
     expect(appSource).toContain('<Route path="apps/connections" element={<Navigate to="/apps" replace />} />');
     expect(appSource).toContain('<Route path="apps/advanced/audit" element={<Navigate to="/apps" replace />} />');
     expect(appSource).toContain('<Route path="apps/advanced/run-your-own" element={<Navigate to="/apps" replace />} />');
     expect(appSource).not.toContain('import { Connections }');
-    expect(appSource).toContain('<Route path="apps/byo" element={<AppsConnect byoOnly />} />');
+    expect(appSource).toContain('<Route path="apps/byo" element={<Navigate to="/apps" replace />} />');
     expect(appSource).toContain('path="apps/vercel-connect"');
     expect(appSource).toContain('<AppsConnectEntryRoute credentialSource="vercel_connect" />');
     expect(appSource).toContain('<AppsConnect credentialSource={credentialSource} />');
@@ -355,7 +355,14 @@ describe("Retired settings routes", () => {
   });
 });
 
-describe("Decisions routes", () => {
+describe("Retired Decisions routes", () => {
+  it("redirects legacy Decisions URLs to pending approvals", () => {
+    expect(appSource).toContain('path="decisions/*" element={<LegacyDecisionsRedirect />}');
+    expect(appSource).toContain('to={`/issues${search}${hash}`}');
+    expect(appSource).not.toContain('import("./pages/WhatNeedsMe")');
+    expect(appSource).not.toContain('import("./pages/DecisionQueuePage")');
+  });
+
   it("does not register decision-training views", () => {
     expect(appSource).not.toContain('path="decisions/training"');
     expect(appSource).not.toContain('path="decisions/training/:id"');

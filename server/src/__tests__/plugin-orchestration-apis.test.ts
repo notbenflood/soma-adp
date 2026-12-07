@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   activityLog,
   agentWakeupRequests,
@@ -1288,21 +1288,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
     ).rejects.toThrow("over the");
   });
 
-  // PAP-16091 / PAP-16050: a plugin is a non-member principal. Every issue-read
-  // path the host exposes (which a Slack notifier/digest plugin would fan out
-  // to shared channels) must apply the canonical visibility predicate so private
-  // issue content and relationship metadata never reach non-members.
-  describe("non-member plugin issue-read privacy (PAP-16091)", () => {
-    let previousMode: string | undefined;
-    beforeEach(() => {
-      previousMode = process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
-      process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = "enforce";
-});
-    afterEach(() => {
-      if (previousMode === undefined) delete process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
-      else process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = previousMode;
-    });
-
+  describe("company-scoped plugin issue reads", () => {
     async function seedOpenAndPrivate() {
       const { companyId, agentId } = await seedCompanyAndAgent();
       const openIssueId = randomUUID();
@@ -1314,44 +1300,45 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       return { companyId, agentId, openIssueId, privateIssueId };
     }
 
-    it("omits private issues from issues.list", async () => {
+    it("includes legacy private issues in the company list", async () => {
       const { companyId, openIssueId, privateIssueId } = await seedOpenAndPrivate();
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
       const listed = await services.issues.list({ companyId });
       const ids = listed.map((issue) => issue.id);
       expect(ids).toContain(openIssueId);
-      expect(ids).not.toContain(privateIssueId);
+      expect(ids).toContain(privateIssueId);
     });
 
-    it("returns null from issues.get for a private issue", async () => {
+    it("returns legacy private issues by ID in the company", async () => {
       const { companyId, openIssueId, privateIssueId } = await seedOpenAndPrivate();
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
-      await expect(services.issues.get({ issueId: privateIssueId, companyId })).resolves.toBeNull();
+      await expect(services.issues.get({ issueId: privateIssueId, companyId })).resolves.toMatchObject({ id: privateIssueId });
       // Sanity: the same path still returns readable (open) issues.
       await expect(services.issues.get({ issueId: openIssueId, companyId })).resolves.toMatchObject({ id: openIssueId });
     });
 
-    it("returns no comments from issues.listComments for a private issue", async () => {
+    it("returns company comments on legacy private issues", async () => {
       const { companyId, privateIssueId } = await seedOpenAndPrivate();
       await db.insert(issueComments).values({
         id: randomUUID(), companyId, issueId: privateIssueId, body: "secret decision rationale",
       });
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
-      await expect(services.issues.listComments({ issueId: privateIssueId, companyId })).resolves.toEqual([]);
+      await expect(services.issues.listComments({ issueId: privateIssueId, companyId })).resolves.toMatchObject([{ body: "secret decision rationale" }]);
     });
 
-    it("returns no attachments from issues.listAttachments for a private issue", async () => {
+    it("returns company attachment metadata on legacy private issues", async () => {
       const { companyId, privateIssueId } = await seedOpenAndPrivate();
       const assetId = randomUUID();
       await db.insert(assets).values({
         id: assetId, companyId, provider: "local_disk", objectKey: "secret", contentType: "image/png", byteSize: 10, sha256: "z",
       });
-      await db.insert(issueAttachments).values({ id: randomUUID(), companyId, issueId: privateIssueId, assetId });
+      const attachmentId = randomUUID();
+      await db.insert(issueAttachments).values({ id: attachmentId, companyId, issueId: privateIssueId, assetId });
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
-      await expect(services.issues.listAttachments({ issueId: privateIssueId, companyId })).resolves.toEqual([]);
+      await expect(services.issues.listAttachments({ issueId: privateIssueId, companyId })).resolves.toMatchObject([{ id: attachmentId }]);
     });
 
-    it("returns null from issues.getAttachmentContent for a private issue's attachment", async () => {
+    it("enforces the storage namespace when a legacy private attachment has an invalid object key", async () => {
       const { companyId, privateIssueId } = await seedOpenAndPrivate();
       const assetId = randomUUID();
       await db.insert(assets).values({
@@ -1362,10 +1349,10 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
       await expect(
         services.issues.getAttachmentContent({ attachmentId, companyId, maxBytes: 1_000_000 }),
-      ).resolves.toBeNull();
+      ).rejects.toThrow("Object does not belong to company");
     });
 
-    it("excludes a private descendant and redacts private blocker edges in getOrchestrationSummary", async () => {
+    it("includes legacy private descendants and blocker edges in the orchestration summary", async () => {
       const { companyId } = await seedCompanyAndAgent();
       const rootId = randomUUID();
       const publicChildId = randomUUID();
@@ -1385,23 +1372,20 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
       const summary = await services.issues.getOrchestrationSummary({ companyId, issueId: rootId, includeSubtree: true });
 
-      // Private descendant never enters the subtree.
-      expect(new Set(summary.subtreeIssueIds)).toEqual(new Set([rootId, publicChildId]));
-      // No relation edge anywhere references the private blocker or private child.
+      expect(new Set(summary.subtreeIssueIds)).toEqual(new Set([rootId, publicChildId, privateChildId]));
       const edgeIds = new Set<string>();
       for (const relation of Object.values(summary.relations)) {
         for (const edge of [...relation.blockedBy, ...relation.blocks]) edgeIds.add(edge.id);
       }
-      expect(edgeIds.has(privateBlockerId)).toBe(false);
-      expect(edgeIds.has(privateChildId)).toBe(false);
+      expect(edgeIds.has(privateBlockerId)).toBe(true);
     });
 
-    it("reports a private root issue as not-found from getOrchestrationSummary", async () => {
+    it("returns an orchestration summary for a legacy private root", async () => {
       const { companyId, privateIssueId } = await seedOpenAndPrivate();
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
       await expect(
         services.issues.getOrchestrationSummary({ companyId, issueId: privateIssueId, includeSubtree: true }),
-      ).rejects.toThrow("Issue not found");
+      ).resolves.toMatchObject({ subtreeIssueIds: [privateIssueId] });
     });
 
     async function seedIssueDocument(companyId: string, issueId: string, key: string, body: string) {
@@ -1411,15 +1395,15 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       return documentId;
     }
 
-    it("throws not-found from issues.getRelations for a private issue", async () => {
+    it("returns relations for a legacy private issue", async () => {
       const { companyId, privateIssueId } = await seedOpenAndPrivate();
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
       await expect(
         services.issues.getRelations({ issueId: privateIssueId, companyId }),
-      ).rejects.toThrow("Issue not found");
+      ).resolves.toMatchObject({ blockedBy: [], blocks: [] });
     });
 
-    it("redacts a private blocker edge from issues.getRelations on a public issue", async () => {
+    it("includes legacy private blocker edges within the company", async () => {
       const { companyId, openIssueId, privateIssueId } = await seedOpenAndPrivate();
       // privateIssue blocks the open issue -> open.blockedBy would name it pre-redaction.
       await db.insert(issueRelations).values({
@@ -1428,18 +1412,18 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
       const relations = await services.issues.getRelations({ issueId: openIssueId, companyId });
       const edgeIds = [...relations.blockedBy, ...relations.blocks].map((edge) => edge.id);
-      expect(edgeIds).not.toContain(privateIssueId);
+      expect(edgeIds).toContain(privateIssueId);
     });
 
-    it("reports a private root issue as not-found from issues.getSubtree", async () => {
+    it("returns a subtree from a legacy private root", async () => {
       const { companyId, privateIssueId } = await seedOpenAndPrivate();
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
       await expect(
         services.issues.getSubtree({ issueId: privateIssueId, companyId }),
-      ).rejects.toThrow("Issue not found");
+      ).resolves.toMatchObject({ issueIds: [privateIssueId] });
     });
 
-    it("excludes a private child and its documents from issues.getSubtree on an open root", async () => {
+    it("includes a legacy private child and its documents in the company subtree", async () => {
       const { companyId } = await seedCompanyAndAgent();
       const rootId = randomUUID();
       const publicChildId = randomUUID();
@@ -1456,46 +1440,49 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       const subtree = await services.issues.getSubtree({
         issueId: rootId, companyId, includeDocuments: true, includeRelations: true,
       });
-      expect(new Set(subtree.issueIds)).toEqual(new Set([rootId, publicChildId]));
-      expect(subtree.issues.map((issue) => issue.id)).not.toContain(privateChildId);
-      expect(Object.keys(subtree.documents ?? {})).not.toContain(privateChildId);
+      expect(new Set(subtree.issueIds)).toEqual(new Set([rootId, publicChildId, privateChildId]));
+      expect(subtree.issues.map((issue) => issue.id)).toContain(privateChildId);
+      expect(Object.keys(subtree.documents ?? {})).toContain(privateChildId);
     });
 
-    it("returns no interactions from issues.listInteractions for a private issue", async () => {
+    it("returns company interactions on a legacy private issue", async () => {
       const { companyId, privateIssueId } = await seedOpenAndPrivate();
       await db.insert(issueThreadInteractions).values({
         id: randomUUID(), companyId, issueId: privateIssueId, kind: "request_confirmation",
         payload: { version: 1, prompt: "Confirm confidential action?" } as any,
       });
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
-      await expect(services.issues.listInteractions({ issueId: privateIssueId, companyId })).resolves.toEqual([]);
+      await expect(services.issues.listInteractions({ issueId: privateIssueId, companyId })).resolves.toMatchObject([{ kind: "request_confirmation" }]);
     });
 
-    it("throws not-found from issueDocuments.list for a private issue", async () => {
+    it("lists documents from legacy private issues", async () => {
       const { companyId, privateIssueId } = await seedOpenAndPrivate();
       await seedIssueDocument(companyId, privateIssueId, "plan", "confidential plan body");
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
       await expect(
         services.issueDocuments.list({ issueId: privateIssueId, companyId }),
-      ).rejects.toThrow("Issue not found");
+      ).resolves.toMatchObject([{ key: "plan" }]);
     });
 
-    it("throws not-found from issueDocuments.get for a private issue", async () => {
+    it("reads a document from a legacy private issue", async () => {
       const { companyId, privateIssueId } = await seedOpenAndPrivate();
       await seedIssueDocument(companyId, privateIssueId, "plan", "confidential plan body");
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
       await expect(
         services.issueDocuments.get({ issueId: privateIssueId, companyId, key: "plan" }),
-      ).rejects.toThrow("Issue not found");
+      ).resolves.toMatchObject({ key: "plan" });
     });
 
-    it("is pass-through when privacy mode is off (enforce flip is the single switch)", async () => {
-      process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = "off";
+    it("keeps foreign company issues and related records out of the requested company scope", async () => {
       const { companyId, privateIssueId } = await seedOpenAndPrivate();
+      const { companyId: foreignCompanyId } = await seedCompanyAndAgent();
       const services = buildHostServices(db, "plugin-record-id", "paperclip.slack-digest", createEventBusStub());
-      const ids = (await services.issues.list({ companyId })).map((issue) => issue.id);
-      expect(ids).toContain(privateIssueId);
+      const ids = (await services.issues.list({ companyId: foreignCompanyId })).map((issue) => issue.id);
+      expect(ids).not.toContain(privateIssueId);
       await expect(services.issues.get({ issueId: privateIssueId, companyId })).resolves.toMatchObject({ id: privateIssueId });
+      await expect(services.issues.get({ issueId: privateIssueId, companyId: foreignCompanyId })).resolves.toBeNull();
+      await expect(services.issues.getSubtree({ issueId: privateIssueId, companyId: foreignCompanyId })).rejects.toThrow("Issue not found");
+      await expect(services.issues.getRelations({ issueId: privateIssueId, companyId: foreignCompanyId })).rejects.toThrow("Issue not found");
     });
   });
 });

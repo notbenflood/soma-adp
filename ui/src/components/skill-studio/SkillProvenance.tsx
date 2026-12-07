@@ -6,7 +6,6 @@ import { companySkillsApi } from "@/api/companySkills";
 import { queryKeys } from "@/lib/queryKeys";
 import { skillStudioRoute } from "@/lib/company-skill-routes";
 import { formatLineageLabel } from "@/lib/skill-fork";
-import { Button } from "@/components/ui/button";
 
 /**
  * Lineage chip for forked skills (PAP-13112, plan §3.1): "Forked from
@@ -55,10 +54,8 @@ export function SkillLineageChip({
  */
 export function ProjectScanNotice({
   skill,
-  onEditACopy,
 }: {
   skill: CompanySkillDetail;
-  onEditACopy: () => void;
 }) {
   const location = skill.sourcePath ?? skill.sourceLabel ?? "the project working tree";
 
@@ -70,15 +67,6 @@ export function ProjectScanNotice({
           This skill lives in <span className="font-mono text-foreground">{location}</span>.
           Saves write to the project working tree and are not committed.
         </span>{" "}
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          className="h-auto p-0 text-xs"
-          onClick={onEditACopy}
-        >
-          Edit a copy instead
-        </Button>
       </div>
     </div>
   );

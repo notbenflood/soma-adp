@@ -2,7 +2,7 @@
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DialogProvider, useDialogActions, useDialogState } from "./DialogContext";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -55,4 +55,10 @@ describe("DialogContext", () => {
 
     act(() => root.unmount());
   });
+ it("delivers native project creation to the caller and clears the callback on close",()=>{
+  const host=document.createElement("div");document.body.append(host);const root=createRoot(host),created=vi.fn();
+  function Fixture(){const actions=useDialogActions(),state=useDialogState();return <><button onClick={()=>actions.openNewProject({onCreated:created})}>Open project</button><button onClick={()=>{state.newProjectOnCreated?.({id:"project",companyId:"company"} as never);actions.closeNewProject();}}>Finish project</button><span>{state.newProjectOpen?"open":"closed"}:{state.newProjectOnCreated?"callback":"none"}</span></>;}
+  act(()=>root.render(<DialogProvider><Fixture/></DialogProvider>));act(()=>host.querySelector("button")!.click());expect(host.textContent).toContain("open:callback");act(()=>host.querySelectorAll("button")[1].click());expect(created).toHaveBeenCalledWith(expect.objectContaining({id:"project"}));expect(host.textContent).toContain("closed:none");act(()=>root.unmount());
+ });
+
 });

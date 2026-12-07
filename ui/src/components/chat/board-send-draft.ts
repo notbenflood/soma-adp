@@ -71,12 +71,8 @@ export function boardSendDraftKey(
   issueId: string,
   endpointId: string,
   conversationId: string,
-  owner?: string,
 ) {
-  const scope = [companyId, issueId, endpointId, conversationId];
-  return owner === undefined
-    ? `paperclip:board-send:v1:${JSON.stringify(scope)}`
-    : `paperclip:board-send:v2:${JSON.stringify([owner, ...scope])}`;
+  return `paperclip:board-send:v1:${JSON.stringify([companyId, issueId, endpointId, conversationId])}`;
 }
 
 export function readBoardSendDraft(key: string): RetainedBoardSend | null {

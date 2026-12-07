@@ -1,4 +1,5 @@
-import { boolean, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { TaskFilterPresetStore } from "@paperclipai/shared";
+import { jsonb, boolean, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents.js";
 import { companies } from "./companies.js";
 
@@ -6,6 +7,10 @@ export const userCompanyPreferences = pgTable("user_company_preferences", {
   id: uuid("id").primaryKey().defaultRandom(),
   companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
   userId: text("user_id").notNull(),
+  taskFilterPresets: jsonb("task_filter_presets")
+    .$type<TaskFilterPresetStore>()
+    .notNull()
+    .default({ version: 1, collections: {} }),
   primaryAgentId: uuid("primary_agent_id").references(() => agents.id, { onDelete: "set null" }),
   primaryAgentInitialized: boolean("primary_agent_initialized").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

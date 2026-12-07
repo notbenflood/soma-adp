@@ -18,7 +18,6 @@ import { accessApi } from "../api/access";
 import { useCompany } from "../context/CompanyContext";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { useToastActions } from "../context/ToastContext";
-import { useStreamlinedUiEnabled } from "../hooks/useStreamlinedUiEnabled";
 import { queryKeys } from "../lib/queryKeys";
 import { copyTextToClipboard } from "../lib/clipboard";
 import { routineOverviewCopyText } from "../lib/routine-description-copy";
@@ -26,8 +25,6 @@ import { buildMarkdownMentionOptions } from "../lib/company-members";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { EmptyState } from "../components/EmptyState";
 import { PageSkeleton } from "../components/PageSkeleton";
-import { QueryErrorState, useQueryView } from "../components/QueryView";
-import { describeError } from "../api/errors";
 import { type InlineEntityOption } from "../components/InlineEntitySelector";
 import { type MarkdownEditorRef, type MentionOption } from "../components/MarkdownEditor";
 import {
@@ -41,7 +38,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RoutineOverview } from "../components/RoutineOverview";
 import { RoutineSectionHeading } from "../components/RoutineSectionHeading";
-import { RoutineSectionPicker, RoutineSubSidebar } from "../components/RoutineSubSidebar";
 import {
   isRoutineDetailView,
   resolveRoutineDetailDestination,
@@ -132,7 +128,7 @@ export function RoutineDetail() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { pushToast } = useToastActions();
-  const { enabled: streamlinedUiEnabled } = useStreamlinedUiEnabled();
+
   const hydratedRoutineIdRef = useRef<string | null>(null);
   const titleInputRef = useRef<HTMLTextAreaElement | null>(null);
   const descriptionEditorRef = useRef<MarkdownEditorRef>(null);
@@ -157,34 +153,25 @@ export function RoutineDetail() {
     env: null,
   });
 
-  const legacyOperateSection = !streamlinedUiEnabled && (sectionParam === "runs" || sectionParam === "activity")
-    ? sectionParam
-    : null;
-  const section: RoutineSectionKey = legacyOperateSection
-    ?? (isRoutineDetailView(sectionParam) ? sectionParam : "overview");
+  const section: RoutineSectionKey = isRoutineDetailView(sectionParam) ? sectionParam : "overview";
 
   const navigateToSection = useCallback(
     (next: RoutineSectionKey, options?: { replace?: boolean }) => {
       if (!routineId) return;
-      if (!streamlinedUiEnabled && (next === "runs" || next === "activity")) {
-        navigate(`/routines/${routineId}/${next}`, { replace: options?.replace ?? true });
-        return;
-      }
+
       navigate(
         resolveRoutineDetailDestination({ routineId, section: next }),
         { replace: options?.replace ?? true },
       );
     },
-    [navigate, routineId, streamlinedUiEnabled],
+    [navigate, routineId],
   );
 
-  const routineQuery = useQuery({
+  const { data: routine, isLoading, error } = useQuery({
     queryKey: queryKeys.routines.detail(routineId!),
     queryFn: () => routinesApi.get(routineId!),
     enabled: !!routineId,
   });
-  const { data: routine, isLoading } = routineQuery;
-  const routineView = useQueryView(routineQuery);
   const activeIssueId = routine?.activeIssue?.id;
   const { data: liveRuns } = useQuery({
     queryKey: queryKeys.issues.liveRuns(activeIssueId!),
@@ -206,7 +193,7 @@ export function RoutineDetail() {
     }),
     [routine?.triggers, routineRuns],
   );
-  const activityQuery = useQuery({
+  const { data: activity, isLoading: activityLoading, error: activityError } = useQuery({
     queryKey: [
       ...queryKeys.routines.activity(selectedCompanyId!, routineId!),
       relatedActivityIds.triggerIds.join(","),
@@ -215,8 +202,6 @@ export function RoutineDetail() {
     queryFn: () => routinesApi.activity(selectedCompanyId!, routineId!, relatedActivityIds),
     enabled: !!selectedCompanyId && !!routineId && !!routine,
   });
-  const { data: activity } = activityQuery;
-  const activityView = useQueryView(activityQuery);
   const { data: agents } = useQuery({
     queryKey: queryKeys.agents.list(selectedCompanyId!),
     queryFn: () => agentsApi.list(selectedCompanyId!),
@@ -360,7 +345,7 @@ export function RoutineDetail() {
       } catch (copyError) {
         pushToast({
           title: `Failed to copy ${label.toLowerCase()}`,
-          body: describeError(copyError, { action: "copy to the clipboard" }).body,
+          body: copyError instanceof Error ? copyError.message : "Clipboard access was denied.",
           tone: "error",
         });
       }
@@ -398,7 +383,7 @@ export function RoutineDetail() {
       }
       pushToast({
         title: "Failed to save routine",
-        body: describeError(mutationError, { action: "save the routine" }).body,
+        body: mutationError instanceof Error ? mutationError.message : "Paperclip could not save the routine.",
         tone: "error",
       });
     },
@@ -433,7 +418,7 @@ export function RoutineDetail() {
     onError: (runError) => {
       pushToast({
         title: "Routine run failed",
-        body: describeError(runError, { action: "start the routine run" }).body,
+        body: runError instanceof Error ? runError.message : "Paperclip could not start the routine run.",
         tone: "error",
       });
     },
@@ -455,7 +440,7 @@ export function RoutineDetail() {
     onError: (statusError) => {
       pushToast({
         title: "Failed to update routine",
-        body: describeError(statusError, { action: "update the routine" }).body,
+        body: statusError instanceof Error ? statusError.message : "Paperclip could not update the routine.",
         tone: "error",
       });
     },
@@ -494,7 +479,7 @@ export function RoutineDetail() {
     onError: (triggerError) => {
       pushToast({
         title: "Failed to add trigger",
-        body: describeError(triggerError, { action: "create the trigger" }).body,
+        body: triggerError instanceof Error ? triggerError.message : "Paperclip could not create the trigger.",
         tone: "error",
       });
     },
@@ -513,7 +498,7 @@ export function RoutineDetail() {
     onError: (triggerError) => {
       pushToast({
         title: "Failed to update trigger",
-        body: describeError(triggerError, { action: "update the trigger" }).body,
+        body: triggerError instanceof Error ? triggerError.message : "Paperclip could not update the trigger.",
         tone: "error",
       });
     },
@@ -532,7 +517,7 @@ export function RoutineDetail() {
     onError: (triggerError) => {
       pushToast({
         title: "Failed to delete trigger",
-        body: describeError(triggerError, { action: "delete the trigger" }).body,
+        body: triggerError instanceof Error ? triggerError.message : "Paperclip could not delete the trigger.",
         tone: "error",
       });
     },
@@ -553,7 +538,7 @@ export function RoutineDetail() {
     onError: (triggerError) => {
       pushToast({
         title: "Failed to rotate webhook secret",
-        body: describeError(triggerError, { action: "rotate the webhook secret" }).body,
+        body: triggerError instanceof Error ? triggerError.message : "Paperclip could not rotate the webhook secret.",
         tone: "error",
       });
     },
@@ -665,8 +650,7 @@ export function RoutineDetail() {
   }
 
   const legacyTab = new URLSearchParams(window.location.search).get("tab");
-  const validLegacySection = !streamlinedUiEnabled && (sectionParam === "runs" || sectionParam === "activity");
-  if (routineId && (legacyTab || !sectionParam || (!isRoutineDetailView(sectionParam) && !validLegacySection))) {
+  if (routineId && (legacyTab || !sectionParam || !isRoutineDetailView(sectionParam))) {
     return (
       <Navigate
         to={resolveRoutineDetailDestination({ routineId, section: sectionParam, legacyTab })}
@@ -675,29 +659,15 @@ export function RoutineDetail() {
     );
   }
 
-  // Keep a loaded routine on screen through a failed refetch; only a real
-  // failure, or an outage before the first load, replaces the page.
-  if (isLoading || routineView.kind === "reconnecting") {
+  if (isLoading) {
     return <PageSkeleton variant="issues-list" />;
   }
 
-  if (routineView.kind === "error") {
-    return (
-      <QueryErrorState
-        size="page"
-        error={routineView.error}
-        action="load this routine"
-        onRetry={routineView.retry}
-        retrying={routineView.isFetching}
-      />
-    );
-  }
-
-  if (!routine || !routineDefaults) {
+  if (error || !routine || !routineDefaults) {
     return (
       <EmptyState
         icon={AlertCircle}
-        message="We couldn't load this routine."
+        message={error instanceof Error ? error.message : "We couldn't load this routine."}
       />
     );
   }
@@ -802,25 +772,7 @@ export function RoutineDetail() {
       {/* The global shell owns routine navigation. This surface keeps one
           content scroll owner and a compact action header. */}
       <div className="-m-4 flex h-full min-h-0 overflow-hidden md:-m-6">
-        {!streamlinedUiEnabled ? (
-          <RoutineSubSidebar
-            activeSection={section}
-            hrefFor={(next) => next === "runs" || next === "activity"
-              ? `/routines/${routine.id}/${next}`
-              : routineDetailHref(routine.id, next)}
-            isSectionDirty={isSectionDirty}
-            hasLiveRun={hasLiveRun}
-            onNavigate={navigateToSection}
-          />
-        ) : null}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {!streamlinedUiEnabled ? (
-          <RoutineSectionPicker
-            activeSection={section}
-            onNavigate={navigateToSection}
-            isSectionDirty={isSectionDirty}
-          />
-        ) : null}
         <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-3 border-b border-border bg-background px-4 py-2 md:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             {section === "overview" && overviewEditing ? (
@@ -938,14 +890,7 @@ export function RoutineDetail() {
             {section === "secrets" && <SecretsSection />}
             {section === "delivery" && <DeliverySection />}
             {section === "runs" && <RunsSection />}
-            {section === "activity" && (
-              <ActivitySection
-                isLoading={activityView.kind === "loading" || activityView.kind === "reconnecting"}
-                error={activityView.kind === "error" ? activityView.error : null}
-                onRetry={activityView.retry}
-                retrying={activityView.isFetching}
-              />
-            )}
+            {section === "activity" && <ActivitySection isLoading={activityLoading} error={activityError} />}
             {section === "history" && <HistorySection />}
 
             {isEditableSection && (section !== "overview" || overviewEditing) ? (

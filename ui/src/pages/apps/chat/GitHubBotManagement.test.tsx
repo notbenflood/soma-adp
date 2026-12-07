@@ -10,7 +10,6 @@ import {
   type GitHubTaskReview,
   type ChatExecutionDefaults,
 } from "@paperclipai/shared";
-import { ApiError } from "@/api/client";
 import { ChatEndpointDetail } from "./ChatEndpointDetail";
 import { GitHubReviewList, orderedGitHubReviews } from "./GitHubBotManagement";
 import { GitHubPolicyEditor } from "./GitHubBotConfiguration";
@@ -286,25 +285,12 @@ describe("GitHub bot management", () => {
     expect(container.querySelector('button[aria-label="Disable all repositories"]')?.hasAttribute("disabled")).toBe(false);
   });
   it("keeps repository failures visible and allows a retry", async () => {
-    mocks.repositoryPage.mockRejectedValueOnce(new ApiError("Request failed: 500", 500, { error: "internal_error" }));
+    mocks.repositoryPage.mockRejectedValueOnce(new Error("Unavailable"));
     await render("access");
-    await vi.waitFor(() => expect(container.textContent).toContain("Couldn't load repositories"));
-    expect(container.textContent).not.toContain("internal_error");
-    await click("Retry");
+    await vi.waitFor(() => expect(container.textContent).toContain("Could not load repositories"));
+    await click("Try again");
     await vi.waitFor(() => expect(container.querySelectorAll('[role="region"] [role="switch"]')).toHaveLength(1));
-    expect(container.textContent).not.toContain("Couldn't load repositories");
-  });
-  it("keeps loaded repositories on screen when a refetch fails transiently", async () => {
-    await render("access");
-    await vi.waitFor(() => expect(container.querySelectorAll('[role="region"] [role="switch"]')).toHaveLength(1));
-    mocks.repositoryPage.mockRejectedValue(new ApiError("Paperclip is restarting.", 503, { error: "tenant_app_unavailable" }));
-    await act(async () => {
-      await client.refetchQueries({ queryKey: ["github-bot-repository-pages", "bot"] });
-    });
-    expect(container.querySelectorAll('[role="region"] [role="switch"]')).toHaveLength(1);
-    expect(container.querySelector('[data-query-view="error"]')).toBeNull();
-    expect(container.textContent).not.toContain("Paperclip is restarting.");
-    expect(container.textContent).not.toContain("tenant_app_unavailable");
+    expect(container.textContent).not.toContain("Could not load repositories");
   });
   it("saves repository task defaults with explicit, cleared, and inherited values without changing access", async () => {
     let executionDefaults: ChatExecutionDefaults | null = null;
@@ -376,35 +362,6 @@ describe("GitHub bot management", () => {
     expect(workspace.value).toBe("inherit");
     expect(editor.querySelector('[role="alert"]')).toBeNull();
   });
-  it("stops automatic paging after a settled 429 while retaining rows and manual retry", async () => {
-    let intersect!: IntersectionObserverCallback;
-    let observers = 0;
-    vi.stubGlobal("IntersectionObserver", class {
-      constructor(callback: IntersectionObserverCallback) { intersect = callback; observers += 1; }
-      observe() {}
-      disconnect() {}
-    });
-    let failed = true;
-    mocks.repositoryPage.mockImplementation(async (_id, { offset }) => {
-      if (offset && failed) throw new ApiError("Throttled", 429, null, { retryAfterMs: 60_000 });
-      return { items: Array.from({ length: 20 }, (_, index) => ({ id: `repo-${offset + index}`, label: `sample/repo-${offset + index}`, enabled: true, availability: "available", type: "repository" })),
-        nextOffset: offset === 0 ? 20 : null, totalCount: 40, enabledCount: 40, availableCount: 40 };
-    });
-    await render("access");
-    await vi.waitFor(() => expect(intersect).toBeDefined());
-    const initialObservers = observers;
-    await act(async () => intersect([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
-    await vi.waitFor(() => expect(client.getQueryState(["github-bot-repository-pages", "bot", ""])?.status).toBe("error"));
-    await act(async () => { await Promise.resolve(); });
-    expect(observers).toBe(initialObservers);
-    expect(mocks.repositoryPage).toHaveBeenCalledTimes(2);
-    expect(container.querySelectorAll('[role="region"] [role="switch"]')).toHaveLength(20);
-    failed = false;
-    await click("Load more repositories");
-    await vi.waitFor(() => expect(container.querySelectorAll('[role="region"] [role="switch"]')).toHaveLength(40));
-    expect(mocks.repositoryPage).toHaveBeenCalledTimes(3);
-  });
-
   it("automatically loads the next 20 repositories when the scroll sentinel becomes visible", async () => {
     let intersect!: IntersectionObserverCallback;
     vi.stubGlobal("IntersectionObserver", class {
@@ -587,7 +544,7 @@ describe("GitHub bot management", () => {
     mocks.reviewId = "review-1";
     mocks.reviews.mockResolvedValue([]);
     mocks.review.mockImplementation(async (_endpoint, id) => {
-      if (id !== "review-1") throw new ApiError("Review not found", 404, { error: "Review not found" });
+      if (id !== "review-1") throw new Error("not found");
       return review("review-1", "repo", 1, "2026-10-07T10:00:00Z");
     });
     await render("reviews");
@@ -738,9 +695,9 @@ describe("GitHub bot management", () => {
     await render();
     const skill = `[/review](${buildSkillMentionHref("11111111-1111-4111-8111-111111111111", "review")})`;
     await input(container.querySelector('textarea[aria-label="Agent instructions"]')!, `Use ${skill}.`);
-    await input(container.querySelector('select[id$="github-prompt-event"]')!, "mention");
+    await input(container.querySelector('[id$="github-prompt-event"] + select')!, "mention");
     await input(container.querySelector('textarea[aria-label="Mention instructions"]')!, `For mentions, use ${skill}.`);
-    await input(container.querySelector('select[id$="github-prompt-event"]')!, "issue_opened");
+    await input(container.querySelector('[id$="github-prompt-event"] + select')!, "issue_opened");
     await input(container.querySelector('textarea[aria-label="New issue instructions"]')!, `For issues, use ${skill}.`);
     await click("Save changes");
     const saved = mocks.save.mock.calls[0][2];

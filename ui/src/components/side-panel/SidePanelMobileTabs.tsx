@@ -45,6 +45,7 @@ export function SidePanelMobileTabs({ tabs, activeTabId, onActiveTabChange, onCl
             aria-label={`Switch tabs, ${tabs.length} open`}
             disabled={tabs.length === 0}
           >
+            {activeTab?.icon ? <span aria-hidden className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">{activeTab.icon}</span> : null}
             <span id={activeTab ? `side-panel-tab-${activeTab.id}` : undefined} className="min-w-0 flex-1 truncate text-left">{activeTab?.label ?? "Choose a tab"}</span>
             <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{tabs.length}</span>
             <ChevronDown aria-hidden className="shrink-0" />

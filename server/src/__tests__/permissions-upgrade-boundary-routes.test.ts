@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import express from "express";
+import { eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -47,7 +48,7 @@ function agentActor(companyId: string, agentId: string): Express.Request["actor"
     type: "agent",
     agentId,
     companyId,
-    runId: undefined,
+    runId: null,
     source: "agent_jwt",
   };
 }
@@ -303,7 +304,28 @@ describeEmbeddedPostgres("permissions upgrade visibility and route boundaries", 
         },
       },
     });
-    const app = await createApp(db, agentActor(company.id, actorAgent.id));
+    // Assignment permissions are checked after the authenticated source-task
+    // boundary. Seed a real owned execution rather than bypassing that boundary.
+    const sourceIssueId = randomUUID();
+    const runId = randomUUID();
+    await db.insert(issues).values({
+      id: sourceIssueId,
+      companyId: company.id,
+      title: "Source task for assignment checks",
+      status: "in_progress",
+      assigneeAgentId: actorAgent.id,
+    });
+    await db.insert(heartbeatRuns).values({
+      id: runId,
+      companyId: company.id,
+      agentId: actorAgent.id,
+      issueId: sourceIssueId,
+      status: "running",
+      contextSnapshot: { issueId: sourceIssueId },
+    });
+    await db.update(issues).set({ checkoutRunId: runId, executionRunId: runId })
+      .where(eq(issues.id, sourceIssueId));
+    const app = await createApp(db, { ...agentActor(company.id, actorAgent.id), runId });
 
     const openAssignment = await request(app)
       .post(`/api/companies/${company.id}/issues`)

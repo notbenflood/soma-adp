@@ -46,6 +46,13 @@ const SECRET_SENSITIVE_HTTP_PATHS = [
 ];
 const SECRET_SENSITIVE_HTTP_METHODS = new Set(["POST", "PUT", "PATCH"]);
 
+/** Browser content and malformed route payloads are private for every method. */
+export function isPrivateBrowserHttpRequest(url: string | undefined): boolean {
+  if (!url) return false;
+  const path = normalizePath(url).replace(/^https?:\/\/[^/]*/i, "");
+  return /^\/api\/issues\/[^/]+\/(?:playwright-browser|browsers)(?:\/|$)/i.test(path);
+}
+
 /** Free-form agent feedback must never be copied into HTTP diagnostics. */
 export function isPrivateAgentCommentaryHttpRequest(url: string | undefined): boolean {
   if (!url) return false;
@@ -106,6 +113,7 @@ export function isSecretSensitiveHttpRequest(
   method: string | undefined,
   url: string | undefined,
 ): boolean {
+  if (isPrivateBrowserHttpRequest(url)) return true;
   if (isPrivateWebhookHttpRequest(method, url) || isPrivateMuseHttpRequest(url)) return true;
   if (url && normalizePath(url).startsWith("/mcp/files/")) return true;
   if (isPrivateAgentCommentaryHttpRequest(url)) return true;

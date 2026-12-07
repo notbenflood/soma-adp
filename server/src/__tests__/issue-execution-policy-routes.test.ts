@@ -19,7 +19,7 @@ const mockIssueService = vi.hoisted(() => ({
 
 const mockHeartbeatService = vi.hoisted(() => ({
   wakeup: vi.fn(async () => undefined),
-  triggerIssueMonitor: vi.fn(async (): Promise<{ outcome: "triggered" } | { outcome: "skipped"; reason: string }> => ({ outcome: "triggered" })),
+  triggerIssueMonitor: vi.fn(async () => ({ outcome: "triggered" as const })),
   reportRunActivity: vi.fn(async () => undefined),
   getRun: vi.fn(async () => null),
   getActiveRunForAgent: vi.fn(async () => null),
@@ -31,7 +31,22 @@ const mockAccessService = vi.hoisted(() => ({
   decide: vi.fn(),
   hasPermission: vi.fn(async () => false),
 }));
+const mockRunningIdentity = vi.hoisted(() => ({ agentId: "33333333-3333-4333-8333-333333333333" }));
+// Route-only tests model this orchestration boundary; real subtree stop/hold
+// behavior remains covered by the issue-tree-control integration suites.
+const mockStopIssueTreeForOperator = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({
+  holdId: "66666666-6666-4666-8666-666666666666",
+  pauseHoldId: "77777777-7777-4777-8777-777777777777",
+})));
+
+const mockTreeControl = vi.hoisted(() => ({
+  cancelIssueStatusesForHold: vi.fn(async () => undefined),
+  releaseHold: vi.fn(async () => undefined),
+}));
+
 const mockDbSelectWhere = vi.hoisted(() => vi.fn(() => ({
+  // Tree-control hold listings order their rows; this fixture has none.
+  orderBy: () => Promise.resolve([]),
   for: () => ({
     then: (onFulfilled: (rows: unknown[]) => unknown, onRejected?: (reason: unknown) => unknown) =>
       Promise.resolve([{
@@ -51,7 +66,16 @@ const mockDbSelectWhere = vi.hoisted(() => vi.fn(() => ({
       permissions: null,
     }]).then(onFulfilled, onRejected),
 })));
-const mockDbSelectFrom = vi.hoisted(() => vi.fn(() => ({ where: mockDbSelectWhere })));
+// The delegated-work check loads the run, then the task it works; return the task row for `issues`.
+const mockSelectFromTable = vi.hoisted(() => (table?: unknown, whereRuns?: unknown) => {
+  if ((table as Record<symbol, unknown> | undefined)?.[Symbol.for("drizzle:Name")] !== "issues") return { where: whereRuns };
+  const row = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", companyId: "company-1", status: "in_progress",
+    assigneeAgentId: "33333333-3333-4333-8333-333333333333", assigneeUserId: null, createdByUserId: "local-board",
+    identifier: "PAP-1001", title: "Parent issue", executionPolicy: null, executionState: null };
+  const rows = { then: (ok: (rows: unknown[]) => unknown, no?: (e: unknown) => unknown) => Promise.resolve([row]).then(ok, no) };
+  return { where: () => ({ ...rows, for: () => rows, limit: () => rows }) };
+});
+const mockDbSelectFrom = vi.hoisted(() => vi.fn((table?: unknown) => mockSelectFromTable(table, mockDbSelectWhere)));
 const mockDbSelect = vi.hoisted(() => vi.fn(() => ({ from: mockDbSelectFrom })));
 const mockDb = vi.hoisted(() => ({
   select: mockDbSelect,
@@ -59,10 +83,10 @@ const mockDb = vi.hoisted(() => ({
     callback({ select: mockDbSelect })),
 }));
 
-const mockLogActivity = vi.hoisted(() => vi.fn(async (_db: unknown, _input: unknown) => undefined));
+const mockLogActivity = vi.hoisted(() => vi.fn(async () => undefined));
 const mockIssueThreadInteractionService = vi.hoisted(() => ({
   expirePendingInteractionsForTerminalIssue: vi.fn(async () => []),
-  listForIssue: vi.fn(async (): Promise<unknown[]> => []),
+  listForIssue: vi.fn(async () => []),
   expireRequestConfirmationsSupersededByComment: vi.fn(async () => []),
 }));
 const mockIssueApprovalService = vi.hoisted(() => ({
@@ -74,6 +98,11 @@ const mockRunnerGoalService = vi.hoisted(() => ({
 }));
 
 function registerModuleMocks() {
+  vi.doMock("../services/issue-tree-control.js", async () => ({
+    ...await vi.importActual<typeof import("../services/issue-tree-control.js")>("../services/issue-tree-control.js"),
+    stopIssueTreeForOperator: mockStopIssueTreeForOperator,
+    issueTreeControlService: () => mockTreeControl,
+  }));
   vi.doMock("../services/queued-interaction-response.js", () => ({
     hasQueuedInteractionResponse: vi.fn(async () => false),
   }));
@@ -195,7 +224,7 @@ async function createApp(actor?: TestActor) {
     next();
   });
   app.use("/api", issueRoutes(mockDb as any, {} as any));
-  app.use(errorHandler);
+    app.use(errorHandler);
   return app;
 }
 
@@ -221,7 +250,7 @@ describe("issue execution policy routes", () => {
     mockIssueThreadInteractionService.expireRequestConfirmationsSupersededByComment.mockResolvedValue([]);
     mockIssueApprovalService.listApprovalsForIssue.mockResolvedValue([]);
     mockDbSelect.mockImplementation(() => ({ from: mockDbSelectFrom }));
-    mockDbSelectFrom.mockImplementation(() => ({ where: mockDbSelectWhere }));
+    mockDbSelectFrom.mockImplementation((table?: unknown) => mockSelectFromTable(table, mockDbSelectWhere));
     mockDbSelectWhere.mockImplementation(() => ({
       for: () => ({
         then: (onFulfilled: (rows: unknown[]) => unknown, onRejected?: (reason: unknown) => unknown) =>
@@ -237,7 +266,8 @@ describe("issue execution policy routes", () => {
         Promise.resolve([{
           id: "55555555-5555-4555-8555-555555555555",
           companyId: "company-1",
-          agentId: "33333333-3333-4333-8333-333333333333",
+          agentId: mockRunningIdentity.agentId,
+          status: "running",
           contextSnapshot: { issueId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
           permissions: null,
         }]).then(onFulfilled, onRejected),
@@ -281,11 +311,12 @@ describe("issue execution policy routes", () => {
     { interrupt: true },
     { comment: "Continue now" },
   ])("rejects mixed snapshot-guarded updates before execution side effects: %j", async (controlFields) => {
-    const res = await request(await createApp({ type: "board", source: "local_implicit", userId: "local-board", companyIds: ["company-1"], isInstanceAdmin: false }))
+    const res = await request(await createApp({ type: "board", source: "local_implicit", userId: "local-board" }))
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .send({ expectedExecutionPolicy: null, executionPolicy: null, ...controlFields });
-    expect(res.status).toBe(422);
-    expect(res.body.error).toContain("policy-only");
+    const writesOwner = "assigneeAgentId" in controlFields || "assigneeUserId" in controlFields;
+    expect(res.status).toBe(writesOwner ? 400 : 422);
+    if (!writesOwner) expect(res.body.error).toContain("policy-only");
     expect(mockIssueService.getById).not.toHaveBeenCalled();
     expect(mockIssueService.update).not.toHaveBeenCalled();
     expect(mockRunnerGoalService.act).not.toHaveBeenCalled();
@@ -293,7 +324,7 @@ describe("issue execution policy routes", () => {
   });
 
   it("rejects a snapshot without a policy update", async () => {
-    const res = await request(await createApp({ type: "board", source: "local_implicit", userId: "local-board", companyIds: ["company-1"], isInstanceAdmin: false }))
+    const res = await request(await createApp({ type: "board", source: "local_implicit", userId: "local-board" }))
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .send({ expectedExecutionPolicy: null });
     expect(res.status).toBe(422);
@@ -390,6 +421,7 @@ describe("issue execution policy routes", () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
+      parentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
       status: "in_review",
       reviewPolicy: "anyone",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
@@ -723,7 +755,7 @@ describe("issue execution policy routes", () => {
     expect(mockIssueService.update).not.toHaveBeenCalled();
   });
 
-  it("allows an agent-authored in_review transition with a typed execution participant", async () => {
+  it("rejects adding a review stage during an agent-authored in_review transition", async () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
@@ -761,21 +793,10 @@ describe("issue execution policy routes", () => {
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .send({ status: "in_review", executionPolicy: policy });
 
-    expect(res.status).toBe(200);
-    expect(mockIssueService.update).toHaveBeenCalledWith(
-      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      expect.objectContaining({
-        status: "in_review",
-        executionState: expect.objectContaining({
-          status: "pending",
-          currentParticipant: expect.objectContaining({
-            type: "agent",
-            agentId: "44444444-4444-4444-8444-444444444444",
-          }),
-        }),
-      }),
-      expect.anything(),
-    );
+    expect(res.status).toBe(422);
+    expect(res.body.error).toContain("Execution-stage reviews are retired");
+    expect(mockIssueService.update).not.toHaveBeenCalled();
+    expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
   });
 
   it("allows an agent-authored in_review transition with a scheduled monitor", async () => {
@@ -917,6 +938,11 @@ describe("issue execution policy routes", () => {
       .send({ status: "cancelled" });
 
     expect(res.status).toBe(200);
+    expect(mockStopIssueTreeForOperator).toHaveBeenCalledWith(
+      mockDb, "company-1", issue.id,
+      expect.objectContaining({ actorType: "user", userId: "local-board" }),
+      expect.any(Function),
+    );
     expect(mockIssueService.update).toHaveBeenCalledWith(
       "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       expect.objectContaining({
@@ -928,6 +954,13 @@ describe("issue execution policy routes", () => {
       expect.anything(),
       undefined,
       expect.any(Array),
+    );
+    expect(mockTreeControl.cancelIssueStatusesForHold).toHaveBeenCalledWith(
+      "company-1", issue.id, "66666666-6666-4666-8666-666666666666",
+    );
+    expect(mockTreeControl.releaseHold).toHaveBeenCalledWith(
+      "company-1", issue.id, "77777777-7777-4777-8777-777777777777",
+      expect.objectContaining({ actor: expect.objectContaining({ userId: "local-board" }) }),
     );
     expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
   });
@@ -976,6 +1009,11 @@ describe("issue execution policy routes", () => {
       .send({ status: "cancelled" });
 
     expect(res.status).toBe(200);
+    expect(mockStopIssueTreeForOperator).toHaveBeenCalledWith(
+      mockDb, "company-1", issue.id,
+      expect.objectContaining({ actorType: "user", userId: "local-board" }),
+      expect.any(Function),
+    );
     expect(mockIssueService.update).toHaveBeenCalledWith(
       "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       expect.objectContaining({
@@ -992,10 +1030,17 @@ describe("issue execution policy routes", () => {
     expect(updatePatch.status).toBe("cancelled");
     expect(updatePatch.assigneeAgentId).toBeUndefined();
     expect(updatePatch.assigneeUserId).toBeUndefined();
+    expect(mockTreeControl.cancelIssueStatusesForHold).toHaveBeenCalledWith(
+      "company-1", issue.id, "66666666-6666-4666-8666-666666666666",
+    );
+    expect(mockTreeControl.releaseHold).toHaveBeenCalledWith(
+      "company-1", issue.id, "77777777-7777-4777-8777-777777777777",
+      expect.objectContaining({ actor: expect.objectContaining({ userId: "local-board" }) }),
+    );
     expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
   });
 
-  it("keeps the review stage pending when a board user reassigns to an eligible participant", async () => {
+  it("rejects a board attempt to transfer ownership to an eligible pending reviewer", async () => {
     const policy = normalizeIssueExecutionPolicy({
       stages: [
         {
@@ -1041,22 +1086,13 @@ describe("issue execution policy routes", () => {
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .send({ assigneeAgentId: "55555555-5555-4555-8555-555555555555" });
 
-    expect(res.status).toBe(200);
-    const updatePatch = mockIssueService.update.mock.calls[0]?.[1] as Record<string, unknown>;
-    expect(updatePatch.status).toBe("in_review");
-    expect(updatePatch.assigneeAgentId).toBe("55555555-5555-4555-8555-555555555555");
-    expect(updatePatch.assigneeUserId).toBeNull();
-    expect(updatePatch.executionState).toMatchObject({
-      status: "pending",
-      currentStageId: "11111111-1111-4111-8111-111111111111",
-      currentStageType: "review",
-      currentParticipant: { type: "agent", agentId: "55555555-5555-4555-8555-555555555555" },
-      returnAssignee: { type: "agent", agentId: "44444444-4444-4444-8444-444444444444" },
-    });
+    expect(res.status).toBe(400);
+    expect(mockIssueService.update).not.toHaveBeenCalled();
+    expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
     expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
   });
 
-  it("dissolves the review when a board user reassigns an in_review task to a non-participant", async () => {
+  it("rejects a board attempt to transfer ownership to a non-participant during review", async () => {
     const policy = normalizeIssueExecutionPolicy({
       stages: [
         {
@@ -1099,15 +1135,13 @@ describe("issue execution policy routes", () => {
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .send({ assigneeAgentId: "55555555-5555-4555-8555-555555555555" });
 
-    expect(res.status).toBe(200);
-    const updatePatch = mockIssueService.update.mock.calls[0]?.[1] as Record<string, unknown>;
-    expect(updatePatch.status).toBe("in_progress");
-    expect(updatePatch.executionState).toBeNull();
-    expect(updatePatch.assigneeAgentId).toBe("55555555-5555-4555-8555-555555555555");
+    expect(res.status).toBe(400);
+    expect(mockIssueService.update).not.toHaveBeenCalled();
+    expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
     expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
   });
 
-  it("does not auto-start execution review when reviewers are added to an already in_review issue", async () => {
+  it("rejects adding a review stage to an existing in_review issue", async () => {
     const policy = normalizeIssueExecutionPolicy({
       stages: [
         {
@@ -1140,28 +1174,17 @@ describe("issue execution policy routes", () => {
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .send({ executionPolicy: policy });
 
-    expect(res.status).toBe(200);
-    expect(mockIssueService.update).toHaveBeenCalledWith(
-      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      expect.objectContaining({
-        executionPolicy: policy,
-        actorAgentId: null,
-        actorUserId: "local-board",
-      }),
-    );
-    const updatePatch = mockIssueService.update.mock.calls[0]?.[1] as Record<string, unknown>;
-    expect(updatePatch.status).toBeUndefined();
-    expect(updatePatch.assigneeAgentId).toBeUndefined();
-    expect(updatePatch.assigneeUserId).toBeUndefined();
-    expect(updatePatch.executionState).toBeUndefined();
+    expect(res.status).toBe(422);
+    expect(res.body.error).toContain("Execution-stage reviews are retired");
+    expect(mockIssueService.update).not.toHaveBeenCalled();
     expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
   });
 
-  it.each(["in_progress", "blocked"])("triggers a scheduled monitor on an %s task from the dedicated route", async (status) => {
+  it("triggers a scheduled monitor immediately from the dedicated route", async () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status,
+      status: "in_progress",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -1192,20 +1215,6 @@ describe("issue execution policy routes", () => {
         agentId: null,
       }),
     );
-  });
-
-  it.each(["execution_reconciliation_required", "monitor_dispatch_deferred", "monitor_replaced"])("does not claim success for a skipped monitor check: %s", async (reason) => {
-    mockIssueService.getById.mockResolvedValue({
-      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", companyId: "company-1", status: "blocked",
-      assigneeAgentId: "33333333-3333-4333-8333-333333333333", assigneeUserId: null,
-    });
-    mockHeartbeatService.triggerIssueMonitor.mockResolvedValueOnce({ outcome: "skipped", reason });
-    const res = await request(await createApp())
-      .post("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/monitor/check-now").send({});
-    expect(res.status).toBe(409);
-    expect(res.body).toMatchObject({ details: { code: "issue_monitor_check_deferred", reason } });
-    if (reason === "monitor_replaced") expect(res.body.error).toContain("monitor changed");
-    expect(res.body.ok).toBeUndefined();
   });
 
   it("lets a board user create a child issue with a scheduled monitor", async () => {
@@ -1254,6 +1263,7 @@ describe("issue execution policy routes", () => {
 
   it("rejects child monitor scheduling by a non-assignee agent even with task assignment permission", async () => {
     mockAccessService.hasPermission.mockResolvedValue(true);
+    mockRunningIdentity.agentId = "22222222-2222-4222-8222-222222222222";
     mockIssueService.getById.mockResolvedValue({
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
@@ -1271,7 +1281,7 @@ describe("issue execution policy routes", () => {
       type: "agent",
       agentId: "22222222-2222-4222-8222-222222222222",
       companyId: "company-1",
-      runId: "run-1",
+      runId: "55555555-5555-4555-8555-555555555555",
     }))
       .post("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/children")
       .send({
@@ -1310,7 +1320,7 @@ describe("issue execution policy routes", () => {
       type: "agent",
       agentId: "33333333-3333-4333-8333-333333333333",
       companyId: "company-1",
-      runId: "run-1",
+      runId: "55555555-5555-4555-8555-555555555555",
     }))
       .post("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/children")
       .send({

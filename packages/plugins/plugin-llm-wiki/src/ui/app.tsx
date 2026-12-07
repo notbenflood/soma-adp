@@ -6,6 +6,7 @@ import {
   MarkdownBlock,
   MarkdownEditor,
   ProjectPicker,
+  PluginSelect,
   usePluginAction,
   usePluginData,
   usePluginStream,
@@ -1279,11 +1280,11 @@ const PlusCircleIcon = makeLucideIcon(
 
 const FolderIcon = makeLucideIcon(<path d="M3 7h6l2 2h10v10H3z" />);
 
-const MoreHorizontalIcon = makeLucideIcon(
+const MoreVerticalIcon = makeLucideIcon(
   <>
-    <circle cx="6" cy="12" r="1" />
+    <circle cx="12" cy="6" r="1" />
     <circle cx="12" cy="12" r="1" />
-    <circle cx="18" cy="12" r="1" />
+    <circle cx="12" cy="18" r="1" />
   </>,
 );
 
@@ -2731,6 +2732,12 @@ function SpaceRow({
         position: "relative",
       }}
       onClick={onToggleCollapse}
+      onContextMenu={(event) => {
+        if (event.defaultPrevented || !(event.target instanceof Element) ||
+          !event.currentTarget.contains(event.target) || event.target.closest('[role="menu"]')) return;
+        event.preventDefault();
+        if (!menuOpen) onMenuToggle();
+      }}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.key !== "Enter" && event.key !== " ") return;
@@ -2775,7 +2782,7 @@ function SpaceRow({
           cursor: "pointer",
         }}
       >
-        <MoreHorizontalIcon size={14} />
+        <MoreVerticalIcon size={14} />
       </button>
       {menuOpen ? (
         <SpaceRowMenu
@@ -5643,13 +5650,19 @@ function DistillationSettingsPanel({ context, settings }: { context: { companyId
               <TextInput defaultValue="48000" />
             </SettingField>
             <SettingField label="Min source age before processing" hint="Debounces a hot project so a flurry of comments collapses into one cursor window.">
-              <SelectInput defaultValue="15" options={[["5", "5 min"], ["15", "15 min"], ["30", "30 min"], ["60", "1 hour"]]} />
+              <PluginSelect aria-label="Min source age before processing" defaultValue="15" options={[
+                { value: "5", label: "5 min" }, { value: "15", label: "15 min" },
+                { value: "30", label: "30 min" }, { value: "60", label: "1 hour" },
+              ]} />
             </SettingField>
             <SettingField label="Max cursor windows per routine run" hint="Routine runs that hit this cap split the remainder into the next routine fire.">
               <TextInput defaultValue="6" />
             </SettingField>
             <SettingField label="Stale window threshold" hint="After this, project pages render a 'Stale' badge until a successful run advances the cursor.">
-              <SelectInput defaultValue="72" options={[["24", "24 h"], ["48", "48 h"], ["72", "72 h"], ["168", "7 days"]]} />
+              <PluginSelect aria-label="Stale window threshold" defaultValue="72" options={[
+                { value: "24", label: "24 h" }, { value: "48", label: "48 h" },
+                { value: "72", label: "72 h" }, { value: "168", label: "7 days" },
+              ]} />
             </SettingField>
           </div>
         </CardBody>
@@ -5764,24 +5777,6 @@ function RadioRow({ name, value, label, defaultChecked }: { name: string; value:
       <input type="radio" name={name} value={value} defaultChecked={defaultChecked} />
       <span>{label}</span>
     </label>
-  );
-}
-
-function SelectInput({ defaultValue, options }: { defaultValue: string; options: ReadonlyArray<readonly [string, string]> }) {
-  return (
-    <select
-      defaultValue={defaultValue}
-      style={{
-        background: "oklch(0.2 0 0)",
-        color: tokens.fg,
-        border: `1px solid ${tokens.border}`,
-        borderRadius: 6,
-        padding: "6px 10px",
-        fontSize: 13,
-      }}
-    >
-      {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-    </select>
   );
 }
 

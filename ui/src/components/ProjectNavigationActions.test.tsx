@@ -1,0 +1,22 @@
+// @vitest-environment jsdom
+import {act} from "react";
+import {createRoot} from "react-dom/client";
+import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
+import {expect,it,vi} from "vitest";
+import {NativeProjectNavigationMenu,NativeProjectNewTaskButton} from "./TaskNavigationMenus";
+const state=vi.hoisted(()=>({company:"company",create:vi.fn()}));
+vi.mock("@/context/CompanyContext",()=>({useCompany:()=>({selectedCompanyId:state.company})}));
+vi.mock("@/context/DialogContext",()=>({useDialogActions:()=>({openNewIssue:state.create})}));
+vi.mock("@/plugins/bridge",async original=>({...await original<any>(),useHostNavigation:()=>({navigate:vi.fn()})}));
+vi.mock("./ui/dropdown-menu",async original=>{const actual=await original<any>();const Container=({children}:any)=><div>{children}</div>;return {...actual,DropdownMenu:Container,DropdownMenuTrigger:Container,DropdownMenuContent:Container,DropdownMenuItem:({children,onSelect,disabled}:any)=><button disabled={disabled} onClick={onSelect}>{children}</button>};});
+it("offers Archive/Restore as removal and guards a project's native task composer",async()=>{
+ const host=document.createElement("div");document.body.append(host);const root=createRoot(host),client=new QueryClient(),toggle=vi.fn(),create=vi.fn(()=>state.create({projectId:"project",navigateOnCreate:true}));
+ const project={id:"project",name:"Project",companyId:"company",archivedAt:null};
+ async function render(row:any){await act(async()=>root.render(<QueryClientProvider client={client}><div onClick={toggle}><NativeProjectNewTaskButton project={row} create={create} disabled={false}/><NativeProjectNavigationMenu project={row} canManage={true}/></div></QueryClientProvider>));}
+ await render(project);expect(host.textContent).toContain("Archive project");expect(host.textContent).not.toMatch(/Remove from sidebar|Open project|Move project up|Move project down|Pin/);
+ await act(async()=>(host.querySelector('[aria-label="New task in Project"]') as HTMLElement).click());expect(state.create).toHaveBeenCalledWith({projectId:"project",navigateOnCreate:true});expect(toggle).not.toHaveBeenCalled();
+ expect(host.querySelector('[aria-label="New task in Project"] .lucide-square-pen')).not.toBeNull();
+ state.company="other";await render(project);expect((host.querySelector('[aria-label="New task in Project"]') as HTMLButtonElement).disabled).toBe(true);
+ state.company="company";await render({...project,archivedAt:new Date()});expect(host.textContent).toContain("Restore project");
+ await act(async()=>root.unmount());host.remove();client.clear();
+});

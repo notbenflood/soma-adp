@@ -1,4 +1,4 @@
-import { bindAccount } from "@/lib/account-scope";
+import { NativeSelect } from "@/components/ui/select";
 import { StepHeader } from "./ConnectionSetupHeader";
 import { GoogleWorkspaceServicesDialog } from "./GoogleWorkspaceServices";
 import type { GoogleWorkspaceServiceSelection } from "@paperclipai/shared";
@@ -45,6 +45,7 @@ import type {
 } from "@paperclipai/shared";
 import {
   aiConnectionMetadataSchema,
+  appSupportsToolCatalogSetup,
   isRemoteMcpConnectorId,
   isMemoryConnectorId,
   isRemoteMcpConnectorMethod,
@@ -71,9 +72,7 @@ import { toolsApi } from "@/api/tools";
 import { agentsApi } from "@/api/agents";
 import { appCopyFor, credentialFieldLabel } from "@/lib/app-gallery-copy";
 import { AgentMultiSelect, type AgentMultiSelectOption } from "@/components/AgentMultiSelect";
-import { describeError } from "@/api/errors";
 import { InlineBanner } from "@/components/InlineBanner";
-import { useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
@@ -92,7 +91,6 @@ import { appApplicationSourceSlug, appConnectionSourceSlug } from "@/pages/apps/
 import { UnverifiedServerBadge } from "@/pages/apps/UnverifiedServerBadge";
 import {
   appSourceConnectHref,
-  appSupportsToolCatalogSetup,
   isMcpDirectOAuthConnectSlug,
   resolveAppsConnectRouteKey,
   vercelConnectSourceHref,
@@ -612,11 +610,13 @@ export function ConnectionSetupFlow(props: ConnectionSetupFlowProps = {}) {
     ? getAppDefinitionForApplicationKey(application.applicationKey)
     : getConnectableAppDefinition(String(retained?.config?.sourceTemplateKey ?? ""));
   const gatedDefinitions = [persistedDefinition, requestedDefinition].filter(app => app?.experimentalFeatureKey);
-  const existingView = useQueryView(existing);
   const provider = source || existing.data?.config?.sourceTemplateKey;
   const method = searchParams.get("method") || existing.data?.config?.connectionMethodKey;
-  if (lookup && (existingView.kind === "loading" || existingView.kind === "reconnecting")) return <p className="p-6 text-sm text-muted-foreground">Loading connection…</p>;
-  if (lookup && existingView.kind === "error") return <div role="alert" className="space-y-3 p-6"><p>Could not load this connection. Your saved access and credentials have not changed.</p><Button variant="outline" onClick={() => void existing.refetch()}>Try again</Button></div>;
+  if (source === "anthropic" && !existingId && !props.aiConnection) {
+    return <p role="status" className="p-6 text-sm text-muted-foreground">Use the Claude Code adapter for new Claude agents.</p>;
+  }
+  if (lookup && existing.isPending) return <p className="p-6 text-sm text-muted-foreground">Loading connection…</p>;
+  if (lookup && existing.isError) return <div role="alert" className="space-y-3 p-6"><p>Could not load this connection. Your saved access and credentials have not changed.</p><Button variant="outline" onClick={() => void existing.refetch()}>Try again</Button></div>;
   if (gatedDefinitions.length) {
     if (!availability.loaded) return <p role="status" className="p-6 text-sm text-muted-foreground">Loading connection settings…</p>;
     if (availability.failed) return <p role="alert" className="p-6 text-destructive text-sm">Could not load connector availability. Refresh to try again.</p>;
@@ -658,6 +658,7 @@ function StandardConnectionSetupFlow({
   renderCredentialStep,
 }: ConnectionSetupFlowProps = {}) {
   const workspaceSelectionRef = useRef<GoogleWorkspaceServiceSelection | null>(null);
+  const workspaceAccountRef = useRef<{ projectId: string; email: string } | undefined>(undefined);
   const [workspaceConsent, setWorkspaceConsent] = useState<(() => void) | null>(null);
   const [workspaceConnection, setWorkspaceConnection] = useState<ToolConnection | undefined>();
   const [workspaceDraft, setWorkspaceDraft] = useState<GoogleWorkspaceServiceSelection | undefined>();
@@ -804,27 +805,6 @@ function StandardConnectionSetupFlow({
   const [dialogOAuthConnectionId, setDialogOAuthConnectionId] = useState<string | null>(null);
   const [authorizationFallbackUrl, setAuthorizationFallbackUrl] = useState<string | null>(null);
   const oauthHandoffAbortRef = useRef<AbortController | null>(null);
-  const oauthLookupScope = JSON.stringify([selectedCompanyId, requestedAppKey, resumeConnectionId, connectionIntentId, credentialSource, host, createNewConnection]);
-  const oauthLookupScopeRef = useRef(oauthLookupScope);
-  oauthLookupScopeRef.current = oauthLookupScope;
-  const pendingOAuthLookupRef = useRef<{ scope: string; account: ReturnType<typeof bindAccount> } | null>(null);
-  const cancelOAuthLookup = useCallback(() => {
-    if (!pendingOAuthLookupRef.current) return false;
-    pendingOAuthLookupRef.current = null;
-    directOAuthRetryingRef.current = false;
-    oauthPopupRef.current?.close();
-    oauthPopupRef.current = null;
-    return true;
-  }, []);
-  useEffect(() => {
-    if (pendingOAuthLookupRef.current && pendingOAuthLookupRef.current.scope !== oauthLookupScope) {
-      cancelOAuthLookup();
-      setOAuthPhase("entry");
-      setOAuthError(null);
-    }
-  }, [cancelOAuthLookup, oauthLookupScope]);
-  useEffect(() => () => { cancelOAuthLookup(); }, [cancelOAuthLookup]);
-
   const [showConnectionChoice, setShowConnectionChoice] = useState(
     existingConnections.length > 0 && Boolean(onUseExisting),
   );
@@ -902,7 +882,7 @@ function StandardConnectionSetupFlow({
     } catch (error) {
       if (controller.signal.aborted) return;
       setOAuthPhase("error");
-      setOAuthError(describeError(error).body);
+      setOAuthError(error instanceof Error ? error.message : "Paperclip couldn’t start secure sign-in. Try again.");
       onPhaseChange?.("needs_retry");
     } finally {
       if (oauthHandoffAbortRef.current === controller) oauthHandoffAbortRef.current = null;
@@ -1048,7 +1028,6 @@ function StandardConnectionSetupFlow({
   };
 
   const backToGallery = () => {
-    cancelOAuthLookup();
     // Back is a wizard transition, so keep the selected app and entered draft
     // intact. Picking another connector will replace that state explicitly.
     setStep("gallery");
@@ -1078,7 +1057,6 @@ function StandardConnectionSetupFlow({
     } : data, [connectionIntentId, aiConnection?.provider, aiConnection?.method, aiConnection?.mode]),
     enabled: !!selectedCompanyId,
   });
-  const galleryView = useQueryView(galleryQuery);
   const callbackUrlForSetup = oauthCallbackUrlForBrowser(
     window.location.origin,
     galleryQuery.data?.oauthCallbackUrl,
@@ -1086,7 +1064,7 @@ function StandardConnectionSetupFlow({
   // Use the same visible catalog for cards and every branded URL shortcut.
   // Generic custom URLs remain usable without selecting a hidden provider.
   const visibleGalleryApps = useMemo(
-    () => (galleryQuery.data?.apps ?? []).filter((app) => (memoryConnectorsEnabled || !isMemoryConnectorId(app.slug))
+    () => (galleryQuery.data?.apps ?? []).filter((app) => app.slug !== "anthropic" && (memoryConnectorsEnabled || !isMemoryConnectorId(app.slug))
       && connectorAvailability.enabled(app)).filter((app) =>
       chatProviderVisible(app.slug, chatConnectorsEnabled, githubEnabled) ||
       !app.methods.some((method) => method.purpose === "channel") ||
@@ -1139,7 +1117,6 @@ function StandardConnectionSetupFlow({
       && !entryAdvertisesManagedConnector
     ),
   });
-  const connectorEnrollmentView = useQueryView(connectorEnrollmentQuery);
   const [connectorEnrollmentError, setConnectorEnrollmentError] = useState<string | null>(null);
   const closeEnrollmentPopup = useCallback(() => {
     oauthPopupRef.current?.close();
@@ -1205,7 +1182,7 @@ function StandardConnectionSetupFlow({
     onError: (error) => {
       closeEnrollmentPopup();
       setConnectorEnrollmentError(
-        describeError(error).body,
+        error instanceof Error ? error.message : "Paperclip couldn’t reach Paperclip Cloud. Try again.",
       );
     },
   });
@@ -1221,8 +1198,6 @@ function StandardConnectionSetupFlow({
     enabled: !!selectedCompanyId && (!!directOAuthSource || !!resumeConnectionId || !!reconnectConnectionId),
     refetchOnMount: "always",
   });
-  const applicationsView = useQueryView(applicationsQuery);
-  const connectionsView = useQueryView(connectionsQuery);
   const existingOAuthConnection = useMemo(
     () => forceNewConnection ? null : reusableOAuthConnection(
       directOAuthSource,
@@ -1298,6 +1273,7 @@ function StandardConnectionSetupFlow({
   const identityConnection = resumeConnection ?? reconnectConnection;
   useEffect(() => {
     workspaceSelectionRef.current = null;
+    workspaceAccountRef.current = undefined;
     setWorkspaceConsent(null);
     setWorkspaceConnection(undefined);
     setWorkspaceDraft(undefined);
@@ -1396,7 +1372,9 @@ function StandardConnectionSetupFlow({
       setOAuthError(
         details?.code === "invalid_grant"
           ? "Your authorization expired or was revoked. Reconnect to continue."
-          : describeError(error).body,
+          : error instanceof Error
+            ? error.message
+            : "Paperclip couldn’t start secure sign-in. Try again.",
       );
     },
   });
@@ -1455,6 +1433,8 @@ function StandardConnectionSetupFlow({
         );
         result = await toolsApi.connectApp(selectedCompanyId!, {
           ...(connectEntry.slug === "google-workspace" && workspaceSelectionRef.current ? { workspaceServices: workspaceSelectionRef.current } : {}),
+          ...(connectEntry.slug === "google-workspace" && selectedCustomOAuth && requestedGrantKind === "organization" && workspaceAccountRef.current
+            ? { workspaceAccount: workspaceAccountRef.current } : {}),
           galleryKey: connectEntry.slug,
           ...(instructionValue ? { agentInstructions: instructionValue } : {}),
           ...(connectionMethodKey ? { connectionMethodKey } : {}),
@@ -1582,7 +1562,9 @@ function StandardConnectionSetupFlow({
         setOAuthError(
           details?.code === "invalid_grant"
             ? "Your authorization expired or was revoked. Reconnect to continue."
-            : describeError(error).body,
+            : error instanceof Error
+              ? error.message
+              : "Paperclip couldn’t start secure sign-in. Try again.",
         );
         return;
       }
@@ -1591,7 +1573,7 @@ function StandardConnectionSetupFlow({
       // for a pasted address "check your key" is usually the wrong advice.
       if (!entry && linkUrl) {
         const code = typeof details?.code === "string" ? details.code : null;
-        const guidance = genericConnectGuidance(code, describeError(error).body);
+        const guidance = genericConnectGuidance(code, error instanceof Error ? error.message : null);
         setLinkGuidance(guidance);
         setGenericOAuthPending(false);
         if (guidance.focus === "credentials") {
@@ -1604,7 +1586,7 @@ function StandardConnectionSetupFlow({
       }
       pushToast({
         title: "Couldn’t connect",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Please check your key and try again.",
         tone: "error",
       });
     },
@@ -1776,7 +1758,7 @@ function StandardConnectionSetupFlow({
       !connectionsQuery.isFetchedAfterMount
     )) return;
     if (automaticOAuth && directOAuthRetryingRef.current) return;
-    if (automaticOAuth && (applicationsView.kind === "error" || connectionsView.kind === "error")) {
+    if (automaticOAuth && (applicationsQuery.isError || connectionsQuery.isError)) {
       setOAuthPhase("error");
       setOAuthError("Paperclip couldn’t check for an existing connection. Try again.");
       setStep("key");
@@ -1785,10 +1767,10 @@ function StandardConnectionSetupFlow({
   }, [
     aiConnection,
     requestedMethodKey,
-    applicationsView.kind,
+    applicationsQuery.isError,
     applicationsQuery.isFetchedAfterMount,
     applicationsQuery.data,
-    connectionsView.kind,
+    connectionsQuery.isError,
     connectionsQuery.isFetchedAfterMount,
     connectorEnrollmentQuery.data?.configured,
     connectorEnrollmentQuery.isLoading,
@@ -1942,7 +1924,7 @@ function StandardConnectionSetupFlow({
       setAppStep("key");
       pushToast({
         title: "Couldn’t finish setup",
-        body: describeError(error).body,
+        body: error instanceof Error ? error.message : "Please try again.",
         tone: "error",
       });
     },
@@ -1954,7 +1936,7 @@ function StandardConnectionSetupFlow({
 
   if (
     (resumeConnectionId || reconnectConnectionId)
-    && (connectionsView.kind === "error" || applicationsView.kind === "error")
+    && (connectionsQuery.isError || applicationsQuery.isError)
   ) {
     return (
       <div className="mx-auto max-w-xl rounded-xl border border-border bg-card p-6">
@@ -1970,7 +1952,7 @@ function StandardConnectionSetupFlow({
                 connectionsQuery.refetch(),
                 applicationsQuery.refetch(),
               ]);
-              if (connectionsResult.isSuccess && applicationsResult.isSuccess) {
+              if (!connectionsResult.isError && !applicationsResult.isError) {
                 setOAuthError(null);
                 setOAuthPhase("entry");
               }
@@ -1982,20 +1964,6 @@ function StandardConnectionSetupFlow({
             Back to apps
           </Button>
         </div>
-      </div>
-    );
-  }
-
-  // An outage before the retained connection has loaded is not a missing
-  // connection: keep the placeholder until the server is back.
-  if (
-    (resumeConnectionId || reconnectConnectionId)
-    && [connectionsView, applicationsView, galleryView].some((view) => view.kind === "reconnecting")
-  ) {
-    return (
-      <div className="mx-auto max-w-xl space-y-4" aria-label={resumeConnectionId ? "Loading saved connection setup" : "Loading retained connection setup"}>
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-40 w-full rounded-xl" />
       </div>
     );
   }
@@ -2055,7 +2023,7 @@ function StandardConnectionSetupFlow({
     );
   }
 
-  if ((resumeConnectionId || reconnectConnectionId) && galleryView.kind === "error") {
+  if ((resumeConnectionId || reconnectConnectionId) && galleryQuery.isError) {
     return (
       <div className="mx-auto max-w-xl rounded-xl border border-border bg-card p-6">
         <h2 className="text-lg font-semibold text-foreground">Couldn’t load connection setup</h2>
@@ -2063,7 +2031,7 @@ function StandardConnectionSetupFlow({
           Paperclip couldn’t load the provider details needed to restore this connection. The retained connection was not changed.
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button type="button" onClick={galleryView.retry} disabled={galleryView.isFetching}>
+          <Button type="button" onClick={() => void galleryQuery.refetch()}>
             Try again
           </Button>
           <Button type="button" variant="outline" onClick={() => navigate("/apps")}>
@@ -2138,7 +2106,7 @@ function StandardConnectionSetupFlow({
             setExistingConnectionError(null);
             try { await onUseExisting(id); }
             catch (error) {
-              setExistingConnectionError(describeError(error).body);
+              setExistingConnectionError(error instanceof Error ? error.message : "Couldn’t use this connection.");
               setExistingConnectionPendingId(null);
             }
           }}
@@ -2274,17 +2242,21 @@ function StandardConnectionSetupFlow({
     && !entryAdvertisesManagedConnector
     && (
       connectorEnrollmentQuery.isLoading
-      || connectorEnrollmentView.kind === "error"
+      || connectorEnrollmentQuery.isError
       || connectorEnrollmentQuery.data?.configured !== true
     )
   );
 
   if (workspaceConsent) return <GoogleWorkspaceServicesDialog
     connection={workspaceConnection}
+    customerOAuth={selectedCustomOAuth || workspaceConnection?.ownership === "customer"}
+    projectBinding={selectedCompanyId && selectedCustomOAuth && effectiveGrantKind === "organization" && !workspaceConnection && !resumeConnectionId && !reconnectConnectionId
+      ? { companyId: selectedCompanyId, initial: workspaceAccountRef.current } : undefined}
     initial={workspaceDraft}
     onCancel={selection => { if (selection) setWorkspaceDraft(selection); setWorkspaceConsent(null); setOAuthPhase("entry"); onPhaseChange?.("requested"); }}
-    onContinue={selection => {
+    onContinue={(selection, account) => {
       workspaceSelectionRef.current = selection;
+      workspaceAccountRef.current = account;
       setWorkspaceDraft(selection);
       const proceed = workspaceConsent;
       setWorkspaceConsent(null);
@@ -2317,7 +2289,7 @@ function StandardConnectionSetupFlow({
         settingsValid={additionalSettingsValid && instructionsValid}
         onOpenAuthorization={openAuthorizationTab}
         onRetry={async () => {
-          if (pendingOAuthLookupRef.current) return;
+          const firstAttempt = !directOAuthAccessConfirmedRef.current;
           directOAuthAccessConfirmedRef.current = true;
           setOAuthError(null);
           setOAuthPhase("starting");
@@ -2333,31 +2305,40 @@ function StandardConnectionSetupFlow({
             startOAuth(connection);
             return;
           }
-          // Cached empty lists cannot authorize creation. A fresh lookup also
-          // recovers an earlier create whose response never reached this tab.
-          // Reserve the dialog window while this click still has user activation.
-          if (automaticOAuthEntry?.slug !== "google-workspace" || workspaceSelectionRef.current) reserveOAuthPopup();
-          const lookup = { scope: oauthLookupScope, account: bindAccount(queryClient) };
-          pendingOAuthLookupRef.current = lookup;
-          const isCurrentLookup = () => pendingOAuthLookupRef.current === lookup && oauthLookupScopeRef.current === lookup.scope && lookup.account.isCurrentScope();
+          if (
+            firstAttempt
+            && !resumeConnectionId
+            && !applicationsQuery.isError
+            && !connectionsQuery.isError
+          ) {
+            connectApp(automaticOAuthEntry);
+            return;
+          }
+
+          // The create request may have reached the server even when its
+          // response did not reach the browser. Re-read both resources before
+          // creating again so Retry resumes that durable draft instead of
+          // duplicating it.
           directOAuthRetryingRef.current = true;
           try {
-            const [applications, connections] = await Promise.all([
-              toolsApi.listApplications(selectedCompanyId!, { cache: "no-store", fresh: true }),
-              toolsApi.listConnections(selectedCompanyId!, { cache: "no-store", fresh: true }),
+            const [applicationsResult, connectionsResult] = await Promise.all([
+              applicationsQuery.refetch(),
+              connectionsQuery.refetch(),
             ]);
-            if (!isCurrentLookup()) return;
-            queryClient.setQueryData(queryKeys.tools.applications(selectedCompanyId!), applications);
-            queryClient.setQueryData(queryKeys.tools.connections(selectedCompanyId!), connections);
+            if (applicationsResult.isError || connectionsResult.isError) {
+              setOAuthPhase("error");
+              setOAuthError("Paperclip couldn’t check for an existing connection. Try again.");
+              return;
+            }
             const refreshedResumeConnection = resumeConnectionId
-              ? (connections.connections ?? []).find(
+              ? (connectionsResult.data?.connections ?? []).find(
                   (candidate) => candidate.id === resumeConnectionId && candidate.authKind === "oauth",
                 ) ?? null
               : null;
             const refreshedConnection = refreshedResumeConnection ?? reusableOAuthConnection(
               directOAuthSource,
-              applications.applications ?? [],
-              connections.connections ?? [],
+              applicationsResult.data?.applications ?? [],
+              connectionsResult.data?.connections ?? [],
               createNewConnection
                 ? { applicationId: prefill.applicationId, draftOnly: true }
                 : {},
@@ -2376,25 +2357,10 @@ function StandardConnectionSetupFlow({
             if (refreshedConnection) {
               startOAuth(refreshedConnection);
             } else {
-              connectApp(automaticOAuthEntry);
+              connectMutation.mutate(automaticOAuthEntry);
             }
-          } catch {
-            if (!isCurrentLookup()) return;
-            oauthPopupRef.current?.close();
-            oauthPopupRef.current = null;
-            setOAuthPhase("error");
-            setOAuthError("Paperclip couldn’t check for an existing connection. Try again.");
           } finally {
-            if (pendingOAuthLookupRef.current === lookup) {
-              if (!isCurrentLookup()) {
-                cancelOAuthLookup();
-                setOAuthPhase("entry");
-                setOAuthError(null);
-              } else {
-                pendingOAuthLookupRef.current = null;
-                directOAuthRetryingRef.current = false;
-              }
-            }
+            directOAuthRetryingRef.current = false;
           }
         }}
         onBack={() => {
@@ -2404,7 +2370,6 @@ function StandardConnectionSetupFlow({
           backToGallery();
         }}
         onCancel={() => {
-          cancelOAuthLookup();
           oauthHandoffAbortRef.current?.abort();
           (onCancel ?? (() => navigate("/apps")))();
         }}
@@ -2450,7 +2415,6 @@ function StandardConnectionSetupFlow({
           setOAuthError(null);
         }}
         onCancel={() => {
-          cancelOAuthLookup();
           oauthHandoffAbortRef.current?.abort();
           (onCancel ?? (() => navigate("/apps")))();
         }}
@@ -2540,7 +2504,7 @@ function StandardConnectionSetupFlow({
 
       {step === "gallery" && (
         <GalleryStep
-          loading={galleryQuery.isLoading || galleryView.kind === "reconnecting"}
+          loading={galleryQuery.isLoading}
           initialLink={linkUrl}
           apps={credentialSourceApps}
           vercelConnect={vercelConnectMode}
@@ -2610,7 +2574,7 @@ function StandardConnectionSetupFlow({
               </Button>
             ) : null}
 
-            {connectorEnrollmentView.kind === "error" || connectorEnrollmentError ? (
+            {connectorEnrollmentQuery.isError || connectorEnrollmentError ? (
               <InlineBanner tone="danger" className="mt-4">
                 {connectorEnrollmentError ?? "Paperclip couldn’t check Cloud registration. Try again."}
               </InlineBanner>
@@ -2653,7 +2617,7 @@ function StandardConnectionSetupFlow({
         <KeyStep
           settingsValid={additionalSettingsValid && instructionsValid}
           entry={entry}
-          error={connectMutation.error ? describeError(connectMutation.error).body : null}
+          error={connectMutation.isError ? (connectMutation.error instanceof Error ? connectMutation.error.message : "Please check your key and try again.") : null}
           values={credentials}
           onChange={setCredentials}
           oauthClientId={curatedOAuthClientId}
@@ -4240,14 +4204,15 @@ function MethodConfigField({
           className="mt-2 min-h-24"
         />
       ) : field.type === "select" ? (
-        <select
+        <NativeSelect
+          aria-label={field.label}
           value={typeof value === "string" ? value : ""}
           onChange={(event) => onChange(event.target.value)}
           className="mt-2 h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
         >
           <option value="" disabled>Select an option</option>
           {(field.options ?? []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+        </NativeSelect>
       ) : (
         <Input
           value={typeof value === "string" ? value : ""}
@@ -4276,8 +4241,7 @@ export function AccessStep({ companyId, ...props }: Omit<Parameters<typeof Acces
     queryKey: queryKeys.agents.list(companyId),
     queryFn: () => agentsApi.list(companyId),
   });
-  const agentsView = useQueryView(agentsQuery);
-  return <AccessStepContent {...props} agents={(agentsQuery.data ?? []).filter((agent) => agent.status !== "terminated")} agentsLoading={agentsQuery.isLoading || agentsView.kind === "reconnecting"} />;
+  return <AccessStepContent {...props} agents={(agentsQuery.data ?? []).filter((agent) => agent.status !== "terminated")} agentsLoading={agentsQuery.isLoading} />;
 }
 
 /** Shared Gmail access presentation; callers supply agents so review stories stay offline. */

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { getAppStoreDefinition, type ToolApplication, type ToolConnection } from "@paperclipai/shared";
+import { getConnectableAppDefinition, type ToolApplication, type ToolConnection } from "@paperclipai/shared";
 import { ManagedAiConnectionRow } from "@/components/ai-connections/ManagedAiConnectionDetails";
 import { ConnectorCard } from "@/pages/apps/Browse";
 import type { ComponentProps } from "react";
@@ -35,7 +35,7 @@ const OPENAI_ACCOUNTS = [
 ];
 
 function providerRow(slug: string, connections: ToolConnection[]): Row {
-  const entry = getAppStoreDefinition(slug)!;
+  const entry = getConnectableAppDefinition(slug)!;
   const application: ToolApplication = {
     id: `app-${slug}`, companyId: "company-storybook", name: entry.name, description: entry.description, type: "mcp_http",
     status: "active", pluginId: null, ownerAgentId: null, ownerUserId: null, metadata: { sourceTemplateKey: slug },

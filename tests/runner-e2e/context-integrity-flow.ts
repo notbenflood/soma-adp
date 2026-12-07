@@ -169,7 +169,7 @@ export async function runContextIntegrityFlow(input: {
     });
   }
   try {
-    await api.patch("/api/instance/settings/experimental", { enableClassicTaskInterface: false });
+
     await api.patch(`/api/companies/${fixtures.company.id}/budgets`, {
       budgetMonthlyCents: budgetGuard.companyMonthlyCents,
     });

@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 
 import { parseModelFromConfig, resolveProvider } from "./detect-model.js";
@@ -20,6 +20,7 @@ const previousEnv = {
   USERPROFILE: process.env.USERPROFILE,
   HOMEDRIVE: process.env.HOMEDRIVE,
   HOMEPATH: process.env.HOMEPATH,
+  PATH: process.env.PATH,
   ...Object.fromEntries(providerEnvKeys.map((key) => [key, process.env[key]])),
 };
 
@@ -97,8 +98,14 @@ async function withHermesHomeConfig(
   const tempHome = await mkdtemp(join(tmpdir(), "hermes-paperclip-adapter-"));
   const hermesDir = join(tempHome, ".hermes");
   const configPath = join(hermesDir, "config.yaml");
+  const binDir = join(tempHome, "bin");
+  const pythonPath = join(binDir, "python3");
 
   await mkdir(hermesDir, { recursive: true });
+  await mkdir(binDir, { recursive: true });
+  await writeFile(pythonPath, "#!/bin/sh\nprintf 'Python 3.11.0\\n'\n", "utf8");
+  await chmod(pythonPath, 0o755);
+  process.env.PATH = `${binDir}${delimiter}${process.env.PATH ?? ""}`;
   await writeFile(configPath, `${configLines.join("\n")}\n`, "utf8");
   process.env.HOME = tempHome;
   process.env.USERPROFILE = tempHome;

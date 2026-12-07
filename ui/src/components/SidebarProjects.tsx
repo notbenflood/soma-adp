@@ -1,7 +1,8 @@
+import { useSidebarSectionOpen } from "../hooks/useSidebarSectionOpen";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { NavLink, useLocation } from "@/lib/router";
 import { useQuery } from "@tanstack/react-query";
-import { FolderOpen, Lock, Loader2, LogOut, MoreHorizontal, Plus } from "lucide-react";
+import { FolderOpen, Lock, Loader2, LogOut, MoreVertical, Plus } from "lucide-react";
 import {
   DndContext,
   MouseSensor,
@@ -154,7 +155,7 @@ function ProjectItem({
 
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="group/project relative flex items-center">
+      <div data-item-actions className="group/project relative flex items-center">
         {rail ? (
           // Anchor the tooltip to a wrapper, not the NavLink: Radix `asChild`
           // (Slot) drops React Router's function className, which would strip
@@ -173,7 +174,7 @@ function ProjectItem({
 
         {!rail && (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+          <DropdownMenuTrigger itemActions asChild>
             <Button
               variant="ghost"
               size="icon-xs"
@@ -185,7 +186,7 @@ function ProjectItem({
               )}
               aria-label={`Open actions for ${project.name}`}
             >
-              <MoreHorizontal className="h-3.5 w-3.5" />
+              <MoreVertical className="h-3.5 w-3.5" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
@@ -254,8 +255,8 @@ function SortableProjectItem(props: ProjectItemProps) {
 }
 
 export function SidebarProjects() {
-  const [open, setOpen] = useState(true);
   const { selectedCompany, selectedCompanyId } = useCompany();
+  const [open, setOpen] = useSidebarSectionOpen("projects", selectedCompanyId);
   const { openNewProject } = useDialogActions();
   const { isMobile, setSidebarOpen, collapsed, peeking } = useSidebar();
   const rail = collapsed && !peeking;
