@@ -65,7 +65,9 @@ Keep your own agents and settings in a separate **private** Git repo, in the `co
 docker compose exec paperclip node cli/node_modules/tsx/dist/cli.mjs cli/src/index.ts company export <COMPANY_ID> --out /paperclip/export --include company,agents --force
 ```
 
-(The file lands in your `data/export` folder. Copy it into `config/`.) Run `starter/build_starter_package.py` on an export if you want to turn it into a clean, shareable package.
+The export lands in `data/export/`. It includes agent instructions, reporting lines, and saved skill references. Add `skills` to `--include` only when you want the export to include skill content. Review private exports before committing them to a private repository, since instructions can contain sensitive details.
+
+For the public starter pack, run `starter/build_starter_package.py` on a configuration-only export. It rejects project and task data and strips the exported skill directory. Review the starter pack before committing it. Ship any additional public skills from the repo's `skills/` directory.
 
 ## What has and has not been tested
 
