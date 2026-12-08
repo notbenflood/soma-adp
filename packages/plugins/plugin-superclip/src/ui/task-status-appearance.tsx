@@ -3,6 +3,7 @@ export function TaskStatusAppearance() {
 :root {
   --superclip-task-stone: #6b6258;
   --superclip-task-blue: #216fba;
+  --superclip-task-blue-base: #5385b5;
   --superclip-task-amber: #97590f;
   --superclip-task-green: #187941;
   --superclip-task-inbox-size: 40%;
@@ -12,6 +13,7 @@ export function TaskStatusAppearance() {
 .dark {
   --superclip-task-stone: #b7ab9e;
   --superclip-task-blue: #5caaf6;
+  --superclip-task-blue-base: #3977b1;
   --superclip-task-amber: #db932e;
   --superclip-task-green: #35c264;
 }
@@ -60,8 +62,8 @@ export function TaskStatusAppearance() {
   r: calc(var(--superclip-task-ring-size) / 2 - var(--sz-1px) / 2);
   stroke-width: var(--sz-1px);
 }
-[data-task-working="true"] [data-part="ring"] {
-  opacity: 0.45;
+[data-slot="task-status-glyph"][data-task-working="true"] > [data-slot="task-status-ring"] > [data-part="ring"] {
+  stroke: var(--superclip-task-blue-base);
 }
 [data-slot="task-status-glyph"][data-task-unread="true"]:not(:is([data-task-status="done"], [data-task-working="true"])) > [data-slot="task-status-ring"] > [data-part="ring"] {
   fill: currentColor;

@@ -71,6 +71,11 @@ describe("persistent app-shell plugin lifecycle", () => {
     const ring = styleRules.find(rule => rule.selectorText.includes('[data-part="ring"]') && rule.style.getPropertyValue("r"));
     expect(ring?.style.getPropertyValue("r")).toContain("--superclip-task-ring-size");
     expect(ring?.style.getPropertyValue("stroke-width")).toBe("var(--sz-1px)");
+    expect(ring?.selectorText).toContain('[data-part="arc"]');
+    const workingBase = styleRules.find(rule => rule.selectorText.includes('[data-task-working="true"]')
+      && rule.style.getPropertyValue("stroke"));
+    expect(workingBase?.style.getPropertyValue("stroke")).toBe("var(--superclip-task-blue-base)");
+    expect(workingBase?.style.getPropertyValue("stroke-width")).toBe("");
     const colors = [
       ["todo", "stone"], ["in_progress", "blue"], ["blocked", "amber"], ["in_queue", "amber"], ["in_review", "green"], ["done", "green"],
     ];

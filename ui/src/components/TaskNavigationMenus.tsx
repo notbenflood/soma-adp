@@ -15,7 +15,7 @@ import { Search, Inbox, ListChecks, CircleDot, ClipboardCheck, Repeat, Package, 
 import { applyTaskTreeControl } from "@/lib/task-tree-actions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ISSUE_STATUSES, PROJECT_FULL_SQUARE, type SidebarIssue, type Project } from "@paperclipai/shared";
-import { MoreVertical, Plus } from "lucide-react";
+import { MoreVertical, Pencil, Plus } from "lucide-react";
 import { issuesApi } from "@/api/issues";
 import { projectsApi } from "@/api/projects";
 import { useCompany } from "@/context/CompanyContext";
@@ -250,13 +250,13 @@ export function NativeProjectNavigationMenu({ project, canManage }: { project: P
   const [rename, setRename] = useState(false), [name, setName] = useState(project.name), [error, setError] = useState<string | null>(null), [pending, setPending] = useState(false);
   const current = project.companyId === selectedCompanyId;
   return <><DropdownMenu><DropdownMenuTrigger itemActions asChild><Button aria-label={`Actions for ${project.name}`} tabIndex={-1} size="icon" variant="ghost" className={headerControlClass}><MoreVertical className="h-3.5 w-3.5" /></Button></DropdownMenuTrigger><DropdownMenuContent>
+    <DropdownMenuItem onSelect={() => navigation.navigate(`/projects/${project.id}/configuration`)}><Pencil />Edit project</DropdownMenuItem>
     {canManage && current ? <><DropdownMenuItem onSelect={() => openNewIssue({ projectId: project.id, navigateOnCreate: true })}><SquarePen />New task</DropdownMenuItem><DropdownMenuItem onSelect={() => { setError(null); setName(project.name); setRename(true); }}>Rename project…</DropdownMenuItem><DropdownMenuItem disabled={pending} onSelect={async () => {
       if (!current) return; setPending(true); setError(null);
       try { await projectsApi.update(project.id, { archivedAt: project.archivedAt ? null : new Date().toISOString() }, project.companyId); await client.invalidateQueries({ queryKey: queryKeys.projects.list(project.companyId) }); }
       catch (failure) { setError(failure instanceof Error ? failure.message : "Project archive failed"); }
       finally { setPending(false); }
     }}>{project.archivedAt ? "Restore project" : "Archive project"}</DropdownMenuItem></> : null}
-    <DropdownMenuItem onSelect={() => navigation.navigate(`/projects/${project.id}/configuration`)}>Project settings</DropdownMenuItem>
   </DropdownMenuContent></DropdownMenu>
   {error && !rename ? <span role="alert" className="text-xs text-destructive">{error}</span> : null}
   <Dialog open={rename && current} onOpenChange={open => { if (!pending) setRename(open); }}><DialogContent><form className="grid gap-4" onSubmit={async event => { event.preventDefault(); setPending(true); setError(null); try { await projectsApi.update(project.id, { name: name.trim() }, project.companyId); await client.invalidateQueries({ queryKey: queryKeys.projects.list(project.companyId) }); setRename(false); } catch (failure) { setError(failure instanceof Error ? failure.message : "Project update failed"); } finally { setPending(false); } }}><DialogHeader><DialogTitle>Rename project</DialogTitle></DialogHeader><Input aria-label="Project name" value={name} onChange={event => setName(event.target.value)} disabled={pending} />{error ? <p role="alert">{error}</p> : null}<DialogFooter><Button type="button" variant="outline" disabled={pending} onClick={() => setRename(false)}>Cancel</Button><Button type="submit" disabled={pending || !name.trim()}>Save</Button></DialogFooter></form></DialogContent></Dialog></>;
