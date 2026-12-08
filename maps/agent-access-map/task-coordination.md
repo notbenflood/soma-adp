@@ -26,8 +26,9 @@ API: `present` — representative operation IDs:
 
 Agent access: `available` — Native create_task/reassign_task; REST / CLI / MCP.
 
-Policy: Task visibility/mutation, task-assignment and ownership policy; review audience
-independent; tree controls board-only.
+Policy: Task visibility/mutation, task-assignment and ownership policy. Agents may
+create children under a root task. A child reports additional delegation needs
+to the root owner. Review audience is independent, and tree controls are board-only.
 
 Evidence: `source-only` —
 [implementation](../../server/src/routes/issue-tree-control.ts#L95) at the reviewed

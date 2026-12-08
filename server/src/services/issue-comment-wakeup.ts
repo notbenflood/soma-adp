@@ -1,4 +1,5 @@
 export function shouldWakeAssigneeForIssueComment(input: {
+  agentComment: boolean;
   selfComment: boolean;
   humanFollowUpOnDoneIssue?: boolean;
   resumeRequested: boolean;
@@ -10,6 +11,9 @@ export function shouldWakeAssigneeForIssueComment(input: {
   reopened: boolean;
   currentStatus: string | null | undefined;
 }) {
+  if (input.agentComment && !input.resumeRequested && !input.reopened) {
+    return false;
+  }
   const sourceRunId = input.commentCreatedByRunId;
   const commentIsFromCurrentIssueRun = Boolean(
     sourceRunId &&

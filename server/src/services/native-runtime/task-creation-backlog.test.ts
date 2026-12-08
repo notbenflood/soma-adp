@@ -57,6 +57,28 @@ describe("runner backlog task creation", () => {
     expect(source?.assigneeAgentId).toBe(f.agentId);
   });
 
+  it("refuses nested agent delegation before creating or waking another task", async () => {
+    const f = await fixture(false);
+    const parent = await issueService(db).create(f.companyId, { title: "Owner task" });
+    await db.update(issues).set({ parentId: parent.id }).where(eq(issues.id, f.issueId));
+
+    await expect(f.authority.execute({
+      tool: "create_task",
+      callId: "delegate-again",
+      arguments: { idempotencyKey: "delegate-again", title: "Grandchild" },
+    })).rejects.toThrow("Child tasks must ask the parent owner to delegate");
+
+    expect(await db.select().from(issues).where(eq(issues.parentId, f.issueId))).toEqual([]);
+    expect(f.enqueueWakeup).not.toHaveBeenCalled();
+
+    const manuallyCreated = await issueService(db).create(f.companyId, {
+      title: "Human-created grandchild",
+      parentId: f.issueId,
+      createdByUserId: "operator",
+    });
+    expect(manuallyCreated.parentId).toBe(f.issueId);
+  });
+
   it("never repeats a completed or uncertain workspace mutation and fences replay", async () => {
     const f = await fixture(false);
     const root = await mkdtemp(join(tmpdir(), "dot-workspace-receipt-"));
