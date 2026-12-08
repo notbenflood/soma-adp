@@ -2405,55 +2405,23 @@ describe("issue comment reopen routes", () => {
     );
   });
 
-  it("bounds a cross-agent reply loop: peer comments wake and assignee self-replies do not", async () => {
-    const agentA = "44444444-4444-4444-8444-444444444444";
-    const agentB = "22222222-2222-4222-8222-222222222222";
-
-    mockIssueService.getById.mockResolvedValue({
-      ...makeIssue("todo"),
-      assigneeAgentId: agentB,
-    });
-    let res = await request(await installActor(createApp(), agentActor(agentA)))
-      .post("/api/issues/11111111-1111-4111-8111-111111111111/comments")
-      .send({ body: "A asks B for input" });
-    expect(res.status).toBe(201);
-    await waitForWakeup(() =>
-      expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith(
-        agentB,
-        expect.objectContaining({
-          reason: "issue_commented",
-          requestedByActorType: "agent",
-          requestedByActorId: agentA,
-        }),
-      ),
+  it.each(["post", "patch"] as const)("persists a peer status comment without waking the assignee via %s", async method => {
+    const issue = makeIssue("todo");
+    mockIssueService.getById.mockResolvedValue(issue);
+    mockIssueService.update.mockImplementation(
+      async (_id: string, patch: Record<string, unknown>) => ({ ...issue, ...patch }),
     );
+    const app = await installActor(createApp(), agentActor("44444444-4444-4444-8444-444444444444"));
+    const note = "Waiting for the assigned child to finish.";
 
-    mockHeartbeatService.wakeup.mockClear();
-    res = await request(await installActor(createApp(), agentActor(agentB)))
-      .post("/api/issues/11111111-1111-4111-8111-111111111111/comments")
-      .send({ body: "B replies on B's own issue" });
-    expect(res.status).toBe(201);
+    const res = method === "post"
+      ? await request(app).post(`/api/issues/${issue.id}/comments`).send({ body: note })
+      : await request(app).patch(`/api/issues/${issue.id}`).send({ comment: note });
+
+    expect(res.status).toBe(method === "post" ? 201 : 200);
+    expect(mockIssueService.addComment).toHaveBeenCalled();
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
-
-    mockIssueService.getById.mockResolvedValue({
-      ...makeIssue("todo"),
-      assigneeAgentId: agentA,
-    });
-    res = await request(await installActor(createApp(), agentActor(agentB)))
-      .post("/api/issues/11111111-1111-4111-8111-111111111111/comments")
-      .send({ body: "B explicitly comments back on A's issue" });
-    expect(res.status).toBe(201);
-    await waitForWakeup(() =>
-      expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith(
-        agentA,
-        expect.objectContaining({
-          reason: "issue_commented",
-          requestedByActorType: "agent",
-          requestedByActorId: agentB,
-        }),
-      ),
-    );
   });
 
   it.each([

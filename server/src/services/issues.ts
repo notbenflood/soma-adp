@@ -1983,9 +1983,13 @@ type DbReader = Pick<Db, "select">;
 /** Conversation containers cannot acquire new child edges, even with the experiment disabled. */
 async function assertExecutionTaskParent(db: Db, companyId: string, parentId?: string | null) {
   if (!parentId) return;
-  const [parent] = await db.select({ conversationAgentId: issues.conversationAgentId })
+  const [parent] = await db.select({
+    conversationAgentId: issues.conversationAgentId,
+    parentId: issues.parentId,
+  })
     .from(issues).where(and(eq(issues.id, parentId), eq(issues.companyId, companyId)));
   if (parent?.conversationAgentId) throw unprocessable("Conversations cannot have new subtasks; create a task in a project instead");
+  return parent;
 }
 
 type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -10088,7 +10092,7 @@ export function issueService(db: Db) {
         throw unprocessable("in_progress issues require an assignee");
       }
       const persist = async (tx: DbTransaction) => {
-        await assertExecutionTaskParent(tx as unknown as Db, companyId, issueData.parentId);
+        const parent = await assertExecutionTaskParent(tx as unknown as Db, companyId, issueData.parentId);
         if (issueData.conversationAgentId && issueData.conversationUserId) {
           const identity = `conversation:${companyId}:${issueData.conversationAgentId}:${issueData.conversationUserId}`;
           await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${identity}, 0))`);
@@ -10193,6 +10197,9 @@ export function issueService(db: Db) {
           return withRelations;
         }
 
+        if (issueData.createdByAgentId && parent?.parentId) {
+          throw forbidden("Child tasks must ask the parent owner to delegate additional work");
+        }
         const defaultCompanyGoal = await getDefaultCompanyGoal(tx, companyId);
         let projectWorkspaceId = issueData.projectWorkspaceId ?? null;
         let executionWorkspaceId = issueData.executionWorkspaceId ?? null;

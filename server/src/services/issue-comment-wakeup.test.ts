@@ -5,6 +5,7 @@ describe("shouldWakeAssigneeForIssueComment", () => {
   it("suppresses explicit resume from the run that currently owns the issue", () => {
     expect(
       shouldWakeAssigneeForIssueComment({
+        agentComment: true,
         selfComment: true,
         resumeRequested: true,
         commentCreatedByRunId: "run-current",
@@ -21,6 +22,7 @@ describe("shouldWakeAssigneeForIssueComment", () => {
   it("preserves explicit resume from a completed prior run", () => {
     expect(
       shouldWakeAssigneeForIssueComment({
+        agentComment: true,
         selfComment: true,
         resumeRequested: true,
         commentCreatedByRunId: "run-prior",
@@ -37,6 +39,7 @@ describe("shouldWakeAssigneeForIssueComment", () => {
   it("keeps ordinary self-comments inert", () => {
     expect(
       shouldWakeAssigneeForIssueComment({
+        agentComment: true,
         selfComment: true,
         resumeRequested: false,
         commentCreatedByRunId: "run-prior",
@@ -49,6 +52,7 @@ describe("shouldWakeAssigneeForIssueComment", () => {
 
   it("does not wake a closed issue unless the comment reopened it", () => {
     const base = {
+      agentComment: false,
       selfComment: false,
       resumeRequested: false,
       issueAtCommentStart: {},

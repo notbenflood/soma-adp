@@ -12966,6 +12966,9 @@ export function issueRoutes(
       );
       if (!sourceIssue) return;
       await assertRunDelegationParent(req, sourceIssue.companyId, sourceIssue.id);
+      if (req.actor.type === "agent" && sourceIssue.parentId) {
+        throw forbidden("Child tasks must ask the parent owner to delegate additional work");
+      }
       if (!(await assertAgentIssueMutationAllowed(req, res, sourceIssue)))
         return;
 
@@ -15102,6 +15105,7 @@ export function issueRoutes(
         if (
           issue.assigneeAgentId &&
           !issue.externalConversationState &&
+          (actor.actorType === "user" || resumeRequested === true || reopened) &&
           !(
             actor.actorType === "agent" &&
             actor.actorId === issue.assigneeAgentId
@@ -15459,6 +15463,7 @@ export function issueRoutes(
           // owns this issue is already executing the comment's work.
           const shouldWakeAssigneeForComment =
             shouldWakeAssigneeForIssueComment({
+              agentComment: actorIsAgent,
               selfComment,
               resumeRequested: resumeRequested === true,
               commentCreatedByRunId: comment.createdByRunId,
@@ -18670,6 +18675,7 @@ export function issueRoutes(
         // Slack-linked messages need the normal attributed wake boundary so
         // the accepted requester and return-thread receipt travel with the run.
         !currentIssue.externalConversationState &&
+        (actor.actorType === "user" || resumeRequested === true || reopened) &&
         !(
           actor.actorType === "agent" &&
           actor.actorId === currentIssue.assigneeAgentId
@@ -18942,6 +18948,7 @@ export function issueRoutes(
         // An explicit resume from the run that still owns this issue is redundant;
         // explicit resume from a completed prior run remains a valid new turn.
         const shouldWakeAssigneeForComment = shouldWakeAssigneeForIssueComment({
+          agentComment: actorIsAgent,
           selfComment,
           resumeRequested: resumeRequested === true,
           commentCreatedByRunId: comment.createdByRunId,
