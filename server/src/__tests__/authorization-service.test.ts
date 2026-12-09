@@ -554,8 +554,8 @@ describeEmbeddedPostgres("authorization service", () => {
 
   it("allows simple-mode task assignment between same-company agents without explicit grants", async () => {
     const company = await createCompany(db, "AssignmentDefault");
-    const actorAgent = await createAgent(db, company.id, { role: "engineer" });
-    const targetAgent = await createAgent(db, company.id, { role: "engineer" });
+    const actorAgent = await createAgent(db, company.id, { role: "manager" });
+    const targetAgent = await createAgent(db, company.id, { role: "worker" });
     await db.insert(companyMemberships).values({
       companyId: company.id,
       principalType: "agent",
@@ -576,6 +576,24 @@ describeEmbeddedPostgres("authorization service", () => {
       reason: "allow_visible_issue_write",
     });
     expect(decision.explanation).toContain("shared default-open");
+  });
+
+  it.each(["worker", "advisor", "engineer"])("denies delegation by a %s while preserving owned work", async (role) => {
+    const company = await createCompany(db, "DelegationRole");
+    const owner = await createAgent(db, company.id, { role, permissions: { canCreateAgents: true } });
+    const target = await createAgent(db, company.id, { role: "worker" });
+    const issue = await createIssue(db, company.id, { assigneeAgentId: owner.id });
+    await grantAgentPermission(db, company.id, owner.id, "tasks:assign");
+    const actor = { type: "agent", agentId: owner.id, companyId: company.id, source: "agent_key" } as const;
+    const auth = authorizationService(db);
+    const assignment = { actor, action: "tasks:assign", resource: { type: "issue", companyId: company.id,
+      assigneeAgentId: target.id } } as const;
+    await expect(auth.decide(assignment)).resolves.toMatchObject({ allowed: false,
+      explanation: "Agent delegation requires the Manager or CEO role." });
+    await db.delete(principalPermissionGrants).where(eq(principalPermissionGrants.principalId, owner.id));
+    await expect(auth.decide(assignment)).resolves.toMatchObject({ allowed: false });
+    await expect(auth.decide({ actor, action: "issue:mutate", resource: { type: "issue", companyId: company.id,
+      issueId: issue.id, assigneeAgentId: owner.id } })).resolves.toMatchObject({ allowed: true });
   });
 
   it("allows standard-trust agents to comment on and update visible peer-owned issues", async () => {
@@ -724,7 +742,7 @@ describeEmbeddedPostgres("authorization service", () => {
 
   it("denies delegated protected assignment when the responsible user lacks matching authority", async () => {
     const company = await createCompany(db, "ResponsibleUserDenied");
-    const actorAgent = await createAgent(db, company.id, { role: "engineer" });
+    const actorAgent = await createAgent(db, company.id, { role: "manager" });
     const ceoAgent = await createAgent(db, company.id, {
       role: "ceo",
       permissions: {
@@ -899,7 +917,7 @@ describeEmbeddedPostgres("authorization service", () => {
 
   it("fails closed when the responsible user is unavailable", async () => {
     const company = await createCompany(db, "ResponsibleUserUnavailable");
-    const actorAgent = await createAgent(db, company.id, { role: "engineer" });
+    const actorAgent = await createAgent(db, company.id, { role: "manager" });
     const targetAgent = await createAgent(db, company.id, { role: "engineer" });
 
     const decision = await authorizationService(db).decide({
@@ -923,7 +941,7 @@ describeEmbeddedPostgres("authorization service", () => {
 
   it("allows delegated protected assignment when both agent and responsible user are authorized", async () => {
     const company = await createCompany(db, "ResponsibleUserAllowed");
-    const actorAgent = await createAgent(db, company.id, { role: "engineer" });
+    const actorAgent = await createAgent(db, company.id, { role: "manager" });
     const ceoAgent = await createAgent(db, company.id, {
       role: "ceo",
       permissions: {
@@ -1037,6 +1055,7 @@ describeEmbeddedPostgres("authorization service", () => {
     const collaborator = await createAgent(db, company.id);
     const higherTrustAgent = await createAgent(db, company.id, { role: "cto" });
     const actorAgent = await createAgent(db, company.id, {
+      role: "manager",
       permissions: {
         trustPreset: LOW_TRUST_REVIEW_PRESET,
         authorizationPolicy: {
@@ -1166,7 +1185,7 @@ describeEmbeddedPostgres("authorization service", () => {
 
   it("hard-blocks assignment when the target agent blocks protected assignment", async () => {
     const company = await createCompany(db, "ProtectedAssignment");
-    const actorAgent = await createAgent(db, company.id, { role: "engineer" });
+    const actorAgent = await createAgent(db, company.id, { role: "manager" });
     const targetAgent = await createAgent(db, company.id, {
       role: "engineer",
       permissions: {
@@ -1205,7 +1224,7 @@ describeEmbeddedPostgres("authorization service", () => {
 
   it("keeps legacy protected-assignment approval flags as hard blocks without approval copy", async () => {
     const company = await createCompany(db, "LegacyProtectedAssignment");
-    const actorAgent = await createAgent(db, company.id, { role: "engineer" });
+    const actorAgent = await createAgent(db, company.id, { role: "manager" });
     const targetAgent = await createAgent(db, company.id, {
       role: "engineer",
       permissions: {
@@ -1241,7 +1260,7 @@ describeEmbeddedPostgres("authorization service", () => {
 
   it("requires an explicit grant before assigning to a private target agent", async () => {
     const company = await createCompany(db, "PrivateAssignment");
-    const actorAgent = await createAgent(db, company.id, { role: "engineer" });
+    const actorAgent = await createAgent(db, company.id, { role: "manager" });
     const targetAgent = await createAgent(db, company.id, {
       role: "engineer",
       permissions: {
@@ -1965,7 +1984,7 @@ describeEmbeddedPostgres("authorization service", () => {
   it("denies simple-mode assignment to a target agent from another company", async () => {
     const sourceCompany = await createCompany(db, "AssignmentSource");
     const targetCompany = await createCompany(db, "AssignmentTarget");
-    const actorAgent = await createAgent(db, sourceCompany.id, { role: "engineer" });
+    const actorAgent = await createAgent(db, sourceCompany.id, { role: "manager" });
     const targetAgent = await createAgent(db, targetCompany.id, { role: "engineer" });
     await db.insert(companyMemberships).values({
       companyId: sourceCompany.id,
@@ -2238,7 +2257,7 @@ describeEmbeddedPostgres("authorization service", () => {
 
   it("scopes task bridge JWTs away from company-wide reads and unrelated issue writes", async () => {
     const company = await createCompany(db, "TaskBridge");
-    const bridgeAgent = await createAgent(db, company.id);
+    const bridgeAgent = await createAgent(db, company.id, { role: "manager" });
     const targetAgent = await createAgent(db, company.id);
     const project = await createProject(db, company.id, "Bridge");
     const parentIssue = await createIssue(db, company.id, { projectId: project.id });

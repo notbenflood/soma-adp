@@ -7,6 +7,7 @@ import { resolveNewAgentRunnerForCompany } from "../services/agent-runner-select
 import { agentEnvironmentTestService } from "../services/agent-environment-test.js";
 import { createAgentLifecycle } from "../services/agent-lifecycle.js";
 import { assertAgentExecutionControl } from "../services/agent-execution-control.js";
+import { agentRoleCanDelegate, changesAgentDelegationRole } from "../lib/agent-permissions.js";
 
 import { agentIdentityService } from "../services/agent-identity.js";
 import { aiConnectionRouterService, poolMemberRuntimeConfig } from "../services/ai-connection-router.js";
@@ -1258,6 +1259,15 @@ export function agentRoutes(
       : [];
     const hasExplicitTaskAssignGrant = grants.some((grant) => grant.permissionKey === "tasks:assign");
 
+    if (!agentRoleCanDelegate(agent.role)) {
+      return {
+        canAssignTasks: false,
+        taskAssignSource: "none" as const,
+        membership,
+        grants,
+      };
+    }
+
     if (agent.role === "ceo") {
       return {
         canAssignTasks: true,
@@ -1387,14 +1397,15 @@ export function agentRoutes(
 
   async function applyDefaultAgentTaskAssignGrant(
     companyId: string,
-    agentId: string,
+    agent: { id: string; role: string },
     grantedByUserId: string | null,
   ) {
-    await access.ensureMembership(companyId, "agent", agentId, "member", "active");
+    await access.ensureMembership(companyId, "agent", agent.id, "member", "active");
+    if (!agentRoleCanDelegate(agent.role)) return;
     await access.setPrincipalPermission(
       companyId,
       "agent",
-      agentId,
+      agent.id,
       "tasks:assign",
       true,
       grantedByUserId,
@@ -1419,11 +1430,9 @@ export function agentRoutes(
     return actorAgent;
   }
 
-  function assertManagerRoleWriteAllowed(req: Request, role: unknown, previousRole?: string, approvalId?: string) {
-    const changesManagerRole = typeof role === "string" && role !== previousRole &&
-      (role === "manager" || previousRole === "manager");
-    if (changesManagerRole && req.actor.type !== "board" && !approvalId) {
-      throw forbidden("Changing a Manager role requires board approval.");
+  function assertDelegationRoleWriteAllowed(req: Request, role: unknown, previousRole?: string, approvalId?: string) {
+    if (changesAgentDelegationRole(role, previousRole) && req.actor.type !== "board" && !approvalId) {
+      throw forbidden("Changing a Manager or CEO role requires board approval.");
     }
   }
 
@@ -4377,7 +4386,7 @@ export function agentRoutes(
     } else {
       await assertCanCreateAgentsForCompany(req, companyId);
     }
-    assertManagerRoleWriteAllowed(req, req.body.role, undefined, approvalId);
+    assertDelegationRoleWriteAllowed(req, req.body.role, undefined, approvalId);
     const sourceIssueIds = parseSourceIssueIds(req.body);
     const {
       desiredSkills: requestedDesiredSkills,
@@ -4646,7 +4655,7 @@ export function agentRoutes(
 
       await applyDefaultAgentTaskAssignGrant(
         companyId,
-        agent.id,
+        agent,
         actor.actorType === "user" ? actor.actorId : null,
       );
 
@@ -4668,7 +4677,7 @@ export function agentRoutes(
   router.post("/companies/:companyId/agents", validate(createAgentSchema), async (req, res) => {
     const companyId = req.params.companyId as string;
     await assertCanCreateAgentsForCompany(req, companyId);
-    assertManagerRoleWriteAllowed(req, req.body.role);
+    assertDelegationRoleWriteAllowed(req, req.body.role);
 
     const company = await db
       .select()
@@ -4839,7 +4848,7 @@ export function agentRoutes(
 
     await applyDefaultAgentTaskAssignGrant(
       companyId,
-      agent.id,
+      agent,
       req.actor.type === "board" ? (req.actor.userId ?? null) : null,
     );
     await builtInAgentService(db).ensureCompanyDefaultAgentGrants(companyId);
@@ -4867,24 +4876,30 @@ export function agentRoutes(
 
     await assertBoardCanManageAgentsForCompany(req, existing.companyId);
 
-    const agent = await svc.updatePermissions(id, req.body);
+    const canRequestAssignment = agentRoleCanDelegate(existing.role);
+    const canAssignTasks = canRequestAssignment && req.body.canAssignTasks;
+    // Existing clients send canAssignTasks with hiring, skill, and trust changes.
+    const agent = await svc.updatePermissions(id, { ...req.body, canAssignTasks });
     if (!agent) {
       res.status(404).json({ error: "Agent not found" });
       return;
     }
 
-    const effectiveCanAssignTasks =
-      agent.role === "ceo" || Boolean(agent.permissions?.canCreateAgents) || req.body.canAssignTasks;
-    await access.ensureMembership(agent.companyId, "agent", agent.id, "member", "active");
-    await access.setPrincipalPermission(
-      agent.companyId,
-      "agent",
-      agent.id,
-      "tasks:assign",
-      effectiveCanAssignTasks,
-      req.actor.type === "board" ? (req.actor.userId ?? null) : null,
-    );
+    if (canRequestAssignment && agentRoleCanDelegate(agent.role)) {
+      const explicitAssignmentGrant =
+        agent.role === "ceo" || Boolean(agent.permissions?.canCreateAgents) || canAssignTasks;
+      await access.ensureMembership(agent.companyId, "agent", agent.id, "member", "active");
+      await access.setPrincipalPermission(
+        agent.companyId,
+        "agent",
+        agent.id,
+        "tasks:assign",
+        explicitAssignmentGrant,
+        req.actor.type === "board" ? (req.actor.userId ?? null) : null,
+      );
+    }
 
+    const detail = await buildAgentDetail(agent);
     const actor = getActorInfo(req);
     await logActivity(db, {
       companyId: agent.companyId,
@@ -4899,12 +4914,12 @@ export function agentRoutes(
       details: {
         canCreateAgents: agent.permissions?.canCreateAgents ?? false,
         canCreateSkills: agent.permissions?.canCreateSkills ?? true,
-        canAssignTasks: effectiveCanAssignTasks,
+        canAssignTasks: detail.access.canAssignTasks,
         trustPreset: agent.permissions?.trustPreset ?? "standard",
       },
     });
 
-    res.json(await buildAgentDetail(agent));
+    res.json(detail);
   });
 
   router.patch("/agents/:id/instructions-path", validate(updateAgentInstructionsPathSchema), async (req, res) => {
@@ -5329,7 +5344,7 @@ export function agentRoutes(
       if (req.body.status !== undefined) throw forbidden("Use the board's lifecycle controls for status changes");
       await verifyBoardApprovedAgentMutation(req, existing.companyId, approvalId, approvedChange, false);
     }
-    assertManagerRoleWriteAllowed(req, req.body.role, existing.role, approvalId);
+    assertDelegationRoleWriteAllowed(req, req.body.role, existing.role, approvalId);
     const authorizeConfiguration = () => approvalId ? undefined : assertCanConfigureAgentSetup(req, existing);
 
     const runtimeSettings = req.body.runtimeSettings;
@@ -5569,7 +5584,7 @@ export function agentRoutes(
 
     const actor = getActorInfo(req);
     const updateOptions = {
-      allowManagerRoleChange: req.actor.type === "board" || Boolean(approvalId),
+      allowDelegationRoleChange: req.actor.type === "board" || Boolean(approvalId),
       ...(runtimeSettings ? { expectedConfiguration: {
         adapterType: existing.adapterType, adapterConfig: existing.adapterConfig,
         runtimeConfig: existing.runtimeConfig, defaultEnvironmentId: existing.defaultEnvironmentId,

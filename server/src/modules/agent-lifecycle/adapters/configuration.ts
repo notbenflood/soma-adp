@@ -3,6 +3,7 @@ import { conflict, forbidden } from "../../../errors.js";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { agents, type Db } from "@paperclipai/db";
+import { changesAgentDelegationRole } from "../../../lib/agent-permissions.js";
 import { agentRecordQueries, AGENT_CONFIGURATION_FIELDS, jsonEqual, type AgentConfigurationPatch, type UpdateAgentOptions } from "../../../lib/agent-records.js";
 import type { ActivityPublication } from "../../../types/activity-publication.js";
 import { AgentLifecycleConflict } from "../domain/policy.js";
@@ -23,8 +24,8 @@ export async function updateAgentConfiguration(tx: Db, effects: LifecycleEffects
   if (patch.role !== undefined || patch.reportsTo !== undefined) {
     const role = patch.role ?? current.role;
     const reportsTo = patch.reportsTo === undefined ? current.reportsTo : patch.reportsTo;
-    if (options?.allowManagerRoleChange === false && role !== current.role && (role === "manager" || current.role === "manager")) {
-      throw forbidden("Changing a Manager role requires board approval.");
+    if (options?.allowDelegationRoleChange === false && changesAgentDelegationRole(role, current.role)) {
+      throw forbidden("Changing a Manager or CEO role requires board approval.");
     }
     await assertManagerReportingLine(tx, current.companyId, role, reportsTo);
     if (current.role === "ceo" && role !== "ceo") await assertCeoCanChangeRole(tx, current.companyId, id);

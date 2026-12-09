@@ -18,7 +18,6 @@ import { useDialog } from "@/context/DialogContext";
 import { queryKeys } from "@/lib/queryKeys";
 import { trackRecentAssignee, trackRecentAssigneeUser } from "@/lib/recent-assignees";
 import { trackRecentProject } from "@/lib/recent-projects";
-import { rememberComposerEffort } from "@/lib/recent-composer-effort";
 import {
   storybookAgents,
   storybookAuthSession,
@@ -30,7 +29,13 @@ import {
 const COMPANY_ID = "company-storybook";
 const NEW_TASK_AGENTS = [...storybookAgents, { ...storybookAgents[2]!, id: "agent-ceo", name: "CEO", role: "ceo" }].map((agent) =>
   agent.id === "agent-codex"
-    ? { ...agent, adapterConfig: { ...agent.adapterConfig, model: "gpt-6-sol" }, appearance: appearanceForPalette("electric-grove") }
+    ? {
+        ...agent,
+        role: "manager" as const,
+        reportsTo: "agent-ceo",
+        adapterConfig: { ...agent.adapterConfig, model: "gpt-6-sol" },
+        appearance: appearanceForPalette("electric-grove"),
+      }
     : { ...agent, appearance: appearanceForPalette("pink-lemonade") },
 );
 const REQUEST = "Review the sign-in flow and fix the redirect after a session expires.";
@@ -52,14 +57,14 @@ function NewTaskStory({
   isolation = true,
   rememberedAssignee = "none",
   rememberedProject = false,
-  rememberedEffort = false,
+  staleEffortPreference = false,
 }: {
   scenario?: "empty" | "prefilled" | "title" | "subtask" | "planning" | "error" | "saving" | "rich";
   worktrees?: "ready" | "reuse" | "empty" | "loading" | "error";
   isolation?: boolean;
   rememberedAssignee?: "none" | "agent" | "human";
   rememberedProject?: boolean;
-  rememberedEffort?: boolean;
+  staleEffortPreference?: boolean;
 }) {
   const client = useQueryClient();
   const { selectedCompanyId, setSelectedCompanyId } = useCompany();
@@ -132,7 +137,7 @@ function NewTaskStory({
     if (rememberedAssignee === "agent") trackRecentAssignee("agent-codex", COMPANY_ID);
     if (rememberedAssignee === "human") trackRecentAssigneeUser(storybookAuthSession.user.id, COMPANY_ID);
     if (rememberedProject) trackRecentProject("project-board-ui", COMPANY_ID);
-    if (rememberedEffort) rememberComposerEffort(COMPANY_ID, "high");
+    if (staleEffortPreference) localStorage.setItem(`paperclip:composer-effort:${COMPANY_ID}`, JSON.stringify("high"));
     client.setQueryData(queryKeys.health, { hiddenSettings: [] });
     client.setQueryData(queryKeys.auth.session, storybookAuthSession);
     client.setQueryData(
@@ -183,7 +188,7 @@ function NewTaskStory({
               : {}),
           },
     );
-  }, [client, isolation, openNewIssue, rememberedAssignee, rememberedProject, rememberedEffort, scenario, selectedCompanyId, setSelectedCompanyId, worktrees]);
+  }, [client, isolation, openNewIssue, rememberedAssignee, rememberedProject, scenario, selectedCompanyId, setSelectedCompanyId, staleEffortPreference, worktrees]);
 
   return (
     <div className="min-h-screen bg-background p-8 text-foreground">
@@ -252,18 +257,22 @@ export const LastAssignee: Story = {
   },
 };
 export const ReturningPreferences: Story = {
-  args: { rememberedAssignee: "agent", rememberedProject: true, rememberedEffort: true },
+  args: { scenario: "prefilled", staleEffortPreference: true },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await waitFor(() => expect(page.getByTestId("task-chat-composer-assignee-label")).toHaveTextContent("CodexCoder"));
     await expect(page.getByTestId("task-chat-composer-context")).toHaveTextContent("Board UI");
-    await userEvent.click(page.getByRole("button", { name: "Select model and effort" }));
-    await waitFor(() => expect(within(page.getByRole("group", { name: /^Thinking$/ })).getByRole("button", { name: /^High$/ })).toHaveAttribute("aria-pressed", "true"));
+    await expect(page.getByRole("button", { name: "Thinking: Default" })).toBeVisible();
   },
 };
 export const MobileReturningPreferences: Story = {
   ...ReturningPreferences,
   globals: { viewport: { value: "mobile", isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await page.findByRole("button", { name: "Select model and effort" }));
+    await waitFor(() => expect(within(page.getByRole("group", { name: /^Thinking$/ })).getByRole("button", { name: /^Default$/ })).toHaveAttribute("aria-pressed", "true"));
+  },
 };
 export const HumanAssignee: Story = {
   args: { rememberedAssignee: "human" },

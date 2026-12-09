@@ -5,9 +5,10 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   activityLog, agentWakeupRequests, agents, companies, createDb, documentRevisions, documents,
-  heartbeatRuns, issueDocuments, issueThreadInteractions, issues,
+  heartbeatRuns, issueDocuments, issueThreadInteractions, issues, companyMemberships, principalPermissionGrants,
 } from "@paperclipai/db";
 import { issueRoutes } from "../routes/issues.js";
+import { accessService } from "../services/access.js";
 import { errorHandler } from "../middleware/index.js";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 
@@ -82,7 +83,7 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
     await db.insert(activityLog).values({
       id: assignmentRevisionId, companyId, agentId: reviewerId, actorType: "agent", actorId: reviewerId,
       entityType: "issue", entityId: childId, action: "issue.assignment_issued",
-      details: { outcome: "Deliverable", acceptanceChecks: ["Run unit checks"] },
+      details: { outcome: "Deliverable", acceptanceChecks: ["Run unit checks"], acceptanceCheckKinds: ["test"] },
     });
     const documentId = randomUUID();
     await db.insert(documents).values({
@@ -95,6 +96,32 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
       body: "## What changed\nDeliverable\n## Submitted revision\nRevision 1\n## Checks and evidence\nPassed unit checks\n## Open items\nNone",
     });
     const runId = await startRun(companyId, childId, workerId, assignmentRevisionId);
+    const artifactDocumentId = randomUUID();
+    const outputDocumentId = randomUUID();
+    const artifactRevisionId = randomUUID();
+    await db.insert(documents).values([
+      { id: artifactDocumentId, companyId, title: "Artifact", latestBody: "Unit under test" },
+      { id: outputDocumentId, companyId, title: "Check output", latestBody: "One assertion passed" },
+    ]);
+    await db.insert(issueDocuments).values([
+      { companyId, issueId: childId, documentId: artifactDocumentId, key: "artifact" },
+      { companyId, issueId: childId, documentId: outputDocumentId, key: "check-output" },
+    ]);
+    await db.insert(documentRevisions).values({
+      id: artifactRevisionId, companyId, documentId: artifactDocumentId, revisionNumber: 1,
+      createdByAgentId: workerId, body: "Unit under test",
+    });
+    const check = { checkIndex: 1, outcome: "passed", executedCount: 1 } as const;
+    const saveCheckOutput = async (workerRunId: string, revisionNumber: number) => {
+      const id = randomUUID();
+      const header = JSON.stringify({ artifactRevisionId, checks: [check] });
+      await db.insert(documentRevisions).values({
+        id, companyId, documentId: outputDocumentId, revisionNumber, createdByAgentId: workerId,
+        createdByRunId: workerRunId, body: `<!-- paperclip-check-evidence ${header} -->\nOne assertion passed`,
+      });
+      return id;
+    };
+    const outputRevisionId = await saveCheckOutput(runId, 1);
     const agent = (id: string, currentRunId?: string) => app({
       type: "agent", source: currentRunId ? "agent_jwt" : "agent_key", companyId, agentId: id,
       ...(currentRunId ? { runId: currentRunId } : {}),
@@ -108,10 +135,14 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
       eq(agentWakeupRequests.companyId, companyId),
       eq(agentWakeupRequests.requestedByActorId, "native-status-committer"),
     ));
-    const submit = async (statusVersion: number, client = worker, evidenceRevisionId = resultRevisionId) => {
+    const submit = async (statusVersion: number, client = worker, handoffRevisionId = resultRevisionId, checkOutputId = outputRevisionId) => {
       const response = await client.patch(child).send({
         status: "in_review",
-        submission: { expectedStatusVersion: statusVersion, assignmentRevisionId, evidenceRevisionIds: [evidenceRevisionId] },
+        submission: {
+          expectedStatusVersion: statusVersion, assignmentRevisionId, artifactRevisionId,
+          evidenceRevisionIds: [handoffRevisionId, artifactRevisionId, checkOutputId],
+          checks: [{ ...check, artifactRevisionId, evidenceRevisionId: checkOutputId }],
+        },
       });
       expect(response.status, JSON.stringify(response.body)).toBe(200);
       const state = await client.get(review);
@@ -121,11 +152,11 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
     };
     return {
       companyId, ceoId, managerId, workerId, reviewerId, parentId, childId, siblingId, runId, documentId,
-      resultRevisionId, assignmentRevisionId, child, review, worker, agent, board, snapshot, wakeIntents, submit,
+      resultRevisionId, assignmentRevisionId, child, review, worker, agent, board, snapshot, wakeIntents, submit, saveCheckOutput,
     };
   }
 
-  async function startRun(companyId: string, issueId: string, agentId: string, assignmentRevisionId: string) {
+  async function startRun(companyId: string, issueId: string, agentId: string, assignmentRevisionId: string | null) {
     const id = randomUUID();
     await db.insert(heartbeatRuns).values({
       id, companyId, issueId, agentId, invocationSource: "assignment", triggerDetail: "system",
@@ -152,7 +183,7 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
       allowedActions: expect.arrayContaining(["start", "accept", "return_for_correction", "cancel", "fail", "investigate"]),
       canManageSessionReuse: true,
       issuedAssignmentRevisionId: f.assignmentRevisionId,
-      submission: { evidence: [{ key: "result", revisionId: f.resultRevisionId }] },
+      submission: { evidence: expect.arrayContaining([expect.objectContaining({ key: "result", revisionId: f.resultRevisionId })]) },
     });
     const outsideScope = await f.agent(f.ceoId).get(f.review);
     expect(outsideScope.body).toMatchObject({ allowedActions: [], canManageSessionReuse: false });
@@ -179,7 +210,7 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
     const [receipt] = await db.select().from(activityLog).where(eq(activityLog.id, accepted.body.activityId));
     expect(receipt).toMatchObject({
       action: "issue.result_accepted", agentId: f.managerId,
-      details: { submissionActivityId: result.activityId, evidenceRevisionIds: [f.resultRevisionId] },
+      details: { submissionActivityId: result.activityId, evidenceRevisionIds: result.evidenceRevisionIds },
     });
   });
 
@@ -216,8 +247,10 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
       id: newRevisionId, companyId: f.companyId, documentId: f.documentId, revisionNumber: 2,
       createdByAgentId: f.workerId, body: "Verified empty input",
     });
-    const revised = await f.submit(newVersion, f.agent(f.workerId, newRunId), newRevisionId);
-    expect(revised.evidenceRevisionIds).toEqual([newRevisionId]);
+    const correctedOutputId = await f.saveCheckOutput(newRunId, 2);
+    const revised = await f.submit(newVersion, f.agent(f.workerId, newRunId), newRevisionId, correctedOutputId);
+    expect(revised.evidenceRevisionIds[0]).toBe(newRevisionId);
+    expect(revised.evidenceRevisionIds).toContain(correctedOutputId);
     expect((await ceo.post(f.review).send({
       action: "accept", requestId: randomUUID(), expectedStatusVersion: revised.statusVersion,
       submissionActivityId: submitted.activityId,
@@ -227,6 +260,37 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
       submissionActivityId: revised.activityId,
     })).status).toBe(200);
     expect((await f.wakeIntents()).filter(wake => wake.agentId === f.ceoId)).toHaveLength(2);
+  });
+
+  it.each(["CTO", "Architect"])("keeps the %s Engineer's work and tool grant while denying delegation", async () => {
+    const f = await fixture();
+    const otherWorkerId = randomUUID();
+    await db.insert(agents).values({
+      id: otherWorkerId, companyId: f.companyId, name: "Another Worker", role: "worker",
+      reportsTo: f.managerId, adapterType: "codex_local",
+    });
+    await db.insert(companyMemberships).values({
+      companyId: f.companyId, principalType: "agent", principalId: f.workerId, membershipRole: "member", status: "active",
+    });
+    await db.insert(principalPermissionGrants).values([
+      { companyId: f.companyId, principalType: "agent", principalId: f.workerId, permissionKey: "tasks:assign" },
+      { companyId: f.companyId, principalType: "agent", principalId: f.workerId, permissionKey: "tools:use" },
+    ]);
+    const managerRunId = await startRun(f.companyId, f.parentId, f.managerId, null);
+    const manager = f.agent(f.managerId, managerRunId);
+    const assigned = await manager.post(`/api/issues/${f.parentId}/children`).send({
+      title: "Another assignment", assigneeAgentId: f.workerId,
+    });
+    expect(assigned.status, JSON.stringify(assigned.body)).toBe(201);
+    expect(assigned.body.assigneeAgentId).toBe(f.workerId);
+    const delegated = await f.worker.post(`${f.child}/children`).send({
+      title: "Unauthorized delegation", assigneeAgentId: otherWorkerId,
+    });
+    expect(delegated.status, JSON.stringify(delegated.body)).toBe(403);
+    expect(delegated.body.error).toContain("Agent delegation requires the Manager or CEO role");
+    await expect(accessService(db).hasPermission(f.companyId, "agent", f.workerId, "tools:use")).resolves.toBe(true);
+    const submitted = await f.submit((await f.snapshot()).statusVersion);
+    expect(submitted.activityId).toBeTruthy();
   });
 
   it("keeps pending decisions out of submission and distinguishes blocked, failed, and cancelled actions", async () => {

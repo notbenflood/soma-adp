@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Brain, Check, ChevronDown, ClipboardList, Plus, RotateCcw, Search, X, Zap } from "lucide-react";
+import { ArrowLeft, Brain, Check, ChevronDown, Plus, RotateCcw, Search, X, Zap } from "lucide-react";
 import { aiRuntimeConnectionBindingSchema, agentHarnessType, type Agent, type IssueAssigneeAdapterOverrides } from "@paperclipai/shared";
 import { agentsApi, type AdapterModel } from "@/api/agents";
 import { queryKeys } from "@/lib/queryKeys";
 import { COPILOT_MODEL_DISCOVERY_QUERY_OPTIONS, copilotTaskModelCatalogOptions } from "@/lib/copilot-task-model-catalog";
 import { cn } from "@/lib/utils";
 import { useMobileEntityPickerViewportStyle } from "@/hooks/useMobileEntityPickerViewportStyle";
-import { getLastComposerEffort, rememberComposerEffort } from "@/lib/recent-composer-effort";
 import type { InlineEntityOption } from "@/components/InlineEntitySelector";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
@@ -34,7 +33,6 @@ interface Props {
   disabled?: boolean;
   mobile?: boolean;
   triggerRef?: Ref<HTMLButtonElement>;
-  planning?: { active: boolean; toggle: () => void };
   /** Storybook can supply a fixed catalog; the app loads it for the selected harness. */
   modelOptionsOverride?: readonly (AdapterModel & { detail?: string })[];
   renderAssigneeIdentity?: (value: string, label: string, placement: "trigger" | "option") => ReactNode;
@@ -90,7 +88,7 @@ function AnimatedBody({ children }: { children: ReactNode }) {
 
 export function ComposerRunSettingsPicker({
   companyId, assigneeValue, currentAssigneeValue, options, agents, overrides,
-  settings, onSettingsChange, onAssigneeChange, disabled = false, mobile: mobileProp, triggerRef, planning, modelOptionsOverride, renderAssigneeIdentity,
+  settings, onSettingsChange, onAssigneeChange, disabled = false, mobile: mobileProp, triggerRef, modelOptionsOverride, renderAssigneeIdentity,
   initialOpen = false, initialView = "settings", initialModelSearch = "", initialAssigneeSearch = "",
 }: Props) {
   const [open, setOpen] = useState(initialOpen);
@@ -153,15 +151,6 @@ export function ComposerRunSettingsPicker({
   const effort = selected.effort && choices.includes(selected.effort) ? selected.effort : null;
   const effortLabel = effort ? EFFORT_LABELS[effort] ?? effort : "Default";
   const fastAvailable = composerFastAvailable(agent, model);
-  const effortChoicesKey = choices.join(",");
-  useEffect(() => {
-    // Explicit drafts and task overrides take precedence over remembered effort.
-    if (settings !== null || base.effort || !modelSupported) return;
-    const remembered = getLastComposerEffort(companyId);
-    if (remembered && effortChoicesKey.split(",").includes(remembered)) {
-      onSettingsChange({ ...base, effort: remembered });
-    }
-  }, [companyId, agentId, model, modelSupported, settings, base.model, base.effort, base.fast, effortChoicesKey, onSettingsChange]);
   const changed = Boolean(selected.model || selected.effort || selected.fast);
   const assigneeOptions = [{ id: "", label: "No assignee", searchText: "Unassigned" }, ...options.filter((item) => item.id !== "")];
   const filteredAgents = assigneeOptions.filter((item) => {
@@ -198,17 +187,15 @@ export function ComposerRunSettingsPicker({
   };
   const chooseModel = (value: string | null) => {
     const nextChoices = composerEfforts(agent, value ?? configuredModel, models.map((item) => item.id));
-    const preferred = selected.effort ?? getLastComposerEffort(companyId);
-    onSettingsChange({ model: value, effort: preferred && nextChoices.includes(preferred) ? preferred : null, fast: false });
+    const effort = selected.effort && nextChoices.includes(selected.effort) ? selected.effort : null;
+    onSettingsChange({ model: value, effort, fast: false });
     setView("settings");
     setModelSearch("");
   };
   const reset = () => {
-    rememberComposerEffort(companyId, null);
     onSettingsChange(DEFAULT_COMPOSER_RUN_SETTINGS);
   };
   const setEffort = (nextEffort: string | null) => {
-    rememberComposerEffort(companyId, nextEffort);
     onSettingsChange({ ...selected, effort: nextEffort });
   };
   const closeButton = mobile ? <DialogClose asChild><button type="button" aria-label="Close picker" className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent"><X className="size-4" /></button></DialogClose> : null;
@@ -256,15 +243,14 @@ export function ComposerRunSettingsPicker({
         mobile ? "px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : "border border-border px-2.5 py-2")}>
         <span className="min-w-0 flex-1"><span className="block text-xs text-muted-foreground">Model</span><span className="block truncate text-sm font-medium">{modelName || "Default"}</span></span><ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       </button>
-      {choices.length ? (
+      {mobile && choices.length > 0 ? (
         <div className="mt-3" role="group" aria-label="Thinking">
           <div className="text-xs text-muted-foreground">Thinking</div>
           <div className="mt-1 flex flex-wrap gap-1">
             {[null, ...choices].map((choice) => (
               <button key={choice ?? ""} type="button" aria-pressed={effort === choice}
                 onClick={() => setEffort(choice)}
-                className={cn("hover:bg-accent",
-                  mobile ? "min-h-11 rounded-full px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : "min-h-8 rounded-md px-2.5 text-xs",
+                className={cn("min-h-11 rounded-full px-3 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   effort === choice ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground")}>
                 {choice === null ? "Default" : EFFORT_LABELS[choice] ?? choice}
               </button>
@@ -272,7 +258,7 @@ export function ComposerRunSettingsPicker({
           </div>
         </div>
       ) : null}
-      {fastAvailable ? (
+      {mobile && fastAvailable ? (
         <div className="mt-3" role="group" aria-label="Speed">
           <div className="text-xs text-muted-foreground">Speed</div>
           <div className="mt-1 flex flex-wrap gap-1">
@@ -280,8 +266,7 @@ export function ComposerRunSettingsPicker({
               <button key={String(fast)} type="button" aria-label={fast ? "Fast mode" : undefined}
                 aria-pressed={selected.fast === fast}
                 onClick={() => onSettingsChange({ ...selected, fast })}
-                className={cn("flex items-center gap-2 hover:bg-accent",
-                  mobile ? "min-h-11 rounded-full px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : "min-h-8 rounded-md px-2.5 text-xs",
+                className={cn("flex min-h-11 items-center gap-2 rounded-full px-3 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   selected.fast === fast ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground")}>
                 {fast ? <Zap className="size-4" aria-hidden /> : null}
                 {fast ? "Fast" : "Normal"}
@@ -346,12 +331,6 @@ export function ComposerRunSettingsPicker({
           onClick={() => onSettingsChange({ ...selected, fast: !selected.fast })}
           className={cn(desktopControlClass, selected.fast && "bg-accent text-accent-foreground")}>
           <Zap className="size-3.5" aria-hidden /> Fast
-        </button>
-      ) : null}
-      {planning ? (
-        <button type="button" disabled={disabled} aria-label="Plan mode" aria-pressed={planning.active}
-          onClick={planning.toggle} className={cn(desktopControlClass, planning.active && "bg-accent text-accent-foreground")}>
-          <ClipboardList className="size-3.5" aria-hidden /> Plan
         </button>
       ) : null}
     </div>;

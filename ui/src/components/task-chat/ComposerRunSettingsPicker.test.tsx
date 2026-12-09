@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentsApi } from "@/api/agents";
 import { ComposerRunSettingsPicker } from "./ComposerRunSettingsPicker";
 import type { ComposerRunSettings } from "./composer-run-settings";
-import { getLastComposerEffort, rememberComposerEffort } from "@/lib/recent-composer-effort";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 const agent = {
@@ -82,19 +81,15 @@ describe("composer assignee picker", () => {
     expect(change).toHaveBeenLastCalledWith({ model: null, effort: "high", fast: true });
   });
 
-  it("changes Thinking, Speed and Plan from a desktop composer with a fixed assignee", async () => {
+  it("keeps Thinking and Fast in the desktop toolbar for a fixed assignee", async () => {
     const change = vi.fn();
-    const togglePlan = vi.fn();
     const sol = { ...agent, adapterConfig: { model: "gpt-6.2-sol" } };
     render(vi.fn(), change, false, {
       mobile: false, onAssigneeChange: undefined, agents: new Map([[sol.id, sol]]),
       settings: { model: null, effort: "high", fast: false },
-      planning: { active: false, toggle: togglePlan },
     });
     await click("Fast speed");
     expect(change).toHaveBeenLastCalledWith({ model: null, effort: "high", fast: true });
-    await click("Plan mode");
-    expect(togglePlan).toHaveBeenCalledOnce();
     const thinking = container!.querySelector('[aria-label="Thinking: High"]')!;
     await act(async () => thinking.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     const levels = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
@@ -103,6 +98,11 @@ describe("composer assignee picker", () => {
     await act(async () => levels.find((level) => level.textContent === "Ultra")!.click());
     expect(change).toHaveBeenLastCalledWith({ model: null, effort: "ultra", fast: false });
     expect(container!.querySelector('[aria-label="Select assignee"]')).toBeNull();
+    await click("Select model and effort");
+    const popover = document.querySelector('[data-testid="composer-model-popover"]');
+    expect(popover?.querySelector('[aria-label="Choose exact model"]')).not.toBeNull();
+    expect(popover?.querySelector('[aria-label="Thinking"], [aria-label="Speed"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="Plan mode"]')).toBeNull();
   });
 
   it.each([false, true])("shows the selected model and effort around picker changes (mobile: %s)", async (mobile) => {
@@ -119,11 +119,19 @@ describe("composer assignee picker", () => {
     flushSync(() => root!.render(<QueryClientProvider client={queryClient}><ControlledPicker /></QueryClientProvider>));
     const label = () => container!.querySelector('[data-testid="task-chat-composer-model-label"]')!.textContent;
     expect(label()).toBe("GPT-6 Sol");
+    if (!mobile) {
+      const thinking = container!.querySelector('[aria-label="Thinking: High"]')!;
+      await act(async () => thinking.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      const low = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((item) => item.textContent === "Low")!;
+      await act(async () => low.click());
+    }
     await click("Select model and effort");
     expect(label()).toBe(mobile ? "Select model" : "GPT-6 Sol");
-    const low = [...document.querySelectorAll('[aria-label="Thinking"] button')].find((button) => button.textContent === "Low") as HTMLButtonElement;
-    flushSync(() => low.click());
-    expect(low.getAttribute("aria-pressed")).toBe("true");
+    if (mobile) {
+      const low = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Thinking"] button')].find((button) => button.textContent === "Low")!;
+      flushSync(() => low.click());
+      expect(low.getAttribute("aria-pressed")).toBe("true");
+    }
     expect(label()).toBe(mobile ? "Select model" : "GPT-6 Sol");
     await click("Choose assignee");
     await click("Clippy");
@@ -204,30 +212,28 @@ describe("composer assignee picker", () => {
   });
 
   it.each([
-    { remembered: "high", settings: null, overrides: null, restored: "high" },
-    { remembered: "off", settings: null, overrides: null, restored: null },
-    { remembered: "high", settings: { model: null, effort: "low", fast: false }, overrides: null, restored: null },
-    { remembered: "high", settings: null, overrides: { adapterConfig: { modelReasoningEffort: "low" } }, restored: null },
-  ])("restores compatible history ($remembered) without replacing explicit settings", ({ remembered, settings, overrides, restored }) => {
-    rememberComposerEffort("company-1", remembered);
+    { settings: null, overrides: null },
+    { settings: { model: null, effort: "low", fast: false }, overrides: null },
+    { settings: null, overrides: { adapterConfig: { modelReasoningEffort: "low" } } },
+  ])("leaves defaults and explicit settings independent of old effort history", ({ settings, overrides }) => {
+    localStorage.setItem("paperclip:composer-effort:company-1", JSON.stringify("high"));
     const onSettingsChange = vi.fn();
     render(vi.fn(), onSettingsChange, false, { settings, overrides });
-    if (restored) expect(onSettingsChange).toHaveBeenCalledWith({ model: null, effort: restored, fast: false });
-    else expect(onSettingsChange).not.toHaveBeenCalled();
+    expect(onSettingsChange).not.toHaveBeenCalled();
   });
 
-  it("records effort changes and preserves effort when changing to a compatible model", async () => {
+  it("preserves compatible explicit effort when changing models and clears it on reset", async () => {
     const onSettingsChange = vi.fn();
-    render(vi.fn(), onSettingsChange, false, { modelOptionsOverride: [{ id: "gpt-6-astra", label: "GPT-6 Astra" }] });
+    render(vi.fn(), onSettingsChange, false, { mobile: true, modelOptionsOverride: [{ id: "gpt-6-astra", label: "GPT-6 Astra" }] });
     await click("Select model and effort");
     const low = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Thinking"] button')].find((button) => button.textContent === "Low")!;
     flushSync(() => low.click());
-    expect(getLastComposerEffort("company-1")).toBe("low");
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ model: "gpt-6-sol", effort: "low", fast: true });
     await click("Choose exact model");
     await click("GPT-6 Astra");
     expect(onSettingsChange).toHaveBeenLastCalledWith({ model: "gpt-6-astra", effort: "high", fast: false });
     await click("Reset to agent default");
-    expect(getLastComposerEffort("company-1")).toBeNull();
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ model: null, effort: null, fast: false });
   });
   it("lets the assignee and model use the available composer width", () => {
     render(vi.fn(), vi.fn());
@@ -387,7 +393,6 @@ describe("composer assignee picker", () => {
     const loadModels = vi.spyOn(agentsApi, "adapterModels").mockResolvedValue([]);
     const onSettingsChange = vi.fn();
     const muse = { ...agent, adapterType: "paperclip_runner", adapterConfig: { provider: "muse", model: "old-model" } } as Agent;
-    rememberComposerEffort("company-1", "high");
     render(vi.fn(), onSettingsChange, true, { mobile, settings: null, agents: new Map([[muse.id, muse]]) });
     expect(container!.querySelector('[aria-label="Select model and effort"]')).toBeNull();
     expect(container!.querySelector('[data-testid="task-chat-composer-model-label"]')).toBeNull();

@@ -1,5 +1,18 @@
 import { LOW_TRUST_REVIEW_PRESET, type PermissionKey } from "@paperclipai/shared";
 
+export function agentRoleCanDelegate(role: unknown): boolean {
+  return role === "manager" || role === "ceo";
+}
+
+export function changesAgentDelegationRole(role: unknown, previousRole?: string): boolean {
+  return typeof role === "string" && role !== previousRole &&
+    (agentRoleCanDelegate(role) || agentRoleCanDelegate(previousRole));
+}
+
+export function isTaskAssignmentGrant(permissionKey: PermissionKey): boolean {
+  return permissionKey === "tasks:assign" || permissionKey === "tasks:assign_scope";
+}
+
 /** Direct grants for newly activated standard agents. Existing agents are not backfilled. */
 export const NEW_STANDARD_AGENT_DEFAULT_GRANT_KEYS = [
   "agents:configure",
@@ -17,6 +30,12 @@ export const NEW_STANDARD_AGENT_DEFAULT_GRANT_KEYS = [
   "tasks:assign_scope",
   "tasks:manage_active_checkouts",
 ] as const satisfies readonly PermissionKey[];
+
+export function standardAgentGrantKeys(role: string): readonly PermissionKey[] {
+  return agentRoleCanDelegate(role)
+    ? NEW_STANDARD_AGENT_DEFAULT_GRANT_KEYS
+    : NEW_STANDARD_AGENT_DEFAULT_GRANT_KEYS.filter((key) => !isTaskAssignmentGrant(key));
+}
 
 export function newStandardAgentGrantScope(
   permissionKey: PermissionKey,
