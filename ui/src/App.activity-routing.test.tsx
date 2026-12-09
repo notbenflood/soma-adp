@@ -297,12 +297,20 @@ describe("App Activity routing (PAP-16302)", () => {
     await waitForRoute(container, "AUDIT_DASHBOARD@/PAP/work/audit?range=30d");
     flushSync(() => root.unmount());
   });
-  it.each(["/", "/PAP"])("defaults bare landing %s to Inbox", async (path) => {
+  it.each(["/", "/PAP"])("defaults bare landing %s to Tasks Mine", async (path) => {
     navigationUiState.enabled = true;
     const root = renderAppAt(container, path);
     await waitForRoute(container, "TASKS_PAGE@/PAP/issues?view=mine");
     flushSync(() => root.unmount());
   });
+  it.each([["unread", "mine"], ["all", "everything"], ["blocked", "blocked"]])(
+    "preserves the old inbox/%s deep link as the Tasks %s view",
+    async (legacy, view) => {
+      const root = renderAppAt(container, `/PAP/inbox/${legacy}?q=restore`);
+      await waitForRoute(container, `TASKS_PAGE@/PAP/issues?q=restore&view=${view}`);
+      flushSync(() => root.unmount());
+    },
+  );
   it("moves legacy project management to Settings while preserving its query", async () => {
     navigationUiState.enabled = true;
     const root = renderAppAt(container, "/PAP/projects?view=list");

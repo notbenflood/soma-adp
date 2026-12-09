@@ -16,6 +16,24 @@ import { __liveUpdatesTestUtils } from "./LiveUpdatesProvider";
 import { queryKeys } from "../lib/queryKeys";
 
 describe("LiveUpdatesProvider issue invalidation", () => {
+  it.each([
+    { action: "issue.blocked", details: null },
+    { action: "issue.updated", details: { status: "todo" } },
+  ])("refreshes the Blocked list and count on checkpoint entry or exit ($action)", ({ action, details }) => {
+    const client = new QueryClient();
+    const rows = [...queryKeys.issues.listBlockedAttention("company-1"), "live-descendant-summary"];
+    const count = queryKeys.issues.countBlockedAttention("company-1");
+    const other = queryKeys.issues.listBlockedAttention("company-2");
+    for (const key of [rows, count, other]) client.setQueryData(key, []);
+    __liveUpdatesTestUtils.invalidateActivityQueries(client, "company-1", {
+      entityType: "issue", entityId: "root-task", action, details,
+    }, { userId: "user-1", agentId: null });
+    expect(client.getQueryState(rows)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(count)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+    client.clear();
+  });
+
   it("refreshes the scoped review and the open dependency projection on a new result", () => {
     const client = new QueryClient();
     const review = queryKeys.issues.managerReview("worker-task");

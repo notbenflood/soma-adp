@@ -11,6 +11,7 @@ import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { useCompany } from "@/context/CompanyContext";
 import { useToast } from "@/context/ToastContext";
 import { queryKeys } from "@/lib/queryKeys";
+import { GLOBAL_TASK_SURFACE_LABEL } from "@/lib/task-views";
 
 export function JoinRequestQueue() {
   const { selectedCompany, selectedCompanyId } = useCompany();
@@ -23,7 +24,7 @@ export function JoinRequestQueue() {
   useEffect(() => {
     setBreadcrumbs([
       { label: selectedCompany?.name ?? "Organization", href: "/dashboard" },
-      { label: "Inbox", href: "/inbox" },
+      { label: GLOBAL_TASK_SURFACE_LABEL, href: "/inbox" },
       { label: "Join Requests" },
     ]);
   }, [selectedCompany?.name, setBreadcrumbs]);
@@ -82,9 +83,6 @@ export function JoinRequestQueue() {
           <UserPlus2 className="h-5 w-5 text-muted-foreground" />
           <h1 className="text-lg font-semibold">Join Request Queue</h1>
         </div>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          Review human and agent join requests outside the mixed inbox feed. This queue uses the same approval mutations as the inline inbox cards.
-        </p>
       </div>
 
       <Card className="flex-row flex-wrap gap-3 p-4">

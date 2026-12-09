@@ -223,6 +223,7 @@ import {
 import { buildIssueChanges } from "./issue-change-receipt.js";
 import { projectSafeChatPublication } from "./chat-publication-projection.js";
 import { issueThreadInteractionAttentionAgentAllowed } from "./issue-thread-interaction-resolution.js";
+import { rootOperatorBlocker } from "./routable-blocked.js";
 
 const ALL_ISSUE_STATUSES = [
   "backlog",
@@ -1885,6 +1886,7 @@ export interface IssueFilters {
   includePluginOperations?: boolean;
   includeBlockedBy?: boolean;
   includeBlockedInboxAttention?: boolean;
+  canSeeOperatorBlocker?: OperatorBlockerAccess;
   includeLiveDescendantSummary?: boolean;
   hasPlanDocument?: boolean;
   lowTrustBoundary?: LowTrustBoundary & { companyId: string };
@@ -1900,6 +1902,10 @@ export interface IssueFilters {
 }
 
 type IssueRow = typeof issues.$inferSelect & { externalConversationState?: "active" | "waiting" | null };
+type OperatorBlockerAccess = (
+  issue: IssueRow,
+  owner: NonNullable<ReturnType<typeof rootOperatorBlocker>>["owner"],
+) => Promise<boolean>;
 type IssueLabelRow = typeof labels.$inferSelect;
 type IssuePlanDecompositionRow = typeof issuePlanDecompositions.$inferSelect;
 type IssueActiveRunRow = {
@@ -5344,6 +5350,25 @@ function attentionBase(input: {
   };
 }
 
+export async function projectRootOperatorBlocker(
+  issue: IssueRow,
+  canSeeOperatorBlocker?: OperatorBlockerAccess,
+): Promise<IssueBlockedInboxAttention | null> {
+  const blocker = canSeeOperatorBlocker && rootOperatorBlocker(issue);
+  if (!blocker || !(await canSeeOperatorBlocker(issue, blocker.owner))) return null;
+  return attentionBase({
+    state: "awaiting_decision",
+    reason: "operator_action_required",
+    severity: "high",
+    stoppedSinceAt: blocker.enteredAt,
+    owner: blocker.owner === "board"
+      ? { type: "board", agentId: null, userId: null, label: "Board" }
+      : { type: "user", agentId: null, userId: blocker.owner.userId, label: null },
+    action: { label: "Unblock", detail: blocker.action },
+    sourceIssue: issueRef(issue),
+  });
+}
+
 function readSuccessfulRunHandoffFromActivity(row: {
   action: string;
   agentId: string | null;
@@ -5604,6 +5629,7 @@ async function listIssueBlockedInboxAttentionMap(
   dbOrTx: any,
   companyId: string,
   issueRows: BlockedInboxIssueRow[],
+  canSeeOperatorBlocker?: OperatorBlockerAccess,
 ): Promise<Map<string, IssueBlockedInboxAttention>> {
   const rowIssueIds = [...new Set(issueRows.map((row) => row.id))];
   const result = new Map<string, IssueBlockedInboxAttention>();
@@ -5979,6 +6005,11 @@ async function listIssueBlockedInboxAttentionMap(
       ) ||
       row.hiddenAt
     ) {
+      continue;
+    }
+    const operatorBlocker = await projectRootOperatorBlocker(row, canSeeOperatorBlocker);
+    if (operatorBlocker) {
+      result.set(row.id, operatorBlocker);
       continue;
     }
     const source = issueRef(row);
@@ -6492,7 +6523,7 @@ async function listBlockedInboxIssues(
     blockedByMapForIssues(dbOrTx, companyId, issueIds),
     listIssueBlockerAttentionMap(dbOrTx, companyId, withRuns),
     listIssueReviewAttentionMap(dbOrTx, companyId, withRuns),
-    listIssueBlockedInboxAttentionMap(dbOrTx, companyId, withRuns),
+    listIssueBlockedInboxAttentionMap(dbOrTx, companyId, withRuns, filters?.canSeeOperatorBlocker),
     includeLiveDescendantSummary
       ? liveDescendantCountMapForIssues(dbOrTx, companyId, issueIds)
       : Promise.resolve(new Map<string, number>()),
@@ -6617,7 +6648,7 @@ async function countBlockedInboxIssues(
   if (rows.length === 0) return 0;
 
   const blockedInboxAttentionByIssueId =
-    await listIssueBlockedInboxAttentionMap(dbOrTx, companyId, rows);
+    await listIssueBlockedInboxAttentionMap(dbOrTx, companyId, rows, filters?.canSeeOperatorBlocker);
   const rawSearchInput = filters?.q?.trim() ?? "";
   const rawSearch = rawSearchInput.toLowerCase();
   const commentSearchMatchIssueIds = new Set<string>();
@@ -8373,7 +8404,7 @@ export function issueService(db: Db) {
         listIssueBlockerAttentionMap(db, companyId, withRuns),
         listIssueReviewAttentionMap(db, companyId, withRuns),
         includeBlockedInboxAttention
-          ? listIssueBlockedInboxAttentionMap(db, companyId, withRuns)
+          ? listIssueBlockedInboxAttentionMap(db, companyId, withRuns, filters?.canSeeOperatorBlocker)
           : Promise.resolve(new Map<string, IssueBlockedInboxAttention>()),
       ]);
 

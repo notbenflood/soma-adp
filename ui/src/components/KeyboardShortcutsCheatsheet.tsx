@@ -1,4 +1,5 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { GLOBAL_TASK_SURFACE_LABEL } from "@/lib/task-views";
 
 interface ShortcutEntry {
   keys: string[];
@@ -15,7 +16,7 @@ interface ShortcutSection {
 
 const sections: ShortcutSection[] = [
   {
-    title: "Inbox",
+    title: `${GLOBAL_TASK_SURFACE_LABEL} · My work`,
     shortcuts: [
       { keys: ["j"], label: "Move down" },
       { keys: ["↓"], label: "Move down" },
@@ -31,8 +32,8 @@ const sections: ShortcutSection[] = [
   {
     title: "Task detail",
     shortcuts: [
-      { keys: ["y"], label: "Quick-archive back to inbox" },
-      { keys: ["g", "i"], label: "Go to inbox" },
+      { keys: ["y"], label: "Quick-archive and return to task view" },
+      { keys: ["g", "i"], label: `Go to ${GLOBAL_TASK_SURFACE_LABEL}` },
       { keys: ["g", "c"], label: "Focus comment composer" },
     ],
   },

@@ -7,7 +7,7 @@ import { issueSummariesQuerySchema, type IssueSummary } from "@paperclipai/share
 import { listIssueSummaries } from "../services/issue-summaries.js";
 import { assertNoCaseHandoffMutation } from "../services/heartbeat/case-handoff-lifecycle.js";
 import { assertLegacyRunTaskOwnership } from "../legacy-run-task-ownership.js";
-import { assertTaskOwnerUnchanged, runWorkspaceIsFinalized } from "../services/issues.js";
+import { assertTaskOwnerUnchanged, projectRootOperatorBlocker, runWorkspaceIsFinalized } from "../services/issues.js";
 import { enqueueFastResponse } from "../services/fast-responses.js";
 import { hasRequiredWorkspaceRecovery, LEGACY_WORKSPACE_RECOVERY_SCHEMA } from "../services/workspace-restore-recovery-state.js";
 import { persistNativeStatusWakeIntent } from "../services/native-runtime/status-decision-committer.js";
@@ -386,7 +386,12 @@ import {
 } from "../services/trust-preset-resolver.js";
 import { externalObjectService } from "../services/external-objects.js";
 import { getExternalChannelBindingSummary } from "../services/chat-channel-binding.js";
-import { deliverAgentUnblockNotification } from "../services/routable-blocked.js";
+import {
+  deliverAgentUnblockNotification,
+  isManualTaskRoot,
+  isOperatorCheckpointRoot,
+  rootOperatorBlocker,
+} from "../services/routable-blocked.js";
 import { isCloudManagedInstance } from "../services/cloud-instance.js";
 import {
   assertIssueReviewVerdictActorAllowed,
@@ -4962,6 +4967,16 @@ export function issueRoutes(
     return false;
   }
 
+  async function canSeeRootOperatorBlocker(
+    req: Request,
+    issue: Parameters<typeof decideIssueAccess>[1],
+    owner: NonNullable<ReturnType<typeof rootOperatorBlocker>>["owner"],
+  ) {
+    if (req.actor.type !== "board" || !req.actor.userId) return false;
+    if (owner !== "board" && owner.userId !== req.actor.userId) return false;
+    return (await decideIssueAccess(req, issue, "issue:mutate")).allowed;
+  }
+
   /**
    * Map an authorization denial onto the issue-write copy contract (plan §6).
    *
@@ -8274,6 +8289,7 @@ export function issueRoutes(
       includeHidden,
       ids: requestedIds,
       readCondition: await issueReadSqlCondition(db, req.actor),
+      canSeeOperatorBlocker: (issue, owner) => canSeeRootOperatorBlocker(req, issue, owner),
       attention: attention === "blocked" ? "blocked" : undefined,
       status: req.query.status as string | string[] | undefined,
       assigneeAgentId,
@@ -8326,7 +8342,7 @@ export function issueRoutes(
     // readCondition is a Drizzle SQL object with cyclic internal references;
     // actor identity already scopes the coordinator key, so only serializable
     // request filters belong in its normalized query.
-    const { readCondition: _readCondition, ...requestKeyFilters } = listFilters;
+    const { readCondition: _readCondition, canSeeOperatorBlocker: _canSeeOperatorBlocker, ...requestKeyFilters } = listFilters;
     const requestKey = issueListRequestKey({
       req,
       companyId,
@@ -8346,7 +8362,14 @@ export function issueRoutes(
         const visibleRows = await actorCanReadCompanyScope(req, companyId)
           ? rawResult
           : await filterIssuesForActor(req, rawResult);
-        const result = await redactIssueRelationEdgesOnRows(req, companyId, visibleRows);
+        const relatedRows = await redactIssueRelationEdgesOnRows(req, companyId, visibleRows);
+        const result = req.actor.type === "board" && !compactView && view !== "sidebar"
+          ? await Promise.all(relatedRows.map(async (issue) => {
+              const blocker = rootOperatorBlocker(issue);
+              if (!blocker || await canSeeRootOperatorBlocker(req, issue, blocker.owner)) return issue;
+              return { ...issue, unblockDescriptor: null };
+            }))
+          : relatedRows;
         const issueIds = result.map((issue) => issue.id);
         const interruptions = await taskInterruptionPresentations(db, companyId, result);
         const navigationHolds = req.query.view === "sidebar"
@@ -8532,6 +8555,8 @@ export function issueRoutes(
 
     const blockedCountFilters = {
       readCondition: await issueReadSqlCondition(db, req.actor),
+      canSeeOperatorBlocker: (issue: typeof issueRows.$inferSelect, owner: NonNullable<ReturnType<typeof rootOperatorBlocker>>["owner"]) =>
+        canSeeRootOperatorBlocker(req, issue, owner),
       attention: "blocked",
       status: req.query.status as string | string[] | undefined,
       assigneeAgentId: req.query.assigneeAgentId as string | undefined,
@@ -9148,6 +9173,7 @@ export function issueRoutes(
       currentExecutionWorkspace,
       workProducts,
       createdFrom,
+      operatorBlocker,
     ] = await Promise.all([
       timing.time("project_goal", () => resolveIssueProjectAndGoal(issue)),
       timing.time("ancestors", () => svc.getAncestors(issue.id)),
@@ -9171,6 +9197,7 @@ export function issueRoutes(
         : Promise.resolve(null)),
       timing.time("work_products", () => workProductsSvc.listForIssue(issue.id)),
       timing.time("created_from", () => resolveVisibleIssueCreationSource(req, issue)),
+      projectRootOperatorBlocker(issue, (row, owner) => canSeeRootOperatorBlocker(req, row, owner)),
     ]);
     const [recoveryActionsByRelationIssue, revalidatedActiveRecoveryAction, mentionedProjects] = await Promise.all([
       timing.time("relation_recovery", () => relationRecoveryActionMap(recoveryActionsSvc, issue.companyId, relations)),
@@ -9200,6 +9227,10 @@ export function issueRoutes(
     res.json({
       ...issue,
       ...inboxArchiveFields,
+      ...(operatorBlocker ? { blockedInboxAttention: operatorBlocker } : {}),
+      ...(req.actor.type === "board" && !operatorBlocker && rootOperatorBlocker(issue)
+        ? { unblockDescriptor: null }
+        : {}),
       goalId: goal?.id ?? issue.goalId,
       ancestors,
       ...(blockerAttention ? { blockerAttention } : {}),
@@ -11954,15 +11985,6 @@ export function issueRoutes(
         logger.warn({ error, sourceIssueId, idempotencyKey }, "Deferred delivery of a persisted task wake");
       });
     }
-  }
-
-  function isManualTaskRoot(issue: Pick<typeof issueRows.$inferSelect, "originKind" | "parentId" | "conversationAgentId">) {
-    return issue.originKind === "manual" && !issue.parentId && !issue.conversationAgentId;
-  }
-
-  function isOperatorCheckpointRoot(issue: typeof issueRows.$inferSelect) {
-    return !issue.hiddenAt && !issue.harnessKind && (isManualTaskRoot(issue) ||
-      (issue.originKind === "manager_task_investigation" && !issue.parentId && !issue.conversationAgentId));
   }
 
   async function bindRootOperatorUnblockOwner(

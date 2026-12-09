@@ -207,6 +207,7 @@ import { IssueWriteDenialNotice } from "../components/IssueWriteDenialNotice";
 import { issueWriteDenialForActivity } from "../lib/issue-write-denial-activity";
 import { IssueRelatedWorkPanel } from "../components/IssueRelatedWorkPanel";
 import { TaskReviewPanel } from "../components/issue-properties/TaskReviewPanel";
+import { OperatorBlockerAction } from "../components/OperatorBlockerAction";
 import { managedTaskStatusOptions, useTaskReview } from "@/hooks/useTaskReview";
 import { isTerminalTaskStatus } from "@/lib/issue-status";
 import {
@@ -7189,6 +7190,12 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
           }
         >
           {/* Parent chain breadcrumb (redesign: rendered inside the thread viewport) */}
+
+          <OperatorBlockerAction
+            issue={issue}
+            userLabelById={userLabelMap}
+            className={cn(shellSectionClass, "max-h-48 shrink-0 overflow-y-auto rounded-md border px-3 py-2 text-sm")}
+          />
 
           <ExternallyConnectedTaskBanner
             className={shellSectionClass}

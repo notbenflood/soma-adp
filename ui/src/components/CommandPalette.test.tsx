@@ -222,6 +222,26 @@ describe("CommandPalette", () => {
     container.remove();
   });
 
+  it("offers distinct Tasks and My work destinations with their own icons", () => {
+    const { root } = renderWithQueryClient(<CommandPalette />, container);
+    const open = () => act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    });
+    const destination = (label: string) => [...container.querySelectorAll("button")]
+      .find(button => button.textContent === label)!;
+
+    open();
+    expect(destination("Tasks").querySelector(".lucide-circle-check")).not.toBeNull();
+    act(() => destination("Tasks").click());
+    expect(navigateState.navigate).toHaveBeenLastCalledWith("/issues");
+
+    open();
+    expect(destination("My work").querySelector(".lucide-inbox")).not.toBeNull();
+    act(() => destination("My work").click());
+    expect(navigateState.navigate).toHaveBeenLastCalledWith("/issues?view=mine");
+    act(() => root.unmount());
+  });
+
   it("includes routine execution issues in search queries", async () => {
     const { root } = renderWithQueryClient(<CommandPalette />, container);
 

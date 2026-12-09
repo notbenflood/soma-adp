@@ -154,8 +154,14 @@ function inferIssueDetailSource(
 }
 
 function breadcrumbForSource(source: IssueDetailSource): IssueDetailBreadcrumb {
-  if (source === "inbox") return { label: "Inbox", href: "/inbox" };
-  return { label: GLOBAL_TASK_SURFACE_LABEL, href: "/issues" };
+  return { label: GLOBAL_TASK_SURFACE_LABEL, href: source === "inbox" ? "/inbox" : "/issues" };
+}
+
+function normalizeTaskSurfaceBreadcrumb(breadcrumb: IssueDetailBreadcrumb): IssueDetailBreadcrumb {
+  if (breadcrumb.label !== "Inbox") return breadcrumb;
+  const [pathname] = breadcrumb.href.split(/[?#]/, 1);
+  const taskSurfacePath = /^\/(?:[^/]+\/)?(?:issues(?:\/(?:all|active|backlog|done|recent))?|inbox(?:\/(?:mine|recent|unread|blocked|all|new))?)\/?$/i;
+  return taskSurfacePath.test(pathname) ? { ...breadcrumb, label: GLOBAL_TASK_SURFACE_LABEL } : breadcrumb;
 }
 
 export function createIssueDetailLocationState(
@@ -197,7 +203,7 @@ function readStoredIssueDetailLocationState(issuePathId: string): IssueDetailLoc
       ? parsed.issueDetailHeaderSeed
       : undefined;
     return {
-      issueDetailBreadcrumb: breadcrumb,
+      issueDetailBreadcrumb: normalizeTaskSurfaceBreadcrumb(breadcrumb),
       issueDetailSource: source,
       issueDetailInboxQuickArchiveArmed: parsed.issueDetailInboxQuickArchiveArmed === true,
       issueDetailHeaderSeed: headerSeed,
@@ -218,7 +224,7 @@ function normalizeIssueDetailLocationState(
       if (!source) return null;
       const headerSeed = readIssueDetailHeaderSeed(state) ?? undefined;
       return {
-        issueDetailBreadcrumb: candidate,
+        issueDetailBreadcrumb: normalizeTaskSurfaceBreadcrumb(candidate),
         issueDetailSource: source,
         issueDetailInboxQuickArchiveArmed:
           (state as IssueDetailLocationState).issueDetailInboxQuickArchiveArmed === true,

@@ -902,7 +902,7 @@ select:where(:not([multiple]):not(.appearance-none)):where(:not([size]), [size="
 
 /* Mobile collection toolbars and square agent actions. */
 @media (width < 40rem) {
-  [role="toolbar"][aria-label="Inbox controls"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+  [role="toolbar"][aria-label="Tasks controls"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
     bottom: var(--spacing);
   }
 

@@ -11,7 +11,7 @@ import { SidebarNavItem } from "./SidebarNavItem";
 import { ProjectGlyph } from "./ProjectTile";
 import { Collapsible } from "./ui/collapsible";
 import { useSidebarSectionOpen } from "@/hooks/useSidebarSectionOpen";
-import { Search, Inbox, ListChecks, CircleDot, ClipboardCheck, Repeat, Package, Layers, Target, GitBranch, LayoutGrid, MessagesSquare, History, SquarePen, ChevronRight, Circle, Check, Ban, Diamond, Play, Pause, Clock, TriangleAlert, LoaderCircle } from "lucide-react";
+import { Search, CircleCheck, ListChecks, CircleDot, ClipboardCheck, Repeat, Package, Layers, Target, GitBranch, LayoutGrid, MessagesSquare, History, SquarePen, ChevronRight, Circle, Check, Ban, Diamond, Play, Pause, Clock, TriangleAlert, LoaderCircle } from "lucide-react";
 import { applyTaskTreeControl } from "@/lib/task-tree-actions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ISSUE_STATUSES, PROJECT_FULL_SQUARE, type SidebarIssue, type Project } from "@paperclipai/shared";
@@ -23,6 +23,7 @@ import { useDialogActions } from "@/context/DialogContext";
 import { useHostNavigation } from "@/plugins/bridge";
 import { isTerminalTaskStatus, issueStatusLabel } from "@/lib/issue-status";
 import { queryKeys } from "@/lib/queryKeys";
+import { GLOBAL_TASK_SURFACE_LABEL } from "@/lib/task-views";
 import { managedTaskStatusOptions, useTaskReview } from "@/hooks/useTaskReview";
 import { applyCompanyPrefix } from "@/lib/company-routes";
 import { useActiveCompanyPrefix, useNavigate } from "@/lib/router";
@@ -278,13 +279,13 @@ export function NativeNavigationMenu({ label, items }: { label: string; items: i
 }
 
 const headerControlClass = "h-5 w-5 shrink-0 border-0 bg-transparent text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground";
-const navigationIcons = { Tasks: CircleDot, Audit: History, Approvals: ClipboardCheck, Routines: Repeat, Artifacts: Package, Cases: Layers, Goals: Target, Workspaces: GitBranch, Decisions: ListChecks, Status: LayoutGrid, "Conference Room": MessagesSquare, Chat: MessagesSquare };
+const navigationIcons = { Tasks: CircleCheck, Audit: History, Approvals: ClipboardCheck, Routines: Repeat, Artifacts: Package, Cases: Layers, Goals: Target, Workspaces: GitBranch, Decisions: ListChecks, Status: LayoutGrid, "Conference Room": MessagesSquare, Chat: MessagesSquare };
 export function NativeTaskNavigationLinks({ model }: { model: Pick<TaskNavigationModel, "companyId" | "workItems" | "createTask" | "canManage"> }) {
   const { isMobile } = useSidebar();
   const [open, setOpen] = useSidebarSectionOpen("work", model.companyId);
   return <div data-slot="task-navigation-links" className="flex flex-col gap-0.5"><button className="flex items-center gap-2.5 mx-2 rounded-lg px-2 py-1.5 text-(length:--text-compact) font-medium text-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" disabled={!model.canManage} onClick={() => model.createTask()}><SquarePen className="h-4 w-4" />New task</button>
     <SidebarNavItem to="/search" label="Search" icon={Search} />
-    {!isMobile ? <SidebarNavItem to="/inbox" label="Inbox" icon={Inbox} /> : null}
+    {!isMobile ? <SidebarNavItem to="/issues" label={GLOBAL_TASK_SURFACE_LABEL} icon={CircleCheck} /> : null}
     {!isMobile ? (
       <SidebarSection label="Work" controlsPosition="end" caretAlwaysVisible collapsible={{ open, onOpenChange: setOpen }}>
         {projectTaskWorkItems(model.workItems).map(item => <SidebarNavItem key={item.href} to={item.href} label={item.label} icon={navigationIcons[item.label as keyof typeof navigationIcons] ?? CircleDot} />)}

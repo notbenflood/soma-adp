@@ -18,6 +18,7 @@ const routerMock = vi.hoisted(() => ({
   location: { pathname: "/", search: "", hash: "" },
   navigate: vi.fn(),
   setSearchParams: vi.fn(),
+  isMobile: false,
   mobilePlugin: false,
 }));
 
@@ -117,6 +118,7 @@ vi.mock("../context/BreadcrumbContext", () => ({
 }));
 
 vi.mock("../context/ToastContext", () => ({
+  useToast: () => ({ pushToast: apiMocks.pushToast }),
   useToastActions: () => ({ pushToast: apiMocks.pushToast }),
   useOptionalToastActions: () => ({pushToast: apiMocks.pushToast}),
 }));
@@ -126,7 +128,7 @@ vi.mock("../context/DialogContext", () => ({
 }));
 
 vi.mock("../context/SidebarContext", () => ({
-  useSidebar: () => ({ isMobile: routerMock.mobilePlugin }),
+  useSidebar: () => ({ isMobile: routerMock.isMobile || routerMock.mobilePlugin }),
 }));
 
 vi.mock("@/plugins/slots", async importOriginal => ({
@@ -157,6 +159,7 @@ vi.mock("../hooks/useIssueExternalObjects", () => ({
 import { ApiError } from "../api/client";
 import { queryKeys } from "../lib/queryKeys";
 import { Issues } from "./Issues";
+import { JoinRequestQueue } from "./JoinRequestQueue";
 import {
   Inbox,
   InboxGroupHeader,
@@ -371,6 +374,7 @@ function resetInboxApiMocks() {
   routerMock.location.search = "";
   routerMock.location.hash = "";
   routerMock.navigate.mockReset();
+  routerMock.isMobile = false;
   routerMock.mobilePlugin = false;
   apiMocks.approvalsList.mockResolvedValue([]);
   apiMocks.joinRequestsList.mockResolvedValue([]);
@@ -755,7 +759,7 @@ describe("Inbox toolbar", () => {
       );
     });
 
-    expect(container.querySelector('input[placeholder="Search inbox…"]')).not.toBeNull();
+    expect(container.querySelector('input[placeholder="Search tasks…"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="inbox-blocked-tab-badge"]')).toBeNull();
     expect(container.querySelector('button[title="Filter"]')).not.toBeNull();
     expect(container.querySelector('button[title="Group"]')).not.toBeNull();
@@ -786,11 +790,11 @@ describe("Inbox toolbar", () => {
       });
 
       const toolbar = container.querySelector('[data-slot="collection-toolbar"]');
-      expect(toolbar?.getAttribute("aria-label")).toBe("Inbox controls");
+      expect(toolbar?.getAttribute("aria-label")).toBe("Tasks controls");
       expect(toolbar?.querySelector('[data-slot="collection-toolbar-context"]')).not.toBeNull();
-      expect(toolbar?.querySelector('[data-slot="collection-toolbar-search"] input[placeholder="Search inbox…"]')).not.toBeNull();
+      expect(toolbar?.querySelector('[data-slot="collection-toolbar-search"] input[placeholder="Search tasks…"]')).not.toBeNull();
       expect(toolbar?.querySelector('[data-slot="collection-toolbar-controls"]')).not.toBeNull();
-      expect(container.querySelectorAll('input[placeholder="Search inbox…"]')).toHaveLength(1);
+      expect(container.querySelectorAll('input[placeholder="Search tasks…"]')).toHaveLength(1);
 
       act(() => root.unmount());
       container.replaceChildren();
@@ -807,8 +811,8 @@ describe("Inbox toolbar", () => {
     await act(async () => root.render(<QueryClientProvider client={queryClient}><Inbox tab="mine" surfaceLabel={GLOBAL_TASK_SURFACE_LABEL} /></QueryClientProvider>));
     await vi.waitFor(() => expect(container.textContent).toContain("Active Mine task"));
     expect(container.textContent).not.toContain("Archived Mine chat");
-    expect(breadcrumbSpy).toHaveBeenCalledWith([{label:"Inbox"}]);
-    expect(container.querySelector('[aria-label="Inbox controls"]')).not.toBeNull();
+    expect(breadcrumbSpy).toHaveBeenCalledWith([{label:"Tasks"}]);
+    expect(container.querySelector('[aria-label="Tasks controls"]')).not.toBeNull();
     const button = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(button => /^(Filter|Filters)/.test(button.title || button.textContent || ""));
     expect(button).toBeDefined(); await act(async () => button!.click());
     const checkbox = Array.from(document.body.querySelectorAll<HTMLLabelElement>('[data-filter-section="Status"] label'))
@@ -821,6 +825,35 @@ describe("Inbox toolbar", () => {
       expect(container.textContent).toContain("Active Mine task");
     });
     await act(async () => root.unmount()); queryClient.clear();
+  });
+
+  it.each([false, true])("brands the registered Tasks Mine surface on mobile=%s", async (isMobile) => {
+    routerMock.location.pathname = "/PAP/issues";
+    routerMock.location.search = "?view=mine";
+    routerMock.isMobile = isMobile;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const root = createRoot(container);
+    await act(async () => root.render(<QueryClientProvider client={client}><Issues /></QueryClientProvider>));
+    await vi.waitFor(() => expect(container.textContent).toContain("You're caught up."));
+    expect(breadcrumbSpy).toHaveBeenCalledWith([{ label: "Tasks" }]);
+    expect(container.querySelector('[aria-label="Tasks controls"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Change view — currently Mine"]')).not.toBeNull();
+    expect(container.querySelector('input[placeholder="Search tasks…"]') !== null).toBe(!isMobile);
+    await act(async () => root.unmount());
+  });
+
+  it("labels the join-request queue's Tasks breadcrumb while keeping its return link", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const root = createRoot(container);
+    await act(async () => root.render(<QueryClientProvider client={client}><JoinRequestQueue /></QueryClientProvider>));
+    await vi.waitFor(() => expect(container.querySelector("h1")?.textContent).toBe("Join Request Queue"));
+    expect(breadcrumbSpy).toHaveBeenCalledWith([
+      { label: "Organization", href: "/dashboard" },
+      { label: "Tasks", href: "/inbox" },
+      { label: "Join Requests" },
+    ]);
+    expect(apiMocks.joinRequestsList).toHaveBeenCalledWith("company-1", "pending_approval", undefined);
+    await act(async () => root.unmount());
   });
 
   it("does not show an explanatory line below the task filters", async () => {

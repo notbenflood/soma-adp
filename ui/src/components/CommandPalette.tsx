@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/command";
 import {
   CircleDot,
+  CircleCheck,
   Bot,
   Hexagon,
   Target,
@@ -41,6 +42,7 @@ import {
   parseSearchQuery,
   type SearchQueryParserContext,
 } from "../lib/search-query-parser";
+import { GLOBAL_TASK_SURFACE_LABEL, taskViewPath } from "@/lib/task-views";
 
 const SEARCH_ALL_VALUE = "__paperclip-search-all__";
 
@@ -358,13 +360,13 @@ export function CommandPalette() {
             <LayoutDashboard className="mr-2 h-4 w-4" />
             Dashboard
           </CommandItem>
-          <CommandItem onSelect={() => go("/issues?view=mine")}>
+          <CommandItem onSelect={() => go(taskViewPath("mine"))}>
             <Inbox className="mr-2 h-4 w-4" />
             {"My work"}
           </CommandItem>
           <CommandItem onSelect={() => go("/issues")}>
-            <CircleDot className="mr-2 h-4 w-4" />
-            Tasks
+            <CircleCheck className="mr-2 h-4 w-4" />
+            {GLOBAL_TASK_SURFACE_LABEL}
           </CommandItem>
           <CommandItem onSelect={() => go("/projects")}>
             <Hexagon className="mr-2 h-4 w-4" />

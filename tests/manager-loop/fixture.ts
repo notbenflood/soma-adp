@@ -66,7 +66,18 @@ export async function startFixture(heartbeatOptions?: Parameters<typeof heartbea
   const app = express();
   const storage = createStorageService(createLocalDiskStorageProvider(join(home, "storage")));
   app.use(express.json());
-  app.use(actorMiddleware(db, { deploymentMode: "local_trusted" }));
+  const localActor = actorMiddleware(db, { deploymentMode: "local_trusted" });
+  const sessionActor = actorMiddleware(db, {
+    deploymentMode: "authenticated",
+    resolveSession: async req => {
+      const userId = req.header("x-fixture-board-user");
+      return userId ? { user: { id: userId }, session: { id: userId, userId } } : null;
+    },
+  });
+  app.use((req, res, next) => {
+    const authenticate = req.header("x-fixture-board-user") ? sessionActor : localActor;
+    return authenticate(req, res, next);
+  });
   app.use("/api", issueRoutes(db, storage));
   app.use("/api", approvalRoutes(db));
   app.use("/api", agentRoutes(db));
@@ -119,7 +130,7 @@ export async function startFixture(heartbeatOptions?: Parameters<typeof heartbea
     }
   });
 
-  async function request(method: string, path: string, options: { actor?: Actor; body?: unknown } = {}) {
+  async function request(method: string, path: string, options: { actor?: Actor; boardUserId?: string; body?: unknown } = {}) {
     const headers: Record<string, string> = {};
     if (options.actor) {
       const { agentId, companyId, runId } = options.actor;
@@ -128,6 +139,7 @@ export async function startFixture(heartbeatOptions?: Parameters<typeof heartbea
       headers.authorization = `Bearer ${token}`;
       headers["x-paperclip-run-id"] = runId;
     }
+    if (options.boardUserId) headers["x-fixture-board-user"] = options.boardUserId;
     if (options.body !== undefined) headers["content-type"] = "application/json";
     const response = await fetch(`${url}${path}`, {
       method, headers, signal: AbortSignal.timeout(15_000),

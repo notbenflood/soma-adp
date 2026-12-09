@@ -1,12 +1,12 @@
-export const GLOBAL_TASK_SURFACE_LABEL = "Inbox";
+export const GLOBAL_TASK_SURFACE_LABEL = "Tasks";
 
 import type { InboxTab } from "./inbox";
 
 /**
- * The single view registry behind the merged Inbox surface (PAP-670).
+ * View registry for the global Tasks surface (PAP-670).
  *
- * Global task and attention views share the Inbox name, alongside the status presets that used to live only inside the task
- * list's filter popover. Every view is addressed as `/issues?view=<key>`.
+ * Global task and attention views share the Tasks surface. Every view is
+ * addressed as `/issues?view=<key>`.
  *
  * Each view declares which surface renders it:
  *   - `inbox`  — the attention-ordered inbox list (unread state, archive,

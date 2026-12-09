@@ -103,6 +103,7 @@ export interface IssueRowProps {
   externalObjectSummary?: ExternalObjectSummary | null;
   trailingMeta?: ReactNode;
   titleSuffix?: ReactNode;
+  titleSupportingText?: ReactNode;
   titleClassName?: string;
   checklistStepNumber?: number | string | null;
   checklistCurrentStep?: boolean;
@@ -185,6 +186,7 @@ export function IssueRow({
   externalObjectSummary,
   trailingMeta,
   titleSuffix,
+  titleSupportingText,
   titleClassName,
   checklistStepNumber = null,
   checklistCurrentStep = false,
@@ -401,7 +403,7 @@ export function IssueRow({
             {parkedBlockerIndicator}
           </span>
 
-          <span role={refreshed && columnValues ? "cell" : undefined} data-slot="task-row-content" data-marquee-cell={refreshed ? "task" : undefined} className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+          <span role={refreshed && columnValues ? "cell" : undefined} data-slot="task-row-content" data-marquee-cell={refreshed ? "task" : undefined} className={cn("flex min-w-0 flex-1 flex-col gap-1", !titleSupportingText && "sm:flex-row sm:items-center sm:gap-2")}>
             <span data-slot="task-row-title-cluster" className="flex min-w-0 flex-1 items-baseline gap-1.5 sm:items-center">
               {refreshed ? (
                 <CellMarquee cell="task" active={titleFocused} slot="task-row-title" contentSlot="task-row-title-text" tabbable={false} className={cn("min-w-0", isUnread && "font-semibold", titleClassName)}>
@@ -424,6 +426,7 @@ export function IssueRow({
                 </span>
               ) : null}
             </span>
+            {titleSupportingText}
             {checklistDependencyChips ? (
               <span className="flex flex-wrap gap-1">{checklistDependencyChips}</span>
             ) : null}
@@ -514,14 +517,17 @@ export function IssueRow({
         {parkedBlockerIndicator}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1 sm:contents">
-        <span data-slot="task-row-title-cluster" className="flex min-w-0 items-start gap-1.5 sm:order-2 sm:flex-1 sm:items-center">
-          <span
-            data-slot="task-row-title"
-            className={cn("min-w-0 line-clamp-2 text-sm sm:truncate sm:line-clamp-none", titleClassName)}
-          >
-            {issue.title}{titleSuffix}
+        <span className={titleSupportingText ? "min-w-0 sm:order-2 sm:flex-1" : "contents"}>
+          <span data-slot="task-row-title-cluster" className={cn("flex min-w-0 items-start gap-1.5 sm:items-center", !titleSupportingText && "sm:order-2 sm:flex-1")}>
+            <span
+              data-slot="task-row-title"
+              className={cn("min-w-0 line-clamp-2 text-sm sm:truncate sm:line-clamp-none", titleClassName)}
+            >
+              {issue.title}{titleSuffix}
+            </span>
+            {recoveryIndicator}
           </span>
-          {recoveryIndicator}
+          {titleSupportingText}
         </span>
         {checklistDependencyChips ? (
           <span className="flex flex-wrap gap-1 sm:order-3 sm:ml-(--sz-calc-13)">
