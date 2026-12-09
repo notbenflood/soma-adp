@@ -7,10 +7,36 @@ import { issueSummariesQuerySchema, type IssueSummary } from "@paperclipai/share
 import { listIssueSummaries } from "../services/issue-summaries.js";
 import { assertNoCaseHandoffMutation } from "../services/heartbeat/case-handoff-lifecycle.js";
 import { assertLegacyRunTaskOwnership } from "../legacy-run-task-ownership.js";
-import { assertTaskOwnerUnchanged } from "../services/issues.js";
+import { assertTaskOwnerUnchanged, runWorkspaceIsFinalized } from "../services/issues.js";
 import { enqueueFastResponse } from "../services/fast-responses.js";
 import { hasRequiredWorkspaceRecovery, LEGACY_WORKSPACE_RECOVERY_SCHEMA } from "../services/workspace-restore-recovery-state.js";
 import { persistNativeStatusWakeIntent } from "../services/native-runtime/status-decision-committer.js";
+import {
+  assertManagerTaskReviewer,
+  assertTaskEvidenceRevisions,
+  getCurrentManagerTaskSubmission,
+  getManagerTaskInvestigationSource,
+  getManagerTaskRequestReceipt,
+  isManagerTaskReviewer,
+  managerTaskBlockedAction,
+  managerTaskInvestigationAction,
+  managerTaskInvestigationSchema,
+  managerTaskRequestFingerprint,
+  managerTaskReviewActions,
+  managerTaskReviewSchema,
+  managerTaskSubmissionSchema,
+  resolveManagedSubmissionDetails,
+  type ManagerTaskReview,
+  type ManagerTaskSubmission,
+} from "../services/manager-task-lifecycle.js";
+import { persistManagerTaskCheckpoint } from "../services/manager-task-lifecycle-wake.js";
+import { getManagedTaskParent } from "../services/manager-task-scope.js";
+import { managerTaskCorrectionWake } from "../services/manager-task-wake.js";
+import { managerTaskSessionDecisionSchema, recordManagerTaskSessionDecision } from "../services/manager-task-session.js";
+import { getApprovedTaskPlan } from "../services/task-plan-context.js";
+import { readTaskEvidenceRevisions, resolveIssuedTaskAssignment } from "../services/task-record-context.js";
+import { getTaskDependencyContext } from "../services/task-dependency-context.js";
+import { readEligibleInvestigationManager } from "../services/investigation-manager.js";
 import { hasUnverifiedNativeWorkspaceFinalizationOwner } from "../services/native-runtime/native-workspace-finalization-recovery-state.js";
 import { monitorPoliciesEqual, applyActorMonitorScheduledBy, assertCanManageIssueMonitor, summarizeIssueMonitor } from "../services/issue-monitors.js";
 import type { IssuePrivacyConstraints } from "@paperclipai/shared";
@@ -48,10 +74,11 @@ import {
   rejectSteeredIdentity,
 } from "../services/run-identity.js";
 import { createHash, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { Router, type Request, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
-import { and, asc, desc, eq, inArray, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import type { ChatChannelService } from "../services/chat-channels.js";
 import {
@@ -64,7 +91,9 @@ import {
   chatEndpoints,
   chatPublications,
   companyMemberships,
+  companies,
   documents,
+  documentRevisions,
   executionWorkspaces,
   heartbeatRuns,
   issueApprovals,
@@ -389,6 +418,7 @@ import {
 const MAX_ISSUE_COMMENT_LIMIT = 500;
 const updateIssueRouteSchema = updateIssueSchema.extend({
   interrupt: z.boolean().optional(),
+  submission: managerTaskSubmissionSchema.optional(),
   // Reject requests from old clients that still offer manual hiding.
   hiddenAt: z.never().optional(),
   visibility: z.never().optional(),
@@ -2187,8 +2217,8 @@ function summarizeExecutionParticipants(
 
 function isClosedIssueStatus(
   status: string | null | undefined,
-): status is "done" | "cancelled" {
-  return status === "done" || status === "cancelled";
+): status is "done" | "cancelled" | "failed" {
+  return status === "done" || status === "cancelled" || status === "failed";
 }
 
 
@@ -9825,6 +9855,9 @@ export function issueRoutes(
         }
 
         if (sourceStatusChanged) {
+          if (sourceIssueStatus === "done" && await getManagedTaskParent(tx, lockedIssue)) {
+            throw conflict("Accept a managed Worker result through manager-review.");
+          }
           const safeHandBack =
             outcome === "restored" &&
             sourceIssueStatus === "todo" &&
@@ -10892,6 +10925,28 @@ export function issueRoutes(
     res.json(revisions);
   });
 
+  router.get("/issues/:id/documents/:key/revisions/:revisionId", async (req, res) => {
+    const issue = await getAccessibleResource(req, res, getIssueById(req, req.params.id as string), "Issue not found");
+    if (!issue || !(await assertIssueReadAllowed(req, res, issue))) return;
+    const key = issueDocumentKeySchema.parse(String(req.params.key).trim().toLowerCase());
+    const revisionId = z.string().uuid().parse(req.params.revisionId);
+    const [revision] = await db.select({
+      ...getTableColumns(documentRevisions),
+      issueId: issueDocuments.issueId,
+      key: issueDocuments.key,
+    }).from(documentRevisions).innerJoin(issueDocuments, and(
+      eq(issueDocuments.companyId, documentRevisions.companyId),
+      eq(issueDocuments.documentId, documentRevisions.documentId),
+    )).where(and(
+      eq(documentRevisions.id, revisionId),
+      eq(documentRevisions.companyId, issue.companyId),
+      eq(issueDocuments.issueId, issue.id),
+      eq(issueDocuments.key, key),
+    )).limit(1);
+    if (!revision) throw notFound("Document revision not found");
+    res.json(revision);
+  });
+
   router.post(
     "/issues/:id/documents/:key/revisions/:revisionId/restore",
     validate(restoreIssueDocumentRevisionSchema),
@@ -11868,7 +11923,10 @@ export function issueRoutes(
   ) {
     const txIssues = issueService(tx);
     for (const issueId of issueIds) {
+      const source = await txIssues.getById(issueId);
+      const managedParent = source && await getManagedTaskParent(tx, source);
       for (const dependent of await txIssues.listWakeableBlockedDependents(issueId)) {
+        if (dependent.id === managedParent?.id) continue;
         const readyState = {
           dependentIssueId: dependent.id,
           blockerIssueIds: dependent.blockerIssueIds,
@@ -11887,10 +11945,10 @@ export function issueRoutes(
     }
   }
 
-  async function dispatchCompletionDependencyWakes(companyId: string, blockerIssueId: string, wakeKeys: Set<string>) {
+  async function dispatchStatusWakeIntents(companyId: string, sourceIssueId: string, wakeKeys: Set<string>) {
     for (const idempotencyKey of wakeKeys) {
       await heartbeat.dispatchPendingNativeStatusWakeups({ companyId, idempotencyKey }).catch(error => {
-        logger.warn({ error, blockerIssueId }, "Deferred delivery of a persisted dependency wake");
+        logger.warn({ error, sourceIssueId, idempotencyKey }, "Deferred delivery of a persisted task wake");
       });
     }
   }
@@ -11937,9 +11995,12 @@ export function issueRoutes(
           const openTasks = await tx.select().from(issueRows).where(and(
             eq(issueRows.companyId, issue.companyId),
             inArray(issueRows.id, subtreeIds),
-            notInArray(issueRows.status, ["done", "cancelled"]),
+            notInArray(issueRows.status, ["done", "cancelled", "failed"]),
           ));
           for (const task of openTasks) {
+            if (targetStatus === "done" && await getManagedTaskParent(tx, task)) {
+              throw conflict("Review the open Worker tasks before completing the task tree.");
+            }
             if (task.status === "in_review" && task.reviewPolicy && task.reviewPolicy !== "anyone") {
               await assertIssueReviewVerdictActorAllowed(tx, {
                 issue: task,
@@ -11961,7 +12022,7 @@ export function issueRoutes(
       });
       for (const publication of publications) publishActivity(publication);
       await flushIssuePostCommitActions(actions);
-      await dispatchCompletionDependencyWakes(issue.companyId, issue.id, wakeKeys);
+      await dispatchStatusWakeIntents(issue.companyId, issue.id, wakeKeys);
       await logActivity(db, {
         companyId: issue.companyId,
         actorType: actor.actorType,
@@ -12468,6 +12529,7 @@ export function issueRoutes(
           createInput;
         issue = await createAcceptedIssue(ordinaryCreateInput);
       }
+      await recordDirectManagedAssignment(issue, actor);
       const dispatchInitialGoal = async () => {
         if (!initialRunnerGoal) return true;
         try {
@@ -12825,6 +12887,7 @@ export function issueRoutes(
         watchdogActorRunId: actor.runId,
         assertCanReuseIssue: (existing) => assertCanReuseCreatedIssue(req, existing),
       });
+      await recordDirectManagedAssignment(issue, actor, issue.id === issueId ? createBody.acceptanceCriteria : undefined);
       await externalObjectsSvc.syncIssueSafely(issue.id);
 
       await logActivity(db, {
@@ -13460,6 +13523,428 @@ export function issueRoutes(
     if (active) throw conflict("An agent currently owns execution. Wait for it to finish, or manage execution in Paperclip.", { code: "MCP_ACTIVE_EXECUTION" });
   }
 
+  async function lockManagedWorkerTask(tx: Db, issue: { id: string; companyId: string; parentId: string | null }, req: Request) {
+    if (!issue.parentId) throw notFound("Managed Worker task not found");
+    await tx.select({ id: issueRows.id }).from(issueRows).where(and(
+      eq(issueRows.id, issue.parentId), eq(issueRows.companyId, issue.companyId),
+    )).for("update");
+    const locked = await svc.getByIdForUpdate(issue.id, tx);
+    if (!locked || locked.companyId !== issue.companyId || locked.parentId !== issue.parentId) {
+      throw conflict("Task review scope changed. Read the task and retry.");
+    }
+    const parent = await getManagedTaskParent(tx, locked);
+    if (!parent) throw notFound("Managed Worker task not found");
+    if (req.actor.type !== "agent" && req.actor.type !== "board") throw forbidden();
+    assertManagerTaskReviewer(parent, { type: req.actor.type, agentId: req.actor.agentId });
+    if (req.actor.source === "mcp_oauth") await assertMcpTaskParticipation(tx, locked);
+    return locked;
+  }
+
+  async function recordDirectManagedAssignment(
+    issue: typeof issueRows.$inferSelect,
+    actor: ReturnType<typeof getActorInfo>,
+    acceptanceChecks?: string[],
+  ) {
+    if (!issue.parentId || !issue.assigneeAgentId) return;
+    const scope = await getManagedTaskParent(db, issue);
+    if (!scope || (actor.actorType === "agent" &&
+        (scope.assigneeAgentId !== actor.agentId || !["manager", "ceo"].includes(scope.ownerRole ?? "")))) return;
+    const publications: ActivityPublication[] = [];
+    await db.transaction(async tx => {
+      const taskDb = tx as unknown as Db;
+      const task = await svc.getByIdForUpdate(issue.id, tx);
+      if (!task || task.parentId !== scope.id || task.assigneeAgentId !== issue.assigneeAgentId) return;
+      if (await resolveIssuedTaskAssignment({ db: taskDb, companyId: task.companyId, issueId: task.id })) return;
+      const plan = await getApprovedTaskPlan({ db: taskDb, companyId: task.companyId, issueId: scope.id });
+      await logActivity(taskDb, {
+        companyId: task.companyId, entityType: "issue", entityId: task.id,
+        actorType: actor.actorType, actorId: actor.actorId, agentId: actor.agentId,
+        runId: actor.runId, agentApiKeyId: actor.agentApiKeyId,
+        action: "issue.assignment_issued",
+        details: {
+          ...(plan ? { plan: { issueId: scope.id, revisionId: plan.revisionId } } : {}),
+          outcome: issue.title,
+          scopeAndConstraints: issue.description,
+          startingPoint: null,
+          acceptanceChecks: acceptanceChecks ?? [],
+        },
+      }, publications);
+    });
+    for (const publication of publications) publishActivity(publication);
+  }
+
+  function sendManagerTaskAction(res: Response, activity: Pick<typeof activityLog.$inferSelect, "id" | "details">) {
+    res.json({
+      activityId: activity.id,
+      status: activity.details?.status,
+      statusVersion: activity.details?.statusVersion,
+      submissionActivityId: activity.details?.submissionActivityId ?? null,
+    });
+  }
+
+  router.get("/issues/:id/manager-review", async (req, res) => {
+    const issue = await getAccessibleResource(req, res, getIssueById(req, req.params.id as string), "Issue not found");
+    if (!issue || !(await assertIssueReadAllowed(req, res, issue))) return;
+    const parent = await getManagedTaskParent(db, issue);
+    if (!parent) throw notFound("Managed Worker task not found");
+    const taskScope = { db, companyId: issue.companyId, issueId: issue.id };
+    const actor = getActorInfo(req);
+    const [submission, assignment, writeAccess] = await Promise.all([
+      getCurrentManagerTaskSubmission(db, issue),
+      resolveIssuedTaskAssignment(taskScope),
+      decideIssueAccess(req, issue, "issue:mutate"),
+    ]);
+    const evidenceIds = z.array(z.string().uuid()).max(12).safeParse(submission?.details?.evidenceRevisionIds);
+    const evidence = evidenceIds.success ? await readTaskEvidenceRevisions({ ...taskScope, revisionIds: evidenceIds.data }) : [];
+    let mayManage = writeAccess.allowed && (req.actor.type === "agent" || req.actor.type === "board") &&
+      isManagerTaskReviewer(parent, { type: req.actor.type, agentId: req.actor.agentId });
+    const canManageSessionReuse = mayManage;
+    if (mayManage && req.actor.source === "mcp_oauth") {
+      try {
+        await assertMcpTaskParticipation(db, issue);
+      } catch (error) {
+        if (!(error instanceof HttpError)) throw error;
+        mayManage = false;
+      }
+    }
+    let mayDecide = mayManage && !isClosedIssueStatus(issue.status);
+    if (mayDecide && issue.reviewPolicy && issue.reviewPolicy !== "anyone") {
+      try {
+        await assertIssueReviewVerdictActorAllowed(db, {
+          issue, actor: { type: actor.actorType, id: actor.actorId },
+        });
+      } catch (error) {
+        if (!(error instanceof HttpError) || error.status !== 403) throw error;
+        mayDecide = false;
+      }
+    }
+    const allowedActions: Array<ManagerTaskReview["action"] | "investigate" | "submit"> = [];
+    if (mayManage) allowedActions.push("investigate");
+    if (mayManage && submission) allowedActions.push("start");
+    if (mayDecide) {
+      allowedActions.push("cancel", "fail");
+      if (submission && evidence.length > 0 && evidence.length === evidenceIds.data?.length &&
+        !await hasPendingTaskDecision(db, issue.companyId, issue.id, submission.runId) &&
+        (!issue.executionWorkspaceId || !submission.runId ||
+          await runWorkspaceIsFinalized(db, issue.companyId, issue.executionWorkspaceId, submission.runId))) {
+        allowedActions.push("accept", "return_for_correction");
+      }
+    }
+    if (writeAccess.allowed && issue.status !== "in_review" && !isClosedIssueStatus(issue.status) &&
+      actor.agentId === issue.assigneeAgentId && actor.runId &&
+      actor.runId === (issue.executionRunId ?? issue.checkoutRunId) &&
+      (!issue.checkoutRunId || actor.runId === issue.checkoutRunId) && assignment &&
+      !await hasPendingTaskDecision(db, issue.companyId, issue.id, actor.runId)) {
+      allowedActions.push("submit");
+    }
+    res.json({
+      status: issue.status,
+      statusVersion: issue.statusVersion,
+      allowedActions,
+      issuedAssignmentRevisionId: assignment?.revisionId ?? null,
+      canManageSessionReuse,
+      submission: submission ? {
+        activityId: submission.id,
+        statusVersion: submission.details?.statusVersion,
+        assignmentRevisionId: submission.details?.assignmentRevisionId,
+        plan: submission.details?.plan ?? null,
+        evidenceRevisionIds: submission.details?.evidenceRevisionIds,
+        evidence: evidence.map(({ key, id }) => ({ key, revisionId: id })),
+        agentId: submission.agentId,
+        runId: submission.runId,
+      } : null,
+    });
+  });
+
+  router.get("/issues/:id/task-dependency-context", async (req, res) => {
+    const issue = await getAccessibleResource(req, res, getIssueById(req, req.params.id as string), "Issue not found");
+    if (!issue || !(await assertIssueReadAllowed(req, res, issue))) return;
+    const context = await getTaskDependencyContext({ db, companyId: issue.companyId, issueId: issue.id });
+    const related = [...context.canStart, ...context.held, ...context.wouldUnlock];
+    const visible = await readableIssueEdgeIds(req, issue.companyId, [
+      ...context.prerequisites, ...context.waitingOn, ...context.waitingForWorkspace,
+      ...related.flatMap(task => [task.id, ...task.waitingOn, ...task.waitingForWorkspace]),
+    ]);
+    const allowedIds = (ids: string[]) => ids.filter(id => visible.has(id));
+    const allowedTasks = (tasks: typeof related) => tasks.filter(task => visible.has(task.id)).map(task => ({
+      ...task, waitingOn: allowedIds(task.waitingOn), waitingForWorkspace: allowedIds(task.waitingForWorkspace),
+    }));
+    res.json({
+      ...context,
+      prerequisites: allowedIds(context.prerequisites),
+      waitingOn: allowedIds(context.waitingOn),
+      waitingForWorkspace: allowedIds(context.waitingForWorkspace),
+      canStart: allowedTasks(context.canStart),
+      held: allowedTasks(context.held),
+      wouldUnlock: allowedTasks(context.wouldUnlock),
+    });
+  });
+
+  async function assertManagedTaskWriteAccess(req: Request, res: Response, issue: Parameters<typeof decideIssueAccess>[1]) {
+    const decision = await decideIssueAccess(req, issue, "issue:mutate");
+    if (decision.allowed) return true;
+    await denyIssueWrite(req, res, issue, issueWriteDenialCodeForDecision(decision));
+    return false;
+  }
+
+  router.post("/issues/:id/manager-review", validate(managerTaskReviewSchema), async (req, res) => {
+    const issue = await getAccessibleResource(req, res, svc.getById(req.params.id as string), "Issue not found");
+    if (!issue || !(await assertIssueReadAllowed(req, res, issue)) || !(await assertManagedTaskWriteAccess(req, res, issue))) return;
+    const body = req.body as ManagerTaskReview;
+    const actor = getActorInfo(req);
+    const fingerprint = managerTaskRequestFingerprint(body);
+    const publications: ActivityPublication[] = [];
+    const postCommitActions: IssuePostCommitAction[] = [];
+    const wakeKeys = new Set<string>();
+    const result = await db.transaction(async tx => {
+      const taskDb = tx as unknown as Db;
+      const locked = await lockManagedWorkerTask(taskDb, issue, req);
+      const previous = await getManagerTaskRequestReceipt(taskDb, locked, body.requestId, fingerprint, actor);
+      if (previous) {
+        const stopRunId = previous.details?.stopRunId;
+        return { activity: previous, stopRunId: typeof stopRunId === "string" ? stopRunId : null };
+      }
+      if (locked.statusVersion !== body.expectedStatusVersion || isClosedIssueStatus(locked.status)) {
+        throw conflict("Task changed before this review action. Read the current submission and retry.");
+      }
+      const submission = await getCurrentManagerTaskSubmission(taskDb, locked);
+      if (body.submissionActivityId && submission?.id !== body.submissionActivityId) {
+        throw conflict("The submission is no longer current. Read the task and review the current result.");
+      }
+      if ((body.action === "accept" || body.action === "return_for_correction") && submission) {
+        await assertNoPendingTaskDecision(taskDb, locked.companyId, locked.id, submission.runId);
+        const currentEvidence = z.array(z.string().uuid()).min(1).max(12).parse(submission.details?.evidenceRevisionIds);
+        await assertTaskEvidenceRevisions(taskDb, locked, currentEvidence);
+        if (locked.executionWorkspaceId && submission.runId && !await runWorkspaceIsFinalized(
+          taskDb, locked.companyId, locked.executionWorkspaceId, submission.runId,
+        )) throw conflict("Wait for the submitted workspace to finish finalizing before reviewing the result.");
+      }
+      if (body.action !== "start" && locked.reviewPolicy && locked.reviewPolicy !== "anyone") {
+        await assertIssueReviewVerdictActorAllowed(taskDb, {
+          issue: locked,
+          actor: { type: actor.actorType, id: actor.actorId },
+          reviewPolicy: locked.reviewPolicy,
+        });
+      }
+      const targetStatus = {
+        start: null,
+        accept: "done",
+        return_for_correction: "in_progress",
+        cancel: "cancelled",
+        fail: "failed",
+      } as const;
+      const status = targetStatus[body.action];
+      const updated = status ? await svc.update(locked.id, {
+        status,
+        actorAgentId: actor.agentId,
+        actorUserId: actor.actorType === "user" ? actor.actorId : null,
+        actorRunId: actor.agentId ? actor.runId : null,
+        companyGuard: locked.companyId,
+      }, tx, publications, postCommitActions) : locked;
+      if (!updated || (status && updated.status !== status)) {
+        throw conflict("The task could not transition to the requested review status.");
+      }
+      const stopRunId = body.action === "cancel" || body.action === "fail"
+        ? locked.executionRunId ?? locked.checkoutRunId
+        : null;
+      const details = {
+        ...body,
+        requestFingerprint: fingerprint,
+        status: updated.status,
+        statusVersion: updated.statusVersion,
+        submissionActivityId: submission?.id ?? null,
+        submissionStatusVersion: submission?.details?.statusVersion ?? null,
+        sourceRunId: submission?.runId ?? locked.executionRunId ?? locked.checkoutRunId,
+        stopRunId,
+        evidenceRevisionIds: submission?.details?.evidenceRevisionIds ?? [],
+      };
+      const activity = await logActivity(taskDb, {
+        companyId: locked.companyId,
+        entityType: "issue",
+        entityId: locked.id,
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        agentId: actor.agentId,
+        runId: actor.runId,
+        agentApiKeyId: actor.agentApiKeyId,
+        action: managerTaskReviewActions[body.action],
+        details,
+      }, publications);
+      if (body.action === "return_for_correction" && locked.assigneeAgentId) {
+        const key = `manager-task-correction:${locked.id}:${activity.id}`;
+        const taskRecord = { kind: "correction", issueId: locked.id, activityId: activity.id };
+        const contextSnapshot = {
+          taskRecord,
+          managerTaskStatusVersion: updated.statusVersion,
+        };
+        await persistNativeStatusWakeIntent({
+          tx: taskDb, companyId: locked.companyId, issueId: locked.id, agentId: locked.assigneeAgentId,
+          reason: managerTaskCorrectionWake, idempotencyKey: key,
+          payload: contextSnapshot, contextSnapshot,
+        });
+        wakeKeys.add(key);
+      }
+      if (body.action === "accept") {
+        await persistCompletionDependencyWakes(taskDb, locked.companyId, [locked.id], wakeKeys);
+      }
+      return { activity: { ...activity, details }, stopRunId };
+    });
+    for (const publication of publications) publishActivity(publication);
+    await flushIssuePostCommitActions(postCommitActions);
+    await dispatchStatusWakeIntents(issue.companyId, issue.id, wakeKeys);
+    if (result.stopRunId && req.actor.source !== "mcp_oauth") {
+      await heartbeat.cancelRun(result.stopRunId, `Worker task closed as ${result.activity.details?.status}`).catch(error => {
+        logger.warn({ error, issueId: issue.id, runId: result.stopRunId }, "Could not stop the closed Worker task's run");
+      });
+    }
+    sendManagerTaskAction(res, result.activity);
+  });
+
+  router.post("/issues/:id/session-reuse-flags", validate(managerTaskSessionDecisionSchema), async (req, res) => {
+    const issue = await getAccessibleResource(req, res, svc.getById(req.params.id as string), "Issue not found");
+    if (!issue || !(await assertIssueReadAllowed(req, res, issue))) return;
+    assertCompanyAccess(req, issue.companyId);
+    if (!(await assertManagedTaskWriteAccess(req, res, issue))) return;
+    if (req.actor.type !== "agent" && req.actor.type !== "board") throw forbidden();
+    const actor = getActorInfo(req);
+    res.json(await recordManagerTaskSessionDecision(db, {
+      companyId: issue.companyId,
+      issueId: issue.id,
+      actor: { type: req.actor.type, id: actor.actorId, agentId: actor.agentId, runId: actor.runId },
+      decision: req.body,
+    }));
+  });
+
+  router.post("/issues/:id/investigation-flags", validate(managerTaskInvestigationSchema), async (req, res) => {
+    const issue = await getAccessibleResource(req, res, svc.getById(req.params.id as string), "Issue not found");
+    if (!issue || !(await assertIssueReadAllowed(req, res, issue))) return;
+    if (!(await assertManagedTaskWriteAccess(req, res, issue))) return;
+    const body = managerTaskInvestigationSchema.parse(req.body);
+    const actor = getActorInfo(req);
+    const fingerprint = managerTaskRequestFingerprint(body);
+    const publications: ActivityPublication[] = [];
+    const flag = await db.transaction(async tx => {
+      const taskDb = tx as unknown as Db;
+      const locked = await lockManagedWorkerTask(taskDb, issue, req);
+      const previous = await getManagerTaskRequestReceipt(taskDb, locked, body.requestId, fingerprint, actor);
+      if (previous) return previous;
+      if (locked.statusVersion !== body.expectedStatusVersion) {
+        throw conflict("Task changed before the investigation flag could be saved.");
+      }
+      const source = await getManagerTaskInvestigationSource(taskDb, locked);
+      if (body.submissionActivityId && source.submissionActivityId !== body.submissionActivityId) {
+        throw conflict("The flagged submission is no longer current.");
+      }
+      await assertTaskEvidenceRevisions(taskDb, locked, body.evidenceRevisionIds);
+      const details = {
+        ...body,
+        requestFingerprint: fingerprint,
+        sourceRunId: source.sourceRunId,
+        submissionActivityId: source.submissionActivityId,
+      };
+      const activity = await logActivity(taskDb, {
+        companyId: locked.companyId, entityType: "issue", entityId: locked.id,
+        actorType: actor.actorType, actorId: actor.actorId, agentId: actor.agentId,
+        runId: actor.runId, agentApiKeyId: actor.agentApiKeyId,
+        action: managerTaskInvestigationAction,
+        details,
+      }, publications);
+      return { ...activity, details };
+    });
+    for (const publication of publications.splice(0)) publishActivity(publication);
+
+    // Persist the flag before routing so a missing eligible Architect or a failed
+    // assignment can be retried with the same request ID and evidence.
+    const routed = await db.transaction(async tx => {
+      const taskDb = tx as unknown as Db;
+      await tx.select({ id: activityLog.id }).from(activityLog).where(and(
+        eq(activityLog.companyId, issue.companyId), eq(activityLog.id, flag.id),
+      )).for("update");
+      const existing = await tx.select({ id: issueRows.id }).from(issueRows).where(and(
+        eq(issueRows.companyId, issue.companyId),
+        eq(issueRows.originKind, "manager_task_investigation"),
+        eq(issueRows.originId, flag.id),
+      )).limit(1).then(rows => rows[0]);
+      if (existing) return { id: existing.id, wakeKey: null, created: false };
+      const [company] = await tx.select({
+        investigationManagerAgentId: companies.investigationManagerAgentId,
+      }).from(companies).where(eq(companies.id, issue.companyId)).for("share");
+      if (!company?.investigationManagerAgentId) return null;
+      const architect = await readEligibleInvestigationManager(taskDb, issue.companyId, company.investigationManagerAgentId);
+      if (!architect) return null;
+      const description = [
+        `Source task: ${issue.identifier ?? issue.id}`,
+        `Source task ID: ${issue.id}`,
+        `Investigation flag: ${flag.id}`,
+        ...(flag.details?.submissionActivityId ? [`Source submission: ${flag.details.submissionActivityId}`] : []),
+        ...(flag.details?.sourceRunId ? [`Source run: ${flag.details.sourceRunId}`] : []),
+        `Evidence revisions: ${body.evidenceRevisionIds.join(", ")}`,
+        "",
+        "## Expected result",
+        body.expected,
+        "",
+        "## Observed result",
+        body.observed,
+        "",
+        "## Investigation request",
+        body.reason,
+      ].join("\n");
+      const investigationId = randomUUID();
+      const sourceTrust = await sourceTrustForActorWrite({
+        id: investigationId, companyId: issue.companyId, projectId: null, executionPolicy: null,
+      }, actor);
+      const investigation = await svc.create(issue.companyId, {
+        id: investigationId,
+        title: `Investigate ${issue.identifier ?? "Worker task"}`,
+        description,
+        status: "todo",
+        assigneeAgentId: architect.id,
+        originKind: "manager_task_investigation",
+        originId: flag.id,
+        sourceTrust,
+        createdByAgentId: actor.agentId,
+        createdByUserId: actor.actorType === "user" ? actor.actorId : null,
+        actorRunId: actor.runId,
+      }, tx);
+      if (!investigation || investigation.assigneeAgentId !== architect.id || investigation.parentId) {
+        throw conflict("The investigation could not be assigned.", { flagActivityId: flag.id });
+      }
+      await logActivity(taskDb, {
+        companyId: issue.companyId, entityType: "issue", entityId: investigation.id,
+        actorType: actor.actorType, actorId: actor.actorId, agentId: actor.agentId,
+        runId: actor.runId, action: "issue.created",
+        details: { sourceIssueId: issue.id, flagActivityId: flag.id, assigneeAgentId: architect.id },
+      }, publications);
+      const wakeKey = `manager-task-investigation:${flag.id}`;
+      const provenance = { sourceIssueId: issue.id, flagActivityId: flag.id };
+      await persistNativeStatusWakeIntent({
+        tx: taskDb, companyId: issue.companyId, issueId: investigation.id,
+        agentId: architect.id, reason: "issue_assigned", idempotencyKey: wakeKey,
+        payload: provenance, contextSnapshot: provenance,
+      });
+      return { id: investigation.id, wakeKey, created: true };
+    });
+    for (const publication of publications) publishActivity(publication);
+    if (!routed) {
+      res.status(409).json({
+        error: "Set an eligible investigation Manager in company settings, then retry this flag with the same request ID.",
+        code: "investigation_manager_unavailable",
+        flagActivityId: flag.id,
+        investigationIssueId: null,
+      });
+      return;
+    }
+    if (routed.created) {
+      await issueReferencesSvc.syncIssue(routed.id).catch(error => {
+        logger.warn({ error, investigationIssueId: routed.id }, "Could not index the investigation's task reference");
+      });
+    }
+    if (routed.wakeKey) await dispatchStatusWakeIntents(issue.companyId, issue.id, new Set([routed.wakeKey]));
+    res.status(routed.created ? 201 : 200).json({
+      flagActivityId: flag.id, investigationIssueId: routed.id, status: "routed",
+    });
+  });
+
   router.patch(
     "/issues/:id",
     (req, _res, next) => {
@@ -13552,6 +14037,32 @@ export function issueRoutes(
       const actor = getActorInfo(req);
       const isClosed = isClosedIssueStatus(existing.status);
       const isBlocked = existing.status === "blocked";
+      const submission = req.body.submission as ManagerTaskSubmission | undefined;
+      const managedParent = req.body.status !== undefined || submission || existing.status === "in_review"
+        ? await getManagedTaskParent(db, existing)
+        : null;
+      const parkedForManagerReview = Boolean(managedParent && existing.status === "in_review" &&
+        await getCurrentManagerTaskSubmission(db, existing));
+      if (managedParent && req.body.status !== undefined && req.body.parentId !== undefined &&
+        req.body.parentId !== existing.parentId) {
+        throw unprocessable("Move the Worker task separately from changing its status.");
+      }
+      if (submission && (!managedParent || req.body.status !== "in_review" ||
+        actor.agentId !== existing.assigneeAgentId)) {
+        throw forbidden("Only the assigned Worker can submit a managed task result.");
+      }
+      if (submission && Object.keys(req.body).some(key => key !== "status" && key !== "submission")) {
+        throw unprocessable("Send a managed result submission as a status-only task action.");
+      }
+      if (managedParent && (
+        req.body.status === "done" || req.body.status === "cancelled" || req.body.status === "failed" ||
+        (parkedForManagerReview && (
+          (req.body.status !== undefined && req.body.status !== "in_review") ||
+          req.body.resume === true || req.body.reopen === true || req.body.interrupt === true
+        ))
+      )) {
+        throw conflict("Use the manager-review action to change the disposition of a Worker submission.");
+      }
       const titleOrDescriptionChanged =
         req.body.title !== undefined || req.body.description !== undefined;
       const existingRelations = Array.isArray(req.body.blockedByIssueIds)
@@ -13568,6 +14079,7 @@ export function issueRoutes(
         interrupt: interruptRequested,
         expectedExecutionPolicy,
         expectedStatusVersion,
+        submission: _taskSubmission,
         onBehalfOfUserId: _requestedOnBehalfOfUserId,
         ...updateFields
       } = req.body;
@@ -13954,6 +14466,12 @@ export function issueRoutes(
         }) &&
         !await hasPendingTaskDecision(db, existing.companyId, id, actor.runId)
       ));
+      if (managedParent && agentResultRequested && !submission) {
+        throw unprocessable("A managed Worker submission requires the issued assignment and exact evidence revisions.");
+      }
+      if (submission && !agentResultRequested) {
+        throw conflict("This task cannot submit a result while a separate decision is pending.");
+      }
       if (agentResultRequested) updateFields.status = "in_review";
       const nextStatus = updateFields.status ?? existing.status;
       if (updateFields.unblockDescriptor && nextStatus !== "blocked") {
@@ -14016,6 +14534,7 @@ export function issueRoutes(
       }
       const enteringBlocked =
         existing.status !== "blocked" && updateFields.status === "blocked";
+      const managedBlockedRequested = Boolean(managedParent && updateFields.status === "blocked");
       if (enteringBlocked) {
         const requestedBlockerIds = Array.isArray(req.body.blockedByIssueIds)
           ? [...new Set(req.body.blockedByIssueIds as string[])]
@@ -14186,6 +14705,7 @@ export function issueRoutes(
           : (updateFields.parentId as string | null);
       const shouldRelayStop =
         Boolean(nextParentId) &&
+        !managedParent &&
         existing.status !== updateFields.status &&
         (updateFields.status === "blocked" ||
           updateFields.status === "cancelled") &&
@@ -14206,6 +14726,7 @@ export function issueRoutes(
       const stopRelayResult: {
         value: Awaited<ReturnType<typeof svc.addStopRelayCommentIfNeeded>>;
       } = { value: null };
+      let replayedManagedSubmission = false;
       const postCommitActivityPublications: ActivityPublication[] = [];
       const postCommitIssueActions: IssuePostCommitAction[] = [];
       const completionDependencyWakeKeys = new Set<string>();
@@ -14226,12 +14747,12 @@ export function issueRoutes(
         actor.actorType === "user" && updateFields.status === "done";
       const shouldCollectTerminalIssueActions =
         updateFields.status === "done" || updateFields.status === "cancelled";
-      const updateIssueBase = (tx?: Parameters<typeof svc.update>[2]) => {
+      const updateIssueBase = (tx?: Parameters<typeof svc.update>[2], data = issueUpdateData) => {
         if (tx) {
           if (shouldCollectCompletionPublication) {
             return svc.update(
               id,
-              issueUpdateData,
+              data,
               tx,
               postCommitActivityPublications,
               postCommitIssueActions,
@@ -14240,40 +14761,113 @@ export function issueRoutes(
           return shouldCollectTerminalIssueActions
             ? svc.update(
                 id,
-                issueUpdateData,
+                data,
                 tx,
                 undefined,
                 postCommitIssueActions,
               )
-            : svc.update(id, issueUpdateData, tx);
+            : svc.update(id, data, tx);
         }
         return shouldCollectCompletionPublication
-          ? svc.update(id, issueUpdateData, db, postCommitActivityPublications)
-          : svc.update(id, issueUpdateData);
+          ? svc.update(id, data, db, postCommitActivityPublications)
+          : svc.update(id, data);
       };
       const updateIssue = async (tx?: Parameters<typeof svc.update>[2]) => {
-        if (!rootCompletionRequested && !agentResultRequested) return updateIssueBase(tx);
+        if (!rootCompletionRequested && !agentResultRequested && !managedBlockedRequested) return updateIssueBase(tx);
         const commit = async (transaction: NonNullable<typeof tx>) => {
           const locked = await svc.getByIdForUpdate(id, transaction);
           const taskDb = transaction as Db;
+          const lockedManagedParent = managedParent && locked ? await getManagedTaskParent(taskDb, locked) : null;
+          if (managedParent && lockedManagedParent?.id !== managedParent.id) {
+            throw conflict("Task review scope changed. Read the task and retry.");
+          }
+          if (locked && lockedManagedParent && managedBlockedRequested) {
+            const requestedBlockers = updateFields.blockedByIssueIds as string[] | undefined;
+            const currentBlockers = requestedBlockers
+              ? (await issueService(taskDb).getRelationSummaries(id)).blockedBy.map(blocker => blocker.id)
+              : [];
+            const repeat = locked.status === "blocked" &&
+              (updateFields.unblockDescriptor === undefined || isDeepStrictEqual(updateFields.unblockDescriptor, locked.unblockDescriptor)) &&
+              (!requestedBlockers || isDeepStrictEqual([...new Set(requestedBlockers)].sort(), currentBlockers.sort()));
+            const data = { ...issueUpdateData } as typeof issueUpdateData & Record<string, unknown>;
+            if (repeat) {
+              delete data.status;
+              delete data.unblockDescriptor;
+              delete data.blockedByIssueIds;
+            }
+            const updated = await updateIssueBase(transaction, data);
+            if (locked.status !== "blocked" && updated?.status === "blocked") {
+              const activity = await logActivity(taskDb, {
+                companyId: updated.companyId, actorType: actor.actorType, actorId: actor.actorId,
+                agentId: actor.agentId, runId: actor.runId, action: managerTaskBlockedAction,
+                entityType: "issue", entityId: id,
+                details: {
+                  statusVersion: updated.statusVersion,
+                  unblockDescriptor: updated.unblockDescriptor,
+                  action: updated.unblockDescriptor?.action ?? commentBody?.trim().slice(0, 4_000) ?? null,
+                  summary: commentBody?.trim().slice(0, 4_000) ?? null,
+                },
+              }, postCommitActivityPublications);
+              const key = await persistManagerTaskCheckpoint({
+                tx: taskDb, task: updated, parent: lockedManagedParent, kind: "blocked", activityId: activity.id,
+              });
+              if (key) completionDependencyWakeKeys.add(key);
+            }
+            return updated;
+          }
           if (agentResultRequested) {
             if (!locked || isClosedIssueStatus(locked.status) || locked.assigneeAgentId !== actor.agentId ||
                 locked.parentId !== existing.parentId || (updateFields.parentId !== undefined && updateFields.parentId !== locked.parentId)) {
               throw conflict("Task changed before the result could be submitted.");
             }
+            if (submission) {
+              const current = await getCurrentManagerTaskSubmission(taskDb, locked);
+              if (current && current.details?.previousStatusVersion === submission.expectedStatusVersion &&
+                current.runId === actor.runId &&
+                current.details?.assignmentRevisionId === submission.assignmentRevisionId &&
+                JSON.stringify(current.details?.evidenceRevisionIds) === JSON.stringify(submission.evidenceRevisionIds)) {
+                replayedManagedSubmission = true;
+                return { ...locked, changes: {} } as NonNullable<Awaited<ReturnType<typeof svc.update>>>;
+              }
+              if (locked.status === "in_review" || locked.statusVersion !== submission.expectedStatusVersion) {
+                throw conflict("Task changed before the result could be submitted.");
+              }
+              const executionRunId = locked.executionRunId ?? locked.checkoutRunId;
+              if (!actor.runId || actor.runId !== executionRunId ||
+                (locked.checkoutRunId && actor.runId !== locked.checkoutRunId)) {
+                throw conflict("Only the current Worker run can submit this result.");
+              }
+            }
             await assertAgentWorkComplete(taskDb);
             const [previousResult] = await taskDb.execute<{ ready: boolean }>(sql`
               select ${taskResultReadyCondition(locked.companyId, id, locked.statusVersion, actor.runId)} as ready
             `);
+            const submissionDetails = submission
+              ? await resolveManagedSubmissionDetails(taskDb, locked, submission, actor.runId)
+              : null;
             const updated = await updateIssueBase(transaction);
-            if (updated?.status === "in_review" && !previousResult?.ready) {
+            if (updated?.status === "in_review" && (submission || !previousResult?.ready)) {
               const resultActivity = await logActivity(taskDb, {
                 companyId: updated.companyId, actorType: "agent", actorId: actor.actorId,
                 agentId: actor.agentId, runId: actor.runId, action: TASK_RESULT_READY_ACTION,
-                entityType: "issue", entityId: id, details: { statusVersion: updated.statusVersion },
+                entityType: "issue", entityId: id, details: { statusVersion: updated.statusVersion, ...submissionDetails },
               }, postCommitActivityPublications);
               const txIssues = issueService(taskDb);
-              const parent = updated.parentId ? await txIssues.getWakeableParentAfterChildCompletion(updated.parentId, {
+              if (lockedManagedParent && locked.status !== updated.status) {
+                const dependent = (await txIssues.listWakeableBlockedDependents(id))
+                  .find(candidate => candidate.id === lockedManagedParent.id);
+                const key = await persistManagerTaskCheckpoint({
+                  tx: taskDb, task: updated, parent: lockedManagedParent,
+                  kind: "review", activityId: resultActivity.id,
+                  dependencyReadyStateKey: dependent ? buildIssueBlockersResolvedWakeStateKey({
+                    dependentIssueId: dependent.id,
+                    blockerIssueIds: dependent.blockerIssueIds,
+                    blockedTransitionAt: dependent.blockedTransitionAt,
+                  }) : undefined,
+                });
+                if (key) completionDependencyWakeKeys.add(key);
+              }
+              const parent = !lockedManagedParent && updated.parentId ? await txIssues.getWakeableParentAfterChildCompletion(updated.parentId, {
                 issueId: id, summary: commentBody || null, waitForWorkspaceRestore: true,
               }) : null;
               if (parent) {
@@ -14327,6 +14921,10 @@ export function issueRoutes(
       ) => {
         const lockedExisting = await svc.getByIdForUpdate(id, tx);
         if (!lockedExisting) return false;
+        if ((updateFields.status === "done" || updateFields.status === "cancelled" || updateFields.status === "failed") &&
+          await getManagedTaskParent(tx ?? db, lockedExisting)) {
+          throw conflict("Use the manager-review action to change the disposition of a Worker submission.");
+        }
         if (mcpReviewSensitiveMutation) await assertMcpTaskParticipation(tx ?? db, lockedExisting);
         const lockedPolicyChangeRequested =
           req.body.reviewPolicy !== undefined &&
@@ -14439,6 +15037,7 @@ export function issueRoutes(
         : undefined;
       const shouldUseTransactionalIssueUpdate =
         agentResultRequested ||
+        managedBlockedRequested ||
         Boolean(commentAttachmentIds?.length) ||
         commentWithAdapterOverrides ||
         Boolean(decision) ||
@@ -14448,7 +15047,7 @@ export function issueRoutes(
       try {
         if (shouldUseTransactionalIssueUpdate) {
           issue = await db.transaction(async (tx) => {
-            if (agentResultRequested && existing.parentId) {
+            if ((agentResultRequested || managedParent) && existing.parentId) {
               await tx.select({ id: issueRows.id }).from(issueRows).where(and(
                 eq(issueRows.companyId, existing.companyId), eq(issueRows.id, existing.parentId),
               )).for("update");
@@ -14482,7 +15081,8 @@ export function issueRoutes(
                 },
                 tx,
               );
-              if (actor.actorType === "user" && updated.assigneeAgentId && !["backlog", "done", "cancelled"].includes(updated.status)) await enqueueFastResponse(tx as unknown as Db, {
+              if (!parkedForManagerReview && actor.actorType === "user" && updated.assigneeAgentId &&
+                updated.status !== "backlog" && !isClosedIssueStatus(updated.status)) await enqueueFastResponse(tx as unknown as Db, {
                 companyId: updated.companyId, issueId: updated.id, agentId: updated.assigneeAgentId, responsibleUserId: actor.actorId,
                 sourceCommentId: transactionalComment.id, sourceKey: `comment:${transactionalComment.id}`, acceptedAt: new Date(transactionalComment.createdAt),
               });
@@ -14539,10 +15139,15 @@ export function issueRoutes(
         res.status(404).json({ error: "Issue not found" });
         return;
       }
+      if (replayedManagedSubmission) {
+        const current = await getIssueById(req, issue.id);
+        res.json({ ...current, changes: {}, comment: null });
+        return;
+      }
       for (const publication of postCommitActivityPublications)
         publishActivity(publication);
       await flushIssuePostCommitActions(postCommitIssueActions);
-      await dispatchCompletionDependencyWakes(issue.companyId, id, completionDependencyWakeKeys);
+      await dispatchStatusWakeIntents(issue.companyId, id, completionDependencyWakeKeys);
 
       if (enteringBlocked) {
         const blockedIssue = issue;
@@ -15091,13 +15696,15 @@ export function issueRoutes(
           },
           tx as unknown as Db,
         );
-          if (actor.actorType === "user" && issue.assigneeAgentId && !["backlog", "done", "cancelled"].includes(issue.status)) await enqueueFastResponse(tx as unknown as Db, {
+          if (!parkedForManagerReview && actor.actorType === "user" && issue.assigneeAgentId &&
+            issue.status !== "backlog" && !isClosedIssueStatus(issue.status)) await enqueueFastResponse(tx as unknown as Db, {
             companyId: issue.companyId, issueId: issue.id, agentId: issue.assigneeAgentId, responsibleUserId: actor.actorId,
             sourceCommentId: saved.id, sourceKey: `comment:${saved.id}`, acceptedAt: new Date(saved.createdAt),
           });
           return saved;
         };
-        comment ??= actor.actorType === "user" && issue.assigneeAgentId && !["backlog", "done", "cancelled"].includes(issue.status)
+        comment ??= !parkedForManagerReview && actor.actorType === "user" && issue.assigneeAgentId &&
+          issue.status !== "backlog" && !isClosedIssueStatus(issue.status)
           ? await db.transaction(tx => addCommentAndReceipt(tx as unknown as Db))
           : await addCommentAndReceipt(db);
         await issueReferencesSvc.syncComment(comment.id);
@@ -15475,6 +16082,7 @@ export function issueRoutes(
 
           if (
             assigneeId &&
+            !parkedForManagerReview && issue.status !== "failed" &&
             !assigneeChanged &&
             assigneeId !== executionStageWakeup?.agentId &&
             !goalCommentSteered &&
@@ -15649,7 +16257,7 @@ export function issueRoutes(
           });
           await destroyReusableSandboxLeasesForTerminalIssue(issue);
         }
-        if (becameTerminal && issue.parentId) {
+        if (becameTerminal && issue.parentId && !managedParent) {
           const parent = await svc.getWakeableParentAfterChildCompletion(
             issue.parentId,
             { issueId: issue.id, summary: null, waitForWorkspaceRestore: becameDone },
@@ -15814,6 +16422,13 @@ export function issueRoutes(
         "Issue not found",
       );
       if (!issue) return;
+      const managed = await getManagedTaskParent(db, issue);
+      const expectedStatuses = managed
+        ? (req.body.expectedStatuses as string[]).filter(status => status !== "in_review")
+        : req.body.expectedStatuses;
+      if (managed && issue.status === "in_review") {
+        throw conflict("Return the Worker result through manager-review before checking out this task.");
+      }
 
       if (issue.projectId) {
         const project = await projectsSvc.getById(issue.projectId);
@@ -15893,7 +16508,7 @@ export function issueRoutes(
         updated = await svc.checkout(
           id,
           req.body.agentId,
-          req.body.expectedStatuses,
+          expectedStatuses,
           checkoutRunId,
         );
       } catch (error) {
@@ -16721,6 +17336,8 @@ export function issueRoutes(
       if (
         interaction.status === "pending" &&
         interaction.addresseeAgentId &&
+        (!actor.agentId || interaction.addresseeAgentId !==
+          (await getManagedTaskParent(db, issue))?.assigneeAgentId) &&
         issueThreadInteractionAttentionAgentAllowed({
           agentId: interaction.addresseeAgentId,
           interaction,
@@ -18189,6 +18806,12 @@ export function issueRoutes(
       const reopenRequested = req.body.reopen === true;
       const resumeRequested = req.body.resume === true;
       const interruptRequested = req.body.interrupt === true;
+      const parkedForManagerReview = issue.status === "in_review" && Boolean(
+        await getManagedTaskParent(db, issue) && await getCurrentManagerTaskSubmission(db, issue),
+      );
+      if (parkedForManagerReview && (reopenRequested || resumeRequested || interruptRequested)) {
+        throw conflict("Return the Worker result through manager-review to continue work.");
+      }
       const isClosed = isClosedIssueStatus(issue.status);
       const isBlocked = issue.status === "blocked";
       const crossIssueCommentOnlyGrant =
@@ -18464,7 +19087,8 @@ export function issueRoutes(
           actor,
           currentExecutionState.currentParticipant ?? null,
         ) &&
-        isApprovalReviewComment(req.body.body);
+        isApprovalReviewComment(req.body.body) &&
+        !await getManagedTaskParent(db, currentIssue);
 
       // Persist the comment and the auto-approval state transition atomically when both apply.
       // Without a single transaction, a 422 (or any error) thrown by the status update after the
@@ -18650,7 +19274,8 @@ export function issueRoutes(
             commentOptions,
             dbOrTx,
           );
-        const needsFastResponse = actor.actorType === "user" && currentIssue.assigneeAgentId && !["done", "cancelled", "backlog"].includes(currentIssue.status);
+        const needsFastResponse = !parkedForManagerReview && actor.actorType === "user" &&
+          currentIssue.assigneeAgentId && currentIssue.status !== "backlog" && !isClosedIssueStatus(currentIssue.status);
         comment = needsFastResponse ? await db.transaction(async tx => {
           const saved = await add(tx as unknown as Db);
           if (actor.actorType === "user" && currentIssue.assigneeAgentId && !["done", "cancelled", "backlog"].includes(currentIssue.status)) {
@@ -18662,7 +19287,8 @@ export function issueRoutes(
         }) : await add();
       }
 
-      if (!fastResponseEnqueued && actor.actorType === "user" && currentIssue.assigneeAgentId && !["done", "cancelled", "backlog"].includes(currentIssue.status)) {
+      if (!parkedForManagerReview && !fastResponseEnqueued && actor.actorType === "user" &&
+        currentIssue.assigneeAgentId && currentIssue.status !== "backlog" && !isClosedIssueStatus(currentIssue.status)) {
         await db.transaction(tx => enqueueFastResponse(tx as unknown as Db, { companyId: currentIssue.companyId, issueId: currentIssue.id, agentId: currentIssue.assigneeAgentId,
           responsibleUserId: actor.actorId, sourceCommentId: comment.id, sourceKey: `comment:${comment.id}`, acceptedAt: new Date(comment.createdAt) }))
           .catch(() => logger.warn({ issueId: currentIssue.id }, "fast response admission unavailable"));
@@ -18672,6 +19298,7 @@ export function issueRoutes(
       await externalObjectsSvc.syncCommentSafely(comment.id);
       if (
         currentIssue.assigneeAgentId &&
+        !parkedForManagerReview && currentIssue.status !== "failed" &&
         // Slack-linked messages need the normal attributed wake boundary so
         // the accepted requester and return-thread receipt travel with the run.
         !currentIssue.externalConversationState &&
@@ -18957,7 +19584,8 @@ export function issueRoutes(
           reopened,
           currentStatus: wakeIssueSnapshot.status,
         });
-        if (assigneeId && !goalCommentSteered && shouldWakeAssigneeForComment) {
+        if (assigneeId && !parkedForManagerReview && wakeIssueSnapshot.status !== "failed" &&
+          !goalCommentSteered && shouldWakeAssigneeForComment) {
           if (reopened) {
             addWakeup(assigneeId, {
               source: "automation",
@@ -19071,7 +19699,7 @@ export function issueRoutes(
           });
           await destroyReusableSandboxLeasesForTerminalIssue(currentIssue);
         }
-        if (becameTerminal && currentIssue.parentId) {
+        if (becameTerminal && currentIssue.parentId && !await getManagedTaskParent(db, currentIssue)) {
           const parent = await svc.getWakeableParentAfterChildCompletion(
             currentIssue.parentId,
             { issueId: currentIssue.id, summary: null, waitForWorkspaceRestore: becameDone },

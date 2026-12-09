@@ -45,7 +45,7 @@ export interface SearchFilterDataProps {
 
 // Non-terminal statuses — the single-click "Open items" preset from wireframe screen 2.
 const OPEN_STATUS_PRESET: IssueStatus[] = ISSUE_STATUSES.filter(
-  (status) => status !== "done" && status !== "cancelled",
+  (status) => status !== "done" && status !== "cancelled" && status !== "failed",
 );
 
 function humanize(value: string): string {

@@ -1385,6 +1385,11 @@ function invalidateActivityQueries(
       );
       const taskDocumentsChanged = !!action && ISSUE_DOCUMENT_ACTIVITY_ACTIONS.has(action);
       const caseWorkChanged = !!action && ISSUE_CASE_WORK_ACTIVITY_ACTIONS.has(action);
+      if (action === "issue.updated" || action === "issue.created" || action === "issue.result_ready" ||
+          action === "issue.result_accepted" || action === "issue.result_correction_requested" ||
+          action === "issue.blocked" || action?.startsWith("issue.interaction_")) {
+        queryClient.invalidateQueries({ queryKey: ["issues", "task-dependency-context"] });
+      }
       if (caseWorkChanged) {
         // A changed task can bring a case into a filtered list that did not
         // contain it, even when no case detail has been loaded yet.
@@ -1428,6 +1433,9 @@ function invalidateActivityQueries(
             : undefined;
         queryClient.invalidateQueries({ queryKey: queryKeys.issues.detail(ref), ...invalidationOptions });
         queryClient.invalidateQueries({ queryKey: queryKeys.issues.activity(ref), ...invalidationOptions });
+        if (action?.startsWith("issue.result_") || action === "issue.assignment_issued" || action === "issue.blocked") {
+          queryClient.invalidateQueries({ queryKey: queryKeys.issues.managerReview(ref) });
+        }
         if (action === "issue.comment_added" || action === "issue.conversation_session_started") {
           queryClient.invalidateQueries({ queryKey: queryKeys.issues.comments(ref), ...invalidationOptions });
         }
@@ -1832,6 +1840,9 @@ function handleLiveEvent(
     }
     invalidateVisibleIssueRunQueries(queryClient, pathname, payload);
     if (event.type === "heartbeat.run.status") {
+      if (TERMINAL_RUN_STATUSES.has(readString(payload.status) ?? "")) {
+        queryClient.invalidateQueries({ queryKey: ["issues", "task-dependency-context"] });
+      }
       const toast = buildRunStatusToast(payload, nameOf);
       if (toast && event.toastEligible === true && !suppressRunToast) {
         gatedPushToast(gate, pushToast, "run-status", toast);

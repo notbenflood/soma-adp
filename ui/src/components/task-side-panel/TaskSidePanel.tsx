@@ -44,6 +44,7 @@ import { ArtifactDropzone } from "@/components/artifacts/ArtifactDropzone";
 import { ArtifactUploadButton } from "@/components/artifacts/ArtifactUploadControls";
 import { useIssueArtifactUploads } from "@/hooks/useIssueArtifactUploads";
 import { IssuePropertiesPlansTab } from "@/components/issue-properties/IssuePropertiesPlansTab";
+import { useTaskReview } from "@/hooks/useTaskReview";
 import { TaskDetailSubtasksPanel } from "@/components/task-detail/TaskDetailRelationsPanel";
 import {
   SidePanelLauncher,
@@ -306,6 +307,8 @@ export function TaskSidePanel({
   const { data: documentsData } = useIssueDocuments(issue.id);
   const documents = documentsData ?? EMPTY_ISSUE_DOCUMENTS;
   const { data: planDocument } = useIssuePlanDocument(issue.id);
+  const { data: taskReview, isLoading: taskReviewLoading } = useTaskReview(issue);
+  const hasPinnedPlan = Boolean(taskReview?.submission?.plan);
   const restoredRef = useRef(
     readTaskSidePanelState(accountScope, issue.companyId, issue.id, fileTabsEnabled),
   );
@@ -431,10 +434,10 @@ export function TaskSidePanel({
   // is no document; a real plan will be opened by the materialization effect
   // below when it arrives.
   useEffect(() => {
-    if (planDocument !== null || !controller.tabs.some((tab) => tab.id === "document:plan")) return;
+    if (planDocument !== null || hasPinnedPlan || taskReviewLoading || !controller.tabs.some((tab) => tab.id === "document:plan")) return;
     autoPlanHandledRef.current = false;
     controller.closeTab("document:plan");
-  }, [controller.closeTab, controller.tabs, planDocument]);
+  }, [controller.closeTab, controller.tabs, hasPinnedPlan, planDocument, taskReviewLoading]);
 
   // Surface a newly materialized plan exactly once until the user takes manual
   // control of the tab set. Persisted empty/custom states therefore stay put.
@@ -455,14 +458,14 @@ export function TaskSidePanel({
     }
     if (
       documentDeepLink.documentKey === "plan" &&
-      planDocument === null
+      planDocument === null && !hasPinnedPlan
     ) return;
     const document = documents.find((candidate) => candidate.key === documentDeepLink.documentKey);
     const label = document ? documentDisplayTitle(document) : documentDeepLink.documentKey === "plan" ? "Plan" : documentDeepLink.documentKey;
     // A refresh must not replay a link after the user selects another tab.
     handledDocumentRequestRef.current = documentDeepLink.requestId;
     controller.openTab(taskPanelDocumentTab(documentDeepLink.documentKey, label));
-  }, [activityAvailable, controller.openTab, documentDeepLink, documents, planDocument]);
+  }, [activityAvailable, controller.openTab, documentDeepLink, documents, hasPinnedPlan, planDocument]);
 
   // Existing URL-backed workspace links remain the external integration API.
   useEffect(() => {
@@ -631,10 +634,10 @@ export function TaskSidePanel({
       primary.push({ id: "files", label: "Files", icon: <FolderOpen />, shortcut: "G F", alreadyOpen: controller.tabs.some((tab) => tab.id === "files") });
     }
     const documentItems: SidePanelLauncherItem[] = [
-      ...(planDocument ? [{
+      ...(planDocument || hasPinnedPlan ? [{
         id: "document:plan",
-        label: documentDisplayTitle(planDocument),
-        description: `Revision ${planDocument.latestRevisionNumber ?? 1}`,
+        label: planDocument ? documentDisplayTitle(planDocument) : "Plan",
+        description: planDocument ? `Revision ${planDocument.latestRevisionNumber ?? 1}` : "Approved plan for this submission",
         icon: <Lightbulb />,
         alreadyOpen: controller.tabs.some((tab) => tab.id === "document:plan"),
       }] : []),
@@ -674,7 +677,7 @@ export function TaskSidePanel({
       });
     }
     return sections;
-  }, [activityAvailable, relatedWorkAvailable, combineTasks, issue.id, conversationAgentId, taskCount, taskLabel, tasksTab?.hasError, controller.tabs, documents, fileTabsEnabled, hasSubtasksTab, planDocument, recentFilesQuery.data, recentFilesQuery.isError, recentFilesQuery.isLoading, showRelatedTasks]);
+  }, [activityAvailable, relatedWorkAvailable, combineTasks, issue.id, conversationAgentId, taskCount, taskLabel, tasksTab?.hasError, controller.tabs, documents, fileTabsEnabled, hasSubtasksTab, hasPinnedPlan, planDocument, recentFilesQuery.data, recentFilesQuery.isError, recentFilesQuery.isLoading, showRelatedTasks]);
 
   function selectLauncherItem(item: SidePanelLauncherItem) {
     markInteracted();

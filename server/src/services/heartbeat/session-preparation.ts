@@ -4,6 +4,8 @@ import type { AiConnectionBinding, AiRuntimeConnectionBinding } from "@paperclip
 import { getServerAdapter } from "../../adapters/index.js";
 import type { prepareManagedAiRuntime } from "../ai-connection-runtime.js";
 import { aiConnectionSessionCompatibilityInputs, managedAiSessionIdentityCompatible } from "../ai-connection-session.js";
+import { parseObject } from "../../adapters/utils.js";
+import { managerTaskCorrectionWake } from "../manager-task-wake.js";
 import { createNativeSessionHandoffLoader } from "../native-runtime/native-session-handoff.js";
 import {
   describeSessionResetReason, shouldResetTaskSessionForWake, isCanonicalSessionIdForAdapter,
@@ -17,6 +19,8 @@ import {
 } from "./workspaces.js";
 import type { HeartbeatWorkspacePreparationInput, prepareHeartbeatWorkspace } from "./workspace-preparation.js";
 import type { prepareHeartbeatTaskContext } from "./task-context.js";
+import { isManagerTaskSessionExcluded, readManagerTaskCorrectionDirective } from "../manager-task-session.js";
+import { ConfigurationIncompleteFailure } from "./run-preparation.js";
 
 type RunState = ReturnType<typeof createHeartbeatRunState>;
 type WorkspaceInput = HeartbeatWorkspacePreparationInput;
@@ -75,10 +79,43 @@ function readNonEmptyString(value: unknown): string | null {
 export async function prepareHeartbeatSession(db: Db, input: HeartbeatSessionPreparationInput) {
   const { run, agent, getLatestAgentConfigRevision } = input;
   const { context, issueRef, issueContext, taskProjectContext, workspaceProjectContext, wakeCommentId, acceptedPlanContinuationWake, acceptedPlanWakeRoutingDecision } = input.task;
-  const { taskSession, taskSessionDecodedParams, explicitResumeSessionParams, explicitResumeSessionDisplayId, sessionCodec } = input.session;
+  const { taskSession, taskSessionDecodedParams, sessionCodec } = input.session;
+  let { explicitResumeSessionParams, explicitResumeSessionDisplayId } = input.session;
   const { runtimeConfig, agentIdentity, issueAssigneeOverrides, originalAiIssueOverrides, managedAiRuntime, aiBinding, requestedAiBinding, secretManifest, runtimeSkillEntries, routineEnvContext } = input.config;
   const { requestedExecutionWorkspaceMode, effectiveExecutionWorkspaceMode, projectExecutionWorkspacePolicy, issueExecutionWorkspaceSettings, executionPolicy, requestedReusableExecutionWorkspaceConfig, reusableExistingExecutionWorkspace } = input.workspace;
   const { environmentResolution, selectedEnvironmentId, selectedEnvironmentForConfig } = input.environment;
+  const scope = issueRef ? { companyId: agent.companyId, issueId: issueRef.id, agentId: agent.id } : null;
+  const correctionWake = context.wakeReason === managerTaskCorrectionWake || parseObject(context.taskRecord).kind === "correction";
+  const correction = correctionWake && scope ? await readManagerTaskCorrectionDirective(db, scope, context) : null;
+  if (correctionWake && !correction) {
+    throw new ConfigurationIncompleteFailure("The correction wake no longer identifies the current Worker turn", {
+      configurationIncomplete: { reason: "manager_task_correction_stale", issueId: issueRef?.id ?? null },
+    });
+  }
+  const savedDisplayId = taskSession?.sessionDisplayId ?? (sessionCodec.getDisplayId
+    ? sessionCodec.getDisplayId(taskSessionDecodedParams)
+    : readNonEmptyString(taskSessionDecodedParams?.sessionId));
+  const savedProviderSessionId = readNonEmptyString(taskSessionDecodedParams?.sessionId);
+  let managerSessionResetReason: string | null = null;
+  if (correction) {
+    // The correction author selects a mode. Generic resume metadata is never its source.
+    explicitResumeSessionParams = null;
+    explicitResumeSessionDisplayId = null;
+    if (correction.session === "fresh") managerSessionResetReason = "The Manager requested a fresh correction session";
+    else if (!correction.submittedSessionId || correction.submittedSessionId !== savedDisplayId ||
+      (agent.adapterType === "codex_local" && correction.submittedSessionId !== savedProviderSessionId)) {
+      managerSessionResetReason = "The submitted Worker session is no longer available for resume";
+    }
+  }
+  if (!managerSessionResetReason && scope && await isManagerTaskSessionExcluded(db, scope, [
+    explicitResumeSessionDisplayId ?? savedDisplayId,
+    readNonEmptyString((explicitResumeSessionParams ?? taskSessionDecodedParams)?.sessionId),
+  ])) {
+    managerSessionResetReason = "The saved Worker session is flagged against reuse on this task";
+    explicitResumeSessionParams = null;
+    explicitResumeSessionDisplayId = null;
+  }
+  if (managerSessionResetReason) context.forceFreshSession = true;
   const latestAgentConfigRevision = await getLatestAgentConfigRevision(
     agent.companyId,
     agent.id,
@@ -173,7 +210,7 @@ export async function prepareHeartbeatSession(db: Db, input: HeartbeatSessionPre
     const canRefresh = typeof capability === "function" ? capability(runtimeConfig) : capability === true;
     if (!canRefresh) context.forceFreshSession = true;
   }
-  const wakeSessionResetReason = describeSessionResetReason(context);
+  const wakeSessionResetReason = managerSessionResetReason ?? describeSessionResetReason(context);
   const sessionConfigFreshness = resolveTaskSessionConfigFreshness({
     hasTaskSession: taskSession != null,
     configuredModel,
@@ -187,8 +224,8 @@ export async function prepareHeartbeatSession(db: Db, input: HeartbeatSessionPre
   });
   const resetTaskSession =
     context.workspaceSelectionChanged === true || shouldResetTaskSessionForWake(context) || sessionConfigFreshness.reset;
-  const sessionResetReason =
-    sessionConfigFreshness.reasons.join("; ") || null;
+  if (correction && resetTaskSession) context.forceFreshSession = true;
+  const sessionResetReason = sessionConfigFreshness.reasons.join("; ") || managerSessionResetReason;
   const taskSessionForRun = resetTaskSession ? null : taskSession;
   const getFreshSessionHandoff = issueRef ? createNativeSessionHandoffLoader({
     db, companyId: agent.companyId, issueId: issueRef.id, agentId: agent.id, before: run.createdAt,
@@ -216,7 +253,11 @@ export async function prepareHeartbeatSession(db: Db, input: HeartbeatSessionPre
     const handoff = await getFreshSessionHandoff();
     if (handoff) context.paperclipFreshSessionHandoffMarkdown = handoff;
   }
-  return { sessionConfigMetadata, configuredModel, sessionConfigFreshness, resetTaskSession, sessionResetReason, taskSessionForRun, getFreshSessionHandoff, previousSessionParams };
+  return {
+    sessionConfigMetadata, configuredModel, sessionConfigFreshness, resetTaskSession, sessionResetReason,
+    taskSessionForRun, getFreshSessionHandoff, previousSessionParams, explicitResumeSessionDisplayId,
+    managerSessionReset: Boolean(managerSessionResetReason || (correction && resetTaskSession)),
+  };
 }
 
 export interface HeartbeatAdapterSessionInput {
@@ -249,8 +290,9 @@ export interface HeartbeatAdapterSessionInput {
 export async function resolveHeartbeatAdapterSession(input: HeartbeatAdapterSessionInput) {
   const { agent, evaluateSessionCompaction } = input;
   const { context, taskKey, issueId, continuationSummary, executionContinuation } = input.task;
-  const { runtime, taskSession, sessionCodec, explicitResumeSessionDisplayId, runtimeSessionParams, managedAiRuntime, prepared } = input.session;
-  const { sessionConfigMetadata, sessionConfigFreshness, resetTaskSession, taskSessionForRun, previousSessionParams } = prepared;
+  const { runtime, taskSession, sessionCodec, managedAiRuntime, prepared } = input.session;
+  const { sessionConfigMetadata, sessionConfigFreshness, resetTaskSession, taskSessionForRun, previousSessionParams, explicitResumeSessionDisplayId, managerSessionReset } = prepared;
+  const runtimeSessionParams = managerSessionReset ? null : input.session.runtimeSessionParams;
   const { latestWorkspaceConfigMetadata, workspaceConfigFreshness, reusedExecutionWorkspace, resolvedWorkspaceReusePolicy, persistedExecutionWorkspace, runtimeWorkspaceWarnings, requestedShouldReuseExisting, workspaceReuseRequest } = input.workspace;
   const runtimeSessionFallback =
     taskKey || resetTaskSession

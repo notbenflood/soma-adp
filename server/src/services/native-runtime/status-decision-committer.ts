@@ -65,6 +65,7 @@ import { materializeNativeProviderCapacityRetry } from "./native-provider-capaci
 import { NATIVE_PROVIDER_OVERLOADED_CODE } from "./native-provider-failure.js";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "../delivery-work-notifications.js";
 import { resolveChildRunParent } from "../recovery/child-run-handback.js";
+import { getManagedTaskParent } from "../manager-task-scope.js";
 
 export class NativeStatusRaceError extends Error {
   readonly code = "native_status_race" as const;
@@ -556,6 +557,12 @@ async function materializeDecisionEffect(input: {
     if (!handbackLock[0]?.acquired) throw new Error("child_handback_in_progress");
     const handback = await resolveChildRunParent(input.tx, { id: input.runId, companyId: input.companyId });
     if (handback) {
+      if (handback.managed) return {
+        effectKind: effect.kind,
+        targetType: "child_parent_handback",
+        targetId: null,
+        payload: { cause, state: "managed_checkpoint_required" },
+      };
       const parent = handback.parent;
       const [source] = await input.tx.select({ resultJson: heartbeatRuns.resultJson }).from(heartbeatRuns).where(eq(heartbeatRuns.id, input.runId)).limit(1);
       const previous = record(record(source?.resultJson).childRunHandback);
@@ -2143,7 +2150,8 @@ export async function commitNativeStatusDecision(input: {
             ? summary.trim()
             : null;
         }) : null;
-      const parent = issue.parentId
+      const managedParent = await getManagedTaskParent(tx as unknown as Db, issue);
+      const parent = issue.parentId && !managedParent
         ? await issueSvc.getWakeableParentAfterChildCompletion(issue.parentId, {
             issueId: input.issueId,
             summary: completedResultSummary,
@@ -2161,6 +2169,7 @@ export async function commitNativeStatusDecision(input: {
         ? { nativeChildCompletionDecisionId: childCompletionDecisionId }
         : {};
       for (const dependent of dependents) {
+        if (dependent.id === managedParent?.id) continue;
         const isCompletedChildParent = parent?.id === dependent.id;
         const idempotencyKey = isCompletedChildParent
           ? `issue_children_completed:${dependent.id}:${input.issueId}${childCompletionRevision}`

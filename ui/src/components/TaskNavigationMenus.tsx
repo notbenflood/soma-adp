@@ -21,7 +21,9 @@ import { projectsApi } from "@/api/projects";
 import { useCompany } from "@/context/CompanyContext";
 import { useDialogActions } from "@/context/DialogContext";
 import { useHostNavigation } from "@/plugins/bridge";
+import { isTerminalTaskStatus, issueStatusLabel } from "@/lib/issue-status";
 import { queryKeys } from "@/lib/queryKeys";
+import { managedTaskStatusOptions, useTaskReview } from "@/hooks/useTaskReview";
 import { applyCompanyPrefix } from "@/lib/company-routes";
 import { useActiveCompanyPrefix, useNavigate } from "@/lib/router";
 import { TaskRowMenu } from "./TaskRowMenu";
@@ -69,7 +71,10 @@ export function NativeTaskNavigationMenu({
   useEffect(() => {
     if (fork && detail.error && !detail.isFetching) { setError(detail.error.message); setFork(false); }
   }, [fork, detail.error, detail.isFetching]);
-  const terminal = task.status === "done" || task.status === "cancelled";
+  const terminal = isTerminalTaskStatus(task.status);
+  const review = useTaskReview(task, current && opened && canManage);
+  const statusOptions = managedTaskStatusOptions(task.status, review)
+    ?? ISSUE_STATUSES.filter(status => status !== "failed");
   const state = useQuery({
     queryKey: ["issues", "tree-control-state", task.id],
     queryFn: () => issuesApi.getTreeControlState(task.id),
@@ -144,7 +149,7 @@ export function NativeTaskNavigationMenu({
       return `${candidate.identifier ?? candidate.id} ${candidate.title}`.toLowerCase().includes(parentQuery);
     }
     return candidate.projectId === task.projectId && !candidate.parentId && !candidate.archivedAt &&
-      candidate.status !== "done" && candidate.status !== "cancelled";
+      !isTerminalTaskStatus(candidate.status);
   }).sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0, parentQuery ? 20 : 5) : [];
 
   return <>
@@ -155,14 +160,14 @@ export function NativeTaskNavigationMenu({
     }} onFork={() => { setError(null); setFork(true); }}>
       {canManage && current ? <>
         <DropdownMenuSeparator />
-        <DropdownMenuSub>
+        {statusOptions.length > 0 && <DropdownMenuSub>
           <DropdownMenuSubTrigger disabled={pending}>Status</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
-            {ISSUE_STATUSES.map(status => <DropdownMenuItem key={status} disabled={task.status === status} onSelect={() => void run(() => issuesApi.update(task.id, { status }))}>
-              {status.replaceAll("_", " ")}{task.status === status ? " ✓" : ""}
+            {statusOptions.map(status => <DropdownMenuItem key={status} disabled={task.status === status} onSelect={() => void run(() => issuesApi.update(task.id, { status }))}>
+              {issueStatusLabel(status)}{task.status === status ? " ✓" : ""}
             </DropdownMenuItem>)}
           </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        </DropdownMenuSub>}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger disabled={pending}>Move to project</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>

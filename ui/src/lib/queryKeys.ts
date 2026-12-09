@@ -367,6 +367,8 @@ export const queryKeys = {
     summaryBatch: (companyId: string, userId: string | null | undefined, sortedIds: readonly string[]) =>
       ["issues", companyId, "summaries", userId ?? "__local_board__", sortedIds] as const,
     detail: (id: string) => ["issues", "detail", id] as const,
+    managerReview: (id: string) => ["issues", "detail", id, "manager-review"] as const,
+    taskDependencyContext: (id: string) => ["issues", "task-dependency-context", id] as const,
     comments: (issueId: string) => ["issues", "comments", issueId] as const,
     commentsList: (issueId: string) =>
       ["issues", "comments", issueId, "list"] as const,
@@ -391,6 +393,8 @@ export const queryKeys = {
       ["issues", "document", issueId, key] as const,
     documentRevisions: (issueId: string, key: string) =>
       ["issues", "document-revisions", issueId, key] as const,
+    documentRevision: (issueId: string, key: string, revisionId: string) =>
+      ["issues", "document-revisions", issueId, key, revisionId] as const,
     documentAnnotations: (
       issueId: string,
       key: string,

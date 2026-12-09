@@ -431,7 +431,7 @@ describe("IssuesList", () => {
       expect(filterButton).toBeDefined();
       await act(() => filterButton!.click());
       const doneButton = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button'))
-        .find(button => button.textContent === "Needs Input");
+        .find(button => button.textContent === "Blocked");
       expect(doneButton).toBeDefined();
       await act(() => doneButton!.click());
       await waitForAssertion(() => {
@@ -2079,7 +2079,7 @@ describe("IssuesList", () => {
 
     await waitForAssertion(() => {
       expect(container.textContent).toContain("Up Next");
-      expect(container.textContent).toContain("Done");
+      expect(container.textContent).toContain("Complete");
       expect(container.textContent).toContain("Alpha");
       expect(container.textContent).toContain("Beta");
     });

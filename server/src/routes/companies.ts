@@ -67,6 +67,7 @@ import {
 } from "../services/index.js";
 import { isCloudManagedInstance } from "../services/cloud-instance.js";
 import { getHiddenSettings } from "../services/settings-visibility.js";
+import { readEligibleInvestigationManager } from "../services/investigation-manager.js";
 import type { StorageService } from "../storage/types.js";
 import { assertBoard, assertCompanyAccess, assertInstanceAdmin, getActorInfo, hasCompanyAccess } from "./authz.js";
 import { COMPANY_IMPORT_ROUTE_PATH } from "./company-import-paths.js";
@@ -1258,6 +1259,12 @@ export function companyRoutes(db: Db, storage?: StorageService, options?: Compan
     const existingCompany = await svc.getById(companyId);
     if (!existingCompany) {
       res.status(404).json({ error: "Company not found" });
+      return;
+    }
+
+    if (typeof body.investigationManagerAgentId === "string" &&
+        !await readEligibleInvestigationManager(db, companyId, body.investigationManagerAgentId)) {
+      res.status(422).json({ error: "Select a ready Manager in this company who reports directly to its CEO." });
       return;
     }
 

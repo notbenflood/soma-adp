@@ -82,6 +82,11 @@ function matchesFilter(status: string, tab: FilterTab): boolean {
   return true;
 }
 
+function agentRoleAndTitle(role: string, title?: string | null) {
+  const label = roleLabels[role] ?? role;
+  return title && title !== label ? `${label} - ${title}` : label;
+}
+
 function matchesSearch(agent: Pick<Agent, "name" | "role" | "title" | "capabilities">, query: string): boolean {
   const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const text = [agent.name, agent.role, roleLabels[agent.role], agent.title, agent.capabilities].filter(Boolean).join(" ").toLocaleLowerCase();
@@ -398,7 +403,7 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
         titleClassName="flex-1"
         titleTextClassName="truncate"
         subtitleClassName="truncate"
-        subtitle={`${roleLabels[agent.role] ?? agent.role}${agent.title ? ` - ${agent.title}` : ""}`}
+        subtitle={agentRoleAndTitle(agent.role, agent.title)}
         to={agentUrl(agent)}
         className="group py-3"
         leading={hasInvalidOrgChain ? (
@@ -565,8 +570,7 @@ function OrgTreeNode({
           <div className="min-w-(--sz-7rem) truncate">
             <span className="text-sm font-medium">{node.name}</span>
             <span className="text-xs text-muted-foreground ml-2">
-              {roleLabels[node.role] ?? node.role}
-              {agent?.title ? ` - ${agent.title}` : ""}
+              {agentRoleAndTitle(node.role, agent?.title)}
             </span>
           </div>
           {builtInState && showBuiltInLifecycle && (

@@ -1,9 +1,88 @@
-import type { IssueRelatedWorkItem, IssueRelatedWorkSummary } from "@paperclipai/shared";
+import { useQuery } from "@tanstack/react-query";
+import type { IssueRelatedWorkItem, IssueRelatedWorkSummary, IssueRelationIssueSummary } from "@paperclipai/shared";
+import { ApiError } from "@/api/client";
+import { issuesApi, type TaskDependencyContext } from "@/api/issues";
+import { queryKeys } from "@/lib/queryKeys";
+import { Link } from "@/lib/router";
 import { IssueReferencePill } from "./IssueReferencePill";
 import { ExternalObjectPill } from "./ExternalObjectPill";
 import type { IssueExternalObjectGroup } from "../hooks/useIssueExternalObjects";
 import { externalObjectToneSeverity } from "../lib/external-objects";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+
+function DependencyTasks({ title, tasks }: { title: string; tasks: TaskDependencyContext["held"] }) {
+  if (!tasks.length) return null;
+  return <div className="space-y-1.5">
+    <h4 className="text-sm font-medium">{title}</h4>
+    <ul className="space-y-1.5 text-sm">
+      {tasks.map(task => <li key={task.id} className="space-y-1">
+        <Link className="underline-offset-2 hover:underline" to={`/issues/${task.id}`}>{task.label}</Link>
+        {(task.waitingOn.length > 0 || task.waitingForWorkspace.length > 0 || task.pendingDecision) && title === "Held" && (
+          <p className="text-xs text-muted-foreground">
+            {[
+              task.waitingOn.length ? `Waiting on ${task.waitingOn.length} ${task.waitingOn.length === 1 ? "prerequisite" : "prerequisites"}` : "",
+              task.waitingForWorkspace.length ? "Workspace finalization pending" : "",
+              task.pendingDecision ? "Decision pending" : "",
+            ].filter(Boolean).join(" · ")}
+          </p>
+        )}
+      </li>)}
+    </ul>
+  </div>;
+}
+
+function TaskDependencies({ issueId, blockers }: {
+  issueId: string;
+  blockers: readonly IssueRelationIssueSummary[];
+}) {
+  const query = useQuery({
+    queryKey: queryKeys.issues.taskDependencyContext(issueId),
+    queryFn: async () => {
+      try {
+        return await issuesApi.getTaskDependencyContext(issueId);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    retry: false,
+  });
+  if (query.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading task dependencies…</p>;
+  if (query.isError) return <div className="flex items-center gap-2">
+    <p role="alert" className="text-sm text-destructive">Could not load task dependencies.</p>
+    <Button type="button" variant="ghost" size="sm" onClick={() => void query.refetch()}>Retry</Button>
+  </div>;
+  const context = query.data;
+  if (!context) return null;
+  const waitingIds = [...new Set([...context.waitingOn, ...context.waitingForWorkspace])];
+  if (!waitingIds.length && !context.pendingDecision && !context.canStart.length && !context.held.length &&
+    !context.wouldUnlock.length && !context.truncated) return null;
+  return <section className="space-y-3 rounded-lg border border-border p-3">
+    <h3 className="text-sm font-semibold">Dependencies</h3>
+    {(waitingIds.length > 0 || context.pendingDecision) && (
+      <div className="space-y-1.5">
+        <h4 className="text-sm font-medium">Waiting on</h4>
+        <ul className="space-y-1.5 text-sm">
+          {waitingIds.map(id => {
+            const blocker = blockers.find(task => task.id === id);
+            return <li key={id}>
+              <Link className="underline-offset-2 hover:underline" to={`/issues/${id}`}>
+                {blocker?.identifier ?? blocker?.title ?? "Prerequisite task"}
+              </Link>
+              {context.waitingForWorkspace.includes(id) && <span className="text-xs text-muted-foreground"> · Workspace finalization pending</span>}
+            </li>;
+          })}
+          {context.pendingDecision && <li className="text-muted-foreground">Decision pending on this task</li>}
+        </ul>
+      </div>
+    )}
+    <DependencyTasks title="Can start" tasks={context.canStart} />
+    <DependencyTasks title="Held" tasks={context.held} />
+    <DependencyTasks title="Would unlock" tasks={context.wouldUnlock} />
+    {context.truncated && <p className="text-xs text-muted-foreground">Showing the nearest related tasks.</p>}
+  </section>;
+}
 
 type GroupedSource = {
   label: string;
@@ -172,6 +251,8 @@ function ExternalObjectsSection({
 
 export function IssueRelatedWorkPanel({
   relatedWork,
+  issueId,
+  blockers,
   externalObjectsEnabled = true,
   externalObjects,
   externalObjectsLoading,
@@ -179,6 +260,8 @@ export function IssueRelatedWorkPanel({
   onRetryExternalObjects,
 }: {
   relatedWork?: IssueRelatedWorkSummary | null;
+  issueId?: string;
+  blockers?: IssueRelationIssueSummary[] | null;
   externalObjectsEnabled?: boolean;
   externalObjects?: IssueExternalObjectGroup[];
   externalObjectsLoading?: boolean;
@@ -190,6 +273,7 @@ export function IssueRelatedWorkPanel({
 
   return (
     <div className="space-y-3">
+      {issueId && !issueId.startsWith("chat:") && <TaskDependencies issueId={issueId} blockers={blockers ?? []} />}
       <Section
         title="References"
         description="Other tasks this task currently points at in its title, description, comments, or documents."

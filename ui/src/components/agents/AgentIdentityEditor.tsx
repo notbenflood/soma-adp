@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AGENT_PALETTE_IDS,
-  AGENT_ROLES,
   appearanceForPalette,
   resolveAgentAppearance,
   type Agent,
@@ -10,14 +9,13 @@ import {
 } from "@paperclipai/shared";
 import { agentsApi } from "@/api/agents";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { roleLabels } from "@/components/agent-config-primitives";
+import { AgentWorkflowRoleSelect } from "@/components/agents/AgentWorkflowRoleSelect";
 import { ReportsToPicker } from "@/components/ReportsToPicker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { NativeSelect } from "@/components/ui/select";
 import { queryKeys } from "@/lib/queryKeys";
 
 function reportingBranch(agent: Agent, companyAgents: Agent[]) {
@@ -91,10 +89,7 @@ export function AgentIdentityEditor({ agent, companyAgents }: { agent: Agent; co
           </div>
           <div className="space-y-1.5">
             <label htmlFor="agent-identity-role" className="text-sm">Role</label>
-            <NativeSelect id="agent-identity-role" value={role} onChange={(event) => setRole(event.target.value)} disabled={save.isPending}>
-              {!AGENT_ROLES.some((value) => value === agent.role) && <option value={agent.role}>{roleLabels[agent.role] ?? agent.role}</option>}
-              {AGENT_ROLES.map((value) => <option key={value} value={value}>{roleLabels[value]}</option>)}
-            </NativeSelect>
+            <AgentWorkflowRoleSelect id="agent-identity-role" agent={agent} value={role} onChange={setRole} disabled={save.isPending} />
           </div>
           <div className="space-y-1.5">
             <div className="text-sm">Reports to</div>
@@ -119,7 +114,7 @@ export function AgentIdentityEditor({ agent, companyAgents }: { agent: Agent; co
                 </Button>
               </PopoverTrigger>
               <PopoverContent aria-label="Avatar choices" align="start"
-                className="grid max-h-(--radix-popover-content-available-height) max-w-[calc(100vw-2rem)] grid-cols-5 gap-1 overflow-y-auto p-2 sm:grid-cols-6">
+                className="grid max-h-(--radix-popover-content-available-height) max-w-(--sz-calc-4) grid-cols-5 gap-1 overflow-y-auto p-2 sm:grid-cols-6">
                 {appearance.customAvatarAssetId && (
                   <Button type="button" variant={palette === "" ? "secondary" : "ghost"} size="icon"
                     aria-label="Custom avatar" aria-pressed={palette === ""} title="Custom avatar"

@@ -16,6 +16,20 @@ import { __liveUpdatesTestUtils } from "./LiveUpdatesProvider";
 import { queryKeys } from "../lib/queryKeys";
 
 describe("LiveUpdatesProvider issue invalidation", () => {
+  it("refreshes the scoped review and the open dependency projection on a new result", () => {
+    const client = new QueryClient();
+    const review = queryKeys.issues.managerReview("worker-task");
+    const parentReadiness = queryKeys.issues.taskDependencyContext("manager-task");
+    client.setQueryData(review, {});
+    client.setQueryData(parentReadiness, {});
+    __liveUpdatesTestUtils.invalidateActivityQueries(client, "company-1", {
+      entityType: "issue", entityId: "worker-task", action: "issue.result_ready",
+    }, { userId: "user-1", agentId: null });
+    expect(client.getQueryState(review)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(parentReadiness)?.isInvalidated).toBe(true);
+    client.clear();
+  });
+
   it('refreshes sources, legacy repositories and installed skills after a background import', () => {
     const client = new QueryClient();
     const invalidate = vi.spyOn(client, 'invalidateQueries');

@@ -1419,6 +1419,14 @@ export function agentRoutes(
     return actorAgent;
   }
 
+  function assertManagerRoleWriteAllowed(req: Request, role: unknown, previousRole?: string, approvalId?: string) {
+    const changesManagerRole = typeof role === "string" && role !== previousRole &&
+      (role === "manager" || previousRole === "manager");
+    if (changesManagerRole && req.actor.type !== "board" && !approvalId) {
+      throw forbidden("Changing a Manager role requires board approval.");
+    }
+  }
+
   async function verifyBoardApprovedAgentMutation(
     req: Request,
     companyId: string,
@@ -4251,7 +4259,7 @@ export function agentRoutes(
     const updated = await svc.rollbackConfigRevision(id, revisionId, {
       agentId: actor.agentId,
       userId: actor.actorType === "user" ? actor.actorId : null,
-    });
+    }, req.actor.type === "board");
     if (!updated) {
       res.status(404).json({ error: "Revision not found" });
       return;
@@ -4369,6 +4377,7 @@ export function agentRoutes(
     } else {
       await assertCanCreateAgentsForCompany(req, companyId);
     }
+    assertManagerRoleWriteAllowed(req, req.body.role, undefined, approvalId);
     const sourceIssueIds = parseSourceIssueIds(req.body);
     const {
       desiredSkills: requestedDesiredSkills,
@@ -4659,6 +4668,7 @@ export function agentRoutes(
   router.post("/companies/:companyId/agents", validate(createAgentSchema), async (req, res) => {
     const companyId = req.params.companyId as string;
     await assertCanCreateAgentsForCompany(req, companyId);
+    assertManagerRoleWriteAllowed(req, req.body.role);
 
     const company = await db
       .select()
@@ -5319,6 +5329,7 @@ export function agentRoutes(
       if (req.body.status !== undefined) throw forbidden("Use the board's lifecycle controls for status changes");
       await verifyBoardApprovedAgentMutation(req, existing.companyId, approvalId, approvedChange, false);
     }
+    assertManagerRoleWriteAllowed(req, req.body.role, existing.role, approvalId);
     const authorizeConfiguration = () => approvalId ? undefined : assertCanConfigureAgentSetup(req, existing);
 
     const runtimeSettings = req.body.runtimeSettings;
@@ -5558,6 +5569,7 @@ export function agentRoutes(
 
     const actor = getActorInfo(req);
     const updateOptions = {
+      allowManagerRoleChange: req.actor.type === "board" || Boolean(approvalId),
       ...(runtimeSettings ? { expectedConfiguration: {
         adapterType: existing.adapterType, adapterConfig: existing.adapterConfig,
         runtimeConfig: existing.runtimeConfig, defaultEnvironmentId: existing.defaultEnvironmentId,

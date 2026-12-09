@@ -11,7 +11,10 @@ import { getIssueContinuationSummaryDocument } from "../issue-continuation-summa
 import type { issueService } from "../issues.js";
 import { createRunSecretRedactionRegistry } from "../run-secret-redaction.js";
 import { redactQuarantinedBodyForHigherTrust, sanitizeQuarantinedCommentForHigherTrust } from "../source-trust.js";
-import { getTaskPlanContext } from "../task-plan-context.js";
+import { getApprovedTaskPlan } from "../task-plan-context.js";
+import { getTaskDependencyContext } from "../task-dependency-context.js";
+import { issueReferenceService } from "../issue-references.js";
+import { readAcceptedTaskResult, readTaskCheckpoint, readTaskRecordWake, resolveIssuedTaskAssignment } from "../task-record-context.js";
 import { caseExecutionMarkdown, getCaseExecutionContext } from "../case-context.js";
 import type { TrustPresetResolution } from "../trust-preset-resolver.js";
 import { loadSharedCommunicationPolicy } from "../shared-communication-policy.js";
@@ -24,7 +27,8 @@ type IssueContext = NonNullable<Awaited<ReturnType<RunPreparation["getIssueExecu
 
 export interface HeartbeatTaskContextInput {
   run: Pick<typeof heartbeatRuns.$inferSelect, "id">;
-  agent: Pick<typeof agents.$inferSelect, "id" | "companyId" | "adapterType">;
+  agent: Pick<typeof agents.$inferSelect, "id" | "companyId" | "adapterType"> &
+    Partial<Pick<typeof agents.$inferSelect, "role">>;
   adapterConfig?: Record<string, unknown>;
   task: {
     issueRef: Pick<IssueContext,
@@ -214,6 +218,9 @@ export async function prepareHeartbeatTaskContext(db: Db, input: HeartbeatTaskCo
           title: issueRef.title,
           titleNeedsGeneration: issueContext?.titleNeedsGeneration,
           workMode: issueRef.workMode,
+          status: issueRef.status,
+          assigneeAgentId: issueContext?.assigneeAgentId,
+          projectId: issueRef.projectId,
           conversationAgentId: issueContext?.conversationAgentId,
           description: issueRef.description,
         }
@@ -258,15 +265,74 @@ export async function prepareHeartbeatTaskContext(db: Db, input: HeartbeatTaskCo
       };
     })(),
   };
-  const taskPlan = issueRef && !isConversation(issueContext)
-    ? await getTaskPlanContext({
-        db,
-        companyId: agent.companyId,
-        issueId: issueRef.id,
-        approvedRevisionId: taskMarkdownInput.acceptedPlan?.revisionId,
-        exposeLowTrustRaw,
-      })
+  const taskRecord = issueRef && !isConversation(issueContext)
+    ? await (async () => {
+        const scope = { db, companyId: agent.companyId, issueId: issueRef.id, exposeLowTrustRaw };
+        const wake = readTaskRecordWake(context);
+        const [assignment, checkpoint] = await Promise.all([
+          resolveIssuedTaskAssignment(scope),
+          wake || agent.role === "worker" ? readTaskCheckpoint({ ...scope, agentId: agent.id, wake }) : null,
+        ]);
+        const ref = assignment?.plan;
+        const issuedPlanRef = ref && (ref.issueId === scope.issueId || ref.issueId === issueContext?.parentId) ? ref : null;
+        const directPlanRevision = taskMarkdownInput.acceptedPlan?.revisionId;
+        const [plan, issuedPlan] = await Promise.all([
+          getApprovedTaskPlan({
+            ...scope,
+            issueId: directPlanRevision ? scope.issueId : issuedPlanRef?.issueId ?? scope.issueId,
+            revisionId: directPlanRevision,
+          }),
+          issuedPlanRef ? getApprovedTaskPlan({ ...scope, ...issuedPlanRef }) : null,
+        ]);
+        const managed = agent.role === "manager" || agent.role === "ceo" ||
+          (agent.role === "worker" && Boolean(issueContext?.parentId)) || Boolean(assignment || checkpoint);
+        if (!managed && !plan) return null;
+        const [dependencies, references] = managed ? await Promise.all([
+          getTaskDependencyContext({ ...scope, impactIssueId: checkpoint?.issueId }),
+          issueReferenceService(db).listTaskEvidenceReferences(scope.companyId, scope.issueId),
+        ]) : [null, []] as const;
+        const relatedIds = new Set([
+          ...(dependencies?.prerequisites ?? []),
+          ...references.map(reference => reference.issueId),
+        ]);
+        const previousResults = await Promise.all([...relatedIds].slice(0, 6).map(async issueId => {
+          const accepted = await readAcceptedTaskResult({ ...scope, issueId });
+          return accepted && { issueId, accepted };
+        }));
+        return {
+          assignment,
+          checkpoint,
+          plan,
+          issuedPlan,
+          dependencies,
+          references: [...references],
+          previousResults: previousResults.filter(result => result !== null),
+        };
+      })()
     : null;
+  delete context.paperclipTaskRecordBinding;
+  if (taskRecord?.assignment && (!taskRecord.assignment.plan || taskRecord.issuedPlan)) {
+    const plan = taskRecord.plan ?? taskRecord.issuedPlan;
+    context.paperclipTaskRecordBinding = {
+      assignmentRevisionId: taskRecord.assignment.revisionId,
+      plan: plan ? { issueId: plan.issueId, revisionId: plan.revisionId } : null,
+    };
+  }
+  if (taskRecord?.assignment && issueRef) {
+    if (paperclipWakePayload?.issue) {
+      paperclipWakePayload.issue.description = null;
+      paperclipWakePayload.issue.descriptionTruncated = false;
+    }
+    if (executionContinuation?.objectiveSource?.kind === "description") {
+      executionContinuation.objective = issueRef.title;
+      executionContinuation.objectiveSource = {
+        kind: "title",
+        id: issueRef.id,
+        revision: createHash("sha256").update(issueRef.title.trim()).digest("hex"),
+      };
+      if (paperclipWakePayload) paperclipWakePayload.executionContinuation = executionContinuation;
+    }
+  }
   // Unlike the frozen initial communication preferences, live-call context
   // must also reach resumed turns. Rebuild it from server records each wake.
   const liveVoiceTaskPrefix = liveVoiceGuidance ? `${liveVoiceGuidance}\n\n` : "";
@@ -283,11 +349,11 @@ export async function prepareHeartbeatTaskContext(db: Db, input: HeartbeatTaskCo
       (typeof template !== "string" || /{{\s*context(?:\s*}}|\.paperclipTaskMarkdown)/.test(template)));
   const splitAssignment = agent.adapterType === "codex_local" && issueRef &&
     !readsLegacyMarkdown && !isConversation(issueContext) && !paperclipWakePayload?.externalChatProvider
-    ? buildPaperclipTaskMarkdownParts({ ...taskMarkdownInput, taskPlan, includeWakeComments: false })
+    ? buildPaperclipTaskMarkdownParts({ ...taskMarkdownInput, taskRecord, turnReason: paperclipWakePayload?.reason, includeWakeComments: false })
     : null;
   const legacyMarkdown = (includeDescription: boolean, includeWakeComments: boolean) =>
     splitAssignment ? "" : assignmentPrefix + buildPaperclipTaskMarkdown({
-      ...taskMarkdownInput, taskPlan, includeDescription, includeWakeComments,
+      ...taskMarkdownInput, taskRecord, turnReason: paperclipWakePayload?.reason, includeDescription, includeWakeComments,
     }) + completionInstruction;
   const taskMarkdown = legacyMarkdown(true, true);
   const taskMarkdownAssignment = legacyMarkdown(true, false);
@@ -306,7 +372,7 @@ export async function prepareHeartbeatTaskContext(db: Db, input: HeartbeatTaskCo
       id: issueRef.id,
       identifier: issueRef.identifier,
       title: issueRef.title,
-      description: isConversation(issueContext) ? null : issueRef.description,
+      description: isConversation(issueContext) || taskRecord?.assignment ? null : issueRef.description,
       workMode: issueRef.workMode,
     };
   } else {

@@ -82,6 +82,67 @@ export type IssueUpdateResponse = Issue & {
   blockedByIssueIds?: string[];
 };
 
+export type TaskRevisionReference = {
+  key: string;
+  revisionId: string;
+};
+
+export type TaskPlanReference = { issueId: string; revisionId: string };
+export type TaskReviewAction = "start" | "accept" | "return_for_correction" | "cancel" | "fail";
+export type TaskReviewCapability = TaskReviewAction | "investigate" | "submit";
+
+type TaskVersionBinding = { requestId: string; expectedStatusVersion: number };
+export type TaskReviewCommand = (
+  | { action: "start" | "accept"; submissionActivityId: string }
+  | { action: "return_for_correction"; submissionActivityId: string; correction: string; checkToRerun: string; session: "resume" | "fresh" }
+  | { action: "cancel" | "fail"; submissionActivityId?: string; reason: string }
+);
+export type TaskReviewRequest = TaskVersionBinding & TaskReviewCommand;
+
+export type TaskInvestigationRequest = TaskVersionBinding & {
+  submissionActivityId?: string;
+  expected: string;
+  observed: string;
+  reason: string;
+  evidenceRevisionIds: string[];
+};
+
+export type TaskReviewSnapshot = {
+  status: Issue["status"];
+  statusVersion: number;
+  allowedActions?: TaskReviewCapability[];
+  issuedAssignmentRevisionId?: string | null;
+  canManageSessionReuse?: boolean;
+  submission: {
+    activityId: string;
+    statusVersion: number;
+    assignmentRevisionId: string;
+    plan: TaskPlanReference | null;
+    evidenceRevisionIds: string[];
+    evidence?: TaskRevisionReference[];
+    agentId?: string | null;
+    runId?: string | null;
+  } | null;
+};
+
+type TaskDependencyEntry = {
+  id: string;
+  label: string;
+  waitingOn: string[];
+  waitingForWorkspace: string[];
+  pendingDecision: boolean;
+};
+
+export type TaskDependencyContext = {
+  waitingOn: string[];
+  waitingForWorkspace: string[];
+  pendingDecision: boolean;
+  canStart: TaskDependencyEntry[];
+  held: TaskDependencyEntry[];
+  wouldUnlock: TaskDependencyEntry[];
+  truncated: boolean;
+};
+
 export type ResolveRecoveryActionResponse = {
   issue: Issue;
   recoveryAction: IssueRecoveryAction;
@@ -602,6 +663,18 @@ export const issuesApi = {
     api.get<IssueDocument>(
       `/issues/${id}/documents/${encodeURIComponent(key)}`,
     ),
+  getDocumentRevision: (id: string, key: string, revisionId: string) =>
+    api.get<DocumentRevision>(`/issues/${id}/documents/${encodeURIComponent(key)}/revisions/${encodeURIComponent(revisionId)}`),
+  getTaskReview: (id: string) =>
+    api.get<TaskReviewSnapshot>(`/issues/${id}/manager-review`),
+  reviewTaskResult: (id: string, data: TaskReviewRequest) =>
+    api.post<{ activityId: string; status: Issue["status"]; statusVersion: number }>(`/issues/${id}/manager-review`, data),
+  flagTaskInvestigation: (id: string, data: TaskInvestigationRequest) =>
+    api.post<{ flagActivityId: string; investigationIssueId: string; status: "routed" }>(`/issues/${id}/investigation-flags`, data),
+  submitTaskResult: (id: string, submission: { expectedStatusVersion: number; assignmentRevisionId: string; evidenceRevisionIds: string[] }) =>
+    api.patch<IssueUpdateResponse>(`/issues/${id}`, { status: "in_review", submission }),
+  getTaskDependencyContext: (id: string) =>
+    api.get<TaskDependencyContext>(`/issues/${id}/task-dependency-context`),
   upsertDocument: (id: string, key: string, data: UpsertIssueDocument) =>
     api.put<IssueDocument>(
       `/issues/${id}/documents/${encodeURIComponent(key)}`,

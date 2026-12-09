@@ -20,7 +20,7 @@ export const agents = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     companyId: uuid("company_id").notNull().references(() => companies.id),
     name: text("name").notNull(),
-    role: text("role").notNull().default("general"),
+    role: text("role").notNull().default("worker"),
     title: text("title"),
     icon: text("icon"),
     appearance: jsonb("appearance").$type<AgentAppearance>(),

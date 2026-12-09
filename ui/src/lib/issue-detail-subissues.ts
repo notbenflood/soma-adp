@@ -1,4 +1,5 @@
 import type { Issue, IssueStatus } from "@paperclipai/shared";
+import { isTerminalTaskStatus } from "./issue-status";
 import { workflowSort } from "./workflow-sort";
 
 export type SubIssueProgressTargetKind = "next" | "blocked";
@@ -36,7 +37,7 @@ export function buildSubIssueProgressSummary(issues: Issue[]): SubIssueProgressS
 
   const orderedIssues = workflowSort(progressIssues);
   const nextIssue = orderedIssues.find((issue) => isActionableStatus(issue.status)) ?? null;
-  const remainingIssues = orderedIssues.filter((issue) => !isTerminalStatus(issue.status));
+  const remainingIssues = orderedIssues.filter((issue) => !isTerminalTaskStatus(issue.status));
   const blockedIssue =
     nextIssue === null && remainingIssues.length > 0 && remainingIssues.every((issue) => issue.status === "blocked")
       ? remainingIssues[0]
@@ -57,9 +58,5 @@ export function buildSubIssueProgressSummary(issues: Issue[]): SubIssueProgressS
 }
 
 function isActionableStatus(status: IssueStatus): boolean {
-  return status !== "done" && status !== "cancelled" && status !== "blocked";
-}
-
-function isTerminalStatus(status: IssueStatus): boolean {
-  return status === "done" || status === "cancelled";
+  return status !== "blocked" && !isTerminalTaskStatus(status);
 }

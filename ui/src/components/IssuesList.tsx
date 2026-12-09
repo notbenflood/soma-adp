@@ -153,6 +153,7 @@ const progressSegmentClasses: Record<IssueStatus, string> = {
   done: "bg-green-500",
   blocked: "bg-red-500",
   cancelled: "bg-neutral-400",
+  failed: "bg-destructive",
 };
 
 /* ── View state ── */
@@ -376,7 +377,7 @@ function issueMatchesLocalSearch(issue: Issue, normalizedSearch: string): boolea
 }
 
 function isActionableWorkflowStatus(status: IssueStatus): boolean {
-  return status !== "done" && status !== "cancelled" && status !== "blocked";
+  return status !== "done" && status !== "cancelled" && status !== "failed" && status !== "blocked";
 }
 
 function buildChecklistStepNumberMap(issues: Issue[], nestingEnabled: boolean): Map<string, string> {

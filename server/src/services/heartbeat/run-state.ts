@@ -52,6 +52,7 @@ import {
 import { isUuidLike } from "@paperclipai/shared";
 import { HEARTBEAT_RUN_LIST_DEFAULT_LIMIT, HEARTBEAT_RUN_LIST_MAX_LIMIT } from "@paperclipai/shared";
 import { isUnsafeSessionWorkspaceCwd } from "../session-workspace-cwd.js";
+import { isManagerTaskSessionExcluded, isManagerTaskSessionWriteSuperseded } from "../manager-task-session.js";
 
 export const EXECUTION_REVIEW_PARTICIPANT_RECOVERY_WAKE_REASON =
   "execution_review_participant_recovery";
@@ -1466,11 +1467,13 @@ export function createHeartbeatRunState(db: Db) {
     taskKey: string | null,
   ) {
     const resumeFromRunId = readNonEmptyString(payload?.resumeFromRunId);
-    if (!resumeFromRunId) return null;
+    if (!resumeFromRunId || !isUuidLike(resumeFromRunId)) return null;
 
     const resumeRun = await db
       .select({
         id: heartbeatRuns.id,
+        issueId: heartbeatRuns.issueId,
+        nativeIssueId: heartbeatRuns.nativeIssueId,
         contextSnapshot: heartbeatRuns.contextSnapshot,
         resultJson: heartbeatRuns.resultJson,
         sessionIdBefore: heartbeatRuns.sessionIdBefore,
@@ -1488,7 +1491,10 @@ export function createHeartbeatRunState(db: Db) {
     if (!resumeRun) return null;
 
     const resumeContext = parseObject(resumeRun.contextSnapshot);
-    const resumeTaskKey = deriveTaskKey(resumeContext, null) ?? taskKey;
+    const resumeIssueId = resumeRun.nativeIssueId ?? resumeRun.issueId ?? readNonEmptyString(resumeContext.issueId);
+    const sourceTaskKey = deriveTaskKey(resumeContext, null) ?? resumeIssueId;
+    if (taskKey && isUuidLike(taskKey) && (resumeIssueId ?? sourceTaskKey) !== taskKey) return null;
+    const resumeTaskKey = sourceTaskKey ?? taskKey;
     const resumeTaskSession = resumeTaskKey
       ? await getTaskSession(
           agent.companyId,
@@ -1515,11 +1521,15 @@ export function createHeartbeatRunState(db: Db) {
       sessionCodec,
     });
     if (!sessionOverride) return null;
+    const sessionIssueId = resumeIssueId ?? resumeTaskKey;
+    if (sessionIssueId && isUuidLike(sessionIssueId) && await isManagerTaskSessionExcluded(db, {
+      companyId: agent.companyId, issueId: sessionIssueId, agentId: agent.id,
+    }, [sessionOverride.sessionDisplayId, readNonEmptyString(sessionOverride.sessionParams?.sessionId)])) return null;
 
     return {
       resumeFromRunId,
       taskKey: resumeTaskKey,
-      issueId: readNonEmptyString(resumeContext.issueId),
+      issueId: resumeIssueId,
       taskId:
         readNonEmptyString(resumeContext.taskId) ??
         readNonEmptyString(resumeContext.issueId),
@@ -1544,6 +1554,9 @@ export function createHeartbeatRunState(db: Db) {
         const [run] = input.lastRunId ? await tx.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, input.lastRunId)) : [];
         if (run?.status === "cancelled" || run?.contextSnapshot?.conversationSessionGeneration !== issue.conversationSessionGeneration) return null;
       }
+      if (issue?.parentId && issue.assigneeAgentId === input.agentId && input.lastRunId && await isManagerTaskSessionWriteSuperseded(tx, {
+        companyId: input.companyId, agentId: input.agentId, issueId: issue.id,
+      }, input.lastRunId)) return null;
     const existing = await tx.select().from(agentTaskSessions).where(and(eq(agentTaskSessions.companyId, input.companyId), eq(agentTaskSessions.agentId, input.agentId), eq(agentTaskSessions.adapterType, input.adapterType), eq(agentTaskSessions.taskKey, input.taskKey))).then((rows) => rows[0] ?? null);
     if (existing) {
       return tx
@@ -1623,11 +1636,13 @@ export function createHeartbeatRunState(db: Db) {
 
     return db.transaction(async (tx) => {
       if (opts?.taskKey && opts.expectedRunId) {
-        const [issue] = await tx.select().from(issues).where(sql`${issues.id}::text = ${opts.taskKey}`).for("update");
+        const [issue] = await tx.select().from(issues).where(and(eq(issues.companyId, companyId), sql`${issues.id}::text = ${opts.taskKey}`)).for("update");
         if (isConversation(issue)) {
           const [run] = await tx.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, opts.expectedRunId));
           if (run?.status === "cancelled" || run?.contextSnapshot?.conversationSessionGeneration !== issue.conversationSessionGeneration) return 0;
         }
+        if (issue?.parentId && issue.assigneeAgentId === agentId &&
+          await isManagerTaskSessionWriteSuperseded(tx, { companyId, agentId, issueId: issue.id }, opts.expectedRunId)) return 0;
       }
       return tx.delete(agentTaskSessions).where(and(...conditions)).returning().then((rows) => rows.length);
     });

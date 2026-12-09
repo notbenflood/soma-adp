@@ -40,7 +40,7 @@ function keyDown(element: Element, key: string) {
 }
 
 it.each([
-  ["Status", "blocked", { status: "blocked" }],
+  ["Status", "Blocked", { status: "blocked" }],
   ["Move to project", "Another project", { projectId: "another" }],
   ["Move under task", "Parent", { parentId: "parent", projectId: "project" }],
 ])("opens %s outside the scrolling task menu and applies the selection", async (label, option, update) => {

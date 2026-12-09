@@ -1,7 +1,7 @@
 import { ensureSkillCacheDirectory, skillVersionCachePaths, touchSkillVersionCache, withSkillVersionCacheLock } from "./skill-version-cache.js";
 import { skillAccessService } from "./skill-access.js";
 import type { AuthorizationActor } from "./authorization.js";
-import { assertConfiguredSkillPath, assertVisibleSkillImportPath, assertVisibleSkillRelativePath, configuredSkillRoot, rejectAlternateSkillSource, discoverConfiguredBundledSkillDirectories, SKILL_AUTHORING_IMPORT_MESSAGE } from "./skill-storage-root.js";
+import { assertConfiguredSkillPath, assertVisibleSkillImportPath, assertVisibleSkillRelativePath, configuredSkillRoot, rejectAlternateSkillSource, discoverConfiguredBundledSkillDirectories, isConfiguredPaperclipCoreDirectory, isPaperclipRoleSkillFamily, SKILL_AUTHORING_IMPORT_MESSAGE } from "./skill-storage-root.js";
 import { logger } from "../middleware/logger.js";
 import { removeRuntimeSkillCache, resolveRuntimeSkillCache, runtimeSkillCacheSpec } from "./runtime-skill-cache.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -1142,16 +1142,17 @@ function pathIsContained(rootPath: string, candidatePath: string) {
     || (!path.isAbsolute(relativePath) && relativePath !== ".." && !relativePath.startsWith(`..${path.sep}`));
 }
 
-async function assertNoSymlinksInLocalTree(currentPath: string): Promise<void> {
+async function assertNoSymlinksInLocalTree(currentPath: string, skipDirectory?: (directory: string) => boolean): Promise<void> {
   const entries = await fs.readdir(currentPath, { withFileTypes: true });
   for (const entry of entries) {
     if (entry.name === ".git" || entry.name === "node_modules") continue;
     const absolutePath = path.join(currentPath, entry.name);
+    if (skipDirectory?.(absolutePath)) continue;
     if (entry.isSymbolicLink()) {
       throw unprocessable(`Project skill candidate contains a symbolic link at ${absolutePath}.`);
     }
     if (entry.isDirectory()) {
-      await assertNoSymlinksInLocalTree(absolutePath);
+      await assertNoSymlinksInLocalTree(absolutePath, skipDirectory);
     }
   }
 }
@@ -1231,6 +1232,15 @@ function projectSkillImportFailureReason(error: unknown) {
   return "Project skill candidate could not be read.";
 }
 
+function isCoreExcludedPath(relativePath: string) {
+  return isPaperclipRoleSkillFamily(normalizePortablePath(relativePath).split("/")[0]!);
+}
+
+function localSkillDirectoryFilter(skillDir: string, skipDirectory?: (directory: string) => boolean) {
+  if (!isConfiguredPaperclipCoreDirectory(skillDir)) return skipDirectory;
+  return (directory: string) => isCoreExcludedPath(path.relative(skillDir, directory)) || Boolean(skipDirectory?.(directory));
+}
+
 async function collectLocalSkillInventory(
   skillDir: string,
   mode: LocalSkillInventoryMode = "full",
@@ -1243,11 +1253,13 @@ async function collectLocalSkillInventory(
   }
 
   const allFiles = new Set<string>(["SKILL.md"]);
+  const filter = localSkillDirectoryFilter(skillDir, skipDirectory);
   if (mode === "full") {
     const discoveredFiles: string[] = [];
-    await walkLocalFiles(skillDir, skillDir, discoveredFiles, skipDirectory);
+    await walkLocalFiles(skillDir, skillDir, discoveredFiles, filter);
+    const core = isConfiguredPaperclipCoreDirectory(skillDir);
     for (const relativePath of discoveredFiles) {
-      allFiles.add(relativePath);
+      if (!core || !isCoreExcludedPath(relativePath)) allFiles.add(relativePath);
     }
   } else {
     for (const relativeDir of PROJECT_ROOT_SKILL_SUBDIRECTORIES) {
@@ -1255,7 +1267,7 @@ async function collectLocalSkillInventory(
       const dirStat = await statPath(absoluteDir);
       if (!dirStat?.isDirectory()) continue;
       const discoveredFiles: string[] = [];
-      await walkLocalFiles(skillDir, absoluteDir, discoveredFiles, skipDirectory);
+      await walkLocalFiles(skillDir, absoluteDir, discoveredFiles, filter);
       for (const relativePath of discoveredFiles) {
         allFiles.add(relativePath);
       }
@@ -1585,7 +1597,7 @@ async function readLocalSkillImports(
 
   const root = resolvedPath;
   const allFiles: string[] = [];
-  await walkLocalFiles(root, root, allFiles, skipDirectory);
+  await walkLocalFiles(root, root, allFiles, localSkillDirectoryFilter(root, skipDirectory));
   const skillPaths = allFiles.filter((entry) => path.posix.basename(entry).toLowerCase() === "skill.md");
   if (skillPaths.length === 0) {
     throw unprocessable("No SKILL.md files were found in the provided path.");
@@ -1595,8 +1607,10 @@ async function readLocalSkillImports(
   for (const skillPath of skillPaths) {
     const skillDir = path.posix.dirname(skillPath);
     const prefix = skillDir === "." ? "" : `${skillDir}/`;
+    const directory = path.join(root, skillDir);
+    const core = isConfiguredPaperclipCoreDirectory(directory);
     const inventory = allFiles
-      .filter((entry) => entry.startsWith(prefix))
+      .filter((entry) => entry.startsWith(prefix) && (!core || !isCoreExcludedPath(entry.slice(prefix.length))))
       .map((entry) => {
         const relative = entry === skillPath ? "SKILL.md" : entry.slice(prefix.length);
         return {
@@ -1605,7 +1619,7 @@ async function readLocalSkillImports(
         };
       })
       .sort((left, right) => left.path.localeCompare(right.path));
-    const imported = await readLocalSkillImportFromDirectory(companyId, path.join(root, skillDir));
+    const imported = await readLocalSkillImportFromDirectory(companyId, directory);
     imported.fileInventory = inventory;
     imported.trustLevel = deriveTrustLevel(inventory);
     imports.push(imported);
@@ -2951,7 +2965,8 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
         throw forbidden(SKILL_AUTHORING_IMPORT_MESSAGE, { code: "skill_import_required" });
       }
       const sourceStat = await fs.stat(source);
-      await assertNoSymlinksInLocalTree(sourceStat.isDirectory() ? source : path.dirname(source));
+      const directory = sourceStat.isDirectory() ? source : path.dirname(source);
+      await assertNoSymlinksInLocalTree(directory, localSkillDirectoryFilter(directory));
       return;
     }
     const sourceRealPath = await fs.realpath(path.resolve(source)).catch(() => null);
@@ -3009,7 +3024,7 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
     const configuredDirectories = await discoverConfiguredBundledSkillDirectories(companyId);
     if (configuredDirectories !== null) {
       const skills = await Promise.all(configuredDirectories.map(async (directory) => {
-        await assertNoSymlinksInLocalTree(directory);
+        await assertNoSymlinksInLocalTree(directory, localSkillDirectoryFilter(directory));
         const skill = await readLocalSkillImportFromDirectory(companyId, directory, {
           metadata: { sourceKind: "paperclip_bundled" },
         });
@@ -3079,8 +3094,9 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
 
   async function collectVersionFileInventoryFromDirectory(
     skillDir: string,
+    skipDirectory?: (directory: string) => boolean,
   ): Promise<CompanySkillVersionFileInventoryEntry[]> {
-    const inventory = await collectLocalSkillInventory(skillDir);
+    const inventory = await collectLocalSkillInventory(skillDir, "full", skipDirectory);
     return Promise.all(inventory.map(async (entry) => ({
       ...snapshotFile(entry.path, entry.kind, await fs.readFile(path.join(skillDir, entry.path)), Boolean((await fs.stat(path.join(skillDir, entry.path))).mode & 0o111)),
     })));
@@ -3089,9 +3105,11 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
   async function ensureBundledSkillReleases(companyId: string, bundledSkills: CompanySkill[]) {
     const paperclipSkill = bundledSkills.find((skill) => skill.key === "paperclipai/paperclip/paperclip");
     if (!paperclipSkill) return;
+    const core = isConfiguredPaperclipCoreDirectory(normalizeSkillDirectory(paperclipSkill));
     for (const release of await readBundledSkillReleaseRegistry()) {
       const fileInventory = serializeVersionFileInventory(
-        await collectVersionFileInventoryFromDirectory(release.releaseDir),
+        await collectVersionFileInventoryFromDirectory(release.releaseDir,
+          core ? (directory) => isCoreExcludedPath(path.relative(release.releaseDir, directory)) : undefined),
       );
       const existing = await db
         .select()
@@ -3103,7 +3121,7 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
         ))
         .then((rows) => rows[0] ?? null);
       if (existing) {
-        const existingInventory = toCompanySkillVersion(existing).fileInventory;
+        const existingInventory = projectSkillVersion(paperclipSkill, toCompanySkillVersion(existing)).fileInventory;
         const existingHash = buildInventoryContentHash(existingInventory.map((entry) => ({
           path: entry.path,
           sha256: sha256Buffer(entry.content),
@@ -3463,7 +3481,8 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
   async function getVersion(
     companyId: string, skillId: string, versionId: string, database: DbOrTransaction = db,
   ): Promise<CompanySkillVersion | null> {
-    if (!await getById(companyId, skillId, database)) return null;
+    const skill = await getById(companyId, skillId, database);
+    if (!skill) return null;
     const row = await database
       .select()
       .from(companySkillVersions)
@@ -3473,7 +3492,14 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
         eq(companySkillVersions.id, versionId),
       ))
       .then((rows) => rows[0] ?? null);
-    return row ? toCompanySkillVersion(row) : null;
+    return row ? projectSkillVersion(skill, toCompanySkillVersion(row)) : null;
+  }
+
+  function projectSkillVersion(skill: CompanySkill, version: CompanySkillVersion): CompanySkillVersion {
+    if (!isConfiguredPaperclipCoreDirectory(normalizeSkillDirectory(skill))) return version;
+    // Existing version records can predate role package isolation. Keep their
+    // stored receipts and project only the shared package into the runtime.
+    return { ...version, fileInventory: version.fileInventory.filter((entry) => !isCoreExcludedPath(entry.path)) };
   }
 
   async function getCurrentVersion(skill: CompanySkill, database: DbOrTransaction = db): Promise<CompanySkillVersion | null> {
@@ -3654,7 +3680,7 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
       .from(companySkillVersions)
       .where(and(eq(companySkillVersions.companyId, companyId), eq(companySkillVersions.companySkillId, skillId)))
       .orderBy(desc(companySkillVersions.revisionNumber));
-    return rows.map((row) => toCompanySkillVersion(row));
+    return rows.map((row) => projectSkillVersion(skill, toCompanySkillVersion(row)));
   }
 
   async function createVersion(
@@ -4006,6 +4032,7 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
   async function readLoadedSkillFile(skill: CompanySkill, relativePath: string): Promise<CompanySkillFileDetail> {
     const normalizedPath = normalizePortablePath(relativePath || "SKILL.md");
     const directory = normalizeSkillDirectory(skill);
+    if (isConfiguredPaperclipCoreDirectory(directory) && isCoreExcludedPath(normalizedPath)) throw notFound("Skill file not found");
     const legacyAuthored = skill.sourceType === "local_path" && isLegacyAuthoredSkill(skill, directory);
     if (configuredSkillRoot() && skill.sourceType !== "catalog") {
       if (!directory) rejectAlternateSkillSource();
@@ -5513,7 +5540,7 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
   }
 
   async function materializeVersionSnapshotLocked(companyId: string, skill: CompanySkill, version: CompanySkillVersion): Promise<string> {
-    version = { ...version, fileInventory: await runtimeVersionInventory(companyId, version) };
+    version = projectSkillVersion(skill, { ...version, fileInventory: await runtimeVersionInventory(companyId, version) });
     const { directory: skillDir } = skillVersionCachePaths(companyId, skill.id, version.id);
     const runtimeRoot = path.dirname(skillDir);
     return runVersionSnapshotFlight(skillDir, async () => {
@@ -5698,10 +5725,13 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
     for (let skill of skills) {
       if (selectedKeys && !selectedKeys.has(skill.key)) continue;
       let installedResolution: RuntimeSkillSourceResolution | null = null;
+      const installedSource = normalizeSkillDirectory(skill);
+      const core = isConfiguredPaperclipCoreDirectory(installedSource);
+      const snapshotLatest = options.snapshotLatest || core;
       const unpinned = !options.versionSelections?.get(skill.key);
-      const installedDirectory = options.snapshotLatest && unpinned && (skill.sourceType === "local_path" || skill.sourceType === "catalog")
-        ? await resolveExistingSkillDirectory(normalizeSkillDirectory(skill)) : null;
-      if (options.snapshotLatest && unpinned && (!skill.currentVersionId || installedDirectory)) {
+      const installedDirectory = snapshotLatest && unpinned && installedSource
+        ? await resolveExistingSkillDirectory(installedSource) : null;
+      if (snapshotLatest && unpinned && (!skill.currentVersionId || installedDirectory)) {
         // Capture installed bytes only. Older remote imports can have no
         // version yet; execution must not fetch their missing files upstream.
         const installed: RuntimeSkillSourceResolution | null = installedDirectory ? { status: "available", source: installedDirectory }
@@ -5717,10 +5747,10 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
               { skipInventoryRefresh: true, skill, fileInventory: inventory });
             skill = { ...skill, currentVersionId: version.id };
           }
-        } else installedResolution = installed;
+        } else if (!core) installedResolution = installed;
       }
       const sourceResolution = installedResolution ?? await resolveRuntimeSkillSource(companyId, skill, {
-        ...options, ...(options.snapshotLatest ? { materializeMissing: false } : {}),
+        ...options, snapshotLatest, ...(snapshotLatest ? { materializeMissing: false } : {}),
       });
       if (!sourceResolution) continue;
 

@@ -232,6 +232,7 @@ const ALL_ISSUE_STATUSES = [
   "blocked",
   "done",
   "cancelled",
+  "failed",
 ];
 const MAX_ISSUE_COMMENT_PAGE_LIMIT = 500;
 const MAX_CHAT_PRESENTATION_ATTACHMENTS = 20;
@@ -330,9 +331,14 @@ function wakeDiagnosticActivityTargetsIssue(issueId: string) {
 
 function assertTransition(from: string, to: string) {
   if (from === to) return;
+  if (from === "failed") throw conflict("A failed task retains its terminal disposition.");
   if (!ALL_ISSUE_STATUSES.includes(to)) {
     throw conflict(`Unknown issue status: ${to}`);
   }
+}
+
+function isClosedIssueStatus(status: string | undefined) {
+  return status === "done" || status === "cancelled" || status === "failed";
 }
 
 function applyStatusSideEffects(
@@ -350,7 +356,7 @@ function applyStatusSideEffects(
   if (status === "cancelled") {
     patch.cancelledAt = new Date();
   }
-  if (status === "done" || status === "cancelled") {
+  if (isClosedIssueStatus(status)) {
     patch.monitorNextCheckAt = null;
     patch.monitorWakeRequestedAt = null;
   }
@@ -3328,7 +3334,7 @@ const BLOCKER_ATTENTION_PENDING_APPROVAL_STATUSES = [
 ];
 const BLOCKER_ATTENTION_OPEN_RECOVERY_ORIGIN_KIND =
   "harness_liveness_escalation";
-const BLOCKER_ATTENTION_CHILD_TERMINAL_STATUSES = ["done", "cancelled"];
+const BLOCKER_ATTENTION_CHILD_TERMINAL_STATUSES = ["done", "cancelled", "failed"];
 function lowTrustBoundaryIssueCondition(
   companyId: string,
   boundary: (LowTrustBoundary & { companyId: string }) | null | undefined,
@@ -3362,7 +3368,7 @@ function lowTrustBoundaryIssueCondition(
   return or(...clauses);
 }
 
-const BLOCKER_ATTENTION_OPEN_RECOVERY_TERMINAL_STATUSES = ["done", "cancelled"];
+const BLOCKER_ATTENTION_OPEN_RECOVERY_TERMINAL_STATUSES = ["done", "cancelled", "failed"];
 export const BLOCKER_ATTENTION_MAX_DEPTH = 8;
 export const BLOCKER_ATTENTION_MAX_NODES = 2000;
 const BLOCKER_ATTENTION_INVOKABLE_AGENT_STATUSES = new Set([
@@ -4681,7 +4687,7 @@ async function listIssueReviewAttentionMap(
             RECOVERY_ORIGIN_KINDS.issueGraphLivenessEscalation,
           ]),
           visibleIssueCondition(),
-          notInArray(issues.status, ["done", "cancelled"]),
+          notInArray(issues.status, ["done", "cancelled", "failed"]),
         ),
       ),
   ]);
@@ -5211,7 +5217,7 @@ async function blockedByMapForIssues(
   return map;
 }
 
-const BLOCKED_INBOX_TERMINAL_STATUSES = ["done", "cancelled"] as const;
+const BLOCKED_INBOX_TERMINAL_STATUSES = ["done", "cancelled", "failed"] as const;
 const BLOCKED_INBOX_ACTIVE_RUN_STATUSES = ["queued", "running"] as const;
 const BLOCKED_INBOX_ACTIVE_WAKE_STATUSES =
   SUCCESSFUL_RUN_HANDOFF_LIVE_WAKE_STATUSES;
@@ -9561,7 +9567,7 @@ export function issueService(db: Db) {
           and(
             eq(issues.companyId, parent.companyId),
             eq(issues.parentId, parent.id),
-            notInArray(issues.status, ["done", "cancelled"]),
+            notInArray(issues.status, ["done", "cancelled", "failed"]),
           ),
         );
       if (childCount >= MAX_CHILD_ISSUES_CREATED_BY_HELPER) {
@@ -10166,7 +10172,7 @@ export function issueService(db: Db) {
                   ? eq(issues.parentId, issueData.parentId)
                   : isNull(issues.parentId),
                 isNull(issues.hiddenAt),
-                notInArray(issues.status, ["done", "cancelled"]),
+                notInArray(issues.status, ["done", "cancelled", "failed"]),
                 gte(
                   issues.createdAt,
                   new Date(Date.now() - 48 * 60 * 60 * 1000),
@@ -11297,7 +11303,7 @@ export function issueService(db: Db) {
         });
         // Ownership changes invalidate observed handoff versions even if status
         // stays the same, including an A -> B -> A assignment race.
-        if (issueData.status === "done" || issueData.status === "cancelled") {
+        if (issueData.status && isClosedIssueStatus(issueData.status)) {
           await cancelCaseHandoffsForIssue(tx, { companyId: receiptExisting.companyId, issueId: id,
             reason: `Task was marked ${issueData.status}`, agentTransfersOnly: issueData.status === "done", publications: activityPublications });
         }
@@ -11323,7 +11329,20 @@ export function issueService(db: Db) {
             (issueData.status === "blocked" ||
               (issueData.status === undefined &&
                 (blockedByIssueIds !== undefined || issueData.unblockDescriptor !== undefined)))) {
-          patch.statusVersion = sql`${issues.statusVersion} + 1` as unknown as number;
+          const priorBlockers = previousRelationSummaries.get(id)?.blockedBy.map(blocker => blocker.id) ?? [];
+          const unchangedBlocker = (issueData.unblockDescriptor === undefined ||
+            isDeepStrictEqual(issueData.unblockDescriptor, receiptExisting.unblockDescriptor)) &&
+            (blockedByIssueIds === undefined ||
+              isDeepStrictEqual([...new Set(blockedByIssueIds)].sort(), priorBlockers.sort()));
+          const [checkpoint] = unchangedBlocker ? await tx.select({ id: activityLog.id })
+            .from(activityLog).where(and(
+              eq(activityLog.companyId, receiptExisting.companyId),
+              eq(activityLog.entityType, "issue"),
+              eq(activityLog.entityId, receiptExisting.id),
+              eq(activityLog.action, "issue.blocked"),
+              sql`${activityLog.details}->>'statusVersion' = ${String(receiptExisting.statusVersion)}`,
+            )).limit(1) : [];
+          if (!checkpoint) patch.statusVersion = sql`${issues.statusVersion} + 1` as unknown as number;
         }
         if ((patch.status !== undefined && patch.status !== receiptExisting.status)
           || patch.completedAt !== undefined || patch.cancelledAt !== undefined
@@ -11367,9 +11386,8 @@ export function issueService(db: Db) {
         }
         if (existing.status !== updated.status) {
           if (
-            (existing.status === "done" || existing.status === "cancelled") &&
-            updated.status !== "done" &&
-            updated.status !== "cancelled"
+            isClosedIssueStatus(existing.status) &&
+            !isClosedIssueStatus(updated.status)
           ) {
             const terminalWorkspaces = await tx
               .select({ id: executionWorkspaces.id })
@@ -11404,7 +11422,7 @@ export function issueService(db: Db) {
               });
             }
           }
-          if (updated.status === "done" || updated.status === "cancelled") {
+          if (isClosedIssueStatus(updated.status)) {
             await finalizeSummarySlotsForTerminalIssue(tx, updated);
             // Every terminal transition funnels through here, including direct
             // service callers (tree control, recovery, status cards)

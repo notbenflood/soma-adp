@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { conflict } from "../../../errors.js";
+import { conflict, forbidden } from "../../../errors.js";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { agents, type Db } from "@paperclipai/db";
@@ -7,6 +7,7 @@ import { agentRecordQueries, AGENT_CONFIGURATION_FIELDS, jsonEqual, type AgentCo
 import type { ActivityPublication } from "../../../types/activity-publication.js";
 import { AgentLifecycleConflict } from "../domain/policy.js";
 import type { LifecycleEffects } from "./effects.js";
+import { assertCeoCanChangeRole, assertManagerReportingLine } from "./reporting-line.js";
 
 export async function updateAgentConfiguration(tx: Db, effects: LifecycleEffects, id: string, data: AgentConfigurationPatch, options?: UpdateAgentOptions, publications: ActivityPublication[] = []) {
   if (!("nestedIndex" in tx)) throw new AgentLifecycleConflict("Configuration integration requires a database transaction");
@@ -19,6 +20,15 @@ export async function updateAgentConfiguration(tx: Db, effects: LifecycleEffects
   }
   const patch = await effects.prepareConfiguration(tx, current, data, options);
   assertConfigurationFields(patch);
+  if (patch.role !== undefined || patch.reportsTo !== undefined) {
+    const role = patch.role ?? current.role;
+    const reportsTo = patch.reportsTo === undefined ? current.reportsTo : patch.reportsTo;
+    if (options?.allowManagerRoleChange === false && role !== current.role && (role === "manager" || current.role === "manager")) {
+      throw forbidden("Changing a Manager role requires board approval.");
+    }
+    await assertManagerReportingLine(tx, current.companyId, role, reportsTo);
+    if (current.role === "ceo" && role !== "ceo") await assertCeoCanChangeRole(tx, current.companyId, id);
+  }
   const changed = ["adapterType", "adapterConfig", "runtimeConfig", "defaultEnvironmentId"].some(key =>
     Object.prototype.hasOwnProperty.call(patch, key) && !jsonEqual(patch[key as keyof typeof patch], current[key as keyof typeof current]));
   const invalidate = changed && ["preparing", "verifying", "resuming"].includes(current.lifecycleState);

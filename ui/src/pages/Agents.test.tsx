@@ -528,9 +528,9 @@ describe("Agents", () => {
     queryClient.setQueryData(queryKeys.auth.session, { user: { id: "u1" } });
     mockAgentsApi.list.mockResolvedValue([
       makeAgent({ id: "ceo", name: "Chief", role: "ceo", reportsTo: null }),
-      makeAgent({ id: "engineering", name: "Engineering", role: "engineer", reportsTo: "ceo" }),
-      makeAgent({ id: "worker", name: "Worker", role: "designer", reportsTo: "engineering" }),
-      makeAgent({ id: "helper", name: "Helper", role: "general", reportsTo: "worker" }),
+      makeAgent({ id: "engineering", name: "Engineering", role: "manager", title: "Chief Technology Officer", reportsTo: "ceo" }),
+      makeAgent({ id: "worker", name: "Delivery", role: "worker", title: "Release Engineer", reportsTo: "engineering" }),
+      makeAgent({ id: "helper", name: "Helper", role: "designer", reportsTo: "worker" }),
     ]);
     root = createRoot(container);
     await act(async () => root!.render(<QueryClientProvider client={queryClient}><ToastProvider><Agents /></ToastProvider></QueryClientProvider>));
@@ -539,9 +539,9 @@ describe("Agents", () => {
     expect(container.querySelector("th:last-child")?.textContent).toBe("Reports to");
     for (const [name, role, manager] of [
       ["Chief", "CEO", "—"],
-      ["Engineering", "Engineer", "Chief"],
-      ["Worker", "Designer", "Engineering"],
-      ["Helper", "General", "Worker"],
+      ["Engineering", "Manager - Chief Technology Officer", "Chief"],
+      ["Delivery", "Worker - Release Engineer", "Engineering"],
+      ["Helper", "Designer", "Delivery"],
     ]) {
       const row = findAgentRow(container, name)?.closest("tr");
       expect(row?.cells[1]?.textContent).toContain(role);
@@ -1098,18 +1098,18 @@ describe("Agents", () => {
     const alpha = makeAgent({ id: "alpha", name: "Alpha" });
     const beta = makeAgent({ id: "beta", name: "Beta" });
     mockAgentsApi.list.mockResolvedValue([alpha, beta]);
-    mockAgentsApi.update.mockResolvedValueOnce({ ...alpha, role: "qa" }).mockRejectedValueOnce(new Error("Agent edit denied"));
+    mockAgentsApi.update.mockResolvedValueOnce({ ...alpha, role: "worker" }).mockRejectedValueOnce(new Error("Agent edit denied"));
     root = createRoot(container);
     await act(async () => renderAgentsView(root, queryClient));
     await flushReact();
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Select all visible editable agents"]')!.click());
     await chooseBulkAction(container, "Change role…");
     const role = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
-    await act(async () => { role.value = "qa"; role.dispatchEvent(new Event("change", { bubbles: true })); });
+    await act(async () => { role.value = "worker"; role.dispatchEvent(new Event("change", { bubbles: true })); });
     const apply = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Apply")!;
     await act(async () => apply.click());
-    expect(mockAgentsApi.update).toHaveBeenCalledWith("alpha", { role: "qa" }, "company-1");
-    expect(mockAgentsApi.update).toHaveBeenCalledWith("beta", { role: "qa" }, "company-1");
+    expect(mockAgentsApi.update).toHaveBeenCalledWith("alpha", { role: "worker" }, "company-1");
+    expect(mockAgentsApi.update).toHaveBeenCalledWith("beta", { role: "worker" }, "company-1");
     await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent ?? "").toContain("Beta: Agent edit denied"));
     expect(container.querySelector('[aria-label="Select Alpha"]')?.getAttribute("aria-checked")).toBe("false");
     expect(container.querySelector('[aria-label="Select Beta"]')?.getAttribute("aria-checked")).toBe("true");

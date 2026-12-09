@@ -11,6 +11,7 @@ import {
   prefetchIssueDetailForNavigation,
 } from "@/lib/issueDetailCache";
 import { queryKeys } from "@/lib/queryKeys";
+import { issueStatusLabel } from "@/lib/issue-status";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { StatusGlyph } from "@/components/StatusGlyph";
@@ -128,12 +129,6 @@ function QuicklookSeparator({ className }: { className?: string }) {
   );
 }
 
-/** "in_review" -> "In review". The card states the status as a word, not a chip. */
-function statusLabel(status: string): string {
-  const words = status.replace(/_/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 /**
  * The standard task preview card. Every hover preview of a task in the app
  * renders this, so the same three rows appear in the same order everywhere:
@@ -178,7 +173,7 @@ export function IssueQuicklookCard({
     <div className={appearance === "refreshed" ? "task-hover-card" : cn("space-y-2", compact && "space-y-1.5")}>
       <div data-slot="task-preview-meta" className="flex items-center gap-1">
         <div data-slot="task-preview-identity" className="flex min-w-0 flex-1 items-center gap-1">
-          <StatusGlyph status={issue.status} size="md" title={statusLabel(issue.status)} />
+          <StatusGlyph status={issue.status} size="md" title={issueStatusLabel(issue.status)} />
           <span data-slot="task-preview-id" className="shrink-0 font-mono text-(length:--text-micro) text-muted-foreground">
             {issue.identifier ?? issue.id.slice(0, 8)}
           </span>

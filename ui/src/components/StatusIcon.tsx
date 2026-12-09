@@ -1,12 +1,12 @@
 import { issueStatusLabel } from "../lib/issue-status";
 import { useState } from "react";
-import type { IssueBlockerAttention } from "@paperclipai/shared";
+import { ISSUE_STATUSES, type IssueBlockerAttention } from "@paperclipai/shared";
 import { cn } from "../lib/utils";
 import { StatusGlyph, type StatusGlyphSize } from "./StatusGlyph";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 
-const allStatuses = ["backlog", "todo", "in_progress", "in_review", "done", "cancelled", "blocked"];
+const editableStatuses = ISSUE_STATUSES.filter(status => status !== "failed");
 
 function statusLabel(status: string): string {
   return issueStatusLabel(status);
@@ -19,6 +19,7 @@ interface StatusIconProps {
   externalConversationState?: "active" | "waiting" | null;
   blockerAttention?: IssueBlockerAttention | null;
   onChange?: (status: string) => void;
+  statusOptions?: readonly string[];
   className?: string;
   /** Optional layout wrapper around the glyph. Does not change glyph dimensions. */
   glyphContainerClassName?: string;
@@ -90,7 +91,7 @@ export function getStatusIconLabel(status: string, externalConversationState?: "
  * glyph — the blocked shape recoloured blue — while the full blocked reason
  * still rides on the accessible label.
  */
-export function StatusIcon({ status, working, unread, externalConversationState, blockerAttention, onChange, className, glyphContainerClassName, showLabel, needsViewerDecision = false, size = "md" }: StatusIconProps) {
+export function StatusIcon({ status, working, unread, externalConversationState, blockerAttention, onChange, statusOptions = editableStatuses, className, glyphContainerClassName, showLabel, needsViewerDecision = false, size = "md" }: StatusIconProps) {
   const [open, setOpen] = useState(false);
   const displayStatus = status;
   const isCoveredBlocked = status === "blocked" && blockerAttention?.state === "covered";
@@ -150,7 +151,7 @@ export function StatusIcon({ status, working, unread, externalConversationState,
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent className="w-40 p-1" align="start">
-        {allStatuses.map((s) => (
+        {statusOptions.map((s) => (
           <Button
             key={s}
             variant="ghost"

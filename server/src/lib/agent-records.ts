@@ -75,6 +75,7 @@ export interface ClaudeLoginContext {
 
 export interface UpdateAgentOptions {
   expectedConfiguration?: Pick<AgentConfigurationRecord, "adapterType" | "adapterConfig" | "runtimeConfig" | "defaultEnvironmentId">;
+  allowManagerRoleChange?: boolean;
   recordRevision?: RevisionMetadata;
   allowBuiltInAgentMetadata?: boolean;
   allowPendingApprovalConfigUpdate?: boolean;

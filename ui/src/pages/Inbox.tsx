@@ -1937,7 +1937,7 @@ function StreamlinedInbox({
               items={[
                 { value: "mine", label: "Mine" },
                 { value: "recent", label: "Recent" },
-                { value: "blocked", label: "Needs Input" },
+                { value: "blocked", label: "Blocked" },
                 { value: "all", label: "All" },
               ]}
             />
