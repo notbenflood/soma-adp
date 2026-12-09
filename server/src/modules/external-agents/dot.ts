@@ -344,9 +344,8 @@ function createBroker(db: Db) {
         if (company?.status !== "active" || !agent || ["paused", "terminated", "pending_approval"].includes(agent.status)
           || (company.budgetMonthlyCents > 0 && company.spentMonthlyCents >= company.budgetMonthlyCents)
           || (agent.budgetMonthlyCents > 0 && agent.spentMonthlyCents >= agent.budgetMonthlyCents)) throw fail("Company, agent, or budget authority is unavailable.");
-        const decision = await authorizationService(tx as unknown as Db).decide({
-          actor: { type: "agent", source: "agent_jwt", companyId: b.companyId, agentId: b.agentId, onBehalfOfUserId: b.operatorId },
-          action: "tasks:assign", resource: { type: "issue", companyId: b.companyId, assigneeAgentId: b.agentId, assigneeUserId: null, projectId: projectId ?? null, parentIssueId: null },
+        const decision = await authorizationService(tx as unknown as Db).decideBoundExternalSelfIntake({
+          companyId: b.companyId, agentId: b.agentId, operatorId: b.operatorId, projectId: projectId ?? null,
         });
         if (!decision.allowed) throw fail(decision.explanation);
         const [old] = await tx.select().from(issues).where(and(eq(issues.companyId, b.companyId), eq(issues.originId, originId)));

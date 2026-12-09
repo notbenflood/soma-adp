@@ -1496,10 +1496,6 @@ export function TaskChatComposer({
                 overrides={assigneeAdapterOverrides}
                 settings={runSettings}
                 onSettingsChange={setRunSettings}
-                planning={onWorkModeChange && !uncertainSubmission ? {
-                  active: pendingMode === "planning",
-                  toggle: () => changeMode(pendingMode === "planning" ? "standard" : "planning"),
-                } : undefined}
                 onAssigneeChange={showAssignee ? updatePendingAssignee : undefined}
                 renderAssigneeIdentity={(value, label, placement) => (
                   <AssigneeIdentityAvatar

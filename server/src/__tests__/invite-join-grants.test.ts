@@ -17,8 +17,14 @@ const defaultAgentGrants = NEW_STANDARD_AGENT_DEFAULT_GRANT_KEYS.map((permission
 }));
 
 describe("agentJoinGrantsFromDefaults", () => {
-  it("adds all new-agent grants when invite defaults do not specify grants", () => {
-    expect(agentJoinGrantsFromDefaults(null, invitedAgentId)).toEqual(defaultAgentGrants);
+  it("adds the standard grants for a Manager", () => {
+    expect(agentJoinGrantsFromDefaults(null, invitedAgentId, "manager")).toEqual(defaultAgentGrants);
+  });
+
+  it("keeps tool access and omits assignment grants for a Worker with old invite defaults", () => {
+    expect(agentJoinGrantsFromDefaults({ agent: { grants: [{ permissionKey: "tasks:assign" }] } }, invitedAgentId, "worker"))
+      .toEqual(defaultAgentGrants.filter(({ permissionKey }) =>
+        permissionKey !== "tasks:assign" && permissionKey !== "tasks:assign_scope"));
   });
 
   it("preserves invite agent grants and appends the missing defaults", () => {
@@ -32,7 +38,7 @@ describe("agentJoinGrantsFromDefaults", () => {
             },
           ],
         },
-      }, invitedAgentId),
+      }, invitedAgentId, "manager"),
     ).toEqual([{ permissionKey: "agents:create", scope: null }, ...defaultAgentGrants]);
   });
 
@@ -47,7 +53,7 @@ describe("agentJoinGrantsFromDefaults", () => {
             },
           ],
         },
-      }, invitedAgentId),
+      }, invitedAgentId, "manager"),
     ).toEqual([
       { permissionKey: "tasks:assign", scope: { projectId: "project-1" } },
       ...defaultAgentGrants.filter((grant) => grant.permissionKey !== "tasks:assign"),
@@ -57,7 +63,7 @@ describe("agentJoinGrantsFromDefaults", () => {
   it("preserves an explicit scoped agent configuration grant", () => {
     expect(agentJoinGrantsFromDefaults({
       agent: { grants: [{ permissionKey: "agents:configure", scope: { agentIds: ["agent-1"] } }] },
-    }, invitedAgentId)).toEqual([
+    }, invitedAgentId, "manager")).toEqual([
       { permissionKey: "agents:configure", scope: { agentIds: ["agent-1"] } },
       ...defaultAgentGrants.filter((grant) => grant.permissionKey !== "agents:configure"),
     ]);

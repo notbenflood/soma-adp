@@ -11,7 +11,7 @@ const meta = {
     layout: "fullscreen",
     options: { showPanel: false },
     docs: { description: { component:
-      "The approved composer picker design and two matching stories using the production picker. The assignee capsule stays beside Send on desktop and mobile. The assignee determines the harness and catalog; changing assignees clears per-message overrides. Effort is selected only with a model-specific slider where levels are known. The picker animates its height as content changes and opens as a modal on mobile. Custom IDs are accepted for harnesses that support them, while OpenRouter requires openrouter/provider/model. A fast-mode icon sits to the left of the effort label only for supported known Codex models, and the reset icon sits to the right."
+      "The picker design prototype and examples using the production control. The task owner determines the harness and model catalog. On desktop the production toolbar exposes Thinking and supported Fast speed beside Model. On mobile the model settings sheet groups those controls. Custom IDs are accepted for harnesses that support them. OpenRouter requires openrouter/provider/model."
     } },
     paperclip: {
       "capabilities": [
@@ -309,67 +309,64 @@ export const ProductionComposer: Story = {
 
 export const ProductionRunnerCodexEffort: Story = {
   name: "23a · App Runner picker with Codex effort",
-  render: () => <ComposerRunSettingsLiveStory agentId="runner" initialPanel="settings" initialModel="gpt-6-astra" initialEffort="high" />,
+  render: () => <ComposerRunSettingsLiveStory agentId="runner" initialModel="gpt-6-astra" initialEffort="high" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
-    await expect(within(screen.getByRole("group", { name: /^Thinking$/ })).getByRole("button", { name: /^High$/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(screen.getByRole("button", { name: "Thinking: High" })).toBeVisible();
   },
 };
 
 export const ProductionClaudeEffort: Story = {
   name: "23aa · App Claude Sonnet 5 effort",
-  render: () => <ComposerRunSettingsLiveStory agentId="claude" initialPanel="settings" initialEffort="max" />,
+  render: () => <ComposerRunSettingsLiveStory agentId="claude" initialEffort="max" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
-    await expect(within(screen.getByRole("group", { name: /^Thinking$/ })).getByRole("button", { name: /^Max$/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(screen.getByRole("button", { name: "Thinking: Max" })).toBeVisible();
   },
 };
 
 export const ProductionGrokEffort: Story = {
   name: "23ab · App Grok 4.7 effort",
-  render: () => <ComposerRunSettingsLiveStory agentId="grok" initialPanel="settings" initialModel="grok-4.7" initialEffort="xhigh" />,
+  render: () => <ComposerRunSettingsLiveStory agentId="grok" initialModel="grok-4.7" initialEffort="xhigh" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
-    await expect(within(screen.getByRole("group", { name: /^Thinking$/ })).getByRole("button", { name: /^Extra High$/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(screen.getByRole("button", { name: "Thinking: Extra High" })).toBeVisible();
   },
 };
 
 export const ProductionGrokDefaultEffort: Story = {
   name: "23aba · App Grok default model effort",
-  render: () => <ComposerRunSettingsLiveStory agentId="grok-default" initialPanel="settings" />,
+  render: () => <ComposerRunSettingsLiveStory agentId="grok-default" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
+    await expect(screen.getByRole("button", { name: "Thinking: Default" })).toBeVisible();
   },
 };
 
 export const ProductionKimiAcpNoEffort: Story = {
   name: "23ac · App Kimi ACP without effort",
-  render: () => <ComposerRunSettingsLiveStory agentId="kimi-acp" initialPanel="settings" />,
+  render: () => <ComposerRunSettingsLiveStory agentId="kimi-acp" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.queryByRole("group", { name: /^Thinking$/ })).toBeNull();
+    await expect(screen.queryByRole("button", { name: /^Thinking:/ })).toBeNull();
   },
 };
 
 export const ProductionKimiCliEffort: Story = {
   name: "23ad · App Kimi CLI effort",
-  render: () => <ComposerRunSettingsLiveStory agentId="kimi" initialPanel="settings" initialEffort="high" />,
+  render: () => <ComposerRunSettingsLiveStory agentId="kimi" initialEffort="high" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
+    await expect(screen.getByRole("button", { name: "Thinking: High" })).toBeVisible();
   },
 };
 
 export const ProductionKimiCliDefaultEffort: Story = {
   name: "23ada · App Kimi CLI default model effort",
-  render: () => <ComposerRunSettingsLiveStory agentId="kimi-cli-default" initialPanel="settings" />,
+  render: () => <ComposerRunSettingsLiveStory agentId="kimi-cli-default" />,
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
-    await expect(screen.getByRole("group", { name: /^Thinking$/ })).toBeVisible();
+    await expect(screen.getByRole("button", { name: "Thinking: Default" })).toBeVisible();
   },
 };
 

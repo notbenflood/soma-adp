@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../lib/queryKeys";
 import { trackRecentAssignee, trackRecentAssigneeUser } from "../lib/recent-assignees";
 import { getLastProjectId, trackRecentProject } from "../lib/recent-projects";
-import { rememberComposerEffort } from "../lib/recent-composer-effort";
 import { NewIssueDialog } from "./NewIssueDialog";
 import { ApiError } from "../api/client";
 
@@ -266,8 +265,10 @@ vi.mock("@/components/ui/toggle-switch", () => ({
 }));
 
 vi.mock("@/components/ui/dropdown-menu", () => ({
-  DropdownMenuRadioGroup: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DropdownMenuRadioItem: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DropdownMenuRadioGroup: ({ children, "aria-label": label }: { children: ReactNode; "aria-label"?: string }) => (
+    <div role="group" aria-label={label}>{children}</div>
+  ),
+  DropdownMenuRadioItem: ({ children }: { children: ReactNode }) => <div role="menuitemradio">{children}</div>,
   DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
   DropdownMenuContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -510,17 +511,17 @@ describe("NewIssueDialog", () => {
     act(()=>root.unmount());
   });
 
-  it("submits remembered effort with the agent's default model", async () => {
+  it("leaves a new task on the agent's settings when old effort history exists", async () => {
     mockAgentsApi.list.mockResolvedValue(defaultAgents.map((agent) => agent.id === "ceo"
-      ? { ...agent, adapterConfig: { model: "claude-opus-5" } } : agent));
+      ? { ...agent, adapterConfig: { model: "claude-opus-5", effort: "low" } } : agent));
     mockAgentsApi.adapterModels.mockResolvedValue([{ id: "claude-opus-5", label: "Claude Opus 5" }]);
-    rememberComposerEffort("company-1", "high");
+    localStorage.setItem("paperclip:composer-effort:company-1", JSON.stringify("high"));
     const { root } = renderDialog(container);
     await waitForAssertion(() => expect(container.querySelector('[data-testid="task-chat-composer-model-label"]')?.textContent).toBe("Claude Opus 5"));
-    await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!, "Check effort memory");
+    await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!, "Use the agent defaults");
     act(() => container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click());
     await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalled());
-    expect(mockIssuesApi.create.mock.calls[0][1].assigneeAdapterOverrides).toEqual({ adapterConfig: { effort: "high" } });
+    expect(mockIssuesApi.create.mock.calls[0][1].assigneeAdapterOverrides).toBeUndefined();
     act(() => root.unmount());
   });
 
@@ -905,7 +906,7 @@ describe("NewIssueDialog", () => {
     const { root } = renderDialog(container);
     await waitForAssertion(() => {
       expect(container.querySelector('[aria-label="Select model and effort"]')).not.toBeNull();
-      const choices = container.querySelectorAll('[role="group"][aria-label="Thinking"] button');
+      const choices = container.querySelectorAll('[role="group"][aria-label="Thinking"] [role="menuitemradio"]');
       expect(Array.from(choices, (choice) => choice.textContent)).toEqual([
         "Default", "Low", "Medium", "High", "Extra High", "Max", "Ultra",
       ]);

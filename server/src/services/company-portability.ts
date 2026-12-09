@@ -1,6 +1,7 @@
 import { createAgentLifecycle } from "./agent-lifecycle.js";
 import { agentAppearanceSchema, agentHarnessType, agentRunner, type AgentRunnerChoice } from "@paperclipai/shared";
 import { resolveNewAgentRunnerForCompany } from "./agent-runner-selection.js";
+import { agentRoleCanDelegate, isTaskAssignmentGrant } from "../lib/agent-permissions.js";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { execFile } from "node:child_process";
@@ -3586,17 +3587,18 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
 
   async function applyImportedAgentPermissionGrants(
     companyId: string,
-    agentId: string,
+    agent: { id: string; role: string },
     permissionGrants: PortableAgentPermissionGrant[],
     grantedByUserId: string | null,
   ) {
     if (permissionGrants.length === 0) return;
-    await access.ensureMembership(companyId, "agent", agentId, "member", "active");
+    await access.ensureMembership(companyId, "agent", agent.id, "member", "active");
     for (const grant of permissionGrants) {
+      if (isTaskAssignmentGrant(grant.permissionKey) && !agentRoleCanDelegate(agent.role)) continue;
       await access.setPrincipalPermission(
         companyId,
         "agent",
-        agentId,
+        agent.id,
         grant.permissionKey,
         true,
         grantedByUserId,
@@ -5725,7 +5727,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
             }
             await applyImportedAgentPermissionGrants(
               targetCompany.id,
-              updated.id,
+              updated,
               manifestAgent.permissionGrants ?? [],
               actorUserId ?? null,
             );
@@ -5754,14 +5756,16 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
             status: pauseAutomations ? "paused" : "idle",
           }, { createdByUserId: actorUserId });
           await access.ensureMembership(targetCompany.id, "agent", created.id, "member", "active");
-          await access.setPrincipalPermission(
-            targetCompany.id,
-            "agent",
-            created.id,
-            "tasks:assign",
-            true,
-            actorUserId ?? null,
-          );
+          if (agentRoleCanDelegate(created.role)) {
+            await access.setPrincipalPermission(
+              targetCompany.id,
+              "agent",
+              created.id,
+              "tasks:assign",
+              true,
+              actorUserId ?? null,
+            );
+          }
           try {
             const materialized = await instructions.materializeManagedBundle(created, bundleFiles, {
               clearLegacyPromptTemplate: true,
@@ -5773,7 +5777,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
           }
           await applyImportedAgentPermissionGrants(
             targetCompany.id,
-            created.id,
+            created,
             manifestAgent.permissionGrants ?? [],
             actorUserId ?? null,
           );

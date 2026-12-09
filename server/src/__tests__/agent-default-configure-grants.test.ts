@@ -43,7 +43,7 @@ describeDatabase("new agent configuration defaults", () => {
     await cleanup?.();
   });
 
-  it("grants standard new agents direct peer configuration, but keeps restricted agents narrow", async () => {
+  it("preserves standard hire grants and requires board approval for peer configuration", async () => {
     const companyId = randomUUID();
     await db.insert(companies).values({
       id: companyId,
@@ -53,7 +53,7 @@ describeDatabase("new agent configuration defaults", () => {
     const create = (name: string, permissions: Record<string, unknown> = {}, metadata?: Record<string, unknown>) =>
       createAgentLifecycle(db).requestHire(companyId, {
         name,
-        role: "engineer",
+        role: "manager",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -123,7 +123,7 @@ describeDatabase("new agent configuration defaults", () => {
       resource: { type: "agent", agentId: peer.id, companyId },
       scope: { requiresChangeGrant: true },
     });
-    expect(decision).toMatchObject({ allowed: true, reason: "allow_direct_change" });
+    expect(decision).toMatchObject({ allowed: false, reason: "deny_no_grant" });
 
     // A later ordinary self-update must not recreate a grant removed by an operator.
     await db.delete(principalPermissionGrants).where(eq(principalPermissionGrants.principalId, standard.id));
@@ -185,7 +185,7 @@ describeDatabase("new agent configuration defaults", () => {
     await db.delete(companies).where(eq(companies.id, companyId));
   });
 
-  it("adds the default grant when a standard pending hire is approved", async () => {
+  it.each(["manager", "worker"] as const)("sets the proper grants when a pending %s is approved", async (role) => {
     const companyId = randomUUID();
     await db.insert(companies).values({
       id: companyId,
@@ -195,7 +195,7 @@ describeDatabase("new agent configuration defaults", () => {
     const pending = await createAgentLifecycle(db).requestHire(companyId, {
       name: "Pending hire",
       status: "pending_approval",
-      role: "engineer",
+      role,
       adapterType: "process",
       adapterConfig: {},
       runtimeConfig: {},
@@ -207,7 +207,9 @@ describeDatabase("new agent configuration defaults", () => {
     expect(result?.activated).toBe(true);
     expect((await db.select().from(principalPermissionGrants)
       .where(eq(principalPermissionGrants.companyId, companyId)))
-      .map((grant) => grant.permissionKey).sort()).toEqual(expectedNewAgentGrantKeys);
+      .map((grant) => grant.permissionKey).sort()).toEqual(expectedNewAgentGrantKeys.filter(
+        (key) => role === "manager" || (key !== "tasks:assign" && key !== "tasks:assign_scope"),
+      ));
 
     await db.delete(principalPermissionGrants).where(eq(principalPermissionGrants.companyId, companyId));
     await db.delete(agents).where(eq(agents.companyId, companyId));
@@ -235,7 +237,9 @@ describeDatabase("new agent configuration defaults", () => {
     );
     const grants = await db.select().from(principalPermissionGrants)
       .where(eq(principalPermissionGrants.principalId, invited.id));
-    expect(grants.map((grant) => grant.permissionKey).sort()).toEqual(expectedNewAgentGrantKeys);
+    expect(grants.map((grant) => grant.permissionKey).sort()).toEqual(expectedNewAgentGrantKeys.filter(
+      (key) => key !== "tasks:assign" && key !== "tasks:assign_scope",
+    ));
 
     await db.delete(principalPermissionGrants).where(eq(principalPermissionGrants.companyId, companyId));
     await db.delete(companyMemberships).where(eq(companyMemberships.companyId, companyId));

@@ -1333,14 +1333,7 @@ describe("agent permission routes", () => {
       }),
       { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "agent-admin-user", responsibleUserId: "agent-admin-user", claudeLogin: { storedSessionId: null, ownerUserId: "agent-admin-user", applyExistingWithoutClaim: false } },
     );
-    expect(mockAccessService.setPrincipalPermission).toHaveBeenCalledWith(
-      companyId,
-      "agent",
-      agentId,
-      "tasks:assign",
-      true,
-      "agent-admin-user",
-    );
+    expect(mockAccessService.setPrincipalPermission).not.toHaveBeenCalled();
     expect(mockBuiltInAgentService.ensureCompanyDefaultAgentGrants).toHaveBeenCalledWith(companyId);
   });
 
@@ -1372,7 +1365,8 @@ describe("agent permission routes", () => {
     expect(mockLogActivity).not.toHaveBeenCalled();
   });
 
-  it("grants tasks:assign by default when board creates a new agent", async () => {
+  it.each(["manager", "worker"] as const)("applies the delegation default when a board creates a %s", async (role) => {
+    mockAgentService.create.mockResolvedValue({ ...baseAgent, role });
     const app = await createApp({
       type: "board",
       userId: "board-user",
@@ -1385,7 +1379,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role,
         adapterType: "process",
         adapterConfig: {},
       }));
@@ -1398,14 +1392,13 @@ describe("agent permission routes", () => {
       "member",
       "active",
     );
-    expect(mockAccessService.setPrincipalPermission).toHaveBeenCalledWith(
-      companyId,
-      "agent",
-      agentId,
-      "tasks:assign",
-      true,
-      "board-user",
-    );
+    if (role === "manager") {
+      expect(mockAccessService.setPrincipalPermission).toHaveBeenCalledWith(
+        companyId, "agent", agentId, "tasks:assign", true, "board-user",
+      );
+    } else {
+      expect(mockAccessService.setPrincipalPermission).not.toHaveBeenCalled();
+    }
   }, 15_000);
 
   it("rejects unsupported query parameters on the agent list route", async () => {
@@ -2001,6 +1994,7 @@ describe("agent permission routes", () => {
   });
 
   it("exposes explicit task assignment access on agent detail", async () => {
+    mockAgentService.getById.mockResolvedValue({ ...baseAgent, role: "manager" });
     mockAccessService.listPrincipalGrants.mockResolvedValue([
       {
         id: "grant-1",
@@ -2031,6 +2025,7 @@ describe("agent permission routes", () => {
   }, 15_000);
 
   it("reports simple-mode task assignment as enabled for active company agent members", async () => {
+    mockAgentService.getById.mockResolvedValue({ ...baseAgent, role: "manager" });
     mockAccessService.listPrincipalGrants.mockResolvedValue([]);
 
     const app = await createApp({
@@ -2048,10 +2043,12 @@ describe("agent permission routes", () => {
     expect(res.body.access.taskAssignSource).toBe("simple_default");
   }, 15_000);
 
-  it("keeps task assignment enabled when agent creation privilege is enabled", async () => {
+  it.each(["worker", "advisor"] as const)("saves hiring settings for a %s without granting delegation", async (role) => {
+    mockAgentService.getById.mockResolvedValue({ ...baseAgent, role });
     mockAgentService.updatePermissions.mockResolvedValue({
       ...baseAgent,
-      permissions: { canCreateAgents: true },
+      role,
+      permissions: { canCreateAgents: true, canAssignTasks: false },
     });
 
     const app = await createApp({
@@ -2064,19 +2061,36 @@ describe("agent permission routes", () => {
 
     const res = await requestApp(app, (baseUrl) => request(baseUrl)
       .patch(`/api/agents/${agentId}/permissions`)
-      .send({ canCreateAgents: true, canAssignTasks: false }));
+      .send({ canCreateAgents: true, canCreateSkills: false, canAssignTasks: true }));
 
     expect(res.status).toBe(200);
+    expect(mockAgentService.updatePermissions).toHaveBeenCalledWith(agentId, {
+      canCreateAgents: true,
+      canCreateSkills: false,
+      canAssignTasks: false,
+    });
+    expect(mockAccessService.setPrincipalPermission).not.toHaveBeenCalled();
+    expect(res.body.access).toMatchObject({ canAssignTasks: false, taskAssignSource: "none" });
+  });
+
+  it("accepts an explicit assignment grant for a Manager", async () => {
+    const manager = { ...baseAgent, role: "manager", permissions: { canCreateAgents: false } };
+    mockAgentService.getById.mockResolvedValue(manager);
+    mockAgentService.updatePermissions.mockResolvedValue(manager);
+    const app = await createApp({
+      type: "board",
+      userId: "board-user",
+      source: "local_implicit",
+      isInstanceAdmin: true,
+      companyIds: [companyId],
+    });
+    const res = await requestApp(app, (baseUrl) => request(baseUrl)
+      .patch(`/api/agents/${agentId}/permissions`)
+      .send({ canCreateAgents: false, canAssignTasks: true }));
+    expect(res.status).toBe(200);
     expect(mockAccessService.setPrincipalPermission).toHaveBeenCalledWith(
-      companyId,
-      "agent",
-      agentId,
-      "tasks:assign",
-      true,
-      "board-user",
+      companyId, "agent", agentId, "tasks:assign", true, "board-user",
     );
-    expect(res.body.access.canAssignTasks).toBe(true);
-    expect(res.body.access.taskAssignSource).toBe("agent_creator");
   });
 
   it("preserves disabled skill creation when unrelated permission updates omit that field", async () => {
@@ -2095,14 +2109,15 @@ describe("agent permission routes", () => {
 
     const res = await requestApp(app, (baseUrl) => request(baseUrl)
       .patch(`/api/agents/${agentId}/permissions`)
-      .send({ canCreateAgents: false, canAssignTasks: true }));
+      .send({ canCreateAgents: false, canAssignTasks: false }));
 
     expect(res.status).toBe(200);
     expect(mockAgentService.updatePermissions).toHaveBeenCalledWith(agentId, {
       canCreateAgents: false,
-      canAssignTasks: true,
+      canAssignTasks: false,
     });
     expect(res.body.permissions.canCreateSkills).toBe(false);
+    expect(mockAccessService.setPrincipalPermission).not.toHaveBeenCalled();
   });
 
   it("rejects CEO permission updates outside the caller company scope", async () => {

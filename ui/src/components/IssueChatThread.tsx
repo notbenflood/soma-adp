@@ -5613,10 +5613,6 @@ const IssueChatComposer = forwardRef<
             overrides={assigneeAdapterOverrides}
             settings={runSettings}
             onSettingsChange={setRunSettings}
-            planning={canToggleWorkMode && !uncertainSubmission ? {
-              active: pendingWorkMode === "planning",
-              toggle: () => setPendingWorkMode(pendingWorkMode === "planning" ? "standard" : "planning"),
-            } : undefined}
             onAssigneeChange={canChooseAssignee ? selectAssignee : undefined}
             triggerRef={reassignTriggerRef}
             renderAssigneeIdentity={(value) => {

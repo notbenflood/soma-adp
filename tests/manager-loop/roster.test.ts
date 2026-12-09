@@ -21,8 +21,10 @@ it("requires board approval to change the Manager roster while retaining existin
     const denied = await fixture.request("POST", path, { actor, body: proposedManager });
     expect(denied).toMatchObject({ status: 403, body: { error: expect.stringContaining("board user must approve") } });
   }
-  const denied = await fixture.request("PATCH", agentPath, { actor, body: { role: "manager" } });
-  expect(denied).toMatchObject({ status: 403, body: { error: "Changing a Manager role requires board approval." } });
+  for (const role of ["manager", "ceo"]) {
+    const denied = await fixture.request("PATCH", agentPath, { actor, body: { role } });
+    expect(denied).toMatchObject({ status: 403, body: { error: "Changing a Manager or CEO role requires board approval." } });
+  }
 
   const promoted = await fixture.request("PATCH", agentPath, { body: { role: "manager" } });
   expect(promoted).toMatchObject({ status: 200, body: {

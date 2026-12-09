@@ -1,6 +1,6 @@
 import { PERMISSION_KEYS } from "@paperclipai/shared";
 import type { HumanCompanyMembershipRole } from "@paperclipai/shared";
-import { NEW_STANDARD_AGENT_DEFAULT_GRANT_KEYS, newStandardAgentGrantScope } from "../lib/agent-permissions.js";
+import { agentRoleCanDelegate, isTaskAssignmentGrant, newStandardAgentGrantScope, standardAgentGrantKeys } from "../lib/agent-permissions.js";
 import { grantsForHumanRole } from "./company-member-roles.js";
 
 export function grantsFromDefaults(
@@ -41,14 +41,18 @@ export function grantsFromDefaults(
 export function agentJoinGrantsFromDefaults(
   defaultsPayload: Record<string, unknown> | null | undefined,
   agentId: string,
+  role = "general",
 ): Array<{
   permissionKey: (typeof PERMISSION_KEYS)[number];
   scope: Record<string, unknown> | null;
 }> {
-  const grants = grantsFromDefaults(defaultsPayload, "agent");
+  const canDelegate = agentRoleCanDelegate(role);
+  const grants = grantsFromDefaults(defaultsPayload, "agent").filter(
+    (grant) => canDelegate || !isTaskAssignmentGrant(grant.permissionKey),
+  );
   // Invitation approval replaces the whole grant set after agent creation.
   // Retain new-agent defaults, but never widen an explicitly scoped grant.
-  for (const permissionKey of NEW_STANDARD_AGENT_DEFAULT_GRANT_KEYS) {
+  for (const permissionKey of standardAgentGrantKeys(role)) {
     if (!grants.some((grant) => grant.permissionKey === permissionKey)) {
       grants.push({ permissionKey, scope: newStandardAgentGrantScope(permissionKey, agentId) });
     }
