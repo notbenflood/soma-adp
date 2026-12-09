@@ -5,7 +5,8 @@ import { authorizationService } from "../authorization.js";
 import { assertTaskRetryConversationAllowed, readTaskRetryIntent, retireSupersededTaskRetry } from "../task-retry.js";
 import { insertIssueComment } from "../issue-comment-writes.js";
 import { withExternalAdmissionGuard, assertNoExternalOverlap } from "../../modules/external-agents/index.js";
-import { reconcileTaskStatus } from "../task-status-reconciliation.js";
+import { hasPendingTaskDecision, reconcileTaskStatus } from "../task-status-reconciliation.js";
+import { isCurrentManagerTaskWake, managerTaskCorrectionWake } from "../manager-task-wake.js";
 import { isAgentAwaitingSetup } from "../../modules/agent-lifecycle/index.js";
 import { normalizeAgentNameKey } from "./retries.js";
 import { publishActiveDotComment } from "../dot-assignment-follow-up.js";
@@ -335,6 +336,7 @@ export function shouldQueueFollowupForRunningIssueWake(input: {
     return true;
   }
   const wakeReason = readNonEmptyString(input.contextSnapshot?.wakeReason);
+  if (wakeReason === managerTaskCorrectionWake) return true;
   if (wakeReason === "issue_children_completed" && (
     input.contextSnapshot?.onboardingCompletion === true ||
     readNonEmptyString(input.contextSnapshot?.childResultActivityId) ||
@@ -1100,14 +1102,22 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
         );
         return null;
       }
-      const [inboxIssue] = await db.select({status:issues.status}).from(issues).where(and(eq(issues.id,issueId),eq(issues.companyId,run.companyId)));
-      if (inboxIssue?.status === "backlog") {
-        const reason = "Inbox work requires user promotion to Up Next";
+      const [currentIssue] = await db.select({status:issues.status}).from(issues).where(and(eq(issues.id,issueId),eq(issues.companyId,run.companyId)));
+      const obsoleteManagerWake = !run.startedAt && !await isCurrentManagerTaskWake(db, {
+        companyId: run.companyId, issueId, agentId: run.agentId, context,
+      });
+      const denial = currentIssue?.status === "backlog"
+        ? { reason: "Inbox work requires user promotion to Up Next", code: "issue_inbox_requires_promotion" }
+        : currentIssue?.status === "failed" || obsoleteManagerWake
+          ? { reason: "The task or its Manager checkpoint changed before dispatch", code: "issue_checkpoint_superseded" }
+          : null;
+      if (denial) {
+        const { reason, code } = denial;
         const now = new Date();
         // Already under the agent start lock; cancellation must not recursively
         // promote and reacquire that lock.
         const cancelled = await setRunStatus(run.id, "cancelled", {
-          finishedAt: now, error: reason, errorCode: "issue_inbox_requires_promotion",
+          finishedAt: now, error: reason, errorCode: code,
         });
         if (cancelled) {
           await setWakeupStatus(run.wakeupRequestId, "skipped", { finishedAt: now, error: reason });
@@ -3220,7 +3230,31 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
 
           // Guarded denials keep their durable receipt even for parked Inbox
           // tasks. Inbox work still never reaches run admission.
-          if (issue.status === "backlog") return { kind: "skipped" as const };
+          if (issue.status === "backlog" || issue.status === "failed") return { kind: "skipped" as const };
+          if (!await isCurrentManagerTaskWake(tx as unknown as Db, {
+            companyId: agent.companyId, issueId: issue.id, agentId,
+            context: enrichedContextSnapshot,
+          })) return { kind: "skipped" as const };
+
+          if (reason === ISSUE_BLOCKERS_RESOLVED_WAKE_REASON &&
+              await hasPendingTaskDecision(tx as unknown as Db, issue.companyId, issue.id, null)) {
+            await recordExecutionWait(tx as unknown as Db, {
+              issueId: issue.id,
+              coalesce: coalesceExecutionWait,
+              condition: { pendingDecision: true },
+              request: {
+                companyId: issue.companyId, agentId, source, triggerDetail,
+                reason: "issue_waiting_for_response",
+                payload,
+                status: "skipped",
+                requestedByActorType: opts.requestedByActorType ?? null,
+                requestedByActorId: opts.requestedByActorId ?? null,
+                idempotencyKey: opts.idempotencyKey ?? null,
+                error: "Dependency wake is waiting for an authorized task decision.",
+              },
+            });
+            return { kind: "skipped" as const };
+          }
 
           const addressedInteractionId = readNonEmptyString(enrichedContextSnapshot.interactionId);
           if (reason === "interaction_pending" && source === "automation" &&
@@ -4838,8 +4872,18 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
           continue;
         }
       }
+      const checkpointContext = { ...wakeContext, nativeStatusWakeIntentId: candidate.id };
+      if (issueId && !await isCurrentManagerTaskWake(db, {
+        companyId: candidate.companyId, issueId, agentId: candidate.agentId, context: checkpointContext,
+      })) {
+        await db.update(agentWakeupRequests).set({
+          status: "skipped", finishedAt: new Date(), error: "Manager checkpoint superseded", updatedAt: new Date(),
+        }).where(ownsClaim);
+        recovered += 1;
+        continue;
+      }
       const scopeKey = issueId
-        ? `${candidate.companyId}:${candidate.agentId}:${issueId}:${readNativeReviewAssignmentContext(wakeContext)?.nativeReviewInteractionId ?? ""}`
+        ? `${candidate.companyId}:${candidate.agentId}:${issueId}:${readNativeReviewAssignmentContext(wakeContext)?.nativeReviewInteractionId ?? ""}:${readNonEmptyString(parseObject(wakeContext.taskRecord).activityId) ?? ""}`
         : null;
       const priorDelivery = scopeKey
         ? deliveredByIssueScope.get(scopeKey)
@@ -4889,7 +4933,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
         if (onboardingResultReport) completedOnboardingGuard = { assigneeAgentId: candidate.agentId, statuses: ["done"], statusVersion: targetIssue!.statusVersion };
         if (
           !targetIssue ||
-          (["done", "cancelled"].includes(targetIssue.status) && !onboardingResultReport) ||
+          (["done", "cancelled", "failed"].includes(targetIssue.status) && !onboardingResultReport) ||
           (targetIssue.assigneeAgentId !== candidate.agentId && !nativeReview) ||
           (candidate.reason === "native_completion_review" && !nativeReview)
         ) {
@@ -4900,7 +4944,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
               finishedAt: new Date(),
               error: !targetIssue
                 ? "Native status wake target no longer exists"
-                : ["done", "cancelled"].includes(targetIssue.status)
+                : ["done", "cancelled", "failed"].includes(targetIssue.status)
                   ? `Native status wake target is already ${targetIssue.status}`
                   : "Native status wake target has a different assignee",
               updatedAt: new Date(),
@@ -4952,7 +4996,10 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
         // leave the original intent coalesced so the release drain cannot
         // promote both rows (the original has no nativeStatusWakeIntentId
         // provenance and would otherwise run once before the dispatch receipt).
-        const deliveredStatus = delivered?.status ?? "queued";
+        const superseded = !delivered && issueId && !await isCurrentManagerTaskWake(db, {
+          companyId: candidate.companyId, issueId, agentId: candidate.agentId, context: checkpointContext,
+        });
+        const deliveredStatus = delivered?.status ?? (superseded ? "skipped" : "queued");
         await db
           .update(agentWakeupRequests)
           .set({
@@ -4961,15 +5008,16 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
               : deliveredStatus,
             runId: wakeRun?.id ?? delivered?.runId ?? null,
             finishedAt:
-              wakeRun || delivered?.finishedAt
+              wakeRun || delivered?.finishedAt || superseded
                 ? (delivered?.finishedAt ?? new Date())
                 : null,
-            error: delivered?.error ?? null,
+            error: delivered?.error ?? (superseded ? "Manager checkpoint superseded" : null),
             updatedAt: new Date(),
           })
           .where(ownsClaim);
 
-        if (scopeKey) {
+        if (scopeKey && !(candidate.reason === ISSUE_BLOCKERS_RESOLVED_WAKE_REASON &&
+            delivered?.reason === "issue_waiting_for_response")) {
           deliveredByIssueScope.set(scopeKey, {
             runId: wakeRun?.id ?? delivered?.runId ?? null,
             status: wakeRun ? "coalesced" : (delivered?.status ?? "queued"),

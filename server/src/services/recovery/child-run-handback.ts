@@ -3,6 +3,7 @@ import { and, asc, eq, exists, gt, inArray, isNull, or, sql } from "drizzle-orm"
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "../delivery-work-notifications.js";
 import { parseObject } from "../../adapters/utils.js";
 import { canActorReadIssuePrivacy } from "../authorization.js";
+import { getManagedTaskParent } from "../manager-task-scope.js";
 
 type Run = typeof heartbeatRuns.$inferSelect;
 export type ChildRunHandbackWake = (agentId: string, opts?: {
@@ -58,12 +59,13 @@ export async function resolveChildRunParent(db: Db | DbTransaction, input: { id:
   // Legacy context is usable only when its persisted assignee is this runner.
   if (!child?.parentId) return null;
   if (!run.nativeIssueId && run.scopeKind !== "issue" && child.assigneeAgentId !== run.agentId) return null;
-  if (["done", "cancelled"].includes(child.status)) return { child, parent: null };
+  if (await getManagedTaskParent(db as Db, child)) return { child, parent: null, managed: true };
+  if (["done", "cancelled", "failed"].includes(child.status)) return { child, parent: null, managed: false };
   const [parent] = await db.select().from(issues).where(and(eq(issues.id, child.parentId), eq(issues.companyId, child.companyId))).limit(1);
-  if (!parent?.assigneeAgentId || parent.id === child.id || ["done", "cancelled", "backlog"].includes(parent.status)) return { child, parent: null };
+  if (!parent?.assigneeAgentId || parent.id === child.id || ["done", "cancelled", "failed", "backlog"].includes(parent.status)) return { child, parent: null, managed: false };
   const [owner] = await db.select({ id: agents.id }).from(agents).where(and(eq(agents.id, parent.assigneeAgentId), eq(agents.companyId, child.companyId))).limit(1);
-  if (!owner || !(await canActorReadIssuePrivacy(db, { type: "agent", agentId: owner.id, companyId: child.companyId }, child))) return { child, parent: null };
-  return { child, parent };
+  if (!owner || !(await canActorReadIssuePrivacy(db, { type: "agent", agentId: owner.id, companyId: child.companyId }, child))) return { child, parent: null, managed: false };
+  return { child, parent, managed: false };
 }
 
 /** A child outcome returns to its persisted task parent, never a timed self-retry. */
@@ -82,7 +84,7 @@ export async function handBackChildRun(db: Db, input: {
     if (!run || !["succeeded", "failed", "timed_out", "interrupted", "cancelled"].includes(run.status)) return null;
     const target = await resolveChildRunParent(tx, run);
     if (!target || (input.issueId && input.issueId !== target.child.id)) return null;
-    const { child, parent } = target;
+    const { child, parent, managed } = target;
     // Successful direct runs can finish a turn while they still have active
     // children. Let those tasks hand back first, then report a settled open task.
     if (input.atTerminal && run.status === "succeeded") {
@@ -90,7 +92,7 @@ export async function handBackChildRun(db: Db, input: {
       const [unfinishedChild] = await tx.select({ id: issues.id }).from(issues).where(and(
         eq(issues.companyId, child.companyId),
         eq(issues.parentId, child.id),
-        sql`${issues.status} not in ('done', 'cancelled')`,
+        sql`${issues.status} not in ('done', 'cancelled', 'failed')`,
       )).limit(1);
       if (unfinishedChild) return null;
     }
@@ -110,7 +112,17 @@ export async function handBackChildRun(db: Db, input: {
       if (row.wakeupRequestId) await tx.update(agentWakeupRequests).set({ status: "skipped", finishedAt: new Date(), error: "child_parent_handoff" }).where(and(eq(agentWakeupRequests.id,row.wakeupRequestId),eq(agentWakeupRequests.companyId,child.companyId)));
       await tx.update(issues).set({executionRunId:null}).where(and(eq(issues.id,child.id),eq(issues.executionRunId,row.id)));
     }
-    if (["done", "cancelled"].includes(child.status)) return { handled: true as const };
+    if (managed) {
+      await tx.update(heartbeatRuns).set({
+        resultJson: sql`jsonb_set(${heartbeatRuns.resultJson}, '{childRunHandback,state}', '"suppressed_for_managed_task"')`,
+      }).where(and(
+        eq(heartbeatRuns.id, run.id),
+        eq(heartbeatRuns.companyId, run.companyId),
+        sql`${heartbeatRuns.resultJson}->'childRunHandback'->>'state' = 'pending'`,
+      ));
+      return { handled: true as const };
+    }
+    if (["done", "cancelled", "failed"].includes(child.status)) return { handled: true as const };
     if (!parent) {
       await tx.update(heartbeatRuns).set({
         resultJson: sql`coalesce(${heartbeatRuns.resultJson}, '{}'::jsonb) || ${JSON.stringify({ childRunHandback: { sourceRunId: run.id, state: "waiting_for_parent_owner" } })}::jsonb`,

@@ -444,7 +444,7 @@ describe("Sidebar", () => {
     const labels = (section: Element | undefined) => [...(section?.querySelectorAll("a") ?? [])]
       .map((anchor) => anchor.textContent?.trim());
 
-    expect(labels(workSection)).toEqual(["Tasks", "Approvals", "Projects", "Routines", "Artifacts"]);
+    expect(labels(workSection)).toEqual(["Tasks", "Projects", "Routines", "Artifacts"]);
     expect(labels(orgSection)).toEqual(["Agents", "Skills", "Connectors", "Audit"]);
     expect(sections.indexOf(workSection!)).toBeLessThan(sections.indexOf(orgSection!));
     expect(
@@ -595,13 +595,15 @@ describe("Sidebar", () => {
     });
   });
 
-  it("hides the collapse affordance on mobile (drawer handles it)", async () => {
+  it("keeps mobile navigation in the drawer without adding a global Tasks row", async () => {
     mockSidebar.isMobile = true;
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({ enableIsolatedWorkspaces: false });
     const root = await renderSidebar();
 
     expect(container.querySelector('button[aria-label="Collapse sidebar"]')).toBeNull();
     expect(container.querySelector('button[aria-label="Keep sidebar expanded"]')).toBeNull();
+    expect(container.querySelector('a[href="/issues"]')).toBeNull();
+    expect(container.querySelector('a[href="/inbox"]')).toBeNull();
 
     flushSync(() => {
       root.unmount();

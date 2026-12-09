@@ -129,14 +129,14 @@ describe("issueDetailBreadcrumb", () => {
     const state = createIssueDetailLocationState("Inbox", "/inbox/mine", "inbox");
 
     expect(readIssueDetailBreadcrumb("PAP-465", state, "?from=issues")).toEqual({
-      label: "Inbox",
+      label: "Tasks",
       href: "/inbox/mine",
     });
   });
 
   it("falls back to the source query param when route state is unavailable", () => {
     expect(readIssueDetailBreadcrumb("PAP-465", null, "?from=inbox")).toEqual({
-      label: "Inbox",
+      label: "Tasks",
       href: "/inbox",
     });
   });
@@ -150,7 +150,7 @@ describe("issueDetailBreadcrumb", () => {
     expect(
       readIssueDetailBreadcrumb("PAP-465", null, "?from=inbox&fromHref=%2FPAP%2Finbox%2Funread"),
     ).toEqual({
-      label: "Inbox",
+      label: "Tasks",
       href: "/PAP/inbox/unread",
     });
   });
@@ -158,12 +158,12 @@ describe("issueDetailBreadcrumb", () => {
   it("reads hidden breadcrumb context from session storage when route state is unavailable", () => {
     const state = createIssueDetailLocationState("Inbox", "/inbox/mine", "inbox");
     sessionStorageMock.clear();
-    rememberIssueDetailLocationState("PAP-465", state);
+    sessionStorageMock.setItem("paperclip:issue-detail-breadcrumb:PAP-465", JSON.stringify(state));
 
     expect(
       readIssueDetailLocationState("PAP-465", null),
     ).toEqual({
-      issueDetailBreadcrumb: { label: "Inbox", href: "/inbox/mine" },
+      issueDetailBreadcrumb: { label: "Tasks", href: "/inbox/mine" },
       issueDetailSource: "inbox",
       issueDetailInboxQuickArchiveArmed: false,
     });
@@ -219,8 +219,18 @@ describe("issueDetailBreadcrumb", () => {
   });
 });
 
-it("keeps the canonical Inbox name from changing global task collection source semantics",()=>{
- const state=createIssueDetailLocationState("Inbox","/issues?view=all","issues");
- expect(readIssueDetailLocationState("PAP-1",state)?.issueDetailSource).toBe("issues");
- expect(readIssueDetailBreadcrumb("PAP-1",state)).toEqual({label:"Inbox",href:"/issues?view=all"});
+it.each([
+  ["/issues?view=all", "issues"],
+  ["/PAP/issues?view=mine", "inbox"],
+  ["/PAP/inbox/recent#activity", "inbox"],
+] as const)("rebrands the Tasks source at %s and preserves its navigation semantics", (href, source) => {
+  const state = createIssueDetailLocationState("Inbox", href);
+  expect(readIssueDetailLocationState("PAP-1", state)?.issueDetailSource).toBe(source);
+  expect(readIssueDetailBreadcrumb("PAP-1", state)).toEqual({ label: "Tasks", href });
+});
+
+it("keeps a non-global breadcrumb named Inbox", () => {
+  const href = "/PAP/projects/project-1/issues";
+  const state = createIssueDetailLocationState("Inbox", href);
+  expect(readIssueDetailBreadcrumb("PAP-1", state)).toEqual({ label: "Inbox", href });
 });

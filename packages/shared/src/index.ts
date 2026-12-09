@@ -343,6 +343,8 @@ export {
   AGENT_STATUSES,
   AGENT_ADAPTER_TYPES,
   AGENT_ROLES,
+  EXTERNAL_AGENT_ROLES,
+  WORKFLOW_AGENT_ROLES,
   AGENT_ROLE_LABELS,
   AGENT_DEFAULT_MAX_CONCURRENT_RUNS,
   WORKSPACE_BRANCH_ROUTINE_VARIABLE,
@@ -2840,4 +2842,5 @@ export * from "./workspace-provider.js";
 export * from "./workflows.js";
 
 export * from "./types/task-filter-presets.js";
+export * from "./manager-task-evidence.js";
 export * from "./validators/task-filter-presets.js";

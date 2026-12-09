@@ -2,6 +2,7 @@ import { COPILOT_MODEL_DISCOVERY_QUERY_OPTIONS } from "@/lib/copilot-task-model-
 import { useConnectionModels } from "./ai-connections/useConnectionModels";
 import { agentHarnessType, agentRunner, paperclipRunnerProfileForHarness, type AgentRunnerChoice } from "@paperclipai/shared";
 import { adaptersApi } from "../api/adapters";
+import { AgentWorkflowRoleSelect } from "./agents/AgentWorkflowRoleSelect";
 import { AgentRunnerSelect } from "./AgentRunnerSelect";
 import { aiRoutingHarness, isAiConnectionCompatible } from "@paperclipai/shared";
 import { AiConnectionField, aiProviderForAdapter } from "./ai-connections/AiConnectionField";
@@ -1587,6 +1588,19 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
                 placeholder="e.g. VP of Engineering"
               />
             </Field>
+            {!isExternalRunner && (
+              <Field label="Role">
+                <AgentWorkflowRoleSelect
+                  aria-label="Role"
+                  agent={props.agent}
+                  value={eff("identity", "role", props.agent.role)}
+                  onChange={(role) => setOverlay(prev => ({
+                    ...prev,
+                    identity: omitUndefinedEntries({ ...prev.identity, role: role === props.agent.role ? undefined : role }),
+                  }))}
+                />
+              </Field>
+            )}
             <Field label="Reports to" hint={help.reportsTo}>
               <ReportsToPicker
                 agents={companyAgents}

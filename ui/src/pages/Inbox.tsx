@@ -77,7 +77,7 @@ import {
   type InboxIssueCacheSnapshot,
   useLocalInboxArchiveIssueIds,
 } from "../lib/inboxArchiveCache";
-import { EmptyState, InboxZeroState } from "../components/EmptyState";
+import { EmptyState } from "../components/EmptyState";
 import { IssueGroupHeader } from "../components/IssueGroupHeader";
 import { PageSkeleton } from "../components/PageSkeleton";
 import {
@@ -100,7 +100,8 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tabs } from "@/components/ui/tabs";
 import {
-  Inbox as InboxIcon,
+  CircleCheck,
+  Search,
   AlertTriangle,
   SquarePen,
   X,
@@ -525,15 +526,14 @@ function JoinRequestInboxRow({
  * approval / failed-run / join-request rows) survives the merge by construction
  * rather than being reimplemented on the task list.
  *
- * With no props it is still the standalone `/inbox/*` page, which the legacy
- * (non-streamlined) shell continues to use.
+ * With no tab override it can resolve the legacy `/inbox/*` tab from the URL.
  */
 export interface InboxSurfaceProps {
   /** Which view to render. Falls back to the last path segment when absent. */
   tab?: InboxTab;
   /** Replaces the inbox tab bar in the toolbar's context slot. */
   toolbarContext?: ReactNode;
-  /** Breadcrumb and back-link label; "Inbox" when standalone, "Tasks" when hosted. */
+  /** Label for the heading, source breadcrumb, and toolbar. */
   surfaceLabel?: string;
 }
 
@@ -1884,7 +1884,7 @@ function StreamlinedInbox({
   }, [selectedIndex]);
 
   if (!selectedCompanyId) {
-    return <EmptyState icon={InboxIcon} message={`Select an organization to view ${surfaceLabel.toLowerCase()}.`} />;
+    return <EmptyState icon={CircleCheck} message={`Select an organization to view ${surfaceLabel.toLowerCase()}.`} />;
   }
 
   const showCompanyAlerts = shouldShowCompanyAlerts(tab) && showAlertsCategory;
@@ -1937,7 +1937,7 @@ function StreamlinedInbox({
               items={[
                 { value: "mine", label: "Mine" },
                 { value: "recent", label: "Recent" },
-                { value: "blocked", label: "Needs Input" },
+                { value: "blocked", label: "Blocked" },
                 { value: "all", label: "All" },
               ]}
             />
@@ -2068,16 +2068,17 @@ function StreamlinedInbox({
       )}
 
       {tab !== "blocked" && allLoaded && visibleSections.length === 0 && (
-        <InboxZeroState
-          search={!!searchQuery.trim()}
+        <EmptyState
+          transparentIconBackground
+          icon={searchQuery.trim() ? Search : CircleCheck}
           message={
             searchQuery.trim()
-              ? "No inbox items match your search."
+              ? "No items match your search."
               : tab === "mine"
-              ? "Inbox zero."
+              ? "You're caught up."
               : tab === "recent"
-                ? "No recent inbox items."
-                : "No inbox items match these filters."
+                ? "No recent activity."
+                : "No items match these filters."
           }
         />
       )}

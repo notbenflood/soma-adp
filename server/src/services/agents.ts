@@ -87,6 +87,7 @@ export function agentService(db: Db, budgetHooks: BudgetServiceHooks = {}) {
       id: string,
       revisionId: string,
       actor: { agentId?: string | null; userId?: string | null },
+      allowManagerRoleChange?: boolean,
     ) => {
       const revision = await db
         .select()
@@ -100,6 +101,7 @@ export function agentService(db: Db, budgetHooks: BudgetServiceHooks = {}) {
 
       const patch = configPatchFromSnapshot(revision.afterConfig);
       return updateAgent(id, patch, {
+        allowManagerRoleChange,
         recordRevision: {
           createdByAgentId: actor.agentId ?? null,
           createdByUserId: actor.userId ?? null,

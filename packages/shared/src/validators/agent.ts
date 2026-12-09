@@ -86,7 +86,7 @@ export const agentRuntimeConfigSchema = z.object({
 export const createAgentSchema = z.object({
   setupId: z.string().guid().optional(),
   name: z.string().min(1),
-  role: z.enum(AGENT_ROLES).optional().default("general"),
+  role: z.enum(AGENT_ROLES).optional().default("worker"),
   title: z.string().optional().nullable(),
   icon: z.enum(AGENT_ICON_NAMES).optional().nullable(),
   appearance: agentAppearanceSchema.optional(),

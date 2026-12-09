@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { agents, agentApiKeys, companies, type Db } from "@paperclipai/db";
 import { conflict, notFound } from "../../../errors.js";
 import { agentRecordQueries, type CreateAgentOptions, type CreateAgentData } from "../../../lib/agent-records.js";
+import { assertManagerReportingLine } from "./reporting-line.js";
 
 export function agentRecords(db: Db, effects: LifecycleEffects) {
   const { getById } = agentRecordQueries(db);
@@ -36,6 +37,7 @@ export function agentRecords(db: Db, effects: LifecycleEffects) {
         const prepared = preparedHire.adapterType === "codex_local" && preparedHire.adapterConfig?.engine === undefined
           ? { ...preparedHire, adapterConfig: { ...preparedHire.adapterConfig, engine: "cli" } }
           : preparedHire;
+        await assertManagerReportingLine(txDb, companyId, prepared.role, prepared.reportsTo);
         const status = options?.setupOnly ? "paused" : data.status;
         const pauseReason = options?.setupOnly ? "setup" : data.pauseReason;
         const [company] = await tx.select({ status: companies.status }).from(companies).where(eq(companies.id, companyId));

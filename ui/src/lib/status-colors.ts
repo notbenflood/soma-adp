@@ -260,6 +260,7 @@ export const taskStatusVar: Record<string, string> = {
   done: "--status-task-done",
   blocked: "--status-task-blocked",
   cancelled: "--status-task-cancelled",
+  failed: "--status-task-failed",
 };
 export const taskStatusVarDefault = "--status-task-backlog";
 
@@ -279,6 +280,7 @@ export const taskStatusIconVar: Record<string, string> = {
   done: "--status-task-icon-done",
   blocked: "--status-task-icon-blocked",
   cancelled: "--status-task-icon-cancelled",
+  failed: "--status-task-icon-failed",
   in_queue: "--status-task-icon-in_queue",
 };
 export const taskStatusIconVarDefault = "--status-task-icon-backlog";

@@ -1,4 +1,4 @@
-import { AGENT_ROLES, type AgentRole } from "@paperclipai/shared";
+import { EXTERNAL_AGENT_ROLES, type AgentRole } from "@paperclipai/shared";
 
 export interface MuseInvitationDraft { name: string; role: AgentRole }
 export const emptyMuseInvitationDraft: MuseInvitationDraft = { name: "", role: "general" };
@@ -14,8 +14,8 @@ export function readMuseInvitationDraft(companyId: string, operatorId: string | 
     const value: unknown = JSON.parse(localStorage.getItem(key(companyId, operatorId)) ?? "null");
     if (typeof value === "object" && value !== null && "name" in value && "role" in value
       && typeof value.name === "string" && value.name.length <= 100
-      && AGENT_ROLES.some(role => role === value.role)) {
-      return { name: value.name, role: AGENT_ROLES.find(role => role === value.role)! };
+      && EXTERNAL_AGENT_ROLES.some(role => role === value.role)) {
+      return { name: value.name, role: EXTERNAL_AGENT_ROLES.find(role => role === value.role)! };
     }
   } catch { /* Storage is optional; the mounted draft remains usable. */ }
   return { ...emptyMuseInvitationDraft };

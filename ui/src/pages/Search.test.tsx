@@ -812,7 +812,7 @@ describe("Search page", () => {
     const removeButton = await (async () => {
       let button: HTMLButtonElement | null = null;
       await waitForAssertion(() => {
-        button = container.querySelector<HTMLButtonElement>('button[aria-label="Remove filter Status: Needs Input"]');
+        button = container.querySelector<HTMLButtonElement>('button[aria-label="Remove filter Status: Blocked"]');
         expect(button).not.toBeNull();
       });
       return button!;

@@ -3,6 +3,7 @@ import { publicChatTaskUrl } from "../chat-task-url.js";
 import { slackChatAgentGuidance } from "../connectors/slack/agent-guidance.js";
 import type { ConversationConfirmationContext } from "../conversation-confirmation-context.js";
 import { TASK_QUESTION_GUIDANCE } from "../issue-question-context.js";
+import { renderTaskRecordMarkdown, type TaskRecordMarkdownInput } from "./task-record-markdown.js";
 
 export function buildPaperclipTaskMarkdown(input: Parameters<typeof buildPaperclipTaskMarkdownParts>[0]) {
   return buildPaperclipTaskMarkdownParts(input)?.filter(Boolean).join("\n") ?? null;
@@ -15,6 +16,9 @@ export function buildPaperclipTaskMarkdownParts(input: {
     identifier: string | null;
     title: string;
     titleNeedsGeneration?: boolean;
+    status?: string | null;
+    assigneeAgentId?: string | null;
+    projectId?: string | null;
     workMode?: string | null;
     conversationAgentId?: string | null;
     description?: string | null;
@@ -65,6 +69,8 @@ export function buildPaperclipTaskMarkdownParts(input: {
     revisionNumber: number;
     body: string;
   } | null;
+  taskRecord?: TaskRecordMarkdownInput | null;
+  turnReason?: string | null;
   externalChatProvider?: string | null;
   slackCommand?: string | null;
   nativeRunner?: boolean;
@@ -280,10 +286,17 @@ export function buildPaperclipTaskMarkdownParts(input: {
         `- Approved plan:${revisionNumber} ${input.acceptedPlan.revisionId}${documentId}. Follow this exact revision, not a later draft.`,
       );
     }
-    const description =
-      input.includeDescription === false || issue.conversationAgentId ? "" : issue.description?.trim();
+    if (input.taskRecord) {
+      if (issue.status) lines.push(`- Status: ${quoteTaskScalar(issue.status)}`);
+      if (issue.assigneeAgentId) lines.push(`- Assigned agent: ${issue.assigneeAgentId}`);
+      if (issue.projectId) lines.push(`- Project: ${issue.projectId}`);
+      if (input.turnReason) lines.push(`- Turn reason: ${quoteTaskScalar(input.turnReason)}`);
+      lines.push(...renderTaskRecordMarkdown(input.taskRecord, fenceTaskText));
+    }
+    const description = issue.conversationAgentId || input.taskRecord?.assignment ||
+      (input.includeDescription === false && !input.taskRecord) ? "" : issue.description?.trim();
     if (description) {
-      descriptionStart = lines.length;
+      if (!input.taskRecord) descriptionStart = lines.length;
       lines.push("", "Issue description:", fenceTaskText(description));
     }
     if (!issue.conversationAgentId && input.taskPlan?.body.trim()) {

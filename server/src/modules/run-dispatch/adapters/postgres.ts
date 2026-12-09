@@ -2,6 +2,10 @@ import { hasConversationContinuationPolicy } from "../../../services/conversatio
 import { getExecutionBlocker } from "../../../services/execution-blocker.js";
 import { validateReconstructedWorkspaceDispatch } from "../../../services/native-runtime/native-workspace-reconstruction.js";
 import { getNativeReviewAssignment } from "../../../services/native-runtime/native-review-participant.js";
+import { isCurrentManagerTaskWake } from "../../../services/manager-task-wake.js";
+import { isManagerTaskSessionExcluded } from "../../../services/manager-task-session.js";
+import { ISSUE_BLOCKERS_RESOLVED_WAKE_REASON } from "../../../services/issue-dependency-wakeups.js";
+import { hasPendingTaskDecision } from "../../../services/task-status-reconciliation.js";
 import { and, asc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import {
@@ -619,7 +623,8 @@ export function createPostgresRunDispatchAdapter(
     const retryReasonKind = classifyRetryReasonKind(retryReason);
     // Dependency edges can change after scheduled promotion without changing
     // the displayed status. Read them again under the queued/final issue lock.
-    const readiness = issue && retryReasonKind === "native_safe_replacement"
+    const isDependencyWake = wakeReason === ISSUE_BLOCKERS_RESOLVED_WAKE_REASON && !isResolvedInteractionContinuation;
+    const readiness = issue && (isDependencyWake || retryReasonKind === "native_safe_replacement")
       ? (await issueService(dbOrTx).listDependencyReadiness(input.companyId, [issueId])).get(issueId)
       : null;
     return {
@@ -627,6 +632,9 @@ export function createPostgresRunDispatchAdapter(
       runAgentId: input.agentId,
       issueId,
       retryReasonKind,
+      isDependencyWake,
+      dependencyWakePendingDecision: Boolean(issue && isDependencyWake &&
+        await hasPendingTaskDecision(dbOrTx, input.companyId, issueId, null)),
       dependenciesBlocked: readiness && !readiness.isDependencyReady ? {
         unresolvedBlockerIssueIds: readiness.unresolvedBlockerIssueIds,
         unresolvedBlockerCount: readiness.unresolvedBlockerCount,
@@ -1272,9 +1280,23 @@ export function createPostgresRunDispatchAdapter(
         || ["paused", "terminated", "pending_approval"].includes(scope.agentStatus))
         return { dispatched: false as const, admissionBlockReason: "Execution scope is paused or no longer ready for work" };
 
+      const contextSnapshot = parseObject(run.contextSnapshot);
+      const issueId = readNonEmptyString(contextSnapshot.issueId);
+      if (issueId) {
+        const scope = { companyId: run.companyId, issueId, agentId: run.agentId };
+        const staleCheckpoint = !await isCurrentManagerTaskWake(tx, { ...scope, context: contextSnapshot });
+        const flaggedSession = input.preparedTaskSessionIds?.length
+          && await isManagerTaskSessionExcluded(tx, scope, input.preparedTaskSessionIds);
+        if (staleCheckpoint || flaggedSession) {
+          return { dispatched: false as const,
+            cancellation: await cancelStaleRunInTx(tx, run, issueId, {
+              stale: true, errorCode: "issue_checkpoint_superseded",
+              reason: flaggedSession ? "The prepared task session was flagged before dispatch" : "The Manager checkpoint was superseded before dispatch",
+              details: { issueId },
+            }, input.expectedStatus, input.now, true) };
+        }
+      }
       if (input.enforceContinuationOwnership !== false) {
-        const contextSnapshot = parseObject(run.contextSnapshot);
-        const issueId = readNonEmptyString(contextSnapshot.issueId);
         if (issueId) {
           // These facts read current issue authority. The reconstruction/source
           // coordinator validation remains in the accounting phase, avoiding a

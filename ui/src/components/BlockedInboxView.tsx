@@ -21,6 +21,7 @@ import {
 import { BlockedReasonChip } from "./BlockedReasonChip";
 import { IssueGroupHeader } from "./IssueGroupHeader";
 import { IssueRow, type IssueRowPresentation } from "./IssueRow";
+import { OperatorBlockerAction } from "./OperatorBlockerAction";
 import { Identity } from "./Identity";
 import { StatusIcon } from "./StatusIcon";
 import { Button } from "@/components/ui/button";
@@ -317,7 +318,9 @@ function BlockedInboxRow({
   showUpdatedColumn,
   presentation,
 }: BlockedInboxRowProps) {
-  const { label: ownerName, isAgent } = resolveOwnerName(row, agentNameById, userLabelById);
+  const { label: ownerName, isAgent } = row.attention.reason === "operator_action_required"
+    ? { label: null, isAgent: false }
+    : resolveOwnerName(row, agentNameById, userLabelById);
   const stoppedAge = formatStoppedAge(row.attention.stoppedSinceAt);
   const blockerAttention = resolveInboxIssueBlockerAttention(row.issue, {
     isLive: liveIssueIds.has(row.issue.id),
@@ -380,6 +383,9 @@ function BlockedInboxRow({
           : <span className="inline-flex size-4" aria-hidden="true" />
         : undefined}
       showIdentifier={presentation === "task" ? showIdentifierColumn : undefined}
+      titleSupportingText={row.attention.reason === "operator_action_required"
+        ? <OperatorBlockerAction issue={row.issue} userLabelById={userLabelById} className="text-xs" />
+        : undefined}
       desktopMetaLeading={presentation === "legacy" ? (
         <BlockedRowDesktopMeta
           row={row}

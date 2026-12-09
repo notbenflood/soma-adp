@@ -374,9 +374,9 @@ describe("BlockedInboxView", () => {
       />,
       container,
     );
-    await waitFor(() => container.querySelector('[role="img"][aria-label="Needs Input · Waiting on team · 1 active subtask"]') !== null);
+    await waitFor(() => container.querySelector('[role="img"][aria-label="Blocked · Waiting on team · 1 active subtask"]') !== null);
 
-    expect(container.querySelector('[role="img"][aria-label="Needs Input · Waiting on team · 1 active subtask"]')).not.toBeNull();
+    expect(container.querySelector('[role="img"][aria-label="Blocked · Waiting on team · 1 active subtask"]')).not.toBeNull();
 
     act(() => root.unmount());
   });

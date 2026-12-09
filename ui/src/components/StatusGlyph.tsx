@@ -6,9 +6,11 @@ import {
   CircleDashed,
   CircleDot,
   CircleMinus,
+  CircleX,
   createLucideIcon,
   type LucideIcon,
 } from "lucide-react";
+import { isTerminalTaskStatus } from "../lib/issue-status";
 import { cn } from "../lib/utils";
 import { taskStatusIconVar, taskStatusIconVarDefault } from "../lib/status-colors";
 
@@ -45,6 +47,7 @@ export type StatusGlyphStatus =
   | "done"
   | "blocked"
   | "cancelled"
+  | "failed"
   | "in_queue";
 
 // LoaderCircle uses a 9-unit radius. Keep its open arc, but use the same
@@ -63,6 +66,7 @@ const STATUS_ICON: Record<string, LucideIcon> = {
   done: CircleCheck,
   blocked: CircleMinus,
   cancelled: Ban,
+  failed: CircleX,
   in_queue: CircleMinus,
 };
 
@@ -87,7 +91,7 @@ export function StatusGlyph({ status, working, unread, size = "md", className, t
   const Icon = STATUS_ICON[status] ?? STATUS_ICON_DEFAULT;
   const cssVar = taskStatusIconVar[status] ?? taskStatusIconVarDefault;
   const showWork = status === "in_progress" && working;
-  const terminal = status === "done" || status === "cancelled";
+  const terminal = isTerminalTaskStatus(status);
   const unreadSize = status === "backlog" || status === "idle" ? "18.75%" : "31.25%";
   const label = title && unread ? `${title} · Unread` : title;
   const a11y = label

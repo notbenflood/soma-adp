@@ -18,7 +18,7 @@ describe("KeyboardShortcutsCheatsheet", () => {
     document.body.innerHTML = "";
   });
 
-  it("does not advertise the retired sidebar collapse shortcut", () => {
+  it("labels the Tasks shortcut and omits the retired sidebar collapse shortcut", () => {
     const root = createRoot(container);
     flushSync(() => {
       root.render(<KeyboardShortcutsCheatsheetContent />);
@@ -28,6 +28,10 @@ describe("KeyboardShortcutsCheatsheet", () => {
       (node) => node.textContent?.trim() === "Collapse or expand sidebar",
     )?.parentElement;
     expect(row).toBeUndefined();
+    const tasksShortcut = [...container.querySelectorAll("span")].find(
+      node => node.textContent?.trim() === "Go to Tasks",
+    )?.parentElement;
+    expect(Array.from(tasksShortcut?.querySelectorAll("kbd") ?? [], key => key.textContent)).toEqual(["g", "i"]);
 
     flushSync(() => {
       root.unmount();

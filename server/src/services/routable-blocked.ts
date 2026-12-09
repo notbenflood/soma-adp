@@ -20,6 +20,30 @@ export function isProspectiveBlockedTransition(issue: RoutableBlockedIssue): iss
     Boolean(issue.blockedTransitionAt && issue.blockedTransitionAt >= ROUTABLE_BLOCKED_ROLLOUT_AT);
 }
 
+type TaskRoot = {
+  parentId: string | null;
+  originKind: string;
+  conversationAgentId: string | null;
+};
+
+export function isManualTaskRoot(issue: TaskRoot) {
+  return issue.originKind === "manual" && !issue.parentId && !issue.conversationAgentId;
+}
+
+export function isOperatorCheckpointRoot(
+  issue: TaskRoot & { hiddenAt: Date | null; harnessKind: string | null },
+) {
+  return !issue.hiddenAt && !issue.harnessKind && (isManualTaskRoot(issue) ||
+    (issue.originKind === "manager_task_investigation" && !issue.parentId && !issue.conversationAgentId));
+}
+
+export function rootOperatorBlocker(issue: RoutableBlockedIssue & Parameters<typeof isOperatorCheckpointRoot>[0]) {
+  if (!isOperatorCheckpointRoot(issue) || !isProspectiveBlockedTransition(issue)) return null;
+  const descriptor = issue.unblockDescriptor;
+  if (!descriptor || (descriptor.owner !== "board" && !("userId" in descriptor.owner))) return null;
+  return { owner: descriptor.owner, action: descriptor.action, enteredAt: issue.blockedTransitionAt };
+}
+
 export async function deliverAgentUnblockNotification(input: {
   issue: RoutableBlockedIssue;
   wakeup: (agentId: string, options: {

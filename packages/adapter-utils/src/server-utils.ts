@@ -2141,6 +2141,7 @@ export function readPaperclipIssueWorkModeFromContext(
 const ASSIGNMENT_SHAPED_PAPERCLIP_WAKE_REASONS = new Set([
   "issue_assigned",
   "issue_reopened_via_comment",
+  "issue_result_correction_requested",
   "issue_recovery_action_restored",
   "issue_tree_restored",
 ]);

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isTerminalTaskStatus } from "./issue-status";
 
 const SECOND_MS = 1_000;
 const MINUTE_MS = 60 * SECOND_MS;
@@ -174,7 +175,7 @@ export function formatMonitorAbsoluteFull(
 }
 
 export function deriveMonitorState(issue: MonitorIssueLike, now: MonitorDate = new Date()): DerivedMonitorState {
-  if (issue.status === "done" || issue.status === "cancelled") {
+  if (issue.status && isTerminalTaskStatus(issue.status)) {
     return { state: "none", source: "none", nextCheckAt: null, attemptCount: 0, serviceName: null };
   }
 

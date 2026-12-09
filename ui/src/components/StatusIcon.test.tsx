@@ -102,7 +102,7 @@ describe("StatusIcon", () => {
       attentionBlockerCount: state === "needs_attention" ? 1 : 0, stalledBlockerCount: state === "stalled" ? 1 : 0,
       sampleBlockerIdentifier: "VAR-2.1", sampleStalledBlockerIdentifier: null,
     }} />);
-    expect(html).toContain(`>Needs Input<`);
+    expect(html).toContain(`>Blocked<`);
     expect(html).not.toContain("Needs you");
   });
 
@@ -154,6 +154,6 @@ describe("Slack idle status presentation", () => {
   });
 
   it("preserves an explicit terminal outcome even with stale waiting data", () => {
-    expect(renderToStaticMarkup(<IssueStatusBadge status="done" externalConversationState="waiting" />)).toContain(">Done<");
+    expect(renderToStaticMarkup(<IssueStatusBadge status="done" externalConversationState="waiting" />)).toContain(">Complete<");
   });
 });

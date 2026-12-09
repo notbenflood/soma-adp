@@ -6,6 +6,7 @@ import type { RunnerGoalPendingAction, RunnerGoalSnapshot } from "@paperclipai/s
 import { hasPendingAgentReview, parseIssueExecutionState } from "./issue-execution-policy.js";
 import { logActivity, publishActivity, type ActivityPublication } from "./activity-log.js";
 import { activeIssueInteractionCondition } from "./issue-question-context.js";
+import { managerTaskCorrectionWake } from "./manager-task-wake.js";
 
 /** Legacy review remains passive at the status revision that retired its card. */
 export function retiredTaskReviewCondition(
@@ -64,7 +65,7 @@ export function taskResultAvailableCondition(
 export function reconciledTaskStatus(input: {
   status: string; humanInput: boolean; active: boolean; agentReview: boolean; ready?: boolean; externalWait?: boolean;
 }) {
-  if (["backlog", "done", "cancelled"].includes(input.status)) return input.status;
+  if (["backlog", "done", "cancelled", "failed"].includes(input.status)) return input.status;
   if (input.active) return "in_progress";
   if (input.humanInput) return "blocked";
   if (input.ready && !input.agentReview) return "in_review";
@@ -86,9 +87,30 @@ export async function reconcileTaskStatus(db: Db, companyId: string, issueId: st
     const publications: ActivityPublication[] = [];
     await db.transaction(async tx => {
       const [issue] = await tx.select().from(issues).where(and(eq(issues.id,id),eq(issues.companyId,companyId))).for("update");
-      if (!issue || ["backlog","done","cancelled"].includes(issue.status)) return;
+      if (!issue || ["backlog", "done", "cancelled", "failed"].includes(issue.status)) return;
       // A chat conversation uses its own waiting/review states; it is not a work task.
       if (issue.conversationAgentId) return;
+      if (issue.status === "blocked" || issue.status === "in_progress") {
+        const [checkpoint] = await tx.execute<{ pending: boolean }>(issue.status === "blocked"
+          ? sql`select exists (
+              select 1 from activity_log
+              where company_id = ${companyId} and entity_type = 'issue' and entity_id = ${id}
+                and action = 'issue.blocked' and details->>'statusVersion' = ${String(issue.statusVersion)}
+                and length(trim(details->>'action')) > 0
+            ) as pending`
+          : sql`select exists (
+              select 1 from agent_wakeup_requests
+              where company_id = ${companyId} and agent_id = ${issue.assigneeAgentId}::uuid
+                and status in ('queued', 'claimed', 'deferred_issue_execution', 'running')
+                and payload #>> '{_paperclipWakeContext,wakeReason}' = ${managerTaskCorrectionWake}
+                and payload #>> '{_paperclipWakeContext,taskRecord,issueId}' = ${id}
+                and payload #>> '{_paperclipWakeContext,managerTaskStatusVersion}' = ${String(issue.statusVersion)}
+                and requested_by_actor_type = 'system'
+                and (requested_by_actor_id = 'native-status-committer'
+                  or requested_by_actor_id like 'native-status-wake-dispatch:%')
+            ) as pending`);
+        if (checkpoint?.pending) return;
+      }
       // An accepted case handoff owns this task's next transition. Generic
       // attention repair must not change the status version its release and
       // dispatch guards captured; explicit task mutations retain those guards.
@@ -220,7 +242,7 @@ export async function hasUnfinishedDescendants(db: Db, companyId: string, issueI
     select id, status, status_version, array[id] as visited from issues where id=${issueId} and company_id=${companyId}
     union all select i.id, i.status, i.status_version, t.visited || i.id from issues i join tree t on i.parent_id=t.id
     where i.company_id=${companyId} and not i.id=any(t.visited)
-  ) select exists(select 1 from tree where id<>${issueId} and status not in ('done','cancelled','backlog')
+  ) select exists(select 1 from tree where id<>${issueId} and status not in ('done','cancelled','failed','backlog')
       and not (status='in_review' and ${taskResultReadyCondition(companyId, sql`tree.id`, sql`tree.status_version`)})) as unfinished`);
   return row?.unfinished === true;
 }

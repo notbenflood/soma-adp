@@ -45,6 +45,7 @@ export type DispatchResolvedInteractionInput<T> = CancelStaleQueuedRunInput & {
   reservationId: string;
   recoveryLeaseOwner?: string;
   enforceContinuationOwnership?: boolean;
+  preparedTaskSessionIds?: readonly string[];
   dispatch: (markDispatchStarted: () => void) => Promise<T>;
 };
 

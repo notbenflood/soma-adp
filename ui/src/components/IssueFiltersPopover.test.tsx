@@ -156,15 +156,15 @@ describe("IssueFiltersPopover", () => {
       creators={[{id: "user:u1", label: "User One", kind: "user"}]} />));
     const labels = Array.from(container.querySelectorAll('[data-filter-section="Status"] label'));
     expect(labels.map(label => label.querySelector('span.text-sm')?.textContent)).toEqual([
-      "Inbox", "Up Next", "In Progress", "Needs Input", "Ready for Review", "Done", "Cancelled", "Archived",
+      "Inbox", "Up Next", "In Progress", "Blocked", "Ready for Review", "Complete", "Cancelled", "Failed", "Archived",
     ]);
     expect(labels.at(-1)?.querySelector('svg.lucide-archive')).not.toBeNull();
     expect(container.querySelector('[data-filter-section="Creator"]')).toBeNull();
     expect(container.querySelector('input[placeholder="Search creators..."]')).toBeNull();
     const quick = (text: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === text)!;
     act(() => quick("Inbox").click()); expect(onChange).toHaveBeenLastCalledWith({statuses: ["backlog"]});
-    act(() => quick("Needs Input").click()); expect(onChange).toHaveBeenLastCalledWith({statuses: ["blocked"]});
-    expect(Array.from(container.querySelectorAll('button')).some(button => button.textContent === "Done")).toBe(false);
+    act(() => quick("Blocked").click()); expect(onChange).toHaveBeenLastCalledWith({statuses: ["blocked"]});
+    expect(Array.from(container.querySelectorAll('button')).some(button => button.textContent === "Complete")).toBe(false);
     act(() => root.unmount());
   });
 

@@ -413,7 +413,7 @@ retain their titles and default to no generation request.
 - `privacy_parent_issue_id` uuid fk `issues.id` null; downward access inheritance, including standalone run-created handoffs
 - `title` text not null
 - `description` text null
-- `status` enum: `backlog | todo | in_progress | in_review | done | blocked | cancelled`
+- `status` enum: `backlog | todo | in_progress | in_review | done | blocked | cancelled | failed`
 - `priority` enum: `critical | high | medium | low`
 - `review_policy` nullable enum: `anyone | not_creator | human_only`; null is equivalent to `anyone`
 - `assignee_agent_id` uuid fk `agents.id` null
@@ -455,7 +455,11 @@ Invariants:
 - accepting a fresh `request_confirmation` for the current issue's `plan` revision changes `work_mode = planning` to `work_mode = standard` in the same transaction as the accepted interaction; the existing agent-return transition also moves an eligible `in_review` issue to `todo` without changing its agent owner
 - while a restrictive review policy is stored, changing it requires an actor who is allowed by that row-locked policy
 - the transition into `in_review` and its requester activity record commit atomically, including transitions without an explicit review-interaction binding
-- terminal states: `done | cancelled`
+- terminal states: `done | cancelled | failed`
+
+Managed Worker submissions bind the issued assignment, governing plan, current run, and immutable evidence revisions to one result receipt. The accountable parent Manager, the CEO within the CEO's own review scope, or the board can act on the current receipt. Starting review leaves the task in Ready for Review. Returning a correction records the correction and rerun check, moves the child to In Progress, and releases one Worker turn using the recorded session choice.
+
+Ready for Review and actionable Blocked transitions create durable, status-version-bound parent checkpoints. Progress, status-preserving replay, acceptance, cancellation, and failure stay passive toward the parent. Failed preserves ownership and evidence and cannot satisfy a dependency. An investigation flag may route a separate root to the company's configured investigation Manager.
 
 ## 7.7 `issue_comments`
 
@@ -742,9 +746,9 @@ Allowed transitions:
 - `backlog -> todo | cancelled`
 - `todo -> in_progress | blocked | cancelled`
 - `in_progress -> in_review | blocked | done | cancelled`
-- `in_review -> in_progress | done | cancelled`
+- `in_review -> in_progress | done | cancelled | failed`
 - `blocked -> todo | in_progress | cancelled`
-- terminal: `done`, `cancelled`
+- terminal: `done`, `cancelled`, `failed`
 
 Side effects:
 

@@ -82,14 +82,14 @@ export function externalObjectFilterLabel(value: string): string {
   return EXTERNAL_OBJECT_FILTER_LABELS[value] ?? issueFilterLabel(value);
 }
 
-export const issueStatusOrder = ["backlog", "todo", "in_progress", "blocked", "in_review", "done", "cancelled"];
+export const issueStatusOrder = ["backlog", "todo", "in_progress", "blocked", "in_review", "done", "cancelled", "failed"];
 export const issuePriorityOrder = ["critical", "high", "medium", "low"];
 
 export const issueQuickFilterPresets = [
   { label: "All", statuses: [] as string[] },
   { label: "Active", statuses: ["todo", "in_progress", "in_review", "blocked"] },
   { label: "Inbox", statuses: ["backlog"] },
-  { label: "Needs Input", statuses: ["blocked"] },
+  { label: issueStatusLabel("blocked"), statuses: ["blocked"] },
 ];
 
 export function issueFilterLabel(value: string): string {

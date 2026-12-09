@@ -5,6 +5,15 @@ import { forbidden } from "../errors.js";
 export const SKILL_AUTHORING_IMPORT_MESSAGE =
   "Save SKILL.md in a visible skill directory under the configured skills root, then use Skills → Import with its local path.";
 
+export function isPaperclipRoleSkillFamily(name: string) {
+  return name === "manager" || name === "worker";
+}
+
+export function isConfiguredPaperclipCoreDirectory(directory: string | null) {
+  const root = configuredSkillRoot();
+  return Boolean(root && directory && path.resolve(directory) === path.join(root, "paperclip"));
+}
+
 export function configuredSkillRoot() {
   const value = process.env.PAPERCLIP_SKILLS_ROOT;
   if (value === undefined) return null;
@@ -77,7 +86,7 @@ export async function discoverConfiguredBundledSkillDirectories(companyId: strin
   }
   const directories: string[] = [];
   const entries = await fs.readdir(packageRoot, { withFileTypes: true });
-  for (const directory of [packageRoot, ...entries.filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+  for (const directory of [packageRoot, ...entries.filter((entry) => !isPaperclipRoleSkillFamily(entry.name) && (entry.isDirectory() || entry.isSymbolicLink()))
     .map((entry) => path.join(packageRoot, entry.name))]) {
     await assertConfiguredSkillPath(directory, companyId);
     if ((await fs.lstat(directory)).isSymbolicLink()) {

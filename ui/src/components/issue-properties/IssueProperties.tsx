@@ -81,6 +81,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IssuePropertiesPlansTab } from "./IssuePropertiesPlansTab";
+import { managedTaskStatusOptions, useTaskReview } from "@/hooks/useTaskReview";
 import { IssuePropertiesArtifactsTab } from "./IssuePropertiesArtifactsTab";
 import { User, ArrowUpRight, Plus, X, GitBranch, FolderOpen, HardDrive, Check, Clock, RotateCcw, Loader2, CheckCircle2, ArchiveRestore, ChevronLeft } from "lucide-react";
 import { InlineEntitySelector, type InlineEntityOption } from "../InlineEntitySelector";
@@ -244,6 +245,8 @@ export function IssueProperties({
   const { selectedCompanyId } = useCompany();
   const { isMobile } = useSidebar();
   const queryClient = useQueryClient();
+  const taskReview = useTaskReview(issue);
+  const statusOptions = managedTaskStatusOptions(issue.status, taskReview);
   const companyId = issue.companyId ?? selectedCompanyId;
   const { data: experimentalSettings } = useQuery({
     queryKey: queryKeys.instance.experimentalSettings,
@@ -298,6 +301,7 @@ export function IssueProperties({
   );
   const hasPlanTab =
     Boolean(paneTabPlanDocument)
+    || Boolean(taskReview.data?.submission?.plan)
     || (paneTabAcceptedPlans?.length ?? 0) > 0
     || paneTabStandaloneDocuments.length > 0;
   // Artifacts covers the same three sources the tab body composes: work
@@ -1948,7 +1952,8 @@ export function IssueProperties({
             externalConversationState={issue.externalConversationState}
             glyphContainerClassName="inline-flex size-6 shrink-0 items-center justify-center"
             blockerAttention={issue.blockerAttention}
-            onChange={(status) => onUpdate({ status })}
+            statusOptions={statusOptions}
+            onChange={statusOptions?.length === 0 ? undefined : (status) => onUpdate({ status })}
             showLabel
           />
         </PropertyRow>

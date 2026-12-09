@@ -349,6 +349,7 @@
   --status-task-done: #22c55e;
   --status-task-blocked: #dc2626;
   --status-task-cancelled: #a8aeb2;
+  --status-task-failed: var(--destructive);
 
   /* Task status ICON hues (PAP-238 3b) — AA-tuned (every glyph ≥ 3:1 against
      its surface, WCAG 2.1 AA, both modes). Distinct from the
@@ -368,6 +369,7 @@
   --status-task-icon-done: #16a34a;       /* green darkened — clears 3:1 */
   --status-task-icon-blocked: var(--status-task-blocked);         /* #dc2626 both modes */
   --status-task-icon-cancelled: #52585d;
+  --status-task-icon-failed: var(--destructive);
   --status-task-icon-in_queue: var(--status-task-icon-in_progress); /* blocked shape, same mode-aware blue */
 
   --folder-color-indigo: #6366f1;
@@ -900,7 +902,7 @@ select:where(:not([multiple]):not(.appearance-none)):where(:not([size]), [size="
 
 /* Mobile collection toolbars and square agent actions. */
 @media (width < 40rem) {
-  [role="toolbar"][aria-label="Inbox controls"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+  [role="toolbar"][aria-label="Tasks controls"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
     bottom: var(--spacing);
   }
 

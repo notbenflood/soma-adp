@@ -206,6 +206,10 @@ import { IssueFieldChangeReceipt } from "../components/IssueFieldChangeReceipt";
 import { IssueWriteDenialNotice } from "../components/IssueWriteDenialNotice";
 import { issueWriteDenialForActivity } from "../lib/issue-write-denial-activity";
 import { IssueRelatedWorkPanel } from "../components/IssueRelatedWorkPanel";
+import { TaskReviewPanel } from "../components/issue-properties/TaskReviewPanel";
+import { OperatorBlockerAction } from "../components/OperatorBlockerAction";
+import { managedTaskStatusOptions, useTaskReview } from "@/hooks/useTaskReview";
+import { isTerminalTaskStatus } from "@/lib/issue-status";
 import {
   IssueMonitorBanner,
   IssueMonitorComposerStrip,
@@ -3100,6 +3104,8 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     if (issueId) void prefetchIssueThread(queryClient, issueId);
   }, [issueId, queryClient]);
   const issue = queriedIssue ?? conversation?.issue ?? draftIssue;
+  const taskReview = useTaskReview(issue);
+  const statusOptions = issue ? managedTaskStatusOptions(issue.status, taskReview) : undefined;
   const taskRetry = useTaskRetry(issue ?? undefined);
   const resolveWritableIssueId = async () => {
     if (!conversation) return issueId!;
@@ -5558,6 +5564,8 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
   ]);
 
   const relatedWork = issue?.relatedWork;
+  const relatedWorkIssueId = issue?.id;
+  const relatedWorkBlockers = issue?.blockedBy;
   const {
     isEnabled: externalObjectsEnabled,
     groups: relatedExternalObjects,
@@ -5568,6 +5576,8 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
   const relatedWorkTab = useMemo(() => (
     <IssueRelatedWorkPanel
       relatedWork={relatedWork}
+      issueId={relatedWorkIssueId}
+      blockers={relatedWorkBlockers}
       externalObjectsEnabled={externalObjectsEnabled}
       externalObjects={externalObjectsEnabled ? relatedExternalObjects : undefined}
       externalObjectsLoading={externalObjectsEnabled ? relatedExternalObjectsLoading : undefined}
@@ -5575,7 +5585,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       onRetryExternalObjects={externalObjectsEnabled ? retryRelatedExternalObjects : undefined}
     />
   ), [
-    relatedWork, externalObjectsEnabled, relatedExternalObjects, relatedExternalObjectsLoading,
+    relatedWork, relatedWorkIssueId, relatedWorkBlockers, externalObjectsEnabled, relatedExternalObjects, relatedExternalObjectsLoading,
     relatedExternalObjectsError, retryRelatedExternalObjects,
   ]);
 
@@ -6698,8 +6708,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     canShowSubtreeControls && activePauseHold?.isRoot === true;
   const canRestoreSubtree =
     canShowSubtreeControls && activeCancelHolds.length > 0;
-  const isTerminalIssue =
-    issue.status === "done" || issue.status === "cancelled";
+  const isTerminalIssue = isTerminalTaskStatus(issue.status);
   const isAgentOwnedNonTerminalIssue =
     Boolean(issue.assigneeAgentId) && !isTerminalIssue;
   const canPauseLeafWork =
@@ -6780,7 +6789,8 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       blockerAttention={issue.blockerAttention}
       needsViewerDecision={needsViewerDecision}
       showLabel={needsViewerDecision || issue.status === "blocked"}
-      onChange={(status) => updateIssue.mutate({ status })}
+      statusOptions={statusOptions}
+      onChange={statusOptions?.length === 0 ? undefined : (status) => updateIssue.mutate({ status })}
     />
   );
 
@@ -7181,6 +7191,12 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
         >
           {/* Parent chain breadcrumb (redesign: rendered inside the thread viewport) */}
 
+          <OperatorBlockerAction
+            issue={issue}
+            userLabelById={userLabelMap}
+            className={cn(shellSectionClass, "max-h-48 shrink-0 overflow-y-auto rounded-md border px-3 py-2 text-sm")}
+          />
+
           <ExternallyConnectedTaskBanner
             className={shellSectionClass}
             key={issue.id}
@@ -7205,6 +7221,11 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
 
           {issue.status === "in_review" && issue.externalConversationState === "waiting" && (
             <p role="status" className="text-sm text-muted-foreground">Reply sent. Send a message to continue.</p>
+          )}
+          {resolvedDetailTab === "chat" && taskReview.data && (
+            <div className={shellSectionClass}>
+              <TaskReviewPanel key={issue.id} issue={issue} review={taskReview.data} />
+            </div>
           )}
 
           {issue.hiddenAt && (

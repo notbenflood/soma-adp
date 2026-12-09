@@ -83,7 +83,7 @@ export function ReportsToPicker({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-72 max-w-[calc(100vw-2rem)] p-0" align="start">
+      <PopoverContent className="w-72 max-w-(--sz-calc-4) p-0" align="start">
         {terminatedManager && (
           <p className="border-b px-3 py-2 text-xs text-muted-foreground">Current manager: {current.name} (terminated)</p>
         )}

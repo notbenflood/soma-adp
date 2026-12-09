@@ -44,8 +44,9 @@ export const AGENT_ADAPTER_TYPES = [
 ] as const;
 export type AgentAdapterType = (typeof AGENT_ADAPTER_TYPES)[number] | (string & {});
 
-export const AGENT_ROLES = [
-  "ceo",
+export const WORKFLOW_AGENT_ROLES = ["ceo", "manager", "worker", "advisor"] as const;
+
+const SPECIALTY_AGENT_ROLES = [
   "cto",
   "cmo",
   "cfo",
@@ -58,10 +59,15 @@ export const AGENT_ROLES = [
   "researcher",
   "general",
 ] as const;
+export const EXTERNAL_AGENT_ROLES = ["ceo", ...SPECIALTY_AGENT_ROLES] as const;
+export const AGENT_ROLES = [...WORKFLOW_AGENT_ROLES, ...SPECIALTY_AGENT_ROLES] as const;
 export type AgentRole = (typeof AGENT_ROLES)[number];
 
 export const AGENT_ROLE_LABELS: Record<AgentRole, string> = {
   ceo: "CEO",
+  manager: "Manager",
+  worker: "Worker",
+  advisor: "Advisor",
   cto: "CTO",
   cmo: "CMO",
   cfo: "CFO",
@@ -236,6 +242,7 @@ export const ISSUE_STATUSES = [
   "done",
   "blocked",
   "cancelled",
+  "failed",
 ] as const;
 export type IssueStatus = (typeof ISSUE_STATUSES)[number];
 
@@ -243,10 +250,11 @@ export const ISSUE_STATUS_LABELS: Record<IssueStatus, string> = {
   backlog: "Inbox",
   todo: "Up Next",
   in_progress: "In Progress",
-  blocked: "Needs Input",
+  blocked: "Blocked",
   in_review: "Ready for Review",
   done: "Complete",
   cancelled: "Cancelled",
+  failed: "Failed",
 };
 
 export const INBOX_MINE_ISSUE_STATUSES = [

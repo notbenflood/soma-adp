@@ -10,7 +10,8 @@ export type NativeAuthoritativeIssueStatus =
   | "in_review"
   | "blocked"
   | "done"
-  | "cancelled";
+  | "cancelled"
+  | "failed";
 
 export type NativeGovernanceGate = {
   kind: "approval" | "interaction" | "execution_stage";
@@ -132,7 +133,7 @@ export function arbitrateNativeStatus(input: {
   agentId: string;
   priorIssueStatus: NativeAuthoritativeIssueStatus;
 }): NativeStatusDecision {
-  if (["done", "cancelled"].includes(input.priorIssueStatus)) {
+  if (["done", "cancelled", "failed"].includes(input.priorIssueStatus)) {
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
       statusAction: "preserve",

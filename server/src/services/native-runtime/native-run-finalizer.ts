@@ -1,4 +1,5 @@
 import { notifyExecutionRunWork } from "../execution-control-notifications.js";
+import { getManagedTaskParent } from "../manager-task-scope.js";
 import { reconcileMuseNativeTerminalRun } from "./muse-terminal-reconciliation.js";
 import { assertNativeCaseHandoffResult } from "./native-case-handoff.js";
 import { scheduledIssueMonitorWait } from "../issue-monitors.js";
@@ -106,7 +107,18 @@ export async function checkNativeTaskCompletion(input: {
   const { db, issue, run, decision } = input;
   if (decision.statusAction !== "done" || issue.originKind !== "manual" ||
     isConversation(issue) || isExternalChatPresentationContext(run.contextSnapshot) ||
-    ["done", "cancelled"].includes(issue.status)) return { decision };
+    ["done", "cancelled", "failed"].includes(issue.status)) return { decision };
+
+  if (await getManagedTaskParent(db, issue)) {
+    return {
+      decision: {
+        ...decision,
+        statusAction: "preserve",
+        toStatus: authoritativeStatus(issue.status),
+        reasonCode: "manager_task_submission_required",
+      },
+    };
+  }
 
   const goal = await runnerGoalService(db).projection(run.companyId, issue.id, run.agentId);
   if (input.reportedDisposition === "done" && issue.assigneeAgentId === run.agentId &&
@@ -144,6 +156,7 @@ function authoritativeStatus(value: string): NativeAuthoritativeIssueStatus {
       "blocked",
       "done",
       "cancelled",
+      "failed",
     ].includes(value)
   ) {
     throw new Error("native_issue_status_invalid");

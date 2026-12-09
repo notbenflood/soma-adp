@@ -84,6 +84,7 @@ export const sessionCodec: AdapterSessionCodec = {
     const codexHome = readNonEmptyString(record.codexHome);
     const codexHistoryScope = readNonEmptyString(record.codexHistoryScope);
     const nativeCodexHome = readNonEmptyString(record.nativeCodexHome);
+    const codexInstructionsFingerprint = readNonEmptyString(record.codexInstructionsFingerprint);
     const repoUrl = readNonEmptyString(record.repoUrl) ?? readNonEmptyString(record.repo_url);
     const repoRef = readNonEmptyString(record.repoRef) ?? readNonEmptyString(record.repo_ref);
     return {
@@ -92,6 +93,7 @@ export const sessionCodec: AdapterSessionCodec = {
       ...(codexHome ? { codexHome } : {}),
       ...(codexHistoryScope ? { codexHistoryScope } : {}),
       ...(nativeCodexHome ? { nativeCodexHome } : {}),
+      ...(codexInstructionsFingerprint ? { codexInstructionsFingerprint } : {}),
       ...(workspaceId ? { workspaceId } : {}),
       ...(repoUrl ? { repoUrl } : {}),
       ...(repoRef ? { repoRef } : {}),
@@ -109,6 +111,7 @@ export const sessionCodec: AdapterSessionCodec = {
     const codexHome = readNonEmptyString(params.codexHome);
     const codexHistoryScope = readNonEmptyString(params.codexHistoryScope);
     const nativeCodexHome = readNonEmptyString(params.nativeCodexHome);
+    const codexInstructionsFingerprint = readNonEmptyString(params.codexInstructionsFingerprint);
     const repoUrl = readNonEmptyString(params.repoUrl) ?? readNonEmptyString(params.repo_url);
     const repoRef = readNonEmptyString(params.repoRef) ?? readNonEmptyString(params.repo_ref);
     return {
@@ -117,6 +120,7 @@ export const sessionCodec: AdapterSessionCodec = {
       ...(codexHome ? { codexHome } : {}),
       ...(codexHistoryScope ? { codexHistoryScope } : {}),
       ...(nativeCodexHome ? { nativeCodexHome } : {}),
+      ...(codexInstructionsFingerprint ? { codexInstructionsFingerprint } : {}),
       ...(workspaceId ? { workspaceId } : {}),
       ...(repoUrl ? { repoUrl } : {}),
       ...(repoRef ? { repoRef } : {}),

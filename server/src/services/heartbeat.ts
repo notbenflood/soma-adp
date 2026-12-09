@@ -1,4 +1,5 @@
 import { DELIVERY_QUEUES } from "./delivery-work-notifications.js";
+import { ISSUE_BLOCKERS_RESOLVED_WAKE_REASON } from "./issue-dependency-wakeups.js";
 import { writeExecutionControl } from "./execution-control-notifications.js";
 import { readFreshWorkspaceReadiness } from "./fresh-workspace-continuation.js";
 import { promptInjectionPreventionService } from "./prompt-injection-prevention.js";
@@ -2848,7 +2849,9 @@ export function heartbeatService(
           return { dispatched: false };
         }
         const enforceContinuationOwnership = Boolean(issueId && (isResolvedInteractionContinuationWakeContext(context) ||
+          context.wakeReason === ISSUE_BLOCKERS_RESOLVED_WAKE_REASON ||
           typeof context.workspaceReconstructionActionId === "string" ||
+          Boolean(context.taskRecord) ||
           ["native_safe_replacement", "native_provider_overloaded"].includes(run.scheduledRetryReason ?? "")));
         if (issueId && enforceContinuationOwnership) {
           await options.beforeResolvedInteractionContinuationDispatchCheck?.({ runId: run.id, issueId });
@@ -2860,6 +2863,8 @@ export function heartbeatService(
           expectedStatus: "running",
           reservationId: reservation.id,
           enforceContinuationOwnership,
+          preparedTaskSessionIds: [runtimeForAdapter.sessionDisplayId, runtimeForAdapter.sessionId]
+            .filter((value): value is string => typeof value === "string" && value.length > 0),
           ...(runOptions.nativeLeaseOwner ? { recoveryLeaseOwner: runOptions.nativeLeaseOwner } : {}),
           // The gate persists admission under the ownership lock, then invokes
           // this callback after commit so provider I/O holds no accounting lock.

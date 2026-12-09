@@ -14,8 +14,11 @@ it("renders original destination icons, configured project tile, and no primary 
   expect(host.querySelector('a[href="/routines"] .lucide-repeat')).not.toBeNull();
   expect(host.querySelector('a[href="/artifacts"] .lucide-package')).not.toBeNull();
   expect(host.querySelector('a[href="/company/settings"]')).toBeNull();
-  expect(host.querySelector('a[href="/issues"]')).toBeNull();
-  expect(host.querySelector('a[href="/inbox"]')).not.toBeNull();
+  const tasks = host.querySelectorAll('a[href="/issues"]');
+  expect(tasks).toHaveLength(1);
+  expect(tasks[0].textContent).toBe("Tasks");
+  expect(tasks[0].querySelector(".lucide-circle-check")).not.toBeNull();
+  expect(host.querySelector('a[href="/inbox"]')).toBeNull();
   expect([...host.querySelectorAll("a")].filter(a => ["/approvals/pending","/routines","/artifacts"].includes(a.getAttribute("href")!)).map(a=>a.textContent)).toEqual(["Approvals","Artifacts","Routines"]);
   expect(host.querySelector('.lucide-rocket')).not.toBeNull();
   expect(host.querySelector('img[src="/project-images/green-teal.jpg"]')).not.toBeNull();

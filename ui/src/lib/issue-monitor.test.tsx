@@ -162,7 +162,7 @@ describe("deriveMonitorState", () => {
     }, now)).toMatchObject({ state: "overdue", source: "scheduled-retry" });
   });
 
-  it.each(["done", "cancelled"])("ignores stale monitor and retry schedules on %s tasks", (status) => {
+  it.each(["done", "cancelled", "failed"])("ignores stale monitor and retry schedules on %s tasks", (status) => {
     const scheduledRetry = { status: "scheduled_retry" as const, scheduledRetryAt: "2026-07-17T19:58:00.000Z" };
     expect(deriveMonitorState({ status, scheduledRetry }, now)).toMatchObject({ state: "none", nextCheckAt: null });
     expect(deriveMonitorState({ status, monitorNextCheckAt: scheduledRetry.scheduledRetryAt }, now))

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import {
   documentAnnotationComments,
@@ -363,7 +363,7 @@ export function issueReferenceService(db: Db) {
             matchedText: issueReferenceMentions.matchedText,
           })
           .from(issueReferenceMentions)
-          .innerJoin(issues, eq(issueReferenceMentions.targetIssueId, issues.id))
+          .innerJoin(issues, and(eq(issueReferenceMentions.targetIssueId, issues.id), eq(issues.companyId, issue.companyId)))
           .where(and(
             eq(issueReferenceMentions.companyId, issue.companyId),
             eq(issueReferenceMentions.sourceIssueId, issueId),
@@ -383,7 +383,7 @@ export function issueReferenceService(db: Db) {
             matchedText: issueReferenceMentions.matchedText,
           })
           .from(issueReferenceMentions)
-          .innerJoin(issues, eq(issueReferenceMentions.sourceIssueId, issues.id))
+          .innerJoin(issues, and(eq(issueReferenceMentions.sourceIssueId, issues.id), eq(issues.companyId, issue.companyId)))
           .where(and(
             eq(issueReferenceMentions.companyId, issue.companyId),
             eq(issueReferenceMentions.targetIssueId, issueId),
@@ -431,6 +431,46 @@ export function issueReferenceService(db: Db) {
       };
   }
 
+  async function listTaskEvidenceReferences(companyId: string, issueId: string) {
+    const mentions = issueReferenceMentions;
+    const read = (direction: "inbound" | "outbound") => {
+      const inbound = direction === "inbound";
+      const task = inbound ? mentions.targetIssueId : mentions.sourceIssueId;
+      const related = inbound ? mentions.sourceIssueId : mentions.targetIssueId;
+      return db.select({
+        issueId: issues.id,
+        title: issues.title,
+        identifier: issues.identifier,
+        sourceIssueId: mentions.sourceIssueId,
+        sourceKind: mentions.sourceKind,
+        sourceRecordId: mentions.sourceRecordId,
+        documentKey: mentions.documentKey,
+        commentId: issueComments.id,
+        annotationThreadId: documentAnnotationComments.threadId,
+      }).from(mentions).innerJoin(issues, and(
+        eq(related, issues.id),
+        eq(issues.companyId, companyId),
+        isNull(issues.hiddenAt),
+        isNull(issues.harnessKind),
+        isNull(issues.conversationAgentId),
+      )).leftJoin(issueComments, and(
+        eq(issueComments.id, mentions.sourceRecordId),
+        eq(issueComments.issueId, mentions.sourceIssueId),
+        eq(issueComments.companyId, companyId),
+        isNull(issueComments.deletedAt),
+      )).leftJoin(documentAnnotationComments, and(
+        eq(documentAnnotationComments.id, mentions.sourceRecordId),
+        eq(documentAnnotationComments.issueId, mentions.sourceIssueId),
+        eq(documentAnnotationComments.companyId, companyId),
+      )).where(and(
+        eq(mentions.companyId, companyId),
+        eq(task, issueId),
+      )).orderBy(desc(mentions.updatedAt), asc(mentions.id)).limit(6);
+    };
+    const [outbound, inbound] = await Promise.all([read("outbound"), read("inbound")]);
+    return [...outbound, ...inbound];
+  }
+
   return {
     syncIssue,
     syncComment,
@@ -441,6 +481,7 @@ export function issueReferenceService(db: Db) {
     syncAllForIssue,
     syncAllForCompany,
     listIssueReferenceSummary,
+    listTaskEvidenceReferences,
     diffIssueReferenceSummary: diffIssueSummaries,
     emptySummary,
   };

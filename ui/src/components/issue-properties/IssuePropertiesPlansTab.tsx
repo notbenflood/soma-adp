@@ -7,7 +7,9 @@ import { IssuePlanDecompositionsSection } from "@/components/IssuePlanDecomposit
 import { MarkdownBody } from "@/components/MarkdownBody";
 import { DocumentAnnotationsCountChip, IssueDocumentAnnotations } from "@/components/IssueDocumentAnnotations";
 import { useIssuePlanDocument } from "@/hooks/useIssuePlanDocument";
+import { useTaskReview } from "@/hooks/useTaskReview";
 import { useLocation } from "@/lib/router";
+import { TaskRevisionContent } from "./TaskRevisionContent";
 
 interface IssuePropertiesPlansTabProps {
   issue: Issue;
@@ -26,6 +28,17 @@ function hasPendingPlanConfirmation(interactions: IssueThreadInteraction[] | und
   );
 }
 
+function approvedPlanRevision(issueId: string, interactions: IssueThreadInteraction[] | undefined) {
+  const approved = (interactions ?? []).flatMap(interaction => {
+    if (interaction.kind !== "request_confirmation" || interaction.status !== "accepted") return [];
+    const target = interaction.payload.target;
+    if (target?.type !== "issue_document" || target.key !== "plan" || !target.revisionId ||
+        (target.issueId && target.issueId !== issueId)) return [];
+    return [{ revisionId: target.revisionId, timestamp: new Date(interaction.resolvedAt ?? interaction.createdAt).getTime() }];
+  });
+  return approved.sort((a, b) => b.timestamp - a.timestamp)[0]?.revisionId;
+}
+
 /**
  * Plans tab of the properties pane.
  *
@@ -37,6 +50,7 @@ function hasPendingPlanConfirmation(interactions: IssueThreadInteraction[] | und
  */
 export function IssuePropertiesPlansTab({ issue }: IssuePropertiesPlansTabProps) {
   const { data: planDocument, isLoading: planDocumentLoading } = useIssuePlanDocument(issue.id);
+  const { data: review } = useTaskReview(issue);
   const location = useLocation();
   const [annotationPanelOpen, setAnnotationPanelOpen] = useState(false);
   const { data } = useQuery({
@@ -49,8 +63,12 @@ export function IssuePropertiesPlansTab({ issue }: IssuePropertiesPlansTabProps)
   });
   const hasPlans = (data?.length ?? 0) > 0;
   const pendingPlanConfirmation = hasPendingPlanConfirmation(interactions);
+  const localApprovalRevision = approvedPlanRevision(issue.id, interactions);
+  const submittedPlan = review?.submission?.plan;
+  const approved = submittedPlan ?? (localApprovalRevision ? { issueId: issue.id, revisionId: localApprovalRevision } : null);
+  const latestMatchesApproval = approved?.issueId === issue.id && approved.revisionId === planDocument?.latestRevisionId;
 
-  if (!planDocument && !hasPlans) {
+  if (!planDocument && !hasPlans && !approved) {
     return (
       <div className="px-1 py-6 text-sm text-muted-foreground">
         {planDocumentLoading ? (
@@ -77,8 +95,15 @@ export function IssuePropertiesPlansTab({ issue }: IssuePropertiesPlansTabProps)
           conversation thread (PAP-418). This tab now only shows the plan itself
           and its accepted-revision history, so there is no second surface to
           approve from. */}
+      {approved && !latestMatchesApproval && (
+        <section className="space-y-2" aria-label={submittedPlan ? "Approved plan for this submission" : "Approved plan"}>
+          <h3 className="text-sm font-semibold">{submittedPlan ? "Approved plan for this submission" : "Approved plan"}</h3>
+          <TaskRevisionContent issueId={approved.issueId} docKey="plan" revisionId={approved.revisionId} />
+        </section>
+      )}
       {planDocument ? (
         <section data-testid="issue-plan-document" className="space-y-2">
+          {approved && <h3 className="text-sm font-semibold">{latestMatchesApproval ? "Approved plan" : "Latest plan revision"}</h3>}
           <div className="flex items-center gap-1 text-xs text-muted-foreground">
             {`Revision ${planDocument.latestRevisionNumber ?? 1} · updated ${new Date(planDocument.updatedAt).toLocaleString([], {
               month: "short",

@@ -12,7 +12,7 @@ import { agentStatusVar, taskStatusVar } from "../lib/status-colors";
 describe("IssueStatusBadge", () => {
   it.each([
     ["backlog", "Inbox"], ["todo", "Up Next"], ["in_progress", "In Progress"],
-    ["blocked", "Needs Input"], ["in_review", "Ready for Review"], ["done", "Done"], ["cancelled", "Cancelled"],
+    ["blocked", "Blocked"], ["in_review", "Ready for Review"], ["done", "Complete"], ["cancelled", "Cancelled"], ["failed", "Failed"],
   ])("labels persisted task status %s as %s", (status, label) => {
     expect(renderToStaticMarkup(<IssueStatusBadge status={status} />)).toContain(`>${label}<`);
   });

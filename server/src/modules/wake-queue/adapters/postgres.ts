@@ -1,4 +1,6 @@
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "../../../services/delivery-work-notifications.js";
+import { ISSUE_BLOCKERS_RESOLVED_WAKE_REASON } from "../../../services/issue-dependency-wakeups.js";
+import { hasPendingTaskDecision } from "../../../services/task-status-reconciliation.js";
 import { isAcknowledgedNativeReassignmentStop, isAcknowledgedNativeStop } from "../../../services/acknowledged-native-stop.js";
 import { readRunCancellation } from "../../../services/run-cancellation.js";
 import { isCompletedOnboardingHandoffWake } from "../../../services/chat-completion-delivery.js";
@@ -238,6 +240,21 @@ function buildTransaction(tx: Db, deps: WakeQueuePostgresAdapterDeps, db: Db, ru
           .then((rows) => rows[0] ?? null);
         if (!row) return null;
         const candidate = toDeferredWakeCandidate(row);
+        if ((candidate.wakeReason ?? candidate.reason) === ISSUE_BLOCKERS_RESOLVED_WAKE_REASON &&
+            !hasInteractionContinuationWakeContext(candidate.deferredContextSeed) &&
+            candidate.queuedCommentIds.length === 0 &&
+            await hasPendingTaskDecision(tx, companyId, issueId, null)) {
+          const now = new Date();
+          await tx.update(agentWakeupRequests).set({
+            status: "skipped", finishedAt: now, updatedAt: now,
+            error: "Dependency wake is waiting for an authorized task decision.",
+          }).where(and(
+            eq(agentWakeupRequests.companyId, companyId),
+            eq(agentWakeupRequests.id, row.id),
+            eq(agentWakeupRequests.status, DEFERRED_WAKE_STATUS),
+          ));
+          continue;
+        }
         try {
           const authorizedFailedChatRetry = await authorizeFailedChatRunRetryWake(
             db,
