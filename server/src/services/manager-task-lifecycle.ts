@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { activityLog, documentRevisions, heartbeatRuns, issueDocuments, issues, type Db } from "@paperclipai/db";
 import { z } from "zod";
+import { taskCheckReportsSchema } from "@paperclipai/shared";
 import { parseObject } from "../adapters/utils.js";
 import { conflict, forbidden, unprocessable } from "../errors.js";
 import type { ReviewScope } from "./manager-task-scope.js";
 import { getApprovedTaskPlan } from "./task-plan-context.js";
 import { resolveIssuedTaskAssignment } from "./task-record-context.js";
 import { TASK_RESULT_READY_ACTION } from "./task-status-reconciliation.js";
+import { managerReviewCheckNumbersMatchAssignment } from "./manager-task-evidence.js";
 
 const statusVersion = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const evidenceRevisionIds = z.array(z.string().uuid()).min(1).max(12)
@@ -18,6 +20,8 @@ export const managerTaskSubmissionSchema = z.object({
   expectedStatusVersion: statusVersion,
   assignmentRevisionId: z.string().uuid(),
   evidenceRevisionIds,
+  artifactRevisionId: z.string().uuid().optional(),
+  checks: taskCheckReportsSchema.optional(),
 }).strict();
 
 const reviewRequest = z.object({
@@ -27,7 +31,9 @@ const reviewRequest = z.object({
 const submissionActivityId = z.string().uuid();
 export const managerTaskReviewSchema = z.discriminatedUnion("action", [
   reviewRequest.extend({ action: z.literal("start"), submissionActivityId }).strict(),
-  reviewRequest.extend({ action: z.literal("accept"), submissionActivityId }).strict(),
+  reviewRequest.extend({
+    action: z.literal("accept"), submissionActivityId, verification: taskCheckReportsSchema.optional(),
+  }).strict(),
   reviewRequest.extend({
     action: z.literal("return_for_correction"),
     submissionActivityId,
@@ -74,6 +80,7 @@ export async function assertTaskEvidenceRevisions(
 ) {
   const revisions = await db.select({
     id: documentRevisions.id,
+    documentId: documentRevisions.documentId,
     key: issueDocuments.key,
     createdByAgentId: documentRevisions.createdByAgentId,
     createdByRunId: documentRevisions.createdByRunId,
@@ -115,10 +122,18 @@ export async function resolveManagedSubmissionDetails(db: Db, task: Task, submis
   ))) {
     throw conflict("The Worker run must reference its exact approved plan revision.");
   }
-  const [handoff] = await assertTaskEvidenceRevisions(db, task, submission.evidenceRevisionIds);
+  const revisions = await assertTaskEvidenceRevisions(db, task, submission.evidenceRevisionIds);
+  const [handoff] = revisions;
   if (handoff?.createdByAgentId !== task.assigneeAgentId ||
       (handoff.createdByRunId && handoff.createdByRunId !== runId)) {
     throw unprocessable("The first evidence revision must be the assigned Worker's result handoff.");
+  }
+  if (submission.artifactRevisionId && !revisions.some(revision =>
+    revision.id === submission.artifactRevisionId && revision.documentId !== handoff.documentId)) {
+    throw unprocessable("The submitted artifact must be a pinned task revision distinct from the result handoff.");
+  }
+  if (!managerReviewCheckNumbersMatchAssignment(submission.checks ?? [], assignment)) {
+    throw unprocessable("Report only acceptance checks from the exact issued assignment.");
   }
   return {
     previousStatusVersion: task.statusVersion,
@@ -127,6 +142,8 @@ export async function resolveManagedSubmissionDetails(db: Db, task: Task, submis
     plan: planRef.data,
     originalAssignmentPlan: assignment.plan,
     evidenceRevisionIds: submission.evidenceRevisionIds,
+    ...(submission.artifactRevisionId ? { artifactRevisionId: submission.artifactRevisionId } : {}),
+    ...(submission.checks ? { checks: submission.checks } : {}),
   };
 }
 

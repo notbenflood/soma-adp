@@ -10,11 +10,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useIssueDocuments } from "@/hooks/useIssueDocuments";
 import { queryKeys } from "@/lib/queryKeys";
 import { Link } from "@/lib/router";
+import { collectTaskCheckReports, TaskCheckFields, TaskCheckSummary, type TaskCheckDrafts } from "./TaskCheckFields";
 import { TaskRevisionContent } from "./TaskRevisionContent";
 
 const actionLabels: Record<TaskReviewCapability, string> = {
   start: "Start review",
   accept: "Accept result",
+  verify_accept: "Verify and accept",
   return_for_correction: "Return for correction",
   cancel: "Cancel task",
   fail: "Mark failed",
@@ -25,6 +27,7 @@ const actionLabels: Record<TaskReviewCapability, string> = {
 const actionDescriptions: Record<TaskReviewCapability, string> = {
   start: "Record that review has started for the displayed submission.",
   accept: "Complete this task using the exact result shown for review.",
+  verify_accept: "Verify the outstanding checks for this artifact revision before completing the task.",
   return_for_correction: "Return the result to its Worker with a correction and the check to rerun.",
   cancel: "Close this task as Cancelled and preserve its evidence.",
   fail: "Close this task as Failed and preserve its evidence.",
@@ -51,11 +54,40 @@ function TaskReviewDialog({ issue, action, snapshot, current, close, onSaved, re
 }) {
   const issueId = issue.id;
   const client = useQueryClient();
-  const selectionRequired = action === "submit" || (action === "investigate" && !snapshot.submission?.evidenceRevisionIds.length);
-  const documents = useIssueDocuments(selectionRequired ? issueId : null);
+  const submitting = action === "submit";
+  const verifying = action === "verify_accept";
+  const selectionRequired = submitting || (action === "investigate" && !snapshot.submission?.evidenceRevisionIds.length);
+  const documents = useIssueDocuments(selectionRequired || verifying ? issueId : null);
   const [selection, setSelection] = useState<string[]>([]);
   const [handoff, setHandoff] = useState("");
+  const [artifact, setArtifact] = useState("");
+  const [drafts, setDrafts] = useState<TaskCheckDrafts>({});
   const inFlight = useRef(false);
+  const evidence = (documents.data ?? []).flatMap(doc => doc.latestRevisionId
+    ? [{ key: doc.key, revisionId: doc.latestRevisionId, label: `${doc.title ?? doc.key} · Revision ${doc.latestRevisionNumber}` }]
+    : []);
+  const checks = submitting ? (snapshot.requiredChecks ?? [])
+    : verifying ? (snapshot.acceptance?.checks ?? []).filter(check => check.state !== "passed") : [];
+  const artifactRevisionId = verifying
+    ? (snapshot.acceptance?.artifactRevisionId ?? snapshot.submission?.artifactRevisionId ?? "")
+    : artifact;
+  const submittedDocuments = snapshot.submission?.evidence ?? [];
+  const handoffRevisionId = snapshot.submission?.evidenceRevisionIds[0];
+  const reservedDocumentKeys = new Set(submittedDocuments.filter(doc =>
+    doc.revisionId === handoffRevisionId || doc.revisionId === artifactRevisionId).map(doc => doc.key));
+  const checkEvidence = evidence.filter(doc => doc.revisionId !== handoff && doc.revisionId !== artifactRevisionId &&
+    (!verifying || (!snapshot.submission?.evidenceRevisionIds.includes(doc.revisionId) && !reservedDocumentKeys.has(doc.key))));
+  const reports = collectTaskCheckReports(checks, drafts, artifactRevisionId, checkEvidence, verifying);
+  const linkedEvidence = new Set([handoff, artifact, ...(reports ?? []).map(report => report.evidenceRevisionId ?? "")].filter(Boolean));
+  const submittedEvidence = [...new Set([...linkedEvidence, ...selection])];
+  const validWorkerSubmission = Boolean(snapshot.issuedAssignmentRevisionId && evidence.some(doc => doc.revisionId === handoff)) &&
+    (!artifact || (artifact !== handoff && evidence.some(doc => doc.revisionId === artifact))) &&
+    reports !== null && submittedEvidence.length <= 12;
+  const validVerification = Boolean(snapshot.submission && artifactRevisionId && reports?.length);
+  function changeArtifact(revisionId: string) {
+    setArtifact(revisionId);
+    setDrafts({});
+  }
   const save = useMutation({
     mutationFn: async (input: FormData | null) => {
       const field = (name: string) => String(input?.get(name) ?? "").trim();
@@ -72,12 +104,14 @@ function TaskReviewDialog({ issue, action, snapshot, current, close, onSaved, re
         }
         return { ...body, requestId };
       };
-      if (action === "submit") {
-        if (!snapshot.issuedAssignmentRevisionId || !handoff) throw new Error("Select the result handoff revision.");
+      if (submitting) {
+        if (!snapshot.issuedAssignmentRevisionId || !validWorkerSubmission) throw new Error("Select the result handoff and complete the required check reports.");
         await issuesApi.submitTaskResult(issueId, {
           ...binding,
           assignmentRevisionId: snapshot.issuedAssignmentRevisionId,
-          evidenceRevisionIds: [handoff, ...selection.filter(id => id !== handoff)],
+          evidenceRevisionIds: submittedEvidence,
+          ...(artifact ? { artifactRevisionId: artifact } : {}),
+          ...(reports?.length ? { checks: reports } : {}),
         });
         return { text: "Result submitted for review." };
       }
@@ -93,15 +127,20 @@ function TaskReviewDialog({ issue, action, snapshot, current, close, onSaved, re
         command = { ...boundSubmission, action, reason: field("reason") };
       } else {
         if (!submissionActivityId) throw new Error("The current result is unavailable. Refresh the task.");
-        command = action === "return_for_correction"
-          ? {
+        if (action === "verify_accept") {
+          if (!validVerification || !reports) throw new Error("Complete the outstanding verification checks.");
+          command = { action: "accept", submissionActivityId, verification: reports };
+        } else if (action === "return_for_correction") {
+          command = {
             action, submissionActivityId, correction: field("correction"), checkToRerun: field("checkToRerun"),
             session: field("session") === "fresh" ? "fresh" : "resume",
-          }
-          : { action, submissionActivityId };
+          };
+        } else {
+          command = { action, submissionActivityId };
+        }
       }
       await issuesApi.reviewTaskResult(issueId, withRequestId({ ...binding, ...command }));
-      return { text: action === "return_for_correction" ? "Correction sent." : `${actionLabels[action]} recorded.` };
+      return { text: verifying ? "Result verified and accepted." : action === "return_for_correction" ? "Correction sent." : `${actionLabels[action]} recorded.` };
     },
     onSuccess: (notice) => {
       onSaved(notice);
@@ -122,10 +161,8 @@ function TaskReviewDialog({ issue, action, snapshot, current, close, onSaved, re
       }
     },
   });
-  const evidence = (documents.data ?? []).flatMap(doc => doc.latestRevisionId
-    ? [{ ...doc, latestRevisionId: doc.latestRevisionId }]
-    : []);
-  const ready = current && !save.isPending && (!selectionRequired || (action === "submit" ? Boolean(handoff) : selection.length > 0));
+  const ready = current && !save.isPending &&
+    (submitting ? validWorkerSubmission : verifying ? validVerification : !selectionRequired || selection.length > 0);
   const error = save.error?.message;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -134,7 +171,7 @@ function TaskReviewDialog({ issue, action, snapshot, current, close, onSaved, re
     save.mutate(new FormData(event.currentTarget));
   }
   return <Dialog open onOpenChange={open => { if (!open && !save.isPending) close(); }}>
-    <DialogContent>
+    <DialogContent className="max-h-(--sz-85vh) overflow-y-auto">
       <DialogHeader>
         <DialogTitle>{actionLabels[action]}</DialogTitle>
         <DialogDescription>{actionDescriptions[action]}</DialogDescription>
@@ -157,27 +194,54 @@ function TaskReviewDialog({ issue, action, snapshot, current, close, onSaved, re
         </>}
         {(action === "fail" || action === "cancel" || action === "investigate") && <ReviewField name="reason" label="Reason" />}
         {selectionRequired && <>
-          {action === "submit" && <label className="block space-y-1.5 text-sm">
+          {submitting && <label className="block space-y-1.5 text-sm">
             <span>Result handoff</span>
-            <NativeSelect value={handoff} onChange={event => setHandoff(event.target.value)}>
+            <NativeSelect value={handoff} required onChange={event => {
+              setHandoff(event.target.value);
+              if (event.target.value === artifact) changeArtifact("");
+            }}>
               <option value="">Select a saved revision</option>
-              {evidence.map(doc => <option key={doc.latestRevisionId} value={doc.latestRevisionId}>{doc.title ?? doc.key} · Revision {doc.latestRevisionNumber}</option>)}
+              {evidence.map(doc => <option key={doc.revisionId} value={doc.revisionId}>{doc.label}</option>)}
             </NativeSelect>
           </label>}
+          {submitting && evidence.length > 0 && <label className="block space-y-1.5 text-sm">
+            <span>{checks.length ? "Artifact revision" : "Artifact revision (optional)"}</span>
+            <NativeSelect aria-label="Artifact revision" value={artifact} required={checks.length > 0}
+              onChange={event => changeArtifact(event.target.value)}>
+              <option value="">Select a saved artifact revision</option>
+              {evidence.filter(doc => doc.revisionId !== handoff).map(doc => (
+                <option key={doc.revisionId} value={doc.revisionId}>{doc.label}</option>
+              ))}
+            </NativeSelect>
+          </label>}
+          {submitting && checks.length > 0 && artifact && <TaskCheckFields
+            checks={checks} drafts={drafts} artifactRevisionId={artifact} evidence={checkEvidence}
+            onDraftChange={(index, draft) => setDrafts(prev => ({ ...prev, [index]: draft }))}
+          />}
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Evidence revisions</legend>
+            <legend className="text-sm font-medium">{submitting && artifact ? "Additional evidence revisions" : "Evidence revisions"}</legend>
             {documents.isError ? <p role="alert" className="text-sm text-destructive">Could not load task documents.</p>
               : evidence.length === 0 && <p className="text-sm text-muted-foreground">{documents.isPending ? "Loading documents…" : "Save an evidence document on this task first."}</p>}
-            {evidence.filter(doc => doc.latestRevisionId !== handoff).map(doc => (
-              <label key={doc.latestRevisionId} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={selection.includes(doc.latestRevisionId)}
-                  disabled={!selection.includes(doc.latestRevisionId) && selection.filter(id => id !== handoff).length >= (action === "submit" ? 11 : 12)}
-                  onChange={event => setSelection(prev => event.target.checked ? [...prev, doc.latestRevisionId] : prev.filter(id => id !== doc.latestRevisionId))} />
-                {doc.title ?? doc.key} · Revision {doc.latestRevisionNumber}
+            {evidence.filter(doc => !linkedEvidence.has(doc.revisionId)).map(doc => (
+              <label key={doc.revisionId} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={selection.includes(doc.revisionId)}
+                  disabled={!selection.includes(doc.revisionId) && submittedEvidence.length >= 12}
+                  onChange={event => setSelection(prev => event.target.checked ? [...prev, doc.revisionId] : prev.filter(id => id !== doc.revisionId))} />
+                {doc.label}
               </label>
             ))}
+            {submitting && submittedEvidence.length > 12 &&
+              <p role="alert" className="text-sm text-destructive">Choose up to 12 evidence revisions including the handoff and artifact.</p>}
           </fieldset>
         </>}
+        {verifying && snapshot.submission && (artifactRevisionId && checks.length > 0
+          ? <>
+            {documents.isError && <p role="alert" className="text-sm text-destructive">Could not load task documents.</p>}
+            <TaskCheckFields checks={checks} drafts={drafts} artifactRevisionId={artifactRevisionId}
+              evidence={checkEvidence} submissionActivityId={snapshot.submission.activityId}
+              onDraftChange={(index, draft) => setDrafts(prev => ({ ...prev, [index]: draft }))} />
+          </>
+          : <p role="alert" className="text-sm text-destructive">The artifact or outstanding checks are unavailable. Refresh the task.</p>)}
         {!current && <p role="alert" className="text-sm text-destructive">The task or review changed. Reopen this action to review the current result.</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter className="justify-between sm:justify-between">
@@ -208,7 +272,7 @@ export function TaskReviewPanel({ issue, review }: {
   const evidence = submission?.evidence ?? [];
   const selected = evidence.find(entry => entry.revisionId === selectedEvidence) ?? evidence[0];
   const actions = synchronized ? (review.allowedActions ?? []).filter(action =>
-    submission || (action !== "start" && action !== "accept" && action !== "return_for_correction")) : [];
+    submission || (action !== "start" && action !== "accept" && action !== "verify_accept" && action !== "return_for_correction")) : [];
   if (!submission && actions.length === 0 && !correction && !dialog && !notice) return null;
 
   return <section aria-label="Task review" className="space-y-3 rounded-md border border-border p-3">
@@ -218,11 +282,15 @@ export function TaskReviewPanel({ issue, review }: {
         {evidence.length > 1 && <label className="block space-y-1.5 text-sm">
           <span>Evidence revision</span>
           <NativeSelect value={selected.revisionId} onChange={event => setSelectedEvidence(event.target.value)}>
-            {evidence.map((entry, index) => <option key={entry.revisionId} value={entry.revisionId}>{index === 0 ? "Result handoff" : entry.key}</option>)}
+            {evidence.map(entry => <option key={entry.revisionId} value={entry.revisionId}>
+              {entry.revisionId === submission.evidenceRevisionIds[0] ? "Result handoff"
+                : entry.revisionId === submission.artifactRevisionId ? `Artifact · ${entry.key}` : entry.key}
+            </option>)}
           </NativeSelect>
         </label>}
         <TaskRevisionContent issueId={issue.id} docKey={selected.key} revisionId={selected.revisionId} />
       </> : <p className="text-sm text-muted-foreground">The submitted handoff is unavailable.</p>}
+      {review.acceptance && <TaskCheckSummary acceptance={review.acceptance} evidence={evidence} onOpenEvidence={setSelectedEvidence} />}
     </>}
     {correction && synchronized && <dl className="space-y-2 text-sm">
       <div><dt className="font-medium">Correction</dt><dd className="whitespace-pre-wrap">{String(correction.correction ?? "")}</dd></div>
@@ -241,6 +309,7 @@ export function TaskReviewPanel({ issue, review }: {
     {dialog && <TaskReviewDialog issue={issue} action={dialog.action} snapshot={dialog.snapshot}
       current={synchronized && actions.includes(dialog.action) && review.statusVersion === dialog.snapshot.statusVersion
         && review.submission?.activityId === dialog.snapshot.submission?.activityId
+        && review.acceptance?.artifactRevisionId === dialog.snapshot.acceptance?.artifactRevisionId
         && review.issuedAssignmentRevisionId === dialog.snapshot.issuedAssignmentRevisionId}
       close={() => setDialog(null)} onSaved={setNotice} requests={requests.current} />}
   </section>;

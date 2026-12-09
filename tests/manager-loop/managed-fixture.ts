@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
+import type { TaskAcceptanceCriterion, TaskCheckReport } from "@paperclipai/shared";
 import type { Actor, Fixture, Task, Turn } from "./fixture.js";
 
 export const APPROVED_OUTCOME = "Export exactly one stable CSV row.";
@@ -43,13 +44,13 @@ export async function approvePlan(fixture: Fixture, root: Task) {
   return { issueId: root.id, revisionId: approved.latestRevisionId };
 }
 
-export async function issueAssignment(fixture: Fixture, root: Task, planRevisionId: string, engineerIds: string[], actor?: Actor) {
+export async function issueAssignment(fixture: Fixture, root: Task, planRevisionId: string, engineerIds: string[], actor?: Actor, acceptanceCriteria: TaskAcceptanceCriterion[] = [ACCEPTANCE_CHECK]) {
   const data = ok(await fixture.request("POST", `/issues/${root.id}/accepted-plan-decompositions`, {
     actor, body: {
       acceptedPlanRevisionId: planRevisionId,
       children: engineerIds.map((assigneeAgentId, index) => ({
         title: `Verify fixture export ${index + 1}`, description: "Use the scoped synthetic fixture.",
-        assigneeAgentId, acceptanceCriteria: [ACCEPTANCE_CHECK], status: actor ? "todo" : "backlog",
+        assigneeAgentId, acceptanceCriteria, status: actor ? "todo" : "backlog",
       })),
     },
   }));
@@ -58,7 +59,7 @@ export async function issueAssignment(fixture: Fixture, root: Task, planRevision
   return { assignmentRevisionId: data.decomposition.id as string, children };
 }
 
-export async function managedTree(fixture: Fixture, withSibling = false) {
+export async function managedTree(fixture: Fixture, withSibling = false, acceptanceCriteria?: TaskAcceptanceCriterion[]) {
   const companyId = await fixture.company();
   const ceo = await fixture.agent(companyId, "Fixture CEO", "ceo");
   const manager = await fixture.agent(companyId, "Engineering", "manager", ceo.id, "CTO");
@@ -68,7 +69,7 @@ export async function managedTree(fixture: Fixture, withSibling = false) {
   const root = await fixture.task(companyId, manager.id, "Engineering export plan");
   const siblingAgent = withSibling ? await fixture.agent(companyId, "Sibling specialist", "worker", manager.id) : null;
   const plan = await approvePlan(fixture, root);
-  const assignment = await issueAssignment(fixture, root, plan.revisionId, [engineer.id, ...(siblingAgent ? [siblingAgent.id] : [])]);
+  const assignment = await issueAssignment(fixture, root, plan.revisionId, [engineer.id, ...(siblingAgent ? [siblingAgent.id] : [])], undefined, acceptanceCriteria);
   await fixture.drain();
   const [child, sibling] = assignment.children;
   return { companyId, ceo, manager, optimizer, engineer, optimizationEngineer, root, siblingAgent, child: child!, sibling, plan, ...assignment };
@@ -91,9 +92,11 @@ export async function writeEvidence(fixture: Fixture, childId: string, actor: Ac
     actor, issueId: childId, key: "csv-artifact", baseRevisionId: base?.artifact, body: csv,
   });
   const revision = artifact.latestRevisionId;
+  const outcome = passed ? "passed" : "failed";
   const log = await writeDocument(fixture, {
     actor, issueId: childId, key: "check-output", baseRevisionId: base?.log,
-    body: `Artifact revision ${revision}. One check executed. ${passed ? "Passed." : "Failed. Expected fixture-id column."}`,
+    body: `<!-- paperclip-check-evidence ${JSON.stringify({ artifactRevisionId: revision, checks: [{ checkIndex: 1, outcome, executedCount: 1 }] })} -->\n` +
+      `Artifact revision ${revision}. One check executed. ${passed ? "Passed." : "Failed. Expected fixture-id column."}`,
   });
   const handoff = await writeDocument(fixture, {
     actor, issueId: childId, key: "result-handoff", baseRevisionId: base?.handoff,
@@ -102,14 +105,24 @@ export async function writeEvidence(fixture: Fixture, childId: string, actor: Ac
       `- ${ACCEPTANCE_CHECK} ${passed ? "Passed" : "Failed"}. [Check output](/api/issues/${childId}/documents/check-output/revisions/${log.latestRevisionId})\n\n` +
       `## Open items\n${first ? "Add the fixture ID column." : "None."}`,
   });
-  return { log: log.latestRevisionId, handoff: handoff.latestRevisionId, artifact: revision, evidenceRevisionIds: [handoff.latestRevisionId, revision, log.latestRevisionId] };
+  const checks: TaskCheckReport[] = [{
+    checkIndex: 1, artifactRevisionId: revision, method: "execution", outcome, evidenceRevisionId: log.latestRevisionId, executedCount: 1,
+  }];
+  return { log: log.latestRevisionId, handoff: handoff.latestRevisionId, artifact: revision, evidenceRevisionIds: [handoff.latestRevisionId, revision, log.latestRevisionId], checks };
 }
 
-export async function submit(fixture: Fixture, childId: string, actor: Actor, assignmentRevisionId: string, evidenceRevisionIds: string[]) {
+export async function submit(fixture: Fixture, childId: string, actor: Actor, assignmentRevisionId: string, evidence: {
+  evidenceRevisionIds: string[];
+  artifact?: string;
+  checks?: TaskCheckReport[];
+}) {
   return fixture.request("PATCH", `/issues/${childId}`, {
     actor, body: {
       status: "in_review",
-      submission: { expectedStatusVersion: (await fixture.issue(childId)).statusVersion, assignmentRevisionId, evidenceRevisionIds },
+      submission: {
+        expectedStatusVersion: (await fixture.issue(childId)).statusVersion, assignmentRevisionId,
+        evidenceRevisionIds: evidence.evidenceRevisionIds, artifactRevisionId: evidence.artifact, checks: evidence.checks,
+      },
     },
   });
 }

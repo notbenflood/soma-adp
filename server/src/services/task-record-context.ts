@@ -8,7 +8,14 @@ import {
   issues,
   type Db,
 } from "@paperclipai/db";
-import { isUuidLike } from "@paperclipai/shared";
+import {
+  isUuidLike,
+  taskAcceptanceCriterionSchema,
+  taskCheckKindSchema,
+  taskCheckReportsSchema,
+  type TaskAcceptanceCriterion,
+  type TaskCheckRequirement,
+} from "@paperclipai/shared";
 import { parseObject } from "../adapters/utils.js";
 import { redactQuarantinedBodyForHigherTrust } from "./source-trust.js";
 import { TASK_RESULT_READY_ACTION } from "./task-status-reconciliation.js";
@@ -39,7 +46,16 @@ export type IssuedTaskAssignment = {
   scopeAndConstraints: string | null;
   startingPoint: string | null;
   acceptanceChecks: string[];
+  requiredChecks: TaskCheckRequirement[];
 };
+
+export function taskCheckRequirements(criteria: readonly TaskAcceptanceCriterion[]): TaskCheckRequirement[] {
+  return criteria.map((criterion, index) => ({
+    checkIndex: index + 1,
+    description: typeof criterion === "string" ? criterion : criterion.description,
+    kind: typeof criterion === "string" ? null : criterion.kind,
+  }));
+}
 
 export function readTaskRecordWake(context: Record<string, unknown>): TaskRecordWake | null {
   const record = parseObject(context.taskRecord);
@@ -102,6 +118,11 @@ export async function resolveIssuedTaskAssignment(input: TaskScope & {
   if (issued) {
     const details = parseObject(issued.details);
     const acceptanceChecks = strings(details.acceptanceChecks);
+    const kinds = Array.isArray(details.acceptanceCheckKinds) ? details.acceptanceCheckKinds : [];
+    const requiredChecks = taskCheckRequirements(acceptanceChecks.map((description, index) => {
+      const kind = taskCheckKindSchema.safeParse(kinds[index]).data;
+      return kind ? { description, kind } : description;
+    }));
     return {
       revisionId: issued.id,
       plan: planRef(details.plan),
@@ -110,6 +131,7 @@ export async function resolveIssuedTaskAssignment(input: TaskScope & {
         ? withoutEmbeddedChecks(text(details.scopeAndConstraints)) : text(details.scopeAndConstraints),
       startingPoint: text(details.startingPoint),
       acceptanceChecks,
+      requiredChecks,
     };
   }
   const decomposition = issuePlanDecompositions;
@@ -131,7 +153,14 @@ export async function resolveIssuedTaskAssignment(input: TaskScope & {
   if (!batch || !Array.isArray(batch.childIds) || !Array.isArray(batch.children)) return null;
   const child = parseObject(batch.children[batch.childIds.indexOf(issueId)]);
   if (!Object.keys(child).length) return null;
-  const acceptanceChecks = strings(child.acceptanceCriteria);
+  const requiredChecks = taskCheckRequirements(Array.isArray(child.acceptanceCriteria)
+    ? child.acceptanceCriteria.flatMap(value => {
+        if (typeof value === "string") return value.trim() ? [value] : [];
+        const criterion = taskAcceptanceCriterionSchema.safeParse(value);
+        return criterion.success ? [criterion.data] : [];
+      })
+    : []);
+  const acceptanceChecks = requiredChecks.map(check => check.description);
   const description = text(child.description);
   return {
     revisionId: batch.id,
@@ -140,6 +169,7 @@ export async function resolveIssuedTaskAssignment(input: TaskScope & {
     scopeAndConstraints: acceptanceChecks.length ? withoutEmbeddedChecks(description) : description,
     startingPoint: null,
     acceptanceChecks,
+    requiredChecks,
   };
 }
 
@@ -147,7 +177,7 @@ export async function readTaskEvidenceRevisions(input: TaskScope & {
   revisionIds: readonly string[];
 }) {
   const revisionIds = [...new Set(input.revisionIds)];
-  if (revisionIds.length === 0 || revisionIds.length > 12 || revisionIds.some(id => !uuid(id))) return [];
+  if (revisionIds.length === 0 || revisionIds.length > 20 || revisionIds.some(id => !uuid(id))) return [];
   const rows = await input.db.select({
     id: documentRevisions.id,
     documentId: documents.id,
@@ -202,6 +232,8 @@ async function readTaskResult(input: TaskScope, activityId: string) {
     agentId: receipt.agentId,
     runId: receipt.runId,
     assignmentRevisionId,
+    artifactRevisionId: uuid(receipt.details?.artifactRevisionId),
+    checks: taskCheckReportsSchema.safeParse(receipt.details?.checks).data ?? [],
     assignment,
     planReference: plan,
     plan: plan ? await getApprovedTaskPlan({ ...input, ...plan }) : null,
@@ -228,7 +260,20 @@ export async function readAcceptedTaskResult(input: TaskScope) {
   if (!verdict) return null;
   const submissionId = uuid(verdict?.details?.submissionActivityId);
   const result = submissionId ? await readTaskResult(input, submissionId) : null;
-  return result?.handoff ? { verdictId: verdict.id, result } : null;
+  if (!result?.handoff) return null;
+  const verification = taskCheckReportsSchema.safeParse(verdict.details?.verification).data ?? [];
+  const originalEvidence = new Set(result.evidence.map(evidence => evidence.id));
+  const addedEvidence = await readTaskEvidenceRevisions({
+    ...input,
+    revisionIds: verification.flatMap(check =>
+      check.evidenceRevisionId && !originalEvidence.has(check.evidenceRevisionId) ? [check.evidenceRevisionId] : []),
+  });
+  return {
+    verdictId: verdict.id,
+    result,
+    verification,
+    verificationEvidence: addedEvidence.map(({ id, key, title, number }) => ({ id, key, title, number })),
+  };
 }
 
 export async function readTaskCheckpoint(input: TaskScope & {

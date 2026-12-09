@@ -34,12 +34,13 @@ import { getManagedTaskParent } from "../services/manager-task-scope.js";
 import { managerTaskCorrectionWake } from "../services/manager-task-wake.js";
 import { managerTaskSessionDecisionSchema, recordManagerTaskSessionDecision } from "../services/manager-task-session.js";
 import { getApprovedTaskPlan } from "../services/task-plan-context.js";
-import { readTaskEvidenceRevisions, resolveIssuedTaskAssignment } from "../services/task-record-context.js";
+import { resolveIssuedTaskAssignment, taskCheckRequirements } from "../services/task-record-context.js";
+import { evaluateManagerTaskEvidence, managerReviewCheckNumbersMatchAssignment, readManagerEvidenceRevisions } from "../services/manager-task-evidence.js";
 import { getTaskDependencyContext } from "../services/task-dependency-context.js";
 import { readEligibleInvestigationManager } from "../services/investigation-manager.js";
 import { hasUnverifiedNativeWorkspaceFinalizationOwner } from "../services/native-runtime/native-workspace-finalization-recovery-state.js";
 import { monitorPoliciesEqual, applyActorMonitorScheduledBy, assertCanManageIssueMonitor, summarizeIssueMonitor } from "../services/issue-monitors.js";
-import type { IssuePrivacyConstraints, IssueUnblockDescriptor } from "@paperclipai/shared";
+import type { IssuePrivacyConstraints, IssueUnblockDescriptor, TaskAcceptanceCriterion, TaskAcceptanceReview } from "@paperclipai/shared";
 import { canActorReadHeartbeatRun } from "../services/heartbeat-run-privacy.js";
 import {
   loadCreationSourceAgent,
@@ -13605,7 +13606,7 @@ export function issueRoutes(
   async function recordDirectManagedAssignment(
     issue: typeof issueRows.$inferSelect,
     actor: ReturnType<typeof getActorInfo>,
-    acceptanceChecks?: string[],
+    acceptanceCriteria?: TaskAcceptanceCriterion[],
   ) {
     if (!issue.parentId || !issue.assigneeAgentId) return;
     const scope = await getManagedTaskParent(db, issue);
@@ -13618,6 +13619,7 @@ export function issueRoutes(
       if (!task || task.parentId !== scope.id || task.assigneeAgentId !== issue.assigneeAgentId) return;
       if (await resolveIssuedTaskAssignment({ db: taskDb, companyId: task.companyId, issueId: task.id })) return;
       const plan = await getApprovedTaskPlan({ db: taskDb, companyId: task.companyId, issueId: scope.id });
+      const checks = taskCheckRequirements(acceptanceCriteria ?? []);
       await logActivity(taskDb, {
         companyId: task.companyId, entityType: "issue", entityId: task.id,
         actorType: actor.actorType, actorId: actor.actorId, agentId: actor.agentId,
@@ -13628,7 +13630,8 @@ export function issueRoutes(
           outcome: issue.title,
           scopeAndConstraints: issue.description,
           startingPoint: null,
-          acceptanceChecks: acceptanceChecks ?? [],
+          acceptanceChecks: checks.map(check => check.description),
+          ...(checks.some(check => check.kind) ? { acceptanceCheckKinds: checks.map(check => check.kind) } : {}),
         },
       }, publications);
     });
@@ -13656,8 +13659,14 @@ export function issueRoutes(
       resolveIssuedTaskAssignment(taskScope),
       decideIssueAccess(req, issue, "issue:mutate"),
     ]);
-    const evidenceIds = z.array(z.string().uuid()).max(12).safeParse(submission?.details?.evidenceRevisionIds);
-    const evidence = evidenceIds.success ? await readTaskEvidenceRevisions({ ...taskScope, revisionIds: evidenceIds.data }) : [];
+    const evidenceIds = z.array(z.string().uuid()).max(12).safeParse(submission?.details?.evidenceRevisionIds).data ?? [];
+    const revisions = await readManagerEvidenceRevisions(db, issue, evidenceIds, false);
+    const revisionsById = new Map(revisions.map(revision => [revision.id, revision]));
+    const evidence = evidenceIds.flatMap(id => {
+      const revision = revisionsById.get(id);
+      return revision ? [{ key: revision.key, revisionId: id }] : [];
+    });
+    const acceptance = submission ? evaluateManagerTaskEvidence({ submission, assignment, revisions }) : undefined;
     let mayManage = writeAccess.allowed && (req.actor.type === "agent" || req.actor.type === "board") &&
       isManagerTaskReviewer(parent, { type: req.actor.type, agentId: req.actor.agentId });
     const canManageSessionReuse = mayManage;
@@ -13680,16 +13689,20 @@ export function issueRoutes(
         mayDecide = false;
       }
     }
-    const allowedActions: Array<ManagerTaskReview["action"] | "investigate" | "submit"> = [];
+    const allowedActions: Array<ManagerTaskReview["action"] | "investigate" | "submit" | "verify_accept"> = [];
     if (mayManage) allowedActions.push("investigate");
     if (mayManage && submission) allowedActions.push("start");
     if (mayDecide) {
       allowedActions.push("cancel", "fail");
-      if (submission && evidence.length > 0 && evidence.length === evidenceIds.data?.length &&
+      if (submission &&
         !await hasPendingTaskDecision(db, issue.companyId, issue.id, submission.runId) &&
         (!issue.executionWorkspaceId || !submission.runId ||
           await runWorkspaceIsFinalized(db, issue.companyId, issue.executionWorkspaceId, submission.runId))) {
-        allowedActions.push("accept", "return_for_correction");
+        if (!acceptance?.reason) allowedActions.push("accept");
+        else if (acceptance.artifactRevisionId && acceptance.checks.some(check => check.state !== "passed") &&
+            submission.details?.assignmentRevisionId === assignment?.revisionId &&
+            evidence.length > 0 && evidence.length === evidenceIds.length) allowedActions.push("verify_accept");
+        allowedActions.push("return_for_correction");
       }
     }
     if (writeAccess.allowed && issue.status !== "in_review" && !isClosedIssueStatus(issue.status) &&
@@ -13704,14 +13717,17 @@ export function issueRoutes(
       statusVersion: issue.statusVersion,
       allowedActions,
       issuedAssignmentRevisionId: assignment?.revisionId ?? null,
+      requiredChecks: assignment?.requiredChecks ?? [],
+      acceptance,
       canManageSessionReuse,
       submission: submission ? {
         activityId: submission.id,
         statusVersion: submission.details?.statusVersion,
         assignmentRevisionId: submission.details?.assignmentRevisionId,
         plan: submission.details?.plan ?? null,
-        evidenceRevisionIds: submission.details?.evidenceRevisionIds,
-        evidence: evidence.map(({ key, id }) => ({ key, revisionId: id })),
+        evidenceRevisionIds: evidenceIds,
+        artifactRevisionId: acceptance?.artifactRevisionId ?? null,
+        evidence,
         agentId: submission.agentId,
         runId: submission.runId,
       } : null,
@@ -13775,8 +13791,6 @@ export function issueRoutes(
       }
       if ((body.action === "accept" || body.action === "return_for_correction") && submission) {
         await assertNoPendingTaskDecision(taskDb, locked.companyId, locked.id, submission.runId);
-        const currentEvidence = z.array(z.string().uuid()).min(1).max(12).parse(submission.details?.evidenceRevisionIds);
-        await assertTaskEvidenceRevisions(taskDb, locked, currentEvidence);
         if (locked.executionWorkspaceId && submission.runId && !await runWorkspaceIsFinalized(
           taskDb, locked.companyId, locked.executionWorkspaceId, submission.runId,
         )) throw conflict("Wait for the submitted workspace to finish finalizing before reviewing the result.");
@@ -13787,6 +13801,22 @@ export function issueRoutes(
           actor: { type: actor.actorType, id: actor.actorId },
           reviewPolicy: locked.reviewPolicy,
         });
+      }
+      let acceptance: TaskAcceptanceReview | undefined;
+      if (body.action === "accept" && submission) {
+        const assignment = await resolveIssuedTaskAssignment({ db: taskDb, companyId: locked.companyId, issueId: locked.id });
+        const reports = body.verification ?? [];
+        if (!managerReviewCheckNumbersMatchAssignment(reports, assignment)) {
+          throw unprocessable("Verify only acceptance checks from the exact issued assignment.");
+        }
+        const pinnedIds = z.array(z.string().uuid()).max(12).safeParse(submission.details?.evidenceRevisionIds).data ?? [];
+        const revisionIds = [...new Set([...pinnedIds, ...reports.flatMap(report => report.evidenceRevisionId ?? [])])];
+        acceptance = evaluateManagerTaskEvidence({
+          submission, assignment,
+          revisions: await readManagerEvidenceRevisions(taskDb, locked, revisionIds, true),
+          verification: { reviewer: actor, reports },
+        });
+        if (acceptance.reason) throw conflict(acceptance.reason, { code: "TASK_ACCEPTANCE_CHECKS_REQUIRED", acceptance });
       }
       const targetStatus = {
         start: null,
@@ -13819,6 +13849,7 @@ export function issueRoutes(
         sourceRunId: submission?.runId ?? locked.executionRunId ?? locked.checkoutRunId,
         stopRunId,
         evidenceRevisionIds: submission?.details?.evidenceRevisionIds ?? [],
+        ...(acceptance ? { acceptance } : {}),
       };
       const activity = await logActivity(taskDb, {
         companyId: locked.companyId,
@@ -14906,7 +14937,9 @@ export function issueRoutes(
               if (current && current.details?.previousStatusVersion === submission.expectedStatusVersion &&
                 current.runId === actor.runId &&
                 current.details?.assignmentRevisionId === submission.assignmentRevisionId &&
-                JSON.stringify(current.details?.evidenceRevisionIds) === JSON.stringify(submission.evidenceRevisionIds)) {
+                isDeepStrictEqual(current.details?.evidenceRevisionIds, submission.evidenceRevisionIds) &&
+                current.details?.artifactRevisionId === submission.artifactRevisionId &&
+                isDeepStrictEqual(current.details?.checks ?? [], submission.checks ?? [])) {
                 replayedTaskCheckpoint = true;
                 return { ...locked, changes: {} } as NonNullable<Awaited<ReturnType<typeof svc.update>>>;
               }

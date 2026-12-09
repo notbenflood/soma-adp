@@ -2026,7 +2026,7 @@ type IssueCreateInput = Omit<typeof issues.$inferInsert, "companyId" | "title" |
   onDeduplicated?: (reason: "idempotency_key" | "recent_open_title") => void;
 };
 type IssueChildCreateInput = IssueCreateInput & {
-  acceptanceCriteria?: string[];
+  acceptanceCriteria?: import("@paperclipai/shared").TaskAcceptanceCriterion[];
   blockParentUntilDone?: boolean;
   executionWorkspaceInheritanceMode?: "linkage" | "strategy_only";
   actorAgentId?: string | null;
@@ -2189,10 +2189,10 @@ function decodeDatabaseTextPreview(
 
 function appendAcceptanceCriteriaToDescription(
   description: string | null | undefined,
-  acceptanceCriteria: string[] | undefined,
+  acceptanceCriteria: IssueChildCreateInput["acceptanceCriteria"],
 ) {
   const criteria = (acceptanceCriteria ?? [])
-    .map((item) => item.trim())
+    .map((item) => (typeof item === "string" ? item : item.description).trim())
     .filter(Boolean);
   if (criteria.length === 0) return description ?? null;
   const base = description?.trim() ?? "";

@@ -226,7 +226,7 @@ export interface AcceptedPlanDecompositionChild {
   executionWorkspacePreference?: string | null;
   executionWorkspaceSettings?: IssueExecutionWorkspaceSettings | null;
   labelIds?: string[];
-  acceptanceCriteria?: string[];
+  acceptanceCriteria?: import("../manager-task-evidence.js").TaskAcceptanceCriterion[];
   blockParentUntilDone?: boolean;
 }
 

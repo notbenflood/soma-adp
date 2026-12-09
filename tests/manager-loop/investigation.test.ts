@@ -19,7 +19,7 @@ it("routes a material flag independently and fails the source without releasing 
   fixture.scripts.set(engineer.id, async turn => {
     const actor = fixture.actorFor(turn);
     sourceEvidence = await writeEvidence(fixture, child.id, actor, "first");
-    ok(await submit(fixture, child.id, actor, assignmentRevisionId, sourceEvidence.evidenceRevisionIds));
+    ok(await submit(fixture, child.id, actor, assignmentRevisionId, sourceEvidence));
   });
   await startAssignment(fixture, child);
   const review = ok(await fixture.request("GET", reviewPath));
@@ -57,7 +57,7 @@ it("routes a material flag independently and fails the source without releasing 
   expect(readiness.unresolvedBlockerIssueIds).toEqual([child.id]);
   const rejectedLateSubmission = await submit(fixture, child.id, {
     agentId: engineer.id, companyId, runId: review.submission.runId,
-  }, assignmentRevisionId, sourceEvidence!.evidenceRevisionIds);
+  }, assignmentRevisionId, sourceEvidence!);
   expect(rejectedLateSubmission.status, JSON.stringify(rejectedLateSubmission.body)).toBe(409);
 
   await fixture.drain();
@@ -79,7 +79,7 @@ it("routes a material flag independently and fails the source without releasing 
     const binding = turn.context.paperclipTaskRecordBinding as { assignmentRevisionId: string; plan: typeof plan };
     expect(binding).toMatchObject({ assignmentRevisionId: expect.any(String), plan });
     const evidence = await writeEvidence(fixture, issueId, actor, "corrected");
-    ok(await submit(fixture, issueId, actor, binding.assignmentRevisionId, evidence.evidenceRevisionIds));
+    ok(await submit(fixture, issueId, actor, binding.assignmentRevisionId, evidence));
   });
   let delegated: Awaited<ReturnType<typeof issueAssignment>> | undefined;
   fixture.scripts.set(optimizer.id, async turn => {

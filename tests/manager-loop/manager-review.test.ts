@@ -34,12 +34,12 @@ it.each([
     const actor = fixture.actorFor(turn);
     if (!first) {
       first = await writeEvidence(fixture, child.id, actor, "first");
-      ok(await submit(fixture, child.id, actor, assignmentRevisionId, first.evidenceRevisionIds));
+      ok(await submit(fixture, child.id, actor, assignmentRevisionId, first));
       return;
     }
     expect(turn.context.taskRecord).toMatchObject({ kind: "correction", issueId: child.id });
     replacement = await writeEvidence(fixture, child.id, actor, "corrected", first);
-    ok(await submit(fixture, child.id, actor, assignmentRevisionId, replacement.evidenceRevisionIds));
+    ok(await submit(fixture, child.id, actor, assignmentRevisionId, replacement));
   });
   await startAssignment(fixture, child);
 
@@ -152,7 +152,8 @@ it("delivers one review while a sibling is active and fences concurrent and stal
     const evidence = await writeEvidence(fixture, child.id, sourceActor, "first");
     submission = {
       status: "in_review",
-      submission: { expectedStatusVersion: (await fixture.issue(child.id)).statusVersion, assignmentRevisionId, evidenceRevisionIds: evidence.evidenceRevisionIds },
+      submission: { expectedStatusVersion: (await fixture.issue(child.id)).statusVersion, assignmentRevisionId,
+        evidenceRevisionIds: evidence.evidenceRevisionIds, artifactRevisionId: evidence.artifact, checks: evidence.checks },
     };
     const post = () => fixture.request("PATCH", `/issues/${child.id}`, { actor: sourceActor, body: submission });
     const concurrent = await Promise.all([post(), post()]);
@@ -213,7 +214,7 @@ it.each(["question", "approval"] as const)("keeps progress and a pending %s out 
       ok(await fixture.request("POST", `/issues/${child.id}/approvals`, { body: { approvalId: approval!.id } }));
     }
 
-    const denied = await submit(fixture, child.id, actor, assignmentRevisionId, evidence.evidenceRevisionIds);
+    const denied = await submit(fixture, child.id, actor, assignmentRevisionId, evidence);
     expect(denied.status, JSON.stringify(denied.body)).toBe(409);
   });
   await startAssignment(fixture, child);
@@ -249,7 +250,7 @@ it("preserves the existing dependency rule across workspace finalization", async
   fixture.scripts.set(engineer.id, async turn => {
     const actor = fixture.actorFor(turn);
     const evidence = await writeEvidence(fixture, child.id, actor, "corrected");
-    ok(await submit(fixture, child.id, actor, assignmentRevisionId, evidence.evidenceRevisionIds));
+    ok(await submit(fixture, child.id, actor, assignmentRevisionId, evidence));
   });
   await startAssignment(fixture, child);
   const reviewPath = `/issues/${child.id}/manager-review`;

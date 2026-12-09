@@ -105,9 +105,9 @@ it.each(["plan", "legacy-none", "question"] as const)("holds dependency wakes du
   fixture.scripts.set(engineer.id, async turn => {
     const actor = fixture.actorFor(turn);
     if (++submittedCount > 1) await correctionMaySubmit;
-    const next = await writeEvidence(fixture, child.id, actor, evidence ? "corrected" : "first", evidence);
+    const next = await writeEvidence(fixture, child.id, actor, correction && !evidence ? "first" : "corrected", evidence);
     evidence = next;
-    ok(await submit(fixture, child.id, actor, assignmentRevisionId, next.evidenceRevisionIds));
+    ok(await submit(fixture, child.id, actor, assignmentRevisionId, next));
   });
   await startAssignment(fixture, child);
   const reviewPath = `/issues/${child.id}/manager-review`;

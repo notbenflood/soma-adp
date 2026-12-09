@@ -2,6 +2,7 @@ import { initialRunnerGoalSchema } from "../runner-goal.js";
 import { CHAT_PROVIDERS } from "../types/chat-channels.js";
 import { taskWorkspaceSelectionSchema } from "./task-workspace.js";
 import { z } from "zod";
+import { taskAcceptanceCriterionSchema } from "../manager-task-evidence.js";
 import { ISSUE_SUMMARIES_MAX_IDS } from "../constants.js";
 
 import {
@@ -895,7 +896,7 @@ export const createChildIssueSchema = withCreateIssueStatusDefault(
     .extend({
       title: z.string().optional(),
       acceptanceCriteria: z
-        .array(z.string().trim().min(1).max(500))
+        .array(taskAcceptanceCriterionSchema)
         .max(20)
         .optional(),
       blockParentUntilDone: z.boolean().optional().default(false),

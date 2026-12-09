@@ -2842,4 +2842,5 @@ export * from "./workspace-provider.js";
 export * from "./workflows.js";
 
 export * from "./types/task-filter-presets.js";
+export * from "./manager-task-evidence.js";
 export * from "./validators/task-filter-presets.js";

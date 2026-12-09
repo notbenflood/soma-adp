@@ -29,6 +29,9 @@ import type {
   IssueRetryNowResponse,
   StalledReviewDecision,
   StalledReviewDecisionResponse,
+  TaskAcceptanceReview,
+  TaskCheckReport,
+  TaskCheckRequirement,
   IssueThreadInteraction,
   IssueTreeControlPreview,
   IssueTreeHold,
@@ -89,15 +92,24 @@ export type TaskRevisionReference = {
 
 export type TaskPlanReference = { issueId: string; revisionId: string };
 export type TaskReviewAction = "start" | "accept" | "return_for_correction" | "cancel" | "fail";
-export type TaskReviewCapability = TaskReviewAction | "investigate" | "submit";
+export type TaskReviewCapability = TaskReviewAction | "investigate" | "submit" | "verify_accept";
 
 type TaskVersionBinding = { requestId: string; expectedStatusVersion: number };
 export type TaskReviewCommand = (
-  | { action: "start" | "accept"; submissionActivityId: string }
+  | { action: "start"; submissionActivityId: string }
+  | { action: "accept"; submissionActivityId: string; verification?: TaskCheckReport[] }
   | { action: "return_for_correction"; submissionActivityId: string; correction: string; checkToRerun: string; session: "resume" | "fresh" }
   | { action: "cancel" | "fail"; submissionActivityId?: string; reason: string }
 );
 export type TaskReviewRequest = TaskVersionBinding & TaskReviewCommand;
+
+type TaskResultSubmission = {
+  expectedStatusVersion: number;
+  assignmentRevisionId: string;
+  evidenceRevisionIds: string[];
+  artifactRevisionId?: string;
+  checks?: TaskCheckReport[];
+};
 
 export type TaskInvestigationRequest = TaskVersionBinding & {
   submissionActivityId?: string;
@@ -113,6 +125,8 @@ export type TaskReviewSnapshot = {
   allowedActions?: TaskReviewCapability[];
   issuedAssignmentRevisionId?: string | null;
   canManageSessionReuse?: boolean;
+  requiredChecks?: TaskCheckRequirement[];
+  acceptance?: TaskAcceptanceReview;
   submission: {
     activityId: string;
     statusVersion: number;
@@ -120,6 +134,7 @@ export type TaskReviewSnapshot = {
     plan: TaskPlanReference | null;
     evidenceRevisionIds: string[];
     evidence?: TaskRevisionReference[];
+    artifactRevisionId?: string | null;
     agentId?: string | null;
     runId?: string | null;
   } | null;
@@ -671,7 +686,7 @@ export const issuesApi = {
     api.post<{ activityId: string; status: Issue["status"]; statusVersion: number }>(`/issues/${id}/manager-review`, data),
   flagTaskInvestigation: (id: string, data: TaskInvestigationRequest) =>
     api.post<{ flagActivityId: string; investigationIssueId: string; status: "routed" }>(`/issues/${id}/investigation-flags`, data),
-  submitTaskResult: (id: string, submission: { expectedStatusVersion: number; assignmentRevisionId: string; evidenceRevisionIds: string[] }) =>
+  submitTaskResult: (id: string, submission: TaskResultSubmission) =>
     api.patch<IssueUpdateResponse>(`/issues/${id}`, { status: "in_review", submission }),
   getTaskDependencyContext: (id: string) =>
     api.get<TaskDependencyContext>(`/issues/${id}/task-dependency-context`),
