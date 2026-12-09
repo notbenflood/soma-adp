@@ -1,6 +1,6 @@
-# Superclip
+# soma-adp
 
-**A Paperclip fork for rolling out AI at work.** Give employees a familiar task inbox, clear next steps, and shared playbooks. Give leads a record of who owns the work, what agents delivered, and where someone needs help.
+**A workspace for rolling out AI at work.** Give employees a familiar task list, clear next steps, and shared playbooks. Give leads a record of who owns the work, what agents delivered, and where someone needs help.
 
 ## Install from a terminal
 
@@ -23,24 +23,24 @@ The [example company and Docker files](extras/README.md) are also available. Use
 
 ## Before and after
 
-The same fictional enablement workspace in stock Paperclip and Superclip.
+The same fictional enablement workspace in stock Paperclip and soma-adp.
 
-| Stock Paperclip | Superclip |
+| Stock Paperclip | soma-adp |
 | --- | --- |
-| [![Stock Paperclip task workspace](docs/images/superclip/paperclip-before.png)](docs/images/superclip/paperclip-before.png) | [![Superclip with project threads and a streamlined task composer](docs/images/superclip/superclip-after.png)](docs/images/superclip/superclip-after.png) |
+| [![Stock Paperclip task workspace](docs/images/superclip/paperclip-before.png)](docs/images/superclip/paperclip-before.png) | [![soma-adp with project threads and a streamlined task composer](docs/images/superclip/superclip-after.png)](docs/images/superclip/superclip-after.png) |
 
 ## What I built
 
 - **A task-first workspace.** Project threads live in the sidebar, mobile starts at a new task, and supported model and reasoning options sit in the composer.
 - **A handoff that keeps work moving.** When a specialist reports Ready for Review, the parent receives the result and can continue on the original thread. The specialist stays available for follow-up.
 - **Tools to manage a growing roster.** Bulk edits and reporting-line search help teams configure roles. Shared skills store the repeatable parts of the work.
-- **A bundled Superclip plugin.** The app, adapters, workspace plugin, and example agent instructions ship together in source.
+- **A bundled workspace plugin.** The app, adapters, workspace plugin, and example agent instructions ship together in source.
 
 ## An AI enablement playbook
 
-Superclip can be the work surface for an enablement program across Claude, Gemini in Google Workspace, and other approved enterprise AI tools.
+soma-adp can be the work surface for an enablement program across Claude, Gemini in Google Workspace, and other approved enterprise AI tools.
 
-| Program | How I’d use Superclip |
+| Program | How I’d use soma-adp |
 | --- | --- |
 | Role-based learning | Give everyday users one approved task to try. Give champions a role-specific playbook. Give builders a workflow that covers setup, evaluation, and review. |
 | Knowledge base | Keep policy, FAQs, and training in Confluence. Turn proven prompts and use cases into reusable skills with an owner and review date. |
@@ -53,9 +53,9 @@ The workspace uses fictional demo data. The enablement playbook describes propos
 
 ## Skills and agent templates
 
-The clone includes the bundled [skills](skills/) and [example agent instructions](extras/starter/company/). With the default settings, create a company and open **Settings → Skills**. Paperclip registers the bundled skills in that company automatically. Assign the skills you need to your agents, or import an example company to start with its declared skill assignments.
+The clone includes the bundled [skills](skills/) and [example agent instructions](extras/starter/company/). With the default settings, create a company and open **Settings → Skills**. soma-adp registers the bundled skills in that company automatically. Assign the skills you need to your agents, or import an example company to start with its declared skill assignments.
 
-If you configure a separate shared library using `PAPERCLIP_SKILLS_ROOT`, Paperclip uses that library for skill sources. Import its additional skills through Settings. Keep live agent instructions, assignments, and instance settings in your local installation.
+If you configure a separate shared library using `PAPERCLIP_SKILLS_ROOT`, soma-adp uses that library for skill sources. Import its additional skills through Settings. Keep live agent instructions, assignments, and instance settings in your local installation.
 
 Keep one editable source per skill. Edit repo-owned skills in `skills/` and shared local skills in their configured library. An optional `skills.local` link gives contributors access to that library from the checkout and is ignored by Git.
 
@@ -63,4 +63,4 @@ If a shared local skill is selected for public release, publish a reviewed snaps
 
 ## Credit
 
-Superclip builds on [Paperclip](https://github.com/paperclipai/paperclip). The upstream copyright and MIT license are preserved in [LICENSE](LICENSE).
+soma-adp builds on [Paperclip](https://github.com/paperclipai/paperclip). The upstream copyright and MIT license are preserved in [LICENSE](LICENSE).

@@ -4,7 +4,7 @@ const manifest: PaperclipPluginManifestV1 = {
   id: "soma.superclip",
   apiVersion: 1,
   version: "0.1.4",
-  displayName: "Superclip",
+  displayName: "soma-adp workspace",
   description: "Project and task navigation with optional Paseo colors and fonts.",
   author: "SOMA",
   categories: ["ui"],
