@@ -689,7 +689,8 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       let result: AdapterExecutionResult;
       try { result = await executeCli(prepared, history.replayFromCheckpoint); } catch (error) { providerFailure = error; throw error; }
       attemptedResult = result;
-      if (result.errorCode === "codex_input_too_large" || result.errorCode === "codex_session_unavailable" || result.errorCode === "codex_model_unavailable") {
+      if (result.errorCode === "codex_input_too_large" || result.errorCode === "codex_session_unavailable" ||
+        result.errorCode === "codex_model_unavailable" || result.errorCode === "codex_instructions_unavailable") {
         // There is no new provider turn to save.
         return { ...result, sessionId: ctx.runtime.sessionId, sessionParams: ctx.runtime.sessionParams,
           sessionDisplayId: ctx.runtime.sessionDisplayId, clearSession: false };
@@ -729,6 +730,40 @@ async function executeCli(
   const providerStop = createProviderStoppedBoundary(ctx.onProviderStopped);
 
   const { runId, agent, runtime, config, context, onLog, onMeta, onEvent, onSpawn, authToken } = ctx;
+  const runtimeSessionParams = parseObject(runtime.sessionParams);
+  const codexTransientFallbackMode = readCodexTransientFallbackMode(context);
+  const legacyFreshRetry = fallbackModeUsesFreshSession(codexTransientFallbackMode);
+  const forceFreshSession = context.forceFreshSession === true || legacyFreshRetry;
+  const instructionsFilePath = asString(config.instructionsFilePath, "").trim();
+  const instructionsDir = instructionsFilePath ? `${path.dirname(instructionsFilePath)}/` : "";
+  const previousInstructionsFingerprint = asString(runtimeSessionParams.codexInstructionsFingerprint, "");
+  let instructionsContents: string | null = null;
+  if (instructionsFilePath) {
+    try {
+      instructionsContents = await fs.readFile(instructionsFilePath, "utf8");
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      await onLog("stdout", `[paperclip] Could not read agent instructions file "${instructionsFilePath}": ${reason}\n`);
+    }
+  }
+  if (previousInstructionsFingerprint && instructionsContents === null && (instructionsFilePath || !forceFreshSession)) {
+    return {
+      exitCode: 1,
+      signal: null,
+      timedOut: false,
+      errorCode: "codex_instructions_unavailable",
+      errorMessage: "Codex needs the current agent instructions before it can continue this task. Restore the configured instructions and retry.",
+      sessionId: runtime.sessionId,
+      sessionParams: runtime.sessionParams,
+      sessionDisplayId: runtime.sessionDisplayId,
+      clearSession: false,
+      resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } },
+    };
+  }
+  // Working-copy paths can change between runs. Compare the exact instruction
+  // text that goes into the prompt and use the current copy's path if it changed.
+  const instructionsFingerprint = instructionsContents === null ? null
+    : `sha256:${createHash("sha256").update(instructionsContents).digest("hex")}`;
 
   const promptTemplate = asString(
     config.promptTemplate,
@@ -1260,7 +1295,6 @@ async function executeCli(
         `[paperclip] Ignoring non-positive adapterConfig.outputInactivityTimeoutMs; falling back to default ${monitorResolution.timeoutMs}ms.\n`,
       );
     }
-    const runtimeSessionParams = parseObject(runtime.sessionParams);
     const runtimeSessionId = asString(runtimeSessionParams.sessionId, runtime.sessionId ?? "");
     const runtimeSessionCwd = asString(runtimeSessionParams.cwd, "");
     const runtimeSessionHome = asString(runtimeSessionParams.codexHome, "");
@@ -1277,10 +1311,7 @@ async function executeCli(
       canResumeHome &&
       (runtimeSessionCwd.length === 0 || path.resolve(runtimeSessionCwd) === path.resolve(effectiveExecutionCwd)) &&
       adapterExecutionTargetSessionMatches(runtimeRemoteExecution, runtimeExecutionTarget);
-    const codexTransientFallbackMode = readCodexTransientFallbackMode(context);
     const forceSaferInvocation = fallbackModeUsesSaferInvocation(codexTransientFallbackMode);
-    const legacyFreshRetry = fallbackModeUsesFreshSession(codexTransientFallbackMode);
-    const forceFreshSession = context.forceFreshSession === true || legacyFreshRetry;
     const sessionId = canResumeSession && !forceFreshSession ? runtimeSessionId : null;
     if (runtimeSessionId && !canResumeHome) {
       await onLog(
@@ -1297,24 +1328,6 @@ async function executeCli(
         "stdout",
         `[paperclip] Codex session "${runtimeSessionId}" was saved for cwd "${runtimeSessionCwd}" and will not be resumed in "${effectiveExecutionCwd}".\n`,
       );
-    }
-    const instructionsFilePath = asString(config.instructionsFilePath, "").trim();
-    const instructionsDir = instructionsFilePath ? `${path.dirname(instructionsFilePath)}/` : "";
-    let instructionsPrefix = "";
-    if (instructionsFilePath && !sessionId) {
-      try {
-        const instructionsContents = await fs.readFile(instructionsFilePath, "utf8");
-        instructionsPrefix =
-          `${instructionsContents}\n\n` +
-          `The above agent instructions were loaded from ${instructionsFilePath}. ` +
-          `Resolve any relative file references from ${instructionsDir}.\n\n`;
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        await onLog(
-          "stdout",
-          `[paperclip] Warning: could not read agent instructions file "${instructionsFilePath}": ${reason}\n`,
-        );
-      }
     }
     const repoAgentsNote =
       "Codex exec automatically applies repo-scoped AGENTS.md instructions from the current workspace; Paperclip does not currently suppress that discovery.";
@@ -1349,18 +1362,26 @@ async function executeCli(
         includeCommunicationGuidance: false,
       });
       const shouldUseResumeDeltaPrompt = Boolean(resumeSessionId) && wakePrompt.length > 0;
+      const includeInstructions = instructionsFingerprint !== null &&
+        (!resumeSessionId || instructionsFingerprint !== previousInstructionsFingerprint);
+      const instructionRevisionNotice = resumeSessionId
+        ? "Use this current revision of the agent instructions in place of earlier revisions in this conversation.\n\n"
+        : "";
+      const instructionsPrefix = includeInstructions
+        ? `${instructionRevisionNotice}${instructionsContents}\n\n` +
+          `The above agent instructions were loaded from ${instructionsFilePath}. ` +
+          `Resolve any relative file references from ${instructionsDir}.\n\n`
+        : "";
       const commandNotes = [repoAgentsNote];
-      if (instructionsFilePath && !resumeSessionId) {
-        if (instructionsPrefix) {
-          commandNotes.unshift(
-            `Loaded agent instructions from ${instructionsFilePath}`,
-            `Prepended instructions + path directive to stdin prompt (relative references from ${instructionsDir}).`,
-          );
-        } else {
-          commandNotes.unshift(`Configured instructionsFilePath ${instructionsFilePath}, but file could not be read; continuing without injected instructions.`);
-        }
+      if (includeInstructions) {
+        commandNotes.unshift(
+          `Loaded agent instructions from ${instructionsFilePath}`,
+          `Prepended instructions + path directive to stdin prompt (relative references from ${instructionsDir}).`,
+        );
+      } else if (instructionsFilePath && instructionsContents === null) {
+        commandNotes.unshift(`Configured instructionsFilePath ${instructionsFilePath}, but file could not be read; continuing without injected instructions.`);
       } else if (instructionsFilePath && shouldUseResumeDeltaPrompt) {
-        commandNotes.unshift("Skipped stdin instruction reinjection because an existing Codex session is being resumed with a wake delta.");
+        commandNotes.unshift("Skipped stdin instruction reinjection because the instructions match the resumed Codex session.");
       }
       if (forceSaferInvocation) {
         commandNotes.push("Codex transient fallback requested safer invocation settings for this retry.");
@@ -1677,11 +1698,19 @@ async function executeCli(
       const resolvedSessionId =
         attempt.parsed.sessionId ??
         (canFallbackToRuntimeSession ? (runtimeSessionId ?? runtime.sessionId ?? null) : null);
+      const resumedSameSession = Boolean(sessionId) && resolvedSessionId === sessionId;
+      const successfulTurn = attempt.proc.exitCode === 0 && !attempt.proc.signal && !attempt.proc.errorCode &&
+        attempt.parsed.sawProviderWork && !ctx.signal?.aborted;
+      let retainedInstructionsFingerprint = resumedSameSession ? previousInstructionsFingerprint : null;
+      if (successfulTurn && (!sessionId || resumedSameSession) && instructionsFingerprint) {
+        retainedInstructionsFingerprint = instructionsFingerprint;
+      }
       const resolvedSessionParams = resolvedSessionId
         ? ({
           sessionId: resolvedSessionId,
           cwd: effectiveExecutionCwd,
           codexHome: executionCodexHome,
+          ...(retainedInstructionsFingerprint ? { codexInstructionsFingerprint: retainedInstructionsFingerprint } : {}),
           ...(executionTargetIsRemote
             ? {
                 remoteExecution: adapterExecutionTargetSessionIdentity(runtimeExecutionTarget),

@@ -4,6 +4,8 @@ import { validateReconstructedWorkspaceDispatch } from "../../../services/native
 import { getNativeReviewAssignment } from "../../../services/native-runtime/native-review-participant.js";
 import { isCurrentManagerTaskWake } from "../../../services/manager-task-wake.js";
 import { isManagerTaskSessionExcluded } from "../../../services/manager-task-session.js";
+import { ISSUE_BLOCKERS_RESOLVED_WAKE_REASON } from "../../../services/issue-dependency-wakeups.js";
+import { hasPendingTaskDecision } from "../../../services/task-status-reconciliation.js";
 import { and, asc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import {
@@ -621,7 +623,8 @@ export function createPostgresRunDispatchAdapter(
     const retryReasonKind = classifyRetryReasonKind(retryReason);
     // Dependency edges can change after scheduled promotion without changing
     // the displayed status. Read them again under the queued/final issue lock.
-    const readiness = issue && retryReasonKind === "native_safe_replacement"
+    const isDependencyWake = wakeReason === ISSUE_BLOCKERS_RESOLVED_WAKE_REASON && !isResolvedInteractionContinuation;
+    const readiness = issue && (isDependencyWake || retryReasonKind === "native_safe_replacement")
       ? (await issueService(dbOrTx).listDependencyReadiness(input.companyId, [issueId])).get(issueId)
       : null;
     return {
@@ -629,6 +632,9 @@ export function createPostgresRunDispatchAdapter(
       runAgentId: input.agentId,
       issueId,
       retryReasonKind,
+      isDependencyWake,
+      dependencyWakePendingDecision: Boolean(issue && isDependencyWake &&
+        await hasPendingTaskDecision(dbOrTx, input.companyId, issueId, null)),
       dependenciesBlocked: readiness && !readiness.isDependencyReady ? {
         unresolvedBlockerIssueIds: readiness.unresolvedBlockerIssueIds,
         unresolvedBlockerCount: readiness.unresolvedBlockerCount,

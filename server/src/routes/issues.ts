@@ -39,7 +39,7 @@ import { getTaskDependencyContext } from "../services/task-dependency-context.js
 import { readEligibleInvestigationManager } from "../services/investigation-manager.js";
 import { hasUnverifiedNativeWorkspaceFinalizationOwner } from "../services/native-runtime/native-workspace-finalization-recovery-state.js";
 import { monitorPoliciesEqual, applyActorMonitorScheduledBy, assertCanManageIssueMonitor, summarizeIssueMonitor } from "../services/issue-monitors.js";
-import type { IssuePrivacyConstraints } from "@paperclipai/shared";
+import type { IssuePrivacyConstraints, IssueUnblockDescriptor } from "@paperclipai/shared";
 import { canActorReadHeartbeatRun } from "../services/heartbeat-run-privacy.js";
 import {
   loadCreationSourceAgent,
@@ -75,6 +75,7 @@ import {
 } from "../services/run-identity.js";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { resolveDeploymentMode } from "../config-file.js";
 import { Router, type Request, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
@@ -344,6 +345,7 @@ import {
 } from "../services/issues.js";
 import {
   authorizationDeniedDetails,
+  authorizationService,
   issueReadSqlCondition,
   projectReadSqlCondition,
 } from "../services/authorization.js";
@@ -385,6 +387,7 @@ import {
 import { externalObjectService } from "../services/external-objects.js";
 import { getExternalChannelBindingSummary } from "../services/chat-channel-binding.js";
 import { deliverAgentUnblockNotification } from "../services/routable-blocked.js";
+import { isCloudManagedInstance } from "../services/cloud-instance.js";
 import {
   assertIssueReviewVerdictActorAllowed,
   isIssueReviewVerdictInteraction,
@@ -11957,6 +11960,43 @@ export function issueRoutes(
     return issue.originKind === "manual" && !issue.parentId && !issue.conversationAgentId;
   }
 
+  function isOperatorCheckpointRoot(issue: typeof issueRows.$inferSelect) {
+    return !issue.hiddenAt && !issue.harnessKind && (isManualTaskRoot(issue) ||
+      (issue.originKind === "manager_task_investigation" && !issue.parentId && !issue.conversationAgentId));
+  }
+
+  async function bindRootOperatorUnblockOwner(
+    tx: Db,
+    issue: typeof issueRows.$inferSelect,
+    descriptor: IssueUnblockDescriptor,
+    actor: ReturnType<typeof getActorInfo>,
+  ): Promise<IssueUnblockDescriptor> {
+    const { owner } = descriptor;
+    if (actor.actorType === "user" && owner === "board") return descriptor;
+    const responsibleUserId = issue.responsibleUserId ?? issue.createdByUserId;
+    const userId = owner === "board" ? responsibleUserId : "userId" in owner ? owner.userId : null;
+    if (!userId || (actor.actorType === "agent" &&
+        (actor.agentId !== issue.assigneeAgentId || userId !== responsibleUserId))) {
+      throw forbidden("Only the assigned root agent can request action from this task's responsible operator.");
+    }
+    const cloudManaged = isCloudManagedInstance();
+    const localImplicit = userId === "local-board" && !cloudManaged && resolveDeploymentMode() === "local_trusted";
+    const [account] = localImplicit ? [] : await tx.select({ id: authUsers.id })
+      .from(authUsers).where(eq(authUsers.id, userId)).limit(1);
+    if (!localImplicit && !account) throw unprocessable("The unblock owner must be an eligible task operator.");
+    const decision = await authorizationService(tx).decide({
+      actor: { type: "board", userId, source: localImplicit ? "local_implicit" : cloudManaged ? "cloud_tenant" : "session" },
+      action: "issue:mutate",
+      resource: {
+        type: "issue", issueId: issue.id, companyId: issue.companyId, projectId: issue.projectId,
+        parentIssueId: issue.parentId, status: issue.status,
+        assigneeAgentId: issue.assigneeAgentId, assigneeUserId: issue.assigneeUserId,
+      },
+    });
+    if (!decision.allowed) throw unprocessable("The unblock owner must be an eligible task operator.");
+    return { ...descriptor, owner: { userId } };
+  }
+
   router.post(
     "/issues/:id/inbox-archive",
     validate(inboxArchiveBodySchema),
@@ -14478,11 +14518,14 @@ export function issueRoutes(
         throw unprocessable("unblockDescriptor requires blocked status");
       }
       const descriptor = updateFields.unblockDescriptor ?? null;
+      const operatorBlockedRequested = Boolean(updateFields.status === "blocked" &&
+        isOperatorCheckpointRoot(existing) && !updateFields.parentId && descriptor &&
+        (descriptor.owner === "board" || "userId" in descriptor.owner));
       if (descriptor && typeof descriptor === "object") {
         const owner = descriptor.owner;
         if (
           req.actor.type === "agent" &&
-          (owner === "board" || "userId" in owner)
+          (owner === "board" || "userId" in owner) && !operatorBlockedRequested
         ) {
           throw forbidden(
             "Agents may only name themselves as an unblock owner",
@@ -14512,7 +14555,8 @@ export function issueRoutes(
               "Agents may only name themselves as an unblock owner",
             );
           }
-        } else if (owner !== "board" && "userId" in owner) {
+        } else if (owner !== "board" && "userId" in owner &&
+                   (!operatorBlockedRequested || req.actor.type === "board")) {
           const member = await db
             .select({ id: companyMemberships.id })
             .from(companyMemberships)
@@ -14532,6 +14576,7 @@ export function issueRoutes(
             );
         }
       }
+      if (operatorBlockedRequested && !(await assertManagedTaskWriteAccess(req, res, existing))) return;
       const enteringBlocked =
         existing.status !== "blocked" && updateFields.status === "blocked";
       const managedBlockedRequested = Boolean(managedParent && updateFields.status === "blocked");
@@ -14726,7 +14771,7 @@ export function issueRoutes(
       const stopRelayResult: {
         value: Awaited<ReturnType<typeof svc.addStopRelayCommentIfNeeded>>;
       } = { value: null };
-      let replayedManagedSubmission = false;
+      let replayedTaskCheckpoint = false;
       const postCommitActivityPublications: ActivityPublication[] = [];
       const postCommitIssueActions: IssuePostCommitAction[] = [];
       const completionDependencyWakeKeys = new Set<string>();
@@ -14773,7 +14818,8 @@ export function issueRoutes(
           : svc.update(id, data);
       };
       const updateIssue = async (tx?: Parameters<typeof svc.update>[2]) => {
-        if (!rootCompletionRequested && !agentResultRequested && !managedBlockedRequested) return updateIssueBase(tx);
+        if (!rootCompletionRequested && !agentResultRequested && !managedBlockedRequested &&
+            !operatorBlockedRequested) return updateIssueBase(tx);
         const commit = async (transaction: NonNullable<typeof tx>) => {
           const locked = await svc.getByIdForUpdate(id, transaction);
           const taskDb = transaction as Db;
@@ -14781,15 +14827,26 @@ export function issueRoutes(
           if (managedParent && lockedManagedParent?.id !== managedParent.id) {
             throw conflict("Task review scope changed. Read the task and retry.");
           }
-          if (locked && lockedManagedParent && managedBlockedRequested) {
+          if (locked && ((lockedManagedParent && managedBlockedRequested) || operatorBlockedRequested)) {
+            if (operatorBlockedRequested && !isOperatorCheckpointRoot(locked)) {
+              throw conflict("The task moved before the operator checkpoint could be saved.");
+            }
+            const data = { ...issueUpdateData } as typeof issueUpdateData & Record<string, unknown>;
+            if (operatorBlockedRequested) {
+              data.unblockDescriptor = await bindRootOperatorUnblockOwner(taskDb, locked, descriptor, actor);
+            }
             const requestedBlockers = updateFields.blockedByIssueIds as string[] | undefined;
             const currentBlockers = requestedBlockers
               ? (await issueService(taskDb).getRelationSummaries(id)).blockedBy.map(blocker => blocker.id)
               : [];
             const repeat = locked.status === "blocked" &&
-              (updateFields.unblockDescriptor === undefined || isDeepStrictEqual(updateFields.unblockDescriptor, locked.unblockDescriptor)) &&
+              (data.unblockDescriptor === undefined || isDeepStrictEqual(data.unblockDescriptor, locked.unblockDescriptor)) &&
               (!requestedBlockers || isDeepStrictEqual([...new Set(requestedBlockers)].sort(), currentBlockers.sort()));
-            const data = { ...issueUpdateData } as typeof issueUpdateData & Record<string, unknown>;
+            if (operatorBlockedRequested && repeat &&
+                Object.keys(req.body).every(key => ["status", "unblockDescriptor", "blockedByIssueIds"].includes(key))) {
+              replayedTaskCheckpoint = true;
+              return { ...locked, changes: {} } as NonNullable<Awaited<ReturnType<typeof svc.update>>>;
+            }
             if (repeat) {
               delete data.status;
               delete data.unblockDescriptor;
@@ -14808,10 +14865,12 @@ export function issueRoutes(
                   summary: commentBody?.trim().slice(0, 4_000) ?? null,
                 },
               }, postCommitActivityPublications);
-              const key = await persistManagerTaskCheckpoint({
-                tx: taskDb, task: updated, parent: lockedManagedParent, kind: "blocked", activityId: activity.id,
-              });
-              if (key) completionDependencyWakeKeys.add(key);
+              if (lockedManagedParent) {
+                const key = await persistManagerTaskCheckpoint({
+                  tx: taskDb, task: updated, parent: lockedManagedParent, kind: "blocked", activityId: activity.id,
+                });
+                if (key) completionDependencyWakeKeys.add(key);
+              }
             }
             return updated;
           }
@@ -14826,7 +14885,7 @@ export function issueRoutes(
                 current.runId === actor.runId &&
                 current.details?.assignmentRevisionId === submission.assignmentRevisionId &&
                 JSON.stringify(current.details?.evidenceRevisionIds) === JSON.stringify(submission.evidenceRevisionIds)) {
-                replayedManagedSubmission = true;
+                replayedTaskCheckpoint = true;
                 return { ...locked, changes: {} } as NonNullable<Awaited<ReturnType<typeof svc.update>>>;
               }
               if (locked.status === "in_review" || locked.statusVersion !== submission.expectedStatusVersion) {
@@ -15038,6 +15097,7 @@ export function issueRoutes(
       const shouldUseTransactionalIssueUpdate =
         agentResultRequested ||
         managedBlockedRequested ||
+        operatorBlockedRequested ||
         Boolean(commentAttachmentIds?.length) ||
         commentWithAdapterOverrides ||
         Boolean(decision) ||
@@ -15139,7 +15199,7 @@ export function issueRoutes(
         res.status(404).json({ error: "Issue not found" });
         return;
       }
-      if (replayedManagedSubmission) {
+      if (replayedTaskCheckpoint) {
         const current = await getIssueById(req, issue.id);
         res.json({ ...current, changes: {}, comment: null });
         return;

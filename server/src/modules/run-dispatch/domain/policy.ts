@@ -133,7 +133,9 @@ export type StalenessDecision =
 
 export type QueuedRunFacts = {
   pendingResponse?: "interaction" | "approval" | null;
-  /** Rechecked for automatic native replacements immediately before dispatch. */
+  isDependencyWake?: boolean;
+  dependencyWakePendingDecision?: boolean;
+  /** Rechecked for dependency wakes and automatic native replacements before dispatch. */
   dependenciesBlocked?: DependencyBlockFacts | null;
   runId: string;
   runAgentId: string;
@@ -552,10 +554,13 @@ export function decideQueuedRunStaleness(
     }
   }
 
-  if (facts.pendingResponse) {
+  if (facts.pendingResponse || facts.dependencyWakePendingDecision) {
     return { stale: true, errorCode: "issue_waiting_for_response",
-      reason: "Cancelled because the continuation is still waiting for an authorized response",
-      details: { issueId: facts.issueId, pendingResponse: facts.pendingResponse } };
+      reason: facts.dependencyWakePendingDecision
+        ? "Dependency wake is waiting for an authorized task decision."
+        : "Cancelled because the continuation is still waiting for an authorized response",
+      details: { issueId: facts.issueId,
+        ...(facts.dependencyWakePendingDecision ? { pendingDecision: true } : { pendingResponse: facts.pendingResponse }) } };
   }
 
   if (facts.continuationParkApplies && facts.continuationParksExecutor) {
@@ -608,9 +613,11 @@ export function decideQueuedRunStaleness(
     };
   }
 
-  if (facts.retryReasonKind === "native_safe_replacement" && facts.dependenciesBlocked) {
+  if ((facts.isDependencyWake || facts.retryReasonKind === "native_safe_replacement") && facts.dependenciesBlocked) {
     return { stale: true, errorCode: "issue_dependencies_blocked",
-      reason: "Cancelled because issue dependencies became blocked before replacement dispatch",
+      reason: facts.isDependencyWake
+        ? "Cancelled because issue dependencies became blocked before dependency wake dispatch"
+        : "Cancelled because issue dependencies became blocked before replacement dispatch",
       details: { issueId: facts.issueId,
         unresolvedBlockerIssueIds: facts.dependenciesBlocked.unresolvedBlockerIssueIds,
         unresolvedBlockerCount: facts.dependenciesBlocked.unresolvedBlockerCount } };

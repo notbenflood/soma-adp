@@ -1,4 +1,5 @@
 import { DELIVERY_QUEUES } from "./delivery-work-notifications.js";
+import { ISSUE_BLOCKERS_RESOLVED_WAKE_REASON } from "./issue-dependency-wakeups.js";
 import { writeExecutionControl } from "./execution-control-notifications.js";
 import { readFreshWorkspaceReadiness } from "./fresh-workspace-continuation.js";
 import { promptInjectionPreventionService } from "./prompt-injection-prevention.js";
@@ -2848,6 +2849,7 @@ export function heartbeatService(
           return { dispatched: false };
         }
         const enforceContinuationOwnership = Boolean(issueId && (isResolvedInteractionContinuationWakeContext(context) ||
+          context.wakeReason === ISSUE_BLOCKERS_RESOLVED_WAKE_REASON ||
           typeof context.workspaceReconstructionActionId === "string" ||
           Boolean(context.taskRecord) ||
           ["native_safe_replacement", "native_provider_overloaded"].includes(run.scheduledRetryReason ?? "")));

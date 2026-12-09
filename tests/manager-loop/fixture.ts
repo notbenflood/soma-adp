@@ -56,12 +56,12 @@ async function startDatabase() {
   return { connectionString: external, cleanup: async () => {} };
 }
 
-export async function startFixture() {
+export async function startFixture(heartbeatOptions?: Parameters<typeof heartbeatService>[1]) {
   const home = process.env.PAPERCLIP_HOME;
   if (!home) throw new Error("Run the Manager loop Vitest config to isolate Paperclip state.");
   const database = await startDatabase();
   const db = createDb(database.connectionString);
-  const heartbeat = heartbeatService(db);
+  const heartbeat = heartbeatService(db, heartbeatOptions);
   const responsibleUserId = "local-board";
   const app = express();
   const storage = createStorageService(createLocalDiskStorageProvider(join(home, "storage")));

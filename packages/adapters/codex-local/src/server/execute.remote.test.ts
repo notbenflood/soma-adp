@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -633,7 +634,8 @@ describe("codex remote execution", () => {
     const workspaceDir = path.join(rootDir, "workspace");
     await mkdir(workspaceDir, { recursive: true });
     const instructionsFilePath = path.join(rootDir, "agent-role.md");
-    await writeFile(instructionsFilePath, "Fixture role instructions");
+    const instructions = "Fixture role instructions";
+    await writeFile(instructionsFilePath, instructions);
 
     runChildProcess
       .mockResolvedValueOnce({
@@ -669,7 +671,10 @@ describe("codex remote execution", () => {
       },
       runtime: {
         sessionId: "session-old",
-        sessionParams: { sessionId: "session-old", cwd: workspaceDir },
+        sessionParams: {
+          sessionId: "session-old", cwd: workspaceDir,
+          codexInstructionsFingerprint: `sha256:${createHash("sha256").update(instructions).digest("hex")}`,
+        },
         sessionDisplayId: "session-old",
         taskKey: null,
       },

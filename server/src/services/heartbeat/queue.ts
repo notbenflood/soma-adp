@@ -5,7 +5,7 @@ import { authorizationService } from "../authorization.js";
 import { assertTaskRetryConversationAllowed, readTaskRetryIntent, retireSupersededTaskRetry } from "../task-retry.js";
 import { insertIssueComment } from "../issue-comment-writes.js";
 import { withExternalAdmissionGuard, assertNoExternalOverlap } from "../../modules/external-agents/index.js";
-import { reconcileTaskStatus } from "../task-status-reconciliation.js";
+import { hasPendingTaskDecision, reconcileTaskStatus } from "../task-status-reconciliation.js";
 import { isCurrentManagerTaskWake, managerTaskCorrectionWake } from "../manager-task-wake.js";
 import { isAgentAwaitingSetup } from "../../modules/agent-lifecycle/index.js";
 import { normalizeAgentNameKey } from "./retries.js";
@@ -3236,6 +3236,26 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
             context: enrichedContextSnapshot,
           })) return { kind: "skipped" as const };
 
+          if (reason === ISSUE_BLOCKERS_RESOLVED_WAKE_REASON &&
+              await hasPendingTaskDecision(tx as unknown as Db, issue.companyId, issue.id, null)) {
+            await recordExecutionWait(tx as unknown as Db, {
+              issueId: issue.id,
+              coalesce: coalesceExecutionWait,
+              condition: { pendingDecision: true },
+              request: {
+                companyId: issue.companyId, agentId, source, triggerDetail,
+                reason: "issue_waiting_for_response",
+                payload,
+                status: "skipped",
+                requestedByActorType: opts.requestedByActorType ?? null,
+                requestedByActorId: opts.requestedByActorId ?? null,
+                idempotencyKey: opts.idempotencyKey ?? null,
+                error: "Dependency wake is waiting for an authorized task decision.",
+              },
+            });
+            return { kind: "skipped" as const };
+          }
+
           const addressedInteractionId = readNonEmptyString(enrichedContextSnapshot.interactionId);
           if (reason === "interaction_pending" && source === "automation" &&
               enrichedContextSnapshot.source === "issue.interaction.created" && addressedInteractionId &&
@@ -4996,7 +5016,8 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
           })
           .where(ownsClaim);
 
-        if (scopeKey) {
+        if (scopeKey && !(candidate.reason === ISSUE_BLOCKERS_RESOLVED_WAKE_REASON &&
+            delivered?.reason === "issue_waiting_for_response")) {
           deliveredByIssueScope.set(scopeKey, {
             runId: wakeRun?.id ?? delivered?.runId ?? null,
             status: wakeRun ? "coalesced" : (delivered?.status ?? "queued"),
