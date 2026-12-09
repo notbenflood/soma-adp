@@ -35,7 +35,7 @@ You need: **Docker Desktop**, **Git**. On Windows, Docker Desktop uses WSL2 (it 
 2. **Get the code**
    ```
    mkdir paperclip && cd paperclip
-   git clone https://github.com/notbenflood/superclip.git app
+   git clone https://github.com/notbenflood/soma-adp.git app
    mkdir data
    cd app/extras/docker
    ```

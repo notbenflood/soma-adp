@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type MouseEventHandler } from "react";
 
+import { PRODUCT_NAME } from "@/lib/product-name";
+
 export interface Breadcrumb {
   label: string;
   href?: string;
@@ -75,7 +77,7 @@ export function buildDocumentTitle(breadcrumbs: Breadcrumb[], companyName?: stri
     ? []
     : [...breadcrumbs].reverse().map((breadcrumb) => breadcrumb.label);
   const companyPart = companyName?.trim() ? [companyName.trim()] : [];
-  const parts = [...pageParts, ...companyPart, "Paperclip"];
+  const parts = [...pageParts, ...companyPart, PRODUCT_NAME];
   return parts.join(" • ");
 }
 
