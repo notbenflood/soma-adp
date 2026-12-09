@@ -15,7 +15,7 @@ We tried one harness after another, along with skill packs, orchestration system
 Install **Git**, **Node.js 24.11+**, **pnpm 9.15.4**, and **Rust via rustup**. Then run:
 
 ```sh
-git clone https://github.com/notbenflood/superclip.git && cd superclip && pnpm install --frozen-lockfile && pnpm build
+git clone https://github.com/notbenflood/soma-adp.git && cd soma-adp && pnpm install --frozen-lockfile && pnpm build
 pnpm dev:once
 ```
 
@@ -73,6 +73,8 @@ If a shared local skill is selected for public release, publish a reviewed snaps
 ## Credit
 
 soma-adp started with Paperclip’s open-source company, agent, and task model. The upstream copyright and MIT license are preserved. [Paperclip](https://github.com/paperclipai/paperclip) · [LICENSE](LICENSE)
+
+Earlier review discussions and pull requests are available in the original Superclip repository. [Superclip pull requests](https://github.com/notbenflood/superclip/pulls?q=is%3Apr)
 
 - Paseo showed us what it feels like to keep parallel agent sessions connected to the workspaces they act in. [Paseo](https://github.com/getpaseo/paseo)
 - Agency Agents gave us examples of defining a specialist by the work they can own and deliver. [Agency Agents](https://github.com/msitarzewski/agency-agents)
