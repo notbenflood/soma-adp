@@ -1,5 +1,6 @@
+import type { Db } from "@paperclipai/db";
 import { HttpError } from "../errors.js";
-import { localPlaywrightAdapterToken } from "./playwright-browser-runtime.js";
+import { localBrowserHost, type BrowserHost, type BrowserTransport } from "./playwright-browser-runtime.js";
 
 const SERVICE_BASE = "http://127.0.0.1:8765";
 const SESSION_TTL_MS = 30 * 60 * 1000;
@@ -12,9 +13,10 @@ export type PlaywrightBrowserOwner = {
   workspaceId: string | null;
   agentId: string | null;
   runId: string | null;
+  host?: BrowserHost | null;
 };
 
-type Session = { sessionId: string; viewerToken: string; agentToken: string; agentId: string | null; workspaceId: string | null; expiresAt: number };
+type Session = { sessionId: string; viewerToken: string; agentToken: string; agentId: string | null; workspaceId: string | null; expiresAt: number; hostKey: string; transport: BrowserTransport; lifetime: AbortController };
 type ServiceValue = Record<string, unknown>;
 type PublicState = { pageId?: string; url?: string; title?: string; text?: string; png?: string; takenOver?: boolean; tabs?: { pageId: string; url: string; title: string }[] };
 type Actor = { type: "board" } | { type: "agent"; agentId: string; runId: string };
@@ -65,26 +67,35 @@ function pagePath(sessionId: string, action: string, pageId?: string) {
  * stay in this process and are never returned to the PWA. */
 export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
   const sessions = new Map<string, Session>();
-  const pendingOpens = new Map<string, { actorKey: string; promise: Promise<{ available: true; sessionId: string; expiresInMs?: number }> }>();
+  const pendingOpens = new Map<string, { actorKey: string; owner: PlaywrightBrowserOwner; lifetime: AbortController; promise: Promise<{ available: true; sessionId: string; expiresInMs?: number }> }>();
 
-  async function call(path: string, method: "GET" | "POST", token?: string, body?: unknown) {
-    // Injected transports are used by contract tests. Production starts its
-    // own loopback child and keeps this capability out of agent environments.
-    const adapterToken = request === fetch
-      ? await localPlaywrightAdapterToken()
-      : process.env.PLAYWRIGHT_PAPERCLIP_ADAPTER_TOKEN;
+  async function connect(owner: PlaywrightBrowserOwner): Promise<BrowserTransport> {
+    if (request === fetch) {
+      if (owner.host === null) throw new HttpError(503, "The selected browser host is unavailable");
+      return (owner.host ?? localBrowserHost()).connect();
+    }
+    const token = process.env.PLAYWRIGHT_PAPERCLIP_ADAPTER_TOKEN;
+    if (!token) throw new HttpError(503, "Shared Playwright service is not configured");
+    return { token, request: (path, init) => request(`${SERVICE_BASE}${path}`, init) };
+  }
+
+  const hostKey = (owner: PlaywrightBrowserOwner) => owner.host === null ? "unavailable" : (owner.host?.key ?? "local");
+
+  async function upstream(transport: BrowserTransport, path: string, method: "GET" | "POST", token?: string, body?: unknown, viewer?: string, signal?: AbortSignal) {
+    const adapterToken = transport.token;
     if (!adapterToken || !/^[A-Za-z0-9_-]{32,256}$/.test(adapterToken)) {
       throw new HttpError(503, "Shared Playwright service is not configured");
     }
     let response: Response;
     try {
-      response = await request(`${SERVICE_BASE}${path}`, {
+      response = await transport.request(path, {
         method,
         redirect: "error",
-        signal: AbortSignal.timeout(40_000),
+        signal: signal ?? AbortSignal.timeout(40_000),
         headers: {
           "content-type": "application/json",
           "x-playwright-adapter-token": adapterToken,
+          ...(viewer ? { "x-playwright-viewer": viewer } : {}),
           ...(token ? { authorization: `Bearer ${token}` } : {}),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -93,11 +104,17 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
       throw new HttpError(503, "Shared Playwright service is unavailable");
     }
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       const status = [400, 403, 404, 409, 423, 429].includes(response.status) ? response.status : 503;
       throw new HttpError(status, response.status === 503
         ? "Shared Playwright service is disabled or unavailable"
         : "Shared Playwright service refused the request");
     }
+    return response;
+  }
+
+  async function call(transport: BrowserTransport, path: string, method: "GET" | "POST", token?: string, body?: unknown, viewer?: string) {
+    const response = await upstream(transport, path, method, token, body, viewer);
     try {
       return safeValue(await response.json());
     } catch (error) {
@@ -110,13 +127,15 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
     const key = sessionKey(owner);
     const session = sessions.get(key);
     if (!session || Date.now() >= session.expiresAt) {
+      session?.lifetime.abort();
       sessions.delete(key);
       return null;
     }
-    if (session.agentId !== owner.agentId || session.workspaceId !== owner.workspaceId) {
+    if (session.agentId !== owner.agentId || session.workspaceId !== owner.workspaceId || session.hostKey !== hostKey(owner)) {
+      session.lifetime.abort();
       sessions.delete(key);
       try {
-        await call(`/v1/sessions/${encodeURIComponent(session.sessionId)}/close`, "POST", session.viewerToken);
+        await discard(session);
       } catch {
         // Locally invalidate even if the remote browser already expired or is unavailable.
       }
@@ -136,12 +155,15 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
     return actor.type === "board" ? session.viewerToken : session.agentToken;
   }
 
-  async function createOrReuse(owner: PlaywrightBrowserOwner) {
+  async function createOrReuse(owner: PlaywrightBrowserOwner, lifetime: AbortController) {
     const existing = await current(owner);
     if (existing) return { available: true as const, sessionId: existing.sessionId };
-    const created = await call("/v1/sessions", "POST", undefined, {
+    const transport = await connect(owner);
+    if (lifetime.signal.aborted) throw new HttpError(409, "The task workspace closed");
+    const created = await call(transport, "/v1/sessions", "POST", undefined, {
       owner: {
         app: "paperclip",
+        companyId: owner.companyId,
         workspaceId: owner.workspaceId ?? owner.issueId,
         taskId: owner.issueId,
         agentId: owner.agentId ?? "",
@@ -158,7 +180,14 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
       agentId: owner.agentId,
       workspaceId: owner.workspaceId,
       expiresAt: Date.now() + SESSION_TTL_MS,
+      hostKey: hostKey(owner),
+      transport,
+      lifetime: new AbortController(),
     };
+    if (lifetime.signal.aborted) {
+      await discard(session);
+      throw new HttpError(409, "The task workspace closed");
+    }
     sessions.set(sessionKey(owner), session);
     // The service also returns an agent capability; never forward it.
     return { ...publicState(created), available: true as const, sessionId: session.sessionId, expiresInMs: typeof created.expiresInMs === "number" ? created.expiresInMs : SESSION_TTL_MS };
@@ -167,7 +196,7 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
   async function open(owner: PlaywrightBrowserOwner, actor: Actor = { type: "board" }) {
     const key = sessionKey(owner);
     assertCurrentRun(owner, actor);
-    const actorKey = JSON.stringify([owner.workspaceId, owner.agentId]);
+    const actorKey = JSON.stringify([owner.workspaceId, owner.agentId, hostKey(owner)]);
     const pending = pendingOpens.get(key);
     if (pending) {
       if (pending.actorKey === actorKey) return pending.promise;
@@ -176,8 +205,14 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
     }
     // Defer work until after the promise is registered, so overlapping calls
     // cannot both observe a missing session and create orphaned browsers.
-    const promise = Promise.resolve().then(() => createOrReuse(owner));
-    pendingOpens.set(key, { actorKey, promise });
+    for (const [id, session] of sessions) {
+      if (Date.now() < session.expiresAt) continue;
+      session.lifetime.abort();
+      sessions.delete(id);
+    }
+    const lifetime = new AbortController();
+    const promise = Promise.resolve().then(() => createOrReuse(owner, lifetime));
+    pendingOpens.set(key, { actorKey, owner, lifetime, promise });
     try {
       return await promise;
     } finally {
@@ -185,16 +220,42 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
     }
   }
 
+  async function discard(session: Session) {
+    session.lifetime.abort();
+    const response = await upstream(session.transport, `/v1/sessions/${encodeURIComponent(session.sessionId)}/close`, "POST", session.viewerToken, undefined, undefined, AbortSignal.timeout(3000));
+    await response.body?.cancel();
+  }
+
+  async function retire(matches: (key: string, workspaceId: string | null) => boolean) {
+    for (const [key, pending] of pendingOpens) {
+      if (matches(key, pending.owner.workspaceId)) pending.lifetime.abort();
+    }
+    const closures = [];
+    for (const [key, session] of sessions) {
+      if (!matches(key, session.workspaceId)) continue;
+      sessions.delete(key);
+      closures.push(discard(session));
+    }
+    await Promise.allSettled(closures);
+  }
+
   return {
+    retireWorkspace: (companyId: string, workspaceId: string) =>
+      retire((key, candidate) => key.startsWith(`${companyId}:`) && candidate === workspaceId),
+    shutdown: () => retire(() => true),
+
     async current(owner: PlaywrightBrowserOwner, actor: Actor = { type: "board" }, pageId?: string) {
       const session = await current(owner);
       if (!session) return { available: false };
       try {
-        const state = await call(pagePath(session.sessionId, "snapshot", pageId), "GET", tokenFor(session, owner, actor));
+        const state = await call(session.transport, pagePath(session.sessionId, "snapshot", pageId), "GET", tokenFor(session, owner, actor));
         session.expiresAt = Date.now() + SESSION_TTL_MS;
         return { ...publicState(state), available: true, sessionId: session.sessionId };
       } catch (error) {
-        if (error instanceof HttpError && error.status === 404) sessions.delete(sessionKey(owner));
+        if (error instanceof HttpError && error.status === 404 && sessions.get(sessionKey(owner)) === session) {
+          session.lifetime.abort();
+          sessions.delete(sessionKey(owner));
+        }
         throw error;
       }
     },
@@ -203,27 +264,50 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
 
     async tabs(owner: PlaywrightBrowserOwner, actor: Actor = { type: "board" }) {
       const session = await current(owner);
-      if (!session) return { available: false, tabs: [] };
-      const result = await call(`/v1/sessions/${encodeURIComponent(session.sessionId)}/tabs`, "GET", tokenFor(session, owner, actor));
-      session.expiresAt = Date.now() + SESSION_TTL_MS;
-      return { ...publicState(result), tabs: publicTabs(result.tabs), available: true, sessionId: session.sessionId };
+      if (!session) return { available: false, tabs: [], ...(owner.host === null ? { unavailable: true } : {}) };
+      try {
+        const result = await call(session.transport, `/v1/sessions/${encodeURIComponent(session.sessionId)}/tabs`, "GET", tokenFor(session, owner, actor));
+        session.expiresAt = Date.now() + SESSION_TTL_MS;
+        return { ...publicState(result), tabs: publicTabs(result.tabs), available: true, sessionId: session.sessionId };
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 404 && sessions.get(sessionKey(owner)) === session) {
+          session.lifetime.abort();
+          sessions.delete(sessionKey(owner));
+          return { available: false, tabs: [], ended: true };
+        }
+        throw error;
+      }
     },
 
     async createTab(owner: PlaywrightBrowserOwner, actor: Actor = { type: "board" }) {
       const session = await current(owner);
       if (!session) throw new HttpError(404, "Browser session is not open");
-      const result = await call(`/v1/sessions/${encodeURIComponent(session.sessionId)}/tabs`, "POST", tokenFor(session, owner, actor), {});
+      const result = await call(session.transport, `/v1/sessions/${encodeURIComponent(session.sessionId)}/tabs`, "POST", tokenFor(session, owner, actor), {});
       session.expiresAt = Date.now() + SESSION_TTL_MS;
       return { ...publicState(result), available: true, sessionId: session.sessionId };
     },
 
-    async closeTab(owner: PlaywrightBrowserOwner, pageId: string, actor: Actor = { type: "board" }) {
+    async closeTab(owner: PlaywrightBrowserOwner, pageId: string, actor: Actor = { type: "board" }, viewer?: string) {
       if (!/^[A-Za-z0-9_-]{1,128}$/.test(pageId)) throw new HttpError(400, "Invalid browser tab");
       const session = await current(owner);
       if (!session) throw new HttpError(404, "Browser session is not open");
-      const result = await call(`/v1/sessions/${encodeURIComponent(session.sessionId)}/tabs/${encodeURIComponent(pageId)}/close`, "POST", tokenFor(session, owner, actor), {});
+      const result = await call(session.transport, `/v1/sessions/${encodeURIComponent(session.sessionId)}/tabs/${encodeURIComponent(pageId)}/close`, "POST", tokenFor(session, owner, actor), {}, viewer);
       session.expiresAt = Date.now() + SESSION_TTL_MS;
       return { ...publicState(result), tabs: publicTabs(result.tabs), available: true, sessionId: session.sessionId };
+    },
+
+    async watch(owner: PlaywrightBrowserOwner, view: { sessionId: string; pageId: string; connection: string; mode: string }, viewer: string, signal: AbortSignal) {
+      const session = sessions.get(sessionKey(owner))?.sessionId === view.sessionId ? await current(owner) : null;
+      if (!session || session.sessionId !== view.sessionId) throw new HttpError(409, "The browser session ended");
+      const path = `${pagePath(session.sessionId, "live", view.pageId)}&connection=${view.connection}&mode=${view.mode}`;
+      return upstream(session.transport, path, "GET", session.viewerToken, undefined, viewer, AbortSignal.any([signal, session.lifetime.signal]));
+    },
+
+    async input(owner: PlaywrightBrowserOwner, view: { sessionId: string; pageId: string }, input: unknown, viewer: string) {
+      const session = sessions.get(sessionKey(owner))?.sessionId === view.sessionId ? await current(owner) : null;
+      if (!session || session.sessionId !== view.sessionId) throw new HttpError(409, "The browser session ended");
+      const result = await call(session.transport, pagePath(session.sessionId, "input", view.pageId), "POST", session.viewerToken, input, viewer);
+      return { epoch: result.epoch, control: result.control, private: result.private };
     },
 
     async action(owner: PlaywrightBrowserOwner, input: Record<string, unknown>, actor: Actor = { type: "board" }) {
@@ -244,13 +328,25 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
           : action === "type" ? { text: input.text }
             : action === "press" ? { key: input.key } : {};
       const pageId = typeof input.pageId === "string" ? input.pageId : undefined;
-      const result = await call(pagePath(session.sessionId, action, pageId), method, token, method === "POST" ? body : undefined);
+      const result = await call(session.transport, pagePath(session.sessionId, action, pageId), method, token, method === "POST" ? body : undefined);
       if (action === "close") {
-        sessions.delete(sessionKey(owner));
+        session.lifetime.abort();
+        if (sessions.get(sessionKey(owner)) === session) sessions.delete(sessionKey(owner));
         return { available: false };
       }
       session.expiresAt = Date.now() + SESSION_TTL_MS;
       return { ...publicState(result), available: true, sessionId: session.sessionId };
     },
   };
+}
+
+const browserServices = new WeakMap<Db, ReturnType<typeof createPlaywrightBrowserService>>();
+
+export function taskBrowserService(db: Db) {
+  let service = browserServices.get(db);
+  if (!service) {
+    service = createPlaywrightBrowserService();
+    browserServices.set(db, service);
+  }
+  return service;
 }

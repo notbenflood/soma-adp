@@ -144,9 +144,11 @@ describe("AuthPage", () => {
       expect(video?.getAttribute("src")).toContain("varro-hero.webm");
       expect(video?.muted).toBe(true);
       expect(video?.loop).toBe(true);
+      expect(video?.classList.contains("object-contain")).toBe(true);
       await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Pause background motion"]')?.click());
       expect(backdrop?.querySelector("video")).toBeNull();
       expect(backdrop?.querySelector("img")?.getAttribute("src")).toContain("varro-hero.webp");
+      expect(backdrop?.querySelector("img")?.classList.contains("object-contain")).toBe(true);
       expect(container.querySelector("form")).not.toBeNull();
     } finally {
       await act(async () => root.unmount());

@@ -15,6 +15,7 @@ import { customerSuccessRoutes } from "./routes/customer-success.js";
 import { cloudWarmStandbyMiddleware } from "./middleware/cloud-warm-standby.js";
 import type { CloudWarmStandby } from "./services/cloud-warm-standby.js";
 import { playwrightBrowserRoutes } from "./routes/playwright-browser.js";
+import { taskBrowserService } from "./services/playwright-browser.js";
 import { registerChatActionWork } from "./services/chat-action-work.js";
 import { registerChatDeliveryWork } from "./services/chat-delivery-work.js";
 import { slackToolRoutes } from "./routes/slack-tools.js";
@@ -1039,7 +1040,7 @@ export async function createApp(
     },
   );
   runtimePluginLoader = loader;
-  api.use(playwrightBrowserRoutes(db));
+  api.use(playwrightBrowserRoutes(db, undefined, environmentRuntimeService(db, { pluginWorkerManager: workerManager })));
   api.use(toolGatewayRoutes(db, toolGateway));
   api.use(
     pluginRoutes(
@@ -1496,6 +1497,7 @@ export async function createApp(
       // caller stops the database and the provider. A lease release that
       // fails stays a durable record for the startup reaper.
       await setupTokenLoginService?.shutdown();
+      await taskBrowserService(db).shutdown();
     })();
     return appServicesShutdown;
   };
