@@ -1946,6 +1946,11 @@ imports only the rollout into Codex's native store. After that, Codex resumes
 by ID. Existing sessions without a matching checkpoint, ACP, custom commands,
 and remote targets use their original execution paths.
 
+Run `pnpm --filter @paperclipai/server typecheck` to check server TypeScript for
+Direct Codex development. It builds the TypeScript dependencies and requires
+no Rust toolchain. The general server package build also includes the native
+Paperclip Runner executable and uses Cargo to compile it.
+
 ## Paperclip Runner Adapter Conversion
 
 Paperclip Runner offers native Codex, OpenCode, **ACPX Claude**, and **ACPX Pi**. New
