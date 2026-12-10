@@ -41,8 +41,8 @@ describe("sortAgentsByDefaultSidebarOrder", () => {
       makeAgent({ id: "qa", name: "Amy", role: "worker" }),
     ];
     const sorted = sortAgentsByDefaultSidebarOrder(agents, { leadershipFirst: true });
-    // ceo, cto, cmo (leadership in priority order), then Amy, Zoe alphabetically.
-    expect(sorted.map((a) => a.id)).toEqual(["ceo", "cto", "cmo", "qa", "eng"]);
+    // CEO first, then Managers and Workers alphabetically within each group.
+    expect(sorted.map((a) => a.id)).toEqual(["ceo", "cmo", "cto", "qa", "eng"]);
   });
 
   it("keeps reports nested under their leader while ordering siblings by role", () => {

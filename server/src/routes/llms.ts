@@ -71,7 +71,7 @@ export function llmRoutes(db: Db) {
       ...AGENT_ICON_NAMES.map((name) => `- ${name}`),
       "",
       "Example:",
-      '{ "name": "SearchOps", "role": "researcher", "icon": "search" }',
+      '{ "name": "SearchOps", "role": "worker", "title": "Researcher", "icon": "search" }',
       "",
     ];
     res.type("text/plain").send(lines.join("\n"));

@@ -583,7 +583,8 @@ export const runnerApiReference: Record<string, { section: string; description?:
       {
         "body": {
           "name": "Marketing Analyst",
-          "role": "researcher",
+          "role": "worker",
+          "title": "Marketing Analyst",
           "reportsTo": "{manager-agent-id}",
           "capabilities": "Market research, competitor analysis",
           "adapterType": "paperclip_runner",
@@ -599,7 +600,8 @@ export const runnerApiReference: Record<string, { section: string; description?:
       {
         "body": {
           "name": "Marketing Analyst",
-          "role": "researcher",
+          "role": "worker",
+          "title": "Marketing Analyst",
           "reportsTo": "{manager-agent-id}",
           "capabilities": "Market research, competitor analysis",
           "budgetMonthlyCents": 5000,
