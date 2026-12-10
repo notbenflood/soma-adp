@@ -6,6 +6,8 @@ import { HttpError } from "../errors.js";
 
 export type BrowserTransport = {
   token: string;
+  /** Definitive transport closure. A failed request alone does not close the transport. */
+  closed?: AbortSignal;
   request(path: string, init: RequestInit): Promise<Response>;
 };
 
@@ -28,15 +30,21 @@ export function localBrowserHost(): BrowserHost {
   return {
     key: "local",
     connect() {
-      return localRuntime ??= startLocal().catch((error: unknown) => {
-        localRuntime = undefined;
+      if (localRuntime) return localRuntime;
+      const startup = startLocal(clear).catch((error: unknown) => {
+        clear();
         throw error;
       });
+      function clear() {
+        if (localRuntime === startup) localRuntime = undefined;
+      }
+      localRuntime = startup;
+      return startup;
     },
   };
 }
 
-async function startLocal(): Promise<BrowserTransport> {
+async function startLocal(onClose: () => void): Promise<BrowserTransport> {
   const root = playwrightToolRoot();
   if (!root) throw new HttpError(503, "Shared Playwright service is not configured");
   const script = join(root, "service.cjs");
@@ -55,7 +63,13 @@ async function startLocal(): Promise<BrowserTransport> {
     stdio: ["ignore", "ignore", "ignore", "ipc"],
     windowsHide: true,
   });
-  child.once("exit", () => { localRuntime = undefined; });
+  const lifetime = new AbortController();
+  function close() {
+    onClose();
+    lifetime.abort();
+  }
+  child.once("exit", close);
+  child.once("error", close);
   const port = await new Promise<number>((resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill("SIGTERM");
@@ -78,6 +92,7 @@ async function startLocal(): Promise<BrowserTransport> {
   child.channel?.unref();
   return {
     token,
+    closed: lifetime.signal,
     request: (path, init) => fetch(`http://127.0.0.1:${port}${path}`, init),
   };
 }

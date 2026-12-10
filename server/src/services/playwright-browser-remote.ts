@@ -101,15 +101,15 @@ function connectChannel(channel: CommandManagedDuplexChannel, onClose: () => voi
   const pending = new Map<number, Pending>();
   let sequence = 0;
   let buffer = "";
-  let closed = false;
+  const lifetime = new AbortController();
   let idle: ReturnType<typeof setTimeout> | undefined;
   const send = (message: unknown) => {
-    if (!closed) channel.write(Buffer.from(JSON.stringify(message) + "\n"));
+    if (!lifetime.signal.aborted) channel.write(Buffer.from(JSON.stringify(message) + "\n"));
   };
 
   function whenIdle() {
     clearTimeout(idle);
-    if (!pending.size && !closed) {
+    if (!pending.size && !lifetime.signal.aborted) {
       idle = setTimeout(close, IDLE_MS);
       idle.unref();
     }
@@ -118,21 +118,22 @@ function connectChannel(channel: CommandManagedDuplexChannel, onClose: () => voi
   const ready = deferred<BrowserTransport>();
   const deadline = setTimeout(close, 10_000);
   function close() {
-    if (closed) return;
-    closed = true;
+    if (lifetime.signal.aborted) return;
+    onClose();
+    lifetime.abort();
     clearTimeout(deadline);
     clearTimeout(idle);
     channel.stop();
     void channel.close().catch(() => undefined);
     for (const request of pending.values()) request.finish();
     ready.reject(unavailable());
-    onClose();
   }
 
   const transport: BrowserTransport = {
     token,
+    closed: lifetime.signal,
     request(path, init) {
-      if (closed || pending.size >= 64 || init.signal?.aborted) return Promise.reject(unavailable());
+      if (lifetime.signal.aborted || pending.size >= 64 || init.signal?.aborted) return Promise.reject(unavailable());
       clearTimeout(idle);
       const id = ++sequence;
       const response = deferred<Response>();

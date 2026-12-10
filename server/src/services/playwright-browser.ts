@@ -81,6 +81,11 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
 
   const hostKey = (owner: PlaywrightBrowserOwner) => owner.host === null ? "unavailable" : (owner.host?.key ?? "local");
 
+  function forget(key: string, session: Session) {
+    if (sessions.get(key) === session) sessions.delete(key);
+    session.lifetime.abort();
+  }
+
   async function upstream(transport: BrowserTransport, path: string, method: "GET" | "POST", token?: string, body?: unknown, viewer?: string, signal?: AbortSignal) {
     const adapterToken = transport.token;
     if (!adapterToken || !/^[A-Za-z0-9_-]{32,256}$/.test(adapterToken)) {
@@ -113,8 +118,8 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
     return response;
   }
 
-  async function call(transport: BrowserTransport, path: string, method: "GET" | "POST", token?: string, body?: unknown, viewer?: string) {
-    const response = await upstream(transport, path, method, token, body, viewer);
+  async function call(transport: BrowserTransport, path: string, method: "GET" | "POST", token?: string, body?: unknown, viewer?: string, signal?: AbortSignal) {
+    const response = await upstream(transport, path, method, token, body, viewer, signal);
     try {
       return safeValue(await response.json());
     } catch (error) {
@@ -126,14 +131,13 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
   async function current(owner: PlaywrightBrowserOwner) {
     const key = sessionKey(owner);
     const session = sessions.get(key);
-    if (!session || Date.now() >= session.expiresAt) {
-      session?.lifetime.abort();
-      sessions.delete(key);
+    if (!session) return null;
+    if (session.transport.closed?.aborted || Date.now() >= session.expiresAt) {
+      forget(key, session);
       return null;
     }
     if (session.agentId !== owner.agentId || session.workspaceId !== owner.workspaceId || session.hostKey !== hostKey(owner)) {
-      session.lifetime.abort();
-      sessions.delete(key);
+      forget(key, session);
       try {
         await discard(session);
       } catch {
@@ -157,7 +161,7 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
 
   async function createOrReuse(owner: PlaywrightBrowserOwner, lifetime: AbortController) {
     const existing = await current(owner);
-    if (existing) return { available: true as const, sessionId: existing.sessionId };
+    if (existing && !existing.lifetime.signal.aborted) return { available: true as const, sessionId: existing.sessionId };
     const transport = await connect(owner);
     if (lifetime.signal.aborted) throw new HttpError(409, "The task workspace closed");
     const created = await call(transport, "/v1/sessions", "POST", undefined, {
@@ -188,7 +192,13 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
       await discard(session);
       throw new HttpError(409, "The task workspace closed");
     }
-    sessions.set(sessionKey(owner), session);
+    if (transport.closed?.aborted) throw new HttpError(503, "The browser host is unavailable");
+    const key = sessionKey(owner);
+    sessions.set(key, session);
+    transport.closed?.addEventListener("abort", () => forget(key, session), {
+      once: true,
+      signal: session.lifetime.signal,
+    });
     // The service also returns an agent capability; never forward it.
     return { ...publicState(created), available: true as const, sessionId: session.sessionId, expiresInMs: typeof created.expiresInMs === "number" ? created.expiresInMs : SESSION_TTL_MS };
   }
@@ -207,8 +217,7 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
     // cannot both observe a missing session and create orphaned browsers.
     for (const [id, session] of sessions) {
       if (Date.now() < session.expiresAt) continue;
-      session.lifetime.abort();
-      sessions.delete(id);
+      forget(id, session);
     }
     const lifetime = new AbortController();
     const promise = Promise.resolve().then(() => createOrReuse(owner, lifetime));
@@ -233,7 +242,7 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
     const closures = [];
     for (const [key, session] of sessions) {
       if (!matches(key, session.workspaceId)) continue;
-      sessions.delete(key);
+      forget(key, session);
       closures.push(discard(session));
     }
     await Promise.allSettled(closures);
@@ -253,8 +262,7 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
         return { ...publicState(state), available: true, sessionId: session.sessionId };
       } catch (error) {
         if (error instanceof HttpError && error.status === 404 && sessions.get(sessionKey(owner)) === session) {
-          session.lifetime.abort();
-          sessions.delete(sessionKey(owner));
+          forget(sessionKey(owner), session);
         }
         throw error;
       }
@@ -270,9 +278,8 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
         session.expiresAt = Date.now() + SESSION_TTL_MS;
         return { ...publicState(result), tabs: publicTabs(result.tabs), available: true, sessionId: session.sessionId };
       } catch (error) {
-        if (error instanceof HttpError && error.status === 404 && sessions.get(sessionKey(owner)) === session) {
-          session.lifetime.abort();
-          sessions.delete(sessionKey(owner));
+        if (session.transport.closed?.aborted || (error instanceof HttpError && error.status === 404)) {
+          forget(sessionKey(owner), session);
           return { available: false, tabs: [], ended: true };
         }
         throw error;
@@ -298,16 +305,26 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
 
     async watch(owner: PlaywrightBrowserOwner, view: { sessionId: string; pageId: string; connection: string; mode: string }, viewer: string, signal: AbortSignal) {
       const session = sessions.get(sessionKey(owner))?.sessionId === view.sessionId ? await current(owner) : null;
-      if (!session || session.sessionId !== view.sessionId) throw new HttpError(409, "The browser session ended");
+      if (!session || session.sessionId !== view.sessionId || session.lifetime.signal.aborted) {
+        throw new HttpError(409, "The browser session ended");
+      }
       const path = `${pagePath(session.sessionId, "live", view.pageId)}&connection=${view.connection}&mode=${view.mode}`;
       return upstream(session.transport, path, "GET", session.viewerToken, undefined, viewer, AbortSignal.any([signal, session.lifetime.signal]));
     },
 
     async input(owner: PlaywrightBrowserOwner, view: { sessionId: string; pageId: string }, input: unknown, viewer: string) {
       const session = sessions.get(sessionKey(owner))?.sessionId === view.sessionId ? await current(owner) : null;
-      if (!session || session.sessionId !== view.sessionId) throw new HttpError(409, "The browser session ended");
-      const result = await call(session.transport, pagePath(session.sessionId, "input", view.pageId), "POST", session.viewerToken, input, viewer);
-      return { epoch: result.epoch, control: result.control, private: result.private };
+      if (!session || session.sessionId !== view.sessionId || session.lifetime.signal.aborted) {
+        throw new HttpError(409, "The browser session ended");
+      }
+      try {
+        const signal = AbortSignal.any([session.lifetime.signal, AbortSignal.timeout(40_000)]);
+        const result = await call(session.transport, pagePath(session.sessionId, "input", view.pageId), "POST", session.viewerToken, input, viewer, signal);
+        return { epoch: result.epoch, control: result.control, private: result.private };
+      } catch (error) {
+        if (session.lifetime.signal.aborted) throw new HttpError(409, "The browser session ended");
+        throw error;
+      }
     },
 
     async action(owner: PlaywrightBrowserOwner, input: Record<string, unknown>, actor: Actor = { type: "board" }) {
@@ -330,8 +347,7 @@ export function createPlaywrightBrowserService(request: typeof fetch = fetch) {
       const pageId = typeof input.pageId === "string" ? input.pageId : undefined;
       const result = await call(session.transport, pagePath(session.sessionId, action, pageId), method, token, method === "POST" ? body : undefined);
       if (action === "close") {
-        session.lifetime.abort();
-        if (sessions.get(sessionKey(owner)) === session) sessions.delete(sessionKey(owner));
+        forget(sessionKey(owner), session);
         return { available: false };
       }
       session.expiresAt = Date.now() + SESSION_TTL_MS;
