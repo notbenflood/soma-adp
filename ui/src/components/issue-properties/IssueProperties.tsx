@@ -1978,6 +1978,24 @@ export function IssueProperties({
           ) : assigneeTrigger}
         </PropertyRow>
 
+        {issue.taskIntroduction && (
+          <>
+            <PropertyRow label="Name (pronoun)" wrap>
+              <span className="min-w-0 break-words text-xs">
+                {[issue.taskIntroduction.name, issue.taskIntroduction.pronouns
+                  ? (issue.taskIntroduction.name ? `(${issue.taskIntroduction.pronouns})` : issue.taskIntroduction.pronouns)
+                  : null].filter(Boolean).join(" ") || "—"}
+              </span>
+            </PropertyRow>
+            <PropertyRow label="Emoji">
+              <span className="text-xs">{issue.taskIntroduction.emoji ?? "—"}</span>
+            </PropertyRow>
+            <PropertyRow label="Why that emoji" wrap>
+              <span className="min-w-0 break-words text-xs">{issue.taskIntroduction.emojiReason ?? "—"}</span>
+            </PropertyRow>
+          </>
+        )}
+
         {showAssigneeAdapterOptions ? (
           <PropertyPicker
             inline={inline}

@@ -4,6 +4,11 @@ import { projectToolContext } from "../services/project-tool-context.js";
 import { callProjectTool, projectToolDefinitions } from "../services/project-tools.js";
 import { assertCompanyAccess } from "./authz.js";
 import { forbidden } from "../errors.js";
+import {
+  canSetTaskIntroduction,
+  setTaskIntroduction,
+  TASK_INTRODUCTION_TOOL,
+} from "../services/task-introduction.js";
 
 /** Mounted after actor middleware; connection-scoped tokens cannot authenticate here. */
 export function projectToolRoutes(db: Db) {
@@ -15,11 +20,18 @@ export function projectToolRoutes(db: Db) {
     const send = (result: unknown) => res.json({ jsonrpc: "2.0", id, result });
     if (method === "initialize") return send({ protocolVersion: "2025-03-26", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "paperclip-project-tools", version: "1" } });
     if (method === "notifications/initialized") return res.status(202).end();
-    const definitions = projectToolDefinitions(context.issue.workMode, true);
+    const projectDefinitions = projectToolDefinitions(context.issue.workMode, true);
+    const definitions = canSetTaskIntroduction(context)
+      ? [...projectDefinitions, TASK_INTRODUCTION_TOOL]
+      : projectDefinitions;
     if (method === "tools/list") return send({ tools: definitions });
     if (method !== "tools/call") return res.json({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
     try {
       if (!definitions.some(tool => tool.name === params?.name)) throw forbidden("Tool is unavailable in this mode");
+      if (params.name === TASK_INTRODUCTION_TOOL.name) {
+        const result = await setTaskIntroduction(db, req.actor, params.arguments ?? {});
+        return send({ content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result });
+      }
       const apiUrl = process.env.PAPERCLIP_API_URL;
       if (!apiUrl) throw new Error("Paperclip API origin is unavailable");
       const result = await callProjectTool({

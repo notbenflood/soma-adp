@@ -98,7 +98,7 @@ async function startContextDatabase() {
     return interaction.id;
   }
 
-  async function prepare(issueId: string, agentId: string, wake: Record<string, unknown> = {}) {
+  async function prepare(issueId: string, agentId: string, wake: Record<string, unknown> = {}, lastRunId?: string) {
     const preparation = createHeartbeatRunPreparation(db);
     const issue = await preparation.getIssueExecutionContext(companyId, issueId);
     if (!issue) throw new Error("Missing test issue");
@@ -106,7 +106,7 @@ async function startContextDatabase() {
     await prepareHeartbeatTaskContext(db, {
       run: { id: randomUUID() },
       agent: { id: agentId, companyId, adapterType: "codex_local", role: agentId === managerId ? "manager" : "worker" },
-      task: { issueRef: issue, issueContext: issue, wakeCommentContext: null, context, taskSession: null },
+      task: { issueRef: issue, issueContext: issue, wakeCommentContext: null, context, taskSession: lastRunId ? { lastRunId } : null },
       services: { issuesSvc: issueService(db), getPinnedSkillTestContext: preparation.getPinnedSkillTestContext },
       policy: { trustPreset: { kind: "standard" }, experimentalInstanceSettings: {} },
     });
@@ -207,6 +207,23 @@ async function startContextDatabase() {
     for (const prompt of assignmentPrompts(await prepare(parentId, managerId, { taskRecord: review }))) {
       expect(prompt).not.toContain("verified-revision-B");
     }
+  });
+
+  it("offers an introduction to a new root task and a delegated task for the same Direct Codex agent", async () => {
+    const service = issueService(db);
+    const root = await service.create(companyId, {
+      assigneeAgentId: workerId, description: "Operator task", createdByUserId: "local-board",
+    });
+    const { issue: child } = await service.createChild(parentId, {
+      assigneeAgentId: workerId, title: "Manager task", createdByAgentId: managerId, actorAgentId: managerId,
+    });
+    for (const task of [root, child]) {
+      const wake = { wakeReason: "issue_assigned" };
+      expect(await prepare(task.id, workerId, wake)).toMatchObject({ paperclipOfferTaskIntroduction: true });
+      expect(await prepare(task.id, workerId, wake, randomUUID())).toMatchObject({ paperclipOfferTaskIntroduction: false });
+    }
+    await db.update(issues).set({ taskIntroduction: { emoji: "🪁" } }).where(eq(issues.id, child.id));
+    expect(await prepare(child.id, workerId)).toMatchObject({ paperclipOfferTaskIntroduction: false });
   });
 
   it("keeps legacy description context and excludes an unapproved plan draft", async () => {

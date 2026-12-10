@@ -4,6 +4,7 @@ import { inspectPluginWorkspaceForFinalization } from "../native-runtime/native-
 import { AsyncLocalStorage } from "node:async_hooks";
 import { measureRunPhase } from "../execution-preparation-timing.js";
 import { parseNativeSessionGoalControl } from "./scheduling.js";
+import { TASK_INTRODUCTION_GUIDANCE } from "../task-introduction.js";
 import { isHeartbeatRunTerminalStatus } from "./run-lifecycle.js";
 import {
   PAPERCLIP_WAKE_PAYLOAD_KEY,
@@ -758,6 +759,10 @@ export async function executeHeartbeatRuntime(db: Db, input: HeartbeatRuntimeExe
         runId: run.id,
       });
       if (authToken && configuredPaperclipApiBaseUrl() && issueRef) {
+        if (context.paperclipOfferTaskIntroduction === true) {
+          adapterContext.paperclipTaskCommunicationGuidance = [context.paperclipTaskCommunicationGuidance, TASK_INTRODUCTION_GUIDANCE]
+            .filter(Boolean).join("\n\n");
+        }
         runtimeMcpServers.unshift({ name: "Paperclip projects", url: `${paperclipApiBaseUrl()}/api/mcp/project-tools`,
           token: authToken, connectionId: "paperclip-project-tools" });
       }

@@ -146,6 +146,20 @@ Verification: `not-run` — Rename/reload references; onlyIfProvisional no-op af
 
 Gaps: Do not claim visible peer PATCH authority grants dedicated title authority.
 
+### `save-task-introduction`
+
+API: `present` — POST /api/mcp/project-tools, `set_task_introduction`; GET /api/issues/{id} returns the saved properties.
+
+Agent access: `restricted` — Direct Codex project-tools MCP, assigned agent on its authenticated active task run.
+
+Policy: The current task and company come from the run. The first nonempty submission saves the optional name, pronouns, emoji, and reason together. Later calls return the existing values. Task read access governs display.
+
+Evidence: `verified` — [tool service](../../server/src/services/task-introduction.ts) and [PostgreSQL route coverage](../../server/src/__tests__/task-introduction-routes.test.ts).
+
+Verification: `passed` — Integration tests cover tool discovery, concurrent saves, task detail reads, and a later run. [Task context coverage](../../server/src/services/heartbeat/task-context.test.ts) checks the prompt decision for an operator task and a manager-delegated child.
+
+Gaps: The invitation is delivered on the Direct Codex task path. Live Studio verification requires rollout.
+
 ### `edit-metadata-context`
 
 API: `present` — PATCH /api/issues/{id}: description, priority, billing/request depth, labels, goal/project/parent and supported metadata.

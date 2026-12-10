@@ -125,6 +125,17 @@ export async function prepareHeartbeatTaskContext(db: Db, input: HeartbeatTaskCo
         })
       : null;
   context.executionContinuation = executionContinuation;
+  context.paperclipOfferTaskIntroduction = Boolean(
+    agent.adapterType === "codex_local" &&
+    issueContext?.assigneeAgentId === agent.id &&
+    !isConversation(issueContext) &&
+    !issueContext.chatProvider &&
+    issueContext.workMode !== "skill_test" &&
+    !issueContext.taskIntroduction &&
+    !taskSession?.lastRunId &&
+    !executionContinuation?.trigger.sourceRunId &&
+    !input.policy.recovering
+  );
   const paperclipWakePayload = await buildPaperclipWakePayload({
     db,
     companyId: agent.companyId,

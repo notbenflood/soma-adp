@@ -1,6 +1,6 @@
 {
-  "id": "945c31ed-f39f-4272-a91d-85de925f5361",
-  "prevId": "406521f8-5352-415b-805d-786854381e03",
+  "id": "a29ab88d-8d4f-42d3-922b-dbfacfde407b",
+  "prevId": "ee544dbe-8ead-4cf6-bcb4-1f35227d0e72",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3985,7 +3985,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'general'"
+          "default": "'worker'"
         },
         "title": {
           "name": "title",
@@ -4313,7 +4313,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "agents_canonical_role_check": {
+          "name": "agents_canonical_role_check",
+          "value": "\"agents\".\"role\" in ('ceo', 'manager', 'worker', 'advisor')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.ai_connection_defaults": {
@@ -15468,6 +15473,12 @@
         "default_responsible_user_id": {
           "name": "default_responsible_user_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "investigation_manager_agent_id": {
+          "name": "investigation_manager_agent_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -35444,6 +35455,88 @@
       },
       "isRLSEnabled": false
     },
+    "public.issue_agent_role_pins": {
+      "name": "issue_agent_role_pins",
+      "schema": "",
+      "columns": {
+        "issue_id": {
+          "name": "issue_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "snapshot": {
+          "name": "snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "issue_agent_role_pins_issue_id_issues_id_fk": {
+          "name": "issue_agent_role_pins_issue_id_issues_id_fk",
+          "tableFrom": "issue_agent_role_pins",
+          "tableTo": "issues",
+          "columnsFrom": [
+            "issue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "issue_agent_role_pins_company_id_companies_id_fk": {
+          "name": "issue_agent_role_pins_company_id_companies_id_fk",
+          "tableFrom": "issue_agent_role_pins",
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "issue_agent_role_pins_agent_id_agents_id_fk": {
+          "name": "issue_agent_role_pins_agent_id_agents_id_fk",
+          "tableFrom": "issue_agent_role_pins",
+          "tableTo": "agents",
+          "columnsFrom": [
+            "agent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "issue_agent_role_pins_assignment_check": {
+          "name": "issue_agent_role_pins_assignment_check",
+          "value": "(\"issue_agent_role_pins\".\"agent_id\" is null) = (\"issue_agent_role_pins\".\"snapshot\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.issue_approvals": {
       "name": "issue_approvals",
       "schema": "",
@@ -36731,6 +36824,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "parent_archive_id": {
+          "name": "parent_archive_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "archived_by_actor_type": {
           "name": "archived_by_actor_type",
           "type": "text",
@@ -36773,6 +36872,21 @@
         }
       },
       "indexes": {
+        "issue_inbox_archives_parent_archive_idx": {
+          "name": "issue_inbox_archives_parent_archive_idx",
+          "columns": [
+            {
+              "expression": "parent_archive_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "issue_inbox_archives_company_issue_idx": {
           "name": "issue_inbox_archives_company_issue_idx",
           "columns": [
@@ -40454,6 +40568,12 @@
           "notNull": true,
           "default": false
         },
+        "task_introduction": {
+          "name": "task_introduction",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "description": {
           "name": "description",
           "type": "text",
@@ -40565,6 +40685,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "child_counter": {
+          "name": "child_counter",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "identifier": {
           "name": "identifier",
@@ -58487,6 +58614,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "task_filter_presets": {
+          "name": "task_filter_presets",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{\"version\":1,\"collections\":{}}'::jsonb"
         },
         "primary_agent_id": {
           "name": "primary_agent_id",
