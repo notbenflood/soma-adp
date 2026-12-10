@@ -15,6 +15,7 @@ import {
   writeTaskSidePanelState,
 } from "@/lib/task-side-panel-state";
 import { TaskSidePanel } from "./TaskSidePanel";
+import { TaskBrowserDialog } from "../task-detail/TaskBrowserDialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -216,19 +217,24 @@ describe("TaskSidePanel", () => {
     expect(container.querySelector("[data-artifact-upload-slot]")).toBeNull();
   });
 
-  it("offers only the Playwright Browser in the new-tab menu", async () => {
-    await render(panel({ streamlinedTabs: true }));
-    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Open a new tab"]')?.click());
+  it("keeps the Browser in a task dialog outside the native sidebar", async () => {
+    await render(<>{panel({ streamlinedTabs: true })}<TaskBrowserDialog companyId="company-1" issueId="task-1" /></>);
+    const launcher = container.querySelector<HTMLButtonElement>('button[aria-label="Open a new tab"]');
+    await act(async () => launcher?.click());
     const options = Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'));
-    expect(options.some(item => item.textContent?.includes("Local browser"))).toBe(false);
-    const playwright = options.find(item => item.textContent?.includes("Shared Playwright browser"));
-    expect(playwright).toBeDefined();
-    await act(async () => playwright!.click());
-    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Browser");
+    expect(options.some(item => item.textContent?.includes("Browser"))).toBe(false);
+    expect(options.some(item => item.textContent?.includes("Artifacts"))).toBe(true);
+    expect(browserFixture.playwrightTabs).not.toHaveBeenCalled();
+    await act(async () => launcher?.click());
+
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Open task browser"]')?.click());
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain("Task browser");
+    expect(dialog?.querySelector('input[aria-label="Browser address"]')).not.toBeNull();
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Properties");
     expect(browserFixture.playwrightTabs).toHaveBeenCalledWith("task-1");
     await vi.waitFor(() => expect(browserFixture.playwrightAction.mock.calls.map(([, input]) => input.action))
       .toEqual(expect.arrayContaining(["open", "screenshot", "snapshot"])));
-    expect(container.querySelector('input[aria-label="Browser address"]')).not.toBeNull();
   });
 
   it("opens, deduplicates, switches and closes text attachment tabs", async () => {
@@ -255,11 +261,11 @@ describe("TaskSidePanel", () => {
 
 
 
-  it("opens an agent chat on the agent's tasks, not the conversation's artifacts", async () => {
+  it("opens an agent chat on its native Properties and task history", async () => {
     await render(panel({ issue: issue({ conversationAgentId: "agent-1" }) }));
     const selected = container.querySelector('[role="tab"][aria-selected="true"]');
-    expect(selected?.getAttribute("data-side-panel-tab-target")).toBe("agent-tasks");
-    expect(selected?.textContent).toContain("Tasks");
+    expect(selected?.getAttribute("data-side-panel-tab-target")).toBe("properties");
+    expect(selected?.textContent).toContain("Properties");
     expect(container.textContent).toContain("Agent tasks agent-1 excluding task-1");
     expect(container.textContent).not.toContain("Artifacts content");
   });
@@ -305,7 +311,7 @@ describe("TaskSidePanel", () => {
     });
     await render(panel({ issue: issue({ conversationAgentId: "agent-1" }) }));
     expect(Array.from(container.querySelectorAll('[role="tab"]')).map((tab) => tab.getAttribute("data-side-panel-tab-target")))
-      .toEqual(["agent-tasks"]);
+      .toEqual(["properties"]);
   });
 
   it("offers the agent's artifacts from the + launcher in an agent chat", async () => {
@@ -573,7 +579,14 @@ describe("TaskSidePanel", () => {
       .toEqual(["Properties", "Tasks", "Artifacts"]);
   });
 
-  it("shows agent-scoped Tasks in Properties when the views are combined", async () => {
+  it("migrates the saved Agent Tasks tab to the Properties view", async () => {
+    writeTaskSidePanelState("user-1", "company-1", "task-1", {
+      state: { tabs: [taskPanelAgentTasksTab()], activeTabId: "agent-tasks" },
+      launcherOpen: false,
+      userInteracted: true,
+      autoPlanHandled: false,
+      updatedAt: 1,
+    });
     await render(panel({
       issue: issue({ conversationAgentId: "agent-1" }),
       streamlinedTabs: true,

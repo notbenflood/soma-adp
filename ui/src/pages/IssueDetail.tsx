@@ -22,6 +22,7 @@ import { ExecutionBlockerNotice } from "../components/ExecutionBlockerNotice";
 import type { TaskComposerPause } from "../components/task-chat/TaskChatPausedTakeover";
 import { TaskDetailTasksPanel } from "@/components/task-detail/TaskDetailTasksPanel";
 import { TaskThreadActions } from "@/components/task-detail/TaskThreadActions";
+import { TaskBrowserDialog } from "@/components/task-detail/TaskBrowserDialog";
 import { EmailThreadProvider } from "../components/EmailMessageCard";
 import { EmailTaskActivity } from "../components/EmailTaskActivity";
 import { TaskChatScrollNavigation, taskChatScrollEntry } from "@/components/task-chat/scroll-navigation";
@@ -6863,6 +6864,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
         >
           Rename task
         </Button>
+        {isMobile && <TaskBrowserDialog key={issue.id} companyId={issue.companyId} issueId={issue.id} />}
         {/* PAP-411: priority UI hidden behind SHOW_TASK_PRIORITY_UI. */}
         {SHOW_TASK_PRIORITY_UI && (
           <PriorityIcon

@@ -6,7 +6,6 @@ import {
   taskPanelDocumentTab,
   taskPanelFilesTab,
   taskPanelPropertiesTab,
-  taskPanelPlaywrightBrowserTab,
   taskPanelSkillTab,
   taskPanelSubtasksTab,
   writeTaskSidePanelState,
@@ -98,17 +97,23 @@ describe("task side-panel persistence", () => {
     expect(restored?.state.activeTabId).toBe("subtasks");
   });
 
-  it("persists the shared Playwright Browser tab", () => {
-    writeTaskSidePanelState("user-1", "company-1", "task-browser", {
-      state: { tabs: [taskPanelPropertiesTab(), taskPanelPlaywrightBrowserTab()], activeTabId: "playwright-browser" },
-      launcherOpen: false,
-      userInteracted: true,
-      autoPlanHandled: false,
-      updatedAt: 2,
-    });
+  it("drops a saved Browser tab and selects the next native view", () => {
+    localStorage.setItem("paperclip:task-side-panel:v1:user-1:company-1", JSON.stringify({
+      version: 1,
+      tasks: {
+        "task-browser": {
+          state: {
+            tabs: [taskPanelPropertiesTab(), { id: "playwright-browser", type: "playwright-browser", label: "Browser", payload: { kind: "playwright-browser" } }],
+            activeTabId: "playwright-browser",
+          },
+          userInteracted: true,
+          updatedAt: 2,
+        },
+      },
+    }));
     expect(readTaskSidePanelState("user-1", "company-1", "task-browser", false)?.state).toMatchObject({
-      activeTabId: "playwright-browser",
-      tabs: [{ id: "properties" }, { id: "playwright-browser", payload: { kind: "playwright-browser" } }],
+      activeTabId: "properties",
+      tabs: [taskPanelPropertiesTab()],
     });
   });
 

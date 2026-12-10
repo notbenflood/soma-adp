@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Pause, Play } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "@/lib/router";
 import { authApi } from "../api/auth";
@@ -9,12 +10,61 @@ import { tenantSignInReturnPath } from "@/lib/cloudLinks";
 import { queryKeys } from "../lib/queryKeys";
 import { getRememberedInvitePath } from "../lib/invite-memory";
 import { Button } from "@/components/ui/button";
-import { AsciiArtAnimation } from "@/components/AsciiArtAnimation";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import heroVideo from "@/assets/varro-hero.webm";
+import heroPoster from "@/assets/varro-hero.webp";
 import { PaperclipLoading } from "@/components/AnimatedPaperclipIcon";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { PRODUCT_NAME } from "@/lib/product-name";
 
 type AuthMode = "sign_in" | "sign_up";
+
+function LocalAuthFrame({ children, loading = false }: { children: ReactNode; loading?: boolean }) {
+  const reducedMotion = usePrefersReducedMotion();
+  const [motionPaused, setMotionPaused] = useState(false);
+  return (
+    <div className="soma-auth-screen fixed inset-0 isolate overflow-y-auto bg-background text-foreground">
+      <div className="soma-auth-art pointer-events-none fixed inset-0" aria-hidden="true">
+        {reducedMotion || motionPaused ? (
+          <img src={heroPoster} alt="" className="size-full object-cover" />
+        ) : (
+          <video
+            src={heroVideo}
+            poster={heroPoster}
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="size-full object-cover"
+          />
+        )}
+      </div>
+      {!loading && (
+        <div className="absolute end-4 top-4 z-10 flex gap-1 rounded-lg border border-border bg-sidebar p-1">
+          {!reducedMotion && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground hover:text-foreground"
+              aria-label={motionPaused ? "Play background motion" : "Pause background motion"}
+              onClick={() => setMotionPaused((paused) => !paused)}
+            >
+              {motionPaused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+            </Button>
+          )}
+          <ThemeToggle />
+        </div>
+      )}
+      <main className="relative mx-auto flex min-h-full max-w-lg items-center px-4 pb-8 pt-20 sm:px-8">
+        <div className="w-full rounded-xl border border-border bg-sidebar p-6 shadow-lg sm:p-8">
+          {children}
+        </div>
+      </main>
+    </div>
+  );
+}
+
 
 export function AuthPage() {
   const queryClient = useQueryClient();
@@ -84,15 +134,15 @@ export function AuthPage() {
 
   if (healthQuery.isLoading || isSessionLoading || session) {
     return (
-      <div className="fixed inset-0 flex items-center justify-center">
+      <LocalAuthFrame loading>
         <PaperclipLoading className="min-h-0" />
-      </div>
+      </LocalAuthFrame>
     );
   }
 
   // A health/session failure must not be mistaken for a self-hosted instance.
   if (healthQuery.error || sessionError) {
-    return <p role="alert" className="p-6 text-sm text-destructive">Unable to check sign-in. Refresh and try again.</p>;
+    return <LocalAuthFrame><p role="alert" className="text-sm text-destructive">Unable to check sign-in. Refresh and try again.</p></LocalAuthFrame>;
   }
 
   if (healthQuery.data?.cloud) {
@@ -100,130 +150,113 @@ export function AuthPage() {
   }
 
   return (
-    <div className="fixed inset-0 flex bg-background">
-      <div className="absolute top-4 right-4 z-10">
-        <ThemeToggle />
-      </div>
-      {/* Left half — form */}
-      <div className="w-full md:w-1/2 flex flex-col overflow-y-auto">
-        <div className="w-full max-w-md mx-auto my-auto px-8 py-12">
-          <div className="mb-8">
-            <span className="text-lg font-semibold tracking-tight">{PRODUCT_NAME}</span>
+    <LocalAuthFrame>
+      <h1 className="text-xl font-semibold">
+        {mode === "sign_in" ? `Sign in to ${PRODUCT_NAME}` : `Create your ${PRODUCT_NAME} account`}
+      </h1>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {mode === "sign_in"
+          ? "Use your email and password to access this instance."
+          : "Create an account for this instance. Email confirmation is not required in v1."}
+      </p>
+
+      <form
+        className="mt-6 space-y-4"
+        method="post"
+        action={mode === "sign_up" ? "/api/auth/sign-up/email" : "/api/auth/sign-in/email"}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (mutation.isPending) return;
+          if (!canSubmit) {
+            setError("Please fill in all required fields.");
+            return;
+          }
+          mutation.mutate();
+        }}
+      >
+        {mode === "sign_up" && (
+          <div>
+            <label htmlFor="name" className="text-xs text-muted-foreground mb-1 block">Name</label>
+            <input
+              id="name"
+              name="name"
+              className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoComplete="name"
+              required
+              aria-required="true"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
+              autoFocus
+            />
           </div>
-
-          <h1 className="text-xl font-semibold">
-            {mode === "sign_in" ? `Sign in to ${PRODUCT_NAME}` : `Create your ${PRODUCT_NAME} account`}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {mode === "sign_in"
-              ? "Use your email and password to access this instance."
-              : "Create an account for this instance. Email confirmation is not required in v1."}
-          </p>
-
-          <form
-            className="mt-6 space-y-4"
-            method="post"
-            action={mode === "sign_up" ? "/api/auth/sign-up/email" : "/api/auth/sign-in/email"}
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (mutation.isPending) return;
-              if (!canSubmit) {
-                setError("Please fill in all required fields.");
-                return;
-              }
-              mutation.mutate();
-            }}
-          >
-            {mode === "sign_up" && (
-              <div>
-                <label htmlFor="name" className="text-xs text-muted-foreground mb-1 block">Name</label>
-                <input
-                  id="name"
-                  name="name"
-                  className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  autoComplete="name"
-                  required
-                  aria-required="true"
-                  aria-invalid={error ? true : undefined}
-                  aria-describedby={error ? errorId : undefined}
-                  autoFocus
-                />
-              </div>
-            )}
-            <div>
-              <label htmlFor="email" className="text-xs text-muted-foreground mb-1 block">Email</label>
-              <input
-                id="email"
-                name="email"
-                className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="username"
-                required
-                aria-required="true"
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? errorId : undefined}
-                autoFocus={mode === "sign_in"}
-              />
-            </div>
-            <div>
-              <label htmlFor="password" className="text-xs text-muted-foreground mb-1 block">Password</label>
-              <input
-                id="password"
-                name="password"
-                className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete={mode === "sign_in" ? "current-password" : "new-password"}
-                required
-                aria-required="true"
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? errorId : undefined}
-              />
-            </div>
-            {error && (
-              <p id={errorId} role="alert" className="text-xs text-destructive">
-                {error}
-              </p>
-            )}
-            <Button
-              type="submit"
-              disabled={mutation.isPending}
-              aria-disabled={!canSubmit || mutation.isPending}
-              className={`w-full ${!canSubmit && !mutation.isPending ? "opacity-50" : ""}`}
-            >
-              {mutation.isPending
-                ? "Working…"
-                : mode === "sign_in"
-                  ? "Sign In"
-                  : "Create Account"}
-            </Button>
-          </form>
-
-          <div className="mt-5 text-sm text-muted-foreground">
-            {mode === "sign_in" ? "Need an account?" : "Already have an account?"}{" "}
-            <button
-              type="button"
-              className="font-medium text-foreground underline underline-offset-2"
-              onClick={() => {
-                setError(null);
-                setMode(mode === "sign_in" ? "sign_up" : "sign_in");
-              }}
-            >
-              {mode === "sign_in" ? "Create one" : "Sign in"}
-            </button>
-          </div>
+        )}
+        <div>
+          <label htmlFor="email" className="text-xs text-muted-foreground mb-1 block">Email</label>
+          <input
+            id="email"
+            name="email"
+            className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            autoComplete="username"
+            required
+            aria-required="true"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
+            autoFocus={mode === "sign_in"}
+          />
         </div>
-      </div>
+        <div>
+          <label htmlFor="password" className="text-xs text-muted-foreground mb-1 block">Password</label>
+          <input
+            id="password"
+            name="password"
+            className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete={mode === "sign_in" ? "current-password" : "new-password"}
+            required
+            aria-required="true"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
+          />
+        </div>
+        {error && (
+          <p id={errorId} role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        <Button
+          type="submit"
+          disabled={mutation.isPending}
+          aria-disabled={!canSubmit || mutation.isPending}
+          className={`w-full ${!canSubmit && !mutation.isPending ? "opacity-50" : ""}`}
+        >
+          {mutation.isPending
+            ? "Working…"
+            : mode === "sign_in"
+              ? "Sign In"
+              : "Create Account"}
+        </Button>
+      </form>
 
-      {/* Right half — ASCII art animation (hidden on mobile) */}
-      <div className="hidden md:block w-1/2 overflow-hidden">
-        <AsciiArtAnimation />
+      <div className="mt-5 text-sm text-muted-foreground">
+        {mode === "sign_in" ? "Need an account?" : "Already have an account?"}{" "}
+        <button
+          type="button"
+          className="font-medium text-foreground underline underline-offset-2"
+          onClick={() => {
+            setError(null);
+            setMode(mode === "sign_in" ? "sign_up" : "sign_in");
+          }}
+        >
+          {mode === "sign_in" ? "Create one" : "Sign in"}
+        </button>
       </div>
-    </div>
+    </LocalAuthFrame>
   );
 }

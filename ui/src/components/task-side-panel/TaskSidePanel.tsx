@@ -1,6 +1,5 @@
 import { TextAttachmentContext } from "@/context/TextAttachmentContext";
 import { TaskAttachmentPanel } from "./TaskAttachmentPanel";
-import { TaskPlaywrightBrowserPanel } from "./TaskPlaywrightBrowserPanel";
 import {
   useCallback,
   useEffect,
@@ -20,7 +19,6 @@ import {
 import {
   Activity,
   BookOpen,
-  Globe,
   Box,
   FileCode2,
   FileText,
@@ -80,13 +78,11 @@ import { useLocation, useNavigate } from "@/lib/router";
 import {
   readTaskSidePanelState,
   taskPanelActivityTab,
-  taskPanelAgentTasksTab,
   taskPanelArtifactsTab,
   taskPanelAttachmentTab,
   taskPanelDocumentTab,
   taskPanelFilesTab,
   taskPanelPropertiesTab,
-  taskPanelPlaywrightBrowserTab,
   taskPanelRelatedWorkTab,
   taskPanelSkillTab,
   taskPanelSubtasksTab,
@@ -139,7 +135,6 @@ const EMPTY_ISSUE_DOCUMENTS: IssueDocument[] = [];
 
 function tabIcon(tab: SidePanelTabRecord<TaskSidePanelTabPayload>): ReactNode {
   switch (tab.payload.kind) {
-    case "playwright-browser": return <Globe />;
     case "properties": return <SlidersHorizontal />;
     case "subtasks": return <ListTree />;
     case "activity": return <Activity />;
@@ -301,7 +296,7 @@ export function TaskSidePanel({
   const { enabled: agentChatEnabled } = useAgentChatEnabled();
   const conversationAgentId = agentChatEnabled ? issue.conversationAgentId ?? null : null;
   const showRelatedTasks = showSubtasksTab && !conversationAgentId;
-  const combineTasks = tasksInProperties && (showRelatedTasks || Boolean(conversationAgentId));
+  const combineTasks = Boolean(conversationAgentId) || (tasksInProperties && showRelatedTasks);
   const viewer = useTaskSidePanelFileRouting();
   const artifactUploads = useIssueArtifactUploads(issue);
   const { data: documentsData } = useIssueDocuments(issue.id);
@@ -331,9 +326,9 @@ export function TaskSidePanel({
   const handledDocumentRequestRef = useRef<number | undefined>(undefined);
   const initialState = useMemo(() => {
     const restored = restoredRef.current?.state;
-    let tabs = restored?.tabs ?? (conversationAgentId
-      ? [taskPanelAgentTasksTab()]
-      : issue.conversationAgentId ? [taskPanelArtifactsTab()] : [taskPanelPropertiesTab()]);
+    let tabs = restored?.tabs ?? [
+      issue.conversationAgentId && !conversationAgentId ? taskPanelArtifactsTab() : taskPanelPropertiesTab(),
+    ];
     // A tab saved while Agent Chat was on has nothing to render without it;
     // a chat left with no tabs falls back to its Agent-Chat-off default.
     if (!conversationAgentId) {
@@ -341,11 +336,11 @@ export function TaskSidePanel({
       if (kept.length === 0 && tabs.length > 0 && issue.conversationAgentId) tabs = [taskPanelArtifactsTab()];
       else tabs = kept;
     }
-    // Chats used to open on Artifacts by default; move an untouched default
-    // onto the agent's tasks. An Artifacts tab the user chose to keep stays.
+    // An untouched chat opens Properties with the agent's task history.
+    // Keep Artifacts selected when the user chose it.
     if (conversationAgentId && !restoredRef.current?.userInteracted
       && tabs.length === 1 && tabs[0]!.id === "artifacts") {
-      tabs = [taskPanelAgentTasksTab()];
+      tabs = [taskPanelPropertiesTab()];
     }
     if (!showRelatedTasks) {
       tabs = tabs.filter((tab) => tab.payload.kind !== "subtasks");
@@ -615,7 +610,6 @@ export function TaskSidePanel({
 
   const launcherSections = useMemo<SidePanelLauncherSection[]>(() => {
     const primary: SidePanelLauncherItem[] = conversationAgentId ? [
-      ...(!combineTasks ? [{ id: "agent-tasks", label: "Tasks", description: "Tasks this agent worked on", icon: <ListChecks />, alreadyOpen: controller.tabs.some((tab) => tab.id === "agent-tasks") }] : []),
       { id: "artifacts", label: "Artifacts", description: "Files this agent produced", icon: <Box />, alreadyOpen: controller.tabs.some((tab) => tab.id === "artifacts") },
       { id: "properties", label: "Properties", icon: <SlidersHorizontal />, alreadyOpen: controller.tabs.some((tab) => tab.id === "properties") },
     ] : [
@@ -629,7 +623,6 @@ export function TaskSidePanel({
     if (relatedWorkAvailable) {
       primary.push({ id: "related-work", label: "Related work", icon: <Link2 />, alreadyOpen: controller.tabs.some((tab) => tab.id === "related-work") });
     }
-    primary.push({ id: "playwright-browser", label: "Browser", description: "Shared Playwright browser", icon: <Globe />, alreadyOpen: controller.tabs.some((tab) => tab.id === "playwright-browser") });
     if (fileTabsEnabled) {
       primary.push({ id: "files", label: "Files", icon: <FolderOpen />, shortcut: "G F", alreadyOpen: controller.tabs.some((tab) => tab.id === "files") });
     }
@@ -681,8 +674,7 @@ export function TaskSidePanel({
 
   function selectLauncherItem(item: SidePanelLauncherItem) {
     markInteracted();
-    if (item.id === "playwright-browser") controller.openTab(taskPanelPlaywrightBrowserTab());
-    else if (item.id === "properties") controller.openTab(taskPanelPropertiesTab());
+    if (item.id === "properties") controller.openTab(taskPanelPropertiesTab());
     else if (item.id === "subtasks") {
       subtasksDismissedRef.current = false;
       controller.resetTabs({
@@ -691,7 +683,6 @@ export function TaskSidePanel({
       });
     }
     else if (item.id === "artifacts") controller.openTab(taskPanelArtifactsTab());
-    else if (item.id === "agent-tasks") controller.openTab(taskPanelAgentTasksTab());
     else if (item.id === "activity" || item.id === "related-work") {
       captureScroll();
       controller.openTab(item.id === "activity" ? taskPanelActivityTab() : taskPanelRelatedWorkTab());
@@ -781,8 +772,6 @@ export function TaskSidePanel({
   let content: ReactNode;
   if (!activeTab) {
     content = <SidePanelLauncher sections={launcherSections} onSelect={selectLauncherItem} />;
-  } else if (activeTab.payload.kind === "playwright-browser") {
-    content = <TaskPlaywrightBrowserPanel companyId={issue.companyId} issueId={issue.id} active />;
   } else if (activeTab.payload.kind === "properties") {
     content = (
       <IssueProperties

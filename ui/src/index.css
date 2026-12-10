@@ -1,3 +1,4 @@
+@import "./soma-chrome.css";
 @import "./motion-tokens.css";
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
