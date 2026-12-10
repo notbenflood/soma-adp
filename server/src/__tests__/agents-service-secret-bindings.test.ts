@@ -89,7 +89,7 @@ describeEmbeddedPostgres("agent service secret binding sync", () => {
 
     const created = await createAgentLifecycle(db).requestHire(companyId, {
       name: "Claude Novita",
-      role: "engineer",
+      role: "worker",
       status: "pending_approval",
       adapterType: "claude_local",
       adapterConfig: {
@@ -188,7 +188,7 @@ describeEmbeddedPostgres("agent service secret binding sync", () => {
     await expect(
       createAgentLifecycle(db).requestHire(companyId, {
         name: "Unlisted Static Lease",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {
           env: {
@@ -223,7 +223,7 @@ describeEmbeddedPostgres("agent service secret binding sync", () => {
 
     const created = await createAgentLifecycle(db).requestHire(companyId, {
       name: "Hermes Gateway",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "hermes_gateway",
       adapterConfig: {
@@ -292,7 +292,7 @@ describeEmbeddedPostgres("agent service secret binding sync", () => {
 
     const created = await createAgentLifecycle(db).requestHire(companyId, {
       name: "Binding Swapper",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {
         env: {
@@ -342,7 +342,7 @@ describeEmbeddedPostgres("agent service secret binding sync", () => {
       id: agentId,
       companyId,
       name: "Legacy Pending Agent",
-      role: "engineer",
+      role: "worker",
       status: "pending_approval",
       adapterType: "claude_local",
       adapterConfig: {
@@ -394,7 +394,7 @@ describeEmbeddedPostgres("agent service secret binding sync", () => {
     await expect(
       createAgentLifecycle(db).requestHire(companyId, {
         name: "Broken Create",
-        role: "engineer",
+        role: "worker",
         adapterType: "claude_local",
         adapterConfig: {
           env: {
@@ -424,7 +424,7 @@ describeEmbeddedPostgres("agent service secret binding sync", () => {
     });
     const created = await createAgentLifecycle(db).requestHire(companyId, {
       name: "Transactional Update",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {
         env: {
@@ -473,7 +473,7 @@ describeEmbeddedPostgres("agent service secret binding sync", () => {
       id: agentId,
       companyId,
       name: "Broken Pending Agent",
-      role: "engineer",
+      role: "worker",
       status: "pending_approval",
       adapterType: "claude_local",
       adapterConfig: {

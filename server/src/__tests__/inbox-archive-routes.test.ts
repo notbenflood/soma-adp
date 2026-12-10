@@ -113,7 +113,7 @@ describeEmbeddedPostgres("inbox archive routes", () => {
       id: agentId,
       companyId,
       name: "InboxAgent",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},

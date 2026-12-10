@@ -1,4 +1,4 @@
-import { agentAppearanceSchema } from "@paperclipai/shared";
+import { isAgentRole, agentAppearanceSchema } from "@paperclipai/shared";
 import { approvals, type Db } from "@paperclipai/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { unprocessable } from "../../../errors.js";
@@ -54,8 +54,9 @@ export function hireApprovalService(db: Db, effects: LifecycleEffects) {
           const created = await records.create(companyId, {
             name: String(payload.name ?? "New Agent"),
             appearance: payload.appearance == null ? undefined : agentAppearanceSchema.parse(payload.appearance),
-            role: String(payload.role ?? "general"),
-            title: typeof payload.title === "string" ? payload.title : null,
+            role: isAgentRole(payload.role) ? payload.role : "worker",
+            title: typeof payload.title === "string" ? payload.title :
+              typeof payload.role === "string" && !isAgentRole(payload.role) ? payload.role : null,
             reportsTo: typeof payload.reportsTo === "string" ? payload.reportsTo : null,
             capabilities: typeof payload.capabilities === "string" ? payload.capabilities : null,
             adapterType: String(payload.adapterType ?? "process"),

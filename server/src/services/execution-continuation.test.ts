@@ -57,7 +57,7 @@ const support = await getEmbeddedPostgresTestSupport();
           id: agentId,
           companyId,
           name: "Executor",
-          role: "engineer",
+          role: "worker",
           adapterType: "paperclip_runner",
         });
       await db
@@ -175,7 +175,7 @@ const support = await getEmbeddedPostgresTestSupport();
       // assigned to the replacement agent from creation rather than a
       // reassignment of the shared fixture issue.
       const nextAgentId = randomUUID(), handoffIssueId = randomUUID(), handoffRunId = randomUUID(), handoffCommentId = randomUUID();
-      await db.insert(agents).values({ id: nextAgentId, companyId, name: "Replacement", role: "engineer", adapterType: "paperclip_runner" });
+      await db.insert(agents).values({ id: nextAgentId, companyId, name: "Replacement", role: "worker", adapterType: "paperclip_runner" });
       await db.insert(issues).values({ id: handoffIssueId, companyId, title: "Draft names", status: "in_progress", assigneeAgentId: nextAgentId });
       await db.insert(issueComments).values({ id: handoffCommentId, companyId, issueId: handoffIssueId,
         authorType: "user", authorUserId: "local-board", body: "Draft three approved names." });

@@ -33,7 +33,7 @@ if (!support.supported) console.warn(`Skipping response-wait database tests: ${s
   async function seed(status = "in_review") {
     const companyId = randomUUID(); const agentId = randomUUID(); const runId = randomUUID(); const issueId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Response fixture", issuePrefix: `T${companyId.slice(0, 6).toUpperCase()}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Idle owner", role: "engineer", status: "idle", adapterType: "process" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Idle owner", role: "worker", status: "idle", adapterType: "process" });
     await db.insert(issues).values({ id: issueId, companyId, title: "Awaiting a response", status, assigneeAgentId: agentId });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "on_demand",
       status: "succeeded", finishedAt: new Date(now), contextSnapshot: { issueId } });

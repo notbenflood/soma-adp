@@ -14,7 +14,7 @@ Detailed reference for the Paperclip control plane API. For the core heartbeat p
 {
   "id": "agent-42",
   "name": "BackendEngineer",
-  "role": "engineer",
+  "role": "worker",
   "title": "Senior Backend Engineer",
   "companyId": "company-1",
   "reportsTo": "mgr-1",
@@ -736,7 +736,8 @@ The equivalent native API request is:
 POST /api/companies/{companyId}/agent-hires
 {
   "name": "Marketing Analyst",
-  "role": "researcher",
+  "role": "worker",
+  "title": "Marketing Analyst",
   "reportsTo": "{manager-agent-id}",
   "capabilities": "Market research, competitor analysis",
   "adapterType": "paperclip_runner",
@@ -760,7 +761,8 @@ explicit configuration, for example:
 POST /api/companies/{companyId}/agent-hires
 {
   "name": "Marketing Analyst",
-  "role": "researcher",
+  "role": "worker",
+  "title": "Marketing Analyst",
   "reportsTo": "{manager-agent-id}",
   "capabilities": "Market research, competitor analysis",
   "budgetMonthlyCents": 5000,

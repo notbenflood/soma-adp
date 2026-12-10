@@ -116,7 +116,7 @@ describeEmbeddedPostgres("issue queued-comment routes", () => {
       id: agentId,
       companyId,
       name: "Paperclip Runner",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "paperclip_runner",
       adapterConfig: {},
@@ -705,7 +705,7 @@ describeEmbeddedPostgres("issue queued-comment routes", () => {
     });
     const successorAgentId = owner === "same" ? seeded.agentId : randomUUID();
     if (owner === "other") await db.insert(agents).values({ id: successorAgentId,
-      companyId: seeded.companyId, name: "Independent agent", role: "engineer",
+      companyId: seeded.companyId, name: "Independent agent", role: "worker",
       status: "idle", adapterType: "claude_local",
     });
     const [existingRun] = await db.insert(heartbeatRuns).values({ companyId: seeded.companyId, agentId: successorAgentId,

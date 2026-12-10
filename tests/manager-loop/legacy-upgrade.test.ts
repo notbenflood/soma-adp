@@ -5,7 +5,7 @@ import { requireIsolatedDatabaseUrl } from "./test-database.js";
 
 // Supply an isolated copy of the base revision's fully migrated PostgreSQL
 // schema. The production migrator itself upgrades the seeded old records.
-it("upgrades legacy roles in place and preserves ownership, receipts, sessions, and grants", async () => {
+it("requires explicit classification before enforcing roles and retains existing work", async () => {
   const url = requireIsolatedDatabaseUrl(process.env.MANAGER_LOOP_LEGACY_DATABASE_URL);
   const before = await inspectMigrations(url);
   expect(before).toMatchObject({ status: "needsMigrations", reason: "pending-migrations" });
@@ -58,8 +58,10 @@ it("upgrades legacy roles in place and preserves ownership, receipts, sessions, 
       grant: await sql`select * from principal_permission_grants where id = ${grant}`,
     });
     const legacy = await snapshot();
-    await applyPendingMigrations(url);
-    expect(await inspectMigrations(url)).toMatchObject({ status: "upToDate" });
+    await expect(applyPendingMigrations(url)).rejects.toThrow(/agents_canonical_role_check/);
+    expect(await inspectMigrations(url)).toMatchObject({
+      status: "needsMigrations", pendingMigrations: ["0382_outgoing_charles_xavier.sql"],
+    });
     const upgraded = await sql`select id, role, title, reports_to from agents where company_id = ${company}`;
     expect(upgraded).toHaveLength(6);
     expect(upgraded).toEqual(expect.arrayContaining([
@@ -73,6 +75,16 @@ it("upgrades legacy roles in place and preserves ownership, receipts, sessions, 
     expect(await snapshot()).toEqual(legacy);
     const [settings] = await sql`select investigation_manager_agent_id from companies where id = ${company}`;
     expect(settings?.investigation_manager_agent_id).toBeNull();
+    await sql`update agents set role = 'worker' where id in (${nestedCmo}, ${engineer})`;
+    await sql`update agents set role = 'advisor' where id = ${dot}`;
+    await applyPendingMigrations(url);
+    expect(await inspectMigrations(url)).toMatchObject({ status: "upToDate" });
+    expect(await sql`select id, role, title, reports_to from agents where id in (${nestedCmo}, ${engineer}, ${dot})`)
+      .toEqual(expect.arrayContaining([
+        { id: nestedCmo, role: "worker", title: "Campaign specialist", reports_to: cto },
+        { id: engineer, role: "worker", title: "Specialist", reports_to: cto },
+        { id: dot, role: "advisor", title: "Technical advisor", reports_to: ceo },
+      ]));
     await applyPendingMigrations(url);
     expect(await snapshot()).toEqual(legacy);
   } finally {

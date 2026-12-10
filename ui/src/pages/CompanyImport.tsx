@@ -2,6 +2,7 @@ import { NativeSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  AgentRole,
   AgentRunnerChoice,
   CompanyPortabilityCollisionStrategy,
   CompanyPortabilityFileEntry,
@@ -10,7 +11,7 @@ import type {
   CompanyPortabilitySource,
   CompanyPortabilityAdapterOverride,
 } from "@paperclipai/shared";
-import { agentHarnessType, agentRunner } from "@paperclipai/shared";
+import { AGENT_ROLES, AGENT_ROLE_LABELS, agentHarnessType, agentRunner, isAgentRole, parseFrontmatterMarkdown } from "@paperclipai/shared";
 import { useCompany } from "../context/CompanyContext";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { useToastActions } from "../context/ToastContext";
@@ -964,6 +965,8 @@ export function CompanyImport() {
   const [confirmedSlugs, setConfirmedSlugs] = useState<Set<string>>(new Set());
   const [collisionStrategy, setCollisionStrategy] = useState<CompanyPortabilityCollisionStrategy>("rename");
 
+  const [roleOverrides, setRoleOverrides] = useState<Partial<Record<string, AgentRole>>>({});
+
   // Adapter override state
   const [adapterOverrides, setAdapterOverrides] = useState<Record<string, string>>({});
   const [adapterExpandedSlugs, setAdapterExpandedSlugs] = useState<Set<string>>(new Set());
@@ -1203,6 +1206,8 @@ export function CompanyImport() {
       setSkippedSlugs(new Set());
       setConfirmedSlugs(new Set());
 
+      setRoleOverrides({});
+
       // Adapter overrides start empty: each agent keeps its manifest adapter
       // unless the user changes it, or the manifest adapter is not installed
       // here (handled per-agent via a warned fallback, never seeded silently).
@@ -1298,6 +1303,10 @@ export function CompanyImport() {
         ...buildImportMetaCommon(),
         nameOverrides: buildFinalNameOverrides(),
         selectedFiles: buildSelectedFiles(),
+        ...(legacyRoleAgents.length > 0 ? { roleOverrides: Object.fromEntries(legacyRoleAgents.flatMap(agent => {
+          const role = roleOverrides[agent.slug];
+          return role ? [[agent.slug, role]] : [];
+        })) } : {}),
         adapterOverrides: buildFinalAdapterOverrides(),
         pauseAutomations: variables.pauseAutomations,
       };
@@ -1679,6 +1688,19 @@ export function CompanyImport() {
       });
     }
   }
+
+  const includesRoleExtension = [...checkedFiles].some(path => /(?:^|\/)\.paperclip\.ya?ml$/.test(path));
+  const legacyRoleAgents = importPreview?.manifest.agents.flatMap(agent => {
+    const path = ensureMarkdownPath(agent.path);
+    if (!checkedFiles.has(path) || skippedSlugs.has(agent.slug)
+      || !importPreview.plan.agentPlans.some(plan => plan.slug === agent.slug && plan.action !== "skip")) return [];
+    const markdown = getPortableFileText(importPreview.files[path]);
+    const role = !includesRoleExtension && markdown
+      ? parseFrontmatterMarkdown(markdown).frontmatter.role
+      : agent.role;
+    return !isAgentRole(role) ? [{ ...agent, role: typeof role === "string" ? role : "agent" }] : [];
+  }) ?? [];
+  const missingRole = legacyRoleAgents.some(agent => !roleOverrides[agent.slug]);
 
   const adapterAgents = useMemo<AdapterPickerItem[]>(() => {
     if (!importPreview) return [];
@@ -2234,6 +2256,28 @@ export function CompanyImport() {
             onToggleConfirm={handleConflictToggleConfirm}
           />
 
+          {legacyRoleAgents.length > 0 && (
+            <section aria-label="Imported agent roles" className="mx-5 mt-3 space-y-2 rounded-md border border-border p-4">
+              <h3 className="text-sm font-medium">Choose roles for imported agents</h3>
+              {legacyRoleAgents.map(agent => (
+                <label key={agent.slug} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span>{agent.name}{agent.role !== "agent" ? ` · ${agent.role}` : ""}</span>
+                  <NativeSelect
+                    aria-label={`Role for ${agent.name}`}
+                    value={roleOverrides[agent.slug] ?? ""}
+                    onChange={event => {
+                      const role = event.currentTarget.value;
+                      setRoleOverrides(current => ({ ...current, [agent.slug]: isAgentRole(role) ? role : undefined }));
+                    }}
+                  >
+                    <option value="">Choose a role</option>
+                    {AGENT_ROLES.map(role => <option key={role} value={role}>{AGENT_ROLE_LABELS[role]}</option>)}
+                  </NativeSelect>
+                </label>
+              ))}
+            </section>
+          )}
+
           {/* Adapter picker list */}
           <AdapterPickerList
             agents={adapterAgents}
@@ -2263,7 +2307,7 @@ export function CompanyImport() {
             <Button
               size="sm"
               onClick={() => importMutation.mutate({ previewForImport: importPreview, pauseAutomations })}
-              disabled={importMutation.isPending || hasErrors || selectedCount === 0}
+              disabled={importMutation.isPending || hasErrors || missingRole || selectedCount === 0}
             >
               <Download className="mr-1.5 h-3.5 w-3.5" />
               {importMutation.isPending

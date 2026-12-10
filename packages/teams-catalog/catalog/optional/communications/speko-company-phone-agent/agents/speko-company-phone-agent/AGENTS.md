@@ -2,7 +2,7 @@
 name: Speko Company Phone Agent
 slug: speko-company-phone-agent
 title: Company Phone Agent
-role: general
+role: worker
 reportsTo: null
 ---
 

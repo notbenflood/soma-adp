@@ -142,7 +142,7 @@ describeEmbeddedPostgres("issue create deduplication routes", () => {
   async function initialGoalTask(adapterType: "paperclip_runner" | "codex_local" = "paperclip_runner") {
     const companyId = await seedCompany();
     const [agent] = await db.insert(agents).values({
-      companyId, name: "Goal agent", role: "engineer", status: "idle", adapterType,
+      companyId, name: "Goal agent", role: "worker", status: "idle", adapterType,
       adapterConfig: { provider: "codex" },
     }).returning();
     const app = createApp();
@@ -419,7 +419,7 @@ describeEmbeddedPostgres("issue create deduplication routes", () => {
       id: agentId,
       companyId,
       name: "Creating agent",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},

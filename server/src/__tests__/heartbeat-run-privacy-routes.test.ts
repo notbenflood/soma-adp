@@ -109,13 +109,13 @@ describeEmbeddedPostgres("company-scoped heartbeat run routes", { concurrent: fa
     await db.insert(agents).values([
       {
         id: foreignAgentId, companyId: foreignCompanyId, name: "Foreign agent",
-        role: "engineer", adapterType: "process", adapterConfig: {},
+        role: "worker", adapterType: "process", adapterConfig: {},
       },
       {
         id: ownerAgentId,
         companyId,
         name: "Owner",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -125,7 +125,7 @@ describeEmbeddedPostgres("company-scoped heartbeat run routes", { concurrent: fa
         id: grantedAgentId,
         companyId,
         name: "Granted reviewer",
-        role: "security",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -135,7 +135,7 @@ describeEmbeddedPostgres("company-scoped heartbeat run routes", { concurrent: fa
         id: otherAgentId,
         companyId,
         name: "Other agent",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},

@@ -111,7 +111,7 @@ describeEmbeddedPostgres("workspace runtime service authz helper", () => {
       id: agentId,
       companyId,
       name: input.name ?? "Agent",
-      role: input.role ?? "engineer",
+      role: input.role ?? "worker",
       reportsTo: input.reportsTo ?? null,
     });
     return agentId;
@@ -324,7 +324,7 @@ describeEmbeddedPostgres("workspace runtime service authz helper", () => {
     const companyId = await seedCompany();
     const { projectId, projectWorkspaceId } = await seedProjectWorkspace(companyId);
     const executionWorkspaceId = await seedExecutionWorkspace(companyId, projectId, projectWorkspaceId);
-    const managerId = await seedAgent(companyId, { role: "cto", name: "Manager" });
+    const managerId = await seedAgent(companyId, { role: "manager", name: "Manager" });
     const reportId = await seedAgent(companyId, { reportsTo: managerId, name: "Report" });
 
     await db.insert(issues).values({

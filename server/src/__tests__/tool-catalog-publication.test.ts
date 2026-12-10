@@ -109,7 +109,7 @@ describeDatabase("catalog publication", () => {
       companyId, applicationId, connectionId, name: "search", toolName: "search", riskLevel: "read",
       status: "quarantined", versionHash: "fixture-version", schemaHash: "fixture-schema", quarantineReason: "pending_review", quarantinedAt: new Date("2020-01-01T00:00:00Z"),
     });
-    const [agent] = await db.insert(agents).values({ companyId, name: "Catalog permission fixture", role: "engineer", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
+    const [agent] = await db.insert(agents).values({ companyId, name: "Catalog permission fixture", role: "worker", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
     const service = serviceWithTools([{ name: "search", annotations: { readOnlyHint: true } }]);
     const transaction = db.transaction.bind(db);
     let paused = false;

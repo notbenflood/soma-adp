@@ -163,7 +163,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
         id: managerId,
         companyId,
         name: "CTO",
-        role: "cto",
+        role: "manager",
         status: "idle",
         adapterType: "codex_local",
         adapterConfig: {},
@@ -174,7 +174,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
         id: coderId,
         companyId,
         name: "Coder",
-        role: "engineer",
+        role: "worker",
         status: "idle",
         reportsTo: managerId,
         adapterType: "codex_local",
@@ -264,7 +264,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
       id: agentId,
       companyId,
       name: "Priya",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "test_adapter",
       adapterConfig: {},
@@ -370,7 +370,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
       id: agentId,
       companyId,
       name: "Review Agent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -462,11 +462,11 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
       const agentId = randomUUID();
       const issueId = randomUUID();
       await db.insert(companies).values({ id: companyId, name: "Review Co", issuePrefix: `R${companyId.slice(0, 6)}` });
-      await db.insert(agents).values({ id: agentId, companyId, name: "Reviewer", role: "engineer", adapterType: "codex_local" });
+      await db.insert(agents).values({ id: agentId, companyId, name: "Reviewer", role: "worker", adapterType: "codex_local" });
       await db.insert(issues).values({ id: issueId, companyId, title: "Async review", status: "in_review", assigneeAgentId: agentId });
       const runAgentId = change === "legacy_owner_mismatch" ? randomUUID() : agentId;
       if (runAgentId !== agentId) {
-        await db.insert(agents).values({ id: runAgentId, companyId, name: "Former reviewer", role: "engineer", adapterType: "codex_local" });
+        await db.insert(agents).values({ id: runAgentId, companyId, name: "Former reviewer", role: "worker", adapterType: "codex_local" });
       }
       const [run] = await db.insert(heartbeatRuns).values({
         companyId, agentId: runAgentId, status: "succeeded", issueId,
@@ -497,7 +497,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
     const agentId = randomUUID();
     const issueId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Review Co", issuePrefix: `R${companyId.slice(0, 6)}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Reviewer", role: "engineer", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Reviewer", role: "worker", adapterType: "codex_local" });
     await db.insert(issues).values({ id: issueId, companyId, title: "Failed review repair", status: "in_review", assigneeAgentId: agentId });
     const [run] = await db.insert(heartbeatRuns).values({
       companyId, agentId, issueId, status: "failed",
@@ -524,7 +524,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
       createdAt: new Date(), updatedAt: new Date() });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user",
       status: "active", membershipRole: "member" });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Reviewer", role: "engineer", adapterType: "codex_local", runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } } });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Reviewer", role: "worker", adapterType: "codex_local", runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } } });
     await db.insert(issues).values({ id: issueId, companyId, title: "Repair finalized before restart", status: "in_review", assigneeAgentId: agentId, responsibleUserId: "responsible-user" });
     await db.insert(agentWakeupRequests).values({
       id: wakeId, companyId, agentId, source: "automation", status: "completed",
@@ -1222,7 +1222,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
     const blockedTransitionAt = new Date("2026-08-01T12:00:00.000Z");
     await db.update(issues).set({ blockedTransitionAt }).where(eq(issues.id, blockedIssueId));
     const otherAgentId = randomUUID();
-    if (!sameOwner) await db.insert(agents).values({ id: otherAgentId, companyId, name: "Other agent", role: "engineer", status: "idle", adapterType: "process" });
+    if (!sameOwner) await db.insert(agents).values({ id: otherAgentId, companyId, name: "Other agent", role: "worker", status: "idle", adapterType: "process" });
     const [run] = await db.insert(heartbeatRuns).values({ companyId, agentId: sameOwner ? agentId : otherAgentId,
       issueId: blockedIssueId, status: "succeeded", runtimeMode: "native", contextSnapshot: { issueId: blockedIssueId } }).returning();
     await db.insert(activityLog).values({ companyId, actorType: "system", actorId: "native-status-committer",

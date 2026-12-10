@@ -15,7 +15,7 @@ function agent(id: string, fields: Partial<Agent> = {}): Agent {
     companyId: "company",
     name: id,
     title: "Original title",
-    role: "engineer",
+    role: "worker",
     status: "idle",
     reportsTo: null,
     appearance: appearanceForPalette("arctic-blue"),
@@ -66,7 +66,7 @@ describe("AgentIdentityEditor", () => {
 
   it("searches by manager title, excludes descendants, and saves only the edited identity", async () => {
     const target = agent("builder");
-    const manager = agent("Riley", { title: "Delivery lead", role: "pm" });
+    const manager = agent("Riley", { title: "Delivery lead", role: "manager" });
     const child = agent("direct-report", { reportsTo: target.id });
     const grandchild = agent("nested-report", { reportsTo: child.id });
     const update = vi.spyOn(agentsApi, "update").mockResolvedValue(target as Awaited<ReturnType<typeof agentsApi.update>>);
@@ -77,7 +77,7 @@ describe("AgentIdentityEditor", () => {
     ));
     await act(async () => button("Edit agent identity").click());
     expect(button("Save changes").disabled).toBe(true);
-    await selectOption("agent-identity-role", "designer");
+    await selectOption("agent-identity-role", "advisor");
     await act(async () => button("Reports to").click());
     expect(document.body.textContent).not.toContain("nested-report");
     const search = document.querySelector<HTMLInputElement>('input[aria-label="Search managers"]')!;
@@ -90,7 +90,7 @@ describe("AgentIdentityEditor", () => {
     await act(async () => options[0].click());
     await act(async () => button("Save changes").click());
     expect(update).toHaveBeenCalledWith(target.id, {
-      role: "designer",
+      role: "advisor",
       reportsTo: manager.id,
     }, target.companyId);
   });

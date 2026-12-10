@@ -84,7 +84,7 @@ describeEmbeddedPostgres("issue comment attribution and patch audit routes", () 
     const [actorAgent, targetAgent] = await db.insert(agents).values(["Actor", "Target"].map((name) => ({
       companyId: company.id,
       name,
-      role: "engineer",
+      role: "worker",
       status: "active" as const,
       adapterType: "process",
       adapterConfig: {},

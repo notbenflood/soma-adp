@@ -23,8 +23,8 @@ const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
 const agentDetailFixture: AgentDetailRecord = {
   ...storybookAgentMap.get(AGENT_ID)!,
   chainOfCommand: [
-    { id: "agent-cto", name: "CTO", role: "cto", title: "CTO" },
-    { id: AGENT_ID, name: "CodexCoder", role: "engineer", title: "Senior Product Engineer" },
+    { id: "agent-cto", name: "CTO", role: "manager", title: "CTO" },
+    { id: AGENT_ID, name: "CodexCoder", role: "worker", title: "Senior Product Engineer" },
   ],
   access: {
     canAssignTasks: true,

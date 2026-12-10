@@ -100,7 +100,7 @@ describeEmbeddedPostgres("heartbeat task-drain admission release", () => {
       id: agentId,
       companyId,
       name: "Drain Race Agent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "process",
       adapterConfig: {

@@ -18,7 +18,7 @@ function SetupPreview({ initialStep = 0, outboundOnly = false, rejected = false,
 }) {
   const [open, setOpen] = useState(true);
   const [step, setStep] = useState(initialStep);
-  const [details, setDetails] = useState<CreateGrokInvitation>({ name: "Night Shift", botName: "Night Shift", role: "researcher", reportsTo: null });
+  const [details, setDetails] = useState<CreateGrokInvitation>({ name: "Night Shift", botName: "Night Shift", role: "worker", reportsTo: null });
   const [credentials, setCredentials] = useState({ url: "", key: "" });
   const [created, setCreated] = useState(saved);
   const [editingCredentials, setEditingCredentials] = useState(false);

@@ -67,7 +67,7 @@ describeEmbeddedPostgres("issue review attention", () => {
       id: agentId,
       companyId,
       name: "Review Agent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
     });
     return { companyId, agentId };

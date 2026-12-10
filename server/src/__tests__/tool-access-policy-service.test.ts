@@ -53,7 +53,7 @@ async function createAgent(
   return db.insert(agents).values({
     companyId,
     name: `Agent ${randomUUID()}`,
-    role: "engineer",
+    role: "worker",
     adapterType: "process",
     adapterConfig: {},
     runtimeConfig: {},

@@ -19,6 +19,24 @@ approval activation, built-in provisioning and import preservation described
 below. The original baseline commit above still governs unrelated entries; this
 update does not claim operation-complete review or live agent verification.
 
+## `role-permissions`
+
+Capability ID: `agents/role-permissions`.
+
+Review: `baseline`.
+
+API: `present` — `GET /api/companies/{companyId}/agent-roles`.
+
+Agent access: `restricted` — the read-only role summary is an organization settings surface for authorized board users. Task-bound permission resolution is automatic.
+
+Policy: The first assignment of a new task or chat can pin one equivalent role baseline. Conflicting and historical threads use per-agent settings. The pin is resolved against the authenticated run, company, task, and assignee. Existing resource and actor restrictions still apply. [Role service](../../server/src/services/agent-roles.ts)
+
+Evidence: `verified` — [role settings and authorization tests](../../server/src/__tests__/agent-role-pins.test.ts) and [managed review test](../../tests/manager-loop/manager-review.test.ts) ran on disposable PostgreSQL 18.
+
+Verification: `passed` — read-only board access, denied agent and other-tenant reads, matched and conflicting profiles, first-assignment races, historical threads, and retained review and wake decisions after role changes. The [roles UI test](../../ui/src/pages/AgentRoles.test.tsx) covers the read-only settings, conflicts and reporting guidance.
+
+Gaps: Production qualification requires a separately approved Studio rollout.
+
 ## `hire`
 
 Capability ID: `agents/hire`.

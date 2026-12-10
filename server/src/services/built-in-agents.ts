@@ -9,7 +9,7 @@ import { and, desc, eq, ne } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import { activityLog, agents, builtInManagedResources, companies, issueThreadInteractions, issues, routines, routineTriggers } from "@paperclipai/db";
 import { agentHarnessType, agentRunner, syncRoutineVariablesWithTemplate, type AgentRunnerChoice } from "@paperclipai/shared";
-import type { Agent, Approval, CompanySkill, PermissionKey, Routine, RoutineTrigger, RoutineVariable } from "@paperclipai/shared";
+import type { Agent, AgentRole, Approval, CompanySkill, PermissionKey, Routine, RoutineTrigger, RoutineVariable } from "@paperclipai/shared";
 import { conflict, HttpError, notFound, unprocessable } from "../errors.js";
 import { logActivity } from "./activity-log.js";
 import { adoptAgentFiles, agentFilePath, fileHash, readAgentFile, snapshotAgentFiles } from "./agent-file-store.js";
@@ -43,7 +43,7 @@ export interface BuiltInAgentDefinition {
   featureKeys: string[];
   shortPurpose: string;
   defaultInstructions: string;
-  defaultRole: string;
+  defaultRole: AgentRole;
   defaultTitle?: string | null;
   defaultIcon?: string | null;
   defaultPermissions?: Record<string, unknown>;
@@ -316,7 +316,7 @@ const DEFINITIONS = validateBuiltInAgentDefinitions([
     shortPurpose: "Prepares concise operational briefs for the board and agent company.",
     defaultInstructions:
       "You are Paperclip's built-in Briefs agent. Produce concise, sourced operational briefs that help the board understand current company work, risks, and next actions.",
-    defaultRole: "general",
+    defaultRole: "advisor",
     allowedAdapterTypes: ["codex_local", "claude_local", "gemini_local", "opencode_local", "process"],
     defaultBudgetMonthlyCents: 0,
   },
@@ -327,7 +327,7 @@ const DEFINITIONS = validateBuiltInAgentDefinitions([
     shortPurpose: "Maintains reusable company learning from completed work and recurring patterns.",
     defaultInstructions:
       "You are Paperclip's built-in Learning agent. Extract durable lessons from completed work, preserve useful patterns, and keep learning artifacts grounded in source context.",
-    defaultRole: "general",
+    defaultRole: "advisor",
     allowedAdapterTypes: ["codex_local", "claude_local", "gemini_local", "opencode_local", "process"],
     defaultBudgetMonthlyCents: 0,
   },
@@ -338,7 +338,7 @@ const DEFINITIONS = validateBuiltInAgentDefinitions([
     shortPurpose:
       "Runs evidence-backed reflection loops on recent agent work, proposes small instruction and skill improvements, and requests approval before changes are applied.",
     defaultInstructions: REFLECTION_COACH_INSTRUCTIONS,
-    defaultRole: "general",
+    defaultRole: "advisor",
     defaultTitle: "Reflection Coach",
     defaultIcon: "eye",
     defaultPermissions: {
@@ -411,7 +411,7 @@ const DEFINITIONS = validateBuiltInAgentDefinitions([
     shortPurpose:
       "Writes short, human-readable Markdown status summaries into project, workspaces-overview, project-workspace, and execution-workspace summary slots on demand.",
     defaultInstructions: SUMMARIZER_INSTRUCTIONS,
-    defaultRole: "general",
+    defaultRole: "advisor",
     defaultTitle: "Summarizer",
     defaultIcon: "sparkles",
     defaultPermissions: {
@@ -577,9 +577,6 @@ export function validateBuiltInAgentDefinitions(definitions: BuiltInAgentDefinit
     }
     if (!definition.defaultInstructions.trim()) {
       throw new Error(`Built-in agent ${definition.key} requires defaultInstructions`);
-    }
-    if (!definition.defaultRole.trim()) {
-      throw new Error(`Built-in agent ${definition.key} requires a defaultRole`);
     }
     if (uniqueNonEmptyStrings(definition.featureKeys).length !== definition.featureKeys.length) {
       throw new Error(`Built-in agent ${definition.key} featureKeys must be unique non-empty strings`);

@@ -1592,7 +1592,6 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
               <Field label="Role">
                 <AgentWorkflowRoleSelect
                   aria-label="Role"
-                  agent={props.agent}
                   value={eff("identity", "role", props.agent.role)}
                   onChange={(role) => setOverlay(prev => ({
                     ...prev,

@@ -44,6 +44,14 @@ export const runnerApiReference: Record<string, { section: string; description?:
     "section": "Agents",
     "description": "Manually trigger a heartbeat"
   },
+  "POST /api/agents/{}/wakeup": {
+    "section": "Agents",
+    "description": "Continue self or reporting/task child; task parents pass `payload.issueId`"
+  },
+  "POST /api/issues/{}/scheduled-retry/retry-now": {
+    "section": "Agents",
+    "description": "Advance a self/child retry through ordinary execution gates"
+  },
   "GET /api/companies/{}/org": {
     "section": "Agents",
     "description": "Org chart tree"
@@ -111,23 +119,6 @@ export const runnerApiReference: Record<string, { section: string; description?:
     "examples": [
       {
         "body": {
-          "executionPolicy": {
-            "stages": [
-              {
-                "type": "review",
-                "participants": [
-                  {
-                    "type": "agent",
-                    "agentId": "<reviewer-agent-id>"
-                  }
-                ]
-              }
-            ]
-          }
-        }
-      },
-      {
-        "body": {
           "status": "in_review",
           "comment": "Waiting for your answer in the saved responsibility question card."
         }
@@ -187,7 +178,7 @@ export const runnerApiReference: Record<string, { section: string; description?:
   },
   "POST /api/issues/{}/interactions": {
     "section": "Issues (Tasks)",
-    "description": "Create a task suggestion, ask a question, or request confirmation of the current plan",
+    "description": "Create issue-thread interaction (`suggest_tasks`, `ask_user_questions`, `request_confirmation`, `request_checkbox_confirmation`, `request_item_verdicts`)",
     "examples": [
       {
         "body": {
@@ -272,6 +263,91 @@ export const runnerApiReference: Record<string, { section: string; description?:
               "key": "plan",
               "revisionId": "{latestRevisionId}",
               "revisionNumber": 3
+            }
+          }
+        }
+      },
+      {
+        "body": {
+          "kind": "request_checkbox_confirmation",
+          "idempotencyKey": "checkbox:{issueId}:cleanup-files:{planRevisionId}",
+          "title": "Confirm files to delete",
+          "summary": "Pick the files you want removed before I run the cleanup.",
+          "continuationPolicy": "wake_assignee",
+          "payload": {
+            "version": 1,
+            "prompt": "Check the files you want deleted.",
+            "detailsMarkdown": "I will run the deletion against everything you check, then report back here.",
+            "options": [
+              {
+                "id": "draft-report-march",
+                "label": "Old draft report",
+                "description": "QA test pass, March."
+              },
+              {
+                "id": "tmp-export-2025",
+                "label": "tmp/export-2025.csv"
+              }
+            ],
+            "defaultSelectedOptionIds": [
+              "draft-report-march"
+            ],
+            "minSelected": 0,
+            "maxSelected": null,
+            "acceptLabel": "Delete selected",
+            "rejectLabel": "Request changes",
+            "rejectRequiresReason": true,
+            "rejectReasonLabel": "What should change?",
+            "allowDeclineReason": true,
+            "declineReasonPlaceholder": "Tell me what to revise.",
+            "supersedeOnUserComment": true,
+            "target": {
+              "type": "issue_document",
+              "issueId": "{issueId}",
+              "key": "plan",
+              "revisionId": "{latestPlanRevisionId}"
+            }
+          }
+        }
+      },
+      {
+        "body": {
+          "kind": "request_item_verdicts",
+          "idempotencyKey": "verdicts:{issueId}:generated-artifacts:{planRevisionId}",
+          "title": "Review generated artifacts",
+          "continuationPolicy": "wake_assignee",
+          "payload": {
+            "version": 1,
+            "prompt": "Review each generated artifact.",
+            "detailsMarkdown": "Approve artifacts that are ready. Reject items that need another pass.",
+            "items": [
+              {
+                "id": "api",
+                "label": "API route",
+                "description": "Partial verdict submit endpoint."
+              },
+              {
+                "id": "docs",
+                "label": "Docs update",
+                "previewMarkdown": "Documents the route and result shape."
+              }
+            ],
+            "verdicts": [
+              "approve",
+              "reject",
+              "defer"
+            ],
+            "requireReasonOn": [
+              "reject"
+            ],
+            "reasonLabel": "What should change?",
+            "allowBulkApprove": true,
+            "supersedeOnUserComment": true,
+            "target": {
+              "type": "issue_document",
+              "issueId": "{issueId}",
+              "key": "plan",
+              "revisionId": "{latestPlanRevisionId}"
             }
           }
         }
@@ -561,29 +637,15 @@ export const runnerApiReference: Record<string, { section: string; description?:
     "section": "Approvals, Costs, Activity, Dashboard",
     "description": "List approvals (`?status=pending`)"
   },
-  "POST /api/companies/{}/approvals": {
-    "section": "Approvals, Costs, Activity, Dashboard",
-    "description": "Create approval request",
-    "examples": [
-      {
-        "body": {
-          "type": "approve_ceo_strategy",
-          "requestedByAgentId": "{your-agent-id}",
-          "payload": {
-            "plan": "..."
-          }
-        }
-      }
-    ]
-  },
   "POST /api/companies/{}/agent-hires": {
     "section": "Approvals, Costs, Activity, Dashboard",
-    "description": "Create hire request/agent draft",
+    "description": "Create an agent directly as a board user or apply a board-approved hire",
     "examples": [
       {
         "body": {
           "name": "Marketing Analyst",
-          "role": "researcher",
+          "role": "worker",
+          "title": "Marketing Analyst",
           "reportsTo": "{manager-agent-id}",
           "capabilities": "Market research, competitor analysis",
           "adapterType": "paperclip_runner",
@@ -599,7 +661,8 @@ export const runnerApiReference: Record<string, { section: string; description?:
       {
         "body": {
           "name": "Marketing Analyst",
-          "role": "researcher",
+          "role": "worker",
+          "title": "Marketing Analyst",
           "reportsTo": "{manager-agent-id}",
           "capabilities": "Market research, competitor analysis",
           "budgetMonthlyCents": 5000,

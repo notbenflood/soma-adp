@@ -162,7 +162,7 @@ describeEmbeddedPostgres("cross-issue interaction resolution cap (routes + postg
       id: agentId,
       companyId,
       name: `${prefix} Resolver`,
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: {},

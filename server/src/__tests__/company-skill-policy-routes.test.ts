@@ -55,7 +55,7 @@ describeEmbeddedPostgres("company skill policy routes", () => {
       id: agentId,
       companyId,
       name: "Builder",
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: {},
       status: "idle",

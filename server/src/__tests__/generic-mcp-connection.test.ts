@@ -479,7 +479,7 @@ describeEmbeddedPostgres("generic remote MCP connections", () => {
     const start = await service.startOAuth(company.id, connected.connectionId, { redirectUri: REDIRECT_URI, actor });
     const completed = await service.completeOAuthCallback({ state: new URL(start.authorizationUrl).searchParams.get("state")!,
       code: fixture.issueAuthorizationCode(start.authorizationUrl), iss: ISSUER, redirectUri: REDIRECT_URI, actor });
-    const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Context reader", role: "engineer", status: "active", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
+    const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Context reader", role: "worker", status: "active", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
     const [issue] = await db.insert(issues).values({ companyId: company.id, title: "Read Notebook context", status: "in_progress", assigneeAgentId: agent!.id }).returning();
     const [run] = await db.insert(heartbeatRuns).values({ companyId: company.id, agentId: agent!.id, invocationSource: "assignment", status: "running", responsibleUserId: "board-user", contextSnapshot: { issueId: issue!.id } }).returning();
     await service.finishGalleryAppConnection(company.id, connected.connectionId, { enabledCatalogEntryIds: completed.catalog.map(entry => entry.id), askFirstCatalogEntryIds: [], access: { agentIds: [agent!.id] } }, actor);
@@ -634,8 +634,8 @@ describeEmbeddedPostgres("generic remote MCP connections", () => {
     expect((refreshRequests[1]!.body as URLSearchParams).get("refresh_token")).toBe(fixture.tokenResponses[1]!.refresh_token);
     expect(fixture.tokenResponses[0]!.refresh_token).not.toBe(fixture.tokenResponses[1]!.refresh_token);
     expect(fixture.requests.every(call => call.headers["idempotency-key"] === undefined)).toBe(true);
-    const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Notebook author", role: "engineer", status: "active", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
-    const [unassigned] = await db.insert(agents).values({ companyId: company.id, name: "Unassigned", role: "engineer", status: "active", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
+    const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Notebook author", role: "worker", status: "active", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
+    const [unassigned] = await db.insert(agents).values({ companyId: company.id, name: "Unassigned", role: "worker", status: "active", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
     await service.finishGalleryAppConnection(company.id, connected.connectionId, {
       enabledCatalogEntryIds: completed.catalog.filter(entry => entry.toolName !== "notebook_delete_page").map(entry => entry.id),
       askFirstCatalogEntryIds: completed.catalog.filter(entry => entry.toolName === "notebook_set_sharing").map(entry => entry.id), access: { agentIds: [agent!.id] },
@@ -779,7 +779,7 @@ describeEmbeddedPostgres("generic remote MCP connections", () => {
       expect(JSON.stringify({ connected, connection })).not.toContain("fixture-fireflies-key");
       expect(JSON.stringify(connection!.config)).not.toContain("fixture-access-");
       const refreshed = await service.refreshCatalog(connected.connectionId, { actorType: "user", actorId: "board-user" });
-      const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Meeting reviewer", role: "engineer", status: "active", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
+      const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Meeting reviewer", role: "worker", status: "active", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
       await service.finishGalleryAppConnection(company.id, connected.connectionId, {
         enabledCatalogEntryIds: refreshed.catalog.filter((entry) => entry.toolName !== "fireflies_move_meeting").map((entry) => entry.id),
         askFirstCatalogEntryIds: refreshed.catalog.filter((entry) => entry.toolName === "fireflies_share_meeting").map((entry) => entry.id),
@@ -1241,7 +1241,7 @@ describeEmbeddedPostgres("generic remote MCP connections", () => {
         iss: callback.searchParams.get("iss")!, redirectUri, actor,
       });
       const service = toolAccessService(db);
-      const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Offline access reader", role: "engineer", status: "active", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
+      const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Offline access reader", role: "worker", status: "active", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
       const catalog = await service.refreshCatalog(connectionId, actor);
       await service.finishGalleryAppConnection(company.id, connectionId, {
         enabledCatalogEntryIds: catalog.catalog.map((entry) => entry.id), askFirstCatalogEntryIds: [], access: { agentIds: [agent!.id] },
@@ -2473,7 +2473,7 @@ describeEmbeddedPostgres("generic remote MCP connections", () => {
       const [agent] = await db.insert(agents).values({
         companyId: company.id,
         name: `Connector ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         status: "idle",
         adapterType: "process",
         adapterConfig: {},
@@ -2773,7 +2773,7 @@ describeEmbeddedPostgres("generic remote MCP connections", () => {
       {
         companyId: company.id,
         name: `Generic MCP agent ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         status: "active",
         adapterType: "process",
         adapterConfig: {},
@@ -2782,7 +2782,7 @@ describeEmbeddedPostgres("generic remote MCP connections", () => {
       {
         companyId: company.id,
         name: `Outside MCP agent ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         status: "active",
         adapterType: "process",
         adapterConfig: {},

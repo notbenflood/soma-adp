@@ -35,7 +35,7 @@ describe("case handoff retained private task ancestry", () => {
     await db.insert(companies).values({ id: companyId, name: "Private factory", issuePrefix: `P${companyId.slice(0, 6)}` });
     await db.insert(agents).values([
       { id: ownerId, companyId, name: "Private source owner", role: "ceo", status: "active", adapterType: "process" },
-      { id: readerId, companyId, name: "Target-only reader", role: "engineer", status: "active", adapterType: "process", reportsTo: ownerId },
+      { id: readerId, companyId, name: "Target-only reader", role: "worker", status: "active", adapterType: "process", reportsTo: ownerId },
     ]);
     await db.insert(issues).values({ id: rootId, companyId, title: "Private root", visibility: "private" });
     await db.insert(issues).values([

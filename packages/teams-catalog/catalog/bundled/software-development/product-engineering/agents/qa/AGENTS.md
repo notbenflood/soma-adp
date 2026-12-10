@@ -2,7 +2,7 @@
 name: QA
 slug: qa
 title: QA Engineer
-role: qa
+role: worker
 reportsTo: cto
 skills:
   - qa-acceptance

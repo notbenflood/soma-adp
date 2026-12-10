@@ -25,7 +25,7 @@ vi.mock("@/api/resourceMemberships", () => ({ resourceMembershipsApi: {
 let root: Root;
 let container: HTMLDivElement;
 let client: QueryClient;
-const roster = ["alice", "bob"].map(id => ({ id, companyId: "company-a", name: id, urlKey: id, role: "general", title: "Teammate", status: "idle" } as Agent));
+const roster = ["alice", "bob"].map(id => ({ id, companyId: "company-a", name: id, urlKey: id, role: "worker", title: "Teammate", status: "idle" } as Agent));
 const chat = (id: string) => ({ id: `chat-${id}`, companyId: "company-a", conversationAgentId: id, conversationUserId: "user-a", updatedAt: id === "bob" ? "2026-09-02T00:00:00Z" : "2026-09-01T00:00:00Z" });
 async function render() {
   await act(async () => { root.render(<QueryClientProvider client={client}><AgentConversationsSidebar /></QueryClientProvider>); });

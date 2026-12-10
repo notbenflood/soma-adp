@@ -88,7 +88,7 @@ describeEmbeddedPostgres("execution workspace runtime leases", () => {
       id: agentId,
       companyId,
       name: "Security Engineer",
-      role: "engineer",
+      role: "worker",
     });
 
     return { companyId, projectId, executionWorkspaceId, agentId };

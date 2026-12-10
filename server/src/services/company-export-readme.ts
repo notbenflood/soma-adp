@@ -1,19 +1,9 @@
 /**
  * Generates README.md with Mermaid org chart for company exports.
  */
-import type { CompanyPortabilityManifest } from "@paperclipai/shared";
+import { AGENT_ROLE_LABELS, type CompanyPortabilityManifest } from "@paperclipai/shared";
 
-const ROLE_LABELS: Record<string, string> = {
-  ceo: "CEO",
-  cto: "CTO",
-  cmo: "CMO",
-  cfo: "CFO",
-  coo: "COO",
-  vp: "VP",
-  manager: "Manager",
-  engineer: "Engineer",
-  agent: "Agent",
-};
+const ROLE_LABELS: Record<string, string> = { ...AGENT_ROLE_LABELS, agent: "Agent" };
 
 /**
  * Generate a Mermaid flowchart (TD = top-down) representing the org chart.

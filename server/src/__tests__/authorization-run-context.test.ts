@@ -28,7 +28,7 @@ const support = await getEmbeddedPostgresTestSupport();
   async function seed() {
     const companyId = randomUUID(), agentId = randomUUID(), projectId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: 'Context transfer', issuePrefix: `CT${companyId.slice(0, 6)}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: 'Reader', role: 'engineer', adapterType: 'process' });
+    await db.insert(agents).values({ id: agentId, companyId, name: 'Reader', role: 'worker', adapterType: 'process' });
     await db.insert(projects).values({ id: projectId, companyId, name: 'Allowed project' });
     await db.insert(companyMemberships).values({ companyId, principalType: 'agent', principalId: agentId, status: 'active', membershipRole: 'member' });
     const actor = { type: 'agent' as const, source: 'agent_jwt' as const, companyId, agentId, runId };

@@ -1395,23 +1395,6 @@ export function agentRoutes(
     };
   }
 
-  async function applyDefaultAgentTaskAssignGrant(
-    companyId: string,
-    agent: { id: string; role: string },
-    grantedByUserId: string | null,
-  ) {
-    await access.ensureMembership(companyId, "agent", agent.id, "member", "active");
-    if (!agentRoleCanDelegate(agent.role)) return;
-    await access.setPrincipalPermission(
-      companyId,
-      "agent",
-      agent.id,
-      "tasks:assign",
-      true,
-      grantedByUserId,
-    );
-  }
-
   async function assertCanCreateAgentsForCompany(req: Request, companyId: string) {
     assertCompanyAccess(req, companyId);
     const decision = await access.decide({
@@ -4592,6 +4575,9 @@ export function agentRoutes(
         {
           ...(setupAgentId ? { setupAgentId } : {}),
           createdByUserId: req.actor.type === "board" ? req.actor.userId : null,
+          companyAccess: {
+            grantedByUserId: req.actor.type === "board" ? (req.actor.userId ?? null) : null,
+          },
           runnerResolved: true,
           responsibleUserId: responsibleUserForAiRequest(req),
           aiConnectionInstall: managedHireConnection ? { ...managedHireConnection, createdByUserId: responsibleUserForAiRequest(req) } : undefined,
@@ -4652,12 +4638,6 @@ export function agentRoutes(
       if (telemetryClient) {
         trackAgentCreated(telemetryClient, { agentRole: agent.role, agentId: agent.id });
       }
-
-      await applyDefaultAgentTaskAssignGrant(
-        companyId,
-        agent,
-        actor.actorType === "user" ? actor.actorId : null,
-      );
 
       return { status: 201, body: { agent, approval: null } };
     };
@@ -4791,6 +4771,9 @@ export function agentRoutes(
       {
         ...(setupId ? { setupOnly: true } : {}),
         createdByUserId: req.actor.type === "board" ? req.actor.userId : null,
+        companyAccess: {
+          grantedByUserId: req.actor.type === "board" ? (req.actor.userId ?? null) : null,
+        },
         runnerResolved: true,
         responsibleUserId: responsibleUserForAiRequest(req),
         aiConnectionInstall: managedConnection ? { ...managedConnection, createdByUserId: responsibleUserForAiRequest(req) } : undefined,
@@ -4846,11 +4829,6 @@ export function agentRoutes(
       trackAgentCreated(telemetryClient, { agentRole: agent.role, agentId: agent.id });
     }
 
-    await applyDefaultAgentTaskAssignGrant(
-      companyId,
-      agent,
-      req.actor.type === "board" ? (req.actor.userId ?? null) : null,
-    );
     await builtInAgentService(db).ensureCompanyDefaultAgentGrants(companyId);
 
     if (agent.budgetMonthlyCents > 0) {

@@ -52,7 +52,7 @@ async function price(companyId: string, id: string, amountCents: string | null =
 }
 async function event(companyId: string, subscriptionId: string | null, billingType: "metered_api" | "subscription_included" | "subscription_overage" | "credits" | "fixed" | "unknown", amount = "0", occurredAt = new Date("2026-10-08T00:00:00Z")) {
   const agentId = randomUUID();
-  await db.insert(agents).values({ id: agentId, companyId, name: "Agent", role: "engineer", adapterType: "codex_local" });
+  await db.insert(agents).values({ id: agentId, companyId, name: "Agent", role: "worker", adapterType: "codex_local" });
   await db.insert(costEvents).values({ companyId, agentId, subscriptionId, provider: "openai", biller: "openai", billingType, model: "fixture",
     costCents: Number(amount), inputTokens: 100, cachedInputTokens: 40, outputTokens: 10, receiptHash: "normalized", occurredAt });
   return agentId;
@@ -438,7 +438,7 @@ describe("durable subscription reporting", () => {
     const c = await company(), input = await connection(c), service = subscriptionService(db);
     const original = await service.register(input);
     const agentId = randomUUID(), runId = randomUUID();
-    await db.insert(agents).values({ id: agentId, companyId: c, name: "Codie", role: "engineer", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: agentId, companyId: c, name: "Codie", role: "worker", adapterType: "codex_local" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId: c, agentId, invocationSource: "on_demand", status: "succeeded", contextSnapshot: { aiConnection: { subscriptionId: original, provider: "openai" } } });
     const replacement = await service.register({ ...input, credential: token("other-workspace") });
     expect(replacement).not.toBe(original);

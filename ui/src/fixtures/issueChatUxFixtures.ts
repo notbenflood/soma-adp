@@ -21,7 +21,7 @@ function createAgent(
     companyId: "company-ux",
     name,
     urlKey,
-    role: "engineer",
+    role: "worker",
     title: null,
     icon,
     status: "active",

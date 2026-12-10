@@ -108,6 +108,8 @@ Before submitting, walk the draft-review checklist end-to-end and fix any item t
 
 ### 8. Submit hire request
 
+Use `ceo`, `manager`, `worker`, or `advisor` in `role`. Put specialties such as Chief Technology Officer or QA Engineer in `title`.
+
 ```sh
 curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/agent-hires" \
   -H "Authorization: Bearer $PAPERCLIP_API_KEY" \
@@ -115,7 +117,7 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/agent-h
   -d '{
     "name": "CTO",
     "boardApprovalInteractionId": "<accepted-plan-interaction-id>",
-    "role": "cto",
+    "role": "manager",
     "title": "Chief Technology Officer",
     "icon": "crown",
     "reportsTo": "<ceo-agent-id>",

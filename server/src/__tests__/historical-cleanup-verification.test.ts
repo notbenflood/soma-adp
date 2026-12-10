@@ -23,7 +23,7 @@ if (!support.supported) console.warn(`Skipping historical cleanup database tests
   async function seed(adHoc = false) {
     const companyId = randomUUID(), agentId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Cleanup fixture", issuePrefix: `T${companyId.slice(0, 6).toUpperCase()}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Idle fixture", role: "engineer", status: "idle", adapterType: "process" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Idle fixture", role: "worker", status: "idle", adapterType: "process" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "on_demand", status: "failed", finishedAt: new Date(now) });
     const [environment] = await db.insert(environments).values({ name: "Remote fixture", driver: "sandbox" }).returning();
     const [lease] = await db.insert(environmentLeases).values({ companyId, environmentId: environment!.id,

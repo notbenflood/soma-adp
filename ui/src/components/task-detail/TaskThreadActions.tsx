@@ -17,15 +17,17 @@ export function TaskThreadActions({ task, projects, canManage, hasChildren }: {
   const scope = hasSubtree || (!complete && hasChildren === undefined) ? "subtree" : "leaf";
 
   return (
-    <NativeTaskNavigationMenu
-      task={task}
-      tasks={rows}
-      projects={projects}
-      canManage={canManage}
-      scope={scope}
-      triggerTabIndex={0}
-      onOpenChange={setOpen}
-      parentTasksLoading={open && canManage && !complete && !query.isError}
-    />
+    <div className="flex items-center gap-1">
+      <NativeTaskNavigationMenu
+        task={task}
+        tasks={rows}
+        projects={projects}
+        canManage={canManage}
+        scope={scope}
+        triggerTabIndex={0}
+        onOpenChange={setOpen}
+        parentTasksLoading={open && canManage && !complete && !query.isError}
+      />
+    </div>
   );
 }

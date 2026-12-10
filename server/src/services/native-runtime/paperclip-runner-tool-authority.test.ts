@@ -507,7 +507,7 @@ describe("PaperclipRunnerToolAuthority", () => {
         arguments: {
           name: "QA teammate",
           boardApprovalInteractionId,
-          role: "qa",
+          role: "worker",
           title: "Quality lead",
           capabilities: "Test native workflows",
           instructions: "Use the assigned workspace and report findings.",
@@ -522,7 +522,7 @@ describe("PaperclipRunnerToolAuthority", () => {
       expect(body).toMatchObject({
         name: "QA teammate",
         boardApprovalInteractionId,
-        role: "qa",
+        role: "worker",
         title: "Quality lead",
         capabilities: "Test native workflows",
         adapterType: "paperclip_runner",

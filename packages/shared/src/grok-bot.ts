@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { EXTERNAL_AGENT_ROLES } from "./constants.js";
+import { AGENT_ROLES, type AgentRole } from "./constants.js";
 import type { DotBinding, DotConnection, DotInvitation } from "./dot-invitations.js";
 
 export const createGrokInvitationSchema = z.object({
   name: z.string().trim().min(1).max(100),
   botName: z.string().trim().min(1).max(100),
-  role: z.enum(EXTERNAL_AGENT_ROLES).default("general"),
+  role: z.enum(AGENT_ROLES).default("worker"),
   reportsTo: z.uuid().nullable().optional(),
 }).strict();
 export const configureGrokRoutineSchema = z.object({
@@ -32,7 +32,7 @@ export interface GrokBinding extends DotBinding {
   assignment?: { id: string; runId: string; status: string; lastActivityAt: string; attentionRequired: boolean } | null;
 }
 export interface GrokInvitation extends Omit<DotInvitation, "agent" | "binding"> {
-  agent: DotInvitation["agent"] & { role: typeof EXTERNAL_AGENT_ROLES[number]; reportsTo: string | null; botName: string };
+  agent: DotInvitation["agent"] & { role: AgentRole; reportsTo: string | null; botName: string };
   binding: GrokBinding | null;
 }
 export interface GrokConnection extends Omit<DotConnection, "binding"> { binding: GrokBinding | null; recoveryNeeded: boolean; queuedTaskCount?: number; currentTask?: { id: string; identifier: string; title: string } | null }

@@ -39,8 +39,8 @@ describePostgres("tasks created from an issue", () => {
     ]);
     const foreignAgentId = randomUUID();
     await db.insert(agents).values([
-      { id: agentId, companyId, name: "Coder", role: "engineer", adapterType: "codex_local" },
-      { id: foreignAgentId, companyId: otherCompanyId, name: "Other coder", role: "engineer", adapterType: "codex_local" },
+      { id: agentId, companyId, name: "Coder", role: "worker", adapterType: "codex_local" },
+      { id: foreignAgentId, companyId: otherCompanyId, name: "Other coder", role: "worker", adapterType: "codex_local" },
     ]);
     await db.insert(issues).values([
       { id: sourceId, companyId, title: "Source", identifier: "ORG-1", issueNumber: 1 },

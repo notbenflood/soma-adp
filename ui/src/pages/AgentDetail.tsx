@@ -39,6 +39,7 @@ import { copyTextToClipboard } from "../lib/clipboard";
 import { AgentSkillsTab } from "./agent-skills/AgentSkillsTab";
 import { AgentConfigForm } from "../components/AgentConfigForm";
 import { AgentIdentityEditor } from "../components/agents/AgentIdentityEditor";
+import { RolePermissions } from "../components/agents/RolePermissions";
 import { agentDisplayAdapterType, getAdapterDisplay } from "../adapters/adapter-display-registry";
 import { adapterLabels, roleLabels, help } from "../components/agent-config-primitives";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
@@ -2041,7 +2042,15 @@ export function ConfigurationTab({
     enabled: Boolean(companyId) && content === "runtime" && !["openai_dot", "grok_bot", "muse"].includes(catalogProvider ?? ""),
   });
 
-  const lowTrustSelected = getTrustPreset(agent.permissions) === "low_trust_review";
+  const agentRoles = useQuery({
+    queryKey: queryKeys.agents.roles(companyId ?? ""),
+    queryFn: () => agentsApi.listRoles(companyId!),
+    enabled: Boolean(companyId) && content === "permissions",
+    retry: false,
+  });
+  const inheritedRole = agentRoles.data?.find((role) =>
+    role.role === agent.role && role.baseline && role.members.some((member) => member.id === agent.id));
+  const lowTrustSelected = !inheritedRole && getTrustPreset(agent.permissions) === "low_trust_review";
 
   const { data: boundaryProjects, isLoading: boundaryProjectsLoading } = useQuery({
     queryKey: companyId ? queryKeys.projects.list(companyId) : ["projects", "__low-trust-disabled"],
@@ -2104,6 +2113,23 @@ export function ConfigurationTab({
     onCancelActionChange(null);
   }, [content, onCancelActionChange, onDirtyChange, onSaveActionChange]);
 
+  if (content === "permissions" && companyId && agentRoles.isPending) {
+    return <p role="status" className="text-sm text-muted-foreground">Loading role permissions…</p>;
+  }
+
+  if (content === "permissions" && inheritedRole?.baseline) {
+    return (
+      <section aria-label="Permissions / Trust" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-medium">Permissions / Trust</h3>
+          <Link to={`/company/settings/agent-roles#${inheritedRole.role}`} className="text-sm underline underline-offset-4">Agent Roles</Link>
+        </div>
+        <p className="text-sm text-muted-foreground">New threads inherit {roleLabels[inheritedRole.role]} defaults.</p>
+        <RolePermissions baseline={inheritedRole.baseline} />
+      </section>
+    );
+  }
+
   const canCreateAgents = Boolean(agent.permissions?.canCreateAgents);
   const canCreateSkills = agent.permissions?.canCreateSkills !== false;
   const canAssignTasks = Boolean(agent.access?.canAssignTasks);
@@ -2122,6 +2148,9 @@ export function ConfigurationTab({
 
   return (
     <div className="agent-settings-form space-y-6">
+      {content === "permissions" && agentRoles.isError && (
+        <p role="status" className="text-sm text-muted-foreground">Role defaults are unavailable. Showing profile permissions.</p>
+      )}
       {content !== "permissions" ? <AgentConfigForm
         mode="edit"
         agent={agent}

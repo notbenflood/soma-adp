@@ -1,6 +1,8 @@
+import { sql } from "drizzle-orm";
 import type { AgentAppearance, AgentLifecycleState, AgentLifecycleOperation } from "@paperclipai/shared";
 import {
   type AnyPgColumn,
+  check,
   pgTable,
   numeric,
   uuid,
@@ -51,6 +53,7 @@ export const agents = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
+    canonicalRole: check("agents_canonical_role_check", sql`${table.role} in ('ceo', 'manager', 'worker', 'advisor')`),
     companyIdUq: unique("agents_company_id_uq").on(table.companyId, table.id),
     lifecycleWorkIdx: index("agents_lifecycle_work_idx").on(table.lifecycleState, table.updatedAt, table.id),
     companyStatusIdx: index("agents_company_status_idx").on(table.companyId, table.status),

@@ -1,9 +1,9 @@
 {
   "name": "@paperclipai/plugin-superclip",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "type": "module",
-  "description": "Superclip project navigation and Paseo appearance.",
+  "description": "Soma ADP sidebar navigation and Paseo appearance.",
   "scripts": {
     "build": "node esbuild.config.mjs",
     "typecheck": "tsc --noEmit"

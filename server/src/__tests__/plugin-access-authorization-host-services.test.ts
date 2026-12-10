@@ -72,7 +72,7 @@ describeEmbeddedPostgres("plugin access and authorization host services", () => 
       .values({
         companyId: otherCompany.id,
         name: "Other agent",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         permissions: {},
@@ -178,7 +178,7 @@ describeEmbeddedPostgres("plugin access and authorization host services", () => 
         {
           companyId: company.id,
           name: "Actor agent",
-          role: "engineer",
+          role: "worker",
           adapterType: "process",
           adapterConfig: {},
           permissions: {},
@@ -186,7 +186,7 @@ describeEmbeddedPostgres("plugin access and authorization host services", () => 
         {
           companyId: company.id,
           name: "Protected target",
-          role: "engineer",
+          role: "worker",
           adapterType: "process",
           adapterConfig: {},
           permissions: {},
@@ -270,7 +270,7 @@ describeEmbeddedPostgres("plugin access and authorization host services", () => 
       .values({
         companyId: company.id,
         name: "Policy target",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         permissions: {},

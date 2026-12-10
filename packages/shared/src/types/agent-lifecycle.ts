@@ -15,6 +15,7 @@ export interface AgentLifecycleOperation {
   retryAt?: string;
   attempts: number;
   responsibleUserId?: string | null;
+  hireUsesRoleDefaults?: true;
 }
 
 export interface AgentLifecycleRequest {

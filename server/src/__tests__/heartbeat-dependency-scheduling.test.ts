@@ -217,7 +217,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       issuePrefix: `N${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}`,
       requireBoardApprovalForNewAgents: false, defaultResponsibleUserId: "responsible-user" });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user", status: "active", membershipRole: "member" });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Parent", role: "engineer",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Parent", role: "worker",
       status: "active", adapterType: "codex_local", adapterConfig: {}, permissions: {},
       runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } } });
     await db.insert(issues).values([
@@ -290,7 +290,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       issuePrefix: `N${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}`,
       requireBoardApprovalForNewAgents: false, defaultResponsibleUserId: "responsible-user" });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user", status: "active", membershipRole: "member" });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Repository worker", role: "engineer", status: "active",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Repository worker", role: "worker", status: "active",
       adapterType: "codex_local", adapterConfig: {}, permissions: {}, runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } } });
     await db.insert(issues).values({ id: issueId, companyId, title: "Continue repository verification", status: "todo",
       assigneeAgentId: agentId, responsibleUserId: "responsible-user" });
@@ -358,7 +358,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       id: agentId,
       companyId,
       name: "NativeWakeRunner",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -444,7 +444,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), childId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Completion", issuePrefix: `R${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}` });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user", status: "active", membershipRole: "member" });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Lead", role: "engineer", status: "active", adapterType: "codex_local",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Lead", role: "worker", status: "active", adapterType: "codex_local",
       adapterConfig: {}, runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } }, permissions: {} });
     await db.insert(issues).values({ id: issueId, companyId, title: "Parent", status: kind === "cancelled" ? "cancelled" : "done",
       originKind: kind === "ordinary" ? "manual" : "onboarding_first_task", assigneeAgentId: agentId, responsibleUserId: "responsible-user" });
@@ -485,7 +485,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       id: agentId,
       companyId,
       name: "NativeWakeRunner",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -582,7 +582,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       id: agentId,
       companyId,
       name: "CodexCoder",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -838,7 +838,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       id: agentId,
       companyId,
       name: "CodexCoder",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -972,7 +972,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       id: agentId,
       companyId,
       name: "CodexCoder",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -1110,7 +1110,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       id: agentId,
       companyId,
       name: "QAChecker",
-      role: "qa",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -1311,7 +1311,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       id: agentId,
       companyId,
       name: "SecurityEngineer",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -1444,7 +1444,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       id: agentId,
       companyId,
       name: "SecurityEngineer",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -1521,7 +1521,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       issuePrefix: `O${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}` });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user", status: "active", membershipRole: "member" });
     await db.insert(agents).values([agentId, workerId].map(id => ({ id, companyId, name: id,
-      role: "engineer", status: "active", adapterType: "codex_local", adapterConfig: {},
+      role: "worker", status: "active", adapterType: "codex_local", adapterConfig: {},
       runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } }, permissions: {} })));
     // Negative control: the parent's recorded owner is an agent that actually
     // belongs to a foreign company. The audience recheck must deny delivery
@@ -1534,7 +1534,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       await db.insert(companies).values({ id: foreignCompanyId, name: "Foreign company",
         issuePrefix: `F${foreignCompanyId.replace(/-/g, "").slice(0, 6).toUpperCase()}` });
       await db.insert(agents).values({ id: parentOwnerId, companyId: foreignCompanyId, name: parentOwnerId,
-        role: "engineer", status: "active", adapterType: "codex_local", adapterConfig: {},
+        role: "worker", status: "active", adapterType: "codex_local", adapterConfig: {},
         runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } }, permissions: {} });
     }
     await db.insert(issues).values([

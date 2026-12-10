@@ -174,7 +174,7 @@ function buildPreviewResult(): CompanyPortabilityPreviewResult {
       issuePlans: [{ slug: "weekly-report", action: "create", plannedTitle: "Weekly Report", reason: "Recurring task will be imported as a routine." }],
     },
     manifest: {
-      agents: [{ slug: "coder", name: "Coder", path: "agents/coder/AGENTS.md", adapterType: "claude_local" }],
+      agents: [{ slug: "coder", name: "Coder", path: "agents/coder/AGENTS.md", role: "worker", adapterType: "claude_local" }],
       projects: [],
       issues: [{ slug: "weekly-report", title: "Weekly Report", path: "tasks/weekly-report/TASK.md" }],
       skills: [],
@@ -206,8 +206,8 @@ function buildMixedAdapterPreviewResult(): CompanyPortabilityPreviewResult {
     },
     manifest: {
       agents: [
-        { slug: "coder", name: "Coder", path: "agents/coder/AGENTS.md", adapterType: "claude_local" },
-        { slug: "researcher", name: "Researcher", path: "agents/researcher/AGENTS.md", adapterType: "codex_local" },
+        { slug: "coder", name: "Coder", path: "agents/coder/AGENTS.md", role: "worker", adapterType: "claude_local" },
+        { slug: "researcher", name: "Researcher", path: "agents/researcher/AGENTS.md", role: "advisor", adapterType: "codex_local" },
       ],
       projects: [],
       issues: [],
@@ -388,6 +388,29 @@ describe("CompanyImport", () => {
     await clickButton((text) => text.startsWith("Import 3 file"));
     await settle();
   }
+
+  it("requires an explicit role for a legacy specialty before applying the import", async () => {
+    const preview = buildPreviewResult();
+    preview.manifest.agents[0].role = "Release Engineer";
+    mockCompaniesApi.importPreview.mockResolvedValue(preview);
+    await renderPage();
+    await enterGithubUrl();
+    await clickButton(text => text === "Preview import");
+    const select = container.querySelector<HTMLSelectElement>('section[aria-label="Imported agent roles"] select')!;
+    const apply = Array.from(container.querySelectorAll("button")).find(button => button.textContent?.startsWith("Import 3 file"))!;
+    expect(select.value).toBe("");
+    expect(apply.disabled).toBe(true);
+    await act(async () => {
+      select.value = "advisor";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(apply.disabled).toBe(false);
+    await clickButton(text => text.startsWith("Import 3 file"));
+    await settle();
+    expect(mockCompaniesApi.importBundleAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ roleOverrides: { coder: "advisor" } }),
+    );
+  });
 
   it("submits the import as an async job, then activates selected agents and routines", async () => {
     const invalidateSpy = vi.spyOn(QueryClient.prototype, "invalidateQueries");

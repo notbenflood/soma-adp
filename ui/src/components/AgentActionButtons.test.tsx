@@ -68,7 +68,7 @@ function makeAgent(overrides: Partial<Agent> = {}): Agent {
     companyId: "company-1",
     name: "Alpha Agent",
     urlKey: "alpha",
-    role: "engineer",
+    role: "worker",
     title: null,
     icon: null,
     status: "active",

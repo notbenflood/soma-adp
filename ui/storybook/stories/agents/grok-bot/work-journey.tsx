@@ -12,7 +12,7 @@ const companyId = "company-storybook";
 const taskId = "grok-comparison-task";
 const proactiveTaskId = "grok-investigation-task";
 const agent: Agent = { ...storybookAgents[0]!, id: "agent-night-shift", name: "Night Shift", urlKey: "night-shift",
-  role: "researcher", adapterType: "paperclip_runner", adapterConfig: { provider: "grok_bot", allowUnmeteredProvider: true } };
+  role: "worker", adapterType: "paperclip_runner", adapterConfig: { provider: "grok_bot", allowUnmeteredProvider: true } };
 const agentMap = new Map([[agent.id, agent]]);
 const stages = ["First assignment", "Question and answer", "Result and review", "Proactive work", "Broken connection", "Recovery"];
 const question: AskUserQuestionsInteraction = { ...pendingAskUserQuestionsInteraction, id: "grok-comparison-scope", issueId: taskId,

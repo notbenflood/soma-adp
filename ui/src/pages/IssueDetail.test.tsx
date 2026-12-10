@@ -629,6 +629,10 @@ vi.mock("@/components/ui/popover", () => ({
   ),
 }));
 
+vi.mock("@/components/task-detail/TaskWorkspace", () => ({
+  TaskWorkspace: ({ children }: { children: ReactNode }) => children,
+}));
+
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ children, open }: { children?: ReactNode; open?: boolean }) =>
     open ? <div>{children}</div> : null,
@@ -940,7 +944,7 @@ function createAgent(overrides: Partial<Agent> = {}): Agent {
     companyId: "company-1",
     name: "CodexCoder",
     urlKey: "codexcoder",
-    role: "engineer",
+    role: "worker",
     title: "Software Engineer",
     icon: "code",
     status: "active",

@@ -85,7 +85,7 @@ const support = externalDatabaseUrl
         id: agentId,
         companyId,
         name: "Executor",
-        role: "engineer",
+        role: "worker",
         adapterType: "paperclip_runner",
       });
       await db.insert(issues).values({
@@ -138,7 +138,7 @@ const support = externalDatabaseUrl
     }
     async function seedPreviousOwner(companyId: string) {
       const [previous] = await db.insert(agents).values({
-        companyId, name: "Previous executor", role: "engineer", adapterType: "paperclip_runner",
+        companyId, name: "Previous executor", role: "worker", adapterType: "paperclip_runner",
       }).returning({ id: agents.id });
       return previous!.id;
     }
@@ -503,7 +503,7 @@ const support = externalDatabaseUrl
     it("surfaces a failed current reviewer without transferring the original assignment", async () => {
       const source = await seed();
       const reviewerId = randomUUID();
-      await db.insert(agents).values({ id: reviewerId, companyId: source.companyId, name: "Reviewer", role: "engineer", adapterType: "process" });
+      await db.insert(agents).values({ id: reviewerId, companyId: source.companyId, name: "Reviewer", role: "worker", adapterType: "process" });
       await db.update(issues).set({ status: "in_review", executionState: {
         status: "pending", currentStageId: randomUUID(), currentStageIndex: 0, currentStageType: "review",
         currentParticipant: { type: "agent", agentId: reviewerId, userId: null },
@@ -981,7 +981,7 @@ const support = externalDatabaseUrl
     it("surfaces a reviewer's abandoned control transition for the operator", async () => {
       const source = await seed();
       const reviewerId = randomUUID();
-      await db.insert(agents).values({ id: reviewerId, companyId: source.companyId, name: "Reviewer", role: "engineer", adapterType: "process" });
+      await db.insert(agents).values({ id: reviewerId, companyId: source.companyId, name: "Reviewer", role: "worker", adapterType: "process" });
       await db.update(issues).set({ status: "in_review", executionRunId: source.runId, executionState: {
         status: "pending", currentStageId: randomUUID(), currentStageIndex: 0, currentStageType: "review",
         currentParticipant: { type: "agent", agentId: reviewerId, userId: null },

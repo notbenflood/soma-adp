@@ -96,9 +96,7 @@ export function writeAgentSortMode(storageKey: string, sortMode: AgentSidebarSor
 // sidebar. Anything outside this list falls back to alphabetical.
 const ROLE_SORT_PRIORITY: Record<string, number> = {
   ceo: 0,
-  cto: 1,
-  cfo: 2,
-  cmo: 3,
+  manager: 1,
 };
 
 function rolePriority(agent: Agent): number {
@@ -107,7 +105,7 @@ function rolePriority(agent: Agent): number {
 }
 
 export interface AgentSidebarOrderOptions {
-  /** Surface leadership roles (CEO/CTO/...) first within each sibling group. */
+  /** Surface the CEO and Managers first within each sibling group. */
   leadershipFirst?: boolean;
 }
 

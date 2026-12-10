@@ -76,7 +76,7 @@ it("admits an owner tool only in the current assigned task project", async () =>
   const companyId = company!.id;
   const [project, other] = await db.insert(projects).values([{ companyId, name: "Owner" }, { companyId, name: "Other" }]).returning();
   const projectId = project!.id;
-  const [agent] = await db.insert(agents).values({ companyId, name: "Fixture agent", role: "engineer", adapterType: "process" }).returning();
+  const [agent] = await db.insert(agents).values({ companyId, name: "Fixture agent", role: "worker", adapterType: "process" }).returning();
   const agentId = agent!.id;
   const [issue] = await db.insert(issues).values({ companyId, projectId, title: "Scoped tool", assigneeAgentId: agentId }).returning();
   const issueId = issue!.id;
@@ -158,7 +158,7 @@ async function connectorFixture(issuePrefix: string) {
 
 it("admits the scoped metadata tool and keeps private provider fields out of responses and persisted history", async () => {
   const { actor, credential, company, app, toolsPath, connected } = await connectorFixture("OPFIX");
-  const [agent] = await db.insert(agents).values({ companyId: company!.id, name: "Fixture agent", role: "engineer", adapterType: "process" }).returning();
+  const [agent] = await db.insert(agents).values({ companyId: company!.id, name: "Fixture agent", role: "worker", adapterType: "process" }).returning();
   await request(app).post(`${toolsPath}/apps/${connected.connectionId}/finish`).send({
     enabledCatalogEntryIds: connected.catalog.map(entry => entry.id), askFirstCatalogEntryIds: [], access: { agentIds: [agent!.id] },
   }).expect(200);
@@ -205,7 +205,7 @@ it("delivers the current field only to the approved tool and fails closed across
   const companyId = company.id;
   const [grant] = await db.select().from(connectionGrants).where(eq(connectionGrants.connectionId, connected.connectionId));
   expect(grant?.kind).toBe("user");
-  const [agent] = await db.insert(agents).values({ companyId, name: "Project fixture agent", role: "engineer", adapterType: "process" }).returning();
+  const [agent] = await db.insert(agents).values({ companyId, name: "Project fixture agent", role: "worker", adapterType: "process" }).returning();
   const [birch, quartz, unbound] = await db.insert(projects).values([
     { companyId, name: "Project Birch fixture" }, { companyId, name: "Project Quartz fixture" }, { companyId, name: "Unbound fixture" },
   ]).returning();

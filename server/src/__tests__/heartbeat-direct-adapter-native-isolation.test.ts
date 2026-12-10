@@ -160,7 +160,7 @@ describeEmbeddedPostgres("direct adapter native-runner isolation", () => {
         id: agentId,
         companyId,
         name: `Direct ${provider}`,
-        role: "engineer",
+        role: "worker",
         status: "idle",
         adapterType,
         adapterConfig: {},
@@ -207,7 +207,7 @@ describeEmbeddedPostgres("direct adapter native-runner isolation", () => {
     await db.insert(companies).values({ id: companyId, name: "Provider stop",
       issuePrefix: `T${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}`,
       requireBoardApprovalForNewAgents: false, defaultResponsibleUserId: "responsible-user" });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Claude", role: "engineer", status: "idle",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Claude", role: "worker", status: "idle",
       adapterType: "claude_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} });
     const queued = await heartbeat.invoke(agentId, "on_demand", {}, "manual");
     const finished = await waitForRunToFinish(heartbeat, queued!.id);

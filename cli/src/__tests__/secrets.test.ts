@@ -18,7 +18,7 @@ function agent(partial: Partial<Agent>): Agent {
     companyId: "company-1",
     name: "Coder",
     urlKey: "coder",
-    role: "engineer",
+    role: "worker",
     title: null,
     icon: null,
     status: "idle",

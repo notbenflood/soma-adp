@@ -22,7 +22,7 @@ vi.mock("./AgentChatSidebar", () => ({ AgentChatSidebar: ({ onOpenChat }: { onOp
 let root: Root;
 let container: HTMLDivElement;
 let client: QueryClient;
-const agent = (id: string, companyId: string) => ({ id, companyId, name: id, urlKey: id, role: "engineer", title: "Engineer", icon: null, status: "idle" } as Agent);
+const agent = (id: string, companyId: string) => ({ id, companyId, name: id, urlKey: id, role: "worker", title: "Engineer", icon: null, status: "idle" } as Agent);
 async function render() {
   await act(async () => { root.render(<QueryClientProvider client={client}><SidebarAgentChats /></QueryClientProvider>); });
 }

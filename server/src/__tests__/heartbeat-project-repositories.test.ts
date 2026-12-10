@@ -90,7 +90,7 @@ suite("task project repository provisioning", () => {
     }
     await db.insert(environments).values({ id: environmentId, name: `Email sandbox ${policyOwner}`, driver: "sandbox", status: "active", config: { provider: "fake", image: "fake:test" } });
     await db.insert(agents).values({
-      id: agentId, companyId, name: "Email agent", role: "engineer", status: "idle", adapterType: "codex_local",
+      id: agentId, companyId, name: "Email agent", role: "worker", status: "idle", adapterType: "codex_local",
       defaultEnvironmentId: environmentId, adapterConfig: {}, runtimeConfig: {},
       permissions: policyOwner === "agent" ? { trustPreset: "low_trust_review", authorizationPolicy } : {},
     });
@@ -181,7 +181,7 @@ suite("task project repository provisioning", () => {
         id: randomUUID(), companyId, projectId, name: "Research repository", sourceType: "local_path", cwd: source, isPrimary: true,
       });
     }
-    await db.insert(agents).values({ id: agentId, companyId, name: "Researcher", role: "engineer", status: "idle", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Researcher", role: "worker", status: "idle", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} });
     await db.insert(issues).values({
       id: issueId, companyId, projectId, title: "Write a report", status: "todo", assigneeAgentId: agentId,
       executionWorkspaceSettings: explicitIsolation === "issue" ? { mode: "isolated_workspace" } : null,
@@ -658,7 +658,7 @@ suite("task project repository provisioning", () => {
     // materializes the non-primary "Source copy" workspace and so never
     // reaches the git-scan executor this test injects into. git_worktree
     // forces the real prepareProjectRepositoryWorkspaces path.
-    await db.insert(agents).values({ id: agentId, companyId, name: "Test", role: "engineer", status: "idle", adapterType: "codex_local",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Test", role: "worker", status: "idle", adapterType: "codex_local",
       adapterConfig: { workspaceStrategy: { type: "git_worktree" } }, runtimeConfig: {}, permissions: {} });
     await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Recover startup and use existing work", status: "todo", assigneeAgentId: agentId });
     let inject = true;
@@ -926,7 +926,7 @@ suite("task project repository provisioning", () => {
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user", status: "active", membershipRole: "owner" });
     await db.insert(projects).values({ id: projectId, companyId, name: "Multi-repo", status: "in_progress" });
     await db.insert(projectWorkspaces).values(repositoryRows);
-    await db.insert(agents).values({ id: agentId, companyId, name: "Test", role: "engineer", status: "idle", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Test", role: "worker", status: "idle", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} });
     await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Use project repositories", status: "todo", assigneeAgentId: agentId });
     const run = await heartbeat.wakeup(agentId, { source: "on_demand", triggerDetail: "manual", contextSnapshot: { issueId, projectId } });
     expect(run).not.toBeNull();

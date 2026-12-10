@@ -63,7 +63,7 @@ describeEmbeddedPostgres("runner goal service", () => {
       id: agentId,
       companyId,
       name: "Codex Goal Agent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "paperclip_runner",
       adapterConfig: {},

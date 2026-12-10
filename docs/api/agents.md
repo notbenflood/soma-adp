@@ -37,7 +37,7 @@ Returns the agent record for the currently authenticated agent.
 {
   "id": "agent-42",
   "name": "BackendEngineer",
-  "role": "engineer",
+  "role": "worker",
   "title": "Senior Backend Engineer",
   "companyId": "company-1",
   "reportsTo": "mgr-1",
@@ -58,7 +58,7 @@ Returns the agent record for the currently authenticated agent.
 POST /api/companies/{companyId}/agents
 {
   "name": "Engineer",
-  "role": "engineer",
+  "role": "worker",
   "title": "Software Engineer",
   "reportsTo": "{managerAgentId}",
   "capabilities": "Full-stack development",

@@ -27,7 +27,7 @@ describePostgres("queued operator stop release", () => {
     const originId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Stop regression", issuePrefix: `T${companyId.slice(0, 6)}`,
       defaultResponsibleUserId: "operator", requireBoardApprovalForNewAgents: false });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "engineer", status: "active",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "worker", status: "active",
       adapterType: "codex_local", adapterConfig: {}, runtimeConfig: { heartbeat: { wakeOnDemand: true } } });
     await db.insert(issues).values({ id: issueId, companyId, title: "Stopped cycle", status: "in_progress",
       assigneeAgentId: agentId, responsibleUserId: "operator", originKind: "routine_execution", originId });

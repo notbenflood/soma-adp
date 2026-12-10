@@ -21,6 +21,8 @@ export type ResolveCoreTrustPresetInput = {
     companyId?: string | null;
     permissions?: unknown;
   } | null;
+  /** The assigned role's retained defaults can only add containment. */
+  pinnedAgentPermissions?: unknown;
   project?: {
     companyId?: string | null;
     executionWorkspacePolicy?: unknown;
@@ -277,6 +279,17 @@ export function resolveCoreTrustPreset(input: ResolveCoreTrustPresetInput): Trus
   const agentPermissions = asRecord(input.agent?.permissions);
   const agent = parseSource("agent", input.agent?.companyId, agentPermissions, agentPermissions?.authorizationPolicy, sourcePresets);
   if ("kind" in agent) return agent;
+  if (input.pinnedAgentPermissions) {
+    const policy = asRecord(input.pinnedAgentPermissions);
+    const pin = parseSource("agent", input.agent?.companyId, policy, policy?.authorizationPolicy, sourcePresets);
+    if ("kind" in pin) return pin;
+    const pinnedTarget = pin.boundary?.outputPromotionTarget;
+    const liveTarget = agent.boundary?.outputPromotionTarget;
+    if (pinnedTarget && liveTarget && pinnedTarget.issueId !== liveTarget.issueId) {
+      return deny("conflicting_low_trust_boundary", "agent", "The live and assigned role promotion targets do not overlap.", sourcePresets);
+    }
+    sources.push(pin);
+  }
   sources.push(agent);
 
   const projectPolicy = asRecord(input.project?.executionWorkspacePolicy);

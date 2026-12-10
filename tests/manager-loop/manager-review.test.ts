@@ -1,17 +1,48 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { approvals, executionWorkspaces, issues, workspaceOperations } from "../../packages/db/src/index.js";
+import { agents, approvals, executionWorkspaces, issues, workspaceOperations } from "../../packages/db/src/index.js";
 import { issueService } from "../../server/src/services/issues.js";
 import { startFixture, type Actor, type Fixture } from "./fixture.js";
 import {
   ACCEPTANCE_CHECK, APPROVED_OUTCOME, APPROVED_REQUIREMENT, DRAFT_OUTCOME, assertNativeDelivery, checkpointTurn,
-  managedTree, ok, startAssignment, submit, writeDocument, writeEvidence,
+  approvePlan, issueAssignment, managedTree, ok, startAssignment, submit, writeDocument, writeEvidence,
 } from "./managed-fixture.js";
 
 let fixture: Fixture;
 beforeAll(async () => { fixture = await startFixture(); });
 afterAll(async () => { await fixture?.close(); });
+
+it("keeps a pinned Worker checkpoint and Manager verdict after profile role changes", async () => {
+  const companyId = await fixture.company();
+  const manager = await fixture.agent(companyId, "Pinned manager", "manager");
+  const worker = await fixture.agent(companyId, "Pinned worker", "worker", manager.id);
+  const root = await issueService(fixture.db).create(companyId, {
+    title: "Pinned plan", assigneeAgentId: manager.id, status: "in_progress",
+  });
+  const plan = await approvePlan(fixture, root);
+  const { children: [child], assignmentRevisionId } = await issueAssignment(fixture, root, plan.revisionId, [worker.id]);
+  await fixture.db.update(agents).set({ role: "advisor" }).where(eq(agents.id, manager.id));
+  await fixture.db.update(agents).set({ role: "manager" }).where(eq(agents.id, worker.id));
+
+  fixture.scripts.set(worker.id, async turn => {
+    const actor = fixture.actorFor(turn);
+    const evidence = await writeEvidence(fixture, child!.id, actor, "corrected");
+    ok(await submit(fixture, child!.id, actor, assignmentRevisionId, evidence));
+  });
+  await startAssignment(fixture, child!);
+  const path = `/issues/${child!.id}/manager-review`;
+  const review = ok(await fixture.request("GET", path));
+  const turn = checkpointTurn(fixture, manager.id, "review", child!.id, review.submission.activityId);
+  await assertNativeDelivery(fixture, turn);
+  expect(ok(await fixture.request("POST", path, {
+    actor: fixture.actorFor(turn),
+    body: {
+      action: "accept", requestId: randomUUID(), expectedStatusVersion: review.statusVersion,
+      submissionActivityId: review.submission.activityId,
+    },
+  }))).toMatchObject({ status: "done" });
+});
 
 it.each([
   { session: "resume", exclude: false },

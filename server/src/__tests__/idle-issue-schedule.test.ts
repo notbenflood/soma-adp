@@ -32,7 +32,7 @@ if (!support.supported) console.warn(`Skipping issue schedule Postgres tests: ${
     const agentId = randomUUID();
     const runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Idle test", issuePrefix: `T${companyId.slice(0, 6).toUpperCase()}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "On-demand agent", role: "engineer", status: "idle", adapterType: "process" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "On-demand agent", role: "worker", status: "idle", adapterType: "process" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "on_demand", status: "succeeded" });
     return { companyId, agentId, runId };
   }

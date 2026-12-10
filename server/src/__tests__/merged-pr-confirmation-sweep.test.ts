@@ -178,7 +178,7 @@ describeEmbeddedPostgres("merged pull-request confirmation sweep", () => {
       id: agentId,
       companyId,
       name: "Coder",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},

@@ -16,6 +16,9 @@ import { startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.j
 import { dotInvitationService } from "../services/dot-invitations.js";
 import { dotRunnerBroker } from "../services/dot-runner-broker.js";
 import { dotRunnerRoutes } from "../routes/dot-runner.js";
+import { grokBotRoutes } from "../routes/grok-bot.js";
+import { museBoardRoutes } from "../routes/muse.js";
+import { errorHandler } from "../middleware/error-handler.js";
 import { instanceSettingsService } from "../services/instance-settings.js";
 import { HttpError } from "../errors.js";
 let temporary: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
@@ -27,7 +30,7 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "dot-invite-home-"));
   vi.stubEnv("PAPERCLIP_HOME", root);
   vi.stubEnv("PAPERCLIP_IN_WORKTREE", "false");
-  await instanceSettingsService(db).updateExperimental({ enableOpenAiDot: true, enablePublicMcp: true });
+  await instanceSettingsService(db).updateExperimental({ enableOpenAiDot: true, enablePublicMcp: true, enableGrokBot: true, enableMuse: true, enableNativeRunner: true });
 }, 120000);
 afterAll(async () => { await temporary?.cleanup(); if (root) await rm(root, { recursive: true, force: true }); vi.unstubAllEnvs(); });
 async function fixture(requireApproval = false) {
@@ -44,7 +47,9 @@ it("atomically resumes one pending invite across retries and never persists a pa
   const [a, b] = await Promise.all([service.create(f.companyId, f.userId), service.create(f.companyId, f.userId)]);
   expect(a.agent.id).toBe(b.agent.id);
   expect(a.agent.status).toBe("paused");
-  expect((await db.select().from(agents).where(eq(agents.id, a.agent.id)))[0]!.lifecycleState).toBe("preparing");
+  expect((await db.select().from(agents).where(eq(agents.id, a.agent.id)))[0]).toMatchObject({
+    role: "worker", lifecycleState: "preparing", adapterConfig: { provider: "openai_dot" },
+  });
   expect(await service.resume(f.companyId, f.userId)).toMatchObject({ agent: { id: a.agent.id } });
   expect(await service.resume(f.companyId, randomUUID())).toBeNull();
   expect(await db.select().from(agents).where(eq(agents.companyId, f.companyId))).toHaveLength(1);
@@ -52,6 +57,50 @@ it("atomically resumes one pending invite across retries and never persists a pa
   const logs = await db.select().from(activityLog).where(eq(activityLog.companyId, f.companyId));
   expect(JSON.stringify(logs)).not.toContain(code.pairingCode);
   expect(JSON.stringify(await service.resume(f.companyId, f.userId))).not.toContain(code.pairingCode);
+});
+
+it.each([
+  { provider: "grok", name: "Grok invitation", input: { botName: "Existing bot" }, role: undefined, expectedRole: "worker", status: 201 },
+  { provider: "grok", name: "Grok invitation", input: { botName: "Existing bot" }, role: "manager", expectedRole: "manager", status: 201 },
+  { provider: "muse", name: "Muse invitation", input: {}, role: undefined, expectedRole: "worker", status: 200 },
+  { provider: "muse", name: "Muse invitation", input: {}, role: "advisor", expectedRole: "advisor", status: 200 },
+])("creates a $provider invitation as $expectedRole and preserves a saved setup on retry", async ({ provider, name, input, role, expectedRole, status }) => {
+  const f = await fixture();
+  await db.insert(principalPermissionGrants).values({
+    companyId: f.companyId, principalType: "user", principalId: f.userId, permissionKey: "agents:configure",
+  });
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    req.actor = { type: "board", source: "session", userId: f.userId, companyIds: [f.companyId],
+      memberships: [{ companyId: f.companyId, membershipRole: "owner", status: "active" }] };
+    next();
+  });
+  app.use(grokBotRoutes(db, "https://paperclip.example/mcp/runner"));
+  app.use(museBoardRoutes(db, "https://paperclip.example"));
+  app.use(errorHandler);
+
+  const path = `/companies/${f.companyId}/${provider}-invitations`;
+  await request(app).post(path).send({ name, ...input, role: "researcher" }).expect(400);
+  expect(await db.select().from(agents).where(eq(agents.companyId, f.companyId))).toHaveLength(0);
+
+  const created = await request(app).post(path).send({ name, ...input, role }).expect(status);
+  const agentId = created.body.agent.id;
+  const bindingPath = `/companies/${f.companyId}/agents/${agentId}/${provider}-binding`;
+  const pairing = await request(app).post(bindingPath).send({});
+  expect(pairing.status, pairing.body.error).toBe(201);
+  const permissions = { canCreateTasks: false };
+  await db.update(agents).set({ permissions }).where(eq(agents.id, agentId));
+
+  const retried = await request(app).post(path).send({ name, ...input }).expect(status);
+  expect(retried.body).toMatchObject({ agent: { id: agentId }, binding: { id: pairing.body.bindingId } });
+  const [saved] = await db.select().from(agents).where(eq(agents.id, agentId));
+  expect(saved).toMatchObject({ role: expectedRole, permissions, adapterConfig: { provider: provider === "grok" ? "grok_bot" : "muse" } });
+  const [grant] = await db.select().from(principalPermissionGrants).where(and(
+    eq(principalPermissionGrants.companyId, f.companyId), eq(principalPermissionGrants.principalType, "agent"),
+    eq(principalPermissionGrants.principalId, agentId), eq(principalPermissionGrants.permissionKey, "tasks:assign"),
+  ));
+  expect(grant?.grantedByUserId).toBe(f.userId);
 });
 it("reuses a committed hire when invitation completion must retry", async () => {
   const f = await fixture(true);

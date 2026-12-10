@@ -223,7 +223,7 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/agent-h
   -H "Content-Type: application/json" \
   -d '{
     "name": "QA Browser Agent",
-    "role": "qa",
+    "role": "worker",
     "adapterType": "codex_local",
     "adapterConfig": {
       "cwd": "/abs/path/to/repo"
@@ -242,7 +242,7 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/agents"
   -H "Content-Type: application/json" \
   -d '{
     "name": "QA Browser Agent",
-    "role": "qa",
+    "role": "worker",
     "adapterType": "codex_local",
     "adapterConfig": {
       "cwd": "/abs/path/to/repo"

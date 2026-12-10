@@ -119,7 +119,7 @@ describeEmbeddedPostgres("status card routes", () => {
     return db.insert(agents).values({
       companyId,
       name: "Summarizer",
-      role: "general",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: { model: "gpt-5.4" },
@@ -443,7 +443,7 @@ describeEmbeddedPostgres("status card routes", () => {
       .values({
         companyId: company.id,
         name: "Status Card Author",
-        role: "engineer",
+        role: "worker",
         status: "active",
         adapterType: "process",
         adapterConfig: {},
@@ -480,7 +480,7 @@ describeEmbeddedPostgres("status card routes", () => {
     const agent = await db.insert(agents).values({
       companyId: company.id,
       name: "Bounded Author",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "process",
       adapterConfig: {},
@@ -720,7 +720,7 @@ describeEmbeddedPostgres("status card routes", () => {
     const agent = await db.insert(agents).values({
       companyId: company.id,
       name: "Scoped Author",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "process",
       adapterConfig: {},
@@ -796,7 +796,7 @@ describeEmbeddedPostgres("status card routes", () => {
     const plainAgent = await db.insert(agents).values({
       companyId: company.id,
       name: "Coder",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "process",
       adapterConfig: {},
@@ -818,7 +818,7 @@ describeEmbeddedPostgres("status card routes", () => {
     const lowTrustAgent = await db.insert(agents).values({
       companyId: company.id,
       name: "Low Trust Reviewer",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "process",
       adapterConfig: {},
@@ -857,7 +857,7 @@ describeEmbeddedPostgres("status card routes", () => {
     const override = await db.insert(agents).values({
       companyId: company.id,
       name: "Fable",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "process",
       adapterConfig: {},

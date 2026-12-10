@@ -35,8 +35,8 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     const actionId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Workspace repair API", issuePrefix: `W${companyId.slice(0, 7)}` });
     await db.insert(agents).values([
-      { id: originalAgentId, companyId, name: "Original worker", role: "engineer", adapterType: "codex_local" },
-      { id: currentAgentId, companyId, name: "Current worker", role: "engineer", adapterType: "codex_local" },
+      { id: originalAgentId, companyId, name: "Original worker", role: "worker", adapterType: "codex_local" },
+      { id: currentAgentId, companyId, name: "Current worker", role: "worker", adapterType: "codex_local" },
     ]);
     const ownerId = options.conversationReset ? originalAgentId : currentAgentId;
     await db.insert(issues).values({ id: issueId, companyId, title: "Preserve changed task", status: "in_progress",

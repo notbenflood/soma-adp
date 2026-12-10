@@ -99,7 +99,7 @@ describeEmbedded("PAP-9522 QA: routine secrets end-to-end", () => {
       id: executorAgentId,
       companyId,
       name: "Executor",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: { env: {} },

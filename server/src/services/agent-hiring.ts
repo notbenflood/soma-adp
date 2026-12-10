@@ -1,11 +1,11 @@
-import { agentAppearanceSchema, randomAgentAppearance } from "@paperclipai/shared";
+import { agentAppearanceSchema, isAgentRole, randomAgentAppearance } from "@paperclipai/shared";
 import { normalizePaperclipRunnerAdapterConfig } from "@paperclipai/adapter-utils/server-utils";
 import { agents, toolConnectionInstalls, principalPermissionGrants, type Db } from "@paperclipai/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { unprocessable } from "../errors.js";
 import { agentRecordQueries, isPlainRecord, configPatchFromApprovalPayload, normalizeRuntimeConfigForNewAgent,
   deduplicateAgentName, type CreateAgentData, type CreateAgentOptions, type AgentConfigurationPatch, type AgentHireRecord } from "../lib/agent-records.js";
-import { normalizeAgentPermissions, permissionsImplyLowTrust, standardAgentGrantKeys,
+import { agentRoleCanDelegate, normalizeAgentPermissions, permissionsImplyLowTrust, standardAgentGrantKeys,
   newStandardAgentGrantScope } from "../lib/agent-permissions.js";
 import { readBuiltInAgentMarker } from "../lib/built-in-agent-metadata.js";
 import { secretService, assertClaudeOAuthBindingInvariant } from "./secrets.js";
@@ -13,9 +13,62 @@ import { agentCredentialService } from "./agent-credentials.js";
 import { agentIdentityService } from "./agent-identity.js";
 import { initializePrimaryAgent } from "./primary-agent.js";
 import { resolveNewAgentRunnerForCompany } from "./agent-runner-selection.js";
+import { matchedAgentRole, materializeRoleGrantScope } from "./agent-roles.js";
+import { accessService } from "./access.js";
+
+async function initializeCompanyAccess(tx: Db, agent: AgentHireRecord, useRoleDefaults: boolean, explicitAccess?: CreateAgentOptions["companyAccess"]) {
+  const { companyId, id: agentId, role } = agent;
+  const access = accessService(tx);
+  const managed = Boolean(readBuiltInAgentMarker(agent.metadata));
+  const original = normalizeAgentPermissions(agent.permissions);
+  const standardGrants = !permissionsImplyLowTrust(original) && !managed ? standardAgentGrantKeys(role) : [];
+  const baseline = !managed && useRoleDefaults
+    ? await matchedAgentRole(tx, companyId, role, agentId) : null;
+  const allowedKeys = new Set<string>(standardGrants);
+  if (explicitAccess && agentRoleCanDelegate(role)) allowedKeys.add("tasks:assign");
+  const hasCompatibleGrants = baseline?.grants.every(grant => {
+    if (!allowedKeys.has(grant.permissionKey)) return false;
+    if (grant.permissionKey === "tasks:assign_scope") {
+      return grant.selfSubtree === true && Object.keys(grant.scope ?? {}).length === 0;
+    }
+    if (grant.permissionKey === "inbox:manage") {
+      return grant.scope?.responsibleUserOnly === true && Object.keys(grant.scope).length === 1;
+    }
+    return true;
+  });
+
+  if (explicitAccess) await access.ensureMembership(companyId, "agent", agentId, "member", "active");
+  // Inheritance may narrow a hire's normal defaults. Foreign or additional
+  // authority still requires the existing grant and protected-hire workflows.
+  if (baseline && hasCompatibleGrants && (!baseline.canCreateAgents || original.canCreateAgents)) {
+    const permissions = { ...baseline.policy,
+      canCreateAgents: baseline.canCreateAgents, canCreateSkills: baseline.canCreateSkills };
+    await tx.update(agents).set({ permissions }).where(and(eq(agents.companyId, companyId), eq(agents.id, agentId)));
+    if (baseline.grants.length) {
+      await tx.insert(principalPermissionGrants).values(baseline.grants.map(grant => ({
+        companyId, principalType: "agent" as const, principalId: agentId, permissionKey: grant.permissionKey,
+        scope: materializeRoleGrantScope(grant, agentId),
+        grantedByUserId: grant.permissionKey === "tasks:assign" ? explicitAccess?.grantedByUserId : null,
+      }))).onConflictDoNothing();
+    }
+    return;
+  }
+
+  if (standardGrants.length) {
+    await tx.insert(principalPermissionGrants).values(standardGrants.map(permissionKey => ({
+      companyId, principalType: "agent" as const, principalId: agentId, permissionKey,
+      scope: newStandardAgentGrantScope(permissionKey, agentId),
+    }))).onConflictDoNothing();
+  }
+  if (explicitAccess && agentRoleCanDelegate(role)) {
+    await access.setPrincipalPermission(companyId, "agent", agentId, "tasks:assign", true, explicitAccess.grantedByUserId);
+  }
+}
 
 export async function prepareAgentHire(db: Db, companyId: string, input: CreateAgentData, options?: CreateAgentOptions): Promise<CreateAgentData> {
   const { runner, ...data } = input;
+  const role = data.role ?? "worker";
+  if (!isAgentRole(role)) throw unprocessable("Choose a canonical agent role.");
   const selection = options?.runnerResolved
     ? { adapterType: data.adapterType ?? "process", adapterConfig: isPlainRecord(data.adapterConfig) ? data.adapterConfig : {} }
     : await resolveNewAgentRunnerForCompany(db, companyId, {
@@ -36,7 +89,6 @@ export async function prepareAgentHire(db: Db, companyId: string, input: CreateA
     .where(eq(agents.companyId, companyId));
   const uniqueName = deduplicateAgentName(data.name, existingAgents.filter(agent => agent.id !== options?.setupAgentId));
 
-  const role = data.role ?? "general";
   const normalizedPermissions = normalizeAgentPermissions(data.permissions, { context: "create" });
   const runtimeConfig = normalizeRuntimeConfigForNewAgent(data.runtimeConfig);
   const adapterType = data.adapterType ?? "process";
@@ -54,23 +106,14 @@ export async function prepareAgentHire(db: Db, companyId: string, input: CreateA
     role, adapterType, adapterConfig, permissions: normalizedPermissions, runtimeConfig };
 }
 
-export async function initializeAgentHire(txDb: Db, created: AgentHireRecord, options?: CreateAgentOptions) {
+export async function initializeAgentHire(txDb: Db, created: AgentHireRecord, options?: CreateAgentOptions, useRoleDefaults = false) {
   const tx = txDb;
   const companyId = created.companyId;
   await agentIdentityService(txDb).ensureAgentIdentity(companyId, created.id);
   // New standard agents receive the standard direct grants at activation.
   // Low-trust and bundled agents keep their explicit, narrower grants.
-  if (!options?.setupOnly && created.status !== "pending_approval" && !permissionsImplyLowTrust(created.permissions) &&
-      !readBuiltInAgentMarker(created.metadata)) {
-    await tx.insert(principalPermissionGrants).values(
-      standardAgentGrantKeys(created.role).map((permissionKey) => ({
-        companyId,
-        principalType: "agent" as const,
-        principalId: created.id,
-        permissionKey,
-        scope: newStandardAgentGrantScope(permissionKey, created.id),
-      })),
-    ).onConflictDoNothing();
+  if (!options?.setupOnly && created.status !== "pending_approval") {
+    await initializeCompanyAccess(tx, created, useRoleDefaults, options?.companyAccess);
   }
   if (options?.aiConnectionInstall) {
     const install = options.aiConnectionInstall;
@@ -127,18 +170,7 @@ export async function prepareAgentHireApproval(txDb: Db, existing: AgentHireReco
   return patch;
 }
 
-export async function completeAgentHireApproval(txDb: Db, updated: AgentHireRecord, existing: AgentHireRecord) {
-  const tx = txDb;
+export async function completeAgentHireApproval(txDb: Db, updated: AgentHireRecord, existing: AgentHireRecord, useRoleDefaults = false) {
   await agentCredentialService(txDb).syncAgentSecretBindings(updated, txDb, existing.adapterConfig);
-  if (!permissionsImplyLowTrust(updated.permissions) && !readBuiltInAgentMarker(updated.metadata)) {
-    await tx.insert(principalPermissionGrants).values(
-      standardAgentGrantKeys(updated.role).map((permissionKey) => ({
-        companyId: updated.companyId,
-        principalType: "agent" as const,
-        principalId: updated.id,
-        permissionKey,
-        scope: newStandardAgentGrantScope(permissionKey, updated.id),
-      })),
-    ).onConflictDoNothing();
-  }
+  await initializeCompanyAccess(txDb, updated, useRoleDefaults);
 }

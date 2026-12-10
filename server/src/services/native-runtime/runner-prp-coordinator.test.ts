@@ -155,7 +155,7 @@ describeEmbeddedPostgres("hidden runner PRP coordinator", () => {
       id: agentId,
       companyId,
       name: "Codex runner",
-      role: "engineer",
+      role: "worker",
       status: "running",
       adapterType: "codex_local",
       adapterConfig: {},

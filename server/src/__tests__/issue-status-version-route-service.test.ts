@@ -24,7 +24,7 @@ const support = await getEmbeddedPostgresTestSupport();
   async function fixture() {
     const companyId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Guarded promotion", issuePrefix: `V${companyId.slice(0, 6)}` });
-    const [agent] = await db.insert(agents).values({ companyId, name: "Paused executor", role: "engineer", adapterType: "process", status: "paused" }).returning();
+    const [agent] = await db.insert(agents).values({ companyId, name: "Paused executor", role: "worker", adapterType: "process", status: "paused" }).returning();
     const policy = normalizeIssueExecutionPolicy({
       maxReviewRounds: 4,
       stages: [{ type: "review", participants: [{ type: "user", userId: "reviewer" }] }],

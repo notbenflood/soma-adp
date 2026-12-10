@@ -19,7 +19,7 @@ const support = await getEmbeddedPostgresTestSupport();
 
   async function fixture() {
     const [company] = await db.insert(companies).values({ name: "Channel continuation", issuePrefix: randomUUID().slice(0, 8) }).returning();
-    const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Channel agent", role: "general", adapterType: "codex_local" }).returning();
+    const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Channel agent", role: "worker", adapterType: "codex_local" }).returning();
     const [issue] = await db.insert(issues).values({ companyId: company.id, title: "Channel task", assigneeAgentId: agent.id }).returning();
     const [source, continued] = await db.insert(heartbeatRuns).values([
       { companyId: company.id, agentId: agent.id, status: "succeeded", contextSnapshot: { issueId: issue.id }, responsibleUserId: "requester" },
@@ -91,7 +91,7 @@ const support = await getEmbeddedPostgresTestSupport();
 
   it("starts and resumes a delegated child from its parent's board request without a child comment", async () => {
     const f = await fixture();
-    const [parentAgent] = await db.insert(agents).values({ companyId: f.company.id, name: "Parent agent", role: "general", adapterType: "codex_local" }).returning();
+    const [parentAgent] = await db.insert(agents).values({ companyId: f.company.id, name: "Parent agent", role: "worker", adapterType: "codex_local" }).returning();
     const [parent] = await db.insert(issues).values({ companyId: f.company.id, title: "Parent task", assigneeAgentId: parentAgent.id }).returning();
     const [message] = await db.insert(issueComments).values({
       companyId: f.company.id, issueId: parent.id, authorType: "user", authorUserId: "requester", body: "Continue the plan",
@@ -105,7 +105,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const options = { provider: "github", allowLegacyWakeComment: true } as const;
     expect(await chatRunSourceMessageId(db, f.run, options)).toBeNull();
 
-    const [reviewer] = await db.insert(agents).values({ companyId: f.company.id, name: "Reviewer", role: "general", adapterType: "codex_local" }).returning();
+    const [reviewer] = await db.insert(agents).values({ companyId: f.company.id, name: "Reviewer", role: "worker", adapterType: "codex_local" }).returning();
     const [reviewTask] = await db.insert(issues).values({
       companyId: f.company.id, title: "Nested review", parentId: f.issue.id, assigneeAgentId: reviewer.id,
     }).returning();
@@ -157,7 +157,7 @@ const support = await getEmbeddedPostgresTestSupport();
 
   it("starts a board-requested child continuation without the parent task's GitHub authority", async () => {
     const f = await fixture();
-    const [parentAgent] = await db.insert(agents).values({ companyId: f.company.id, name: "Parent agent", role: "general", adapterType: "codex_local" }).returning();
+    const [parentAgent] = await db.insert(agents).values({ companyId: f.company.id, name: "Parent agent", role: "worker", adapterType: "codex_local" }).returning();
     const [parent] = await db.insert(issues).values({ companyId: f.company.id, title: "Parent task", assigneeAgentId: parentAgent.id }).returning();
     const [parentRun] = await db.insert(heartbeatRuns).values({
       companyId: f.company.id, agentId: parentAgent.id, nativeIssueId: parent.id, status: "succeeded", responsibleUserId: "requester",
@@ -183,7 +183,7 @@ const support = await getEmbeddedPostgresTestSupport();
         await db.update(runIdentityContexts).set({ runId: otherRun.id }).where(eq(runIdentityContexts.id, f.origin.id));
       }
       if (fault === "agent") {
-        const [other] = await db.insert(agents).values({ companyId: f.company.id, name: "Other agent", role: "general", adapterType: "codex_local" }).returning();
+        const [other] = await db.insert(agents).values({ companyId: f.company.id, name: "Other agent", role: "worker", adapterType: "codex_local" }).returning();
         await db.update(heartbeatRuns).set({ agentId: other.id }).where(eq(heartbeatRuns.id, f.source.id));
       }
       if (fault === "company") {

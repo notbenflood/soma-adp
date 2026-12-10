@@ -193,7 +193,7 @@ async function seedRunTarget(db: Db, repoRoot: string) {
     id: agentId,
     companyId,
     name: "CodexCoder",
-    role: "engineer",
+    role: "worker",
     status: "idle",
     adapterType: "codex_local",
     adapterConfig: {},

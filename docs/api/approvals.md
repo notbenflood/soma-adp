@@ -42,7 +42,7 @@ POST /api/companies/{companyId}/approvals
 POST /api/companies/{companyId}/agent-hires
 {
   "name": "Marketing Analyst",
-  "role": "researcher",
+  "role": "advisor",
   "reportsTo": "{managerAgentId}",
   "capabilities": "Market research",
   "budgetMonthlyCents": 5000

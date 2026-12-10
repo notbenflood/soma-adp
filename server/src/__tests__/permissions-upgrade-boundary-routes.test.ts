@@ -91,7 +91,7 @@ async function seedAgent(
     .values({
       companyId,
       name: `Agent ${randomUUID()}`,
-      role: input.role ?? "engineer",
+      role: input.role ?? "worker",
       status: input.status ?? "active",
       adapterType: "process",
       adapterConfig: {},

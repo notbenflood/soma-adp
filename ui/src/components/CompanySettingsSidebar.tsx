@@ -15,6 +15,7 @@ import {
   Palette,
   Puzzle,
   Shield,
+  ShieldCheck,
   SlidersHorizontal,
   Upload,
   UserRoundPen,
@@ -117,6 +118,7 @@ export function CompanySettingsSidebar() {
               end
             />
           )}
+          <SidebarNavItem to="/company/settings/agent-roles" label="Agent Roles" icon={ShieldCheck} end />
           {companySettingsPluginSlots
             .filter((slot) => slot.routePath)
             .map((slot) => (

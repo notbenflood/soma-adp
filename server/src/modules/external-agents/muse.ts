@@ -542,7 +542,10 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
           const scope={projectId,parentIssueId:c.parentId??null,assigneeAgentId:assignToSelf?s.agentId:null,assigneeUserId:null};
           for(const actor of actors){
             if(projectId){const projectAccess=await authorization.decide({actor,action:"project:read",resource:{type:"project",companyId:s.companyId,projectId}});if(!projectAccess.allowed)throw forbidden(projectAccess.explanation);}
-            const decision=await authorization.decide({actor,action:"tasks:assign",resource:{type:"issue",companyId:s.companyId,...scope},scope});
+            const decision = actor.type === "agent"
+              ? await authorization.decideBoundExternalTaskIntake({ companyId: s.companyId, agentId: s.agentId,
+                authorizingUserId: s.authorizingUserId, projectId, parentIssueId: scope.parentIssueId, assignToSelf })
+              : await authorization.decide({actor,action:"tasks:assign",resource:{type:"issue",companyId:s.companyId,...scope},scope});
             if(!decision.allowed)throw forbidden(decision.explanation);
           }
           const [agent]=await tx.select({companyId:agents.companyId,permissions:agents.permissions}).from(agents).where(and(eq(agents.id,s.agentId),eq(agents.companyId,s.companyId)));

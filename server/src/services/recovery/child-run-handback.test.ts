@@ -19,7 +19,7 @@ const support = await getEmbeddedPostgresTestSupport();
   } = {}) {
     const companyId = randomUUID(), owner = randomUUID(), worker = randomUUID(), parentId = randomUUID(), childId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Handback", issuePrefix: `H${companyId.slice(0,6)}` });
-    await db.insert(agents).values([owner,worker].map(id => ({id,companyId,name:id,role:"engineer",status:"active",adapterType:"codex_local"})));
+    await db.insert(agents).values([owner,worker].map(id => ({id,companyId,name:id,role:"worker",status:"active",adapterType:"codex_local"})));
     await db.insert(issues).values({id:parentId,companyId,title:"Parent",status:"blocked",assigneeAgentId:"parentAssigneeAgentId" in overrides ? overrides.parentAssigneeAgentId : owner});
     await db.insert(issues).values({id:childId,companyId,title:"Child",status:"in_progress",assigneeAgentId:overrides.childAssigneeAgentId ?? worker,parentId,...(overrides.childIdentifier ? {identifier:overrides.childIdentifier} : {})});
     await db.insert(heartbeatRuns).values({id:runId,companyId,agentId:worker,scopeKind:"issue",issueId:childId,status,runtimeMode,resultJson:{privateSummary:"SECRET"}});

@@ -1,3 +1,4 @@
+import { hireAgentAction } from "../protocol-actions/hire-agent.js";
 import { getWorkspaceAction } from "../protocol-actions/get-workspace.js";
 import { handoffCaseAction } from "../protocol-actions/handoff-case.js";
 import { createCaseAction, readCaseAction, updateCaseAction } from "../protocol-actions/case-data.js";
@@ -354,8 +355,8 @@ const descriptors: readonly PaperclipSemanticActionDescriptor[] = [
         name: text("Name for the new teammate.", 200),
         boardApprovalInteractionId: text("Accepted plan confirmation for this exact hire on the current task.", 36),
         role: {
-          enum: ["ceo", "cto", "cmo", "cfo", "security", "engineer", "designer", "pm", "qa", "devops", "researcher", "general"],
-          default: "general",
+          enum: hireAgentAction.live.descriptor.inputSchema.properties.role.enum,
+          default: "worker",
         },
         title: nullableText("Optional teammate title.", 300),
         capabilities: nullableText("Optional concise capability summary.", 2_000),

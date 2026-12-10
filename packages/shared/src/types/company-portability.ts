@@ -2,7 +2,7 @@ import type { AgentAppearance } from "../agent-appearance.js";
 import type { AgentRunnerChoice } from "../agent-runner.js";
 import type { AgentEnvConfig } from "./secrets.js";
 import type { RoutineVariable } from "./routine.js";
-import type { IssueCommentAuthorType, PermissionKey } from "../constants.js";
+import type { AgentRole, IssueCommentAuthorType, PermissionKey } from "../constants.js";
 import type { IssueCommentMetadata, IssueCommentPresentation } from "./issue.js";
 
 export interface CompanyPortabilityInclude {
@@ -395,6 +395,7 @@ export interface CompanyPortabilityAdapterOverride {
 }
 
 export interface CompanyPortabilityImportRequest extends CompanyPortabilityPreviewRequest {
+  roleOverrides?: Record<string, AgentRole>;
   adapterOverrides?: Record<string, CompanyPortabilityAdapterOverride>;
   secretValues?: Record<string, string>;
   pauseAutomations?: boolean;

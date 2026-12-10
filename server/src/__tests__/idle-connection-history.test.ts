@@ -25,7 +25,7 @@ if (!support.supported) console.warn(`Skipping connection-history database tests
   async function seed(status = "done") {
     const companyId = randomUUID(); const agentId = randomUUID(); const runId = randomUUID(); const issueId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Connection history fixture", issuePrefix: `T${companyId.slice(0, 6).toUpperCase()}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Idle owner", role: "engineer", status: "idle", adapterType: "process" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Idle owner", role: "worker", status: "idle", adapterType: "process" });
     await db.insert(issues).values({ id: issueId, companyId, title: "Fixture", status, assigneeAgentId: agentId });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "on_demand", status: "succeeded", finishedAt: new Date(now) });
     return { companyId, agentId, runId, issueId };

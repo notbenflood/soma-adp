@@ -5,7 +5,7 @@ Use this template when hiring QA engineers who reproduce bugs, validate fixes, c
 ## Recommended Role Fields
 
 - `name`: `QA`
-- `role`: `qa`
+- `role`: `worker`
 - `title`: `QA Engineer`
 - `icon`: `bug`
 - `capabilities`: `Owns manual and automated QA workflows, reproduces defects, validates fixes end-to-end, captures evidence, and reports concise actionable findings.`

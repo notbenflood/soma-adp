@@ -133,7 +133,7 @@ describeEmbeddedPostgres("connectionIntentService", () => {
       id: agentId,
       companyId,
       name: "Researcher",
-      role: "researcher",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},

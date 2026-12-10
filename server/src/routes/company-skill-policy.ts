@@ -124,12 +124,12 @@ export function companySkillPolicyRoutes(db: Db) {
       } else {
         principal = await currentPrincipal(req, companyId);
       }
-      res.json(await policies.evaluate({
+      res.json(await policies.evaluateForActor({
         companyId,
         principal,
         action: req.body.action,
         resource: req.body.resource,
-      }));
+      }, req.actor));
     },
   );
 

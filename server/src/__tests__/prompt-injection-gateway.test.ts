@@ -35,7 +35,7 @@ async function createRunFixture(db: ReturnType<typeof createDb>) {
   const agent = await db.insert(agents).values({
     companyId: company.id,
     name: `Gateway Agent ${randomUUID()}`,
-    role: "engineer",
+    role: "worker",
     adapterType: "process",
     adapterConfig: {},
     runtimeConfig: {},

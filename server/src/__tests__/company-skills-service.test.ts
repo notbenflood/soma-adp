@@ -334,7 +334,7 @@ describeEmbeddedPostgres("companySkillService.list", () => {
       id: agentId,
       companyId,
       name: "CodexCoder",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
     });
@@ -1337,7 +1337,7 @@ describeEmbeddedPostgres("companySkillService.list", () => {
       id: randomUUID(),
       companyId,
       name: "Reviewer",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {
@@ -1761,7 +1761,7 @@ describeEmbeddedPostgres("companySkillService.list", () => {
       id: randomUUID(),
       companyId,
       name: "Reviewer",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {
@@ -1814,7 +1814,7 @@ describeEmbeddedPostgres("companySkillService.list", () => {
       id: randomUUID(),
       companyId,
       name: "Runner",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {
@@ -1875,7 +1875,7 @@ describeEmbeddedPostgres("companySkillService.list", () => {
       id: randomUUID(),
       companyId,
       name: "Runner",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {
@@ -1931,7 +1931,7 @@ describeEmbeddedPostgres("companySkillService.list", () => {
       id: randomUUID(),
       companyId,
       name: "Reader",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {

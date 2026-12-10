@@ -20,7 +20,7 @@ const baseAgent = {
   companyId,
   name: "Builder",
   urlKey: "builder",
-  role: "engineer",
+  role: "worker",
   title: "Builder",
   icon: null,
   status: "idle",
@@ -780,7 +780,7 @@ describe("agent permission routes", () => {
       .post(path)
       .send({
         name: "Trace attempt",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: { debug: { providerTrace: "raw" } },
@@ -1074,7 +1074,7 @@ describe("agent permission routes", () => {
     const app = await createApp({ type: "agent", agentId, companyId, source: "agent_key", runId: "run-1" });
     const res = await requestApp(app, (baseUrl) => request(baseUrl)
       .post(path)
-      .send({ name: "Host process", role: "engineer", adapterType: "process", adapterConfig: { command: "sh" } }));
+      .send({ name: "Host process", role: "worker", adapterType: "process", adapterConfig: { command: "sh" } }));
 
     expect(res.status).toBe(403);
     expect(res.body.error).toContain("host-executed process adapters");
@@ -1088,7 +1088,7 @@ describe("agent permission routes", () => {
     const app = await createApp({ type: "agent", agentId, companyId, source: "agent_key", runId: "run-1" });
     const res = await requestApp(app, (baseUrl) => request(baseUrl)
       .post(path)
-      .send({ name: "Local peer", role: "engineer", adapterType: "claude_local", adapterConfig: { engine: "cli", command: "/tmp/untrusted" } }));
+      .send({ name: "Local peer", role: "worker", adapterType: "claude_local", adapterConfig: { engine: "cli", command: "/tmp/untrusted" } }));
 
     expect(res.status).toBe(403);
     expect(res.body.error).toContain("host-executed local adapter settings");
@@ -1232,7 +1232,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agent-hires`)
       .send({
         name: "Injected",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {
           instructionsRootPath: "/etc",
@@ -1264,7 +1264,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Backdoor",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
       }));
@@ -1281,7 +1281,7 @@ describe("agent permission routes", () => {
     const app = createApp({ type: "agent", agentId, companyId, source: "agent_key" });
     const res = await requestApp(app, (baseUrl) => request(baseUrl)
       .post(`/api/companies/${companyId}/${route}`)
-      .send({ name: "Injected", role: "engineer", adapterType: "codex_local", adapterConfig: { command: "untrusted-codex" } }));
+      .send({ name: "Injected", role: "worker", adapterType: "codex_local", adapterConfig: { command: "untrusted-codex" } }));
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
     expect(res.body.error).toContain("host-executed local adapter settings");
@@ -1296,7 +1296,7 @@ describe("agent permission routes", () => {
     const app = createApp({ type: "board", userId: "member-user", source: "session", companyIds: [companyId], isInstanceAdmin: false });
     const res = await requestApp(app, (baseUrl) => request(baseUrl)
       .post(`/api/companies/${companyId}/${route}`)
-      .send({ name: "External", role: "engineer", adapterType: "codex_local", adapterConfig: { instructionsBundleMode: "external" } }));
+      .send({ name: "External", role: "worker", adapterType: "codex_local", adapterConfig: { instructionsBundleMode: "external" } }));
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
     expect(mockInstanceSettingsService.get).not.toHaveBeenCalled();
@@ -1304,6 +1304,17 @@ describe("agent permission routes", () => {
     expect(mockRunSshCommand).not.toHaveBeenCalled();
     expect(mockAgentService.create).not.toHaveBeenCalled();
   });
+
+  function expectedBoardCreateOptions(userId: string) {
+    return {
+      runnerResolved: true,
+      aiConnectionInstall: undefined,
+      createdByUserId: userId,
+      responsibleUserId: userId,
+      companyAccess: { grantedByUserId: userId },
+      claudeLogin: { storedSessionId: null, ownerUserId: userId, applyExistingWithoutClaim: false },
+    };
+  }
 
   it("allows direct agent creation for authenticated board users with agent create permission when approval is not required", async () => {
     mockAccessService.canUser.mockResolvedValue(true);
@@ -1320,7 +1331,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
       }));
@@ -1331,7 +1342,7 @@ describe("agent permission routes", () => {
       expect.objectContaining({
         status: "idle",
       }),
-      { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "agent-admin-user", responsibleUserId: "agent-admin-user", claudeLogin: { storedSessionId: null, ownerUserId: "agent-admin-user", applyExistingWithoutClaim: false } },
+      expectedBoardCreateOptions("agent-admin-user"),
     );
     expect(mockAccessService.setPrincipalPermission).not.toHaveBeenCalled();
     expect(mockBuiltInAgentService.ensureCompanyDefaultAgentGrants).toHaveBeenCalledWith(companyId);
@@ -1353,7 +1364,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
       }));
@@ -1365,7 +1376,7 @@ describe("agent permission routes", () => {
     expect(mockLogActivity).not.toHaveBeenCalled();
   });
 
-  it.each(["manager", "worker"] as const)("applies the delegation default when a board creates a %s", async (role) => {
+  it.each(["manager", "worker"] as const)("initializes organization access in the hire transaction when a board creates a %s", async (role) => {
     mockAgentService.create.mockResolvedValue({ ...baseAgent, role });
     const app = await createApp({
       type: "board",
@@ -1385,20 +1396,13 @@ describe("agent permission routes", () => {
       }));
 
     expect([200, 201]).toContain(res.status);
-    expect(mockAccessService.ensureMembership).toHaveBeenCalledWith(
+    expect(mockAgentService.create).toHaveBeenCalledWith(
       companyId,
-      "agent",
-      agentId,
-      "member",
-      "active",
+      expect.objectContaining({ role }),
+      expectedBoardCreateOptions("board-user"),
     );
-    if (role === "manager") {
-      expect(mockAccessService.setPrincipalPermission).toHaveBeenCalledWith(
-        companyId, "agent", agentId, "tasks:assign", true, "board-user",
-      );
-    } else {
-      expect(mockAccessService.setPrincipalPermission).not.toHaveBeenCalled();
-    }
+    expect(mockAccessService.ensureMembership).not.toHaveBeenCalled();
+    expect(mockAccessService.setPrincipalPermission).not.toHaveBeenCalled();
   }, 15_000);
 
   it("rejects unsupported query parameters on the agent list route", async () => {
@@ -1432,7 +1436,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {},
         runtimeConfig: {
@@ -1454,7 +1458,7 @@ describe("agent permission routes", () => {
           },
         },
       }),
-      { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "board-user", responsibleUserId: "board-user", claudeLogin: { storedSessionId: null, ownerUserId: "board-user", applyExistingWithoutClaim: false } },
+      expectedBoardCreateOptions("board-user"),
     );
   });
 
@@ -1475,7 +1479,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "OpenCode Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "opencode_local",
         runner: "legacy",
         adapterConfig: {},
@@ -1491,7 +1495,7 @@ describe("agent permission routes", () => {
           model: DEFAULT_OPENCODE_LOCAL_MODEL,
         }),
       }),
-      { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "board-user", responsibleUserId: "board-user", claudeLogin: { storedSessionId: null, ownerUserId: "board-user", applyExistingWithoutClaim: false } },
+      expectedBoardCreateOptions("board-user"),
     );
   });
 
@@ -1512,7 +1516,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "OpenCode Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "opencode_local",
         adapterConfig: {
           model: "anthropic/claude-sonnet-4-5",
@@ -1530,7 +1534,7 @@ describe("agent permission routes", () => {
           model: "anthropic/claude-sonnet-4-5",
         }),
       }),
-      { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "board-user", responsibleUserId: "board-user", claudeLogin: { storedSessionId: null, ownerUserId: "board-user", applyExistingWithoutClaim: false } },
+      expectedBoardCreateOptions("board-user"),
     );
   });
 
@@ -1547,7 +1551,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agent-hires`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {},
         runtimeConfig: {
@@ -1570,15 +1574,8 @@ describe("agent permission routes", () => {
         },
       }),
       {
-        runnerResolved: true,
-        aiConnectionInstall: undefined,
-        createdByUserId: "board-user", responsibleUserId: "board-user",
-        claudeLogin: {
-          storedSessionId: null,
-          ownerUserId: "board-user",
-          applyExistingWithoutClaim: false,
-          inheritedFromAgentId: null,
-        },
+        ...expectedBoardCreateOptions("board-user"),
+        claudeLogin: { ...expectedBoardCreateOptions("board-user").claudeLogin, inheritedFromAgentId: null },
       },
     );
   });
@@ -1771,7 +1768,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         defaultEnvironmentId: environmentId,
@@ -1783,7 +1780,7 @@ describe("agent permission routes", () => {
       expect.objectContaining({
         defaultEnvironmentId: environmentId,
       }),
-      { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "board-user", responsibleUserId: "board-user", claudeLogin: { storedSessionId: null, ownerUserId: "board-user", applyExistingWithoutClaim: false } },
+      expectedBoardCreateOptions("board-user"),
     );
   });
 
@@ -1808,7 +1805,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         defaultEnvironmentId: environmentId,
@@ -1857,7 +1854,7 @@ describe("agent permission routes", () => {
         .post(`/api/companies/${companyId}/agents`)
         .send({
           name: adapterCase.name,
-          role: "engineer",
+          role: "worker",
           adapterType: adapterCase.adapterType,
           adapterConfig: adapterCase.adapterConfig,
           defaultEnvironmentId: environmentId,
@@ -1870,7 +1867,7 @@ describe("agent permission routes", () => {
           adapterType: expectedAdapterType,
           defaultEnvironmentId: environmentId,
         }),
-        { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "board-user", responsibleUserId: "board-user", claudeLogin: { storedSessionId: null, ownerUserId: "board-user", applyExistingWithoutClaim: false } },
+        expectedBoardCreateOptions("board-user"),
       );
       if (["codex_local", "claude_local", "opencode_local", "pi_local"].includes(adapterCase.adapterType)) {
         if (adapterCase.adapterType === "codex_local") expect(mockAgentService.create.mock.calls[0][1].adapterConfig).toMatchObject({ provider: "codex" });

@@ -63,7 +63,7 @@ describeEmbeddedPostgres("native finalization candidate selection", () => {
     issueId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Settled", issuePrefix: `S${companyId.slice(0, 6)}` });
     await db.insert(agents).values({
-      id: agentId, companyId, name: "Native", role: "engineer", status: "active",
+      id: agentId, companyId, name: "Native", role: "worker", status: "active",
       adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {},
     });
     await db.insert(issues).values({ id: issueId, companyId, title: "Settled work", status: "done" });

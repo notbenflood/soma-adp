@@ -21,7 +21,7 @@ describe("actionable cost data quality", () => {
   async function company() {
     const companyId = randomUUID(), agentId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Costs", issuePrefix: `Q${companyId.slice(0, 6)}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Codie", role: "engineer", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Codie", role: "worker", adapterType: "codex_local" });
     return { companyId, agentId };
   }
   async function event(owner: Awaited<ReturnType<typeof company>>, overrides: Partial<typeof costEvents.$inferInsert> = {}) {

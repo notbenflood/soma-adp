@@ -8,8 +8,8 @@ afterAll(async () => { await fixture?.close(); });
 
 it("delivers one legacy Ready for Review checkpoint with its exact run and result receipt", async () => {
   const companyId = await fixture.company();
-  const manager = await fixture.agent(companyId, "Legacy CTO", "cto");
-  const engineer = await fixture.agent(companyId, "Legacy Engineer", "engineer", manager.id);
+  const manager = await fixture.agent(companyId, "Previously imported CTO", "advisor", undefined, "Chief Technology Officer");
+  const engineer = await fixture.agent(companyId, "Previously imported specialist", "advisor", manager.id, "Engineer");
   const parent = await fixture.task(companyId, manager.id, "Legacy engineering task");
   const child = await fixture.task(companyId, engineer.id, "Legacy specialist task", { parentId: parent.id });
   const actor = await fixture.seedRun(child);
@@ -38,8 +38,8 @@ it("delivers one legacy Ready for Review checkpoint with its exact run and resul
 
 it("a pending legacy question supplies no result checkpoint or parent turn", async () => {
   const companyId = await fixture.company();
-  const manager = await fixture.agent(companyId, "Question owner", "cto");
-  const worker = await fixture.agent(companyId, "Question asker", "engineer", manager.id);
+  const manager = await fixture.agent(companyId, "Question owner", "advisor");
+  const worker = await fixture.agent(companyId, "Question asker", "advisor", manager.id);
   const parent = await fixture.task(companyId, manager.id, "Question parent");
   const child = await fixture.task(companyId, worker.id, "Question task", { parentId: parent.id });
   const actor = await fixture.seedRun(child);

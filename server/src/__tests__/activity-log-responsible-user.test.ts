@@ -199,7 +199,7 @@ describeEmbeddedPostgres("logActivity responsible-user stamping", () => {
       id: agentId,
       companyId,
       name: "CodexCoder",
-      role: "engineer",
+      role: "worker",
       status: "running",
       adapterType: "codex_local",
       adapterConfig: {},

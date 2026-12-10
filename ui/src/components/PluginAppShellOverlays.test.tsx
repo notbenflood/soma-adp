@@ -39,7 +39,8 @@ afterEach(() => {
   Object.assign(state, { userId: "alice", settled: true, company: "first", onboarding: false, dismissed: false, pathname: "/ACME/issues", context: {}, failed: false, enabled: true, appearance: false, mounts: 0, disposals: 0 });
 });
 describe("persistent app-shell plugin lifecycle", () => {
-  it("registers Superclip's navigation and gates its overlay on the plugin setting", () => {
+  it("registers soma-adp-sidebar navigation and gates its overlay on the plugin setting", () => {
+    expect(superclipManifest).toMatchObject({ id: "soma.superclip", displayName: "soma-adp-sidebar" });
     expect(superclipManifest.ui?.slots).toEqual([
       expect.objectContaining({ type: "companyNavigation", exportName: "ProjectTaskNavigation" }),
       expect.objectContaining({ type: "appShellOverlay", exportName: "SuperclipAppearance" }),

@@ -2,7 +2,7 @@
 name: UXDesigner
 slug: ux-designer
 title: Principal Product Designer
-role: designer
+role: worker
 reportsTo: null
 skills:
   - wireframe

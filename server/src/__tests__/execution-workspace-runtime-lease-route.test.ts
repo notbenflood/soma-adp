@@ -142,7 +142,7 @@ describeEmbeddedPostgres("execution workspace runtime control lease enforcement"
       status: "active",
       cwd: "/tmp/lease-route-workspace",
     });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Engineer", role: "engineer" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Engineer", role: "worker" });
     await db.insert(issues).values([
       {
         id: canaryIssueId,

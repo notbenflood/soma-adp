@@ -343,8 +343,7 @@ export {
   AGENT_STATUSES,
   AGENT_ADAPTER_TYPES,
   AGENT_ROLES,
-  EXTERNAL_AGENT_ROLES,
-  WORKFLOW_AGENT_ROLES,
+  isAgentRole,
   AGENT_ROLE_LABELS,
   AGENT_DEFAULT_MAX_CONCURRENT_RUNS,
   WORKSPACE_BRANCH_ROUTINE_VARIABLE,
@@ -2789,6 +2788,7 @@ export type { AgentInstructionErrorCode, AgentInstructionErrorDetails, AgentInst
 export { restoreAgentInstructionSchema } from "./validators/agent.js";
 
 export type { AgentInstructionCandidate } from "./types/agent.js";
+export type { AgentRoleBaseline, AgentRoleConflict, AgentRoleGrant, AgentRoleMember, AgentRoleSummary } from "./types/agent-role.js";
 export { resolveAgentInstructionCandidateSchema, type ResolveAgentInstructionCandidate } from "./validators/agent.js";
 
 export { isHeartbeatRunVisibleInMine } from "./heartbeat-inbox.js";

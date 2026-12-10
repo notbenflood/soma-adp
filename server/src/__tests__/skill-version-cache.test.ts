@@ -177,7 +177,7 @@ describePostgres("immutable skill version cache", () => {
   });
 
   async function activeRun(companyId: string, contextSnapshot: Record<string, unknown> | null) {
-    const [agent] = await db.insert(agents).values({ companyId, name: "Cache reader", role: "engineer", adapterType: "process" }).returning();
+    const [agent] = await db.insert(agents).values({ companyId, name: "Cache reader", role: "worker", adapterType: "process" }).returning();
     const [run] = await db.insert(heartbeatRuns).values({ companyId, agentId: agent!.id, status: "running", contextSnapshot }).returning();
     return run!;
   }

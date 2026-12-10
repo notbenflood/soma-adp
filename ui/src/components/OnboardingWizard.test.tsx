@@ -487,7 +487,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
 
     it("restores the saved Copilot source and model without switching providers", async () => {
       const setupId = "00000000-0000-4000-8000-000000000085";
-      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "c1", name: "Copilot canary", role: "general",
+      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "c1", name: "Copilot canary", role: "worker",
         adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "copilot", model: "gpt-5.6-luna" },
         pauseReason: "setup", runtimeConfig: { aiConnection: { provider: "github", method: "api_key", mode: "responsible_user" } },
       } as never);
@@ -810,7 +810,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       // The mock is declared with no parameters, so index the call rather than
       // destructuring a zero-length tuple type.
       const hireArgs = mockAgentsApi.hire.mock.calls.at(-1) as unknown[];
-      expect((hireArgs[1] as { role: string }).role).toBe("general");
+      expect((hireArgs[1] as { role: string }).role).toBe("worker");
 
       await act(async () => root.unmount());
     });
@@ -2595,7 +2595,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
 
     it("restores a name-only record without restoring its provisional runner or model", async () => {
       const setupId = "00000000-0000-4000-8000-000000000094";
-      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "general", adapterType: "process", adapterConfig: { model: "provisional-model" }, runtimeConfig: {}, pauseReason: "setup", metadata: { setupAdapterPending: true } } as never);
+      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "worker", adapterType: "process", adapterConfig: { model: "provisional-model" }, runtimeConfig: {}, pauseReason: "setup", metadata: { setupAdapterPending: true } } as never);
       const { root } = await openStep4({ adapterType: "process", runner: "legacy", model: "stale-model", setupAgentId: setupId });
       expect(JSON.parse(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)!)).toMatchObject({ runner: "auto", model: "", setupAgentId: setupId });
       expect(document.body.querySelector('[role="radio"][aria-checked="true"]')).toBeNull();
@@ -2646,7 +2646,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
     it("loads the server setup before an older local draft can autosave over it", async () => {
       const setupId = "00000000-0000-4000-8000-000000000082";
       mockAdapterBuild.buildAdapterConfig.mockImplementation(values => ({ model: values?.model }));
-      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "general",
+      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "worker",
         adapterType: "codex_local", adapterConfig: { model: "server-model", customSetting: "preserve" },
         runtimeConfig: {}, pauseReason: "setup", defaultEnvironmentId: "env-sandbox-1" } as never);
       const { root } = await openStep4({ adapterType: "codex_local", model: "old-local-model", setupAgentId: setupId });
@@ -2662,7 +2662,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       const setupId = "00000000-0000-4000-8000-000000000083";
       mockEnvironmentsApi.list.mockResolvedValue([SANDBOX_ENVIRONMENT, { ...SANDBOX_ENVIRONMENT, id: "saved-environment" }]);
       mockAgentsApi.getClaudeOAuthTokenStatus.mockResolvedValue({ secretId: "saved-claude", latestVersion: 1 });
-      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "general",
+      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "worker",
         adapterType: "claude_local", adapterConfig: { model: "server-model" }, runtimeConfig: {},
         pauseReason: "setup", defaultEnvironmentId: "saved-environment" } as never);
       const { root } = await openStep4({ adapterType: "claude_local", setupAgentId: setupId });
@@ -2677,7 +2677,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
         status: args[1] === "codex_local" ? "fail" as const : "pass" as const, checks: [], testedAt: new Date().toISOString() }));
       const setupId = "00000000-0000-4000-8000-000000000084";
       mockAgentsApi.getClaudeOAuthTokenStatus.mockResolvedValue({ secretId: "saved-claude", latestVersion: 1 });
-      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "general",
+      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "worker",
         adapterType: "codex_local", adapterConfig: { model: "gpt-5.4" }, runtimeConfig: {
           aiConnection: { provider: "openai", method: "subscription", mode: "responsible_user" }, customSetting: "preserve",
         }, pauseReason: "setup", defaultEnvironmentId: "env-sandbox-1" } as never);
@@ -2699,7 +2699,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
 
     it("tests restored redacted environment values using the setup record", async () => {
       const setupId = "00000000-0000-4000-8000-000000000086";
-      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "general",
+      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "worker",
         adapterType: "codex_local", adapterConfig: { env: { CODEX_HOME: { type: "plain", value: "***REDACTED***" }, OPENAI_API_KEY: { type: "secret_ref", secretId: "saved-key" } } },
         runtimeConfig: {}, pauseReason: "setup", defaultEnvironmentId: "env-sandbox-1" } as never);
       const { root } = await openStep4({ adapterType: "codex_local", setupAgentId: setupId });
@@ -2719,7 +2719,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
       const secret = { type: "secret_ref", secretId: "saved-key" };
       mockAgentsApi.getClaudeOAuthTokenStatus.mockResolvedValue({ secretId: "saved-claude", latestVersion: 1 });
       mockSecretsApi.list.mockResolvedValue([{ id: "saved-key", companyId: "company-new", name: "Saved API key", key: "ANTHROPIC_API_KEY", scope: "company", status: "active" }] as never);
-      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "general",
+      mockAgentsApi.create.mockResolvedValueOnce({ id: setupId, companyId: "company-new", name: "Ada", role: "worker",
         adapterType: "claude_local", adapterConfig: { env: { KEEP: { type: "plain", value: "***REDACTED***" },
           [mode === "api" ? "CLAUDE_CODE_OAUTH_TOKEN" : "ANTHROPIC_API_KEY"]: secret } },
         runtimeConfig: {}, pauseReason: "setup", defaultEnvironmentId: "env-sandbox-1" } as never);

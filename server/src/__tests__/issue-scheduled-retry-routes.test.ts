@@ -126,7 +126,7 @@ describeEmbeddedPostgres("issue scheduled retry routes", () => {
       id: agentId,
       companyId,
       name: "CodexCoder",
-      role: "engineer",
+      role: "worker",
       status: input.agentStatus ?? "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -522,7 +522,7 @@ describeEmbeddedPostgres("issue scheduled retry routes", () => {
   it.each(["reporting", "task"])("allows a %s parent to advance the child retry and audits the parent", async kind => {
     const { companyId, agentId, issueId } = await seedIssueWithRetry();
     const parentId = randomUUID();
-    await db.insert(agents).values({ id: parentId, companyId, name: "Parent", role: "engineer", status: "active", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: parentId, companyId, name: "Parent", role: "worker", status: "active", adapterType: "codex_local" });
     if (kind === "reporting") {
       await db.update(agents).set({ reportsTo: parentId }).where(eq(agents.id, agentId));
     } else {
@@ -541,7 +541,7 @@ describeEmbeddedPostgres("issue scheduled retry routes", () => {
   it("denies an unrelated same-company agent without advancing the retry", async () => {
     const { companyId, issueId, retryRunId } = await seedIssueWithRetry();
     const peerId = randomUUID();
-    await db.insert(agents).values({ id: peerId, companyId, name: "Peer", role: "engineer", status: "active", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: peerId, companyId, name: "Peer", role: "worker", status: "active", adapterType: "codex_local" });
     const res = await request(createApp(agentActor(companyId, peerId)))
       .post(`/api/issues/${issueId}/scheduled-retry/retry-now`).send({});
     expect(res.status).toBe(403);
@@ -552,7 +552,7 @@ describeEmbeddedPostgres("issue scheduled retry routes", () => {
   it("lets the reporting parent retry work on a legacy private task", async () => {
     const { companyId, agentId, issueId, retryRunId } = await seedIssueWithRetry();
     const parentId = randomUUID();
-    await db.insert(agents).values({ id: parentId, companyId, name: "Parent", role: "engineer", status: "active", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: parentId, companyId, name: "Parent", role: "worker", status: "active", adapterType: "codex_local" });
     await db.update(agents).set({ reportsTo: parentId }).where(eq(agents.id, agentId));
     await db.update(issues).set({ visibility: "private" }).where(eq(issues.id, issueId));
     const res = await request(createApp(agentActor(companyId, parentId)))
@@ -566,7 +566,7 @@ describeEmbeddedPostgres("issue scheduled retry routes", () => {
   it("keeps restricted key containment in force for a reporting parent", async () => {
     const { companyId, agentId, issueId, retryRunId } = await seedIssueWithRetry();
     const parentId = randomUUID();
-    await db.insert(agents).values({ id: parentId, companyId, name: "Parent", role: "engineer", status: "active", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: parentId, companyId, name: "Parent", role: "worker", status: "active", adapterType: "codex_local" });
     await db.update(agents).set({ reportsTo: parentId }).where(eq(agents.id, agentId));
     const actor = { ...agentActor(companyId, parentId), keyScope: { kind: "task_bridge" as const, parentIssueId: randomUUID() } };
     const res = await request(createApp(actor))

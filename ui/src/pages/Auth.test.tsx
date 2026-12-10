@@ -33,9 +33,6 @@ vi.mock("../api/auth", () => ({
 
 // The ASCII art animation drives a canvas/requestAnimationFrame loop that adds
 // nothing to these assertions, so stub it out.
-vi.mock("@/components/AsciiArtAnimation", () => ({
-  AsciiArtAnimation: () => null,
-}));
 
 // The auth page renders a ThemeToggle, which reads ThemeContext. The provider
 // lives in main.tsx (above the router), so mock the hook here the same way
@@ -137,6 +134,23 @@ describe("AuthPage", () => {
     expect(target.searchParams.get("returnTo")).toBe("/TEST/issues/TEST-1?tab=activity#comment");
     expect(container.querySelector("form")).toBeNull();
     await act(() => root.unmount());
+  });
+
+  it("uses a bundled muted loop and lets the viewer pause the background", async () => {
+    const { root } = await mount();
+    try {
+      const backdrop = container.querySelector(".soma-auth-art");
+      const video = backdrop?.querySelector("video");
+      expect(video?.getAttribute("src")).toContain("varro-hero.webm");
+      expect(video?.muted).toBe(true);
+      expect(video?.loop).toBe(true);
+      await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Pause background motion"]')?.click());
+      expect(backdrop?.querySelector("video")).toBeNull();
+      expect(backdrop?.querySelector("img")?.getAttribute("src")).toContain("varro-hero.webp");
+      expect(container.querySelector("form")).not.toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+    }
   });
 
   it("never flashes a form while deployment metadata is loading", async () => {

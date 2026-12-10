@@ -61,7 +61,7 @@ Hypothetical registry diff:
      shortPurpose: "Maintains reusable company learning from completed work and recurring patterns.",
      defaultInstructions:
        "You are Paperclip's built-in Learning agent. Extract durable lessons from completed work, preserve useful patterns, and keep learning artifacts grounded in source context.",
-     defaultRole: "general",
+     defaultRole: "advisor",
      allowedAdapterTypes: ["codex_local", "claude_local", "gemini_local", "opencode_local", "process"],
      defaultBudgetMonthlyCents: 0,
    },
@@ -72,7 +72,7 @@ Hypothetical registry diff:
 +    shortPurpose: "Summarizes recent company activity into a board-readable digest.",
 +    defaultInstructions:
 +      "You are Paperclip's built-in Digest agent. Produce short, sourced summaries of recent company activity, decisions, blockers, and next actions.",
-+    defaultRole: "general",
++    defaultRole: "advisor",
 +    allowedAdapterTypes: ["codex_local", "claude_local", "process"],
 +    defaultBudgetMonthlyCents: 0,
 +  },

@@ -89,7 +89,7 @@ async function createAgent(db: Db, companyId: string, permissions: Record<string
     .values({
       companyId,
       name: `Agent ${randomUUID()}`,
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: {},
       runtimeConfig: {},

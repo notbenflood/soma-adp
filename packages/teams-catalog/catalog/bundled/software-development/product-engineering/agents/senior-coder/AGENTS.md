@@ -2,7 +2,7 @@
 name: Senior Coder
 slug: senior-coder
 title: Senior Software Engineer
-role: engineer
+role: worker
 reportsTo: cto
 skills:
   - github-pr-workflow

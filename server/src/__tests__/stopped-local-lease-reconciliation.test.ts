@@ -16,7 +16,7 @@ describe.skipIf(!support.supported)("explicit stopped local lease reconciliation
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), runId = randomUUID(), leaseId = randomUUID();
     const now = new Date();
     await db.insert(companies).values({ id: companyId, name: "Local lease test", issuePrefix: `T${companyId.slice(0, 6)}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "engineer", status: "active", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "worker", status: "active", adapterType: "codex_local" });
     await db.insert(issues).values({ id: issueId, companyId, title: "Preserved task", status: "blocked", assigneeAgentId: agentId });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "manual", status: "cancelled",
       runtimeMode: "legacy", runtimeModeResolvedAt: now, startedAt: now, finishedAt: now,

@@ -127,7 +127,7 @@ describeEmbeddedPostgres("heartbeat local environment lifecycle", () => {
       id: agentId,
       companyId,
       name: "ProcessAgent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "process",
       adapterConfig: {
@@ -186,7 +186,7 @@ describeEmbeddedPostgres("heartbeat local environment lifecycle", () => {
       id: agentId,
       companyId,
       name: "ProcessAgent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "process",
       adapterConfig: {

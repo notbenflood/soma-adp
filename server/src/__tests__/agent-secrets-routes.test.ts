@@ -79,7 +79,7 @@ describeEmbeddedPostgres("agent secret routes", () => {
       id: agentId,
       companyId,
       name: "Secret reader",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
       permissions,

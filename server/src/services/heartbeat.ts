@@ -2452,6 +2452,8 @@ export function heartbeatService(
           : null,
       });
       const trustPreset = retainedTrust.trustPreset;
+      if (retainedTrust.assignedRole) context.assignedRole = retainedTrust.assignedRole;
+      else delete context.assignedRole;
       if (retainedTrust.executionPolicy !== undefined) {
         // Later launch-context writes must preserve the boundary already made
         // durable for authorization and operation-time credential resolution.

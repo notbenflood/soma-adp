@@ -119,7 +119,7 @@ it("dispatch retains raw trust before workspace and broker setup", () => {
         id: agentId,
         companyId,
         name: "Native chat runner",
-        role: "engineer",
+        role: "worker",
         adapterType: "paperclip_runner",
       });
       await db

@@ -182,7 +182,7 @@ if (!support.supported) console.warn(`Skipping idle sleep Postgres tests: ${supp
     const agentId = randomUUID();
     const runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Idle test", issuePrefix: `T${companyId.slice(0, 6).toUpperCase()}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "On-demand agent", role: "engineer", status: "idle", adapterType: "process" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "On-demand agent", role: "worker", status: "idle", adapterType: "process" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "on_demand", status: "succeeded" });
     return { companyId, agentId, runId };
   }
@@ -472,7 +472,7 @@ if (!support.supported) console.warn(`Skipping idle sleep Postgres tests: ${supp
       if (kind === "wrong_company") runId = (await seedQuestionDelivery({ status: "failed", targetRunId: null })).runId;
       if (kind === "wrong_agent") {
         const otherAgent = randomUUID();
-        await db.insert(agents).values({ id: otherAgent, companyId: delivery.companyId, name: "Other", role: "engineer", status: "idle", adapterType: "process" });
+        await db.insert(agents).values({ id: otherAgent, companyId: delivery.companyId, name: "Other", role: "worker", status: "idle", adapterType: "process" });
         await db.update(heartbeatRuns).set({ agentId: otherAgent }).where(eq(heartbeatRuns.id, runId));
       }
       if (kind === "unfinished") await db.update(heartbeatRuns).set({ finishedAt: null }).where(eq(heartbeatRuns.id, runId));
@@ -594,7 +594,7 @@ if (!support.supported) console.warn(`Skipping idle sleep Postgres tests: ${supp
       }
       if (kind === "wrong_agent") {
         const otherAgentId = randomUUID();
-        await db.insert(agents).values({ id: otherAgentId, companyId, name: "Other agent", role: "engineer", status: "idle", adapterType: "process" });
+        await db.insert(agents).values({ id: otherAgentId, companyId, name: "Other agent", role: "worker", status: "idle", adapterType: "process" });
         await db.update(heartbeatRuns).set({ agentId: otherAgentId }).where(eq(heartbeatRuns.id, runId));
       }
       if (kind === "unfinished_run") await db.update(heartbeatRuns).set({ finishedAt: null }).where(eq(heartbeatRuns.id, runId));

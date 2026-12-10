@@ -1,6 +1,6 @@
 import { agentAppearanceSchema } from "../agent-appearance.js";
 import { z } from "zod";
-import { PERMISSION_KEYS } from "../constants.js";
+import { AGENT_ROLES, PERMISSION_KEYS } from "../constants.js";
 import {
   issueCommentAuthorTypeSchema,
   issueCommentMetadataSchema,
@@ -331,6 +331,7 @@ export const portabilityAdapterOverrideSchema = z.object({
 });
 
 export const companyPortabilityImportSchema = companyPortabilityPreviewSchema.extend({
+  roleOverrides: z.record(z.string().min(1), z.enum(AGENT_ROLES)).optional(),
   adapterOverrides: z.record(z.string().min(1), portabilityAdapterOverrideSchema).optional(),
   secretValues: z.record(z.string().min(1), z.string()).optional(),
   pauseAutomations: z.boolean().optional(),

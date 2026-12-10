@@ -3,8 +3,8 @@ import type { PaperclipPluginManifestV1 } from "@paperclipai/plugin-sdk";
 const manifest: PaperclipPluginManifestV1 = {
   id: "soma.superclip",
   apiVersion: 1,
-  version: "0.1.4",
-  displayName: "soma-adp workspace",
+  version: "0.1.5",
+  displayName: "soma-adp-sidebar",
   description: "Project and task navigation with optional Paseo colors and fonts.",
   author: "SOMA",
   categories: ["ui"],

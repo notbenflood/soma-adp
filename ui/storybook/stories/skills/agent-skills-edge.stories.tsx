@@ -71,7 +71,7 @@ function buildAgent(agentId: string, desiredSkills: string[]): Agent {
     companyId: COMPANY_ID,
     name: "ACPX Claude",
     urlKey: "acpx-claude-edge",
-    role: "engineer",
+    role: "worker",
     title: "ACPX Claude agent",
     icon: "code",
     status: "idle",

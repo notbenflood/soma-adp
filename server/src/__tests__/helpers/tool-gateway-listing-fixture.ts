@@ -42,7 +42,7 @@ export async function createListingFixture(
   const agent = await db.insert(agents).values({
     companyId: company.id,
     name: `Listing Agent ${randomUUID()}`,
-    role: "engineer",
+    role: "worker",
     adapterType: "process",
     adapterConfig: {},
     runtimeConfig: {},

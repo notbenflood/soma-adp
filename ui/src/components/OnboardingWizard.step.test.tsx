@@ -585,7 +585,7 @@ describe("OnboardingWizard — which step it lands on", () => {
       await press(tiles[0]!);
     }
 
-    it("hires under the neutral role, with the name the customer typed", async () => {
+    it("hires under the Worker role, with the name the customer typed", async () => {
       // The arc stopped asking for a role, so every onboarding hire is filed
       // as `general` — and the hire guard returns *silently* when the role is
       // missing, which is exactly how removing the picker could have shipped a
@@ -599,7 +599,7 @@ describe("OnboardingWizard — which step it lands on", () => {
 
       expect(mockAgentsApi.hire).toHaveBeenCalled();
       const [, payload] = mockAgentsApi.hire.mock.calls.at(-1)!;
-      expect(payload.role).toBe("general");
+      expect(payload.role).toBe("worker");
       expect(payload.name).toBe("Ada");
       expect(payload.setupAgentId).toBe(mockAgentsApi.create.mock.calls[0]?.[1].setupId);
     });

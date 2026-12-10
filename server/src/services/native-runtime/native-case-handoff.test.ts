@@ -116,7 +116,7 @@ describe("native persisted case handoff runtime", () => {
   });
   it("manual reassignment to a different owner is rejected and leaves the pending intent untouched", async () => {
     const f = await fixture(), next = randomUUID();
-    await db.insert(agents).values({ id: next, companyId: f.companyId, name: "Other", role: "engineer", status: "active" });
+    await db.insert(agents).values({ id: next, companyId: f.companyId, name: "Other", role: "worker", status: "active" });
     // Task ownership is permanent: a reassignment attempt is rejected outright,
     // so a pending native handoff for the task is never reached, let alone cancelled.
     await expect(issueService(db).update(f.issueId, { assigneeAgentId: next })).rejects.toMatchObject({ status: 409 });

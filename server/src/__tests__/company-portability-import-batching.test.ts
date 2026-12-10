@@ -387,7 +387,7 @@ describeEmbeddedPostgres("company import batches inserts", () => {
       id: agentId,
       companyId,
       name: "Carried Coder",
-      role: "engineer",
+      role: "worker",
       status: "paused",
       adapterType: "codex_local",
       adapterConfig: {},

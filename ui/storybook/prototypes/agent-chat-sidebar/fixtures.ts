@@ -12,7 +12,7 @@ export const sidebarAgents: Agent[] = [
 ].map(({ palette, ...agent }) => ({
   ...storybookAgents[0],
   ...agent,
-  role: "general",
+  role: "worker",
   status: "idle",
   reportsTo: null,
   appearance: appearanceForPalette(palette as Parameters<typeof appearanceForPalette>[0]),

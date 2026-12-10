@@ -87,7 +87,7 @@ describeEmbeddedPostgres("heartbeat queued-run claim isolation", () => {
       id: agentId,
       companyId,
       name: "Claim Isolation Agent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: {},

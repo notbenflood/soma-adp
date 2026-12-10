@@ -718,7 +718,7 @@ describe.skipIf(!support.supported)('skill source persistence', () => {
     const service = skillSourceService(db), skills = companySkillService(db);
     const created = await removalFixture();
     const original = created.imported[0]!;
-    const [agent] = await db.insert(agents).values({ companyId, name: 'Imported skill user', role: 'engineer',
+    const [agent] = await db.insert(agents).values({ companyId, name: 'Imported skill user', role: 'worker',
       adapterType: 'codex_local', adapterConfig: { paperclipSkillSync: { desiredSkills: [{ key: original.key }] } } }).returning();
     await expect(service.disconnect(companyId, created.source.id, context, { revision: created.source.revision, skills: 'copy' }))
       .rejects.toThrow(/Pause automatic updates.*Skills → Import/);
@@ -731,7 +731,7 @@ describe.skipIf(!support.supported)('skill source persistence', () => {
   it('does not partly delete a source when an imported skill is assigned to an agent', async () => {
     const service = skillSourceService(db), skills = companySkillService(db);
     const created = await removalFixture();
-    const [agent] = await db.insert(agents).values({ companyId, name: 'Needs this skill', role: 'engineer', adapterType: 'codex_local',
+    const [agent] = await db.insert(agents).values({ companyId, name: 'Needs this skill', role: 'worker', adapterType: 'codex_local',
       adapterConfig: { paperclipSkillSync: { desiredSkills: [{ key: created.imported[1]!.key }] } } }).returning();
     try {
       await expect(service.disconnect(companyId, created.source.id, context, { revision: created.source.revision, skills: 'delete' })).rejects.toThrow(/Needs this skill/);

@@ -136,7 +136,7 @@ describeEmbeddedPostgres("issue create onboarding first-task routes", () => {
       id: agentId,
       companyId,
       name: "CEO",
-      role: "engineer",
+      role: "worker",
       status: "running",
       adapterType: "codex_local",
       adapterConfig: {},

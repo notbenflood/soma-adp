@@ -38,7 +38,7 @@ describe("runner backlog task creation", () => {
       id: reportId,
       companyId: f.companyId,
       name: "Direct report",
-      role: "engineer",
+      role: "worker",
       reportsTo: f.agentId,
       status: "active",
       adapterType: "paperclip_runner",

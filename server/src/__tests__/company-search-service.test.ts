@@ -139,7 +139,7 @@ describeEmbeddedPostgres("companySearchService", () => {
       id,
       companyId,
       name: values.name ?? "Search agent",
-      role: values.role ?? "engineer",
+      role: values.role ?? "worker",
       title: values.title ?? null,
       capabilities: values.capabilities ?? null,
       ...values,
@@ -546,7 +546,7 @@ describeEmbeddedPostgres("companySearchService", () => {
     });
     await createAgent(companyId, {
       name: "Plain Agent",
-      role: "engineer",
+      role: "worker",
       capabilities: "Plain agent capabilities",
     });
     await createProject(companyId, {
@@ -632,11 +632,11 @@ describeEmbeddedPostgres("companySearchService", () => {
     ]);
     const agentMatchId = await createAgent(companyId, {
       name: "100% Specialist",
-      role: "engineer",
+      role: "worker",
     });
     const agentDecoyId = await createAgent(companyId, {
       name: "1000 Specialist",
-      role: "engineer",
+      role: "worker",
     });
     const projectMatchId = await createProject(companyId, {
       name: "100% Launch Plan",

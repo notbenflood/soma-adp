@@ -371,7 +371,7 @@ describeEmbeddedPostgres("tool gateway listing memory", () => {
     const secondAgent = await db.insert(agents).values({
       companyId: fixture.company.id,
       name: `Second Agent ${randomUUID()}`,
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: {},
       runtimeConfig: {},

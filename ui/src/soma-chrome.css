@@ -1,0 +1,52 @@
+/* The signed-out shell uses the same surfaces as the sidebar appearance. */
+:root {
+  --soma-workspace: #ffffff;
+  --soma-workspace-alt: #fafafa;
+  --soma-sidebar: #f4f4f5;
+  --soma-foreground: #1a1a1e;
+  --soma-muted-foreground: #71717a;
+  --soma-primary: #18181b;
+  --soma-primary-foreground: #fafafa;
+  --soma-accent: #e4e4e7;
+  --soma-border: #e4e4e7;
+  --soma-ring: var(--soma-primary);
+}
+
+:root.dark {
+  --soma-workspace: #1e2120;
+  --soma-workspace-alt: #181b1a;
+  --soma-sidebar: #141716;
+  --soma-foreground: #fafafa;
+  --soma-muted-foreground: #a1a5a4;
+  --soma-primary: var(--soma-foreground);
+  --soma-primary-foreground: var(--soma-workspace-alt);
+  --soma-accent: #434645;
+  --soma-border: #252b2a;
+  --soma-ring: #d4d4d8;
+}
+
+.soma-auth-screen {
+  --background: var(--soma-workspace);
+  --foreground: var(--soma-foreground);
+  --sidebar: var(--soma-sidebar);
+  --muted-foreground: var(--soma-muted-foreground);
+  --primary: var(--soma-primary);
+  --primary-foreground: var(--soma-primary-foreground);
+  --accent: var(--soma-accent);
+  --accent-foreground: var(--foreground);
+  --border: var(--soma-border);
+  --ring: var(--soma-ring);
+  font-family: system-ui, sans-serif;
+}
+
+.soma-auth-art {
+  mix-blend-mode: multiply;
+  filter: invert(1);
+  opacity: 0.3;
+}
+
+.dark .soma-auth-art {
+  mix-blend-mode: screen;
+  filter: none;
+  opacity: 0.52;
+}

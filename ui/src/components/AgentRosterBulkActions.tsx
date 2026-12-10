@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { ADAPTER_AGNOSTIC_KEYS, EXTERNAL_AGENT_ROLES, WORKFLOW_AGENT_ROLES, AGENT_ROLE_LABELS, agentHarnessType, isAiConnectionCompatible, paperclipRunnerProfileForHarness, type Agent, type AiConnectionBinding } from "@paperclipai/shared";
+import { ADAPTER_AGNOSTIC_KEYS, AGENT_ROLES, AGENT_ROLE_LABELS, agentHarnessType, isAiConnectionCompatible, paperclipRunnerProfileForHarness, type Agent, type AiConnectionBinding } from "@paperclipai/shared";
 import { DEFAULT_CURSOR_LOCAL_MODEL } from "@paperclipai/adapter-cursor-local";
 import { DEFAULT_GEMINI_LOCAL_MODEL } from "@paperclipai/adapter-gemini-local";
 import { DEFAULT_KIMI_LOCAL_MODEL, KIMI_SUPPORTED_EFFORTS } from "@paperclipai/adapter-kimi-local";
@@ -10,7 +10,6 @@ import { adaptersApi } from "@/api/adapters";
 import { agentsApi } from "@/api/agents";
 import { aiProviderForAdapter } from "@/components/ai-connections/AiConnectionField";
 import { ReportsToPicker } from "@/components/ReportsToPicker";
-import { hasExternalAgentRoleOptions } from "@/components/agents/AgentWorkflowRoleSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/select";
@@ -145,15 +144,11 @@ export function AgentRosterBulkActions({ companyId, agents, roster, onEditRuntim
   ) : [];
   const customVariant = effortTargets.length > 0 && effortTargets.every(agent => bulkAgentHarness(agent) === "opencode_local");
   const normalized = value.trim();
-  const externalCount = targets.filter(hasExternalAgentRoleOptions).length;
-  const roleOptions = externalCount === 0 ? WORKFLOW_AGENT_ROLES
-    : externalCount === targets.length ? EXTERNAL_AGENT_ROLES
-    : ["ceo"] as const;
   const canApply = !saving && targets.length > 0 && (
     action === "terminate" || action === "search"
     || (action === "manager" && manager !== undefined && (manager === null || managerCandidates.some(agent => agent.id === manager)))
     || (action === "harness" && harnesses.some(adapter => adapter.type === value))
-    || (action === "role" && roleOptions.some(role => role === value))
+    || (action === "role" && AGENT_ROLES.some(role => role === value))
     || (action === "effort" && (normalized.toLowerCase() === "auto" || (customVariant && normalized.length > 0)
       || efforts.includes(normalized)))
   );
@@ -269,7 +264,7 @@ export function AgentRosterBulkActions({ companyId, agents, roster, onEditRuntim
         {action === "search" && <p className="text-sm text-muted-foreground">Enables live web search for future runs on Codex agents.</p>}
         {action === "role" && <NativeSelect aria-label="Role" disabled={saving} value={value} onChange={event => setValue(event.currentTarget.value)}>
           <option value="">Choose a role</option>
-          {roleOptions.map(role => <option key={role} value={role}>{AGENT_ROLE_LABELS[role]}</option>)}
+          {AGENT_ROLES.map(role => <option key={role} value={role}>{AGENT_ROLE_LABELS[role]}</option>)}
         </NativeSelect>}
         {action === "manager" && <div className="space-y-2">
           <ReportsToPicker agents={managerCandidates} value={manager ?? null} onChange={setManager}

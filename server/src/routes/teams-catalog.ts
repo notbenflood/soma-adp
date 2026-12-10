@@ -15,17 +15,13 @@ import {
 } from "../services/teams-catalog.js";
 import { forbidden } from "../errors.js";
 import { assertAuthenticated, assertCompanyAccess, getActorInfo } from "./authz.js";
+import { authorizationService } from "../services/authorization.js";
 
 export function teamsCatalogRoutes(db: Db) {
   const router = Router();
   const agents = agentService(db);
   const access = accessService(db);
   const svc = teamsCatalogService(db);
-
-  function canCreateAgents(agent: { permissions: Record<string, unknown> | null | undefined }) {
-    if (!agent.permissions || typeof agent.permissions !== "object") return false;
-    return Boolean((agent.permissions as Record<string, unknown>).canCreateAgents);
-  }
 
   function firstQueryString(value: unknown): string | undefined {
     if (typeof value === "string") return value;
@@ -54,8 +50,7 @@ export function teamsCatalogRoutes(db: Db) {
       throw forbidden("Agent key cannot access another company");
     }
 
-    const allowedByGrant = await access.hasPermission(companyId, "agent", actorAgent.id, "agents:create");
-    if (allowedByGrant || canCreateAgents(actorAgent)) {
+    if (await authorizationService(db).hasLegacyAgentCreatorCapability(req.actor, actorAgent, { allowCompanyGrant: true })) {
       return;
     }
 

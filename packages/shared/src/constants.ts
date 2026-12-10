@@ -44,41 +44,18 @@ export const AGENT_ADAPTER_TYPES = [
 ] as const;
 export type AgentAdapterType = (typeof AGENT_ADAPTER_TYPES)[number] | (string & {});
 
-export const WORKFLOW_AGENT_ROLES = ["ceo", "manager", "worker", "advisor"] as const;
-
-const SPECIALTY_AGENT_ROLES = [
-  "cto",
-  "cmo",
-  "cfo",
-  "security",
-  "engineer",
-  "designer",
-  "pm",
-  "qa",
-  "devops",
-  "researcher",
-  "general",
-] as const;
-export const EXTERNAL_AGENT_ROLES = ["ceo", ...SPECIALTY_AGENT_ROLES] as const;
-export const AGENT_ROLES = [...WORKFLOW_AGENT_ROLES, ...SPECIALTY_AGENT_ROLES] as const;
+export const AGENT_ROLES = ["ceo", "manager", "worker", "advisor"] as const;
 export type AgentRole = (typeof AGENT_ROLES)[number];
+
+export function isAgentRole(value: unknown): value is AgentRole {
+  return AGENT_ROLES.some((role) => role === value);
+}
 
 export const AGENT_ROLE_LABELS: Record<AgentRole, string> = {
   ceo: "CEO",
   manager: "Manager",
   worker: "Worker",
   advisor: "Advisor",
-  cto: "CTO",
-  cmo: "CMO",
-  cfo: "CFO",
-  security: "Security",
-  engineer: "Engineer",
-  designer: "Designer",
-  pm: "PM",
-  qa: "QA",
-  devops: "DevOps",
-  researcher: "Researcher",
-  general: "General",
 };
 
 export const AGENT_DEFAULT_MAX_CONCURRENT_RUNS = 20;

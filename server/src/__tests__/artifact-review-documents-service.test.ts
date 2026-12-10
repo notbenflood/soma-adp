@@ -112,7 +112,7 @@ describeEmbeddedPostgres("artifactReviewDocumentService", () => {
       id: agentId,
       companyId,
       name: "ReportWriter",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: {},

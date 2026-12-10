@@ -55,7 +55,7 @@ async function seedHiringFixture(db: Db) {
     .values({
       companyId: company!.id,
       name: "Chief Of Staff",
-      role: "general",
+      role: "worker",
       adapterType: "process",
       adapterConfig: {},
       runtimeConfig: {},
@@ -124,7 +124,7 @@ describeEmbeddedPostgres("agent hire idempotency within a run", () => {
   it("returns the existing hire when the same run re-posts an identical payload", async () => {
     const { company, hiringAgent, run } = await seedHiringFixture(db);
     const app = createApp(db, agentActor(company.id, hiringAgent.id, run.id));
-    const payload = { name: "Sam", role: "engineer", title: "Store Builder", adapterType: "process" as const };
+    const payload = { name: "Sam", role: "worker", title: "Store Builder", adapterType: "process" as const };
 
     const first = await request(app).post(`/api/companies/${company.id}/agent-hires`).send(payload);
     expect(first.status, JSON.stringify(first.body)).toBe(201);
@@ -151,7 +151,7 @@ describeEmbeddedPostgres("agent hire idempotency within a run", () => {
   it("creates one agent when two identical retries overlap in the same run", async () => {
     const { company, hiringAgent, run } = await seedHiringFixture(db);
     const app = createApp(db, agentActor(company.id, hiringAgent.id, run.id));
-    const payload = { name: "Sam", role: "engineer", title: "Store Builder", adapterType: "process" as const };
+    const payload = { name: "Sam", role: "worker", title: "Store Builder", adapterType: "process" as const };
 
     // Both requests are in flight at once, so neither can see the other's
     // activity record unless the route serializes them.
@@ -179,13 +179,13 @@ describeEmbeddedPostgres("agent hire idempotency within a run", () => {
 
     const first = await request(app)
       .post(`/api/companies/${company.id}/agent-hires`)
-      .send({ name: "Sam", role: "engineer", adapterType: "process" });
+      .send({ name: "Sam", role: "worker", adapterType: "process" });
     expect(first.status, JSON.stringify(first.body)).toBe(201);
 
     // Same identity, corrected configuration: the agent meant a different hire.
     const corrected = await request(app)
       .post(`/api/companies/${company.id}/agent-hires`)
-      .send({ name: "Sam", role: "engineer", adapterType: "process", budgetMonthlyCents: 5000 });
+      .send({ name: "Sam", role: "worker", adapterType: "process", budgetMonthlyCents: 5000 });
     expect(corrected.status, JSON.stringify(corrected.body)).toBe(201);
     expect(corrected.body.idempotent).toBeUndefined();
     expect(corrected.body.agent?.id).not.toBe(first.body.agent?.id);
@@ -198,12 +198,12 @@ describeEmbeddedPostgres("agent hire idempotency within a run", () => {
 
     const sam = await request(app)
       .post(`/api/companies/${company.id}/agent-hires`)
-      .send({ name: "Sam", role: "engineer", adapterType: "process" });
+      .send({ name: "Sam", role: "worker", adapterType: "process" });
     expect(sam.status, JSON.stringify(sam.body)).toBe(201);
 
     const casey = await request(app)
       .post(`/api/companies/${company.id}/agent-hires`)
-      .send({ name: "Casey", role: "designer", adapterType: "process" });
+      .send({ name: "Casey", role: "worker", adapterType: "process" });
     expect(casey.status, JSON.stringify(casey.body)).toBe(201);
     expect(casey.body.agent?.id).not.toBe(sam.body.agent?.id);
 
@@ -220,7 +220,7 @@ describeEmbeddedPostgres("agent hire idempotency within a run", () => {
       .insert(heartbeatRuns)
       .values({ companyId: company.id, agentId: hiringAgent.id, status: "running", contextSnapshot: {} })
       .returning();
-    const payload = { name: "Sam", role: "engineer", adapterType: "process" as const };
+    const payload = { name: "Sam", role: "worker", adapterType: "process" as const };
 
     const firstRunApp = createApp(db, agentActor(company.id, hiringAgent.id, run.id));
     const firstRunHire = await request(firstRunApp)

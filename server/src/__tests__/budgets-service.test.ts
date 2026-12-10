@@ -68,7 +68,7 @@ describeEmbeddedPostgres("budgetService release gate enforcement", () => {
       id: agentId,
       companyId,
       name: "Budget Agent SECRET_TOKEN_SHOULD_NOT_LEAK",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},

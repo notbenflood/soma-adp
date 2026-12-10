@@ -60,7 +60,7 @@ describeEmbeddedPostgres("changeConsentGateService", () => {
       id: coachId,
       companyId,
       name: "Reflection Coach",
-      role: "general",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
       runtimeConfig: {},

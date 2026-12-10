@@ -136,7 +136,7 @@ describeEmbeddedPostgres("company-wide task relation visibility", { concurrent: 
       {
         companyId,
         name: "Assigned Agent",
-        role: "engineer",
+        role: "worker",
         status: "active",
         adapterType: "process",
         adapterConfig: {},
@@ -146,7 +146,7 @@ describeEmbeddedPostgres("company-wide task relation visibility", { concurrent: 
       {
         companyId,
         name: "Private Helper",
-        role: "engineer",
+        role: "worker",
         status: "active",
         adapterType: "process",
         adapterConfig: {},

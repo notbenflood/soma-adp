@@ -30,7 +30,6 @@ export function openSkillPanelState(
 }
 
 export type TaskSidePanelTabPayload =
-  | { kind: "playwright-browser" }
   | { kind: "properties" }
   | { kind: "subtasks" }
   | { kind: "activity" }
@@ -93,7 +92,6 @@ function parsePayload(value: unknown): TaskSidePanelTabPayload | null {
   const input = record(value);
   if (!input) return null;
   const kind = input.kind;
-  if (kind === "playwright-browser") return { kind };
   if (kind === "properties") return { kind };
   if (kind === "subtasks" || kind === "activity" || kind === "related-work") return { kind };
   if (kind === "artifacts") return { kind };
@@ -304,8 +302,4 @@ export function taskPanelWorkspaceFileTab(input: {
 
 export function taskPanelAttachmentTab(attachmentId: string, title: string): SidePanelTabRecord<TaskSidePanelTabPayload> {
   return { id: `attachment:${attachmentId}`, type: "attachment", label: title, closable: true, contentMode: "full-bleed", payload: { kind: "attachment", attachmentId } };
-}
-
-export function taskPanelPlaywrightBrowserTab(): SidePanelTabRecord<TaskSidePanelTabPayload> {
-  return { id: "playwright-browser", type: "playwright-browser", label: "Browser", closable: true, contentMode: "full-bleed", payload: { kind: "playwright-browser" } };
 }

@@ -131,7 +131,7 @@ async function createAgent(db: ReturnType<typeof createDb>, companyId: string) {
     .values({
       companyId,
       name: `Removal agent ${randomUUID()}`,
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "process",
       adapterConfig: {},

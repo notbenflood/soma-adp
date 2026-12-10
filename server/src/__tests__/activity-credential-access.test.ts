@@ -18,7 +18,7 @@ suite("task credential-access run summary", () => {
   it("projects only bounded credential-access display metadata in task runs", async () => {
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Credential fixture", issuePrefix: `C${companyId.slice(0, 6)}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Codie", role: "engineer", status: "idle", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Codie", role: "worker", status: "idle", adapterType: "codex_local" });
     await db.insert(issues).values({ id: issueId, companyId, title: "Credential denial", status: "blocked", assigneeAgentId: agentId });
     const applicationId = randomUUID(), connectionId = randomUUID(), grantId = randomUUID();
     await db.insert(toolApplications).values({ id: applicationId, companyId, name: "AI fixture", type: "rest_api" });

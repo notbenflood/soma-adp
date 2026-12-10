@@ -74,7 +74,7 @@ databaseSuite("Core plugin Runner task lifecycle", () => {
       environmentDrivers: [{ driverKey: "tasks", displayName: "Tasks", supportsTasks: true, configSchema: { type: "object" } }],
     };
     await db.insert(companies).values({ id: companyId, name: "Fixture", status: "active" });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Fixture", role: "engineer", status: "active",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Fixture", role: "worker", status: "active",
       adapterType: "paperclip_runner", adapterConfig: {}, runtimeConfig: {}, permissions: {} });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "manual", status: "running" });
     await db.insert(projects).values({ id: projectId, companyId, name: "Fixture", status: "active" });

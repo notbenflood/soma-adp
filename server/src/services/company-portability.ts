@@ -1,5 +1,5 @@
 import { createAgentLifecycle } from "./agent-lifecycle.js";
-import { agentAppearanceSchema, agentHarnessType, agentRunner, type AgentRunnerChoice } from "@paperclipai/shared";
+import { AGENT_ROLE_LABELS, agentAppearanceSchema, agentHarnessType, agentRunner, isAgentRole, type AgentRole, type AgentRunnerChoice } from "@paperclipai/shared";
 import { resolveNewAgentRunnerForCompany } from "./agent-runner-selection.js";
 import { agentRoleCanDelegate, isTaskAssignmentGrant } from "../lib/agent-permissions.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -146,11 +146,7 @@ async function mapWithConcurrency<T, R>(
 
 /** Build OrgNode tree from manifest agent list (slug + reportsToSlug). */
 function buildOrgTreeFromManifest(agents: CompanyPortabilityManifest["agents"]): OrgNode[] {
-  const ROLE_LABELS: Record<string, string> = {
-    ceo: "Chief Executive", cto: "Technology", cmo: "Marketing",
-    cfo: "Finance", coo: "Operations", vp: "VP", manager: "Manager",
-    engineer: "Engineer", agent: "Agent",
-  };
+  const roleLabels: Record<string, string> = { ...AGENT_ROLE_LABELS, agent: "Agent" };
   const bySlug = new Map(agents.map((a) => [a.slug, a]));
   const childrenOf = new Map<string | null, typeof agents>();
   for (const a of agents) {
@@ -164,7 +160,7 @@ function buildOrgTreeFromManifest(agents: CompanyPortabilityManifest["agents"]):
     return members.map((m) => ({
       id: m.slug,
       name: m.name,
-      role: ROLE_LABELS[m.role] ?? m.role,
+      role: roleLabels[m.role] ?? m.role,
       status: "active",
       reports: build(m.slug),
     }));
@@ -180,7 +176,7 @@ function buildOrgTreeFromManifest(agents: CompanyPortabilityManifest["agents"]):
       tree.push({
         id: root.slug,
         name: root.name,
-        role: ROLE_LABELS[root.role] ?? root.role,
+        role: roleLabels[root.role] ?? root.role,
         status: "active",
         reports: build(root.slug),
       });
@@ -4288,6 +4284,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
             files[targetPath] = buildMarkdown(
               stripEmptyValues({
                 name: agent.name,
+                role: agent.role,
                 title: agent.title ?? null,
                 reportsTo: reportsToSlug,
                 skills: desiredSkills.length > 0 ? desiredSkills : undefined,
@@ -5282,6 +5279,20 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
       throw unprocessable("Safe import routes only allow create or skip actions.");
     }
 
+    const roles = new Map<string, AgentRole>();
+    const skippedAgents = new Set(plan.preview.plan.agentPlans.filter(entry => entry.action === "skip").map(entry => entry.slug));
+    for (const agent of plan.selectedAgents) {
+      if (skippedAgents.has(agent.slug)) continue;
+      const override = Object.hasOwn(input.roleOverrides ?? {}, agent.slug) ? input.roleOverrides?.[agent.slug] : undefined;
+      const role = override ?? agent.role;
+      if (!isAgentRole(role)) {
+        throw unprocessable(`Choose a role for ${agent.name} before importing.`, {
+          code: "import_agent_role_required", field: `roleOverrides.${agent.slug}`,
+        });
+      }
+      roles.set(agent.slug, role);
+    }
+
     const sourceManifest = plan.source.manifest;
     const pauseAutomations = options?.pauseAutomations === true;
     const importedAutomationPausedAt = pauseAutomations ? new Date() : null;
@@ -5673,10 +5684,12 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
             runner,
             existingImportAgent?.defaultEnvironmentId,
           );
+          const role = roles.get(planAgent.slug);
+          if (!role) throw new Error(`Missing validated role for ${planAgent.slug}`);
           const patch = {
             name: planAgent.plannedName,
-            role: manifestAgent.role,
-            title: manifestAgent.title,
+            role,
+            title: manifestAgent.title ?? (!isAgentRole(manifestAgent.role) && manifestAgent.role !== "agent" ? manifestAgent.role : null),
             icon: manifestAgent.icon,
             ...(manifestAgent.appearance ? { appearance: portableAgentAppearance(manifestAgent.appearance, warnings, manifestAgent.slug) } : {}),
             capabilities: manifestAgent.capabilities,

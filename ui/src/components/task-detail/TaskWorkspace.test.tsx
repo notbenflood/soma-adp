@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TaskPlaywrightBrowserPanel } from "./TaskPlaywrightBrowserPanel";
+import { TaskWorkspace } from "./TaskWorkspace";
 import { issuesApi } from "@/api/issues";
 import { CommentSubmissionUnknownError } from "@/lib/comment-submit-result";
 
@@ -18,7 +18,7 @@ const browser = vi.hoisted(() => ({
   }),
   create: vi.fn(async () => {
     const tab = { pageId: "page-3", title: "Third page", url: "about:blank" };
-    browser.pages.push(tab);
+    browser.pages = [...browser.pages, tab];
     return { available: true, ...tab, tabs: browser.pages };
   }),
   close: vi.fn(async (_issueId: string, pageId: string) => {
@@ -48,39 +48,127 @@ describe("task Playwright browser tabs", () => {
     vi.mocked(issuesApi.deleteAttachment).mockReset().mockResolvedValue({ ok: true } as never);
     container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   });
-  afterEach(() => { act(() => root.unmount()); container.remove(); vi.restoreAllMocks(); });
+  afterEach(() => { act(() => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
   async function click(selector: string) {
     await act(async () => container.querySelector<HTMLButtonElement>(selector)!.click());
   }
-  async function openTabsMenu() {
-    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Switch browser tab"]')!
-      .dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })));
+  async function selectTab(name: string) {
+    const tab = workspaceTab(name);
+    await act(async () => tab.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   }
-  it("selects, creates and closes pages without targeting the wrong page", async () => {
-    await act(async () => root.render(<TaskPlaywrightBrowserPanel companyId="company-1" issueId="issue-1" />));
-    expect(container.querySelector('[role="toolbar"][aria-label="Browser"]')).not.toBeNull();
-    expect(container.querySelector('[role="group"][aria-label="Browser tabs"]')).toBeNull();
-    await openTabsMenu();
-    const second = document.querySelector('[role="menuitem"][aria-label="Select browser tab Second page"]');
-    await act(async () => (second as HTMLElement).click());
-    expect(browser.action).toHaveBeenCalledWith("issue-1", { action: "screenshot", pageId: "page-2" });
-    await openTabsMenu();
-    const newTab = Array.from(document.querySelectorAll('[role="menuitem"]')).find((item) => item.textContent?.includes("New tab"));
-    await act(async () => (newTab as HTMLElement).click());
-    expect(browser.create).toHaveBeenCalledWith("issue-1");
-    expect(browser.action).toHaveBeenCalledWith("issue-1", { action: "screenshot", pageId: "page-3" });
-    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Browser options"]')!
-      .dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })));
-    const close = Array.from(document.querySelectorAll('[role="menuitem"]')).find((item) => item.textContent?.includes("Close current tab"))!;
-    await act(async () => close.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    expect(browser.close).toHaveBeenCalledWith("issue-1", "page-3");
-    expect(browser.action).toHaveBeenLastCalledWith("issue-1", { action: "snapshot", pageId: "page-1" });
+
+  function workspaceTab(name: string) {
+    return [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+      .find((tab) => tab.textContent === name)!;
+  }
+
+  async function renderWorkspace(mobile = false, primaryLabel?: "Chat") {
+    await act(async () => root.render(
+      <TaskWorkspace companyId="company-1" issueId="issue-1" mobile={mobile} primaryLabel={primaryLabel}>
+        <textarea aria-label="Task draft" />
+      </TaskWorkspace>,
+    ));
+  }
+
+  async function openFirstPage() {
+    await renderWorkspace();
+    await selectTab("First page");
+  }
+
+  it("shows existing pages alongside Task without taking over the browser", async () => {
+    await renderWorkspace();
+    expect(workspaceTab("Task").getAttribute("aria-selected")).toBe("true");
+    expect(workspaceTab("First page")).toBeDefined();
+    expect(workspaceTab("Second page")).toBeDefined();
+    expect(container.querySelector('[role="toolbar"][aria-label="Browser"]')).toBeNull();
+    expect(browser.action).not.toHaveBeenCalled();
   });
-  it("opens its session automatically and accepts a bare hostname", async () => {
+
+  it("labels an ongoing agent conversation Chat", async () => {
+    await renderWorkspace(false, "Chat");
+    expect(workspaceTab("Chat").getAttribute("aria-selected")).toBe("true");
+    await selectTab("First page");
+    expect(container.querySelector('button[aria-label="Show chat beside browser"]')).not.toBeNull();
+  });
+
+  it("creates, selects and closes the exact pages from the workspace strip", async () => {
+    await renderWorkspace();
+    await selectTab("Second page");
+    expect(workspaceTab("Second page").getAttribute("aria-selected")).toBe("true");
+    expect(browser.action).toHaveBeenCalledWith("issue-1", { action: "screenshot", pageId: "page-2" });
+    await click('button[aria-label="New browser tab"]');
+    expect(browser.create).toHaveBeenCalledWith("issue-1");
+    expect(workspaceTab("Third page").getAttribute("aria-selected")).toBe("true");
+    await click('button[aria-label="Close tab: First page"]');
+    expect(browser.close).toHaveBeenLastCalledWith("issue-1", "page-1");
+    expect(workspaceTab("Third page").getAttribute("aria-selected")).toBe("true");
+    await click('button[aria-label="Close tab: Third page"]');
+    expect(browser.close).toHaveBeenLastCalledWith("issue-1", "page-3");
+    expect(workspaceTab("Second page").getAttribute("aria-selected")).toBe("true");
+    await click('button[aria-label="Close tab: Second page"]');
+    expect(workspaceTab("Task").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("keeps the post-close tab list if the remaining preview is unavailable", async () => {
+    await openFirstPage();
+    browser.action.mockRejectedValueOnce(new Error("Screenshot unavailable"));
+    await click('button[aria-label="Close tab: First page"]');
+    expect(workspaceTab("First page")).toBeUndefined();
+    expect(workspaceTab("Second page").getAttribute("aria-selected")).toBe("true");
+    expect(container.textContent).toContain("Browser preview unavailable");
+    await click('button[aria-label="Refresh page"]');
+    expect(container.querySelector('[alt^="Playwright browser page"]')).not.toBeNull();
+  });
+
+  it("keeps Task selected when clicked during a pending browser request", async () => {
+    await renderWorkspace();
+    let finishCreate!: () => void;
+    const waitForCreate = new Promise<void>((resolve) => { finishCreate = resolve; });
+    const createTab = browser.create.getMockImplementation()!;
+    browser.create.mockImplementationOnce(async () => {
+      await waitForCreate;
+      return createTab();
+    });
+    await click('button[aria-label="New browser tab"]');
+    await click('[role="tab"][aria-selected="true"]');
+    await act(async () => finishCreate());
+    expect(workspaceTab("Third page")).toBeDefined();
+    expect(workspaceTab("Task").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("preserves the same draft when switching pages or using split view", async () => {
+    await renderWorkspace();
+    const draft = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    draft.value = "A draft in progress";
+    await selectTab("First page");
+    expect(draft.closest('[role="tabpanel"]')?.hasAttribute("inert")).toBe(true);
+    await click('button[aria-label="Show task beside browser"]');
+    expect(draft.closest('[role="tabpanel"]')?.hasAttribute("inert")).toBe(false);
+    await selectTab("Second page");
+    expect(draft.closest('[role="tabpanel"]')?.hasAttribute("inert")).toBe(false);
+    await selectTab("Task");
+    expect(container.querySelector("textarea")).toBe(draft);
+    expect(draft.value).toBe("A draft in progress");
+  });
+
+  it("preserves the mobile draft while displaying a browser tab", async () => {
+    await renderWorkspace(true);
+    const draft = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    draft.value = "Mobile draft";
+    await selectTab("First page");
+    expect(draft.closest('[role="tabpanel"]')?.classList.contains("hidden")).toBe(true);
+    expect(container.querySelector('button[aria-label="Show task beside browser"]')).toBeNull();
+    await selectTab("Task");
+    expect(container.querySelector("textarea")).toBe(draft);
+    expect(draft.value).toBe("Mobile draft");
+  });
+
+  it("opens a browser on request and accepts a bare hostname", async () => {
     browser.sessionAvailable = false;
-    await act(async () => root.render(<TaskPlaywrightBrowserPanel companyId="company-1" issueId="issue-1" />));
+    await renderWorkspace();
+    expect(browser.action).not.toHaveBeenCalled();
+    await click('button[aria-label="New browser tab"]');
     expect(browser.action).toHaveBeenCalledWith("issue-1", { action: "open" });
-    expect(container.textContent).not.toContain("Open a browser session for this task.");
     const address = container.querySelector<HTMLInputElement>('input[aria-label="Browser address"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(address, "google.com");
@@ -101,14 +189,14 @@ describe("task Playwright browser tabs", () => {
     }
   });
   it("sends real back and forward actions to the selected tab", async () => {
-    await act(async () => root.render(<TaskPlaywrightBrowserPanel companyId="company-1" issueId="issue-1" />));
+    await openFirstPage();
     await click('button[aria-label="Go back"]');
     expect(browser.action).toHaveBeenCalledWith("issue-1", { action: "back", pageId: "page-1" });
     await click('button[aria-label="Go forward"]');
     expect(browser.action).toHaveBeenCalledWith("issue-1", { action: "forward", pageId: "page-1" });
   });
   it("offers a drag-to-annotate control for the current page", async () => {
-    await act(async () => root.render(<TaskPlaywrightBrowserPanel companyId="company-1" issueId="issue-1" />));
+    await openFirstPage();
     await click('button[aria-label="Annotate page"]');
     const viewport = container.querySelector<HTMLDivElement>(".cursor-crosshair")!;
     vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, toJSON: () => ({}) });
@@ -136,7 +224,7 @@ describe("task Playwright browser tabs", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn(), setLineDash: vi.fn(), strokeRect: vi.fn(), set strokeStyle(_value: string) {}, set lineWidth(_value: number) {} } as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => callback(new Blob(["png"], { type: "image/png" })));
     vi.mocked(issuesApi.addComment).mockRejectedValueOnce(new CommentSubmissionUnknownError());
-    await act(async () => root.render(<TaskPlaywrightBrowserPanel companyId="company-1" issueId="issue-1" />));
+    await openFirstPage();
     await click('button[aria-label="Annotate page"]');
     const viewport = container.querySelector<HTMLDivElement>(".cursor-crosshair")!;
     vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, toJSON: () => ({}) });
@@ -155,7 +243,7 @@ describe("task Playwright browser tabs", () => {
     expect(document.body.textContent).toContain("check the task conversation before trying again");
   });
   it("keeps the page canvas clear and puts agent controls and page text on demand", async () => {
-    await act(async () => root.render(<TaskPlaywrightBrowserPanel companyId="company-1" issueId="issue-1" />));
+    await openFirstPage();
     expect(container.querySelector("pre")).toBeNull();
     expect(container.querySelector('button[aria-label="Refresh page"]')).not.toBeNull();
     expect(container.querySelector('button[aria-label="Browser options"]')).not.toBeNull();

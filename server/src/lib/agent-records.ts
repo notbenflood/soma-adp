@@ -94,6 +94,7 @@ export interface CreateAgentOptions {
   runnerResolved?: boolean;
   responsibleUserId?: string | null;
   createdByUserId?: string | null;
+  companyAccess?: { grantedByUserId: string | null };
   aiConnectionInstall?: { connectionId: string; memberConnectionIds?: string[]; createdByUserId: string | null };
   allowBuiltInAgentMetadata?: boolean;
   claudeLogin?: ClaudeLoginContext;
