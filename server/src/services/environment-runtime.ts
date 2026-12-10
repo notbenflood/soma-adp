@@ -3871,6 +3871,21 @@ function createPluginEnvironmentDriver(
       });
     },
 
+    async openDuplexChannel(input) {
+      const { plugin, driverKey } = await resolvePluginDriverForRelease(input);
+      const worker = workerManager.getWorker(plugin.id);
+      const providerLeaseId = readString(input.lease.providerLeaseId);
+      if (!worker || !providerLeaseId) throw new Error("Plugin duplex channel is unavailable for this lease.");
+      const session = await worker.openDuplexChannel({
+        driverKey,
+        companyId: input.lease.companyId,
+        environmentId: input.environment.id,
+        providerLeaseId,
+        command: input.command,
+      });
+      return adaptDuplexChannelHostSession(session);
+    },
+
     async resolveCapabilities(input) {
       const metadata = input.lease.metadata ?? {};
       const pluginId = readString(metadata.pluginId);

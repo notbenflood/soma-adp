@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Columns2, EllipsisVertical, Globe, ListTodo, MessageSquareText, MousePointer2, Plus, RefreshCw, Scan, X } from "lucide-react";
 import { issuesApi } from "@/api/issues";
-import { playwrightBrowserApi, type PlaywrightBrowserAction, type PlaywrightBrowserView } from "@/api/playwright-browser";
+import { playwrightBrowserApi, type BrowserCaptureMode, type PlaywrightBrowserView } from "@/api/playwright-browser";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { CommentSubmissionUnknownError } from "@/lib/comment-submit-result";
 import { cn } from "@/lib/utils";
+import { browserPreference, useLiveBrowser } from "./use-live-browser";
 
 function navigationUrl(value: string): string {
   const address = value.trim();
@@ -21,6 +22,7 @@ function navigationUrl(value: string): string {
 type Selection = { x: number; y: number; width: number; height: number };
 
 const emptyBrowser: PlaywrightBrowserView = { available: false, tabs: [] };
+const browserRefreshMs = 2000;
 const primaryTab = "primary";
 const browserTab = (pageId: string) => `browser:${pageId}`;
 
@@ -33,13 +35,21 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
   children: ReactNode;
 }) {
   const [view, setView] = useState(emptyBrowser);
-  const [browserSelected, setBrowserSelected] = useState(false);
+  const selectionKey = `soma-browser-tab:${companyId}:${issueId}`;
+  const [browserSelected, setBrowserSelected] = useState(() => Boolean(browserPreference(selectionKey)));
+  const [captureModes, setCaptureModes] = useState<Record<string, BrowserCaptureMode>>({});
+  const [visible, setVisible] = useState(() => !document.hidden);
+  const [viewer] = useState(() => {
+    const previous = browserPreference("soma-browser-viewer");
+    const value = previous ?? crypto.randomUUID();
+    browserPreference("soma-browser-viewer", value);
+    return value;
+  });
   const [split, setSplit] = useState(false);
-  const [address, setAddress] = useState("");
-  const [text, setText] = useState("");
+  const [addressDraft, setAddressDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [typingOpen, setTypingOpen] = useState(false);
+  const [hostUnavailable, setHostUnavailable] = useState(false);
   const [pageTextOpen, setPageTextOpen] = useState(false);
   const [annotating, setAnnotating] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -48,30 +58,80 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
   const [savingAnnotation, setSavingAnnotation] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const keyboardRef = useRef<HTMLTextAreaElement>(null);
+  const touch = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const dragRef = useRef<{ x: number; y: number } | null>(null);
   const suppressNextClickRef = useRef(false);
-  const resizeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSize = useRef("");
   const operationRef = useRef(0);
   const inFlight = useRef(false);
   const selectionRef = useRef(0);
   const tabListRef = useRef<HTMLDivElement>(null);
   const closedTabControl = useRef<HTMLElement | null>(null);
-  const browserVisible = browserSelected && !!view.pageId;
+  const activePageId = browserSelected ? view.pageId : undefined;
+  const browserVisible = !!activePageId;
+  const captureKey = `${selectionKey}:${activePageId}`;
+  const preference = captureModes[captureKey] ?? (browserPreference(captureKey) === "video" ? "video" : "frames");
+  const live = useLiveBrowser({
+    issueId, sessionId: view.sessionId, pageId: activePageId, viewer,
+    preference: annotating ? "frames" : preference,
+    visible: enabled && visible, frozen: annotationOpen, videoRef,
+  });
+
+  function toggleCapture() {
+    const mode = preference === "video" ? "frames" : "video";
+    browserPreference(captureKey, mode);
+    setCaptureModes((modes) => ({ ...modes, [captureKey]: mode }));
+  }
+  const address = addressDraft ?? view.url ?? "";
   const showSplit = browserVisible && split && !mobile;
-  const selected = browserVisible ? browserTab(view.pageId!) : primaryTab;
+  const selected = activePageId ? browserTab(activePageId) : primaryTab;
 
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    const sequence = operationRef.current;
-    void playwrightBrowserApi.tabs(issueId, controller.signal).then((state) => {
-      if (!controller.signal.aborted && sequence === operationRef.current) setView(state);
-    }).catch(() => {
-      // Keep the thread usable even when the browser service is offline.
-    });
+    let refreshing = false;
+    async function refreshBrowser() {
+      setVisible(!document.hidden);
+      if (document.hidden || inFlight.current || refreshing) return;
+      refreshing = true;
+      const sequence = operationRef.current;
+      const selection = selectionRef.current;
+      try {
+        const state = await playwrightBrowserApi.tabs(issueId, controller.signal);
+        if (controller.signal.aborted || document.hidden || sequence !== operationRef.current || selection !== selectionRef.current) return;
+        const { available, sessionId, tabs = [], ended } = state;
+        setHostUnavailable(Boolean(state.unavailable));
+        setView((previous) => {
+          const lastPage = previous.sessionId === sessionId ? previous.pageId ?? browserPreference(selectionKey) : browserPreference(selectionKey);
+          const listedPage = tabs.find(({ pageId }) => pageId === lastPage);
+          return { available, sessionId, tabs, ended: ended || Boolean(!available && !state.unavailable && (previous.sessionId || previous.ended)), ...listedPage };
+        });
+      } catch {
+        if (!controller.signal.aborted && !document.hidden) setHostUnavailable(true);
+      } finally {
+        refreshing = false;
+      }
+    }
+
+    void refreshBrowser();
+    const timer = window.setInterval(refreshBrowser, browserRefreshMs);
+    document.addEventListener("visibilitychange", refreshBrowser);
+    window.addEventListener("focus", refreshBrowser);
     return () => {
       controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshBrowser);
+      window.removeEventListener("focus", refreshBrowser);
+    };
+  }, [enabled, issueId, selectionKey]);
+
+  useEffect(() => {
+    if (activePageId) browserPreference(selectionKey, activePageId);
+  }, [activePageId, selectionKey]);
+
+  useEffect(() => {
+    return () => {
       operationRef.current += 1;
       inFlight.current = false;
     };
@@ -86,17 +146,6 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
     }
   }, [view]);
 
-  const loadPage = useCallback(async (state: PlaywrightBrowserView, pageId: string): Promise<PlaywrightBrowserView> => {
-    // Keep the tab list in sync even when its preview cannot be captured.
-    const [screenshot, snapshot] = await Promise.allSettled([
-      playwrightBrowserApi.action(issueId, { action: "screenshot", pageId }),
-      playwrightBrowserApi.action(issueId, { action: "snapshot", pageId }),
-    ]);
-    const page = state.tabs?.find((tab) => tab.pageId === pageId);
-    const details = snapshot.status === "fulfilled" ? snapshot.value : page;
-    return { ...state, ...details, pageId, png: screenshot.status === "fulfilled" ? screenshot.value.png : undefined };
-  }, [issueId]);
-
   const run = useCallback(async (operation: () => Promise<PlaywrightBrowserView>, selectPage = false) => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -108,7 +157,7 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
       const next = await operation();
       if (operationRef.current !== sequence) return;
       setView(next);
-      setAddress(next.url ?? "");
+      setAddressDraft(null);
       if (!next.pageId) setBrowserSelected(false);
       else if (selectPage && selectionRef.current === selection) setBrowserSelected(true);
     } catch (cause) {
@@ -129,17 +178,18 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
         const startingPage = opened.pageId ?? opened.tabs?.[0]?.pageId;
         const initial = startingPage ? opened : await playwrightBrowserApi.tabs(issueId);
         const pageId = startingPage ?? initial.tabs?.[0]?.pageId;
-        if (pageId) return loadPage(initial, pageId);
+        if (pageId) return { ...initial, ...initial.tabs?.find((tab) => tab.pageId === pageId), pageId };
       }
       const created = await playwrightBrowserApi.createTab(issueId);
       if (!created.pageId) throw new Error("The browser service did not return a new tab.");
-      return loadPage(created, created.pageId);
+      return created;
     }, true);
   }
 
   function showPrimaryPane() {
     selectionRef.current += 1;
     setBrowserSelected(false);
+    browserPreference(selectionKey, null);
   }
 
   function selectTab(value: string) {
@@ -148,59 +198,72 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
       return;
     }
     const tab = view.tabs?.find(({ pageId }) => browserTab(pageId) === value);
-    if (tab) void run(async () => {
-      const current = await playwrightBrowserApi.tabs(issueId);
-      if (!current.tabs?.some(({ pageId }) => pageId === tab.pageId)) return current;
-      return loadPage(current, tab.pageId);
-    }, true);
+    if (!tab) return;
+    selectionRef.current += 1;
+    setView((previous) => ({ ...previous, ...tab }));
+    setAddressDraft(null);
+    setAnnotating(false);
+    setSelection(null);
+    setBrowserSelected(true);
   }
 
   function closeTab(pageId: string, control: HTMLElement) {
     closedTabControl.current = control;
     void run(async () => {
-      const state = await playwrightBrowserApi.closeTab(issueId, pageId);
+      const state = await playwrightBrowserApi.closeTab(issueId, pageId, viewer);
       const tabs = state.tabs ?? [];
       const index = view.tabs?.findIndex((tab) => tab.pageId === pageId) ?? 0;
       if (pageId !== view.pageId && tabs.some((tab) => tab.pageId === view.pageId)) return { ...view, tabs };
       const next = tabs[Math.max(0, Math.min(index, tabs.length - 1))];
-      if (browserVisible && next) return loadPage(state, next.pageId);
-      return { available: state.available, tabs };
+      if (browserVisible && next) return { ...state, ...next };
+      return { available: state.available, sessionId: state.sessionId, tabs };
     });
   }
-
-  const act = useCallback(async (input: PlaywrightBrowserAction) => {
-    await run(async () => {
-      const next = await playwrightBrowserApi.action(issueId, input);
-      if (input.action === "close") return emptyBrowser;
-      return view.pageId ? loadPage({ ...view, ...next }, view.pageId) : next;
-    });
-  }, [issueId, loadPage, run, view]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport || !browserVisible || busy || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      const box = entries[0]?.contentRect;
-      if (!box?.width || !box.height) return;
-      const width = Math.max(320, Math.min(3840, Math.round(box.width)));
-      const height = Math.max(240, Math.min(2160, Math.round(box.height)));
-      const dimensions = `${width}x${height}:${view.pageId}`;
-      if (lastSize.current === dimensions) return;
-      if (resizeTimer.current) clearTimeout(resizeTimer.current);
-      resizeTimer.current = setTimeout(() => {
-        if (inFlight.current) return;
-        lastSize.current = dimensions;
-        void act({ action: "resize", pageId: view.pageId, width, height });
-      }, 220);
-    });
-    observer.observe(viewport);
-    return () => { observer.disconnect(); if (resizeTimer.current) clearTimeout(resizeTimer.current); };
-  }, [act, browserVisible, busy, view.pageId]);
+    if (!viewport || !browserVisible || annotating) return;
+    function wheel(event: WheelEvent) {
+      if (event.ctrlKey) return;
+      event.preventDefault();
+      const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport!.clientHeight : 1;
+      live.send({ action: "wheel", x: Math.max(-4000, Math.min(4000, event.deltaX * scale)), y: Math.max(-4000, Math.min(4000, event.deltaY * scale)) });
+    }
+    viewport.addEventListener("wheel", wheel, { passive: false });
+    return () => viewport.removeEventListener("wheel", wheel);
+  }, [annotating, browserVisible, live.send]);
+
+  function pageKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") { viewportRef.current?.focus(); return; }
+    const modifiers = [event.ctrlKey && "Control", event.metaKey && "Meta", event.altKey && "Alt", event.shiftKey && "Shift"].filter(Boolean);
+    const special = /^(?:Enter|Tab|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Backspace|Delete|PageUp|PageDown|Home|End)$/;
+    const command = event.ctrlKey || event.metaKey || event.altKey;
+    if (command ? !/^[a-z0-9]$/i.test(event.key) : !special.test(event.key)) return;
+    // A second Tab can leave the remote viewport after Esc restores local focus.
+    event.preventDefault();
+    live.send({ action: "key", key: [...modifiers, command ? event.key.toLowerCase() : event.key].join("+") });
+  }
+
+  function pageClick(event: React.MouseEvent<HTMLElement>, button: "left" | "middle" | "right" = "left") {
+    if (annotating || annotationOpen || busy || touch.current?.moved) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const x = (event.clientX - bounds.left) / bounds.width;
+    const y = (event.clientY - bounds.top) / bounds.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    keyboardRef.current?.focus({ preventScroll: true });
+    live.send({ action: "pointer", x, y, button, count: Math.max(1, Math.min(3, event.detail)) });
+  }
 
   function coordinates(event: PointerEvent<HTMLDivElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
-    return { x: Math.max(0, Math.min(bounds.width, event.clientX - bounds.left)), y: Math.max(0, Math.min(bounds.height, event.clientY - bounds.top)), width: bounds.width, height: bounds.height };
+    return {
+      x: Math.max(0, Math.min(bounds.width, event.clientX - bounds.left)),
+      y: Math.max(0, Math.min(bounds.height, event.clientY - bounds.top)),
+    };
   }
+
   function startSelection(event: PointerEvent<HTMLDivElement>) {
     if (!annotating || busy) return;
     suppressNextClickRef.current = false;
@@ -221,7 +284,7 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
 
   async function submitAnnotation() {
     const image = imageRef.current; const selected = selection;
-    if (!image || !selected || !annotation.trim() || !view.png) return;
+    if (!image || !selected || !annotation.trim() || live.control?.private) return;
     setSavingAnnotation(true); setError(null);
     let uploadedId: string | undefined;
     try {
@@ -251,7 +314,7 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
     } finally { setSavingAnnotation(false); }
   }
 
-  const pageReady = view.available && !!view.pageId;
+  const pageReady = view.available && !!view.pageId && !!live.control;
   const shownSelection = selection && imageRef.current ? {
     left: `${selection.x / Math.max(1, imageRef.current.clientWidth) * 100}%`,
     top: `${selection.y / Math.max(1, imageRef.current.clientHeight) * 100}%`,
@@ -307,6 +370,8 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
           <Columns2 aria-hidden="true" />
         </Button>}
       </div>
+      {view.ended && !browserVisible && <p role="status" className="shrink-0 px-2 py-1 text-xs text-muted-foreground">The browser session ended.</p>}
+      {hostUnavailable && !error && <p role="status" className="shrink-0 px-2 py-1 text-xs text-muted-foreground">Browser host unavailable.</p>}
       {error && <p role="alert" className="shrink-0 px-2 py-1 text-xs text-destructive">{error}</p>}
       <div className={cn("relative flex min-w-0 flex-col", !mobile && "min-h-0 flex-1 flex-row",
         mobile && browserVisible && "h-(--sz-85vh)")}>
@@ -321,51 +386,104 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
             !mobile && !showSplit && "absolute inset-0")}>
             <div data-item-actions className="flex min-h-10 shrink-0 items-center gap-1" role="toolbar" aria-label="Browser">
               <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-muted p-1">
-                <Button type="button" size="icon" variant="ghost" aria-label="Go back" title="Back" onClick={() => view.pageId && void act({ action: "back", pageId: view.pageId })} disabled={busy || !pageReady} className="size-8 rounded-full"><ArrowLeft /></Button>
-                <Button type="button" size="icon" variant="ghost" aria-label="Go forward" title="Forward" onClick={() => view.pageId && void act({ action: "forward", pageId: view.pageId })} disabled={busy || !pageReady} className="size-8 rounded-full"><ArrowRight /></Button>
-                <Button type="button" size="icon" variant="ghost" aria-label="Refresh page" title="Refresh" onClick={() => view.pageId && void act({ action: "refresh", pageId: view.pageId })} disabled={busy || !view.available} className="size-8 rounded-full"><RefreshCw /></Button>
+                <Button type="button" size="icon" variant="ghost" aria-label="Go back" title="Back" onClick={() => live.send({ action: "back" })} disabled={busy || !pageReady} className="size-8 rounded-full"><ArrowLeft /></Button>
+                <Button type="button" size="icon" variant="ghost" aria-label="Go forward" title="Forward" onClick={() => live.send({ action: "forward" })} disabled={busy || !pageReady} className="size-8 rounded-full"><ArrowRight /></Button>
+                <Button type="button" size="icon" variant="ghost" aria-label="Refresh page" title="Refresh" onClick={() => live.send({ action: "refresh" })} disabled={busy || !pageReady} className="size-8 rounded-full"><RefreshCw /></Button>
               </div>
-              <Button type="button" variant={annotating ? "secondary" : "ghost"} aria-pressed={annotating} aria-label="Annotate page" title="Annotate page" onClick={() => { setSelection(null); setAnnotating((value) => !value); }} disabled={busy || !view.png} className="h-10 shrink-0 gap-2 rounded-full px-3">
+              <Button type="button" variant={annotating ? "secondary" : "ghost"} aria-pressed={annotating} aria-label="Annotate page" title="Annotate page" onClick={() => { setSelection(null); setAnnotating((value) => !value); }} disabled={busy || !live.preview || live.control?.private} className="h-10 shrink-0 gap-2 rounded-full px-3">
                 <Scan /> <span className="hidden sm:inline">Annotate</span>
               </Button>
               <form className="relative min-w-0 flex-1" onSubmit={(event) => {
                 event.preventDefault(); if (!view.pageId) return;
-                const url = navigationUrl(address); setAddress(url); void act({ action: "navigate", pageId: view.pageId, url });
+                const url = navigationUrl(address); if (url) { setAddressDraft(null); live.send({ action: "navigate", url }); }
               }}>
-                <Input aria-label="Browser address" type="text" inputMode="url" value={address} maxLength={4096} autoComplete="off" spellCheck={false} onChange={(event) => setAddress(event.target.value)} disabled={busy || !pageReady} placeholder="Search or enter address" className="h-10 rounded-full bg-muted px-4" />
+                <Input aria-label="Browser address" type="text" inputMode="url" value={address} maxLength={4096} autoComplete="off" spellCheck={false} onChange={(event) => setAddressDraft(event.target.value)} disabled={busy || !pageReady} placeholder="Search or enter address" className="h-10 rounded-full bg-muted px-4" />
               </form>
               <DropdownMenu>
                 <DropdownMenuTrigger itemActions asChild><Button type="button" size="icon" variant="ghost" aria-label="Browser options" title="Browser options" disabled={busy || !view.available} className="size-10 shrink-0 rounded-full"><EllipsisVertical /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem aria-label={view.takenOver ? "Resume agent control" : "Take control"} onSelect={() => void act({ action: view.takenOver ? "resume" : "takeover" })}><MousePointer2 />{view.takenOver ? "Resume agent control" : "Take control"}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setTypingOpen((open) => !open)}>{typingOpen ? "Hide typing controls" : "Type into page…"}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => view.pageId && void act({ action: "press", pageId: view.pageId, key: "Enter" })} disabled={!pageReady}>Press Enter</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setPageTextOpen(true)} disabled={!view.text}><MessageSquareText />View page text</DropdownMenuItem>
+                  <DropdownMenuItem disabled={!live.control} onSelect={() => live.send({ action: live.control?.control === "mine" ? "release" : "takeover" })}>
+                    <MousePointer2 />{live.control?.control === "mine" ? "Release control" : "Take control"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={!live.control || live.control.control === "other"} onSelect={() => live.send({ action: "privacy", enabled: !live.control?.private })}>
+                    {live.control?.private ? "End private sign-in" : "Private sign-in"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem role="menuitemcheckbox" aria-checked={preference === "video"} onSelect={toggleCapture}>Encoded video</DropdownMenuItem>
+                  <DropdownMenuItem disabled={!pageReady || live.control?.private} onSelect={() => {
+                    if (!view.pageId) return;
+                    void run(async () => {
+                      const result = await playwrightBrowserApi.action(issueId, { action: "snapshot", pageId: view.pageId });
+                      setPageTextOpen(true);
+                      return { ...view, text: result.text };
+                    });
+                  }}><MessageSquareText />View page text</DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => void act({ action: "close" })} className="text-destructive focus:text-destructive"><X />Close browser session</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void run(() => playwrightBrowserApi.action(issueId, { action: "close" }))} className="text-destructive focus:text-destructive"><X />Close browser session</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            <div ref={viewportRef} className="relative flex min-h-0 flex-1 items-stretch justify-stretch overflow-hidden rounded-md bg-background" style={{ containerType: "size" }}>
-              {view.png ? <div className={`relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden ${annotating ? "cursor-crosshair" : ""}`} onPointerDown={startSelection} onPointerMove={moveSelection} onPointerUp={finishSelection} onClickCapture={(event) => {
-                if (suppressNextClickRef.current) { suppressNextClickRef.current = false; event.preventDefault(); event.stopPropagation(); }
-              }}>
-                <img ref={imageRef} src={`data:image/png;base64,${view.png}`} alt="Playwright browser page. Click the page to interact." draggable={false} className="block h-full w-full select-none object-fill" onClick={(event) => {
-                  if (annotating || busy || !view.pageId) return;
-                  const image = imageRef.current; if (!image) return;
-                  const bounds = image.getBoundingClientRect();
-                  if (!bounds.width || !bounds.height) return;
-                  const x = Math.floor((event.clientX - bounds.left) * image.naturalWidth / bounds.width);
-                  const y = Math.floor((event.clientY - bounds.top) * image.naturalHeight / bounds.height);
-                  void act({ action: "click", pageId: view.pageId, x, y });
-                }} />
+            {live.inputError && <p role="status" className="text-xs text-muted-foreground">{live.inputError}</p>}
+            {live.control?.private && <p role="status" className="text-xs text-muted-foreground">Private sign-in is on.</p>}
+            {live.fallback && <p role="status" className="text-xs text-muted-foreground">Showing live frames. Encoded video is unavailable.</p>}
+            <div ref={viewportRef} tabIndex={0} aria-label="Browser preview. Press Enter to type into the page, or Escape to return."
+              onKeyDown={(event) => {
+                if (event.target === event.currentTarget && event.key === "Enter") {
+                  event.preventDefault();
+                  keyboardRef.current?.focus();
+                }
+              }}
+              className="relative flex min-h-0 flex-1 items-stretch justify-stretch overflow-hidden rounded-md bg-background">
+              {live.preview ? <div className={cn("relative flex min-h-0 min-w-0 flex-1 touch-none items-center justify-center overflow-hidden", annotating && "cursor-crosshair")}
+                onPointerDown={(event) => {
+                  if (event.pointerType === "touch" && !annotating) touch.current = { x: event.clientX, y: event.clientY, moved: false };
+                  else { touch.current = null; startSelection(event); }
+                }}
+                onPointerMove={(event) => {
+                  const current = touch.current;
+                  if (!current || annotating) { moveSelection(event); return; }
+                  const x = current.x - event.clientX;
+                  const y = current.y - event.clientY;
+                  if (!current.moved && Math.abs(x) + Math.abs(y) < 4) return;
+                  touch.current = { x: event.clientX, y: event.clientY, moved: true };
+                  live.send({ action: "wheel", x, y });
+                }}
+                onPointerUp={finishSelection}
+                onClickCapture={(event) => {
+                  if (suppressNextClickRef.current || touch.current?.moved) {
+                    suppressNextClickRef.current = false;
+                    touch.current = null;
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
+                }}>
+                {live.preview.mode === "video"
+                  ? <video ref={videoRef} src={live.preview.url} aria-label="Browser page" muted playsInline
+                      className="block h-full w-full select-none object-fill" onClick={(event) => pageClick(event)} onContextMenu={(event) => { event.preventDefault(); pageClick(event, "right"); }} />
+                  : <img ref={imageRef} src={live.preview.url} alt="Browser page" draggable={false}
+                      className="block h-full w-full select-none object-fill" onClick={(event) => pageClick(event)} onContextMenu={(event) => { event.preventDefault(); pageClick(event, "right"); }} />}
                 {shownSelection && <div aria-label="Annotation selection" className="pointer-events-none absolute border-2 border-primary bg-primary/10" style={shownSelection} />}
                 {annotating && <div className="pointer-events-none absolute inset-x-0 top-0 bg-background/90 px-3 py-2 text-center text-sm text-foreground">Drag to select the area you want to annotate</div>}
-              </div> : <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">{busy ? "Opening browser…" : "Browser preview unavailable. Refresh the page to retry."}</div>}
+              </div> : <div role="status" className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">{{
+                private: "This tab is in private sign-in.",
+                unavailable: "Browser host unavailable.",
+                ended: "The browser session ended.",
+                ready: "Waiting for a browser frame…",
+                connecting: "Connecting to browser…",
+              }[live.status]}</div>}
+              <textarea ref={keyboardRef} aria-label="Type into browser page" tabIndex={-1} autoComplete="off" autoCapitalize="off" spellCheck={false}
+                className="sr-only"
+                onKeyDown={pageKey}
+                onCompositionEnd={(event) => {
+                  if (event.data) live.send({ action: "text", text: event.data.slice(0, 2000) });
+                  event.currentTarget.value = "";
+                }}
+                onInput={(event) => {
+                  if ((event.nativeEvent as InputEvent).isComposing) return;
+                  const target = event.currentTarget;
+                  if (target.value) live.send({ action: "text", text: target.value.slice(0, 2000) });
+                  target.value = "";
+                }} />
             </div>
-            {typingOpen && view.available && <form className="flex shrink-0 items-center gap-2" aria-label="Page typing controls" onSubmit={(event) => {
-              event.preventDefault(); if (view.pageId && text) void act({ action: "type", pageId: view.pageId, text });
-            }}><Input aria-label="Text to type in browser" value={text} maxLength={2000} autoComplete="off" spellCheck={false} onChange={(event) => setText(event.target.value)} disabled={busy || !pageReady} placeholder="Text to type…" className="h-9" /><Button size="sm" disabled={busy || !pageReady || !text}>Type</Button></form>}
             <Dialog open={annotationOpen} onOpenChange={(open) => { if (!savingAnnotation) { setAnnotationOpen(open); if (!open) { setSelection(null); setAnnotation(""); } } }}>
               <DialogContent>
                 <DialogHeader><DialogTitle>Annotate page</DialogTitle><DialogDescription className="truncate">{view.title || view.url || "Selected browser area"}</DialogDescription></DialogHeader>

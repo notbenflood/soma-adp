@@ -18,6 +18,7 @@ Agent access: [companion](../agent-access-map/tasks.md).
 - `organize`: `tasks/organize` — filter, sort, group, and navigate tasks without losing the selected context.
 - `properties`: `tasks/properties` — change status, priority, assignee, project, and relationships where authorized.
 - `discussion`: `tasks/discussion` — persist comments, references, and files on the task.
+- `browser`: `tasks/browser` — open the task’s hosted tabs and interact through the Browser view.
 - `completion`: `tasks/completion` — distinguish backlog, active work, review, blocked, done, and cancelled outcomes. Task owners complete verified work with **Done**. Parent agents review child results before completing their parent task. A manual **Done** archives the task for the operator. Agent-completed work stays available in the inbox.
 - `privacy`: `tasks/privacy` — create private tasks, share or revoke access, and inspect parent/project inheritance before changing visibility.
 
@@ -34,6 +35,12 @@ Open `/issues` or a project’s Issues view; legacy `/tasks` links redirect.
 ### `task-detail`
 
 Open `/issues/:issueId` from a row, mention, or direct link. The main thread opens on Chat. Use **+** in the task side panel to add **Activity** or **Related work** on desktop or mobile. The panel remembers its open tabs per user and task. A continuation summary link opens Activity and focuses the handoff.
+
+### `task-browser`
+
+Open a task and use **New browser tab** beside Task or Chat. Select a tab to watch it
+and click or type in its page. Use the Browser menu to take control, start private
+sign-in, or select **Encoded video** for this tab.
 
 ### `task-sharing`
 
@@ -136,6 +143,16 @@ and verify that fresh instructions can supersede it. Explicit Stop must still
 cancel active work. The [comment route regressions](../../server/src/__tests__/issue-comment-reopen-routes.test.ts)
 and [HTTP/process and interrupted-cancellation tests](../../server/src/__tests__/issue-scheduled-retry-routes.test.ts)
 cover these boundaries locally; deployed runner acceptance remains separate.
+
+### `task-browser`
+
+Use a disposable task, configured isolated browser host, and two signed-in viewers.
+Select different tabs, reconnect with a synthetic unsaved form, and switch modes
+while the same viewer is typing. Close the task workspace and check that the stream
+and tab input end. Record the selected workspace, actual host and driver, capture
+mode and compatibility fallback. See
+[workspace UI coverage](../../ui/src/components/task-detail/TaskWorkspace.test.tsx)
+and [route authorization](../../server/src/routes/playwright-browser.test.ts).
 
 ### `task-sharing`
 

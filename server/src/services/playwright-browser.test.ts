@@ -166,4 +166,29 @@ describe("shared Playwright browser adapter", () => {
     const service = createPlaywrightBrowserService(async () => new Response("disabled", { status: 503 }));
     await expect(service.open(owner)).rejects.toMatchObject({ status: 503, message: "Shared Playwright service is disabled or unavailable" });
   });
+  it("retires the matching workspace and rejects input for the former session", async () => {
+    process.env.PLAYWRIGHT_PAPERCLIP_ADAPTER_TOKEN = "p".repeat(40);
+    let ordinal = 0;
+    const request = vi.fn(async (url: string | URL | Request) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/v1/sessions") return Response.json({
+        sessionId: `session-${++ordinal}`, viewerToken: "viewer", capabilityToken: "agent",
+      });
+      return Response.json({ ok: true, tabs: [] });
+    });
+    const service = createPlaywrightBrowserService(request as unknown as typeof fetch);
+    const unrelated = { ...owner, issueId: "other-task", workspaceId: "other-workspace" };
+    const other = await service.open(unrelated);
+    const first = await service.open(owner);
+    await service.retireWorkspace(owner.companyId, owner.workspaceId);
+    expect(request).toHaveBeenCalledWith(
+      `http://127.0.0.1:8765/v1/sessions/${first.sessionId}/close`,
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(await service.tabs(unrelated)).toMatchObject({ sessionId: other.sessionId });
+    const replacement = await service.open(owner);
+    await expect(service.input(owner, { sessionId: first.sessionId, pageId: "page" }, {}, "viewer")).rejects.toMatchObject({ status: 409 });
+    expect(await service.tabs(owner)).toMatchObject({ sessionId: replacement.sessionId });
+  });
+
 });

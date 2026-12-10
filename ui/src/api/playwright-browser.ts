@@ -1,4 +1,4 @@
-import { api } from "./client";
+import { api, requestResponse } from "./client";
 
 export type PlaywrightBrowserAction =
   | { action: "open" | "takeover" | "resume" | "close" }
@@ -28,6 +28,8 @@ export interface PlaywrightBrowserView {
   title?: string;
   text?: string;
   takenOver?: boolean;
+  ended?: boolean;
+  unavailable?: boolean;
 }
 
 const path = (issueId: string) =>
@@ -40,8 +42,36 @@ export const playwrightBrowserApi = {
     api.get<PlaywrightBrowserView>(`${path(issueId)}/tabs`, { cache: "no-store", signal }),
   createTab: (issueId: string) =>
     api.post<PlaywrightBrowserView>(`${path(issueId)}/tabs`, {}),
-  closeTab: (issueId: string, pageId: string) =>
-    api.delete<PlaywrightBrowserView>(`${path(issueId)}/tabs/${encodeURIComponent(pageId)}`),
-  action: (issueId: string, input: PlaywrightBrowserAction) =>
-    api.post<PlaywrightBrowserView>(`${path(issueId)}/actions`, input),
+  closeTab: (issueId: string, pageId: string, viewer?: string) =>
+    api.delete<PlaywrightBrowserView>(`${path(issueId)}/tabs/${encodeURIComponent(pageId)}`, undefined, viewer ? { headers: viewerHeaders(viewer) } : undefined),
+  action: (issueId: string, input: PlaywrightBrowserAction, signal?: AbortSignal) =>
+    api.post<PlaywrightBrowserView>(`${path(issueId)}/actions`, input, { signal }),
+};
+
+export type BrowserCaptureMode = "frames" | "video";
+
+export type BrowserControl = { epoch: number; control: "mine" | "other" | "free"; private: boolean };
+
+export type BrowserInput =
+  | { action: "takeover" | "release" | "back" | "forward" | "refresh" }
+  | { action: "privacy"; enabled: boolean }
+  | { action: "pointer"; x: number; y: number; button: "left" | "middle" | "right"; count: number }
+  | { action: "wheel"; x: number; y: number }
+  | { action: "key"; key: string }
+  | { action: "text"; text: string }
+  | { action: "navigate"; url: string };
+
+export type BrowserBinding = { sessionId: string; pageId: string; connection: string };
+
+function viewerHeaders(viewer: string) {
+  return { "X-Paperclip-Browser-Viewer": viewer };
+}
+
+export const playwrightBrowserLiveApi = {
+  watch: (issueId: string, binding: BrowserBinding, mode: BrowserCaptureMode, viewer: string, signal: AbortSignal) =>
+    requestResponse(`${path(issueId)}/live?${new URLSearchParams({ ...binding, mode })}`, {
+      headers: viewerHeaders(viewer), cache: "no-store", signal,
+    }),
+  input: (issueId: string, binding: BrowserBinding, input: BrowserInput, guard: { epoch: number; sequence: number }, viewer: string, signal: AbortSignal) =>
+    api.post<BrowserControl>(`${path(issueId)}/input`, { ...binding, ...input, ...guard }, { signal, headers: viewerHeaders(viewer) }),
 };
