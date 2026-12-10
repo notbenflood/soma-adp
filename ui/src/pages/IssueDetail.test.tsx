@@ -629,8 +629,8 @@ vi.mock("@/components/ui/popover", () => ({
   ),
 }));
 
-vi.mock("@/components/task-detail/TaskBrowserDialog", () => ({
-  TaskBrowserDialog: () => <button type="button" aria-label="Open task browser" />,
+vi.mock("@/components/task-detail/TaskWorkspace", () => ({
+  TaskWorkspace: ({ children }: { children: ReactNode }) => children,
 }));
 
 vi.mock("@/components/ui/dialog", () => ({

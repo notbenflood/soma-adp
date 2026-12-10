@@ -22,7 +22,7 @@ import { ExecutionBlockerNotice } from "../components/ExecutionBlockerNotice";
 import type { TaskComposerPause } from "../components/task-chat/TaskChatPausedTakeover";
 import { TaskDetailTasksPanel } from "@/components/task-detail/TaskDetailTasksPanel";
 import { TaskThreadActions } from "@/components/task-detail/TaskThreadActions";
-import { TaskBrowserDialog } from "@/components/task-detail/TaskBrowserDialog";
+import { TaskWorkspace } from "@/components/task-detail/TaskWorkspace";
 import { EmailThreadProvider } from "../components/EmailMessageCard";
 import { EmailTaskActivity } from "../components/EmailTaskActivity";
 import { TaskChatScrollNavigation, taskChatScrollEntry } from "@/components/task-chat/scroll-navigation";
@@ -6864,7 +6864,6 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
         >
           Rename task
         </Button>
-        {isMobile && <TaskBrowserDialog key={issue.id} companyId={issue.companyId} issueId={issue.id} />}
         {/* PAP-411: priority UI hidden behind SHOW_TASK_PRIORITY_UI. */}
         {SHOW_TASK_PRIORITY_UI && (
           <PriorityIcon
@@ -7176,6 +7175,13 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
         onClose={() => setRenameOpen(false)}
       /> : null}
       <TextAttachmentContext.Provider value={handleOpenTextAttachment}><IssueGalleryContext.Provider value={openIssueGallery}>
+      <TaskWorkspace
+        key={`${issue.companyId}:${issue.id}`}
+        companyId={issue.companyId}
+        issueId={issue.id}
+        enabled={!conversation || !!conversation.issue}
+        mobile={isMobile}
+      >
         <div
           data-task-chat-shell={""}
           className={
@@ -7735,6 +7741,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
           ) : null}
           <ScrollToBottom />
         </div>
+      </TaskWorkspace>
       </IssueGalleryContext.Provider></TextAttachmentContext.Provider>
     </FileViewerProvider>
   );

@@ -3,7 +3,6 @@ import type { Project, SidebarIssue } from "@paperclipai/shared";
 import { useAccountIdentity } from "@/api/companies-query";
 import { useTaskNavigationFeed } from "@/hooks/useTaskNavigationFeed";
 import { NativeTaskNavigationMenu } from "../TaskNavigationMenus";
-import { TaskBrowserDialog } from "./TaskBrowserDialog";
 
 export function TaskThreadActions({ task, projects, canManage, hasChildren }: {
   task: SidebarIssue;
@@ -19,7 +18,6 @@ export function TaskThreadActions({ task, projects, canManage, hasChildren }: {
 
   return (
     <div className="flex items-center gap-1">
-      <TaskBrowserDialog companyId={task.companyId} issueId={task.id} />
       <NativeTaskNavigationMenu
         task={task}
         tasks={rows}

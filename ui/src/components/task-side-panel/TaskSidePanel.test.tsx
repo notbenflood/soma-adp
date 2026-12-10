@@ -15,7 +15,6 @@ import {
   writeTaskSidePanelState,
 } from "@/lib/task-side-panel-state";
 import { TaskSidePanel } from "./TaskSidePanel";
-import { TaskBrowserDialog } from "../task-detail/TaskBrowserDialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,19 +26,6 @@ class ResizeObserverStub {
 
 (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
 
-const browserFixture = vi.hoisted(() => {
-  const state = { available: false };
-  return {
-    state,
-    playwrightCurrent: vi.fn(async (_issueId: string, _signal?: AbortSignal) => ({ available: false })),
-    playwrightTabs: vi.fn(async () => ({ available: state.available, tabs: state.available ? [{ pageId: "page-1", url: "about:blank", title: "" }] : [] })),
-    playwrightAction: vi.fn(async (_issueId: string, input: { action: string }) => {
-      if (input.action === "open") state.available = true;
-      return { available: true };
-    }),
-  };
-});
-vi.mock("@/api/playwright-browser", () => ({ playwrightBrowserApi: { current: browserFixture.playwrightCurrent, tabs: browserFixture.playwrightTabs, action: browserFixture.playwrightAction } }));
 const fixture = vi.hoisted(() => ({
   documents: [] as IssueDocument[] | undefined,
   plan: null as IssueDocument | null | undefined,
@@ -144,10 +130,6 @@ describe("TaskSidePanel", () => {
 
   beforeEach(() => {
     window.localStorage.clear();
-    browserFixture.state.available = false;
-    browserFixture.playwrightTabs.mockClear();
-    browserFixture.playwrightCurrent.mockClear();
-    browserFixture.playwrightAction.mockClear();
     fixture.documents = [];
     fixture.plan = null;
     routeFixture.location.search = "";
@@ -217,24 +199,13 @@ describe("TaskSidePanel", () => {
     expect(container.querySelector("[data-artifact-upload-slot]")).toBeNull();
   });
 
-  it("keeps the Browser in a task dialog outside the native sidebar", async () => {
-    await render(<>{panel({ streamlinedTabs: true })}<TaskBrowserDialog companyId="company-1" issueId="task-1" /></>);
+  it("offers native tabs without browser or terminal tools", async () => {
+    await render(panel({ streamlinedTabs: true }));
     const launcher = container.querySelector<HTMLButtonElement>('button[aria-label="Open a new tab"]');
     await act(async () => launcher?.click());
     const options = Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'));
-    expect(options.some(item => item.textContent?.includes("Browser"))).toBe(false);
-    expect(options.some(item => item.textContent?.includes("Artifacts"))).toBe(true);
-    expect(browserFixture.playwrightTabs).not.toHaveBeenCalled();
-    await act(async () => launcher?.click());
-
-    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Open task browser"]')?.click());
-    const dialog = document.body.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain("Task browser");
-    expect(dialog?.querySelector('input[aria-label="Browser address"]')).not.toBeNull();
-    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Properties");
-    expect(browserFixture.playwrightTabs).toHaveBeenCalledWith("task-1");
-    await vi.waitFor(() => expect(browserFixture.playwrightAction.mock.calls.map(([, input]) => input.action))
-      .toEqual(expect.arrayContaining(["open", "screenshot", "snapshot"])));
+    expect(options.some((item) => /Browser|Terminal/.test(item.textContent ?? ""))).toBe(false);
+    expect(options.some((item) => item.textContent?.includes("Artifacts"))).toBe(true);
   });
 
   it("opens, deduplicates, switches and closes text attachment tabs", async () => {
