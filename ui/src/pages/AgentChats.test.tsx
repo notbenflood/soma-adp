@@ -43,7 +43,7 @@ vi.mock("@/components/AgentAvatar", () => ({ AgentAvatar: () => null }));
 let root: Root;
 let container: HTMLDivElement;
 const agent = (id: string, companyId = "company-a") => ({
-  id, companyId, name: id, urlKey: `${id}-slug`, role: "engineer", status: "idle",
+  id, companyId, name: id, urlKey: `${id}-slug`, role: "worker", status: "idle",
 } as Agent);
 
 async function render() {

@@ -182,7 +182,7 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
       id: agentId,
       companyId,
       name: "Monitor Bot",
-      role: "engineer",
+      role: "worker",
       status: input?.agentStatus ?? "active",
       adapterType: "process",
       adapterConfig: {
@@ -507,7 +507,7 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
       id: participantAgentId,
       companyId,
       name: "Quota-limited reviewer",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "process",
       adapterConfig: {

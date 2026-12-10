@@ -163,7 +163,7 @@ describe("remote connector lifecycle", () => {
   });
   it("renews expired discovery sessions and requires an explicit retry after an expired execution session", async () => {
     const org = await company();
-    const [agent] = await db.insert(agents).values({ companyId: org.id, name: "Session tester", role: "engineer", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
+    const [agent] = await db.insert(agents).values({ companyId: org.id, name: "Session tester", role: "worker", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }).returning();
     let initialized = 0;
     const expired = new Set<string>();
     const calls: string[] = [];
@@ -236,7 +236,7 @@ describe("remote connector lifecycle", () => {
   });
   it("enforces agent and action permissions before dispatch, and preserves provider resume after Paperclip approval", async () => {
     const org = await company();
-    const [allowed, denied] = await db.insert(agents).values(["Allowed", "Denied"].map((name) => ({ companyId: org.id, name, role: "engineer", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }))).returning();
+    const [allowed, denied] = await db.insert(agents).values(["Allowed", "Denied"].map((name) => ({ companyId: org.id, name, role: "worker", adapterType: "process", adapterConfig: {}, runtimeConfig: {} }))).returning();
     const calls: { name: string; arguments: unknown; session: string | null }[] = [];
     const send = async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body));

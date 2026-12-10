@@ -190,7 +190,7 @@ describeEmbeddedPostgres("decision training", () => {
       id: agentId,
       companyId: seeded.companyId,
       name: "Decision agent",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
       runtimeConfig: {},

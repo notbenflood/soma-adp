@@ -126,7 +126,7 @@ export function AgentBasicsDialog({
         // This adapter is provisional; the setup hold prevents execution.
         agent = await agentsApi.create(companyId, {
           setupId: setupId.current, name: name.trim(), appearance: appearanceDraft.appearance,
-          role: existing.length ? "general" : "ceo", ...(leader ? { reportsTo: leader.id } : {}),
+          role: existing.length ? "worker" : "ceo", ...(leader ? { reportsTo: leader.id } : {}),
           adapterType: provisionalAdapter === "copilot_runtime" ? "paperclip_runner" : provisionalAdapter,
           ...(provisionalAdapter === "copilot_runtime" ? { adapterConfig: { provider: "acpx", acpxAgent: "copilot" } } : {}),
           metadata: { setupAdapterPending: true },

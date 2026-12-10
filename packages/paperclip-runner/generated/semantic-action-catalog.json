@@ -1251,20 +1251,12 @@
           "type": "string"
         },
         "role": {
-          "default": "general",
+          "default": "worker",
           "enum": [
             "ceo",
-            "cto",
-            "cmo",
-            "cfo",
-            "security",
-            "engineer",
-            "designer",
-            "pm",
-            "qa",
-            "devops",
-            "researcher",
-            "general"
+            "manager",
+            "worker",
+            "advisor"
           ]
         },
         "title": {

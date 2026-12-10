@@ -583,7 +583,7 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
     // Capture the existing scheduling boundary without launching a paid/local agent.
     const wake = vi.spyOn(assignmentWakeups, "queueIssueAssignmentWakeup").mockResolvedValue(null);
     try {
-      const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Researcher", role: "researcher", adapterType: "process", status: "idle", runtimeConfig: { heartbeat: { wakeOnDemand: false } } }).returning();
+      const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Researcher", role: "worker", adapterType: "process", status: "idle", runtimeConfig: { heartbeat: { wakeOnDemand: false } } }).returning();
       const api = express.Router(); api.use(boardMutationGuard());
       api.use(issueRoutes(db, createStorageService(createLocalDiskStorageProvider("/tmp/paperclip-public-mcp-unused-storage"))));
       api.use(activityRoutes(db));

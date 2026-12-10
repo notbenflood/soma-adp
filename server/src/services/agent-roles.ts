@@ -2,9 +2,9 @@ import { isDeepStrictEqual } from "node:util";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { agents, companyMemberships, companySkillPolicies, heartbeatRuns, issueAgentRolePins, issues, principalPermissionGrants, type Db } from "@paperclipai/db";
 import {
-  AGENT_ROLES, PERMISSION_KEYS, isUuidLike, skillPolicyDocumentSchema,
+  AGENT_ROLES, PERMISSION_KEYS, isAgentRole, isUuidLike, skillPolicyDocumentSchema,
   lowTrustReviewPresetPolicySchema, trustAuthorizationPolicySchema, trustPresetSchema,
-  type AgentRole, type AgentRoleBaseline, type AgentRoleConflict, type AgentRoleGrant, type AgentRoleSummary,
+  type AgentRoleBaseline, type AgentRoleConflict, type AgentRoleGrant, type AgentRoleSummary,
 } from "@paperclipai/shared";
 import { agentRoleCanDelegate, normalizeAgentPermissions } from "../lib/agent-permissions.js";
 import { resolveCoreTrustPreset } from "./trust-preset-resolver.js";
@@ -24,7 +24,6 @@ type RoleMember = {
   skillPolicy: { schemaVersion: number; defaultEffect: string; rules: unknown } | null;
 };
 
-const supportedRoles = new Set<string>(AGENT_ROLES);
 const supportedGrants = new Set<string>(PERMISSION_KEYS);
 const topPolicyKeys = new Set(["trustPreset", "reviewPreset", "authorizationPolicy"]);
 const knownPermissions = new Set(["canCreateAgents", "canCreateSkills", "canAssignTasks", ...topPolicyKeys]);
@@ -162,21 +161,21 @@ export async function listAgentRoles(db: Db, companyId: string): Promise<AgentRo
 }
 
 export async function matchedAgentRole(db: ReadDb, companyId: string, role: string, excludeAgentId?: string) {
-  if (!supportedRoles.has(role)) return null;
+  if (!isAgentRole(role)) return null;
   const members = (await loadRoster(db, companyId, role)).filter(agent => agent.id !== excludeAgentId && isRoleMember(agent));
   const match = compareRole(companyId, members);
   if (excludeAgentId && match.individuallyScoped) return null;
   return match.baseline;
 }
 
-export type IssueRolePin = AgentRoleBaseline & { version: 1; role: AgentRole };
+export type IssueRolePin = AgentRoleBaseline & { version: 1; role: string };
 
 async function captureAssignment(db: ReadDb, companyId: string, agentId: string): Promise<IssueRolePin | null> {
   const members = (await loadRoster(db, companyId, undefined, agentId)).filter(isRoleMember);
   const agent = members.find(member => member.id === agentId);
-  if (!agent || !supportedRoles.has(agent.role)) return null;
+  if (!agent || !isAgentRole(agent.role)) return null;
   const { baseline } = compareRole(companyId, members);
-  return baseline && { ...baseline, version: 1, role: agent.role as AgentRole };
+  return baseline && { ...baseline, version: 1, role: agent.role };
 }
 
 type AssignmentIssue = Pick<typeof issues.$inferSelect, "id" | "companyId" | "assigneeAgentId" | "assigneeUserId">;
@@ -199,8 +198,14 @@ export async function settleIssueRolePin(tx: Tx, issue: AssignmentIssue) {
   if (removed && issue.assigneeAgentId) await initializeIssueRolePin(tx, issue);
 }
 
+// These values were valid when version 1 pins were written. Runtime review
+// and skill checks keep the pinned role subject across the roster upgrade.
+const historicalPinRoles = new Set([
+  "cto", "cmo", "cfo", "security", "engineer", "designer", "pm", "qa", "devops", "researcher", "general",
+]);
+
 function parsePin(value: Record<string, unknown> | null | undefined): IssueRolePin | null {
-  if (value?.version !== 1 || typeof value.role !== "string" || !supportedRoles.has(value.role) ||
+  if (value?.version !== 1 || typeof value.role !== "string" || (!isAgentRole(value.role) && !historicalPinRoles.has(value.role)) ||
       typeof value.canDelegate !== "boolean" || typeof value.canCreateSkills !== "boolean" ||
       typeof value.canCreateAgents !== "boolean" || !object(value.policy) || !Array.isArray(value.grants)) return null;
   const trustPreset = trustPresetSchema.safeParse(value.trustPreset);
@@ -208,7 +213,7 @@ function parsePin(value: Record<string, unknown> | null | undefined): IssueRoleP
     (grant.scope !== null && !object(grant.scope)) ||
     (grant.selfSubtree !== undefined && (grant.selfSubtree !== true || grant.permissionKey !== "tasks:assign_scope")))) return null;
   return {
-    version: 1, role: value.role as AgentRole, canDelegate: value.canDelegate, canCreateAgents: value.canCreateAgents,
+    version: 1, role: value.role, canDelegate: value.canDelegate, canCreateAgents: value.canCreateAgents,
     canCreateSkills: value.canCreateSkills, trustPreset: trustPreset.data, policy: value.policy as Record<string, unknown>,
     grants: value.grants,
   };

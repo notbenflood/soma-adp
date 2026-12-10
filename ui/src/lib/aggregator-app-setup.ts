@@ -19,7 +19,7 @@ export function aggregatorSetupAgent(agents: SetupAgent[]) {
     }
     return seen.size - 1;
   };
-  const leadership: Partial<Record<Agent["role"], number>> = { ceo: 0, cto: 1, cfo: 2, cmo: 3 };
+  const leadership: Partial<Record<Agent["role"], number>> = { ceo: 0, manager: 1 };
   const createdAt = (agent: SetupAgent) => {
     const time = new Date(agent.createdAt).getTime();
     return Number.isFinite(time) ? time : Number.MAX_SAFE_INTEGER;

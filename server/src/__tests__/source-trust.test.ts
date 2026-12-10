@@ -128,7 +128,7 @@ describeEmbeddedPostgres("resolveActorSourceTrustForIssue", () => {
       .values({
         companyId,
         name: `Agent ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},

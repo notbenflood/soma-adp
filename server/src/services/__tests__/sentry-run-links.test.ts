@@ -33,7 +33,7 @@ it.skipIf(!support.supported)("resolves saved task links and rejects foreign com
     const companyId = company!.id;
     companyIds.push(companyId);
     const [agent] = await db.insert(agents).values({
-      companyId, name: "Fixture", role: "engineer", adapterType: "codex_local",
+      companyId, name: "Fixture", role: "worker", adapterType: "codex_local",
     }).returning();
     const agentId = agent!.id;
     const [task] = await db.insert(issues).values({ companyId, title: "Fixture task", identifier: taskIdentifier }).returning();

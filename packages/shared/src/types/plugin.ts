@@ -279,8 +279,8 @@ export interface PluginManagedAgentDeclaration {
   agentKey: string;
   /** Suggested visible agent name. */
   displayName: string;
-  /** Optional suggested role. Defaults to `general`. */
-  role?: AgentRole | string;
+  /** Optional suggested role. Defaults to `worker`. */
+  role?: AgentRole;
   /** Optional suggested title shown in agent surfaces. */
   title?: string | null;
   /** Optional icon for agent list/detail surfaces. */

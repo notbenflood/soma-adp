@@ -249,7 +249,7 @@ describeEmbeddedPostgres("heartbeat runtime skill version pins", () => {
         id: firstAgentId,
         companyId,
         name: "Pinned V1",
-        role: "engineer",
+        role: "worker",
         status: "idle",
         adapterType: TEST_ADAPTER_TYPE,
         adapterConfig: {
@@ -264,7 +264,7 @@ describeEmbeddedPostgres("heartbeat runtime skill version pins", () => {
         id: secondAgentId,
         companyId,
         name: "Pinned V2",
-        role: "engineer",
+        role: "worker",
         status: "idle",
         adapterType: TEST_ADAPTER_TYPE,
         adapterConfig: {
@@ -387,7 +387,7 @@ describeEmbeddedPostgres("heartbeat runtime skill version pins", () => {
       id: agentId,
       companyId,
       name: "Runtime MCP Capture",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: TEST_ADAPTER_TYPE,
       adapterConfig: {},

@@ -50,7 +50,7 @@ const credential = "unikraft-fixture-token";
     const connected = await service.connectGalleryApp(company.id, { galleryKey: "unikraft", methodKey: "api-token",
       ...(options.personal ? { grantKind: "user" as const } : {}), ...(options.metro ? { configValues: { metro: options.metro } } : {}),
       credentialValues: { "credentials.authorization": credential } }, actor);
-    const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Operator", role: "engineer", adapterType: "process" }).returning();
+    const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Operator", role: "worker", adapterType: "process" }).returning();
     await service.finishGalleryAppConnection(company.id, connected.connectionId, { enabledCatalogEntryIds: connected.catalog.map(c => c.id),
       askFirstCatalogEntryIds: [], access: { agentIds: [agent.id] } }, actor);
     const [issue] = await db.insert(issues).values({ companyId: company.id, title: "Provider work", assigneeAgentId: agent.id }).returning();

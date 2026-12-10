@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AGENT_ROLES } from "./constants.js";
 import type { AgentLifecycleState } from "./types/agent-lifecycle.js";
 import type { MuseStopBoundary } from "./muse-protocol.js";
 
@@ -26,7 +27,11 @@ export interface MusePairing {
   setupInstruction: string; assetVersion: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 }
 export interface MuseVerifyResult { bindingId: string; generation: number; revision: number; expiresAt: string; status: "pending" }
-export interface MuseInvitationInput { name: string; role: string }
+export const createMuseInvitationSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  role: z.enum(AGENT_ROLES).default("worker"),
+}).strict();
+export type MuseInvitationInput = z.input<typeof createMuseInvitationSchema>;
 export interface MusePairingInput { replaceBindingId?: string; expectedRevision?: number }
 export interface MuseVerifyInput { bindingId: string; generation: number; expectedRevision: number }
 export interface MuseRevokeInput extends MuseVerifyInput {}

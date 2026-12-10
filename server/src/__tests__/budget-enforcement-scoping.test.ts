@@ -28,8 +28,8 @@ const support = await getEmbeddedPostgresTestSupport();
     const projectId = randomUUID(), runId = randomUUID(), sourceId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Budget live", issuePrefix: "BLIVE" });
     await db.insert(agents).values([
-      { id: agentId, companyId, name: "Running", role: "engineer", status: "active", adapterType: "process" },
-      { id: otherAgentId, companyId, name: "Unrelated idle", role: "engineer", status: "idle", adapterType: "process" },
+      { id: agentId, companyId, name: "Running", role: "worker", status: "active", adapterType: "process" },
+      { id: otherAgentId, companyId, name: "Unrelated idle", role: "worker", status: "idle", adapterType: "process" },
     ]);
     await db.insert(projects).values({ id: projectId, companyId, name: "Scoped project", status: "in_progress" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "on_demand", status: "running",

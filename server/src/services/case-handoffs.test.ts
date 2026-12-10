@@ -52,8 +52,8 @@ describe("durable case handoffs", () => {
     await db.insert(companies).values({ id: companyId, name: "Factory", issuePrefix: `F${companyId.slice(0, 6)}` });
     await db.insert(agents).values([
       { id: triage, companyId, name: "Triage", role: "ceo", status: "active", adapterType: "process" },
-      { id: engineer, companyId, name: "Engineer", role: "engineer", status: "active", adapterType: "process", reportsTo: triage },
-      { id: verifier, companyId, name: "Verifier", role: "engineer", status: "active", adapterType: "process", reportsTo: triage },
+      { id: engineer, companyId, name: "Engineer", role: "worker", status: "active", adapterType: "process", reportsTo: triage },
+      { id: verifier, companyId, name: "Verifier", role: "worker", status: "active", adapterType: "process", reportsTo: triage },
     ]);
     const service = caseHandoffService(db);
     const input = { idempotencyKey: randomUUID(), case: { create: { caseType: "work", title: "Implement the feature", summary: "Overall objective", fields: { acceptance: "Verified" } } },

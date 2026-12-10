@@ -33,7 +33,7 @@ export async function createPluginWorkspaceFixture(
     id: agentId,
     companyId,
     name: "Worker",
-    role: "engineer",
+    role: "worker",
     status: "idle",
     adapterType: "paperclip_runner",
   });

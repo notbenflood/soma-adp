@@ -43,7 +43,7 @@ describePostgres("heartbeat agent status", () => {
   async function seed(status = "interrupted") {
     const companyId = randomUUID(), agentId = randomUUID(), runId = randomUUID(), issueId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Status recovery", issuePrefix: `T${companyId.slice(0, 6)}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "engineer",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "worker",
       status: "running", adapterType: "process", runtimeConfig: { heartbeat: { enabled: false } },
       lastHeartbeatAt: null, updatedAt: old(), createdAt: old() });
     await db.insert(issues).values({ id: issueId, companyId, title: "Finished work", status: "done" });

@@ -54,8 +54,9 @@ function measureWorkspaceAuthorization<T>(phase: Extract<ExecutionPhase, `author
 
 // Verified server callers use object identity so a request body cannot supply this scope.
 export const boardApprovedAgentMutationScope = Object.freeze({});
-// Only the external broker's binding-verified self intake can use this scope.
-const boundExternalSelfIntakeScope = Object.freeze({});
+// Binding-verified intake can create an unassigned task or assign it to the bound agent.
+const boundExternalIntake = Symbol("boundExternalIntake");
+const boundExternalSelfIntakeScope = Object.freeze({ [boundExternalIntake]: true });
 
 function isBoardApprovedAgentMutation(input: {
   actor: AuthorizationActor;
@@ -2141,7 +2142,7 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
 
     rolePin = await loadRolePin(input.actor);
     if (input.action === "tasks:assign" &&
-        input.scope !== boundExternalSelfIntakeScope &&
+        !(input.scope && boundExternalIntake in input.scope) &&
         !agentRoleCanDelegate(rolePin?.role ?? actorAgent.role)) {
       return deny({
         action: input.action,
@@ -2764,6 +2765,29 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
     });
   }
 
+  function decideBoundExternalTaskIntake(input: {
+    companyId: string;
+    agentId: string;
+    authorizingUserId: string;
+    projectId: string | null;
+    parentIssueId: string | null;
+    assignToSelf: boolean;
+  }): Promise<AuthorizationDecision> {
+    const target = {
+      projectId: input.projectId,
+      parentIssueId: input.parentIssueId,
+      assigneeAgentId: input.assignToSelf ? input.agentId : null,
+      assigneeUserId: null,
+    };
+    const scope = { ...target, [boundExternalIntake]: true };
+    return decide({
+      actor: { type: "agent", companyId: input.companyId, agentId: input.agentId, authorizingUserId: input.authorizingUserId },
+      action: "tasks:assign",
+      resource: { type: "issue", companyId: input.companyId, ...target },
+      scope,
+    });
+  }
+
   // A candidate filter only: project policies and responsible-user grants are
   // still evaluated by decide(). Project policies can contribute an additional
   // root/project scope, so the query must also retain projects with such policy.
@@ -2805,6 +2829,7 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
   return {
     decide,
     decideBoundExternalSelfIntake,
+    decideBoundExternalTaskIntake,
     decideReads,
     decideReadsForActors,
     projectDiscoveryCandidateIds,

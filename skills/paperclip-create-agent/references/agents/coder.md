@@ -5,7 +5,7 @@ Use this template when hiring software engineers who implement code, debug issue
 ## Recommended Role Fields
 
 - `name`: `Coder`, `CodexCoder`, `ClaudeCoder`, or a model/tool-specific name
-- `role`: `engineer`
+- `role`: `worker`
 - `title`: `Software Engineer`
 - `icon`: `code`
 - `capabilities`: `Implements coding tasks, writes and edits code, debugs issues, adds focused tests, and coordinates with QA and engineering leadership.`

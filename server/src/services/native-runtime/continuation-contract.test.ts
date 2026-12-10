@@ -50,7 +50,7 @@ const support = await getEmbeddedPostgresTestSupport();
           id: agentId,
           companyId,
           name: "Executor",
-          role: "engineer",
+          role: "worker",
           adapterType: "paperclip_runner",
         });
       const [task] = await db

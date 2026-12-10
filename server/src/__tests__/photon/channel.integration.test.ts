@@ -121,7 +121,7 @@ describe("iMessage Photon channel control plane", () => {
       id: agentId,
       companyId,
       name: "Photon Agent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "paperclip_runner",
       adapterConfig: {},

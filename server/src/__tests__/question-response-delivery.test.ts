@@ -114,7 +114,7 @@ describeEmbeddedPostgres("question response delivery", () => {
       id: agentId,
       companyId,
       name: "Runner",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: args.adapterType ?? "codex_local",
       adapterConfig: {},
@@ -123,7 +123,7 @@ describeEmbeddedPostgres("question response delivery", () => {
     });
     const assigneeAgentId = args.historicalSourceOwner
       ? (await db.insert(agents).values({
-        companyId, name: "Current owner", role: "engineer", status: "active", adapterType: "codex_local",
+        companyId, name: "Current owner", role: "worker", status: "active", adapterType: "codex_local",
       }).returning({ id: agents.id }))[0]!.id
       : agentId;
     await db.insert(goals).values({

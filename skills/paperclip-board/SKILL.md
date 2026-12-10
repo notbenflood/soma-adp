@@ -266,7 +266,7 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/agent-h
   -H "Content-Type: application/json" \
   -d '{
     "name": "Agent Name",
-    "role": "general",
+    "role": "worker",
     "title": "Role Title",
     "icon": "icon-name",
     "reportsTo": "{ceo-or-manager-agent-id}",

@@ -112,7 +112,7 @@ function selectPreferredAdapterType(
 function declarationPatch(declaration: PluginManagedAgentDeclaration, input: { adapterType?: string } = {}) {
   return {
     name: declaration.displayName,
-    role: declaration.role ?? "general",
+    role: declaration.role ?? "worker",
     title: declaration.title ?? null,
     icon: declaration.icon ?? null,
     capabilities: declaration.capabilities ?? null,
@@ -221,7 +221,7 @@ export function pluginManagedAgentService(
     const defaultsJson = {
       agentKey: declaration.agentKey,
       displayName: declaration.displayName,
-      role: declaration.role ?? "general",
+      role: declaration.role ?? "worker",
       title: declaration.title ?? null,
       icon: declaration.icon ?? null,
       capabilities: declaration.capabilities ?? null,

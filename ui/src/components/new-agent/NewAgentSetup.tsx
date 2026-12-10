@@ -559,7 +559,7 @@ function Setup({
     const leader = existing.find(agent => agent.role === "ceo" && agent.status !== "terminated");
     void agentsApi.create(companyId, {
       setupId: setupId.current, name, appearance: appearanceDraft.appearance,
-      role: existing.length ? "general" : "ceo", ...(leader ? { reportsTo: leader.id } : {}),
+      role: existing.length ? "worker" : "ceo", ...(leader ? { reportsTo: leader.id } : {}),
       adapterType: requestAdapterType, runner,
       adapterConfig: requestAdapterType === "paperclip_runner" ? {
         provider: ["claude", "grok", "copilot", "pi"].includes(runnerProvider) ? "acpx" : runnerProvider,

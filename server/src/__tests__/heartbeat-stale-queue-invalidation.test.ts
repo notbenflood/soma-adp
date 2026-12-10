@@ -219,7 +219,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
       id: agentId,
       companyId,
       name: opts.agentName ?? "ClaudeCoder",
-      role: opts.agentRole ?? "engineer",
+      role: opts.agentRole ?? "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -237,7 +237,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
 
   it.each(["legacy", "native"])("delivers an accepted non-assignee queue after its %s owner finished", async runtimeMode => {
     const { companyId, agentId } = await seedCompanyAndAgent();
-    const [recipient] = await db.insert(agents).values({ companyId, name: "Saved feedback recipient", role: "engineer",
+    const [recipient] = await db.insert(agents).values({ companyId, name: "Saved feedback recipient", role: "worker",
       status: "idle", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: { heartbeat: { wakeOnDemand: true } }, permissions: {},
     }).returning();
     const [issue] = await db.insert(issues).values({ companyId, title: "Existing accepted feedback", status: "in_progress", assigneeAgentId: agentId }).returning();
@@ -797,7 +797,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
           id: replacementAgentId,
           companyId,
           name: "ReplacementCoder",
-          role: "engineer",
+          role: "worker",
           status: "active",
           adapterType: "codex_local",
           adapterConfig: {},
@@ -1641,7 +1641,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
       id: peerAgentId,
       companyId,
       name: "PeerAgent",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},

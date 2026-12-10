@@ -269,7 +269,7 @@ describeEmbeddedPostgres("secretService", () => {
       id: agentId,
       companyId,
       name: "Secret reader",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
       permissions,
@@ -1499,7 +1499,7 @@ describeEmbeddedPostgres("secretService", () => {
       .values({
         companyId,
         name: "CodexCoder",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {},
       })
@@ -4300,7 +4300,7 @@ describeEmbeddedPostgres("secretService", () => {
       id: agentId,
       companyId,
       name: "JWT Agent",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
       status: "idle",

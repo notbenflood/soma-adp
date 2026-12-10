@@ -21,7 +21,7 @@ describe("case task document references", () => {
     const companyId = randomUUID(), agentId = randomUUID(), otherAgentId = randomUUID();
     const caseId = randomUUID(), taskId = randomUUID(), linkedId = randomUUID(), privateId = randomUUID(), unrelatedId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Document factory", issuePrefix: `D${companyId.slice(0, 6)}` });
-    await db.insert(agents).values([agentId, otherAgentId].map(id => ({ id, companyId, name: id, role: "engineer", status: "active", adapterType: "process" })));
+    await db.insert(agents).values([agentId, otherAgentId].map(id => ({ id, companyId, name: id, role: "worker", status: "active", adapterType: "process" })));
     await db.insert(issues).values([
       { id: taskId, companyId, title: "Primary task", identifier: `${companyId}-1`, assigneeAgentId: agentId },
       { id: linkedId, companyId, title: "Linked task", identifier: `${companyId}-2` },
@@ -76,7 +76,7 @@ describe("case task document references", () => {
     // gets nothing back, even asking about this exact case/task by id.
     const outsiderCompanyId = randomUUID(), outsiderAgentId = randomUUID();
     await db.insert(companies).values({ id: outsiderCompanyId, name: "Outsider tenant", issuePrefix: `O${outsiderCompanyId.slice(0, 6)}` });
-    await db.insert(agents).values({ id: outsiderAgentId, companyId: outsiderCompanyId, name: "Outsider", role: "engineer", status: "active", adapterType: "process" });
+    await db.insert(agents).values({ id: outsiderAgentId, companyId: outsiderCompanyId, name: "Outsider", role: "worker", status: "active", adapterType: "process" });
     const outsider = await listCaseTaskDocuments(db, { companyId: f.companyId, caseId: f.caseId, workIssueId: f.taskId,
       actor: { type: "agent", companyId: f.companyId, agentId: outsiderAgentId, keyScope: { kind: "standard" } } });
     expect(outsider.taskDocuments).toEqual([]);

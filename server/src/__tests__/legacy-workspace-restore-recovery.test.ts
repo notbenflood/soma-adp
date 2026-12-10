@@ -21,7 +21,7 @@ const support = externalTestDatabaseUrl ? { supported: true } : await getEmbedde
   async function seed(options: { local?: boolean; taskDone?: boolean; reusable?: boolean; unassigned?: boolean } = {}) {
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Workspace recovery", issuePrefix: companyId.slice(0, 8) });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Engineer", role: "engineer", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Engineer", role: "worker", adapterType: "codex_local" });
     await db.insert(issues).values({ id: issueId, companyId, title: "Restore files", status: options.taskDone ? "done" : "in_progress", assigneeAgentId: options.unassigned ? null : agentId });
     const [project] = await db.insert(projects).values({ companyId, name: "Workspace project" }).returning();
     const [workspace] = await db.insert(executionWorkspaces).values({ companyId, projectId: project.id,
@@ -440,7 +440,7 @@ const support = externalTestDatabaseUrl ? { supported: true } : await getEmbedde
       // Ownership is permanent once set; model "a new owner" as the task's first assignment,
       // landing on an agent other than the one the stale run belonged to.
       const id = randomUUID();
-      await db.insert(agents).values({ id, companyId: f.companyId, name: "New owner", role: "engineer", adapterType: "codex_local" });
+      await db.insert(agents).values({ id, companyId: f.companyId, name: "New owner", role: "worker", adapterType: "codex_local" });
       await db.update(issues).set({ assigneeAgentId: id }).where(eq(issues.id, f.issueId));
     }
     await recordLegacyWorkspaceRestoreFailure(db, f.run, patch.resultJson);

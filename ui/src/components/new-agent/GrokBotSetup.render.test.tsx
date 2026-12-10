@@ -23,7 +23,7 @@ it("restores the same saved agent when a failed initial resume succeeds on retry
   const binding = { id: "binding-fixture", providerKind: "grok_bot", status: "connected", connected: true,
     subscriptionVerified: false, wakeVerified: false, routine: null, hasPendingChallenge: false, pairingExpiresAt: null, challengeExpiresAt: null };
   api.resume.mockRejectedValueOnce(new Error("Saved setup could not be loaded")).mockResolvedValue({
-    agent: { id: agentId, name: "Saved Night Shift", botName: "Night Shift", role: "researcher", reportsTo: null, status: "idle" }, approvalId: null, binding,
+    agent: { id: agentId, name: "Saved Night Shift", botName: "Night Shift", role: "advisor", reportsTo: null, status: "idle" }, approvalId: null, binding,
   });
   api.connection.mockResolvedValue({ enabled: true, resourceUrl: "https://paperclip.example/mcp/runner", agentStatus: "idle",
     agentLifecycleState: "verifying", canConfigureConnection: true, recoveryNeeded: false, binding });
@@ -38,6 +38,21 @@ it("restores the same saved agent when a failed initial resume succeeds on retry
   await vi.waitFor(() => expect(api.connection).toHaveBeenCalledWith(companyId, agentId, expect.any(AbortSignal)));
   expect(api.create).not.toHaveBeenCalled();
   expect(api.pair).not.toHaveBeenCalled();
+});
+
+it("defaults a new Grok setup to Worker and offers all four canonical roles", async () => {
+  api.resume.mockResolvedValue(null);
+  cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  flushSync(() => root.render(<QueryClientProvider client={cache}><Dialog open><DialogContent><GrokBotSetup companyId="company-fixture" companyName="Acme" onBack={() => {}} onClose={() => {}} /></DialogContent></Dialog></QueryClientProvider>));
+  const select = await vi.waitFor(() => {
+    const role = Array.from(document.querySelectorAll("label")).find(label => label.firstElementChild?.textContent === "Role");
+    const select = role?.querySelector("select");
+    expect(select).toBeTruthy();
+    return select!;
+  });
+  expect(select.value).toBe("worker");
+  expect(Array.from(select.options, option => option.text)).toEqual(["CEO", "Manager", "Worker", "Advisor"]);
 });
 
 it.each(["rejected", "unknown"])("offers an explicit retry only for a %s delivery", async status => {
@@ -63,7 +78,7 @@ it("copies the masked pairing code and offers a retry after a clipboard failure"
   vi.mocked(copyTextToClipboard).mockRejectedValueOnce(new Error("Clipboard unavailable")).mockResolvedValueOnce();
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   flushSync(() => root.render(<Dialog open><DialogContent><GrokBotSetupContent step={1} companyName="Acme" created
-    details={{ name: "Night Shift", botName: "Night Shift", role: "researcher", reportsTo: null }} managers={[]}
+    details={{ name: "Night Shift", botName: "Night Shift", role: "advisor", reportsTo: null }} managers={[]}
     pairing={{ bindingId: "binding-fixture", pairingCode, expiresAt: new Date(Date.now() + 60_000).toISOString() }}
     webhookUrl="" webhookKey="" onDetails={() => {}} onCredentials={() => {}} onBack={() => {}}
     onExit={() => {}} onNext={() => {}} onRetry={() => {}} /></DialogContent></Dialog>));

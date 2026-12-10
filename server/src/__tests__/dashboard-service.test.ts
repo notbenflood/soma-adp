@@ -73,8 +73,8 @@ describeEmbeddedPostgres("dashboard service", () => {
       { id: otherCompanyId, name: "Other company", issuePrefix: "OTHER" },
     ]);
     await db.insert(agents).values([
-      { id: agentId, companyId, name: "Builder", role: "engineer", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} },
-      { id: otherAgentId, companyId: otherCompanyId, name: "Other", role: "engineer", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} },
+      { id: agentId, companyId, name: "Builder", role: "worker", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} },
+      { id: otherAgentId, companyId: otherCompanyId, name: "Other", role: "worker", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} },
     ]);
     await db.insert(heartbeatRuns).values([
       ...Array.from({ length: 6 }, (_, index) => ({
@@ -121,7 +121,7 @@ describeEmbeddedPostgres("dashboard service", () => {
         id: agentId,
         companyId,
         name: "CodexCoder",
-        role: "engineer",
+        role: "worker",
         status: "running",
         adapterType: "codex_local",
         adapterConfig: {},
@@ -132,7 +132,7 @@ describeEmbeddedPostgres("dashboard service", () => {
         id: otherAgentId,
         companyId: otherCompanyId,
         name: "OtherAgent",
-        role: "engineer",
+        role: "worker",
         status: "running",
         adapterType: "codex_local",
         adapterConfig: {},
@@ -225,7 +225,7 @@ describeEmbeddedPostgres("dashboard service", () => {
       id: agentId,
       companyId,
       name: "CodexCoder",
-      role: "engineer",
+      role: "worker",
       status: "running",
       adapterType: "codex_local",
       adapterConfig: {},

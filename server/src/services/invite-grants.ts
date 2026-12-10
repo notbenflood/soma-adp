@@ -41,7 +41,7 @@ export function grantsFromDefaults(
 export function agentJoinGrantsFromDefaults(
   defaultsPayload: Record<string, unknown> | null | undefined,
   agentId: string,
-  role = "general",
+  role = "worker",
 ): Array<{
   permissionKey: (typeof PERMISSION_KEYS)[number];
   scope: Record<string, unknown> | null;

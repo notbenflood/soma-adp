@@ -129,7 +129,7 @@ function makeAgent(overrides: Partial<Agent>): Agent {
     companyId: "company-1",
     name: "Alpha",
     urlKey: "alpha",
-    role: "engineer",
+    role: "worker",
     title: null,
     icon: null,
     status: "active",
@@ -305,8 +305,8 @@ function findAgentRow(container: HTMLElement, agentName: string): HTMLElement | 
 
 describe("agent search", () => {
   it("combines case-insensitive name, title and role words with status and built-in filters", () => {
-    const alpha = makeAgent({ id: "alpha", name: "Alpha", role: "engineer", status: "active", title: "Connector engineer" });
-    const beta = makeAgent({ id: "beta", name: "Beta", role: "designer", status: "paused", title: "Design reviewer" });
+    const alpha = makeAgent({ id: "alpha", name: "Alpha", role: "worker", status: "active", title: "Connector engineer" });
+    const beta = makeAgent({ id: "beta", name: "Beta", role: "worker", status: "paused", title: "Design reviewer" });
     const hidden = makeAgent({ id: "hidden", name: "Beta", status: "terminated" });
     const agents = [alpha, beta, hidden];
     expect(filterAgents(agents, "all", new Set(), " BETA   design ")).toEqual([beta]);
@@ -317,7 +317,7 @@ describe("agent search", () => {
   });
 
   it("retains the hierarchy above a matching report and promotes reports of hidden agents", () => {
-    const child = { id: "child", name: "Designer", role: "designer", status: "paused", reports: [] };
+    const child = { id: "child", name: "Designer", role: "worker", status: "paused", reports: [] };
     const root = { id: "root", name: "CEO", role: "ceo", status: "active", reports: [child] };
     expect(filterOrgTree([root], "all", new Set(), undefined, new Set([child.id]))).toEqual([child]);
     expect(filterOrgTree([root], "all", new Set(), new Set([child.id]))).toEqual([root]);
@@ -373,7 +373,7 @@ describe("Agents", () => {
       {
         id: "agent-1",
         name: "Alpha",
-        role: "engineer",
+        role: "worker",
         status: "active",
         reports: [],
       },
@@ -414,8 +414,8 @@ describe("Agents", () => {
 
   it("filters the rendered roster and clears search without changing its status route", async () => {
     mockAgentsApi.list.mockResolvedValue([
-      makeAgent({ id: "alpha", name: "Alpha", role: "engineer" }),
-      makeAgent({ id: "beta", name: "Beta", role: "designer" }),
+      makeAgent({ id: "alpha", name: "Alpha", role: "worker" }),
+      makeAgent({ id: "beta", name: "Beta", role: "worker" }),
     ]);
     root = createRoot(container);
     await act(async () => root!.render(<QueryClientProvider client={queryClient}><ToastProvider><Agents /></ToastProvider></QueryClientProvider>));
@@ -530,7 +530,7 @@ describe("Agents", () => {
       makeAgent({ id: "ceo", name: "Chief", role: "ceo", reportsTo: null }),
       makeAgent({ id: "engineering", name: "Engineering", role: "manager", title: "Chief Technology Officer", reportsTo: "ceo" }),
       makeAgent({ id: "worker", name: "Delivery", role: "worker", title: "Release Engineer", reportsTo: "engineering" }),
-      makeAgent({ id: "helper", name: "Helper", role: "designer", reportsTo: "worker" }),
+      makeAgent({ id: "helper", name: "Helper", role: "worker", reportsTo: "worker" }),
     ]);
     root = createRoot(container);
     await act(async () => root!.render(<QueryClientProvider client={queryClient}><ToastProvider><Agents /></ToastProvider></QueryClientProvider>));
@@ -541,7 +541,7 @@ describe("Agents", () => {
       ["Chief", "CEO", "—"],
       ["Engineering", "Manager - Chief Technology Officer", "Chief"],
       ["Delivery", "Worker - Release Engineer", "Engineering"],
-      ["Helper", "Designer", "Delivery"],
+      ["Helper", "Worker", "Delivery"],
     ]) {
       const row = findAgentRow(container, name)?.closest("tr");
       expect(row?.cells[1]?.textContent).toContain(role);
@@ -556,9 +556,9 @@ describe("Agents", () => {
     queryClient.setQueryData(queryKeys.auth.session, { user: { id: "u1" } });
     mockAgentsApi.list.mockResolvedValue([
       makeAgent({ id: "chief", name: "Chief", role: "ceo", reportsTo: null }),
-      makeAgent({ id: "lead", name: "Lead", role: "engineer", reportsTo: "chief" }),
-      makeAgent({ id: "alpha", name: "Alpha", role: "qa", reportsTo: "lead" }),
-      makeAgent({ id: "beta", name: "Beta", role: "designer", reportsTo: "lead" }),
+      makeAgent({ id: "lead", name: "Lead", role: "manager", reportsTo: "chief" }),
+      makeAgent({ id: "alpha", name: "Alpha", role: "worker", reportsTo: "lead" }),
+      makeAgent({ id: "beta", name: "Beta", role: "advisor", reportsTo: "lead" }),
     ]);
     root = createRoot(container);
     await act(async () => { renderAgentsView(root, queryClient); });
@@ -590,9 +590,9 @@ describe("Agents", () => {
 
     await click(container.querySelector<HTMLElement>('button[aria-label="Filter agents"]')!);
     const filter = Array.from(document.querySelectorAll<HTMLSelectElement>('[aria-label="Agent filters"] select'))
-      .find(select => Array.from(select.options).some(item => item.text === "Designer"))!;
+      .find(select => Array.from(select.options).some(item => item.text === "Advisor"))!;
     await act(async () => {
-      filter.value = "designer";
+      filter.value = "advisor";
       filter.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(findAgentRow(container, "Beta")).not.toBeNull();
@@ -880,14 +880,14 @@ describe("Agents", () => {
       {
         id: "agent-local",
         name: "Local Agent",
-        role: "engineer",
+        role: "worker",
         status: "active",
         reports: [],
       },
       {
         id: "agent-sandbox",
         name: "Sandbox Agent",
-        role: "engineer",
+        role: "worker",
         status: "active",
         reports: [],
       },
@@ -934,14 +934,14 @@ describe("Agents", () => {
       {
         id: "agent-fallback",
         name: "Fallback Agent",
-        role: "engineer",
+        role: "worker",
         status: "active",
         reports: [],
       },
       {
         id: "agent-override",
         name: "Override Agent",
-        role: "engineer",
+        role: "worker",
         status: "active",
         reports: [],
       },
@@ -1063,14 +1063,14 @@ describe("Agents", () => {
       {
         id: "built-in-agent",
         name: "Briefs Agent",
-        role: "engineer",
+        role: "worker",
         status: "active",
         reports: [],
       },
       {
         id: "regular-agent",
         name: "Regular Agent",
-        role: "engineer",
+        role: "worker",
         status: "active",
         reports: [],
       },
@@ -1098,18 +1098,18 @@ describe("Agents", () => {
     const alpha = makeAgent({ id: "alpha", name: "Alpha" });
     const beta = makeAgent({ id: "beta", name: "Beta" });
     mockAgentsApi.list.mockResolvedValue([alpha, beta]);
-    mockAgentsApi.update.mockResolvedValueOnce({ ...alpha, role: "worker" }).mockRejectedValueOnce(new Error("Agent edit denied"));
+    mockAgentsApi.update.mockResolvedValueOnce({ ...alpha, role: "advisor" }).mockRejectedValueOnce(new Error("Agent edit denied"));
     root = createRoot(container);
     await act(async () => renderAgentsView(root, queryClient));
     await flushReact();
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Select all visible editable agents"]')!.click());
     await chooseBulkAction(container, "Change role…");
     const role = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
-    await act(async () => { role.value = "worker"; role.dispatchEvent(new Event("change", { bubbles: true })); });
+    await act(async () => { role.value = "advisor"; role.dispatchEvent(new Event("change", { bubbles: true })); });
     const apply = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Apply")!;
     await act(async () => apply.click());
-    expect(mockAgentsApi.update).toHaveBeenCalledWith("alpha", { role: "worker" }, "company-1");
-    expect(mockAgentsApi.update).toHaveBeenCalledWith("beta", { role: "worker" }, "company-1");
+    expect(mockAgentsApi.update).toHaveBeenCalledWith("alpha", { role: "advisor" }, "company-1");
+    expect(mockAgentsApi.update).toHaveBeenCalledWith("beta", { role: "advisor" }, "company-1");
     await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent ?? "").toContain("Beta: Agent edit denied"));
     expect(container.querySelector('[aria-label="Select Alpha"]')?.getAttribute("aria-checked")).toBe("false");
     expect(container.querySelector('[aria-label="Select Beta"]')?.getAttribute("aria-checked")).toBe("true");

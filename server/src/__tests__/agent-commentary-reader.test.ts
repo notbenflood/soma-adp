@@ -32,9 +32,9 @@ describe("agent commentary browsing", () => {
       { id: foreignCompanyId, name: "Other company", issuePrefix: "OTH" },
     ]);
     await db.insert(agents).values([
-      { id: firstAgentId, companyId, name: "Writer", role: "engineer", adapterType: "codex_local" },
-      { id: secondAgentId, companyId, name: "Reviewer", role: "engineer", adapterType: "claude_local" },
-      { id: foreignCompanyId, companyId: foreignCompanyId, name: "Other writer", role: "engineer", adapterType: "codex_local" },
+      { id: firstAgentId, companyId, name: "Writer", role: "worker", adapterType: "codex_local" },
+      { id: secondAgentId, companyId, name: "Reviewer", role: "worker", adapterType: "claude_local" },
+      { id: foreignCompanyId, companyId: foreignCompanyId, name: "Other writer", role: "worker", adapterType: "codex_local" },
     ]);
     await db.insert(issues).values([
       { id: visibleTaskId, companyId, title: "Visible task", identifier: "FDB-1" },
@@ -68,7 +68,7 @@ describe("agent commentary browsing", () => {
   it("loads 50 messages by default and retrieves the remaining page without duplicates", async () => {
     const pagedCompanyId = randomUUID(), agentId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: pagedCompanyId, name: "Pagination fixtures", issuePrefix: "PAG" });
-    await db.insert(agents).values({ id: agentId, companyId: pagedCompanyId, name: "Writer", role: "engineer", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: agentId, companyId: pagedCompanyId, name: "Writer", role: "worker", adapterType: "codex_local" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId: pagedCompanyId, agentId, status: "succeeded" });
     await db.insert(agentCommentary).values(Array.from({ length: 58 }, (_, index) => ({
       companyId: pagedCompanyId, agentId, runId, kind: "suggestion", body: `Message ${index}`,

@@ -1379,7 +1379,7 @@ describeEmbeddedPostgres("workspace file resources", () => {
       id: agentId,
       companyId: graph.companyId,
       name: "File audit agent",
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: {},
     });
@@ -1919,7 +1919,7 @@ describeEmbeddedPostgres("workspace file resources", () => {
       id: agentId,
       companyId: graph.companyId,
       name: "Availability audit agent",
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: {},
     });

@@ -19,7 +19,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), producerIssueId = randomUUID();
     const producerRunId = randomUUID(), interactionId = randomUUID(), targetCommentId = randomUUID(), producerCommentId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Provenance fixture", issuePrefix: `PRV${companyId.slice(0, 8)}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Executor", role: "engineer", adapterType: "paperclip_runner" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Executor", role: "worker", adapterType: "paperclip_runner" });
     await db.insert(issues).values([
       { id: issueId, companyId, title: "Target task", status: "in_progress", assigneeAgentId: agentId },
       { id: producerIssueId, companyId, title: "Producer task", status: "in_progress", assigneeAgentId: agentId },

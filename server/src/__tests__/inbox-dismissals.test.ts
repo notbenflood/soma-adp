@@ -71,14 +71,14 @@ describeEmbeddedPostgres("inbox dismissals", () => {
     await db.insert(companies).values({ id: companyId, name: "Paperclip", issuePrefix: "PAP" });
     for (const responsibleUserId of ["user-1", "user-2", null]) {
       const agentId = randomUUID();
-      await db.insert(agents).values({ id: agentId, companyId, name: "Agent", role: "engineer", status: "error" });
+      await db.insert(agents).values({ id: agentId, companyId, name: "Agent", role: "worker", status: "error" });
       await db.insert(heartbeatRuns).values({
         companyId, agentId, responsibleUserId, invocationSource: "manual",
         status: responsibleUserId === "user-2" ? "timed_out" : "failed",
       });
     }
     const sharedAgentId = randomUUID();
-    await db.insert(agents).values({ id: sharedAgentId, companyId, name: "Shared", role: "engineer" });
+    await db.insert(agents).values({ id: sharedAgentId, companyId, name: "Shared", role: "worker" });
     const app = express();
     app.use((req, _res, next) => {
       req.actor = actorType === "agent"
@@ -194,7 +194,7 @@ describeEmbeddedPostgres("inbox dismissals", () => {
         id: primaryAgentId,
         companyId,
         name: "Primary",
-        role: "engineer",
+        role: "worker",
         status: "active",
         adapterType: "codex_local",
         adapterConfig: {},
@@ -205,7 +205,7 @@ describeEmbeddedPostgres("inbox dismissals", () => {
         id: secondaryAgentId,
         companyId,
         name: "Secondary",
-        role: "engineer",
+        role: "worker",
         status: "active",
         adapterType: "codex_local",
         adapterConfig: {},

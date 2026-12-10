@@ -1066,6 +1066,13 @@ describe("openapi routes", () => {
     for (const route of MUSE_PUBLIC_ROUTES) expect(spec.paths[route.path]).toBeUndefined();
   });
 
+  it.each(["grok", "muse"])("documents the optional canonical %s invitation role", provider => {
+    const { spec } = loadSpecRoutes();
+    const schema = spec.paths[`/api/companies/{companyId}/${provider}-invitations`].post.requestBody.content["application/json"].schema;
+    expect(schema.properties.role).toMatchObject({ enum: ["ceo", "manager", "worker", "advisor"] });
+    expect(schema.required).not.toContain("role");
+  });
+
   it("documents operator Dot invitations and current pairing and event-test fields", () => {
     const { spec } = loadSpecRoutes();
     const invitations = spec.paths["/api/companies/{companyId}/dot-invitations"];

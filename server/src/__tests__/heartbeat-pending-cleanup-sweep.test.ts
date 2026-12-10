@@ -168,7 +168,7 @@ describeEmbeddedPostgres("heartbeat sweepPendingCleanupLeases", () => {
   it("settles the cleanup claim before a later cooldown write fails", async () => {
     const { companyId, environmentId } = await seedCompanyAndEnvironment();
     const agentId = randomUUID(), runId = randomUUID();
-    await db.insert(agents).values({ id: agentId, companyId, name: "Cleanup worker", role: "engineer",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Cleanup worker", role: "worker",
       status: "idle", adapterType: "process", adapterConfig: {}, runtimeConfig: {}, permissions: {} });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "manual",
       status: "succeeded", runtimeMode: "native", finishedAt: new Date() });

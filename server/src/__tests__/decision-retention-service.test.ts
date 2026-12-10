@@ -49,7 +49,7 @@ describePg("decision retention", () => {
       id: agentId,
       companyId,
       name: "Origin",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},

@@ -44,7 +44,7 @@ describe("agent cryptographic identity", () => {
   });
 
   async function oldAgent() {
-    const [agent] = await db.insert(agents).values({ companyId, name: randomUUID(), role: "engineer" }).returning();
+    const [agent] = await db.insert(agents).values({ companyId, name: randomUUID(), role: "worker" }).returning();
     return agent;
   }
 
@@ -75,18 +75,18 @@ describe("agent cryptographic identity", () => {
   });
 
   it("creates identities in the agent creation transaction and rolls both writes back on failure", async () => {
-    const created = await createAgentLifecycle(db).requestHire(companyId, { name: "New identity", role: "engineer", status: "pending_approval" });
+    const created = await createAgentLifecycle(db).requestHire(companyId, { name: "New identity", role: "worker", status: "pending_approval" });
     expect(await agentIdentityService(db).getPublicIdentity(companyId, created.id)).toMatchObject({ algorithm: "Ed25519" });
     const id = randomUUID();
     await expect(db.transaction(async tx => {
-      await tx.insert(agents).values({ id, companyId, name: "Rollback", role: "engineer" });
+      await tx.insert(agents).values({ id, companyId, name: "Rollback", role: "worker" });
       await agentIdentityService(tx as unknown as Db).ensureAgentIdentity(companyId, id);
       throw new Error("rollback");
     })).rejects.toThrow("rollback");
     expect(await db.select().from(agents).where(eq(agents.id, id))).toHaveLength(0);
     expect(await agentIdentityService(db).getPublicIdentity(companyId, id)).toBeNull();
     const fail = vi.spyOn(localEncryptedProvider, "createSecret").mockRejectedValueOnce(new Error("encryption unavailable"));
-    await expect(createAgentLifecycle(db).requestHire(companyId, { name: "Must roll back", role: "engineer", status: "pending_approval" })).rejects.toThrow("encryption unavailable");
+    await expect(createAgentLifecycle(db).requestHire(companyId, { name: "Must roll back", role: "worker", status: "pending_approval" })).rejects.toThrow("encryption unavailable");
     fail.mockRestore();
     expect(await db.select().from(agents).where(eq(agents.name, "Must roll back"))).toHaveLength(0);
   });

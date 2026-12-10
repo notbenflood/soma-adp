@@ -25,7 +25,7 @@ export const hireAgentAction = {
   examples: {
     call: {
       operationId: "hire_agent",
-      input: { name: "Reviewer", role: "qa" },
+      input: { name: "Reviewer", role: "worker", title: "QA Reviewer" },
     },
     success: {
       ok: true,
@@ -49,7 +49,7 @@ export const hireAgentAction = {
         properties: {
           name: { type: "string", minLength: 1, maxLength: 200 },
           boardApprovalInteractionId: { type: "string", description: "Accepted plan confirmation for this exact hire on the current task." },
-          role: { type: "string", enum: ["ceo", "cto", "cmo", "cfo", "security", "engineer", "designer", "pm", "qa", "devops", "researcher", "general"] },
+          role: { type: "string", enum: ["ceo", "manager", "worker", "advisor"] },
           title: { type: ["string", "null"], maxLength: 300 },
           capabilities: { type: ["string", "null"], maxLength: 2000 },
           instructions: { type: ["string", "null"], maxLength: 20000 },

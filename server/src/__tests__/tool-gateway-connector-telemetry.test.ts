@@ -107,7 +107,7 @@ async function createAgent(db: Db, companyId: string) {
     .values({
       companyId,
       name: `Agent ${randomUUID()}`,
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: {},
       runtimeConfig: {},

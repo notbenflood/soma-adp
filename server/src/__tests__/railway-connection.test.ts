@@ -104,7 +104,7 @@ const initialTools = [
 
   it("denies retired source-deployment entries before refresh and disables them on refresh", async () => {
     const f = await fixture();
-    const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Railway operator", role: "engineer", adapterType: "process", adapterConfig: {} }).returning();
+    const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Railway operator", role: "worker", adapterType: "process", adapterConfig: {} }).returning();
     const [run] = await db.insert(heartbeatRuns).values({ companyId: f.company.id, agentId: agent.id, invocationSource: "on_demand", status: "running" }).returning();
     const [profile] = await db.insert(toolProfiles).values({ companyId: f.company.id, name: "Railway tools", profileKey: randomUUID(), defaultAction: "allow" }).returning();
     await db.insert(toolProfileBindings).values({ companyId: f.company.id, profileId: profile.id, targetType: "agent", targetId: agent.id });
@@ -191,7 +191,7 @@ const initialTools = [
 
   it("enforces policy, grant, run and company boundaries before API execution", async () => {
     const f = await fixture();
-    const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Railway operator", role: "engineer", adapterType: "process", adapterConfig: {} }).returning();
+    const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Railway operator", role: "worker", adapterType: "process", adapterConfig: {} }).returning();
     const [issue] = await db.insert(issues).values({ companyId: f.company.id, title: "Railway proof", assigneeAgentId: agent.id }).returning();
     const [run] = await db.insert(heartbeatRuns).values({ companyId: f.company.id, agentId: agent.id, invocationSource: "on_demand", status: "running", contextSnapshot: { issueId: issue.id } }).returning();
     const [profile] = await db.insert(toolProfiles).values({ companyId: f.company.id, name: "Railway tools", profileKey: randomUUID(), defaultAction: "allow" }).returning();

@@ -68,7 +68,7 @@ describeEmbeddedPostgres("execution lock orphan cleanup", () => {
       id: agentId,
       companyId,
       name,
-      role: "engineer",
+      role: "worker",
       status: "running",
       adapterType: "codex_local",
       adapterConfig: {},

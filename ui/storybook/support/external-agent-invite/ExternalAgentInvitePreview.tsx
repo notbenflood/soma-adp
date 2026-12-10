@@ -9,7 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { AnimatedDialogContent } from "@/components/AnimatedDialogContent";
 import { Button } from "@/components/ui/button";
 import { musePairing } from "./muse-fixtures";
-import type { MuseInvitationDraft } from "@/lib/muse-invitation-draft";
+import { emptyMuseInvitationDraft, type MuseInvitationDraft } from "@/lib/muse-invitation-draft";
 import { dotInvitePrompt, externalInvitePrompt } from "./fixtures";
 
 export interface ExternalAgentInvitePreviewProps {
@@ -47,7 +47,7 @@ export function ExternalAgentInvitePreview({
   const [preset, setPreset] = useState<ExternalAgentPreset>(initialPreset);
   const [connection, setConnection] = useState(initialConnection);
   const [museConnection, setMuseConnection] = useState(initialMuseConnection);
-  const [museDraft, setMuseDraft] = useState<MuseInvitationDraft | undefined>(museDetails ? { name: "Maia", role: "researcher" } : undefined);
+  const [museDraft, setMuseDraft] = useState<MuseInvitationDraft | undefined>(museDetails ? { ...emptyMuseInvitationDraft, name: "Maia" } : undefined);
   const [watching, setWatching] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [generation, setGeneration] = useState(1);
@@ -89,7 +89,7 @@ export function ExternalAgentInvitePreview({
           onMuseContinue={() => setMuseDraft(undefined)}
           approvalHref={pendingApproval ? "/approvals/example-muse-hire" : undefined}
           connection={connection}
-          onSelect={value => { setPreset(value); if (value === "muse") setMuseDraft({ name: "", role: "general" }); setScreen("setup"); }}
+          onSelect={value => { setPreset(value); if (value === "muse") setMuseDraft({ ...emptyMuseInvitationDraft }); setScreen("setup"); }}
           onBack={() => setScreen("picker")}
           onClose={() => setScreen("closed")}
           onCopied={() => {

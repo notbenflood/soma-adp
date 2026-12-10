@@ -97,7 +97,7 @@ const support = await getEmbeddedPostgresTestSupport();
           id: agentId,
           companyId,
           name: "Planner",
-          role: "engineer",
+          role: "worker",
           status: "idle",
           adapterType: "process",
         });
@@ -653,7 +653,7 @@ const support = await getEmbeddedPostgresTestSupport();
           id: runtimeAgent,
           companyId: runtimeCompany,
           name: "Conversation runtime",
-          role: "engineer",
+          role: "worker",
           status: "idle",
           adapterType: "process",
           adapterConfig: {

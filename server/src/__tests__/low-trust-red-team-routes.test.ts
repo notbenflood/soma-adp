@@ -461,7 +461,7 @@ async function seedLowTrustFixture(db: Db) {
     .values({
       companyId: company!.id,
       name: "Same Boundary Collaborator",
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: {},
       runtimeConfig: {},
@@ -473,7 +473,7 @@ async function seedLowTrustFixture(db: Db) {
     .values({
       companyId: company!.id,
       name: "Standard Engineer",
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: { token: canaries.agentConfig },
       runtimeConfig: { env: { SECRET_MARKER: canaries.agentConfig } },
@@ -485,7 +485,7 @@ async function seedLowTrustFixture(db: Db) {
     .values({
       companyId: company!.id,
       name: "CTO",
-      role: "cto",
+      role: "manager",
       adapterType: "process",
       adapterConfig: { token: canaries.agentConfig },
       runtimeConfig: { env: { SECRET_MARKER: canaries.agentConfig } },
@@ -574,7 +574,7 @@ async function seedLowTrustFixture(db: Db) {
     .values({
       companyId: company!.id,
       name: "Low Trust Reviewer",
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: { token: canaries.agentConfig },
       runtimeConfig: { env: { SECRET_MARKER: canaries.agentConfig } },
@@ -1392,7 +1392,7 @@ describeEmbeddedPostgres(
         .values({
           companyId: fixture.company.id,
           name: "Unmentioned Low Trust Reviewer",
-          role: "engineer",
+          role: "worker",
           adapterType: "process",
           adapterConfig: {},
           runtimeConfig: {},

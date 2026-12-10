@@ -33,7 +33,7 @@ Request body matches agent create shape:
 ```json
 {
   "name": "CTO",
-  "role": "cto",
+  "role": "manager",
   "title": "Chief Technology Officer",
   "icon": "crown",
   "reportsTo": "uuid-or-null",

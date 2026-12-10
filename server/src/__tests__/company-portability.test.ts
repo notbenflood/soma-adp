@@ -275,7 +275,7 @@ describe("company portability", () => {
         id: "agent-1",
         name: "ClaudeCoder",
         status: "idle",
-        role: "engineer",
+        role: "worker",
         title: "Software Engineer",
         icon: "code",
         reportsTo: null,
@@ -322,7 +322,7 @@ describe("company portability", () => {
         id: "agent-2",
         name: "CMO",
         status: "idle",
-        role: "cmo",
+        role: "manager",
         title: "Chief Marketing Officer",
         icon: "globe",
         reportsTo: null,
@@ -659,7 +659,7 @@ describe("company portability", () => {
       companyId: "company-1",
       name: "ExternalAgent",
       status: "idle",
-      role: "engineer",
+      role: "worker",
       title: null,
       icon: null,
       reportsTo: null,
@@ -772,7 +772,7 @@ describe("company portability", () => {
         id: "agent-inline-secret",
         name: "InlineSecretAgent",
         status: "idle",
-        role: "engineer",
+        role: "worker",
         title: null,
         icon: null,
         reportsTo: null,
@@ -1875,6 +1875,7 @@ describe("company portability", () => {
             "name: Coder",
             "slug: coder",
             "kind: agent",
+            "role: worker",
             "---",
             "",
             "# Coder",
@@ -1983,6 +1984,7 @@ describe("company portability", () => {
             "name: Coder",
             "slug: coder",
             "kind: agent",
+            "role: worker",
             "---",
             "",
             "# Coder",
@@ -2061,6 +2063,7 @@ describe("company portability", () => {
             "name: Coder",
             "slug: coder",
             "kind: agent",
+            "role: worker",
             "---",
             "",
             "# Coder",
@@ -2126,6 +2129,7 @@ describe("company portability", () => {
             "name: Coder",
             "slug: coder",
             "kind: agent",
+            "role: worker",
             "---",
             "",
             "# Coder",
@@ -2179,6 +2183,7 @@ describe("company portability", () => {
         "name: Coder",
         "slug: coder",
         "kind: agent",
+        "role: worker",
         "---",
         "",
         "# Coder",
@@ -2249,6 +2254,7 @@ describe("company portability", () => {
           "agents/cto/AGENTS.md": [
             "---",
             'name: "CTO"',
+            "role: worker",
             'slug: "cto"',
             'kind: "agent"',
             "---",
@@ -2259,6 +2265,7 @@ describe("company portability", () => {
           "agents/qa/AGENTS.md": [
             "---",
             'name: "QA"',
+            "role: worker",
             'slug: "qa"',
             'kind: "agent"',
             'reportsTo: "cto"',
@@ -2551,7 +2558,7 @@ describe("company portability", () => {
         id: "agent-1",
         name: "ClaudeCoder",
         status: "idle",
-        role: "engineer",
+        role: "worker",
         title: "Software Engineer",
         icon: "code",
         reportsTo: null,
@@ -2567,7 +2574,7 @@ describe("company portability", () => {
         id: "agent-built-in",
         name: "Reflection Coach",
         status: "paused",
-        role: "coach",
+        role: "advisor",
         title: "Reflection Coach",
         icon: "sparkles",
         reportsTo: null,
@@ -2691,6 +2698,7 @@ describe("company portability", () => {
       "agents/claudecoder/AGENTS.md": [
         "---",
         'name: "ClaudeCoder"',
+        "role: worker",
         "---",
         "",
         "You write code.",
@@ -2897,7 +2905,7 @@ describe("company portability", () => {
 
     const files = {
       "COMPANY.md": ['---', 'schema: "agentcompanies/v1"', 'name: "Imported Paperclip"', "---", ""].join("\n"),
-      "agents/claudecoder/AGENTS.md": ['---', 'name: "ClaudeCoder"', "---", "", "You write code.", ""].join("\n"),
+      "agents/claudecoder/AGENTS.md": ['---', 'name: "ClaudeCoder"', 'role: worker', "---", "", "You write code.", ""].join("\n"),
       "projects/launch/PROJECT.md": ['---', 'name: "Launch"', "---", ""].join("\n"),
       "tasks/monday-review/TASK.md": [
         "---",
@@ -2968,7 +2976,7 @@ describe("company portability", () => {
 
     const files = {
       "COMPANY.md": ['---', 'schema: "agentcompanies/v1"', 'name: "Imported Paperclip"', "---", ""].join("\n"),
-      "agents/claudecoder/AGENTS.md": ['---', 'name: "ClaudeCoder"', "---", "", "You write code.", ""].join("\n"),
+      "agents/claudecoder/AGENTS.md": ['---', 'name: "ClaudeCoder"', 'role: worker', "---", "", "You write code.", ""].join("\n"),
       "projects/launch/PROJECT.md": ['---', 'name: "Launch"', "---", ""].join("\n"),
       "tasks/monday-review/TASK.md": [
         "---",
@@ -3037,7 +3045,7 @@ describe("company portability", () => {
 
     const files = {
       "COMPANY.md": ['---', 'schema: "agentcompanies/v1"', 'name: "Imported Paperclip"', "---", ""].join("\n"),
-      "agents/claudecoder/AGENTS.md": ['---', 'name: "ClaudeCoder"', "---", "", "You write code.", ""].join("\n"),
+      "agents/claudecoder/AGENTS.md": ['---', 'name: "ClaudeCoder"', 'role: worker', "---", "", "You write code.", ""].join("\n"),
       "projects/launch/PROJECT.md": ['---', 'name: "Launch"', "---", ""].join("\n"),
       "tasks/monday-review/TASK.md": [
         "---",
@@ -3167,6 +3175,7 @@ describe("company portability", () => {
           "agents/claudecoder/AGENTS.md": [
             "---",
             'name: "ClaudeCoder"',
+            "role: worker",
             'title: "Software Engineer"',
             "---",
             "",
@@ -3220,6 +3229,7 @@ describe("company portability", () => {
           "agents/claudecoder/AGENTS.md": [
             "---",
             'name: "ClaudeCoder"',
+            "role: worker",
             'title: "Software Engineer"',
             "---",
             "",
@@ -3306,7 +3316,7 @@ describe("company portability", () => {
         id: "agent-1",
         name: "ClaudeCoder",
         status: "idle",
-        role: "engineer",
+        role: "worker",
         title: "Software Engineer",
         icon: "code",
         reportsTo: null,
@@ -5867,7 +5877,7 @@ describe("company portability", () => {
 
     // Simulate existing agents so collision detection triggers rename
     agentSvc.list.mockResolvedValue([
-      { id: "existing-1", name: "ClaudeCoder", status: "idle", role: "engineer", adapterType: "claude_local", adapterConfig: {}, runtimeConfig: {}, budgetMonthlyCents: 0, permissions: {}, metadata: null },
+      { id: "existing-1", name: "ClaudeCoder", status: "idle", role: "worker", adapterType: "claude_local", adapterConfig: {}, runtimeConfig: {}, budgetMonthlyCents: 0, permissions: {}, metadata: null },
     ]);
 
     const preview = await portability.previewImport({
@@ -5892,7 +5902,7 @@ describe("company portability", () => {
 
     agentSvc.list.mockResolvedValue([
       {
-        id: "agent-a", name: "AgentA", status: "idle", role: "engineer", title: null, icon: null,
+        id: "agent-a", name: "AgentA", status: "idle", role: "worker", title: null, icon: null,
         reportsTo: "agent-b", capabilities: null, adapterType: "claude_local",
         adapterConfig: {}, runtimeConfig: {}, budgetMonthlyCents: 0, permissions: {}, metadata: null,
       },
@@ -5941,8 +5951,8 @@ describe("company portability", () => {
     // Re-import into same company with skip collision strategy
     // Both agents exist so both will be skipped; the existing agent should resolve for issue assignment
     agentSvc.list.mockResolvedValue([
-      { id: "agent-1", name: "ClaudeCoder", status: "idle", role: "engineer", adapterType: "claude_local", adapterConfig: {}, runtimeConfig: {}, budgetMonthlyCents: 0, permissions: {}, metadata: null },
-      { id: "agent-2", name: "CMO", status: "idle", role: "cmo", adapterType: "claude_local", adapterConfig: {}, runtimeConfig: {}, budgetMonthlyCents: 0, permissions: {}, metadata: null },
+      { id: "agent-1", name: "ClaudeCoder", status: "idle", role: "worker", adapterType: "claude_local", adapterConfig: {}, runtimeConfig: {}, budgetMonthlyCents: 0, permissions: {}, metadata: null },
+      { id: "agent-2", name: "CMO", status: "idle", role: "manager", adapterType: "claude_local", adapterConfig: {}, runtimeConfig: {}, budgetMonthlyCents: 0, permissions: {}, metadata: null },
     ]);
     projectSvc.list.mockResolvedValue([]);
     issueSvc.list.mockResolvedValue([]);

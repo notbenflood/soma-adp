@@ -20,7 +20,7 @@ describe("legacy recovery after an explicit user continuation", () => {
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID();
     const sourceRunId = randomUUID(), commentId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Legacy recovery race", issuePrefix: `L${companyId.slice(0, 6)}` });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Conversational worker", role: "engineer",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Conversational worker", role: "worker",
       adapterType: "claude_local", status: "idle", runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } } });
     await db.insert(issues).values({ id: issueId, companyId, title: "Continue pending work", status: "blocked", assigneeAgentId: agentId });
     const [source] = await db.insert(heartbeatRuns).values({ id: sourceRunId, companyId, agentId,

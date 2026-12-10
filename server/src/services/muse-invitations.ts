@@ -1,5 +1,7 @@
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { activityLog, agents, companies, museAgentBindings, type Db } from "@paperclipai/db";
+import type { createMuseInvitationSchema } from "@paperclipai/shared";
+import type { z } from "zod";
 import { agentService } from "./agents.js";
 import { createAgentLifecycle, scheduleAgentLifecycle } from "./agent-lifecycle.js";
 import { withDedicatedDbConnection } from "@paperclipai/db";
@@ -35,7 +37,7 @@ export function museInvitationService(db: Db) {
       const agent = await pending(db, companyId, operatorId);
       return agent ? describe(agent) : null;
     },
-    async create(companyId: string, operatorId: string, input: { name: string; role: string }) {
+    async create(companyId: string, operatorId: string, input: z.output<typeof createMuseInvitationSchema>) {
       if (!await museRunnerBroker(db).enabled()) throw unprocessable("Enable Muse and Paperclip Runner in experimental settings.");
       const database = db;
       const lockKey = `paperclip:muse-invitation:${companyId}:${operatorId}`;

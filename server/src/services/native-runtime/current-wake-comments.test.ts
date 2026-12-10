@@ -78,7 +78,7 @@ describeEmbeddedPostgres("current external-chat wake comment reader", () => {
       id: agentId,
       companyId,
       name: "Chat agent",
-      role: "engineer",
+      role: "worker",
       status: "running",
       adapterType: "paperclip_runner",
       adapterConfig: {},

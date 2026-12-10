@@ -121,7 +121,7 @@ describeEmbeddedPostgres("heartbeat worktree suppression", () => {
       id: agentId,
       companyId,
       name: "Worktree Agent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "process",
       adapterConfig: {

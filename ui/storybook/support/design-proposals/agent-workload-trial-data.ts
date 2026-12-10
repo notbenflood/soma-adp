@@ -14,7 +14,7 @@ const companyId = storybookCompanies[0]!.id;
 const now = Date.now();
 const ago = (minutes: number) => new Date(now - minutes * 60_000);
 
-function agent(id: string, name: string, title: string, status: Agent["status"], role: Agent["role"] = "engineer"): Agent {
+function agent(id: string, name: string, title: string, status: Agent["status"], role: Agent["role"] = "worker"): Agent {
   return {
     ...storybookAgents[0]!, id, companyId, name, title, role,
     urlKey: id, status, reportsTo: null,
@@ -30,9 +30,9 @@ function agent(id: string, name: string, title: string, status: Agent["status"],
 export const workloadAgents: Agent[] = [
   agent(workloadAgentIds.mira, "Mira", "Product engineer", "running"),
   agent(workloadAgentIds.atlas, "Atlas — International Infrastructure and Reliability", "Infrastructure engineer", "running"),
-  agent(workloadAgentIds.sage, "Sage", "Research analyst", "idle", "researcher"),
-  agent(workloadAgentIds.quinn, "Quinn", "Quality engineer", "idle", "qa"),
-  agent(workloadAgentIds.rowan, "Rowan", "Content strategist", "paused", "general"),
+  agent(workloadAgentIds.sage, "Sage", "Research analyst", "idle", "worker"),
+  agent(workloadAgentIds.quinn, "Quinn", "Quality engineer", "idle", "worker"),
+  agent(workloadAgentIds.rowan, "Rowan", "Content strategist", "paused", "worker"),
   agent(workloadAgentIds.ember, "Ember", "Release engineer", "running"),
 ];
 

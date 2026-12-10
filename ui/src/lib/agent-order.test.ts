@@ -4,7 +4,7 @@ import { sortAgentsByDefaultSidebarOrder, sortAgentsByStoredOrder } from "./agen
 
 function makeAgent(overrides: Partial<Agent> & { id: string; name: string }): Agent {
   return {
-    role: "general",
+    role: "worker",
     reportsTo: null,
     ...overrides,
   } as Agent;
@@ -14,9 +14,9 @@ describe("sortAgentsByDefaultSidebarOrder", () => {
   it("surfaces the CEO ahead of alphabetically-earlier root agents when leadershipFirst is on", () => {
     // "Board" sorts before "CEO" alphabetically, but the CEO should win.
     const agents = [
-      makeAgent({ id: "board", name: "Board", role: "general" }),
+      makeAgent({ id: "board", name: "Board", role: "worker" }),
       makeAgent({ id: "ceo", name: "CEO", role: "ceo" }),
-      makeAgent({ id: "ada", name: "Ada", role: "engineer" }),
+      makeAgent({ id: "ada", name: "Ada", role: "worker" }),
     ];
     const sorted = sortAgentsByDefaultSidebarOrder(agents, { leadershipFirst: true });
     expect(sorted.map((a) => a.id)).toEqual(["ceo", "ada", "board"]);
@@ -24,9 +24,9 @@ describe("sortAgentsByDefaultSidebarOrder", () => {
 
   it("keeps plain alphabetical order unless leadership-first is requested", () => {
     const agents = [
-      makeAgent({ id: "board", name: "Board", role: "general" }),
+      makeAgent({ id: "board", name: "Board", role: "worker" }),
       makeAgent({ id: "ceo", name: "CEO", role: "ceo" }),
-      makeAgent({ id: "ada", name: "Ada", role: "engineer" }),
+      makeAgent({ id: "ada", name: "Ada", role: "worker" }),
     ];
     const sorted = sortAgentsByDefaultSidebarOrder(agents);
     expect(sorted.map((a) => a.id)).toEqual(["ada", "board", "ceo"]);
@@ -34,11 +34,11 @@ describe("sortAgentsByDefaultSidebarOrder", () => {
 
   it("ranks leadership roles before non-leadership, then alphabetically", () => {
     const agents = [
-      makeAgent({ id: "eng", name: "Zoe", role: "engineer" }),
-      makeAgent({ id: "cmo", name: "Mira", role: "cmo" }),
+      makeAgent({ id: "eng", name: "Zoe", role: "worker" }),
+      makeAgent({ id: "cmo", name: "Mira", role: "manager" }),
       makeAgent({ id: "ceo", name: "Sam", role: "ceo" }),
-      makeAgent({ id: "cto", name: "Tom", role: "cto" }),
-      makeAgent({ id: "qa", name: "Amy", role: "qa" }),
+      makeAgent({ id: "cto", name: "Tom", role: "manager" }),
+      makeAgent({ id: "qa", name: "Amy", role: "worker" }),
     ];
     const sorted = sortAgentsByDefaultSidebarOrder(agents, { leadershipFirst: true });
     // ceo, cto, cmo (leadership in priority order), then Amy, Zoe alphabetically.
@@ -48,8 +48,8 @@ describe("sortAgentsByDefaultSidebarOrder", () => {
   it("keeps reports nested under their leader while ordering siblings by role", () => {
     const agents = [
       makeAgent({ id: "ceo", name: "Sam", role: "ceo" }),
-      makeAgent({ id: "eng", name: "Zoe", role: "engineer", reportsTo: "ceo" }),
-      makeAgent({ id: "cto", name: "Tom", role: "cto", reportsTo: "ceo" }),
+      makeAgent({ id: "eng", name: "Zoe", role: "worker", reportsTo: "ceo" }),
+      makeAgent({ id: "cto", name: "Tom", role: "manager", reportsTo: "ceo" }),
     ];
     const sorted = sortAgentsByDefaultSidebarOrder(agents, { leadershipFirst: true });
     // Root CEO first, then its reports with the CTO (leadership) ahead of the engineer.
@@ -59,7 +59,7 @@ describe("sortAgentsByDefaultSidebarOrder", () => {
   it("respects an explicit stored order over the role-priority default", () => {
     const agents = [
       makeAgent({ id: "ceo", name: "Sam", role: "ceo" }),
-      makeAgent({ id: "board", name: "Board", role: "general" }),
+      makeAgent({ id: "board", name: "Board", role: "worker" }),
     ];
     const sorted = sortAgentsByStoredOrder(agents, ["board", "ceo"], { leadershipFirst: true });
     expect(sorted.map((a) => a.id)).toEqual(["board", "ceo"]);

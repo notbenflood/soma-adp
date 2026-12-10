@@ -48,7 +48,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const connectionId = randomUUID();
     const start = new Date(Date.now() - 10000);
     await db.insert(companies).values({ id: companyId, name: "Slack", issuePrefix: companyId.slice(0, 8) });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Carl", role: "general", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Carl", role: "worker", adapterType: "codex_local" });
     await db.insert(issues).values({ id: issueId, companyId, title: "you there?", status: "in_progress", assigneeAgentId: agentId, originKind: "chat_channel" });
     await db.insert(toolApplications).values({ id: applicationId, companyId, name: "Slack", type: "native" });
     await db.insert(toolConnections).values({ id: connectionId, companyId, applicationId, name: "Slack", uid: connectionId, transport: "chat_sdk", connectionPurpose: "channel" });

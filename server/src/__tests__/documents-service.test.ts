@@ -121,7 +121,7 @@ describeEmbeddedPostgres("documentService system issue documents", () => {
   it("returns each actual writer run in revision history without attributing human revisions to a run", async () => {
     const { issueId, companyId } = await createIssueWithDocuments();
     const agentId = randomUUID(), firstRunId = randomUUID(), secondRunId = randomUUID();
-    await db.insert(agents).values({ id: agentId, companyId, name: "Receipt writer", role: "engineer", adapterType: "process" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Receipt writer", role: "worker", adapterType: "process" });
     await db.insert(heartbeatRuns).values([firstRunId, secondRunId].map(id => ({ id, companyId, agentId,
       status: "succeeded", invocationSource: "assignment", triggerDetail: "system", contextSnapshot: { issueId } })));
     const first = await svc.upsertIssueDocument({ issueId, key: "receipt", title: "Receipt", format: "markdown",

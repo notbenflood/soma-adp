@@ -157,7 +157,7 @@ describeEmbeddedPostgres("issue watchdog routes", () => {
       id,
       companyId,
       name: overrides.name ?? "Watchdog Agent",
-      role: overrides.role ?? "engineer",
+      role: overrides.role ?? "worker",
       status: overrides.status ?? "active",
       adapterType: overrides.adapterType ?? "codex_local",
       adapterConfig: overrides.adapterConfig ?? {},

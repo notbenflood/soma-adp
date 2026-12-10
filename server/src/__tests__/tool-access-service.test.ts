@@ -481,7 +481,7 @@ async function createAgent(
     .values({
       companyId,
       name: `Test Agent ${randomUUID()}`,
-      role: "engineer",
+      role: "worker",
       status,
       adapterType: "process",
       adapterConfig: {},
@@ -3381,7 +3381,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: `Profile Agent ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -3727,7 +3727,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: "Accessible report",
-        role: "engineer",
+        role: "worker",
         reportsTo: accessibleManager!.id,
         status: "active",
         adapterType: "process",
@@ -4415,7 +4415,7 @@ describeEmbeddedPostgres("tool access service", () => {
         {
           companyId: company.id,
           name: `Profile Agent ${randomUUID()}`,
-          role: "engineer",
+          role: "worker",
           adapterType: "process",
           adapterConfig: {},
           runtimeConfig: {},
@@ -4423,7 +4423,7 @@ describeEmbeddedPostgres("tool access service", () => {
         {
           companyId: company.id,
           name: `Profile Agent ${randomUUID()}`,
-          role: "engineer",
+          role: "worker",
           adapterType: "process",
           adapterConfig: {},
           runtimeConfig: {},
@@ -4556,7 +4556,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: `Scoped Preview Agent ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -4652,7 +4652,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: `Scoped Allow Agent ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -4762,7 +4762,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: `Duplicate Agent ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -4834,7 +4834,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: `Delete Agent ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -4921,7 +4921,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: `Route Agent ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -15201,7 +15201,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: "Tool User",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {},
         runtimeConfig: {},
@@ -16839,7 +16839,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: `App Agent ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -17575,7 +17575,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: `Rollback Agent ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -18876,7 +18876,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: `Tool runner ${randomUUID()}`,
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: {},
@@ -19067,7 +19067,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: "CodexCoder",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {},
         runtimeConfig: {},
@@ -19239,7 +19239,7 @@ describeEmbeddedPostgres("tool access service", () => {
       .values({
         companyId: company.id,
         name: "CodexCoder",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {},
         runtimeConfig: {},

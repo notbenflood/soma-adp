@@ -84,7 +84,7 @@ async function seedAgent(db: Db, companyId: string, permissions: Record<string, 
   const [agent] = await db.insert(agents).values({
     companyId,
     name: `Agent ${randomUUID().slice(0, 6)}`,
-    role: "engineer",
+    role: "worker",
     adapterType: "process",
     adapterConfig: {},
     runtimeConfig: {},

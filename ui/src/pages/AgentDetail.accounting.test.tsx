@@ -43,7 +43,7 @@ describe("run accounting provenance", () => {
 describe("provider trace support", () => {
   const renderActions = (provider: string) => {
     const agent: Agent = {
-      id: "agent-1", companyId: "company-1", name: "Researcher", urlKey: "researcher", role: "researcher",
+      id: "agent-1", companyId: "company-1", name: "Researcher", urlKey: "researcher", role: "worker",
       title: null, icon: null, status: "active", reportsTo: null, capabilities: null,
       adapterType: "paperclip_runner", adapterConfig: { provider }, runtimeConfig: {},
       budgetMonthlyCents: 0, spentMonthlyCents: 0, permissions: { canCreateAgents: false },

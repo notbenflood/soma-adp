@@ -790,7 +790,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
   it("preserves scheduled runs, unresolved recovery, and live previews", async () => {
     const f = await fixture();
     const agentId = randomUUID(), runId = randomUUID();
-    await db.insert(agents).values({ id: agentId, companyId: f.companyId, name: "Fixture", role: "engineer", adapterType: "process" });
+    await db.insert(agents).values({ id: agentId, companyId: f.companyId, name: "Fixture", role: "worker", adapterType: "process" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId: f.companyId, agentId, nativeIssueId: f.issueId, status: "scheduled_retry" });
     expect((await f.expire()).expired).toBe(false);
     await db.update(heartbeatRuns).set({ status: "failed", finishedAt: new Date() }).where(eq(heartbeatRuns.id, runId));

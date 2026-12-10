@@ -23,7 +23,7 @@ describePostgres("heartbeat recovery of a stranded agent", () => {
     const companyId = randomUUID(), agentId = randomUUID(), runId = randomUUID();
     const old = new Date(Date.now() - 60 * 60_000);
     await db.insert(companies).values({ id: companyId, name: "Recovery fixture", issuePrefix: "RCVR" });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "engineer",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "worker",
       status: "running", adapterType: "process", runtimeConfig: { heartbeat: { enabled: false } },
       updatedAt: old, lastHeartbeatAt: null });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId,
@@ -53,7 +53,7 @@ describePostgres("heartbeat recovery of a stranded agent", () => {
     const companyId = randomUUID(), agentId = randomUUID();
     const old = new Date(Date.now() - 60 * 60_000);
     await db.insert(companies).values({ id: companyId, name: "Audit failure", issuePrefix: "ADTF" });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "engineer",
+    await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "worker",
       status: "running", adapterType: "process", updatedAt: old });
     await db.execute(sql`ALTER TABLE activity_log ADD CONSTRAINT reject_status_repair CHECK (action <> 'agent.status_reconciled') NOT VALID`);
     const service = heartbeatService(db);

@@ -50,15 +50,12 @@ describe("dynamic adapter type validation schemas", () => {
     ).toBe("external_adapter");
   });
 
-  it("accepts the security agent role and exposes its UI label", () => {
-    expect(
-      createAgentSchema.parse({
-        name: "Security Engineer",
-        role: "security",
-        adapterType: "codex_local",
-      }).role,
-    ).toBe("security");
-
-    expect(AGENT_ROLE_LABELS.security).toBe("Security");
+  it("stores the workflow role and keeps the job specialty in the title", () => {
+    const input = { name: "Security Engineer", title: "Security Engineer", adapterType: "codex_local" };
+    expect(createAgentSchema.parse({ ...input, role: "worker" })).toMatchObject({
+      role: "worker", title: "Security Engineer",
+    });
+    expect(createAgentSchema.safeParse({ ...input, role: "security" }).success).toBe(false);
+    expect(AGENT_ROLE_LABELS.worker).toBe("Worker");
   });
 });

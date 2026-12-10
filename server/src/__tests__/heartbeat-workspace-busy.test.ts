@@ -351,7 +351,7 @@ describeEmbeddedPostgres("shared-workspace run serialization", () => {
         id,
         companyId,
         name,
-        role: "engineer",
+        role: "worker",
         status: id === holderAgentId ? "running" : "idle",
         adapterType: WORKSPACE_BUSY_TEST_ADAPTER,
         adapterConfig: {},

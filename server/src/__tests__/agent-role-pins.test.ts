@@ -217,6 +217,30 @@ describe.skipIf(!support.supported)("Agent Roles with persisted task identity", 
     expect(await hire(managerActor)).toMatchObject({ allowed: false });
   });
 
+  it("preserves a historical specialty pin after its agent becomes a Manager", async () => {
+    const companyId = await company();
+    const manager = await agent(companyId, "manager", { activeMembership: true });
+    const worker = await agent(companyId, "worker", { reportsTo: manager });
+    const existingTask = await task(companyId, manager);
+    await db.update(issueAgentRolePins).set({
+      snapshot: {
+        version: 1, role: "engineer", canDelegate: false, canCreateAgents: false,
+        canCreateSkills: false, policy: {}, grants: [], trustPreset: "standard",
+      },
+    }).where(eq(issueAgentRolePins.issueId, existingTask.id));
+
+    const actor = await run(companyId, manager, existingTask.id);
+    expect(await loadActorRolePin(db, actor)).toMatchObject({ role: "engineer", canDelegate: false });
+    const assign = (acting: AuthorizationActor) => authorizationService(db).decide({
+      actor: acting, action: "tasks:assign",
+      resource: { type: "issue", companyId, assigneeAgentId: worker },
+      scope: { assigneeAgentId: worker },
+    });
+    expect(await assign(actor)).toMatchObject({ allowed: false });
+    const newTask = await task(companyId, manager);
+    expect(await assign(await run(companyId, manager, newTask.id))).toMatchObject({ allowed: true });
+  });
+
   it("keeps target policy, scope, membership, and verified external intake live", async () => {
     const companyId = await company();
     const manager = await agent(companyId, "manager", { activeMembership: true });

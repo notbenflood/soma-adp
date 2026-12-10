@@ -1,0 +1,1 @@
+ALTER TABLE "agents" ADD CONSTRAINT "agents_canonical_role_check" CHECK ("agents"."role" in ('ceo', 'manager', 'worker', 'advisor'));

@@ -92,7 +92,7 @@ export function createSettingsFixtures(
     urlKey: REF,
     name: "Nova",
     title: "Product engineer",
-    role: "engineer",
+    role: "worker",
     capabilities:
       "Build thoughtful product interfaces, investigate bugs, and verify changes in the browser.",
     adapterType: adapterType as AgentDetail["adapterType"],

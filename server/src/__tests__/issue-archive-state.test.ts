@@ -69,7 +69,7 @@ it("explicit archive retrieval overrides only legacy archive exclusion, retainin
 
 it("includes explicitly archived conversations and sorts by this user's archive timestamp before pagination", async () => {
   const agentId = randomUUID(), conversationId = randomUUID();
-  await db.insert(agents).values({ id: agentId, companyId, name: "Fixture agent", role: "general", adapterType: "codex_local" });
+  await db.insert(agents).values({ id: agentId, companyId, name: "Fixture agent", role: "worker", adapterType: "codex_local" });
   await db.insert(issues).values({ id: conversationId, companyId, title: "Archived conversation", status: "in_review", conversationAgentId: agentId, assigneeAgentId: agentId, conversationUserId: user, conversationState: "waiting", createdAt: older, updatedAt: older });
   await db.insert(issueInboxArchives).values({ companyId, issueId: conversationId, userId: user, archivedAt: new Date("2026-01-04") });
   const options = { archiveState: "archived" as const, archiveUserId: user, sortField: "archived" as const };

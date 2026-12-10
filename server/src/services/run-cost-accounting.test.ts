@@ -27,7 +27,7 @@ const support = await getEmbeddedPostgresTestSupport();
   async function seed(change: Partial<typeof heartbeatRuns.$inferInsert> = {}) {
     const companyId = randomUUID(), agentId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Accounting", issuePrefix: "ACCT" });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Accounting", role: "engineer", status: "idle", adapterType: "process" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Accounting", role: "worker", status: "idle", adapterType: "process" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "on_demand", status: "succeeded",
       costAccountingPending: true, finishedAt: new Date(),
       usageJson: { accountingReceiptReady: true, provider: "test", model: "test", billingType: "metered_api", costUsd: 0.01 }, ...change });

@@ -101,7 +101,7 @@ describeEmbeddedPostgres("run-dispatch postgres adapter", () => {
       id: agentId,
       companyId,
       name: "CodexCoder",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -121,7 +121,7 @@ describeEmbeddedPostgres("run-dispatch postgres adapter", () => {
       id: input.id,
       companyId: input.companyId,
       name: input.name,
-      role: input.role ?? "engineer",
+      role: input.role ?? "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},
@@ -1052,7 +1052,7 @@ describeEmbeddedPostgres("run-dispatch postgres adapter", () => {
     it("maps a changed review participant into a blocked scheduled-retry gate decision", async () => {
       const { companyId, agentId } = await seedCompanyAndAgent();
       const reviewerAgentId = randomUUID();
-      await seedAgent({ id: reviewerAgentId, companyId, name: "ReviewerAgent", role: "qa" });
+      await seedAgent({ id: reviewerAgentId, companyId, name: "ReviewerAgent", role: "worker" });
       const issueId = randomUUID();
       await seedIssue({
         companyId,

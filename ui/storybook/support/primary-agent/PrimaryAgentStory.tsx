@@ -23,9 +23,9 @@ import { storybookAgents, storybookAuthSession, storybookCompanies, storybookIss
 
 export const companyId = "company-storybook";
 export const mobile = { viewport: { value: "mobile", isRotated: false } };
-export const primaryAgent = { ...storybookAgents[0]!, name: "Maia", urlKey: "maia", title: "Chief of staff", role: "general", status: "idle", reportsTo: null } as Agent;
-export const specialist = { ...storybookAgents[1]!, name: "Alex", urlKey: "alex", title: "Product engineer", role: "engineer", status: "idle", reportsTo: null } as Agent;
-export const designer = { ...storybookAgents[2]!, name: "Jules", urlKey: "jules", title: "Designer", role: "designer", status: "idle" } as Agent;
+export const primaryAgent = { ...storybookAgents[0]!, name: "Maia", urlKey: "maia", title: "Chief of staff", role: "worker", status: "idle", reportsTo: null } as Agent;
+export const specialist = { ...storybookAgents[1]!, name: "Alex", urlKey: "alex", title: "Product engineer", role: "worker", status: "idle", reportsTo: null } as Agent;
+export const designer = { ...storybookAgents[2]!, name: "Jules", urlKey: "jules", title: "Designer", role: "worker", status: "idle" } as Agent;
 
 export interface PrimaryScenario {
   primaryId?: string | null;

@@ -30,7 +30,7 @@ describe("private task production review", () => {
     const owner = randomUUID(), outsider = randomUUID();
     await db.insert(authUsers).values([owner, outsider].map(id => ({ id, name: id, email: `${id}@example.test`, createdAt: new Date(), updatedAt: new Date() })));
     await db.insert(companyMemberships).values([owner, outsider].map(principalId => ({ companyId: company.id, principalType: "user", principalId, status: "active", membershipRole: "operator" })));
-    const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Shared agent", role: "engineer", adapterType: "process", adapterConfig: {}, runtimeConfig: {}, permissions: {} }).returning();
+    const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Shared agent", role: "worker", adapterType: "process", adapterConfig: {}, runtimeConfig: {}, permissions: {} }).returning();
     const actor = (userId: string): AuthorizationActor => ({ type: "board", userId, source: "session", companyIds: [company.id] });
     return { company, owner, outsider, agent, actor };
   }

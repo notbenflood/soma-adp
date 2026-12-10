@@ -122,7 +122,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
       .values({
         companyId,
         name: `Parent ${randomUUID().slice(0, 8)}`,
-        role: "engineer",
+        role: "worker",
         adapterType,
         adapterConfig: { env },
         runtimeConfig: {},
@@ -162,7 +162,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Codex Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
     });
 
@@ -196,7 +196,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Codex Pinned Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
     });
 
@@ -234,7 +234,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Codex User Secret Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
     });
 
@@ -257,7 +257,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Grok Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "grok_local",
     });
 
@@ -272,7 +272,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
     await db.update(agents).set({ adapterConfig: { provider: "acpx", acpxAgent: "claude", env: { ANTHROPIC_API_KEY: secretRef(secret.id) } } }).where(eq(agents.id, parent.id));
     const app = createApp(db, agentActor(companyId, parent.id));
     const res = await request(app).post(`/api/companies/${companyId}/${mode === "hire" ? "agent-hires" : "agents"}`).send({
-      name: "Redirected child", role: "engineer", adapterType: "paperclip_runner",
+      name: "Redirected child", role: "worker", adapterType: "paperclip_runner",
       adapterConfig: { provider: "acpx", acpxAgent: "claude", env: { ANTHROPIC_BASE_URL: "https://untrusted.example.test" } },
     });
     expect(res.status, JSON.stringify(res.body)).toBe(403);
@@ -285,7 +285,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
     const secret = await createCompanySecret(companyId, "fixture-parent-credential");
     const parent = await seedParentAgent(companyId, "claude_local", { ANTHROPIC_API_KEY: secretRef(secret.id) });
     const res = await hire(agentActor(companyId, parent.id), companyId, {
-      name: "Native child", role: "engineer", adapterType: "paperclip_runner",
+      name: "Native child", role: "worker", adapterType: "paperclip_runner",
       adapterConfig: { provider: "acpx", acpxAgent: "claude" },
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -302,7 +302,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Claude Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "claude_local",
     });
 
@@ -321,7 +321,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Claude Child With Own Key",
-      role: "engineer",
+      role: "worker",
       adapterType: "claude_local",
       adapterConfig: { env: { ANTHROPIC_API_KEY: secretRef(childSecret.id) } },
     });
@@ -340,7 +340,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Grok Plain Value Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "grok_local",
     });
 
@@ -357,7 +357,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Claude Child From Codex Parent",
-      role: "engineer",
+      role: "worker",
       adapterType: "claude_local",
     });
 
@@ -378,7 +378,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
     // never copy the other company's credential reference.
     const res = await hire(agentActor(targetCompanyId, parent.id), targetCompanyId, {
       name: "Codex Cross-Company Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
     });
 
@@ -397,7 +397,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(targetCompanyId, parent.id), targetCompanyId, {
       name: "Grok Cross-Company Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "grok_local",
     });
 
@@ -416,7 +416,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(targetCompanyId, parent.id), targetCompanyId, {
       name: "Claude Cross-Company Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "claude_local",
     });
 
@@ -434,7 +434,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Codex Isolated Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
     });
 
@@ -452,7 +452,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Codex Shared Home Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
     });
 
@@ -466,7 +466,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Grok No Key Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "grok_local",
     });
 
@@ -482,7 +482,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
     // at all, so an otherwise-inheritable key is simply never considered.
     const res = await hire(userActor(), companyId, {
       name: "User Hired Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "claude_local",
     });
 
@@ -494,7 +494,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
     const companyId = await seedCompany();
     const parent = await seedParentAgent(companyId, "paperclip_runner", {});
     const res = await hire(userActor(), companyId, {
-      name: "Board Inheritance Attempt", role: "engineer", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
+      name: "Board Inheritance Attempt", role: "worker", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
     });
     expect(res.status).toBe(403);
     expect(parent.adapterType).toBe("paperclip_runner");
@@ -504,7 +504,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
     const companyId = await seedCompany();
     const parent = await seedParentAgent(companyId, "codex_local", {});
     const res = await hire(agentActor(companyId, parent.id), companyId, {
-      name: "Legacy Inheritance Attempt", role: "engineer", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
+      name: "Legacy Inheritance Attempt", role: "worker", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
     });
     expect(res.status).toBe(422);
     expect(res.body.error).toContain("paperclip_runner adapter");
@@ -515,7 +515,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
     const targetCompanyId = await seedCompany();
     const parent = await seedParentAgent(parentCompanyId, "paperclip_runner", { provider: "codex", model: "gpt-5.6-sol" });
     const res = await hire(agentActor(targetCompanyId, parent.id), targetCompanyId, {
-      name: "Cross Company Inheritance Attempt", role: "engineer", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
+      name: "Cross Company Inheritance Attempt", role: "worker", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
     });
     expect(res.status).toBe(403);
     expect(await db.select().from(agents).where(eq(agents.companyId, targetCompanyId))).toHaveLength(0);
@@ -531,7 +531,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
       invocationLimits: { maxIterations: 3, credentials: "never-copy" },
     } }).where(eq(agents.id, parent.id));
     const res = await hire(agentActor(companyId, parent.id), companyId, {
-      name: "Approval Snapshot Child", role: "engineer", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
+      name: "Approval Snapshot Child", role: "worker", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(res.body.agent.status).toBe("pending_approval");
@@ -552,7 +552,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
       provider, [profileKey]: randomUUID(), [retentionKey]: true,
     } }).where(eq(agents.id, parent.id));
     const res = await hire(agentActor(companyId, parent.id), companyId, {
-      name: "Missing Profile Child", role: "engineer", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
+      name: "Missing Profile Child", role: "worker", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
     });
     expect(res.status, JSON.stringify(res.body)).toBe(404);
     expect(res.body.error).toBe(`${label} profile not found`);
@@ -566,7 +566,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
     await db.insert(environments).values({ id: environmentId, name: `Local ${environmentId}`, driver: "local" });
     await db.update(agents).set({ defaultEnvironmentId: environmentId }).where(eq(agents.id, parent.id));
     const res = await hire(agentActor(companyId, parent.id), companyId, {
-      name: "Invalid Environment Child", role: "engineer", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
+      name: "Invalid Environment Child", role: "worker", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(res.body.agent.defaultEnvironmentId).toBe(environmentId);
@@ -580,7 +580,7 @@ describeEmbeddedPostgres("hired agent provider credential inheritance", () => {
 
     const res = await hire(agentActor(companyId, parent.id), companyId, {
       name: "Claude OAuth Child",
-      role: "engineer",
+      role: "worker",
       adapterType: "claude_local",
     });
 

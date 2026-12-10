@@ -195,7 +195,7 @@ describeEmbeddedPostgres("native runner restart recovery with real processes", (
       id: agentId,
       companyId,
       name: "Native restart runner",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "paperclip_runner",
       adapterConfig: { provider: "codex" },

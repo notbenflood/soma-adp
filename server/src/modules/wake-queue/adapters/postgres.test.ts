@@ -97,7 +97,7 @@ describeEmbeddedPostgres("wake-queue postgres adapter", () => {
       id: agentId,
       companyId: input.companyId,
       name: input.name ?? "CodexCoder",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},

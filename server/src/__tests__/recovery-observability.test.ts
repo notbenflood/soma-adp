@@ -156,7 +156,7 @@ describeEmbeddedPostgres("recovery observability report", () => {
         id,
         companyId,
         name: `agent-${index}`,
-        role: "engineer",
+        role: "worker",
         status: "running",
         adapterType: "codex_local",
         adapterConfig: {},

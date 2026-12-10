@@ -233,7 +233,7 @@ describe("AgentMail durable email pipeline", () => {
       id: agentId,
       companyId,
       name: "Email agent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "process",
       adapterConfig: {},
@@ -1285,7 +1285,7 @@ describe("AgentMail durable email pipeline", () => {
     await f.service.control(f.endpointId, "remove", actor);
     const selectedAgentId = randomUUID();
     await db.insert(agents).values({ id: selectedAgentId, companyId: f.companyId, name: "Final email agent",
-      role: "engineer", status: "idle", adapterType: "process", permissions: {} });
+      role: "worker", status: "idle", adapterType: "process", permissions: {} });
     await db.insert(principalPermissionGrants).values({ companyId: f.companyId, principalType: "user",
       principalId: actor.userId, permissionKey: "tools:manage_connections" });
     expect(await accessService(db).hasPermission(f.companyId, "user", actor.userId, "tools:manage_connections")).toBe(true);
@@ -1332,7 +1332,7 @@ describe("AgentMail durable email pipeline", () => {
     await f.service.control(f.endpointId, "remove", actor);
     const selectedAgentId = randomUUID(), otherAgentId = randomUUID();
     await db.insert(agents).values([selectedAgentId, otherAgentId].map(id => ({ id, companyId: f.companyId,
-      name: "Email agent", role: "engineer", status: "idle", adapterType: "process", permissions: {} })));
+      name: "Email agent", role: "worker", status: "idle", adapterType: "process", permissions: {} })));
     const requestId = randomUUID();
     const connection = await emailConnectionService(db, f.fetcher).connect(f.companyId, {
       apiKey: "test-key", grantKind: "organization", allAgents: false, agentIds: [f.agentId], idempotencyKey: requestId,

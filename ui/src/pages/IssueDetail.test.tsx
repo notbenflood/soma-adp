@@ -940,7 +940,7 @@ function createAgent(overrides: Partial<Agent> = {}): Agent {
     companyId: "company-1",
     name: "CodexCoder",
     urlKey: "codexcoder",
-    role: "engineer",
+    role: "worker",
     title: "Software Engineer",
     icon: "code",
     status: "active",

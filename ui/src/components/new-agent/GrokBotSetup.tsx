@@ -11,7 +11,7 @@ export function GrokBotSetup({ companyId, companyName, onBack, onClose }: {
 }) {
   const cache = useQueryClient();
   const [invitation, setInvitation] = useState<GrokInvitation | null>(null);
-  const [details, setDetails] = useState<CreateGrokInvitation>({ name: "", botName: "", role: "general", reportsTo: null });
+  const [details, setDetails] = useState<CreateGrokInvitation>({ name: "", botName: "", role: "worker", reportsTo: null });
   const [step, setStep] = useState<GrokSetupStep>(0);
   const [pairing, setPairing] = useState<DotPairing | null>(null);
   const [webhookUrl, setWebhookUrl] = useState("");

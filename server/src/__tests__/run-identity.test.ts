@@ -18,7 +18,7 @@ const support = await getEmbeddedPostgresTestSupport();
   async function seed() {
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Identity tests", issuePrefix: companyId.slice(0, 8) });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Shared agent", role: "engineer", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Shared agent", role: "worker", adapterType: "codex_local" });
     await db.insert(issues).values({ id: issueId, companyId, title: "Shared task", responsibleUserId: "owner" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, status: "running", contextSnapshot: { issueId } });
     const messageIds: string[] = [];
@@ -92,7 +92,7 @@ const support = await getEmbeddedPostgresTestSupport();
         const [receipt] = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, input.queueId));
         if (fault === "other-agent") {
           const agentId = randomUUID();
-          await db.insert(agents).values({ id: agentId, companyId: input.companyId, name: "Other", role: "engineer" });
+          await db.insert(agents).values({ id: agentId, companyId: input.companyId, name: "Other", role: "worker" });
           await db.update(agentWakeupRequests).set({ agentId }).where(eq(agentWakeupRequests.id, input.queueId));
         } else await db.update(agentWakeupRequests).set(
           fault === "unconsumed" ? { status: "deferred_issue_execution" } :
@@ -204,7 +204,7 @@ const support = await getEmbeddedPostgresTestSupport();
     await db.delete(heartbeatRuns).where(eq(heartbeatRuns.agentId, input.agentId));
     await db.delete(agents).where(eq(agents.id, input.agentId));
     const agentId = randomUUID();
-    await db.insert(agents).values({ id: agentId, companyId: input.companyId, name: "Replacement", role: "engineer", adapterType: "codex_local" });
+    await db.insert(agents).values({ id: agentId, companyId: input.companyId, name: "Replacement", role: "worker", adapterType: "codex_local" });
     const [task] = await db.select().from(issues).where(eq(issues.id, input.issueId));
     expect(task.continuationIdentityContextId).toBe(origin.id);
     for (const source of [{ parentContextId: task.originIdentityContextId }, { parentContextId: task.continuationIdentityContextId }, { interactionId }]) {

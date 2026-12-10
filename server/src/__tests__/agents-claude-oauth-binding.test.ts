@@ -319,7 +319,7 @@ describeEmbeddedPostgres("agent service Claude OAuth binding claim", () => {
   function createInput(scope: Scope, extraEnv: Record<string, unknown> = {}) {
     return {
       name: "Claude Login Agent",
-      role: "engineer",
+      role: "worker",
       status: "idle" as const,
       adapterType: "claude_local",
       runner: "legacy" as const,
@@ -626,7 +626,7 @@ describeEmbeddedPostgres("agent service Claude OAuth binding claim", () => {
     const scope = await seedScope();
     const created = await createAgentLifecycle(db).requestHire(scope.companyId, {
       name: "Api Key Agent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "claude_local",
       runner: "legacy",
@@ -691,7 +691,7 @@ describeEmbeddedPostgres("agent service Claude OAuth binding claim", () => {
     await seedStoredOwnerValue(scope);
     const created = await createAgentLifecycle(db).requestHire(scope.companyId, {
       name: "Claude Agent",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "claude_local",
       runner: "legacy",
@@ -767,7 +767,7 @@ describeEmbeddedPostgres("agent service Claude OAuth binding claim", () => {
       scope.companyId,
       {
         name: "Plain Agent",
-        role: "engineer",
+        role: "worker",
         status: "idle",
         adapterType: "claude_local",
         runner: "legacy",
@@ -838,7 +838,7 @@ describeEmbeddedPostgres("agent service Claude OAuth binding claim", () => {
       .values({
         companyId: parentScope.companyId,
         name: `Parent ${randomUUID().slice(0, 8)}`,
-        role: "engineer",
+        role: "worker",
         status: "idle",
         adapterType: options.adapterType ?? "claude_local",
         adapterConfig: {

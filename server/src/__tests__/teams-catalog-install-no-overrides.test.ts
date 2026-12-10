@@ -142,7 +142,7 @@ describeEmbeddedPostgres("teams catalog install with no caller adapter overrides
 
     const byName = await listAdapterTypesByName(companyId, "CTO");
     expect(byName.size).toBe(3);
-    const ctoRow = Array.from(byName.values()).find((row) => row.role === "engineering-manager" || row.name === "CTO");
+    const ctoRow = Array.from(byName.values()).find((row) => row.role === "manager" && row.name === "CTO");
     expect(ctoRow?.adapterType).toBe("paperclip_runner");
     const otherAdapters = Array.from(byName.values())
       .filter((row) => row !== ctoRow)

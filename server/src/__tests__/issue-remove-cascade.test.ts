@@ -87,7 +87,7 @@ describeEmbeddedPostgres("issueService.remove referential integrity", () => {
       id: agentId,
       companyId,
       name: "Origin",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "codex_local",
       adapterConfig: {},

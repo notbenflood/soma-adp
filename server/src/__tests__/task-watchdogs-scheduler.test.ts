@@ -85,7 +85,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
       id,
       companyId,
       name: overrides.name ?? "Watchdog Agent",
-      role: overrides.role ?? "engineer",
+      role: overrides.role ?? "worker",
       status: overrides.status ?? "active",
       adapterType: overrides.adapterType ?? "codex_local",
       adapterConfig: overrides.adapterConfig ?? {},

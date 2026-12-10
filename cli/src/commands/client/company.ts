@@ -4,7 +4,9 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import * as p from "@clack/prompts";
 import pc from "picocolors";
+import { isAgentRole } from "@paperclipai/shared";
 import type {
+  AgentRole,
   Company,
   FeedbackTrace,
   CompanyPortabilityFileEntry,
@@ -98,6 +100,7 @@ interface CompanyImportOptions extends BaseClientOptions {
   newCompanyName?: string;
   agents?: string;
   collision?: CompanyCollisionMode;
+  roleOverride?: string[];
   ref?: string;
   paperclipUrl?: string;
   yes?: boolean;
@@ -1649,6 +1652,7 @@ export function registerCompanyCommands(program: Command): void {
       .option("-C, --company-id <id>", "Existing target company ID")
       .option("--new-company-name <name>", "Name override for --target new")
       .option("--agents <list>", "Comma-separated agent slugs to import, or all", "all")
+      .option("--role-override <slug=role...>", "Choose a canonical role for a legacy agent in the package")
       .option("--collision <mode>", "Collision strategy: rename | skip | replace", "rename")
       .option("--ref <value>", "Git ref to use for GitHub imports (branch, tag, or commit)")
       .option("--paperclip-url <url>", "Alias for --api-base on this command")
@@ -1799,6 +1803,20 @@ export function registerCompanyCommands(program: Command): void {
           }
           const adapterOverrides = buildDefaultImportAdapterOverrides(preview);
           const adapterMessages = buildDefaultImportAdapterMessages(adapterOverrides);
+          const roleOverrides = Object.fromEntries((opts.roleOverride ?? []).map(value => {
+            const [slug, role, extra] = value.split("=");
+            if (!slug || !isAgentRole(role) || extra !== undefined) {
+              throw new Error("Use --role-override slug=role with ceo, manager, worker, or advisor.");
+            }
+            return [slug, role] as [string, AgentRole];
+          }));
+          const roleRequired = preview.manifest.agents.filter(agent => !isAgentRole(agent.role)
+            && preview.plan.agentPlans.some(plan => plan.slug === agent.slug && plan.action !== "skip"));
+          for (const agent of roleRequired) {
+            if (!Object.hasOwn(roleOverrides, agent.slug)) {
+              adapterMessages.push(`Choose a role for ${agent.name} using --role-override ${agent.slug}=role.`);
+            }
+          }
 
           if (opts.dryRun) {
             if (ctx.json) {
@@ -1845,6 +1863,10 @@ export function registerCompanyCommands(program: Command): void {
             }
           }
 
+          const missingRoles = roleRequired.filter(agent => !Object.hasOwn(roleOverrides, agent.slug));
+          if (missingRoles.length) {
+            throw new Error(`Supply --role-override slug=role for: ${missingRoles.map(agent => agent.slug).join(", ")}.`);
+          }
           const importApiPath = resolveCompanyImportApiPath({
             dryRun: false,
             targetMode: targetPayload.mode,
@@ -1853,11 +1875,12 @@ export function registerCompanyCommands(program: Command): void {
           const imported = transferId
             ? await ctx.api.post<CompanyPortabilityImportResult>(
                 `/api/companies${companyImportTransferApplyPath(transferId)}`,
-                { ...transferMeta, selectedFiles, adapterOverrides },
+                { ...transferMeta, selectedFiles, adapterOverrides, roleOverrides },
               )
             : await ctx.api.post<CompanyPortabilityImportResult>(importApiPath, {
                 ...previewPayload,
                 adapterOverrides,
+                roleOverrides,
               });
           if (!imported) {
             throw new Error("Import request returned no data.");

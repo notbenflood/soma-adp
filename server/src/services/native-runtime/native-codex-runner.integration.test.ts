@@ -132,7 +132,7 @@ describeEmbeddedPostgres("native Codex server vertical slice", () => {
       id: agentId,
       companyId,
       name: "Native Codex",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: "paperclip_runner",
       adapterConfig: { provider: "codex" },

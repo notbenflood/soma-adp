@@ -8,7 +8,7 @@ const baseAgent: AgentDetail = {
   companyId: "company-1",
   name: "Senior Product Engineer",
   urlKey: "senior-product-engineer",
-  role: "engineer",
+  role: "worker",
   title: "Senior Product Engineer",
   icon: "code",
   status: "idle",
@@ -67,7 +67,7 @@ describe("duplicate agent payload", () => {
 
     expect(payload).toMatchObject({
       name: "Senior Product Engineer Copy",
-      role: "engineer",
+      role: "worker",
       title: "Senior Product Engineer",
       icon: "code",
       reportsTo: "manager-1",

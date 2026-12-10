@@ -75,7 +75,7 @@ describePostgres("agent action audit routes", () => {
     const [agent, otherAgent] = await db.insert(agents).values([1, 2].map((index) => ({
       companyId: company.id,
       name: `Audit Agent ${index}`,
-      role: "engineer",
+      role: "worker",
       status: "active" as const,
       adapterType: "process",
       adapterConfig: {},

@@ -4240,7 +4240,7 @@ export function accessRoutes(
 
         const created = await agentsLifecycle.requestHire(companyId, {
           name: agentName,
-          role: "general",
+          role: "worker",
           title: null,
           status: "idle",
           reportsTo: managerId,

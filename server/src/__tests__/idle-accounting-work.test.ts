@@ -27,7 +27,7 @@ const support = await getEmbeddedPostgresTestSupport();
   async function recorder() {
     const companyId = randomUUID(), agentId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Accounting idle test", issuePrefix: "ACCT" });
-    await db.insert(agents).values({ id: agentId, companyId, name: "Test", role: "engineer", status: "idle", adapterType: "process" });
+    await db.insert(agents).values({ id: agentId, companyId, name: "Test", role: "worker", status: "idle", adapterType: "process" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, invocationSource: "on_demand", status: "running" });
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), "idle-accounting-"));
     directories.push(directory);

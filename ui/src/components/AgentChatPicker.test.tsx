@@ -6,8 +6,8 @@ import type { Agent } from "@paperclipai/shared";
 import { AgentChatPicker, type AgentChatPickerProps } from "./AgentChatPicker";
 
 const agents = [
-  { id: "first", name: "Alex", title: "Engineering Lead", role: "engineer", icon: "code", status: "idle" },
-  { id: "second", name: "Alex", title: "Product Designer", role: "designer", icon: "palette", status: "paused" },
+  { id: "first", name: "Alex", title: "Engineering Lead", role: "worker", icon: "code", status: "idle" },
+  { id: "second", name: "Alex", title: "Product Designer", role: "worker", icon: "palette", status: "paused" },
 ] as Agent[];
 
 let root: Root;

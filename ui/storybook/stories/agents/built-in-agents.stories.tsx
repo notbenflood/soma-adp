@@ -28,7 +28,7 @@ const briefsAgent: Agent = {
   companyId: "company-storybook",
   name: "Briefs Agent",
   urlKey: "briefs-agent",
-  role: "general",
+  role: "worker",
   title: null,
   icon: "sparkles",
   status: "idle",

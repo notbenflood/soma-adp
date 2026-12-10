@@ -89,7 +89,7 @@ export function AgentIdentityEditor({ agent, companyAgents }: { agent: Agent; co
           </div>
           <div className="space-y-1.5">
             <label htmlFor="agent-identity-role" className="text-sm">Role</label>
-            <AgentWorkflowRoleSelect id="agent-identity-role" agent={agent} value={role} onChange={setRole} disabled={save.isPending} />
+            <AgentWorkflowRoleSelect id="agent-identity-role" value={role} onChange={setRole} disabled={save.isPending} />
           </div>
           <div className="space-y-1.5">
             <div className="text-sm">Reports to</div>

@@ -77,7 +77,7 @@ describeEmbeddedPostgres("decision queue routes", () => {
       id: agentId,
       companyId,
       name: "Prioritizer",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: {},

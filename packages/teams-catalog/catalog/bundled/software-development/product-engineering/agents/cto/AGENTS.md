@@ -2,7 +2,7 @@
 name: CTO
 slug: cto
 title: Chief Technology Officer
-role: engineering-manager
+role: manager
 reportsTo: null
 skills:
   - github-pr-workflow

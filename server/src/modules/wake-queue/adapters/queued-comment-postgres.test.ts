@@ -77,7 +77,7 @@ describeEmbeddedPostgres("queued-comment postgres adapter", () => {
       id: agentId,
       companyId: input.companyId,
       name: "CodexCoder",
-      role: "engineer",
+      role: "worker",
       status: "active",
       adapterType: input.adapterType ?? "codex_local",
       adapterConfig: {},

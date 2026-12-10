@@ -83,7 +83,7 @@ function createAgent(id: string, name: string): Agent {
     id,
     companyId: "company-1",
     name,
-    role: "engineer",
+    role: "worker",
     title: null,
     icon: "code",
     status: "active",

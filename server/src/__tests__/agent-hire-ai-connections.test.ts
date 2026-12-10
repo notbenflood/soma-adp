@@ -113,7 +113,7 @@ describe("agent-created hires use managed AI connections", () => {
       adapterConfig: { env: { OPENAI_API_KEY: { type: "secret_ref", secretId: secret.id } } },
     }).where(eq(agents.id, f.agentId));
     const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/${endpoint}`).send({
-      name: "Inherited pool teammate", role: "engineer", adapterType: f.adapterType,
+      name: "Inherited pool teammate", role: "worker", adapterType: f.adapterType,
     }));
     expect(agent.runtimeConfig.aiConnection).toEqual(p.binding);
     expect(agent.adapterConfig.env?.OPENAI_API_KEY).toBeUndefined();
@@ -126,7 +126,7 @@ describe("agent-created hires use managed AI connections", () => {
     const p = await poolFixture(f);
     await db.update(agents).set({ adapterType: "paperclip_runner", adapterConfig: { provider: "codex", model: "gpt-5.6-sol", lifecycleMode: "per_turn" }, runtimeConfig: { aiConnection: p.binding } }).where(eq(agents.id, f.agentId));
     const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({
-      name: "Native pool teammate", role: "engineer", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
+      name: "Native pool teammate", role: "worker", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
     }));
     expect(agent.runtimeConfig.aiConnection).toEqual(p.binding);
     expect(agent.adapterConfig).toMatchObject({ provider: "codex", model: "gpt-5.6-sol", lifecycleMode: "per_turn" });
@@ -136,7 +136,7 @@ describe("agent-created hires use managed AI connections", () => {
     const f = await fixture("openai");
     const p = await poolFixture(f);
     await db.update(agents).set({ runtimeConfig: { aiConnection: p.binding } }).where(eq(agents.id, f.agentId));
-    const response = await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Incompatible teammate", role: "engineer", adapterType: "claude_local", runner: "legacy", runtimeConfig: { aiConnection: p.binding } });
+    const response = await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Incompatible teammate", role: "worker", adapterType: "claude_local", runner: "legacy", runtimeConfig: { aiConnection: p.binding } });
     expect(response.status, JSON.stringify(response.body)).toBe(422);
     // Fixed bindings contain identity only; compatibility is decided from
     // authoritative connection metadata when selecting each pool member.
@@ -148,7 +148,7 @@ describe("agent-created hires use managed AI connections", () => {
     const f = await fixture("openai");
     const p = await poolFixture(f);
     await db.update(agents).set({ runtimeConfig: { aiConnection: p.binding } }).where(eq(agents.id, f.agentId));
-    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Explicit auth teammate", role: "engineer", adapterType: f.adapterType, adapterConfig: { env: { [key]: "fixture-explicit-key" } } }));
+    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Explicit auth teammate", role: "worker", adapterType: f.adapterType, adapterConfig: { env: { [key]: "fixture-explicit-key" } } }));
     expect(agent.runtimeConfig.aiConnection).toEqual(key === "OPENAI_API_KEY" ? undefined : p.binding);
     expect(agent.adapterConfig.env[key]).toEqual({ type: "plain", value: "fixture-explicit-key" });
   });
@@ -166,7 +166,7 @@ describe("agent-created hires use managed AI connections", () => {
       : key === "OPENCODE_CONFIG_CONTENT" ? { provider: { anthropic: provider } }
       : { anthropic: { type: "api", key: "fixture-explicit-key" } });
     const response = await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({
-      name: "Independent OpenCode teammate", role: "engineer", adapterType, adapterConfig: { ...config, env: { [key]: value } },
+      name: "Independent OpenCode teammate", role: "worker", adapterType, adapterConfig: { ...config, env: { [key]: value } },
     });
     if (adapterType === "paperclip_runner") {
       expect(response.status).toBe(403);
@@ -184,7 +184,7 @@ describe("agent-created hires use managed AI connections", () => {
   it.each(["agent-hires", "agents"])("%s installs authorized pool members atomically with the new agent", async (endpoint) => {
     const f = await fixture("openai");
     const p = await poolFixture(f);
-    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/${endpoint}`).send({ name: "Pool teammate", role: "engineer", adapterType: f.adapterType, reportsTo: f.agentId, runtimeConfig: { aiConnection: p.binding } }));
+    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/${endpoint}`).send({ name: "Pool teammate", role: "worker", adapterType: f.adapterType, reportsTo: f.agentId, runtimeConfig: { aiConnection: p.binding } }));
     expect(agent.runtimeConfig.aiConnection).toEqual(p.binding);
     const installs = await db.select().from(toolConnectionInstalls).where(and(eq(toolConnectionInstalls.companyId, f.companyId), eq(toolConnectionInstalls.targetType, "agent"), eq(toolConnectionInstalls.targetId, agent.id)));
     expect(installs.map(i => i.connectionId).sort()).toEqual([p.pool.id, f.account.connectionId].sort());
@@ -214,7 +214,7 @@ describe("agent-created hires use managed AI connections", () => {
     await toolAccessService(db).replaceConnectionGrantMembers(account.connectionId, account.grantId, [f.userId], { userId: otherOwner });
     const member: AiConnectionPoolMember = { id: randomUUID(), binding: { ...account, provider: "openai", method: "api_key", mode: "shared" }, profile: { provider: "codex", model: "gpt-5.6-sol" } };
     const p = await poolFixture(f, [member]);
-    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agents`).send({ name: "Restricted pool teammate", role: "engineer", adapterType: f.adapterType, runtimeConfig: { aiConnection: p.binding } }));
+    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agents`).send({ name: "Restricted pool teammate", role: "worker", adapterType: f.adapterType, runtimeConfig: { aiConnection: p.binding } }));
     const input = { companyId: f.companyId, userId: f.userId, adapterType: f.adapterType, binding: member.binding };
     expect((await aiConnectionService(db).select({ ...input, agentId: f.agentId })).connection.id).toBe(account.connectionId);
     await expect(aiConnectionService(db).select({ ...input, agentId: agent.id })).rejects.toThrow("not permitted for this agent");
@@ -325,7 +325,7 @@ describe("agent-created hires use managed AI connections", () => {
       ["openai", "api_key"], ["openai", "subscription"],
     ] as const)(`${endpoint}: %s hires its own provider using the same %s binding`, async (provider, method) => {
       const f = await fixture(provider, method);
-      const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/${endpoint}`).send({ name: "Teammate", role: "engineer", adapterType: f.adapterType, reportsTo: f.agentId }));
+      const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/${endpoint}`).send({ name: "Teammate", role: "worker", adapterType: f.adapterType, reportsTo: f.agentId }));
       expect(agent.runtimeConfig.aiConnection).toEqual(f.binding);
       const runtime = await prepareManagedAiRuntime(db, { companyId: f.companyId, agentId: agent.id, responsibleUserId: f.userId, adapterType: agent.adapterType, binding: agent.runtimeConfig.aiConnection, config: agent.adapterConfig });
       try {
@@ -343,7 +343,7 @@ describe("agent-created hires use managed AI connections", () => {
     ])(`${endpoint}: rejects an agent-supplied local environment setting %s=%s`, async (key, value) => {
       const f = await fixture("anthropic");
       const response = await request(f.app).post(`/api/companies/${f.companyId}/${endpoint}`).send({
-        name: "Explicit auth", role: "engineer", adapterType: f.adapterType,
+        name: "Explicit auth", role: "worker", adapterType: f.adapterType,
         adapterConfig: { env: { [key]: value } },
       });
       expect(response.status).toBe(403);
@@ -362,7 +362,7 @@ describe("agent-created hires use managed AI connections", () => {
       adapterConfig: { env: { OPENAI_API_KEY: { type: "secret_ref", secretId: secret.id } } },
     }).where(eq(agents.id, f.agentId));
     const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({
-      name: "Managed child", role: "engineer", adapterType: f.adapterType,
+      name: "Managed child", role: "worker", adapterType: f.adapterType,
       ...(managedParent ? {} : { runtimeConfig: { aiConnection: f.binding } }),
     }));
     expect(agent.runtimeConfig.aiConnection).toEqual(f.binding);
@@ -373,7 +373,7 @@ describe("agent-created hires use managed AI connections", () => {
     const f = await fixture("openai");
     await db.update(agents).set({ runtimeConfig: {} }).where(eq(agents.id, f.agentId));
     const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({
-      name: "Legacy authentication", role: "engineer", adapterType: f.adapterType,
+      name: "Legacy authentication", role: "worker", adapterType: f.adapterType,
     }));
     expect(agent.runtimeConfig.aiConnection).toBeUndefined();
   });
@@ -382,7 +382,7 @@ describe("agent-created hires use managed AI connections", () => {
     for (const provider of ["anthropic", "openai"] as const) {
       const f = await fixture(provider);
       const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/${endpoint}`).send({
-        name: "Claude teammate", role: "engineer", adapterType: "claude_local", runner: "legacy",
+        name: "Claude teammate", role: "worker", adapterType: "claude_local", runner: "legacy",
       }));
       expect(agent.runtimeConfig.aiConnection).toBeUndefined();
       expect(await aiConnectionService(db).list(f.companyId, f.userId)).toHaveLength(1);
@@ -394,7 +394,7 @@ describe("agent-created hires use managed AI connections", () => {
     const f = await fixture(provider);
     const otherProvider = "openai";
     const adapterType = "codex_local";
-    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Other provider", role: "engineer", adapterType }));
+    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Other provider", role: "worker", adapterType }));
     expect(agent.runtimeConfig.aiConnection).toMatchObject({ provider: otherProvider, mode: "responsible_user" });
     await expect(prepareManagedAiRuntime(db, { companyId: f.companyId, agentId: agent.id, responsibleUserId: f.userId, adapterType, binding: agent.runtimeConfig.aiConnection, config: agent.adapterConfig })).rejects.toMatchObject({ details: { code: "ai_connection_default_missing" } });
     expect(agent).toMatchObject({ status: "paused", lifecycleState: "preparing" });
@@ -409,7 +409,7 @@ describe("agent-created hires use managed AI connections", () => {
     ] as const)(`${endpoint}: rejects host env settings for a %s caller hiring %s`, async (provider, adapterType, config, key) => {
       const f = await fixture(provider);
       const response = await request(f.app).post(`/api/companies/${f.companyId}/${endpoint}`).send({
-        name: "Cross-provider config", role: "engineer", adapterType,
+        name: "Cross-provider config", role: "worker", adapterType,
         adapterConfig: { ...config, env: { [key]: "leftover-parent-setting" } },
       });
       expect(response.status).toBe(403);
@@ -423,7 +423,7 @@ describe("agent-created hires use managed AI connections", () => {
     const f = await fixture("anthropic");
     await db.update(companies).set({ requireBoardApprovalForNewAgents: true }).where(eq(companies.id, f.companyId));
     const binding: AiConnectionBinding = { provider: "openai", method: "subscription", mode: "responsible_user" };
-    const response = await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Future Codex", role: "engineer", adapterType: "codex_local", runtimeConfig: { aiConnection: binding } });
+    const response = await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Future Codex", role: "worker", adapterType: "codex_local", runtimeConfig: { aiConnection: binding } });
     const agent = hired(response);
     expect(agent.runtimeConfig.aiConnection).toEqual(binding);
     expect(agent.status).toBe("pending_approval");
@@ -434,7 +434,7 @@ describe("agent-created hires use managed AI connections", () => {
   it("inherits OpenAI when the hire uses the native runner", async () => {
     const provider = "openai";
     const f = await fixture(provider, "subscription");
-    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Native teammate", role: "engineer", adapterType: "paperclip_runner", adapterConfig: { provider: "codex" } }));
+    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Native teammate", role: "worker", adapterType: "paperclip_runner", adapterConfig: { provider: "codex" } }));
     expect(agent.runtimeConfig.aiConnection).toEqual(f.binding);
     const runtime = await prepareManagedAiRuntime(db, { companyId: f.companyId, agentId: agent.id, responsibleUserId: f.userId, adapterType: agent.adapterType, binding: agent.runtimeConfig.aiConnection, config: agent.adapterConfig });
     try { expect(runtime.attribution.connectionId).toBe(f.account.connectionId); } finally { await runtime.cleanup(); }
@@ -456,7 +456,7 @@ describe("agent-created hires use managed AI connections", () => {
       },
     }).where(eq(agents.id, f.agentId));
     const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({
-      name: "Inherited teammate", role: "engineer", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
+      name: "Inherited teammate", role: "worker", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
     }));
     expect(agent.adapterConfig).toMatchObject(parentConfig);
     expect(agent.adapterConfig).not.toHaveProperty("cwd");
@@ -471,7 +471,7 @@ describe("agent-created hires use managed AI connections", () => {
     const f = await fixture("anthropic", "subscription");
     await db.update(agents).set({ adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "claude" } }).where(eq(agents.id, f.agentId));
     const response = await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({
-      name: "Conflicting teammate", role: "engineer", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
+      name: "Conflicting teammate", role: "worker", adapterType: "paperclip_runner", inheritRuntimeFrom: "caller",
       adapterConfig: { model: "caller.override" },
     });
     expect(response.status).toBe(422);
@@ -483,7 +483,7 @@ describe("agent-created hires use managed AI connections", () => {
     const account = await aiConnectionService(db).save(f.companyId, f.userId, { provider: "anthropic", method: "api_key", name: "Shared Claude", ownership: "shared", apiKey: "fixture", agentIds: [f.agentId], allAgents }, "fixture");
     const binding = { provider: "anthropic", method: "api_key", mode: "shared", ...account };
     await db.update(agents).set({ runtimeConfig: { aiConnection: binding } }).where(eq(agents.id, f.agentId));
-    const response = await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Shared teammate", role: "engineer", adapterType: f.adapterType, runtimeConfig: { aiConnection: binding } });
+    const response = await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Shared teammate", role: "worker", adapterType: f.adapterType, runtimeConfig: { aiConnection: binding } });
     if (!allAgents) {
       expect(response.status).toBe(403);
       expect(await db.select().from(agents).where(eq(agents.companyId, f.companyId))).toHaveLength(1);
@@ -497,7 +497,7 @@ describe("agent-created hires use managed AI connections", () => {
 
   it("still rejects an explicitly incompatible provider without creating a hire", async () => {
     const f = await fixture("anthropic");
-    const response = await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Wrong provider", role: "engineer", adapterType: "codex_local", runtimeConfig: { aiConnection: f.binding } });
+    const response = await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Wrong provider", role: "worker", adapterType: "codex_local", runtimeConfig: { aiConnection: f.binding } });
     expect(response.status).toBe(422);
     expect(response.body.details.code).toBe("ai_connection_incompatible");
     expect(await db.select().from(agents).where(eq(agents.companyId, f.companyId))).toHaveLength(1);
@@ -512,7 +512,7 @@ describe("hired agents sharing a subscription", () => {
   }
   it("keeps a credential-lock timeout on automatic retry without blocking the task or starting a provider", async () => {
     const f = await fixture("openai", "subscription");
-    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Waiting teammate", role: "engineer", adapterType: f.adapterType, runner: "legacy", reportsTo: f.agentId, adapterConfig: { engine: "cli" }, runtimeConfig: { heartbeat: { enabled: false } } }));
+    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Waiting teammate", role: "worker", adapterType: f.adapterType, runner: "legacy", reportsTo: f.agentId, adapterConfig: { engine: "cli" }, runtimeConfig: { heartbeat: { enabled: false } } }));
     // Only an operator may set host execution paths after the agent is hired.
     await db.update(agents).set({ adapterConfig: { ...agent.adapterConfig, cwd: home } }).where(eq(agents.id, agent.id));
     await finishSetup(agent.id);
@@ -556,7 +556,7 @@ describe("hired agents sharing a subscription", () => {
 
   it.each(["openai", "anthropic"] as const)("runs the %s child alongside a live parent and inherits its connection", async (provider) => {
     const f = await fixture(provider, "subscription");
-    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Concurrent teammate", role: "engineer", adapterType: f.adapterType, runner: "legacy", reportsTo: f.agentId, adapterConfig: { engine: "cli" }, runtimeConfig: { heartbeat: { enabled: false }, ...(provider === "anthropic" ? { aiConnection: f.binding } : {}) } }));
+    const agent = hired(await request(f.app).post(`/api/companies/${f.companyId}/agent-hires`).send({ name: "Concurrent teammate", role: "worker", adapterType: f.adapterType, runner: "legacy", reportsTo: f.agentId, adapterConfig: { engine: "cli" }, runtimeConfig: { heartbeat: { enabled: false }, ...(provider === "anthropic" ? { aiConnection: f.binding } : {}) } }));
     // Host working directories are configured by an operator, not an agent key.
     await db.update(agents).set({ adapterConfig: { ...agent.adapterConfig, cwd: home } }).where(eq(agents.id, agent.id));
     await finishSetup(agent.id);

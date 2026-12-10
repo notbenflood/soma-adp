@@ -78,7 +78,7 @@ describeEmbeddedPostgres("heartbeat runtime MCP servers", () => {
     const [agent] = await db.insert(agents).values({
       companyId: company!.id,
       name: "Runtime MCP Agent",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
     }).returning();
@@ -247,7 +247,7 @@ describeEmbeddedPostgres("heartbeat runtime MCP servers", () => {
       const [agent] = await db.insert(agents).values({
         companyId: company!.id,
         name: `Runtime MCP Agent ${index}`,
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {},
       }).returning();
@@ -448,8 +448,8 @@ describeEmbeddedPostgres("heartbeat runtime MCP servers", () => {
       issuePrefix: `LM${randomUUID().slice(0, 5).toUpperCase()}`,
     }).returning();
     const [agent, gatewayReader] = await db.insert(agents).values([
-      { companyId: company!.id, name: "Cursor Cloud", role: "engineer", adapterType: "cursor_cloud" },
-      { companyId: company!.id, name: "Gateway reader", role: "engineer", adapterType: "cursor_cloud" },
+      { companyId: company!.id, name: "Cursor Cloud", role: "worker", adapterType: "cursor_cloud" },
+      { companyId: company!.id, name: "Gateway reader", role: "worker", adapterType: "cursor_cloud" },
     ]).returning();
     const [application] = await db.insert(toolApplications).values({
       companyId: company!.id, applicationKey: "large-mcp", name: "Large MCP", type: "mcp_http",
@@ -535,7 +535,7 @@ describeEmbeddedPostgres("heartbeat runtime MCP servers", () => {
     const [agent] = await db.insert(agents).values({
       companyId: company!.id,
       name: "Dedicated GitHub Agent",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
     }).returning();
@@ -653,7 +653,7 @@ describeEmbeddedPostgres("heartbeat runtime MCP servers", () => {
     const [agent] = await db.insert(agents).values({
       companyId: company!.id,
       name: "Runtime MCP Diagnostic Agent",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
     }).returning();
@@ -739,7 +739,7 @@ describeEmbeddedPostgres("heartbeat runtime MCP servers", () => {
     const [agent] = await db.insert(agents).values({
       companyId: company!.id,
       name: "Managed Gateway Agent",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
     }).returning();

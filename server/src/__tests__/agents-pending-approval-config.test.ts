@@ -96,7 +96,7 @@ describeEmbeddedPostgres("pending approval agent config integrity", () => {
     const approvalSvc = approvalService(db);
     const pending = await agentSvcLifecycle.requestHire(companyId, {
       name: "Pending Coder",
-      role: "engineer",
+      role: "worker",
       title: "Software Engineer",
       icon: "code",
       capabilities: "Writes code",
@@ -118,7 +118,7 @@ describeEmbeddedPostgres("pending approval agent config integrity", () => {
       status: "pending",
       payload: {
         name: "Pending Coder",
-        role: "engineer",
+        role: "worker",
         title: "Software Engineer",
         icon: "code",
         reportsTo: null,
@@ -177,7 +177,7 @@ describeEmbeddedPostgres("pending approval agent config integrity", () => {
       lifecycleState: "preparing",
       appearance: pending.appearance,
       name: "Pending Coder",
-      role: "engineer",
+      role: "worker",
       title: "Software Engineer",
       icon: "code",
       capabilities: "Writes code",

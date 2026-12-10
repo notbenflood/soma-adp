@@ -142,7 +142,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       id: agentId,
       companyId,
       name: "Engineer",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "process",
       adapterConfig: { command: "true" },

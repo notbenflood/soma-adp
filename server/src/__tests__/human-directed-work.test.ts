@@ -27,11 +27,11 @@ const support = await getEmbeddedPostgresTestSupport();
     await db.insert(companies).values({ id: companyId, name: companyId, issuePrefix: companyId.slice(0, 8) });
     const [project] = await db.insert(projects).values({ companyId, name: "Contained intake" }).returning();
     const [agent] = await db.insert(agents).values({
-      companyId, name: "Contained agent", role: "engineer", adapterType: "paperclip_runner",
+      companyId, name: "Contained agent", role: "worker", adapterType: "paperclip_runner",
       permissions: { authorizationPolicy: { trustPreset: LOW_TRUST_REVIEW_PRESET,
         trustBoundary: { mode: LOW_TRUST_REVIEW_PRESET, companyId, projectIds: [project.id] } } },
     }).returning();
-    const [other] = await db.insert(agents).values({ companyId, name: "Other", role: "engineer" }).returning();
+    const [other] = await db.insert(agents).values({ companyId, name: "Other", role: "worker" }).returning();
     return { companyId, agent, other };
   }
   async function task(f: Awaited<ReturnType<typeof seed>>) {

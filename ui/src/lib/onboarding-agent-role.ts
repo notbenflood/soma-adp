@@ -8,13 +8,9 @@ import { AGENT_ROLE_LABELS, type AgentRole } from "@paperclipai/shared";
 /**
  * The role every onboarding hire is filed under.
  *
- * The arc asks for a name, not a role: someone naming their first agent is
- * describing what it should do, and the placeholder carries the range of
- * answers that fit. `general` is the honest filing for that — it claims
- * nothing the customer did not say — and the role can be set later, in the
- * app, where the agent's work gives the choice meaning.
+ * A new agent starts as a Worker. The role can be set later in the app.
  */
-export const DEFAULT_AGENT_ROLE = "general" as const;
+export const DEFAULT_AGENT_ROLE = "worker" as const;
 
 export const DEFAULT_AGENT_NAME = "Chief of staff";
 

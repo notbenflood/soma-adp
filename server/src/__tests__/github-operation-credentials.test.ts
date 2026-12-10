@@ -83,7 +83,7 @@ const support = await getEmbeddedPostgresTestSupport();
         id: agentId,
         companyId,
         name: "Shared",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
       });
       await db

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  AGENT_ROLES,
   PLUGIN_STATUSES,
   PLUGIN_CATEGORIES,
   PLUGIN_CAPABILITIES,
@@ -241,7 +242,7 @@ export const pluginManagedAgentDeclarationSchema = z.object({
     message: "agentKey must start with a lowercase alphanumeric and contain only lowercase letters, digits, dots, colons, underscores, or hyphens",
   }),
   displayName: z.string().min(1).max(100),
-  role: z.string().min(1).max(100).optional(),
+  role: z.enum(AGENT_ROLES).optional(),
   title: z.string().max(200).nullable().optional(),
   icon: z.string().max(100).nullable().optional(),
   capabilities: z.string().max(2000).nullable().optional(),

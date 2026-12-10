@@ -482,7 +482,7 @@ function wikiMaintainerAgent(): Agent {
     companyId: COMPANY_ID,
     name: "Wiki Maintainer",
     urlKey: "wiki-maintainer",
-    role: "general",
+    role: "worker",
     title: "LLM Wiki Maintainer",
     icon: "book-open",
     status: "idle",

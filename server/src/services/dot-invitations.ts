@@ -1,5 +1,6 @@
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { activityLog, agents, companies, dotAgentBindings, type Db } from "@paperclipai/db";
+import type { AgentRole } from "@paperclipai/shared";
 import { agentService } from "./agents.js";
 import { createAgentLifecycle, scheduleAgentLifecycle } from "./agent-lifecycle.js";
 import { withDedicatedDbConnection } from "@paperclipai/db";
@@ -38,7 +39,7 @@ export function dotInvitationService(db: Db, provider: "openai_dot" | "grok_bot"
       const agent = await pending(db, companyId, operatorId);
       return agent ? describe(agent) : null;
     },
-    async create(companyId: string, operatorId: string, details?: { name?: string; botName?: string; role?: typeof agents.$inferSelect.role; reportsTo?: string | null }) {
+    async create(companyId: string, operatorId: string, details?: { name?: string; botName?: string; role?: AgentRole; reportsTo?: string | null }) {
       if (!await dotRunnerBroker(db).enabled(provider)) throw unprocessable(`Enable ${providerName} and Assistant connections (MCP) in experimental settings.`);
       const database = db;
       const lockKey = `paperclip:${source}:${companyId}:${operatorId}`;
@@ -58,7 +59,7 @@ export function dotInvitationService(db: Db, provider: "openai_dot" | "grok_bot"
         }
         const svc = agentService(database);
         let created = existing ?? await createAgentLifecycle(database).requestHire(companyId, {
-          name: details?.name?.trim() || providerName, role: details?.role ?? "general", reportsTo: details?.reportsTo, adapterType: "paperclip_runner",
+          name: details?.name?.trim() || providerName, role: details?.role ?? "worker", reportsTo: details?.reportsTo, adapterType: "paperclip_runner",
           adapterConfig: { provider, lifecycleMode: "per_turn", allowUnmeteredProvider: true,
             dotWorkspaceAccess: false, dotAttachmentAccess: false },
           runtimeConfig: { heartbeat: { enabled: false, wakeOnDemand: true } },

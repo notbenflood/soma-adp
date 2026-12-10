@@ -172,7 +172,7 @@ describeEmbeddedPostgres("cases routes", () => {
     const [agent] = await db.insert(agents).values({
       companyId,
       name: "Cases Agent",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
       runtimeConfig: {},

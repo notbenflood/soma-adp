@@ -106,7 +106,7 @@ describeEmbeddedPostgres("inbox agent policy routes", () => {
       id: agentId,
       companyId,
       name: "Allowed agent",
-      role: "engineer",
+      role: "worker",
       adapterType: "codex_local",
       adapterConfig: {},
       runtimeConfig: {},

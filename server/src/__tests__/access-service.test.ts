@@ -923,7 +923,7 @@ describeEmbeddedPostgres("access service", () => {
     const agent = await db.insert(agents).values({
       companyId: company.id,
       name: "Operator-editable agent",
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: {},
     }).returning().then((rows) => rows[0]!);
@@ -1039,7 +1039,7 @@ describeEmbeddedPostgres("access service", () => {
         {
           companyId: company.id,
           name: `Idle ${randomUUID()}`,
-          role: "engineer",
+          role: "worker",
           status: "idle",
           adapterType: "process",
           adapterConfig: {},
@@ -1048,7 +1048,7 @@ describeEmbeddedPostgres("access service", () => {
         {
           companyId: company.id,
           name: `Running ${randomUUID()}`,
-          role: "engineer",
+          role: "worker",
           status: "running",
           adapterType: "process",
           adapterConfig: {},
@@ -1057,7 +1057,7 @@ describeEmbeddedPostgres("access service", () => {
         {
           companyId: company.id,
           name: `Pending ${randomUUID()}`,
-          role: "engineer",
+          role: "worker",
           status: "pending_approval",
           adapterType: "process",
           adapterConfig: {},
@@ -1066,7 +1066,7 @@ describeEmbeddedPostgres("access service", () => {
         {
           companyId: company.id,
           name: `Terminated ${randomUUID()}`,
-          role: "engineer",
+          role: "worker",
           status: "terminated",
           adapterType: "process",
           adapterConfig: {},

@@ -20,7 +20,7 @@ const baseAgent = {
   companyId,
   name: "Builder",
   urlKey: "builder",
-  role: "engineer",
+  role: "worker",
   title: "Builder",
   icon: null,
   status: "idle",
@@ -780,7 +780,7 @@ describe("agent permission routes", () => {
       .post(path)
       .send({
         name: "Trace attempt",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         runtimeConfig: { debug: { providerTrace: "raw" } },
@@ -1074,7 +1074,7 @@ describe("agent permission routes", () => {
     const app = await createApp({ type: "agent", agentId, companyId, source: "agent_key", runId: "run-1" });
     const res = await requestApp(app, (baseUrl) => request(baseUrl)
       .post(path)
-      .send({ name: "Host process", role: "engineer", adapterType: "process", adapterConfig: { command: "sh" } }));
+      .send({ name: "Host process", role: "worker", adapterType: "process", adapterConfig: { command: "sh" } }));
 
     expect(res.status).toBe(403);
     expect(res.body.error).toContain("host-executed process adapters");
@@ -1088,7 +1088,7 @@ describe("agent permission routes", () => {
     const app = await createApp({ type: "agent", agentId, companyId, source: "agent_key", runId: "run-1" });
     const res = await requestApp(app, (baseUrl) => request(baseUrl)
       .post(path)
-      .send({ name: "Local peer", role: "engineer", adapterType: "claude_local", adapterConfig: { engine: "cli", command: "/tmp/untrusted" } }));
+      .send({ name: "Local peer", role: "worker", adapterType: "claude_local", adapterConfig: { engine: "cli", command: "/tmp/untrusted" } }));
 
     expect(res.status).toBe(403);
     expect(res.body.error).toContain("host-executed local adapter settings");
@@ -1232,7 +1232,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agent-hires`)
       .send({
         name: "Injected",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {
           instructionsRootPath: "/etc",
@@ -1264,7 +1264,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Backdoor",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
       }));
@@ -1281,7 +1281,7 @@ describe("agent permission routes", () => {
     const app = createApp({ type: "agent", agentId, companyId, source: "agent_key" });
     const res = await requestApp(app, (baseUrl) => request(baseUrl)
       .post(`/api/companies/${companyId}/${route}`)
-      .send({ name: "Injected", role: "engineer", adapterType: "codex_local", adapterConfig: { command: "untrusted-codex" } }));
+      .send({ name: "Injected", role: "worker", adapterType: "codex_local", adapterConfig: { command: "untrusted-codex" } }));
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
     expect(res.body.error).toContain("host-executed local adapter settings");
@@ -1296,7 +1296,7 @@ describe("agent permission routes", () => {
     const app = createApp({ type: "board", userId: "member-user", source: "session", companyIds: [companyId], isInstanceAdmin: false });
     const res = await requestApp(app, (baseUrl) => request(baseUrl)
       .post(`/api/companies/${companyId}/${route}`)
-      .send({ name: "External", role: "engineer", adapterType: "codex_local", adapterConfig: { instructionsBundleMode: "external" } }));
+      .send({ name: "External", role: "worker", adapterType: "codex_local", adapterConfig: { instructionsBundleMode: "external" } }));
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
     expect(mockInstanceSettingsService.get).not.toHaveBeenCalled();
@@ -1331,7 +1331,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
       }));
@@ -1364,7 +1364,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
       }));
@@ -1436,7 +1436,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {},
         runtimeConfig: {
@@ -1479,7 +1479,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "OpenCode Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "opencode_local",
         runner: "legacy",
         adapterConfig: {},
@@ -1516,7 +1516,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "OpenCode Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "opencode_local",
         adapterConfig: {
           model: "anthropic/claude-sonnet-4-5",
@@ -1551,7 +1551,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agent-hires`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "codex_local",
         adapterConfig: {},
         runtimeConfig: {
@@ -1768,7 +1768,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         defaultEnvironmentId: environmentId,
@@ -1805,7 +1805,7 @@ describe("agent permission routes", () => {
       .post(`/api/companies/${companyId}/agents`)
       .send({
         name: "Builder",
-        role: "engineer",
+        role: "worker",
         adapterType: "process",
         adapterConfig: {},
         defaultEnvironmentId: environmentId,
@@ -1854,7 +1854,7 @@ describe("agent permission routes", () => {
         .post(`/api/companies/${companyId}/agents`)
         .send({
           name: adapterCase.name,
-          role: "engineer",
+          role: "worker",
           adapterType: adapterCase.adapterType,
           adapterConfig: adapterCase.adapterConfig,
           defaultEnvironmentId: environmentId,

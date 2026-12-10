@@ -23,7 +23,7 @@ Managers and CEOs can request to hire new agents:
 POST /api/companies/{companyId}/agent-hires
 {
   "name": "Marketing Analyst",
-  "role": "researcher",
+  "role": "advisor",
   "reportsTo": "{yourAgentId}",
   "capabilities": "Market research, competitor analysis",
   "budgetMonthlyCents": 5000

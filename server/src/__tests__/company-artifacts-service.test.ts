@@ -103,8 +103,8 @@ describeEmbeddedPostgres("companyArtifactsService", () => {
       { id: otherCompanyId, name: "OtherCo", issuePrefix: "OTH", requireBoardApprovalForNewAgents: false },
     ]);
     await db.insert(agents).values([
-      { id: agentId, companyId, name: "Coder", role: "engineer" },
-      { id: otherAgentId, companyId: otherCompanyId, name: "Other", role: "engineer" },
+      { id: agentId, companyId, name: "Coder", role: "worker" },
+      { id: otherAgentId, companyId: otherCompanyId, name: "Other", role: "worker" },
     ]);
     await db.insert(projects).values({ id: projectId, companyId, name: "Artifacts", status: "in_progress" });
     await db.insert(issues).values([
@@ -503,7 +503,7 @@ describeEmbeddedPostgres("companyArtifactsService", () => {
   it("filters every artifact source by the agent it is attributed to", async () => {
     const { companyId } = await seedArtifacts();
     const writerId = "21212121-2121-4121-8121-212121212121";
-    await db.insert(agents).values({ id: writerId, companyId, name: "Writer", role: "engineer" });
+    await db.insert(agents).values({ id: writerId, companyId, name: "Writer", role: "worker" });
     await db.update(documents).set({ createdByAgentId: writerId })
       .where(eq(documents.id, "cccccccc-cccc-4ccc-8ccc-cccccccccccc"));
     const storage = createStorageService({ "notes.txt": Buffer.from("notes") });

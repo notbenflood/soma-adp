@@ -72,7 +72,7 @@ async function createRunFixture(db: ReturnType<typeof createDb>) {
   const agent = await db.insert(agents).values({
     companyId: company.id,
     name: `Gateway Agent ${randomUUID()}`,
-    role: "engineer",
+    role: "worker",
     adapterType: "process",
     adapterConfig: {},
     runtimeConfig: {},
@@ -515,7 +515,7 @@ describeEmbeddedPostgres("tool gateway service", () => {
     await expect(gateway.executeTool({ sessionToken: session.token, tool: "mcp-remote-fixture:update_note", parameters: { noteId: "reassigned" } })).rejects.toMatchObject({ reasonCode: "approval_required" });
     const [request] = await db.select().from(toolActionRequests);
     await gateway.declineActionRequest({ companyId: company.id, actionRequestId: request.id, actor: { userId: "reviewer" } });
-    const [pastOwner] = await db.insert(agents).values({ companyId: company.id, name: "Historical owner", role: "engineer", adapterType: "process" }).returning();
+    const [pastOwner] = await db.insert(agents).values({ companyId: company.id, name: "Historical owner", role: "worker", adapterType: "process" }).returning();
     await expect(db.update(issues).set({ assigneeAgentId: pastOwner.id }).where(eq(issues.id, issue.id)))
       .rejects.toMatchObject({ cause: { code: "23514", constraint_name: "issues_owner_permanent" } });
     await db.update(toolActionRequests).set({ requestedByAgentId: pastOwner.id }).where(eq(toolActionRequests.id, request.id));
@@ -603,7 +603,7 @@ describeEmbeddedPostgres("tool gateway service", () => {
     expect(rules[0].selectors).toMatchObject({ agentId: agent.id, projectId: project.id, connectionId: connection.id, toolName: tool.name });
     await call(20);
     expect(calls).toBe(2);
-    const [otherAgent] = await db.insert(agents).values({ companyId: company.id, name: "Other agent", role: "engineer", adapterType: "process" }).returning();
+    const [otherAgent] = await db.insert(agents).values({ companyId: company.id, name: "Other agent", role: "worker", adapterType: "process" }).returning();
     for (const boundary of [{ agentId: agent.id, projectId: null }, { agentId: otherAgent.id, projectId: project.id }]) {
       const [otherIssue] = await db.insert(issues).values({ companyId: company.id, title: "Other scope", status: "in_progress", assigneeAgentId: boundary.agentId, projectId: boundary.projectId }).returning();
       const [otherRun] = await db.insert(heartbeatRuns).values({ companyId: company.id, agentId: boundary.agentId, invocationSource: "assignment", status: "running", contextSnapshot: { issueId: otherIssue.id } }).returning();
@@ -950,7 +950,7 @@ describeEmbeddedPostgres("tool gateway service", () => {
     const agent = await db.insert(agents).values({
       companyId: company.id,
       name: `Gateway Agent ${randomUUID()}`,
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: {},
       runtimeConfig: {},
@@ -1999,7 +1999,7 @@ describeEmbeddedPostgres("tool gateway service", () => {
     const agent = await db.insert(agents).values({
       companyId: company.id,
       name: `Gateway Agent ${randomUUID()}`,
-      role: "engineer",
+      role: "worker",
       adapterType: "process",
       adapterConfig: {},
       runtimeConfig: {},

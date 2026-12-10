@@ -153,7 +153,7 @@ const manifest: PaperclipPluginManifestV1 = {
     {
       agentKey: WIKI_MAINTAINER_AGENT_KEY,
       displayName: "Wiki Maintainer",
-      role: "knowledge-maintainer",
+      role: "worker",
       title: "LLM Wiki Maintainer",
       icon: "book-open",
       capabilities: "Ingests source material, maintains local wiki pages, answers cited questions, and runs wiki lint/maintenance through plugin tools.",

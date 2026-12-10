@@ -30,7 +30,7 @@ describe("permanent runner task ownership", () => {
     await db.insert(companies).values({ id: companyId, name: "Task ownership", issuePrefix: `R${companyId.slice(0, 6)}` });
     await db.insert(agents).values([
       { id: agentId, companyId, name: "Manager", role: "ceo", status: "active", adapterType: "paperclip_runner" },
-      { id: nextId, companyId, name: "Engineer", role: "engineer", status: "active", adapterType: "paperclip_runner" },
+      { id: nextId, companyId, name: "Engineer", role: "worker", status: "active", adapterType: "paperclip_runner" },
     ]);
     await db.insert(issues).values([
       { id: issueId, companyId, title: "Coordinate", status: "in_progress", assigneeAgentId: agentId },

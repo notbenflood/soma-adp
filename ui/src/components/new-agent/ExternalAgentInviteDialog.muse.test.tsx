@@ -63,12 +63,14 @@ it("retains a nonsecret name/role draft and has one aligned footer", async () =>
     name.dispatchEvent(new Event("input", { bubbles: true }));
   });
   const select = document.querySelector<HTMLSelectElement>("select")!;
-  await act(async () => { select.value = "researcher"; select.dispatchEvent(new Event("change", { bubbles: true })); });
-  expect(readMuseInvitationDraft("company", "operator")).toEqual({ name: "Maia", role: "researcher" });
+  expect(select.value).toBe("worker");
+  expect(Array.from(select.options, option => option.text)).toEqual(["CEO", "Manager", "Worker", "Advisor"]);
+  await act(async () => { select.value = "advisor"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(readMuseInvitationDraft("company", "operator")).toEqual({ name: "Maia", role: "advisor" });
   const footer = [...document.querySelectorAll("button")].find(b => b.textContent === "Continue")!.parentElement!;
   expect(footer.textContent).toContain("Save & exit");
   await click("Continue");
-  expect(museApi.create).toHaveBeenCalledWith("company", { name: "Maia", role: "researcher" });
+  expect(museApi.create).toHaveBeenCalledWith("company", { name: "Maia", role: "advisor" });
   expect(museApi.pair).toHaveBeenCalledWith("company", agent.id, {});
   expect(JSON.stringify(cache.getMutationCache().getAll().map(mutation => mutation.state))).not.toContain(musePairing.ticket);
   expect(JSON.stringify(cache.getQueryCache().getAll().map(query => query.state.data))).not.toContain(musePairing.ticket);
@@ -192,7 +194,7 @@ it("continues the same newly hired Muse after approval in another window", async
     name.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await click("Continue");
-  expect(museApi.create).toHaveBeenCalledWith("company", { name: "Maia", role: "general" });
+  expect(museApi.create).toHaveBeenCalledWith("company", { name: "Maia", role: "worker" });
   expect(document.querySelector('a[href="/approvals/hire"]')).not.toBeNull();
   expect(museApi.pair).not.toHaveBeenCalled();
   const readsBeforeApproval = museApi.resume.mock.calls.length;

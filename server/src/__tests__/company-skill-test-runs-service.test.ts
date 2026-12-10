@@ -82,7 +82,7 @@ describeEmbeddedPostgres("companySkillService skill test runs", () => {
       id: agentId,
       companyId,
       name: "Tester",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: { model: "gpt-5.4" },
@@ -485,7 +485,7 @@ describeEmbeddedPostgres("companySkillService skill test runs", () => {
       id: agentId,
       companyId,
       name: "Tester",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: {

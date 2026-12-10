@@ -561,7 +561,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       id: orphanId,
       companyId,
       name: "Old Briefs",
-      role: "general",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: { model: "gpt-5.4" },
@@ -658,7 +658,7 @@ describeEmbeddedPostgres("built-in agents", () => {
 
     await agentService(db).update(ready.agentId!, {
       name: "Custom Briefs",
-      role: "engineer",
+      role: "worker",
       title: "Custom",
       capabilities: "Custom purpose",
     });
@@ -670,7 +670,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       agentId: ready.agentId,
       agent: {
         name: "Briefs Agent",
-        role: "general",
+        role: "worker",
         title: null,
         capabilities: "Prepares concise operational briefs for the board and agent company.",
         adapterType: "paperclip_runner",
@@ -717,7 +717,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       agent: {
         companyId,
         name: "Reflection Coach",
-        role: "general",
+        role: "worker",
         title: "Reflection Coach",
         icon: "eye",
         adapterType: "paperclip_runner",
@@ -1040,7 +1040,7 @@ describeEmbeddedPostgres("built-in agents", () => {
     const builtIn = await builtInAgentService(db).ensure(companyId, "briefs");
     const normal = await createAgentLifecycle(db).requestHire(companyId, {
       name: "Normal",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: { model: "gpt-5.4" },
@@ -1050,7 +1050,7 @@ describeEmbeddedPostgres("built-in agents", () => {
 
     await expect(createAgentLifecycle(db).requestHire(companyId, {
       name: "Spoof",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: { model: "gpt-5.4" },
@@ -1089,7 +1089,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       id: agentId,
       companyId,
       name: "Old Name",
-      role: "engineer",
+      role: "worker",
       title: "Old title",
       capabilities: "Old purpose",
       status: "idle",
@@ -1108,7 +1108,7 @@ describeEmbeddedPostgres("built-in agents", () => {
     const [row] = await db.select().from(agents).where(eq(agents.id, agentId));
     expect(row).toMatchObject({
       name: "Briefs Agent",
-      role: "general",
+      role: "worker",
       title: null,
       capabilities: "Prepares concise operational briefs for the board and agent company.",
     });
@@ -1127,7 +1127,7 @@ describeEmbeddedPostgres("built-in agents", () => {
         id: olderId,
         companyId,
         name: "Briefs One",
-        role: "general",
+        role: "worker",
         status: "idle",
         adapterType: "codex_local",
         adapterConfig: { model: "gpt-5.4" },
@@ -1140,7 +1140,7 @@ describeEmbeddedPostgres("built-in agents", () => {
         id: newerId,
         companyId,
         name: "Briefs Two",
-        role: "general",
+        role: "worker",
         status: "pending_approval",
         adapterType: "codex_local",
         adapterConfig: { model: "gpt-5.4" },
@@ -1208,7 +1208,7 @@ describeEmbeddedPostgres("built-in agents", () => {
         id: randomUUID(),
         companyId,
         name: "Briefs Dupe",
-        role: "general",
+        role: "worker",
         status: "idle",
         adapterType: "codex_local",
         adapterConfig: { model: "gpt-5.4" },
@@ -1257,7 +1257,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       id: healthyBriefsId,
       companyId: healthyCompanyId,
       name: "Stale Briefs",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: { model: "gpt-5.4" },
@@ -1379,7 +1379,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       name: "Summarizer",
       title: "Summarizer",
       icon: "sparkles",
-      role: "general",
+      role: "worker",
       reportsTo: root.id,
       adapterType: "paperclip_runner",
       adapterConfig: { provider: "acpx", acpxAgent: "claude", model: "claude-haiku-4-5" },
@@ -1619,7 +1619,7 @@ describeEmbeddedPostgres("built-in agents", () => {
     });
     const target = await agentsSvcLifecycle.requestHire(companyId, {
       name: "Target Coder",
-      role: "engineer",
+      role: "worker",
       status: "idle",
       adapterType: "codex_local",
       adapterConfig: { model: "gpt-5.4" },
