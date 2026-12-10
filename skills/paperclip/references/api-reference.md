@@ -736,7 +736,8 @@ The equivalent native API request is:
 POST /api/companies/{companyId}/agent-hires
 {
   "name": "Marketing Analyst",
-  "role": "advisor",
+  "role": "worker",
+  "title": "Marketing Analyst",
   "reportsTo": "{manager-agent-id}",
   "capabilities": "Market research, competitor analysis",
   "adapterType": "paperclip_runner",
@@ -760,7 +761,8 @@ explicit configuration, for example:
 POST /api/companies/{companyId}/agent-hires
 {
   "name": "Marketing Analyst",
-  "role": "advisor",
+  "role": "worker",
+  "title": "Marketing Analyst",
   "reportsTo": "{manager-agent-id}",
   "capabilities": "Market research, competitor analysis",
   "budgetMonthlyCents": 5000,
