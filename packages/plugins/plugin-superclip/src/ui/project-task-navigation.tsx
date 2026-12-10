@@ -20,16 +20,20 @@ function read(key: string): Preferences {
     return defaults();
   }
 }
+const rowHeight = 36;
+const rowGap = 4;
+const rowStride = rowHeight + rowGap;
+
 const style = `
 .pct-nav{display:flex;flex-direction:column;gap:var(--spacing);min-height:0;flex:1;font-family:var(--font-sans);color:var(--sidebar-foreground);font-size:var(--text-compact);line-height:var(--text-compact--line-height,1.5)}
-.pct-project-icon{position:relative;width:calc(var(--spacing)*4);height:calc(var(--spacing)*4);flex-shrink:0}.pct-project-icon-normal,.pct-project-icon-expand{position:absolute;inset:0;transition:opacity var(--motion-duration-fast)}.pct-project-icon-expand{opacity:0}.pct-row:hover .pct-project-icon-normal,.pct-row:focus-within .pct-project-icon-normal{opacity:0}.pct-row:hover .pct-project-icon-expand,.pct-row:focus-within .pct-project-icon-expand{opacity:1}@media(hover:none){.pct-project-icon-normal{opacity:0}.pct-project-icon-expand{opacity:1}}
+.pct-row-icon{display:inline-grid;place-items:center;position:relative;width:calc(var(--spacing)*4);height:calc(var(--spacing)*4);flex-shrink:0}.pct-project-icon-normal,.pct-project-icon-expand{position:absolute;inset:0;transition:opacity var(--motion-duration-fast)}.pct-project-icon-expand{opacity:0}.pct-row:hover .pct-project-icon-normal,.pct-row:focus-within .pct-project-icon-normal{opacity:0}.pct-row:hover .pct-project-icon-expand,.pct-row:focus-within .pct-project-icon-expand{opacity:1}@media(hover:none){.pct-project-icon-normal{opacity:0}.pct-project-icon-expand{opacity:1}}
 .pct-expanded{transform:rotate(90deg)}
 .pct-icon{width:calc(var(--spacing)*4);height:calc(var(--spacing)*4);flex-shrink:0;vertical-align:middle}
 .pct-links{display:flex;flex-direction:column;gap:calc(var(--spacing)*.5);padding:0 calc(var(--spacing)*2)}
 .pct-projects{display:flex;flex-direction:column;min-height:0;flex:1}.pct-tree{overflow:auto;min-height:0;flex:1;position:relative;padding-inline:calc(var(--spacing)*2)}
 .pct-nav [data-slot="task-navigation-links"]{gap:0}
 .pct-nav [data-slot="task-navigation-links"] a,.pct-nav [data-slot="task-navigation-links"]>button{min-height:var(--sz-36px)}
-.pct-row{display:flex;align-items:center;gap:var(--spacing);height:var(--sz-36px);padding-right:var(--spacing);border-radius:var(--radius-lg)}
+.pct-row{display:flex;align-items:center;gap:var(--spacing);height:${rowHeight}px;padding-inline:calc(var(--spacing)*2) var(--spacing);border-radius:var(--radius-lg)}
 .pct-row[aria-selected=true]{background:var(--sidebar-accent);color:var(--sidebar-accent-foreground)}
 .pct-row>a{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-decoration:none;color:inherit}.pct-title{display:flex;align-items:center;gap:calc(var(--spacing)*2);min-width:0}.pct-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pct-project-label{font-weight:var(--font-weight-medium)}
 .pct-badge{font-size:var(--text-micro);flex-shrink:0;color:var(--muted-foreground);white-space:nowrap}.pct-attention{color:var(--destructive)}.pct-status-dot{display:inline-block;flex-shrink:0;width:calc(var(--spacing)*2);aspect-ratio:1;border-radius:50%}.pct-signals{display:inline-flex;align-items:center;gap:var(--spacing);flex-shrink:0}.pct-signals .pct-icon{width:calc(var(--spacing)*3);height:calc(var(--spacing)*3)}.pct-unread{color:var(--primary)}.pct-unread .pct-icon{stroke-width:8}
@@ -52,28 +56,17 @@ const style = `
     min-height: 2.75rem;
   }
 
-  /* Keep both the project icon and its expander visible on touch screens. */
-  [data-mobile-sidebar] .pct-project-icon {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing);
-    width: auto;
-    height: auto;
+  /* Reserve room for the touch expander before the shared icon column. */
+  [data-mobile-sidebar] .pct-row-icon {
+    margin-inline-start: calc(var(--spacing)*5);
   }
 
   [data-mobile-sidebar] .pct-row .pct-project-icon > :is(.pct-project-icon-normal, .pct-project-icon-expand) {
-    position: static;
-    width: 1rem;
-    height: 1rem;
     opacity: 1;
   }
 
   [data-mobile-sidebar] .pct-project-icon-expand {
-    order: -1;
-  }
-
-  [data-mobile-sidebar] .pct-project-icon-normal:empty {
-    display: none;
+    inset-inline: calc(var(--spacing)*-5) auto;
   }
 
   [data-mobile-sidebar] [role="treeitem"][aria-selected="true"] {
@@ -195,10 +188,10 @@ function Navigation({ model, navigation, pathname, storageKey }: { model: Return
   const draggedGroup = groups.find(group => group.header.id === draggedProjectId);
   // Sorting can shift neighboring projects by the full height of the dragged project.
   const dragPadding = draggedGroup ? draggedGroup.end - draggedGroup.start : 0;
-  const rowHeight = 36;
-  const visibleScrollTop = Math.min(scrollTop, Math.max(0, rows.length * rowHeight - height));
-  const start = Math.max(0, Math.floor(visibleScrollTop / rowHeight) - 8);
-  const end = Math.min(rows.length, Math.ceil((visibleScrollTop + height) / rowHeight) + 8);
+  const treeHeight = rows.length * rowStride;
+  const visibleScrollTop = Math.min(scrollTop, Math.max(0, treeHeight - height));
+  const start = Math.max(0, Math.floor(visibleScrollTop / rowStride) - 8);
+  const end = Math.min(rows.length, Math.ceil((visibleScrollTop + height) / rowStride) + 8);
   useLayoutEffect(() => {
     if (scrollTop === visibleScrollTop) return;
     if (viewport.current) viewport.current.scrollTop = visibleScrollTop;
@@ -218,7 +211,7 @@ function Navigation({ model, navigation, pathname, storageKey }: { model: Return
     const target = Math.max(0, Math.min(rows.length - 1, index));
     const element = viewport.current;
     if (!element) return;
-    element.scrollTop = Math.max(0, target * rowHeight - element.clientHeight / 2);
+    element.scrollTop = Math.max(0, target * rowStride - element.clientHeight / 2);
     requestAnimationFrame(() => element.querySelector<HTMLElement>(`[data-tree-index="${target}"]`)?.focus());
   }
   function keyboard(event: KeyboardEvent<HTMLDivElement>, index: number) {
@@ -285,19 +278,19 @@ function Navigation({ model, navigation, pathname, storageKey }: { model: Return
         keyboardArchiveId.current = null;
       }
       focusRow(event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : Math.min(lastFocusedIndex.current, rows.length - 1));
-    }}><div style={{ height: rows.length * rowHeight, position: "relative" }}>{groups.map(group => {
+    }}><div style={{ height: treeHeight, position: "relative" }}>{groups.map(group => {
       const isActiveDrag = group === draggedGroup;
       const first = isActiveDrag ? group.start : Math.max(group.start, renderStart);
       const last = isActiveDrag ? group.end : Math.min(group.end, renderEnd);
       if (first >= last) return null;
 
       const groupKey = `project:${group.header.id}`;
-      const block = <div key={groupKey} role="presentation" style={{ position: "absolute", top: group.start * rowHeight, left: 0, right: 0, height: (group.end - group.start) * rowHeight }}>
+      const block = <div key={groupKey} role="presentation" style={{ position: "absolute", top: group.start * rowStride, left: 0, right: 0, height: (group.end - group.start) * rowStride }}>
         {rows.slice(first, last).map((row, offset) => {
           const index = first + offset, project = row.kind === "project", key = project ? groupKey : row.id, open = expanded.has(key), active = project ? !!row.project && selectedProject?.id === row.id : selected?.id === row.id;
-          const element = <div key={key} data-tree-index={index} data-item-actions role="treeitem" tabIndex={index === focusIndex ? 0 : -1} aria-level={project ? 1 : 2} aria-expanded={project ? open : undefined} aria-selected={active} className="pct-row transition-colors text-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" style={{ position: "absolute", top: (index - group.start) * rowHeight, left: 0, right: 0, paddingLeft: project ? ".5rem" : "1.15rem" }} onClick={event => { if (!project || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (event.target as Element).closest("button,input,select,[role=menuitem]")) return; event.preventDefault(); toggleProject(key); }} onFocus={event => { if (event.target === event.currentTarget) { lastFocusedIndex.current = index; setFocusedId(row.id); } }} onKeyDown={event => keyboard(event, index)}>
+          const element = <div key={key} data-tree-index={index} data-item-actions role="treeitem" tabIndex={index === focusIndex ? 0 : -1} aria-level={project ? 1 : 2} aria-expanded={project ? open : undefined} aria-selected={active} className="pct-row transition-colors text-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" style={{ position: "absolute", top: (index - group.start) * rowStride, left: 0, right: 0 }} onClick={event => { if (!project || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (event.target as Element).closest("button,input,select,[role=menuitem]")) return; event.preventDefault(); toggleProject(key); }} onFocus={event => { if (event.target === event.currentTarget) { lastFocusedIndex.current = index; setFocusedId(row.id); } }} onKeyDown={event => keyboard(event, index)}>
 
-            <a draggable={project ? false : undefined} {...(project ? { href: navigation.resolveHref(row.project ? `/projects/${row.id}` : "/issues") } : navigation.linkProps(`/issues/${row.task.identifier ?? row.id}`))} tabIndex={-1} title={project ? row.name : `${row.task.identifier ?? ""} ${row.task.title}\n${sidebarStatusLabel(row.task)} · ${model.assignees[row.task.assigneeAgentId ?? row.task.assigneeUserId ?? ""] ?? (row.task.assigneeUserId ? "Assigned person" : row.task.assigneeAgentId ? "Assigned agent" : "Unassigned")}\nUpdated ${row.task.updatedAt}`}><span className="pct-title">{!project ? <Signals task={row.task} renderGlyph={model.taskStatusGlyph} /> : <span className="pct-project-icon"><span className="pct-project-icon-normal">{row.project ? model.projectIcon?.(row.project) : null}</span><span className="pct-project-icon-expand">{icon("chevron", open ? "pct-expanded" : "")}</span></span>}<span className={`pct-label ${project ? "pct-project-label" : ""}`}>{project ? row.name : row.task.title}</span></span></a>
+            <a draggable={project ? false : undefined} {...(project ? { href: navigation.resolveHref(row.project ? `/projects/${row.id}` : "/issues") } : navigation.linkProps(`/issues/${row.task.identifier ?? row.id}`))} tabIndex={-1} title={project ? row.name : `${row.task.identifier ?? ""} ${row.task.title}\n${sidebarStatusLabel(row.task)} · ${model.assignees[row.task.assigneeAgentId ?? row.task.assigneeUserId ?? ""] ?? (row.task.assigneeUserId ? "Assigned person" : row.task.assigneeAgentId ? "Assigned agent" : "Unassigned")}\nUpdated ${row.task.updatedAt}`}><span className="pct-title">{!project ? <span className="pct-row-icon"><Signals task={row.task} renderGlyph={model.taskStatusGlyph} /></span> : <span className="pct-row-icon pct-project-icon"><span className="pct-project-icon-normal">{row.project ? model.projectIcon?.(row.project) : null}</span><span className="pct-project-icon-expand">{icon("chevron", open ? "pct-expanded" : "")}</span></span>}<span className={`pct-label ${project ? "pct-project-label" : ""}`}>{project ? row.name : row.task.title}</span></span></a>
             {project ? <span className="project-navigation-controls">{row.project ? model.projectCreate?.(row.project) ?? <span /> : <span />}<span className="inline-flex items-center justify-center">{row.project ? model.projectMenu(row.project) : null}</span></span> : <span className="pct-task-trailing"><time className="pct-badge pct-task-time" dateTime={new Date(row.task.lastActivityAt ?? row.task.updatedAt).toISOString()} title="Last activity">{activityAge(row.task.lastActivityAt ?? row.task.updatedAt)}</time><span className="pct-task-actions">{model.taskMenu(row.task)}</span></span>}
           </div>;
           return project && row.project && !model.moveProject && model.projectRow
