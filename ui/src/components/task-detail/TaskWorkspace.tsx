@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Columns2, EllipsisVertical, Globe, MessageSquareText, MousePointer2, Plus, RefreshCw, Scan, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Columns2, EllipsisVertical, Globe, ListTodo, MessageSquareText, MousePointer2, Plus, RefreshCw, Scan, X } from "lucide-react";
 import { issuesApi } from "@/api/issues";
 import { playwrightBrowserApi, type PlaywrightBrowserAction, type PlaywrightBrowserView } from "@/api/playwright-browser";
 import { Button } from "@/components/ui/button";
@@ -21,14 +21,15 @@ function navigationUrl(value: string): string {
 type Selection = { x: number; y: number; width: number; height: number };
 
 const emptyBrowser: PlaywrightBrowserView = { available: false, tabs: [] };
-const threadTab = "thread";
+const primaryTab = "primary";
 const browserTab = (pageId: string) => `browser:${pageId}`;
 
-export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, children }: {
+export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, primaryLabel = "Task", children }: {
   companyId: string;
   issueId: string;
   mobile: boolean;
   enabled?: boolean;
+  primaryLabel?: "Task" | "Chat";
   children: ReactNode;
 }) {
   const [view, setView] = useState(emptyBrowser);
@@ -58,7 +59,7 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, chil
   const closedTabControl = useRef<HTMLElement | null>(null);
   const browserVisible = browserSelected && !!view.pageId;
   const showSplit = browserVisible && split && !mobile;
-  const selected = browserVisible ? browserTab(view.pageId!) : threadTab;
+  const selected = browserVisible ? browserTab(view.pageId!) : primaryTab;
 
   useEffect(() => {
     if (!enabled) return;
@@ -136,14 +137,14 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, chil
     }, true);
   }
 
-  function showThread() {
+  function showPrimaryPane() {
     selectionRef.current += 1;
     setBrowserSelected(false);
   }
 
   function selectTab(value: string) {
-    if (value === threadTab) {
-      showThread();
+    if (value === primaryTab) {
+      showPrimaryPane();
       return;
     }
     const tab = view.tabs?.find(({ pageId }) => browserTab(pageId) === value);
@@ -260,13 +261,15 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, chil
 
   if (!enabled) return children;
 
+  const PrimaryIcon = primaryLabel === "Task" ? ListTodo : MessageSquareText;
+  const splitLabel = `Show ${primaryLabel.toLowerCase()} beside browser`;
   return (
     <Tabs value={selected} activationMode="manual" onValueChange={selectTab}
       className={cn("w-full min-w-0 gap-0", !mobile && "h-full min-h-0")}>
       <div className="flex shrink-0 items-center gap-1 border-b border-border px-1">
         <TabsList ref={tabListRef} aria-label="Task workspace" className="min-w-0 justify-start gap-1 bg-transparent px-0">
-          <TabsTrigger value={threadTab} className="shrink-0 flex-none gap-2 rounded-md" onClick={showThread}>
-            <MessageSquareText aria-hidden="true" />Thread
+          <TabsTrigger value={primaryTab} className="shrink-0 flex-none gap-2 rounded-md" onClick={showPrimaryPane}>
+            <PrimaryIcon aria-hidden="true" />{primaryLabel}
           </TabsTrigger>
           <div className="flex min-w-0 items-center gap-1 overflow-x-auto p-1">
             {view.tabs?.map(({ pageId, title, url }) => {
@@ -299,7 +302,7 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, chil
           <Plus aria-hidden="true" />
         </Button>
         {!mobile && browserVisible && <Button type="button" size="icon-sm" variant="ghost" className="ms-auto shrink-0"
-          aria-label="Show thread beside browser" title="Show thread beside browser" aria-pressed={showSplit}
+          aria-label={splitLabel} title={splitLabel} aria-pressed={showSplit}
           onClick={() => setSplit((value) => !value)}>
           <Columns2 aria-hidden="true" />
         </Button>}
@@ -307,7 +310,7 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, chil
       {error && <p role="alert" className="shrink-0 px-2 py-1 text-xs text-destructive">{error}</p>}
       <div className={cn("relative flex min-w-0 flex-col", !mobile && "min-h-0 flex-1 flex-row",
         mobile && browserVisible && "h-(--sz-85vh)")}>
-        <TabsContent value={threadTab} forceMount
+        <TabsContent value={primaryTab} forceMount
           inert={browserVisible && !showSplit}
           className={cn("min-h-0 min-w-0", browserVisible && !showSplit && (mobile ? "hidden" : "invisible"),
             showSplit && "w-1/2 flex-none border-e border-border")}>

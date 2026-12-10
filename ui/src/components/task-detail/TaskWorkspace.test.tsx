@@ -62,9 +62,9 @@ describe("task Playwright browser tabs", () => {
       .find((tab) => tab.textContent === name)!;
   }
 
-  async function renderWorkspace(mobile = false) {
+  async function renderWorkspace(mobile = false, primaryLabel?: "Chat") {
     await act(async () => root.render(
-      <TaskWorkspace companyId="company-1" issueId="issue-1" mobile={mobile}>
+      <TaskWorkspace companyId="company-1" issueId="issue-1" mobile={mobile} primaryLabel={primaryLabel}>
         <textarea aria-label="Task draft" />
       </TaskWorkspace>,
     ));
@@ -75,13 +75,20 @@ describe("task Playwright browser tabs", () => {
     await selectTab("First page");
   }
 
-  it("shows existing pages alongside Thread without taking over the browser", async () => {
+  it("shows existing pages alongside Task without taking over the browser", async () => {
     await renderWorkspace();
-    expect(workspaceTab("Thread").getAttribute("aria-selected")).toBe("true");
+    expect(workspaceTab("Task").getAttribute("aria-selected")).toBe("true");
     expect(workspaceTab("First page")).toBeDefined();
     expect(workspaceTab("Second page")).toBeDefined();
     expect(container.querySelector('[role="toolbar"][aria-label="Browser"]')).toBeNull();
     expect(browser.action).not.toHaveBeenCalled();
+  });
+
+  it("labels an ongoing agent conversation Chat", async () => {
+    await renderWorkspace(false, "Chat");
+    expect(workspaceTab("Chat").getAttribute("aria-selected")).toBe("true");
+    await selectTab("First page");
+    expect(container.querySelector('button[aria-label="Show chat beside browser"]')).not.toBeNull();
   });
 
   it("creates, selects and closes the exact pages from the workspace strip", async () => {
@@ -99,7 +106,7 @@ describe("task Playwright browser tabs", () => {
     expect(browser.close).toHaveBeenLastCalledWith("issue-1", "page-3");
     expect(workspaceTab("Second page").getAttribute("aria-selected")).toBe("true");
     await click('button[aria-label="Close tab: Second page"]');
-    expect(workspaceTab("Thread").getAttribute("aria-selected")).toBe("true");
+    expect(workspaceTab("Task").getAttribute("aria-selected")).toBe("true");
   });
 
   it("keeps the post-close tab list if the remaining preview is unavailable", async () => {
@@ -113,7 +120,7 @@ describe("task Playwright browser tabs", () => {
     expect(container.querySelector('[alt^="Playwright browser page"]')).not.toBeNull();
   });
 
-  it("keeps Thread selected when clicked during a pending browser request", async () => {
+  it("keeps Task selected when clicked during a pending browser request", async () => {
     await renderWorkspace();
     let finishCreate!: () => void;
     const waitForCreate = new Promise<void>((resolve) => { finishCreate = resolve; });
@@ -126,7 +133,7 @@ describe("task Playwright browser tabs", () => {
     await click('[role="tab"][aria-selected="true"]');
     await act(async () => finishCreate());
     expect(workspaceTab("Third page")).toBeDefined();
-    expect(workspaceTab("Thread").getAttribute("aria-selected")).toBe("true");
+    expect(workspaceTab("Task").getAttribute("aria-selected")).toBe("true");
   });
 
   it("preserves the same draft when switching pages or using split view", async () => {
@@ -135,11 +142,11 @@ describe("task Playwright browser tabs", () => {
     draft.value = "A draft in progress";
     await selectTab("First page");
     expect(draft.closest('[role="tabpanel"]')?.hasAttribute("inert")).toBe(true);
-    await click('button[aria-label="Show thread beside browser"]');
+    await click('button[aria-label="Show task beside browser"]');
     expect(draft.closest('[role="tabpanel"]')?.hasAttribute("inert")).toBe(false);
     await selectTab("Second page");
     expect(draft.closest('[role="tabpanel"]')?.hasAttribute("inert")).toBe(false);
-    await selectTab("Thread");
+    await selectTab("Task");
     expect(container.querySelector("textarea")).toBe(draft);
     expect(draft.value).toBe("A draft in progress");
   });
@@ -150,8 +157,8 @@ describe("task Playwright browser tabs", () => {
     draft.value = "Mobile draft";
     await selectTab("First page");
     expect(draft.closest('[role="tabpanel"]')?.classList.contains("hidden")).toBe(true);
-    expect(container.querySelector('button[aria-label="Show thread beside browser"]')).toBeNull();
-    await selectTab("Thread");
+    expect(container.querySelector('button[aria-label="Show task beside browser"]')).toBeNull();
+    await selectTab("Task");
     expect(container.querySelector("textarea")).toBe(draft);
     expect(draft.value).toBe("Mobile draft");
   });

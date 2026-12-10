@@ -7180,6 +7180,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
         companyId={issue.companyId}
         issueId={issue.id}
         enabled={!conversation || !!conversation.issue}
+        primaryLabel={conversation ? "Chat" : "Task"}
         mobile={isMobile}
       >
         <div
