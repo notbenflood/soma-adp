@@ -3490,6 +3490,16 @@ registry.registerPath({
 });
 
 registry.registerPath({
+  method: "get",
+  path: "/api/companies/{companyId}/agent-roles",
+  tags: ["agents"],
+  summary: "Read company Agent Roles and permission baselines",
+  description: "Requires board access to the company. Reports role members, matching settings, conflicts, and reporting-line mismatches.",
+  request: { params: z.object({ companyId: z.uuid() }) },
+  responses: { 200: r.ok(), 401: r.unauthorized, 403: r.forbidden, 404: r.notFound },
+});
+
+registry.registerPath({
   method: "post",
   path: "/api/companies/{companyId}/agents",
   tags: ["agents"],

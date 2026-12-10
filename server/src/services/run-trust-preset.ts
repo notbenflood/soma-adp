@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { heartbeatRuns, type Db } from "@paperclipai/db";
 import { conflict } from "../errors.js";
 import { withHumanDirectedWork } from "./human-directed-work.js";
+import { loadActorRolePin } from "./agent-roles.js";
 import {
   resolveCoreTrustPreset,
   type ResolveCoreTrustPresetInput,
@@ -38,12 +39,20 @@ export async function resolveAndRetainRunTrustPreset(
     // Use the durable run policy, not a caller's possibly stale launch snapshot.
     // Resuming or editing a live policy may tighten this boundary, never erase it.
     const existingPolicy = run.contextSnapshot?.executionPolicy;
+    const rolePin = await loadActorRolePin(tx, { ...input, type: "agent", source: "agent_jwt" });
+    const assignedRole = rolePin ? {
+      role: rolePin.role,
+      canDelegate: rolePin.canDelegate,
+      canCreateAgents: rolePin.canCreateAgents,
+      canCreateSkills: rolePin.canCreateSkills,
+    } : null;
     const trustPreset = resolveCoreTrustPreset({
       ...input,
+      pinnedAgentPermissions: rolePin?.policy,
       run: { companyId: input.companyId, executionPolicy: existingPolicy },
     });
     if (trustPreset.kind !== "low_trust_review") {
-      return { trustPreset, executionPolicy: existingPolicy };
+      return { trustPreset, executionPolicy: existingPolicy, assignedRole };
     }
 
     const executionPolicy = {
@@ -65,6 +74,6 @@ export async function resolveAndRetainRunTrustPreset(
     return { trustPreset: await withHumanDirectedWork(tx, trustPreset, {
       companyId: input.companyId, agentId: input.agentId,
       runId: input.runId,
-    }), executionPolicy };
+    }), executionPolicy, assignedRole };
   });
 }

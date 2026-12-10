@@ -2789,6 +2789,7 @@ export type { AgentInstructionErrorCode, AgentInstructionErrorDetails, AgentInst
 export { restoreAgentInstructionSchema } from "./validators/agent.js";
 
 export type { AgentInstructionCandidate } from "./types/agent.js";
+export type { AgentRoleBaseline, AgentRoleConflict, AgentRoleGrant, AgentRoleMember, AgentRoleSummary } from "./types/agent-role.js";
 export { resolveAgentInstructionCandidateSchema, type ResolveAgentInstructionCandidate } from "./validators/agent.js";
 
 export { isHeartbeatRunVisibleInMine } from "./heartbeat-inbox.js";

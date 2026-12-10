@@ -253,12 +253,12 @@ export function companySkillRoutes(db: Db) {
       });
     }
     const resolvedResource = typeof resource === "function" ? await resource() : await resource;
-    const policyDecision = await skillPolicies.evaluate({
+    const policyDecision = await skillPolicies.evaluateForActor({
       companyId,
       principal: await skillPolicyPrincipal(req, companyId),
       action,
       resource: resolvedResource,
-    });
+    }, req.actor);
     if (!policyDecision.allowed) {
       throw forbidden("Skill action denied by company policy", toSkillPolicyDenialResponse(policyDecision));
     }

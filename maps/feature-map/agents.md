@@ -19,6 +19,7 @@ Agent access: [companion](../agent-access-map/agents.md).
 - `grok-bot`: `agents/grok-bot` — experimental existing-Bot agent setup through remote OAuth, routine credentials, and an authenticated two-way challenge; current contact, stop and explicit recovery.
 - `instructions`: `agents/instructions` — edit agent configuration and instruction files with durable revisions.
 - `organization`: `agents/organization` — inspect and change reporting relationships through supported controls.
+- `role-permissions`: `agents/role-permissions` — inspect shared permissions, trust settings, conflicts, and reporting mismatches by agent role.
 - `primary-agent`: `agents/primary-agent` — choose a personal primary agent for the company, confirm replacement, and inspect its roster/sidebar and task/chat defaults.
 - `lifecycle`: `agents/lifecycle` — pause/resume or retire an agent while preserving history.
 - `built-in`: `agents/built-in` — configure required agents without treating them as ordinary removable hires.
@@ -60,6 +61,12 @@ adoption can require an explicit reset of existing sessions.
 
 Use the roster’s organization view; `/org` redirects to the roster in the streamlined shell.
 In **Departments**, select one or more reporting branches or choose **All** to clear the department filter. The Chief Financial Officer branch appears as **Finance**.
+
+### `agent-roles`
+
+Open **Organization Settings → Agent Roles**. A role with equivalent permission settings shows its shared defaults. A conflicting role lists the differences, and its agents continue to use their profile settings. Roles without a baseline are marked on the page. Reporting warnings show the expected manager role.
+
+On the agent profile, **Identity** contains the Role selector. The **Permissions / Trust** section links to Agent Roles when the agent inherits a shared default. The first agent assignment pins a matched default for a new task or chat.
 
 ### `personal-primary-agent`
 

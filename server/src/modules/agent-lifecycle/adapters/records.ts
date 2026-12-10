@@ -39,6 +39,7 @@ export function agentRecords(db: Db, effects: LifecycleEffects) {
           : preparedHire;
         await assertManagerReportingLine(txDb, companyId, prepared.role, prepared.reportsTo);
         const status = options?.setupOnly ? "paused" : data.status;
+        const useRoleDefaults = data.permissions === undefined;
         const pauseReason = options?.setupOnly ? "setup" : data.pauseReason;
         const [company] = await tx.select({ status: companies.status }).from(companies).where(eq(companies.id, companyId));
         const companyHolds = company?.status === "paused" ? ["company_paused"] : company?.status === "archived" ? ["company_archived"] : [];
@@ -56,7 +57,8 @@ export function agentRecords(db: Db, effects: LifecycleEffects) {
           lifecycleHolds: holds,
           pauseReason: holds[0] ?? null,
           pausedAt: holds.length ? new Date() : null,
-          lifecycleOperation: { id: randomUUID(), hostComplete: false, completedPluginIds: [], attempts: 0, resumeState: "preparing" as const, responsibleUserId: options?.responsibleUserId ?? options?.createdByUserId },
+          lifecycleOperation: { id: randomUUID(), hostComplete: false, completedPluginIds: [], attempts: 0, resumeState: "preparing" as const, responsibleUserId: options?.responsibleUserId ?? options?.createdByUserId,
+            ...(status === "pending_approval" && useRoleDefaults ? { hireUsesRoleDefaults: true as const } : {}) },
           status: status === "pending_approval" ? "pending_approval" : status === "terminated" ? "terminated" : "paused",
           companyId,
         };
@@ -65,7 +67,7 @@ export function agentRecords(db: Db, effects: LifecycleEffects) {
           : tx.insert(agents).values(values))
           .returning()
           .then((rows) => rows[0]);
-        await effects.initializeHire(txDb, created, options);
+        await effects.initializeHire(txDb, created, options, useRoleDefaults);
         if (!options?.setupOnly && created.status !== "pending_approval" && created.status !== "terminated") {
           await effects.recordCreation(txDb, companyId, created.id);
         }
@@ -125,6 +127,9 @@ export function agentRecords(db: Db, effects: LifecycleEffects) {
         const existing = await agentRecordQueries(txDb).getById(id);
         if (!existing || existing.status !== "pending_approval") return null;
         const patch = await effects.prepareHireApproval(txDb, existing, approvedPayload);
+        const [pending] = await tx.select({ operation: agents.lifecycleOperation }).from(agents)
+          .where(and(eq(agents.id, id), eq(agents.status, "pending_approval"))).for("update");
+        const useRoleDefaults = pending?.operation?.hireUsesRoleDefaults === true && patch.permissions === undefined;
         const [company] = await tx.select({ status: companies.status }).from(companies).where(eq(companies.id, existing.companyId));
         const holds = existing.lifecycleHolds.filter(hold => hold !== "company_paused" && hold !== "company_archived");
         if (company?.status === "paused") holds.push("company_paused");
@@ -137,7 +142,7 @@ export function agentRecords(db: Db, effects: LifecycleEffects) {
           .returning()
           .then((rows) => rows[0] ?? null);
         if (!updated) return null;
-        await effects.completeHireApproval(txDb, updated, existing);
+        await effects.completeHireApproval(txDb, updated, existing, useRoleDefaults);
         await effects.recordCreation(txDb, existing.companyId, updated.id);
         const agent = await agentRecordQueries(txDb).getById(updated.id);
         if (!agent) {

@@ -14,6 +14,8 @@ import {
 } from "@paperclipai/shared";
 import { conflict, forbidden, notFound } from "../errors.js";
 import { logActivity, type LogActivityInput } from "./activity-log.js";
+import { loadActorRolePin, type IssueRolePin } from "./agent-roles.js";
+import type { AuthorizationActor } from "./authorization.js";
 
 export type SkillPolicyPrincipal = {
   type: "agent" | "board";
@@ -157,16 +159,18 @@ export function companySkillPolicyService(db: Db) {
     principal: SkillPolicyPrincipal;
     action: SkillPolicyAction;
     resource?: SkillPolicyEvaluationResource;
-  }): Promise<SkillPolicyDecision> {
+  }, rolePin?: IssueRolePin | null): Promise<SkillPolicyDecision> {
     const policy = await get(input.companyId);
     if (!policy.materialized) {
       return decision(true, input.action, "no_policy_default", policy.revision);
     }
     const resource = input.resource ?? {};
+    const principal = rolePin && input.principal.type === "agent"
+      ? { ...input.principal, role: rolePin.role } : input.principal;
     const matchingRule = [...policy.rules]
       .sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id))
       .find((rule) => rule.actions.includes(input.action)
-        && subjectMatches(rule, input.principal)
+        && subjectMatches(rule, principal)
         && resourceMatches(rule, resource));
     if (matchingRule) {
       return decision(
@@ -180,10 +184,18 @@ export function companySkillPolicyService(db: Db) {
     // These grants historically authorized the full company-skill mutation surface.
     // Preserve that broad scope only as a default-deny compatibility fallback;
     // explicit policy rules and platform invariants still take precedence.
-    if (policy.defaultEffect === "deny" && await hasLegacyBroadMutationGrant(input.companyId, input.principal)) {
+    if (policy.defaultEffect === "deny" && (rolePin
+      ? rolePin.grants.some(grant => grant.permissionKey === "skills:create" || grant.permissionKey === "skills:suggest-changes")
+      : await hasLegacyBroadMutationGrant(input.companyId, input.principal))) {
       return decision(true, input.action, "legacy_compatibility", policy.revision);
     }
     return decision(policy.defaultEffect === "allow", input.action, "policy_default", policy.revision);
+  }
+
+  async function evaluateForActor(input: Parameters<typeof evaluate>[0], actor: AuthorizationActor) {
+    const pin = input.principal.type === "agent" && input.principal.id === actor.agentId
+      && input.companyId === actor.companyId ? await loadActorRolePin(db, actor) : null;
+    return evaluate(input, pin);
   }
 
   async function replace(input: {
@@ -288,5 +300,5 @@ export function companySkillPolicyService(db: Db) {
     });
   }
 
-  return { get, resolveAgentPrincipal, evaluate, replace, reset };
+  return { get, resolveAgentPrincipal, evaluate, evaluateForActor, replace, reset };
 }

@@ -37,6 +37,7 @@ import {
 import { badRequest, conflict, forbidden, notFound, unprocessable } from "../errors.js";
 import { PORTABLE_ZIP_UPLOAD_LIMIT_BYTES } from "../http/body-limits.js";
 import { logger } from "../middleware/logger.js";
+import { listAgentRoles } from "../services/agent-roles.js";
 import { validate } from "../middleware/validate.js";
 import {
   assembleImportTransferZip,
@@ -497,6 +498,14 @@ export function companyRoutes(db: Db, storage?: StorageService, options?: Compan
       return;
     }
     res.json(company);
+  });
+
+  router.get("/:companyId/agent-roles", async (req, res) => {
+    const companyId = req.params.companyId as string;
+    assertBoard(req);
+    assertCompanyAccess(req, companyId);
+    if (!z.uuid().safeParse(companyId).success || !(await svc.getById(companyId))) throw notFound("Company not found");
+    res.json(await listAgentRoles(db, companyId));
   });
 
   router.get("/:companyId/feedback-traces", async (req, res) => {

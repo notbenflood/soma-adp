@@ -1131,6 +1131,12 @@ The board-only dismissal path locks the task then interaction, checks audience,
 and never enqueues a continuation. Ordinary deferred requests are excluded from
 completion arbitration; protected authorization gates remain active.
 
+## Task role pins
+
+`issue_agent_role_pins` stores a server-owned, versioned role snapshot alongside a new task or task-backed Agent Chat. A row with no agent and no snapshot marks a newly created task eligible for a first assignment. The assignment transaction consumes that marker and writes a snapshot when the company role matches. A conflict consumes the marker permanently. Existing tasks and chats have no rows after migration.
+
+Runtime lookup matches the authenticated run, company, durable task binding, and current task owner before reading a snapshot. Snapshots hold capability defaults and grant scopes. Membership, credential access, ownership, and resource checks keep their existing sources of truth.
+
 ## Parent-relative task identifiers
 
 `issues.child_counter` is a non-null integer with default zero. Creation updates the parent in the same transaction as the child insert; rollback restores the counter. This serializes concurrent children and retains the high-water mark after a child is deleted or moved. New child rows use a dotted `identifier` and null `issue_number`; historical rows and links stay unchanged. Root allocation retains the company counter and self-corrects above historical issue numbers. Apply the generated migration before deploying code that selects the new column.

@@ -5,6 +5,7 @@ import type {
   AgentDesiredSkillEntry,
   AgentSkillAssignmentMode,
   AgentPermissions,
+  AgentRoleSummary,
   AgentDetail,
   AgentInstructionsBundle,
   AgentInstructionHistory,
@@ -121,6 +122,7 @@ export const agentsApi = {
     api.post<ConnectionIntentInteraction>(withCompanyScope(`/agents/${agentId}/connection-intents/${interactionId}/adopt`, companyId), { connectionId }),
 
   list: (companyId: string) => api.get<Agent[]>(`/companies/${companyId}/agents`),
+  listRoles: (companyId: string) => api.get<AgentRoleSummary[]>(`/companies/${companyId}/agent-roles`),
   org: (companyId: string) => api.get<OrgNode[]>(`/companies/${companyId}/org`),
   listConfigurations: (companyId: string) =>
     api.get<Record<string, unknown>[]>(`/companies/${companyId}/agent-configurations`),

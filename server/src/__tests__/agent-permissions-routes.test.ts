@@ -1305,6 +1305,17 @@ describe("agent permission routes", () => {
     expect(mockAgentService.create).not.toHaveBeenCalled();
   });
 
+  function expectedBoardCreateOptions(userId: string) {
+    return {
+      runnerResolved: true,
+      aiConnectionInstall: undefined,
+      createdByUserId: userId,
+      responsibleUserId: userId,
+      companyAccess: { grantedByUserId: userId },
+      claudeLogin: { storedSessionId: null, ownerUserId: userId, applyExistingWithoutClaim: false },
+    };
+  }
+
   it("allows direct agent creation for authenticated board users with agent create permission when approval is not required", async () => {
     mockAccessService.canUser.mockResolvedValue(true);
 
@@ -1331,7 +1342,7 @@ describe("agent permission routes", () => {
       expect.objectContaining({
         status: "idle",
       }),
-      { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "agent-admin-user", responsibleUserId: "agent-admin-user", claudeLogin: { storedSessionId: null, ownerUserId: "agent-admin-user", applyExistingWithoutClaim: false } },
+      expectedBoardCreateOptions("agent-admin-user"),
     );
     expect(mockAccessService.setPrincipalPermission).not.toHaveBeenCalled();
     expect(mockBuiltInAgentService.ensureCompanyDefaultAgentGrants).toHaveBeenCalledWith(companyId);
@@ -1365,7 +1376,7 @@ describe("agent permission routes", () => {
     expect(mockLogActivity).not.toHaveBeenCalled();
   });
 
-  it.each(["manager", "worker"] as const)("applies the delegation default when a board creates a %s", async (role) => {
+  it.each(["manager", "worker"] as const)("initializes organization access in the hire transaction when a board creates a %s", async (role) => {
     mockAgentService.create.mockResolvedValue({ ...baseAgent, role });
     const app = await createApp({
       type: "board",
@@ -1385,20 +1396,13 @@ describe("agent permission routes", () => {
       }));
 
     expect([200, 201]).toContain(res.status);
-    expect(mockAccessService.ensureMembership).toHaveBeenCalledWith(
+    expect(mockAgentService.create).toHaveBeenCalledWith(
       companyId,
-      "agent",
-      agentId,
-      "member",
-      "active",
+      expect.objectContaining({ role }),
+      expectedBoardCreateOptions("board-user"),
     );
-    if (role === "manager") {
-      expect(mockAccessService.setPrincipalPermission).toHaveBeenCalledWith(
-        companyId, "agent", agentId, "tasks:assign", true, "board-user",
-      );
-    } else {
-      expect(mockAccessService.setPrincipalPermission).not.toHaveBeenCalled();
-    }
+    expect(mockAccessService.ensureMembership).not.toHaveBeenCalled();
+    expect(mockAccessService.setPrincipalPermission).not.toHaveBeenCalled();
   }, 15_000);
 
   it("rejects unsupported query parameters on the agent list route", async () => {
@@ -1454,7 +1458,7 @@ describe("agent permission routes", () => {
           },
         },
       }),
-      { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "board-user", responsibleUserId: "board-user", claudeLogin: { storedSessionId: null, ownerUserId: "board-user", applyExistingWithoutClaim: false } },
+      expectedBoardCreateOptions("board-user"),
     );
   });
 
@@ -1491,7 +1495,7 @@ describe("agent permission routes", () => {
           model: DEFAULT_OPENCODE_LOCAL_MODEL,
         }),
       }),
-      { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "board-user", responsibleUserId: "board-user", claudeLogin: { storedSessionId: null, ownerUserId: "board-user", applyExistingWithoutClaim: false } },
+      expectedBoardCreateOptions("board-user"),
     );
   });
 
@@ -1530,7 +1534,7 @@ describe("agent permission routes", () => {
           model: "anthropic/claude-sonnet-4-5",
         }),
       }),
-      { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "board-user", responsibleUserId: "board-user", claudeLogin: { storedSessionId: null, ownerUserId: "board-user", applyExistingWithoutClaim: false } },
+      expectedBoardCreateOptions("board-user"),
     );
   });
 
@@ -1570,15 +1574,8 @@ describe("agent permission routes", () => {
         },
       }),
       {
-        runnerResolved: true,
-        aiConnectionInstall: undefined,
-        createdByUserId: "board-user", responsibleUserId: "board-user",
-        claudeLogin: {
-          storedSessionId: null,
-          ownerUserId: "board-user",
-          applyExistingWithoutClaim: false,
-          inheritedFromAgentId: null,
-        },
+        ...expectedBoardCreateOptions("board-user"),
+        claudeLogin: { ...expectedBoardCreateOptions("board-user").claudeLogin, inheritedFromAgentId: null },
       },
     );
   });
@@ -1783,7 +1780,7 @@ describe("agent permission routes", () => {
       expect.objectContaining({
         defaultEnvironmentId: environmentId,
       }),
-      { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "board-user", responsibleUserId: "board-user", claudeLogin: { storedSessionId: null, ownerUserId: "board-user", applyExistingWithoutClaim: false } },
+      expectedBoardCreateOptions("board-user"),
     );
   });
 
@@ -1870,7 +1867,7 @@ describe("agent permission routes", () => {
           adapterType: expectedAdapterType,
           defaultEnvironmentId: environmentId,
         }),
-        { runnerResolved: true, aiConnectionInstall: undefined, createdByUserId: "board-user", responsibleUserId: "board-user", claudeLogin: { storedSessionId: null, ownerUserId: "board-user", applyExistingWithoutClaim: false } },
+        expectedBoardCreateOptions("board-user"),
       );
       if (["codex_local", "claude_local", "opencode_local", "pi_local"].includes(adapterCase.adapterType)) {
         if (adapterCase.adapterType === "codex_local") expect(mockAgentService.create.mock.calls[0][1].adapterConfig).toMatchObject({ provider: "codex" });

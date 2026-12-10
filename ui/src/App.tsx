@@ -91,6 +91,7 @@ const AuditHub = lazy(() => import("./pages/audit/AuditHub").then((module) => ({
 const Costs = lazy(() => import("./pages/Costs").then((module) => ({ default: module.Costs })));
 const BoardChat = lazy(() => import("./pages/BoardChat").then((module) => ({ default: module.BoardChat })));
 const CompanySettings = lazy(() => import("./pages/CompanySettings").then((module) => ({ default: module.CompanySettings })));
+const AgentRoles = lazy(() => import("./pages/AgentRoles").then((module) => ({ default: module.AgentRoles })));
 const CompanyConnections = lazy(() => import("./pages/CompanyConnections").then((module) => ({ default: module.CompanyConnections })));
 const CompanyEnvironments = lazy(() => import("./pages/CompanyEnvironments").then((module) => ({ default: module.CompanyEnvironments })));
 const CompanySettingsPluginPage = lazy(() => import("./pages/CompanySettingsPluginPage").then((module) => ({ default: module.CompanySettingsPluginPage })));
@@ -163,6 +164,7 @@ function boardRoutes() {
       <Route path="onboarding" element={<OnboardingRoutePage />} />
       <Route path="companies" element={<Companies />} />
       <Route path="company/settings" element={<CompanySettings />} />
+      <Route path="company/settings/agent-roles" element={<AgentRoles />} />
       <Route path="company/settings/appearance" element={<AppearanceSettings />} />
       <Route path="company/settings/chat" element={<ChatSettings />} />
       <Route path="company/settings/projects" element={<Projects />} />

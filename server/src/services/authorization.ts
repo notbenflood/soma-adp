@@ -43,6 +43,7 @@ import {
 } from "./trust-preset-resolver.js";
 import { logger } from "../middleware/logger.js";
 import { agentRoleCanDelegate } from "../lib/agent-permissions.js";
+import { loadActorRolePin, materializeRoleGrantScope, type IssueRolePin } from "./agent-roles.js";
 import { grantsForHumanRole, normalizeHumanRole } from "./company-member-roles.js";
 import { isRunPhaseActive, measureRunPhase, type ExecutionPhase } from "./execution-preparation-timing.js";
 
@@ -673,6 +674,11 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
     return result as Promise<T>;
   }
 
+  function loadRolePin(actor: AuthorizationActor) {
+    return batchRead(`role-pin:${actor.type}:${actor.source}:${actor.keyScope?.kind}:${actor.companyId}:${actor.agentId}:${actor.runId}`,
+      () => loadActorRolePin(db, actor));
+  }
+
   async function decideReads(actor: AuthorizationActor, resources: ReadAuthorizationResource[]): Promise<AuthorizationDecision[]> {
     return (await decideReadsForActors([actor], resources))[0];
   }
@@ -862,6 +868,7 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
     action: AuthorizationAction;
     permissionKey: PermissionKey;
     scope?: Record<string, unknown> | null;
+    rolePin?: IssueRolePin | null;
   }): Promise<PrincipalGrantDecision> {
     const membership = await getActiveMembership(input.companyId, input.principalType, input.principalId);
     if (!membership) {
@@ -872,7 +879,10 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
       });
     }
 
-    const grant = await findGrant(input.companyId, input.principalType, input.principalId, input.permissionKey);
+    const retained = input.rolePin?.grants.find(entry => entry.permissionKey === input.permissionKey);
+    const grant = input.rolePin
+      ? (retained ? { scope: materializeRoleGrantScope(retained, input.principalId) } : null)
+      : await findGrant(input.companyId, input.principalType, input.principalId, input.permissionKey);
     if (!grant) {
       if (
         input.principalType === "user"
@@ -1073,12 +1083,14 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
     actor: AuthorizationActor;
     companyId: string;
     resource: AuthorizationResource;
+    rolePin: IssueRolePin | null;
   }): Promise<TrustPresetResolution> {
     const { issue, project } = await loadResourceContext(input.resource);
     const run = await loadRunPolicy(input.actor.runId, input.companyId, input.actorAgent.id);
     const resolution = resolveCoreTrustPreset({
       companyId: input.companyId,
       agent: input.actorAgent,
+      pinnedAgentPermissions: input.rolePin?.policy,
       project,
       issue,
       run,
@@ -1650,6 +1662,7 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
     resource: AuthorizationResource;
     scope?: Record<string, unknown> | null;
   }): Promise<AuthorizationDecision> {
+    let rolePin: IssueRolePin | null = null;
     const permissionKey = permissionForAction(input.action);
     const companyId = companyIdForResource(input.resource);
     if (input.action === "project:write_workspace" && (input.resource.type !== "issue" || !input.resource.projectId)) {
@@ -1741,6 +1754,7 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
         action: input.action,
         permissionKey: "tasks:assign",
         scope: input.scope,
+        rolePin: input.action === "tasks:assign" ? rolePin : null,
       });
       if (broadDecision.allowed || broadDecision.reason === "deny_missing_membership") return broadDecision;
       const scopedDecision = await decidePrincipalGrant({
@@ -1750,6 +1764,7 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
         action: input.action,
         permissionKey: "tasks:assign_scope",
         scope: input.scope,
+        rolePin: input.action === "tasks:assign" ? rolePin : null,
       });
       if (scopedDecision.allowed || broadDecision.reason === "deny_missing_grant") return scopedDecision;
       return broadDecision;
@@ -1797,6 +1812,7 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
         action: input.action,
         permissionKey: keys.direct,
         scope: input.scope,
+        rolePin: keys.direct === "skills:create" ? rolePin : null,
       });
       if (directDecision.allowed) {
         return allow({
@@ -1815,6 +1831,7 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
         action: input.action,
         permissionKey: keys.suggest,
         scope: input.scope,
+        rolePin: keys.suggest === "skills:suggest-changes" ? rolePin : null,
       });
       if (suggestDecision.allowed) {
         if (scopeBoolean(input.scope, "consentedChange")) {
@@ -2122,9 +2139,10 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
       });
     }
 
+    rolePin = await loadRolePin(input.actor);
     if (input.action === "tasks:assign" &&
         input.scope !== boundExternalSelfIntakeScope &&
-        !agentRoleCanDelegate(actorAgent.role)) {
+        !agentRoleCanDelegate(rolePin?.role ?? actorAgent.role)) {
       return deny({
         action: input.action,
         reason: "deny_scope",
@@ -2165,6 +2183,7 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
       actor: input.actor,
       companyId,
       resource: input.resource,
+      rolePin,
     });
     const directParentReportTarget =
       input.action === "issue:comment" &&
@@ -2532,6 +2551,8 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
         action: input.action,
         permissionKey,
         scope: input.scope,
+        rolePin: permissionKey === "skills:create" || permissionKey === "skills:suggest-changes" || permissionKey === "tasks:assign_scope"
+          ? rolePin : null,
       });
       if (grantDecision.allowed) return grantDecision;
     }
@@ -2751,7 +2772,8 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
     const agent = await loadAgent(actor.agentId);
     if (!agent || agent.companyId !== companyId) return [];
     const run = await loadRunPolicy(actor.runId, companyId, agent.id);
-    const resolution = resolveCoreTrustPreset({ companyId, agent, run });
+    const rolePin = await loadRolePin(actor);
+    const resolution = resolveCoreTrustPreset({ companyId, agent, run, pinnedAgentPermissions: rolePin?.policy });
     // A project can supply a missing boundary; never prefilter that case.
     if (resolution.kind !== "low_trust_review") return null;
     const ids = new Set(resolution.boundary.projectIds ?? []);
@@ -2762,6 +2784,24 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
     return [...ids];
   }
 
+  /** Compatibility decisions for routes that already use the profile creator flag. */
+  async function hasLegacyAgentCreatorCapability(
+    actor: AuthorizationActor,
+    agent: { id: string; companyId: string; role: string; permissions: Record<string, unknown> | null },
+    options?: { allowCompanyGrant?: boolean; allowCeo?: boolean },
+  ) {
+    if (actor.type !== "agent" || actor.agentId !== agent.id || actor.companyId !== agent.companyId) return false;
+    const pin = await loadRolePin(actor);
+    if (options?.allowCeo && (pin?.role ?? agent.role) === "ceo") return true;
+    const grantInput = {
+      companyId: agent.companyId, principalType: "agent", principalId: agent.id,
+      action: "agents:create", permissionKey: "agents:create",
+    } as const;
+    const creatorFlag = pin?.canCreateAgents ?? Boolean(agent.permissions?.canCreateAgents);
+    return creatorFlag || Boolean(options?.allowCompanyGrant &&
+      (await decidePrincipalGrant({ ...grantInput, rolePin: pin })).allowed);
+  }
+
   return {
     decide,
     decideBoundExternalSelfIntake,
@@ -2769,6 +2809,7 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
     decideReadsForActors,
     projectDiscoveryCandidateIds,
     decidePrincipalGrant,
+    hasLegacyAgentCreatorCapability,
   };
 }
 

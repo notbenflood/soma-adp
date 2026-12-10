@@ -1,4 +1,5 @@
 import { retiredTaskReviewCondition, taskResultReadyCondition, taskResultAvailableCondition } from "./task-status-reconciliation.js";
+import { initializeIssueRolePin, settleIssueRolePin } from "./agent-roles.js";
 import { automaticTaskTitle } from "./issue-title.js";
 import { insertIssueComment } from "./issue-comment-writes.js";
 import { measureRunTransaction } from "./execution-transaction-timing.js";
@@ -10526,6 +10527,7 @@ export function issueService(db: Db) {
         }
         if (values.monitorNextCheckAt) await notifyDeliveryWork(tx, DELIVERY_QUEUES.issueMonitors);
         const [issue] = await tx.insert(issues).values(values).returning();
+        await initializeIssueRolePin(tx, issue);
         await attachOwnedDraftImages(tx, issue, issue.description, { userId: issueData.createdByUserId, agentId: issueData.createdByAgentId });
         await recordChatHandoff(tx, issue, actorRunId);
         if (idempotencyKey) {
@@ -11391,6 +11393,9 @@ export function issueService(db: Db) {
           .returning()
           .then((rows: Array<typeof issues.$inferSelect>) => rows[0] ?? null);
         if (!updated) return null;
+        if (!receiptExisting.assigneeAgentId && !receiptExisting.assigneeUserId) {
+          await settleIssueRolePin(tx, updated);
+        }
         if (updated.status === "done") {
           await completeTerminalCaseHandoffsForIssue(tx, { companyId: updated.companyId, issueId: updated.id,
             publications: activityPublications });
@@ -11888,9 +11893,19 @@ export function issueService(db: Db) {
             eq(issues.executionRunId, checkoutRunId),
           )
         : isNull(issues.executionRunId);
-      const updated = await db
-        .update(issues)
-        .set({
+      const updateCheckout = async (patch: Partial<typeof issues.$inferInsert>, predicate: SQL | undefined) => {
+        const write = async (connection: Db | DbTransaction) => {
+          const [issue] = await connection.update(issues).set(patch).where(predicate).returning();
+          return issue ?? null;
+        };
+        if (issueCompany.assigneeAgentId) return write(db);
+        return db.transaction(async tx => {
+          const issue = await write(tx);
+          if (issue) await settleIssueRolePin(tx, issue);
+          return issue;
+        });
+      };
+      const updated = await updateCheckout({
           assigneeAgentId: agentId,
           assigneeUserId: null,
           checkoutRunId,
@@ -11898,8 +11913,7 @@ export function issueService(db: Db) {
           status: "in_progress",
           startedAt: now,
           updatedAt: now,
-        })
-        .where(
+        },
           and(
             eq(issues.id, id),
             inArray(issues.status, expectedStatuses),
@@ -11908,9 +11922,7 @@ export function issueService(db: Db) {
             or(isNull(issues.assigneeAgentId), sameRunAssigneeCondition),
             executionLockCondition,
           ),
-        )
-        .returning()
-        .then((rows) => rows[0] ?? null);
+        );
 
       if (updated) {
         const [enriched] = await withIssueLabels(db, [updated]);
@@ -12002,7 +12014,7 @@ export function issueService(db: Db) {
         const stale = !executionRun || TERMINAL_HEARTBEAT_RUN_STATUSES.has(executionRun.status);
         if (stale && !isExplicitContinuationRetryClaim({ ...current, companyId: issueCompany.companyId }, executionRun)) {
           const now = new Date();
-          const adoptionSet: Record<string, unknown> = {
+          const adoptionSet: Partial<typeof issues.$inferInsert> = {
             assigneeAgentId: agentId,
             checkoutRunId,
             executionRunId: checkoutRunId,
@@ -12014,10 +12026,7 @@ export function issueService(db: Db) {
           if (current.status !== "in_progress") {
             adoptionSet.startedAt = now;
           }
-          const adopted = await db
-            .update(issues)
-            .set(adoptionSet)
-            .where(
+          const adopted = await updateCheckout(adoptionSet,
               and(
                 eq(issues.id, id),
                 inArray(issues.status, expectedStatuses),
@@ -12029,9 +12038,7 @@ export function issueService(db: Db) {
                   eq(issues.assigneeAgentId, agentId),
                 ),
               ),
-            )
-            .returning()
-            .then((rows) => rows[0] ?? null);
+            );
           if (adopted) {
             const [enriched] = await withIssueLabels(db, [adopted]);
             return enriched;
