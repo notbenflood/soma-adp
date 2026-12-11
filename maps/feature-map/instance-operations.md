@@ -27,6 +27,8 @@ Agent access: [companion](../agent-access-map/instance-operations.md).
 
 Use `paperclipai install`, `run`, `service`, `doctor`, `configure`, `channels`, or `update --help` for the intended operation.
 
+On private self-hosted Soma ADP, an instance admin sees **Update available** in the account footer when the standalone `main` branch is ahead of the deployed commit. **Review update** opens the exact comparison. **Later** hides the prompt until the next check. The server shares one daily check across clients. Apply updates through the instance's existing release procedure.
+
 ### `settings-backup`
 
 Use currently visible instance settings for experiments/access and `paperclipai db:backup --help` for one-off backup. Some legacy general-settings URLs redirect.

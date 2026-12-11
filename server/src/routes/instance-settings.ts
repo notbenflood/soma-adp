@@ -1,4 +1,5 @@
 import { stat } from "node:fs/promises";
+import path from "node:path";
 import { resolvePaperclipSkillsDir } from "@paperclipai/adapter-utils/server-utils";
 import { isMultiProjectWorkspaceSyncEnabled, isMultiProjectWorkspaceSyncRemoteEnabled } from "../services/heartbeat/workspaces.js";
 import { loadSharedCommunicationPolicy } from "../services/shared-communication-policy.js";
@@ -34,6 +35,9 @@ import {
 import { environmentService } from "../services/environments.js";
 import { assertEnvironmentSelectionForCompany } from "./environment-selection.js";
 import { assertBoardOrgAccess, getActorInfo } from "./authz.js";
+import { resolvePaperclipInstanceRoot } from "../home-paths.js";
+import { getServerInfoSnapshot } from "../server-info.js";
+import { createLocalAppUpdateChecker } from "../services/local-app-updates.js";
 
 function sameJsonValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -136,11 +140,31 @@ function withTaskDrainTransition<T>(run: () => Promise<T>): Promise<T> {
   return turn;
 }
 
-export function instanceSettingsRoutes(db: Db, pluginWorkers?: PluginWorkerManager, prepareIdleDatabaseBackup?: () => Promise<boolean>) {
+export function instanceSettingsRoutes(
+  db: Db,
+  pluginWorkers?: PluginWorkerManager,
+  prepareIdleDatabaseBackup?: () => Promise<boolean>,
+  options: { localAppUpdates?: boolean } = {},
+) {
   const router = Router();
   const svc = instanceSettingsService(db);
   const environments = environmentService(db);
   const heartbeat = heartbeatService(db);
+  const checkLocalAppUpdate = options.localAppUpdates && !isCloudManagedInstance()
+    ? createLocalAppUpdateChecker(path.join(resolvePaperclipInstanceRoot(), "local-app-update.json"))
+    : null;
+
+  router.get("/instance/local-app-update", async (req, res) => {
+    assertCanManageInstanceSettings(req);
+    res.setHeader("Cache-Control", "private, no-store");
+    if (!checkLocalAppUpdate) {
+      res.json(null);
+      return;
+    }
+    const git = getServerInfoSnapshot().git;
+    const commit = git.available ? git.fullSha : null;
+    res.json(await checkLocalAppUpdate(commit));
+  });
 
   router.get("/instance/settings", async (req, res) => {
     assertBoardOrgAccess(req);

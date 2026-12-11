@@ -209,6 +209,7 @@
    Paper Mono for every shared font-mono consumer, including portaled content. */
 @theme {
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --font-varro-wordmark: Helvetica, Arial, sans-serif;
 }
 
 :root {
