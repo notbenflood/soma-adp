@@ -5,7 +5,7 @@ import { DesignPageShell } from "@/components/DesignPageShell";
 import { DesignSidebar } from "@/components/DesignSidebar";
 import { EmptyState } from "@/components/EmptyState";
 import { KanbanBoard } from "@/components/KanbanBoard";
-import { NewIssueDialog } from "@/components/NewIssueDialog";
+import { NewTaskDraftPreview } from "../NewTaskDraftPreview";
 import { TaskList, type TaskListItem } from "@/components/TaskList";
 import { TaskListToolbar } from "@/components/TaskListToolbar";
 import { useCompany } from "@/context/CompanyContext";
@@ -54,7 +54,7 @@ function TrialContent() {
           onUpdateIssue={(id, patch) => setItems(current => current.map(item => item.issue.id === id ? { ...item, issue: { ...item.issue, ...patch } } : item))} /> : emptyState}
       </section> : null}
     </DesignPageShell>
-    <NewIssueDialog />
+    <NewTaskDraftPreview />
     <CommandPalette />
   </TruncatedTextMarqueeProvider>;
 }

@@ -14,6 +14,7 @@ import { useCompany } from "../context/CompanyContext";
 import { useDialogActions } from "../context/DialogContext";
 import { SIDEBAR_SCROLL_RESET_STATE } from "../lib/navigation-scroll";
 import { cn } from "../lib/utils";
+import { isNewTaskRoute } from "../lib/mobile-launch";
 import { useInboxBadge } from "../hooks/useInboxBadge";
 import { useAgentChatEnabled } from "@/hooks/useAgentChatEnabled";
 import { Badge } from "@/components/ui/badge";
@@ -107,7 +108,7 @@ export function MobileBottomNav({ visible, projectTaskNavigation, onSearch }: Mo
         {items.map((item) => {
           if (item.type === "action") {
             const Icon = item.icon;
-            const active = item.label === "New Task" && /\/issues\/new(?:\/|$)/.test(location.pathname);
+            const active = item.label === "New Task" && isNewTaskRoute(location.pathname);
             return (
               <button
                 key={item.label}

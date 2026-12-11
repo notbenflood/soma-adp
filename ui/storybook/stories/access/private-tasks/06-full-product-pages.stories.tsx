@@ -1,3 +1,5 @@
+import { NewTaskPage } from "@/pages/NewTaskPage";
+import { NEW_TASK_PATH } from "@/lib/mobile-launch";
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within, waitFor } from "storybook/test";
@@ -17,29 +19,32 @@ export function PrivacyPage({
   projects = false,
   tasks = false,
   projectSettings = false,
+  taskCreation = false,
 }: {
   child?: boolean;
   guide?: boolean;
   projects?: boolean;
   tasks?: boolean;
   projectSettings?: boolean;
+  taskCreation?: boolean;
 }) {
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    navigate(
+    if (!taskCreation) navigate(
       projectSettings ? "/PAP/projects/project-private/configuration" : tasks ? "/PAP/issues" : projects ? "/PAP/projects" : guide
         ? "/PAP/design-guide"
         : `/PAP/issues/${child ? "PAP-411" : "PAP-410"}`,
       { replace: true },
     );
     setReady(true);
-  }, [navigate, child, guide, projects, tasks, projectSettings]);
+  }, [navigate, child, guide, projects, tasks, projectSettings, taskCreation]);
   if (!ready) return null;
   return (
     <PluginLauncherProvider>
       <Routes>
         <Route path="/:companyPrefix" element={<Layout />}>
+          <Route path={NEW_TASK_PATH.slice(1)} element={<NewTaskPage />} />
           <Route path="issues" element={<Issues />} />
           <Route path="issues/:issueId" element={<IssueDetail />} />
           <Route path="projects" element={<Projects />} />

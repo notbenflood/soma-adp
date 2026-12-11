@@ -14,11 +14,12 @@ import { ExecutionWorkspaceCloseDialog } from "@/components/ExecutionWorkspaceCl
 import { ImageGalleryModal } from "@/components/ImageGalleryModal";
 import { NewAgentDialog } from "@/components/NewAgentDialog";
 import { NewGoalDialog } from "@/components/NewGoalDialog";
-import { NewIssueDialog } from "@/components/NewIssueDialog";
+import { NewTaskDraftPreview } from "../../support/NewTaskDraftPreview";
 import { NewProjectDialog } from "@/components/NewProjectDialog";
 import { PathInstructionsModal } from "@/components/PathInstructionsModal";
 import { useCompany } from "@/context/CompanyContext";
 import { useDialog } from "@/context/DialogContext";
+import { newTaskDraftKey } from "@/lib/mobile-launch";
 import { queryKeys } from "@/lib/queryKeys";
 import type { Agent } from "@paperclipai/shared";
 import {
@@ -34,7 +35,7 @@ import {
 
 const COMPANY_ID = "company-storybook";
 const SELECTED_COMPANY_STORAGE_KEY = "paperclip.selectedCompanyId";
-const ISSUE_DRAFT_STORAGE_KEY = "paperclip:issue-draft";
+const ISSUE_DRAFT_STORAGE_KEY = newTaskDraftKey(storybookAuthSession.user.id, COMPANY_ID);
 
 const storybookGoals: Goal[] = [
   {
@@ -527,7 +528,7 @@ function IssueDialogOpener({
     return () => window.clearTimeout(timer);
   }, [variant]);
 
-  return <NewIssueDialog />;
+  return <NewTaskDraftPreview />;
 }
 
 function AgentDialogOpener({ variant = "recommendation" }: { variant?: "recommendation" | "advanced" | "invite" }) {
@@ -714,7 +715,7 @@ export const NewIssueEmpty: Story = {
   name: "New Issue - Empty",
   render: () => (
     <DialogStory
-      eyebrow="NewIssueDialog"
+      eyebrow="NewTaskDraft"
       title="Empty issue form"
       description="Default issue creation state with no assignee, project, priority, or workspace selected."
       badges={["empty", "creation", "draft"]}
@@ -728,7 +729,7 @@ export const NewIssuePrefilled: Story = {
   name: "New Issue - Prefilled",
   render: () => (
     <DialogStory
-      eyebrow="NewIssueDialog"
+      eyebrow="NewTaskDraft"
       title="Prefilled issue form"
       description="Populated issue creation state with project context, assignee, priority, description, and isolated workspace selection."
       badges={["populated", "assignee", "workspace"]}
@@ -744,9 +745,9 @@ export const NewIssueMobileAssigneePicker: Story = {
   parameters: { waitForViewport: true },
   render: () => (
     <DialogStory
-      eyebrow="NewIssueDialog"
+      eyebrow="NewTaskDraft"
       title="Mobile assignee picker"
-      description="The real new-task dialog with its assignee sheet open at an iOS viewport size."
+      description="The new-task thread with its assignee sheet open at an iOS viewport size."
       badges={["iOS", "mobile", "assignee picker"]}
     >
       <IssueDialogOpener variant="empty" />
@@ -766,9 +767,9 @@ export const NewIssueMobileProjectPicker: Story = {
   },
   render: () => (
     <DialogStory
-      eyebrow="NewIssueDialog"
+      eyebrow="NewTaskDraft"
       title="Mobile project picker"
-      description="The real new-task dialog with its project sheet open at an iOS viewport size."
+      description="The new-task thread with its project sheet open at an iOS viewport size."
       badges={["iOS", "mobile", "project picker"]}
     >
       <IssueDialogOpener variant="empty" />
@@ -794,7 +795,7 @@ export const NewIssueValidationError: Story = {
   name: "New Issue - Validation Error",
   render: () => (
     <DialogStory
-      eyebrow="NewIssueDialog"
+      eyebrow="NewTaskDraft"
       title="Validation error after submit"
       description="The submit path is mocked to return a 422 so the footer error state remains visible for review."
       badges={["validation", "422", "error"]}

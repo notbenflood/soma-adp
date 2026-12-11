@@ -5,7 +5,7 @@ import { DesignPageShell } from "@/components/DesignPageShell";
 import { DesignSidebar } from "@/components/DesignSidebar";
 import { EmptyState } from "@/components/EmptyState";
 import { MetricCard } from "@/components/MetricCard";
-import { NewIssueDialog } from "@/components/NewIssueDialog";
+import { NewTaskDraftPreview } from "../NewTaskDraftPreview";
 import { TaskRowGroup } from "@/components/TaskRowGroup";
 import { TaskSummaryList } from "@/components/TaskSummaryList";
 import { Badge } from "@/components/ui/badge";
@@ -149,7 +149,7 @@ function ProjectHealthContent({ initialQuery = "", initialView = "all", initialP
       </section>
       </div>
     </DesignPageShell>
-    <NewIssueDialog />
+    <NewTaskDraftPreview />
     <CommandPalette />
   </>;
 }

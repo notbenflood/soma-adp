@@ -6,6 +6,7 @@ import type {
   ProjectAccessMember,
 } from "@paperclipai/shared";
 import type { CurrentBoardAccess } from "@/api/access";
+import { newTaskDraftKey } from "@/lib/mobile-launch";
 import {
   storybookAgents,
   storybookAuthSession,
@@ -345,17 +346,19 @@ export type PrivacyState = ReturnType<typeof createPrivacyState>;
 export function installPrivacyApi(state: PrivacyState) {
   const previous = window.fetch;
   const failed = new Set<string>();
-  const oldDraft = localStorage.getItem("paperclip:issue-draft");
-  localStorage.removeItem("paperclip:issue-draft");
+  const draftKey = newTaskDraftKey(state.user.id, privacyCompanyId);
+  const oldDraft = localStorage.getItem(draftKey);
+  localStorage.removeItem(draftKey);
   if (state.options.draft)
     localStorage.setItem(
-      "paperclip:issue-draft",
+      draftKey,
       JSON.stringify({
         title: "Continue my private briefing",
         description: "Saved personal draft.",
         isPrivate: true,
         status: "todo",
         priority: "medium",
+        projectId: "project-open",
         companyId: privacyCompanyId,
       }),
     );
@@ -770,8 +773,8 @@ export function installPrivacyApi(state: PrivacyState) {
   };
   return () => {
     window.fetch = previous;
-    if (oldDraft === null) localStorage.removeItem("paperclip:issue-draft");
-    else localStorage.setItem("paperclip:issue-draft", oldDraft);
+    if (oldDraft === null) localStorage.removeItem(draftKey);
+    else localStorage.setItem(draftKey, oldDraft);
   };
 }
 

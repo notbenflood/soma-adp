@@ -8,26 +8,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../lib/queryKeys";
 import { trackRecentAssignee, trackRecentAssigneeUser } from "../lib/recent-assignees";
 import { getLastProjectId, trackRecentProject } from "../lib/recent-projects";
-import { NewIssueDialog } from "./NewIssueDialog";
+import { NewTaskDraft } from "./NewTaskDraft";
+import type { NewIssueDefaults } from "../context/DialogContext";
 import { ApiError } from "../api/client";
 
 const primaryState = vi.hoisted(() => ({ primaryAgentId: null as string | null, loading: false }));
 vi.mock("./primary-agent/PrimaryAgentPresentation", () => ({ usePrimaryAgentPresentation: () => primaryState }));
 
 const dialogState = vi.hoisted(() => ({
-  newIssueOpen: true,
-  newProjectOpen: false,
-  newIssueDefaults: {} as Record<string, unknown>,
-  closeNewIssue: vi.fn(),
+  newIssueDefaults: {} as NewIssueDefaults,
   openNewProject: vi.fn(),
-}));
-
-const dialogContentState = vi.hoisted(() => ({
-  onEscapeKeyDown: null as null | ((event: KeyboardEvent) => void),
-  onPointerDownOutside: null as null | ((event: {
-    detail: { originalEvent: { target: EventTarget | null } };
-    preventDefault: () => void;
-  }) => void),
 }));
 
 const companyState = vi.hoisted(() => ({
@@ -90,7 +80,7 @@ const mockInstanceSettingsApi = vi.hoisted(() => ({
 const mockMissingUserSecretsBannerRender = vi.hoisted(() => vi.fn());
 
 vi.mock("../context/DialogContext", () => ({
-  useDialog: () => dialogState,
+  useDialogActions: () => dialogState,
 }));
 
 const sidebarState = vi.hoisted(() => ({ isMobile: false }));
@@ -226,28 +216,6 @@ vi.mock("./AgentIconPicker", () => ({
   AgentIcon: () => null,
 }));
 
-vi.mock("@/components/ui/dialog", () => ({
-  DialogTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
-  DialogClose: ({ children }: { children: ReactNode }) => <>{children}</>,
-  DialogTitle: ({ children, ...props }: ComponentProps<"h2">) => <h2 {...props}>{children}</h2>,
-  Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div>{children}</div> : null),
-  DialogContent: ({
-    children,
-    showCloseButton: _showCloseButton,
-    onEscapeKeyDown,
-    onPointerDownOutside,
-    ...props
-  }: ComponentProps<"div"> & {
-    showCloseButton?: boolean;
-    onEscapeKeyDown?: (event: KeyboardEvent) => void;
-    onPointerDownOutside?: (event: unknown) => void;
-  }) => {
-    dialogContentState.onEscapeKeyDown = onEscapeKeyDown ?? null;
-    dialogContentState.onPointerDownOutside = onPointerDownOutside as typeof dialogContentState.onPointerDownOutside;
-    return <div {...props}>{children}</div>;
-  },
-}));
-
 vi.mock("@/components/ui/button", () => ({
   Button: ({ children, onClick, type = "button", ...props }: ComponentProps<"button">) => (
     <button type={type} onClick={onClick} {...props}>{children}</button>
@@ -350,14 +318,14 @@ function renderDialog(container: HTMLDivElement, hiddenSettings: string[] = []) 
   act(() => {
     root.render(
       <QueryClientProvider client={queryClient}>
-        <NewIssueDialog />
+        <NewTaskDraft draftKey="paperclip:issue-draft" defaults={dialogState.newIssueDefaults} />
       </QueryClientProvider>,
     );
   });
   return { root, queryClient };
 }
 
-describe("NewIssueDialog", () => {
+describe("NewTaskDraft", () => {
   let container: HTMLDivElement;
   let originalResizeObserver: typeof ResizeObserver | undefined;
   let originalVisualViewportDescriptor: PropertyDescriptor | undefined;
@@ -378,12 +346,7 @@ describe("NewIssueDialog", () => {
     };
     container = document.createElement("div");
     document.body.appendChild(container);
-    dialogState.newIssueOpen = true;
-    dialogState.newProjectOpen = false;
     dialogState.newIssueDefaults = {};
-    dialogState.closeNewIssue.mockReset();
-    dialogContentState.onEscapeKeyDown = null;
-    dialogContentState.onPointerDownOutside = null;
     toastState.pushToast.mockReset();
     navigateMock.mockReset();
     mockIssuesApi.create.mockReset();
@@ -435,15 +398,15 @@ describe("NewIssueDialog", () => {
     document.body.innerHTML = "";
   });
 
-  it("opens a full-screen mobile task view and closes from its header", async () => {
-    sidebarState.isMobile = true;
+  it.each([false, true])("renders the editor at the end of an in-page thread (mobile=%s)", async (isMobile) => {
+    sidebarState.isMobile = isMobile;
     const { root } = renderDialog(container);
-    const close = container.querySelector<HTMLButtonElement>('[aria-label="Close new task"]');
-    expect(close).not.toBeNull();
-    expect(container.querySelector('h2')?.textContent).toBe("New task");
-    expect(close?.parentElement?.parentElement?.className).toContain("bg-background");
-    act(() => close?.click());
-    expect(dialogState.closeNewIssue).toHaveBeenCalledOnce();
+    await flush();
+    const thread = container.querySelector("[data-task-draft-thread]");
+    const composer = thread?.querySelector("[data-task-draft-composer]");
+    expect(composer?.classList.contains("mt-auto")).toBe(true);
+    expect(composer?.querySelector('[aria-label="Describe a task…"]')).not.toBeNull();
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
     act(() => root.unmount());
   });
 
@@ -493,10 +456,6 @@ describe("NewIssueDialog", () => {
   });
 
 
-  it("keeps the task draft protected while the native new-project modal is open",async()=>{
-    dialogState.newProjectOpen=true;const {root}=renderDialog(container);await flush();const preventDefault=vi.fn();
-    dialogContentState.onPointerDownOutside?.({detail:{originalEvent:{target:document.createElement("button")}},preventDefault});expect(preventDefault).toHaveBeenCalled();expect(dialogState.closeNewIssue).not.toHaveBeenCalled();act(()=>root.unmount());
-  });
   it("requires a project and opens native project creation before selecting the result",async()=>{
     localStorage.clear();const {root}=renderDialog(container);await flush();
     await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!,"Required project task");
@@ -646,7 +605,7 @@ describe("NewIssueDialog", () => {
     const { root } = renderDialog(container);
     await flush();
 
-    expect(container.textContent).toContain("New sub-task");
+    expect(container.querySelector('[aria-label="New sub-task thread"]')).not.toBeNull();
     expect(container.textContent).toContain("Sub-task of");
     expect(container.textContent).toContain("PAP-1");
     expect(container.textContent).toContain("Parent issue");
@@ -658,7 +617,7 @@ describe("NewIssueDialog", () => {
     const rerendered = renderDialog(container);
     await flush();
 
-    expect(container.textContent).toContain("New task");
+    expect(container.querySelector('[aria-label="New task thread"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="Create task"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Sub-task of");
 
@@ -674,7 +633,7 @@ describe("NewIssueDialog", () => {
     expect(composer?.querySelector('[data-testid="task-chat-composer-input"]')).not.toBeNull();
     expect(composer?.querySelector('[aria-label="Create task"]')).not.toBeNull();
     expect(composer?.querySelector('[aria-label="Task settings"]')).toBeNull();
-    expect(container.querySelector("h2")?.className).toBe("sr-only");
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
     expect(composer?.textContent).not.toContain("PAP");
     await waitForAssertion(() => expect(composer?.querySelector('[data-testid="task-chat-composer-assignee"]')).not.toBeNull());
     const toolbar = composer?.querySelector('[data-testid="task-chat-composer-actions"]');
@@ -1136,8 +1095,8 @@ describe("NewIssueDialog", () => {
       }))).toEqual(expect.arrayContaining([expect.objectContaining({ id: "workspace-1" })]));
     });
     await flush();
-    expect(container.textContent).toContain("New task");
-    expect(container.textContent).not.toContain("New sub-task");
+    expect(container.querySelector('[aria-label="New task thread"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="New sub-task thread"]')).toBeNull();
 
     const submitButton = Array.from(container.querySelectorAll("button"))
       .find((button) => button.getAttribute("aria-label") === "Create task");
@@ -1429,7 +1388,7 @@ describe("NewIssueDialog", () => {
       .find((button) => button.getAttribute("aria-label") === "Create task")!;
 
     act(() => submit().click());
-    await waitForAssertion(() => expect(dialogState.closeNewIssue).toHaveBeenCalledTimes(1));
+    await waitForAssertion(() => expect(navigateMock).toHaveBeenCalledTimes(1));
     const firstPayload = mockIssuesApi.create.mock.calls[0][1];
     expect(firstPayload).toMatchObject({
       title: "Connect Circleback through Composio",
@@ -1442,14 +1401,10 @@ describe("NewIssueDialog", () => {
       action: { label: "Open PAP-2", href: "/PAP/issues/PAP-2" },
     });
 
-    dialogState.newIssueOpen = false;
-    act(() => root.render(<QueryClientProvider client={queryClient}><NewIssueDialog /></QueryClientProvider>));
-    dialogState.newIssueOpen = true;
-    dialogState.newProjectOpen = false;
-    act(() => root.render(<QueryClientProvider client={queryClient}><NewIssueDialog /></QueryClientProvider>));
+    act(() => root.render(<QueryClientProvider client={queryClient}><NewTaskDraft draftKey="paperclip:issue-draft" key="second-draft" defaults={dialogState.newIssueDefaults} /></QueryClientProvider>));
     await flush();
     act(() => submit().click());
-    await waitForAssertion(() => expect(dialogState.closeNewIssue).toHaveBeenCalledTimes(2));
+    await waitForAssertion(() => expect(navigateMock).toHaveBeenCalledTimes(2));
     const secondPayload = mockIssuesApi.create.mock.calls[1][1];
     expect(secondPayload.title).toBe(firstPayload.title);
     expect(secondPayload.allowDuplicate).toBe(true);
@@ -1466,7 +1421,7 @@ describe("NewIssueDialog", () => {
       await flush();
       act(() => Array.from(container.querySelectorAll("button"))
         .find(button => button.getAttribute("aria-label") === "Create task")!.click());
-      await waitForAssertion(() => expect(dialogState.closeNewIssue).toHaveBeenCalledTimes(1));
+      await waitForAssertion(() => expect(navigateMock).toHaveBeenCalledTimes(1));
       expect(mockIssuesApi.create.mock.calls[0][1].idempotencyKey)
         .toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       act(() => root.unmount());
@@ -1475,37 +1430,28 @@ describe("NewIssueDialog", () => {
     }
   });
 
-  it.each([undefined, false, true])("navigates after creation only when navigateOnCreate is true (%s)", async (navigateOnCreate) => {
-    dialogState.newIssueDefaults = { title: "Connect Circleback through Composio", navigateOnCreate };
+  it("replaces the draft route with the created task thread", async () => {
+    dialogState.newIssueDefaults = { title: "Connect Circleback through Composio" };
     const { root } = renderDialog(container);
     await flush();
-    const submit = Array.from(container.querySelectorAll("button"))
-      .find((button) => button.getAttribute("aria-label") === "Create task")!;
-    act(() => submit.click());
-    await waitForAssertion(() => expect(dialogState.closeNewIssue).toHaveBeenCalledTimes(1));
-    expect(mockIssuesApi.create.mock.calls[0][1]).not.toHaveProperty("navigateOnCreate");
-    if (navigateOnCreate) {
-      expect(navigateMock).toHaveBeenCalledExactlyOnceWith("/PAP/issues/PAP-2");
-      expect(navigateMock.mock.invocationCallOrder[0]).toBeGreaterThan(dialogState.closeNewIssue.mock.invocationCallOrder[0]);
-    } else {
-      expect(navigateMock).not.toHaveBeenCalled();
-    }
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click());
+    await waitForAssertion(() => expect(navigateMock).toHaveBeenCalledExactlyOnceWith("/PAP/issues/PAP-2", { replace: true }));
     act(() => root.unmount());
   });
 
   it("navigates to the returned task ID when it has no identifier", async () => {
-    dialogState.newIssueDefaults = { title: "Connect Circleback through Composio", navigateOnCreate: true };
+    dialogState.newIssueDefaults = { title: "Connect Circleback through Composio" };
     mockIssuesApi.create.mockResolvedValue({ id: "created-task", companyId: "company-1", identifier: null });
     const { root } = renderDialog(container);
     await flush();
     act(() => Array.from(container.querySelectorAll("button"))
       .find((button) => button.getAttribute("aria-label") === "Create task")!.click());
-    await waitForAssertion(() => expect(navigateMock).toHaveBeenCalledExactlyOnceWith("/PAP/issues/created-task"));
+    await waitForAssertion(() => expect(navigateMock).toHaveBeenCalledExactlyOnceWith("/PAP/issues/created-task", { replace: true }));
     act(() => root.unmount());
   });
 
   it("reuses a create request key after a failure until the submitted draft changes", async () => {
-    dialogState.newIssueDefaults = { title: "Connect Circleback through Composio", navigateOnCreate: true };
+    dialogState.newIssueDefaults = { title: "Connect Circleback through Composio" };
     mockIssuesApi.create.mockRejectedValue(new Error("Request failed"));
     const { root } = renderDialog(container);
     await flush();
@@ -1515,7 +1461,7 @@ describe("NewIssueDialog", () => {
     act(() => submit().click());
     await waitForAssertion(() => expect(container.textContent).toContain("Request failed"));
     const firstPayload = mockIssuesApi.create.mock.calls[0][1];
-    expect(dialogState.closeNewIssue).not.toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
     expect(toastState.pushToast).not.toHaveBeenCalled();
     expect(navigateMock).not.toHaveBeenCalled();
 
@@ -1696,7 +1642,7 @@ describe("NewIssueDialog", () => {
 
     const modeChip = () => container.querySelector("[data-testid=task-chat-composer-mode]");
     expect(modeChip()).toBeNull();
-    expect(dialogContentState.onEscapeKeyDown).not.toBeNull();
+    const thread = container.querySelector("[data-task-draft-thread]")!;
 
     const commandPeriodAsEscape = new KeyboardEvent("keydown", {
       bubbles: true,
@@ -1705,12 +1651,12 @@ describe("NewIssueDialog", () => {
       metaKey: true,
     });
     await act(async () => {
-      dialogContentState.onEscapeKeyDown?.(commandPeriodAsEscape);
+      thread.dispatchEvent(commandPeriodAsEscape);
     });
 
     expect(commandPeriodAsEscape.defaultPrevented).toBe(true);
     expect(modeChip()?.getAttribute("data-pending-work-mode")).toBe("planning");
-    expect(dialogState.closeNewIssue).not.toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
 
     const plainEscape = new KeyboardEvent("keydown", {
       bubbles: true,
@@ -1718,7 +1664,7 @@ describe("NewIssueDialog", () => {
       key: "Escape",
     });
     await act(async () => {
-      dialogContentState.onEscapeKeyDown?.(plainEscape);
+      thread.dispatchEvent(plainEscape);
     });
 
     expect(plainEscape.defaultPrevented).toBe(false);
@@ -1731,7 +1677,7 @@ describe("NewIssueDialog", () => {
       key: "Escape",
     });
     await act(async () => {
-      dialogContentState.onEscapeKeyDown?.(controlEscape);
+      thread.dispatchEvent(controlEscape);
     });
 
     expect(controlEscape.defaultPrevented).toBe(false);
@@ -1789,165 +1735,72 @@ describe("NewIssueDialog", () => {
     act(() => root.unmount());
   });
 
-  it("keeps the mobile dialog bounded with an internal flexible scroll region", async () => {
-    const { root } = renderDialog(container);
+  it("restores edits to a draft opened with prefilled text", async () => {
+    dialogState.newIssueDefaults = { title: "Prefilled title", description: "Original request" };
+    const first = renderDialog(container);
     await flush();
-
-    const dialogContent = Array.from(container.querySelectorAll("div")).find((element) =>
-      typeof element.className === "string" && element.className.includes("max-h-(--new-issue-dialog-height)"),
-    );
-    expect(dialogContent?.className).toContain("h-(--new-issue-dialog-height)");
-    expect(dialogContent?.className).toContain("overflow-hidden");
-
-    const descriptionInput = container.querySelector('textarea[aria-label="Describe a task…"]');
-    const bodyScrollRegion = Array.from(container.querySelectorAll("div")).find((element) =>
-      typeof element.className === "string" && element.className.includes("overscroll-contain"),
-    );
-    expect(bodyScrollRegion?.className).toContain("min-h-0");
-    expect(bodyScrollRegion?.className).toContain("overflow-y-auto");
-    expect(bodyScrollRegion?.contains(descriptionInput ?? null)).toBe(true);
-
-    act(() => root.unmount());
+    const editor = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!;
+    await typeTextareaValue(editor(), "Updated before leaving");
+    act(() => first.root.unmount());
+    const reopened = renderDialog(container);
+    await flush();
+    expect(editor().value).toBe("Updated before leaving");
+    act(() => reopened.root.unmount());
   });
 
-  it("fits the centered dialog to a constrained visual viewport", async () => {
-    const visualViewport = new EventTarget() as EventTarget & {
-      height: number;
-      offsetTop: number;
+  it("retries the same request after reopening before workspace settings or staged files are available", async () => {
+    let rejectPending!: (error: Error) => void;
+    mockIssuesApi.create.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectPending = reject; }));
+    enableWorktrees();
+    mockAgentsApi.list.mockResolvedValue(defaultAgents);
+    dialogState.newIssueDefaults = {
+      projectId: "project-2",
+      assigneeAgentId: "worker",
+      projectWorkspaceId: "launcher-source",
+      executionWorkspaceId: "launcher-worktree",
     };
-    visualViewport.height = 844;
-    visualViewport.offsetTop = 0;
-    Object.defineProperty(window, "visualViewport", {
-      configurable: true,
-      value: visualViewport,
+    mockExecutionWorkspacesApi.listSummaries.mockResolvedValue([{
+      id: "worktree-1", name: "Saved worktree", mode: "isolated_workspace", status: "idle",
+      branchName: "fix/saved", cwd: "/tmp/worktree-1", projectWorkspaceId: "source-1", lastUsedAt: new Date(),
+    }]);
+    localStorage.setItem("paperclip:issue-draft", JSON.stringify({
+      title: "", description: "Keep this request", status: "todo", priority: "medium",
+      projectId: "project-1", assigneeValue: "agent:ceo", projectWorkspaceId: "source-1",
+      executionWorkspaceMode: "reuse_existing", selectedExecutionWorkspaceId: "worktree-1",
+    }));
+    const first = renderDialog(container);
+    await waitForAssertion(() => expect(container.querySelector('[cmdk-item][data-value="reuse:worktree-1"]')).not.toBeNull());
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(fileInput, "files", { value: [new File(["draft"], "notes.txt", { type: "text/plain" })] });
+    act(() => { fileInput.dispatchEvent(new Event("change", { bubbles: true })); });
+    const send = () => container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!;
+    act(() => send().click());
+    await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(1));
+    expect(mockIssuesApi.create.mock.calls[0][1]).toMatchObject({
+      projectId: "project-1", assigneeAgentId: "ceo", projectWorkspaceId: "source-1", executionWorkspaceId: "worktree-1",
     });
-    Object.defineProperty(window, "innerHeight", {
-      configurable: true,
-      value: 844,
-    });
-
-    const { root } = renderDialog(container);
-    await flush();
-
-    const dialogContent = Array.from(container.querySelectorAll<HTMLDivElement>("div")).find((element) =>
-      element.className.includes("max-h-(--new-issue-dialog-height)"),
-    );
-    const descriptionInput = container.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label="Describe a task…"]',
-    );
-    const scrollIntoView = vi.fn();
-    Object.defineProperty(descriptionInput!, "scrollIntoView", {
-      configurable: true,
-      value: scrollIntoView,
-    });
-    descriptionInput?.focus();
-
-    expect(dialogContent?.style.top).toBe("");
-    expect(dialogContent?.style.maxHeight).toBe("");
-    expect(dialogContent?.style.translate).toBe("");
-
-    visualViewport.height = 420;
-    visualViewport.offsetTop = 24;
-    await act(async () => {
-      visualViewport.dispatchEvent(new Event("resize"));
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    });
-
-    expect(dialogContent?.style.getPropertyValue("--new-issue-visual-viewport-height")).toBe("420px");
-    expect(dialogContent?.style.getPropertyValue("--new-issue-dialog-top")).toBe(
-      "var(--new-issue-dialog-top-gap)",
-    );
-    expect(dialogContent?.style.getPropertyValue("--new-issue-dialog-height")).toBe(
-      "calc(var(--new-issue-visual-viewport-height) - var(--new-issue-dialog-top-gap) - var(--new-issue-dialog-bottom-gap))",
-    );
-    expect(dialogContent?.style.top).toBe("var(--new-issue-dialog-top)");
-    expect(dialogContent?.style.maxHeight).toBe("var(--new-issue-dialog-height)");
-    expect(dialogContent?.style.translate).toBe("var(--pct-neg-50)");
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
-
-    act(() => root.unmount());
+    act(() => first.root.unmount());
+    await act(async () => rejectPending(new Error("Lost response")));
+    mockInstanceSettingsApi.getExperimental.mockImplementationOnce(() => new Promise(() => {}));
+    const reopened = renderDialog(container);
+    await waitForAssertion(() => expect(send().disabled).toBe(false));
+    expect(reopened.queryClient.getQueryState(queryKeys.instance.experimentalSettings)?.status).toBe("pending");
+    act(() => send().click());
+    await waitForAssertion(() => expect(navigateMock).toHaveBeenCalledExactlyOnceWith("/PAP/issues/PAP-2", { replace: true }));
+    expect(mockIssuesApi.create.mock.calls[1][1]).toEqual(mockIssuesApi.create.mock.calls[0][1]);
+    expect(toastState.pushToast).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Created PAP-2 with upload warnings",
+      body: "1 staged file could not be added.",
+    }));
+    act(() => reopened.root.unmount());
   });
 
-  it("scrolls the focused mobile editor inside the dialog without scrolling the page", async () => {
-    sidebarState.isMobile = true;
-    const visualViewport = Object.assign(new EventTarget(), { height: 844, offsetTop: 0 });
-    Object.defineProperty(window, "visualViewport", { configurable: true, value: visualViewport });
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
-
+  it("keeps a draft typed immediately before leaving the page", async () => {
     const { root } = renderDialog(container);
     await flush();
-
-    const descriptionInput = container.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label="Describe a task…"]',
-    )!;
-    const body = descriptionInput.closest<HTMLElement>(".overscroll-contain")!;
-    vi.spyOn(body, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 360, 390, 300));
-    vi.spyOn(descriptionInput, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 600, 390, 100));
-    const scrollIntoView = vi.fn();
-    Object.defineProperty(descriptionInput, "scrollIntoView", { value: scrollIntoView });
-    descriptionInput.focus();
-
-    visualViewport.height = 360;
-    visualViewport.offsetTop = 300;
-    await act(async () => {
-      visualViewport.dispatchEvent(new Event("resize"));
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    });
-
-    expect(body.scrollTop).toBe(40);
-    expect(scrollIntoView).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(descriptionInput);
+    await typeTextareaValue(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')!, "Draft before navigation");
     act(() => root.unmount());
-  });
-
-  it("ignores transient invalid visual viewport measurements and keeps the last valid layout", async () => {
-    const visualViewport = new EventTarget() as EventTarget & {
-      height: number;
-      offsetTop: number;
-    };
-    visualViewport.height = 0;
-    visualViewport.offsetTop = 0;
-    Object.defineProperty(window, "visualViewport", {
-      configurable: true,
-      value: visualViewport,
-    });
-    Object.defineProperty(window, "innerHeight", {
-      configurable: true,
-      value: 844,
-    });
-
-    const { root } = renderDialog(container);
-    await flush();
-
-    const dialogContent = Array.from(container.querySelectorAll<HTMLDivElement>("div")).find((element) =>
-      element.className.includes("max-h-(--new-issue-dialog-height)"),
-    );
-    expect(dialogContent?.style.getPropertyValue("--new-issue-visual-viewport-height")).toBe("");
-    expect(dialogContent?.style.top).toBe("");
-    expect(dialogContent?.style.maxHeight).toBe("");
-    expect(dialogContent?.style.translate).toBe("");
-
-    visualViewport.height = 420;
-    visualViewport.offsetTop = 24;
-    await act(async () => {
-      visualViewport.dispatchEvent(new Event("resize"));
-    });
-
-    expect(dialogContent?.style.getPropertyValue("--new-issue-visual-viewport-height")).toBe("420px");
-    expect(dialogContent?.style.top).toBe("var(--new-issue-dialog-top)");
-    expect(dialogContent?.style.maxHeight).toBe("var(--new-issue-dialog-height)");
-
-    visualViewport.height = 0;
-    visualViewport.offsetTop = Number.NaN;
-    await act(async () => {
-      visualViewport.dispatchEvent(new Event("resize"));
-    });
-
-    expect(dialogContent?.style.getPropertyValue("--new-issue-visual-viewport-height")).toBe("420px");
-    expect(dialogContent?.style.top).toBe("var(--new-issue-dialog-top)");
-    expect(dialogContent?.style.maxHeight).toBe("var(--new-issue-dialog-height)");
-
-    act(() => root.unmount());
+    expect(JSON.parse(localStorage.getItem("paperclip:issue-draft") ?? "{}").description).toBe("Draft before navigation");
   });
 
   it("hides the priority chip and mobile priority option (PAP-411)", async () => {
@@ -1996,29 +1849,6 @@ describe("NewIssueDialog", () => {
 
     act(() => root.unmount());
   });
-
-  it("allows editor autocomplete portal pointer events inside the modal", async () => {
-    const { root } = renderDialog(container);
-    await flush();
-
-    const menu = document.createElement("div");
-    menu.setAttribute("data-paperclip-floating-ui", "");
-    const option = document.createElement("button");
-    menu.appendChild(option);
-    document.body.appendChild(menu);
-    const preventDefault = vi.fn();
-
-    dialogContentState.onPointerDownOutside?.({
-      detail: { originalEvent: { target: option } },
-      preventDefault,
-    });
-
-    expect(preventDefault).toHaveBeenCalledTimes(1);
-
-    act(() => root.unmount());
-  });
-
-
 
   it("submits the configured watchdog from a restored draft", async () => {
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({
@@ -2082,9 +1912,9 @@ describe("NewIssueDialog", () => {
     await act(async () => { send.click(); });
     await waitForAssertion(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("Service unavailable"));
     expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task…"]')?.value).toBe("Keep this request for retry");
-    expect(dialogState.closeNewIssue).not.toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
     await act(async () => { send.click(); });
-    await waitForAssertion(() => expect(dialogState.closeNewIssue).toHaveBeenCalledOnce());
+    await waitForAssertion(() => expect(navigateMock).toHaveBeenCalledOnce());
     expect(mockIssuesApi.create).toHaveBeenCalledTimes(2);
     act(() => root.unmount());
   });
@@ -2130,7 +1960,7 @@ describe("NewIssueDialog", () => {
     await waitForAssertion(() => expect(toastState.pushToast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Task saved. Goal start is pending.", action: { label: "Open task", href: `/PAP/issues/${issueId}` },
     })));
-    expect(dialogState.closeNewIssue).not.toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
     const firstRequest = mockIssuesApi.create.mock.calls[0][1];
     await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click(); });
     await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(2));
@@ -2139,7 +1969,7 @@ describe("NewIssueDialog", () => {
   });
 
   it.each([
-    [{ workMode: "planning" }, "Choose standard mode to start a goal."],
+    [{ workMode: "planning" as const }, "Choose standard mode to start a goal."],
     [{ status: "backlog" }, "Set the task to Up Next to start a goal."],
   ])("explains why Goal is unavailable for %j", async (defaults, reason) => {
     mockAgentsApi.list.mockResolvedValue(defaultAgents.map(agent => agent.id === "ceo"

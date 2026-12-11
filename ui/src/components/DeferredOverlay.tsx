@@ -8,7 +8,6 @@ interface DeferredOverlayProps {
   requested: boolean;
   title: string;
   onClose: () => void;
-  fullPageLoading?: boolean;
   children: ReactNode;
 }
 
@@ -34,13 +33,11 @@ class OverlayErrorBoundary extends Component<DeferredOverlayProps, { failed: boo
   }
 }
 
-export function DeferredOverlay({ requested, title, onClose, fullPageLoading, children }: DeferredOverlayProps) {
+export function DeferredOverlay({ requested, title, onClose, children }: DeferredOverlayProps) {
   const [activated, setActivated] = useState(requested);
   if (requested && !activated) setActivated(true);
   if (!requested && !activated) return null;
-  const fallback = fullPageLoading
-    ? <PaperclipLoading className="fixed inset-0 z-40 bg-background" />
-    : <OverlayNotice title={title} onClose={onClose} />;
+  const fallback = <OverlayNotice title={title} onClose={onClose} />;
   return <OverlayErrorBoundary requested={requested} title={title} onClose={onClose}>
     <Suspense fallback={requested ? fallback : null}>{children}</Suspense>
   </OverlayErrorBoundary>;

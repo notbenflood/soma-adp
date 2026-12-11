@@ -22,8 +22,6 @@ import { useAccountIdentity } from "@/api/companies-query";
 import { useCompany } from "@/context/CompanyContext";
 import { useDialogActions } from "@/context/DialogContext";
 import { useSidebar } from "@/context/SidebarContext";
-import { MOBILE_NEW_THREAD_PATH } from "@/lib/mobile-launch";
-import { useNavigate } from "@/lib/router";
 import { queryKeys } from "@/lib/queryKeys";
 import { collectWorkingTaskTreeIds } from "@/lib/liveIssueIds";
 import { StatusGlyph } from "@/components/StatusGlyph";
@@ -34,7 +32,6 @@ export function useTaskNavigation(): TaskNavigationModel {
   const { selectedCompanyId: companyId, selectedCompany } = useCompany();
   const { userId, settled } = useAccountIdentity();
   const { collapsed, peeking, isMobile } = useSidebar();
-  const navigate = useNavigate();
   const dialogs = useDialogActions();
   const client = useQueryClient();
   const currentCompany = useRef(companyId);
@@ -44,7 +41,7 @@ export function useTaskNavigation(): TaskNavigationModel {
   const priorCompany = useRef(scopeKey);
   useEffect(() => {
     if (priorCompany.current !== scopeKey) {
-      dialogs.closeNewProject(); dialogs.closeNewIssue();
+      dialogs.closeNewProject();
       priorCompany.current = scopeKey;
     }
   }, [scopeKey, dialogs]);
@@ -166,15 +163,14 @@ export function useTaskNavigation(): TaskNavigationModel {
     assignees: { ...Object.fromEntries((agents.data ?? []).map(agent => [agent.id, agent.name])), ...Object.fromEntries(buildCompanyUserLabelMap(directory.data?.users)) },
     workItems, navigation: createElement(NativeTaskNavigationLinks, { model: { companyId, workItems, canManage, createTask: () => scoped(() => {
       if (!canManage) return;
-      if (isMobile) navigate(MOBILE_NEW_THREAD_PATH);
-      else dialogs.openNewIssue({ navigateOnCreate: true });
+      dialogs.openNewIssue();
     }) } }),
     sectionHeader: options => createElement(NativeTaskNavigationHeader, options),
     projectDragArea: (children, ids = orderedProjects.map(project => project.id)) =>
       createElement(NativeProjectDragArea, { key: scopeKey, ids, move: moveProject, children }),
     projectRow: (project, row) => createElement(NativeProjectSortableRow, { key: project.id, project, row }),
     moveProject: isMobile ? undefined : moveProject,
-    projectCreate: project => createElement(NativeProjectNewTaskButton, { project, disabled: !canManage, create: () => scoped(() => { if (canManage) dialogs.openNewIssue({ projectId: project.id, navigateOnCreate: true }); }) }),
+    projectCreate: project => createElement(NativeProjectNewTaskButton, { project, disabled: !canManage, create: () => scoped(() => { if (canManage) dialogs.openNewIssue({ projectId: project.id }); }) }),
     projectIcon: nativeNavigationProjectIcon, icon: nativeNavigationIcon,
     taskStatusGlyph: (task, label) => {
       const working = workingTaskIds.has(task.id);
@@ -201,7 +197,7 @@ export function useTaskNavigation(): TaskNavigationModel {
       if (companyId && userId) void projectOrder.refetch();
     },
     createProject: () => scoped(() => { if (canManage) dialogs.openNewProject(); }),
-    createTask: (projectId, parentId) => scoped(() => { if (canManage) dialogs.openNewIssue({ projectId, parentId, navigateOnCreate: true }); }),
+    createTask: (projectId, parentId) => scoped(() => { if (canManage) dialogs.openNewIssue({ projectId, parentId }); }),
     navigationMenu: options => createElement(NativeNavigationMenu, options),
     taskMenu: task => createElement(NativeTaskNavigationMenu, {
       key: `${companyId}:${task.id}`, task, tasks: rows, projects: orderedProjects,

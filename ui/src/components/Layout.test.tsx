@@ -136,10 +136,6 @@ vi.mock("./CommandPalette", () => ({
   CommandPalette: () => null,
 }));
 
-vi.mock("./NewIssueDialog", () => ({
-  NewIssueDialog: () => null,
-}));
-
 vi.mock("./NewProjectDialog", () => ({
   NewProjectDialog: () => null,
 }));
@@ -1226,17 +1222,30 @@ describe("Layout", () => {
     await act(async () => root.unmount());
   });
 
-  it("opens the composer when entering the mobile New Thread route", async () => {
+  it("renders the mobile New Task route in the workspace and fits the keyboard viewport", async () => {
     mockSidebarState.isMobile = true;
     currentPathname = "/PAP/new-thread";
-    const { root } = await renderLayoutRoot();
-    expect(mockOpenNewIssue).toHaveBeenCalledTimes(1);
-    expect(mockOpenNewIssue).toHaveBeenCalledWith({ navigateOnCreate: true, mobileThreadLaunch: true });
-    await act(async () => root.unmount());
-    currentPathname = "/PAP/issues/PAP-1";
-    const remounted = await renderLayoutRoot();
-    expect(mockOpenNewIssue).toHaveBeenCalledTimes(1);
-    await act(async () => remounted.root.unmount());
+    const original = Object.getOwnPropertyDescriptor(window, "visualViewport");
+    const viewport = Object.assign(new EventTarget(), { height: 800 });
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
+    const { root, rootEl } = await renderLayoutRoot();
+    try {
+      const shell = rootEl;
+      expect(shell.hasAttribute("data-mobile-new-thread")).toBe(true);
+      expect(shell.style.height).toBe("800px");
+      expect(rootEl.querySelector("main")?.className).toContain("flex-col");
+      expect(mockOpenNewIssue).not.toHaveBeenCalled();
+      viewport.height = 420;
+      await act(async () => { viewport.dispatchEvent(new Event("resize")); });
+      expect(shell.style.height).toBe("420px");
+      viewport.height = 0;
+      await act(async () => { viewport.dispatchEvent(new Event("resize")); });
+      expect(shell.style.height).toBe("420px");
+    } finally {
+      await act(async () => root.unmount());
+      if (original) Object.defineProperty(window, "visualViewport", original);
+      else Reflect.deleteProperty(window, "visualViewport");
+    }
   });
 
   it("keeps Search and New task available in contextual mobile drawers", async () => {
@@ -1248,7 +1257,7 @@ describe("Layout", () => {
     expect(drawer.querySelector('[aria-label="Search"]')).not.toBeNull();
     const create = drawer.querySelector<HTMLButtonElement>('[aria-label="New task"]')!;
     await act(async () => create.click());
-    expect(mockNavigate).toHaveBeenCalledWith("/new-thread");
+    expect(mockOpenNewIssue).toHaveBeenCalledOnce();
     await act(async () => root.unmount());
   });
 

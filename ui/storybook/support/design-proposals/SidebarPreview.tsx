@@ -1,7 +1,7 @@
 import { CommandPalette } from "@/components/CommandPalette";
 import { DesignPageShell } from "@/components/DesignPageShell";
 import { DesignSidebar, type DesignSidebarRecentTask } from "@/components/DesignSidebar";
-import { NewIssueDialog } from "@/components/NewIssueDialog";
+import { NewTaskDraftPreview } from "../NewTaskDraftPreview";
 import { useDialogActions } from "@/context/DialogContext";
 import { DesignProposalAccess } from "./DesignProposalAccess";
 import { recentTasks } from "./task-page-data";
@@ -36,7 +36,7 @@ function SidebarContent({ scenario }: SidebarPreviewProps) {
         <p>Navigation uses a fixture router. New Task and global search mount the existing dialogs; this preview does not establish backend behavior.</p>
       </div>
     </DesignPageShell>
-    <NewIssueDialog />
+    <NewTaskDraftPreview />
     <CommandPalette />
   </>;
 }

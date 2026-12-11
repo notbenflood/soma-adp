@@ -391,8 +391,6 @@
      overrides participate in computed-value resolution. */
   --new-issue-visual-viewport-height: 100dvh;
   --new-issue-visual-viewport-offset-top: 0px;
-  --new-issue-dialog-top-gap: max(1rem, env(safe-area-inset-top));
-  --new-issue-dialog-bottom-gap: max(1rem, env(safe-area-inset-bottom));
   --mobile-entity-picker-visual-viewport-height: 100dvh;
   --mobile-entity-picker-backdrop: color-mix(in oklab, var(--foreground) 50%, transparent);
 
@@ -2896,7 +2894,7 @@ span.paperclip-mention-chip[data-mention-kind="external-object"] {
   --sz-calc-16: min(calc(100dvh - 2rem),46rem); /* Extracted from ui/src/components/NewAgentDialog.tsx (max-h-[min(calc(100dvh-2rem),46rem)]). */
   --sz-24rem: 24rem; /* Extracted from ui/src/components/NewAgentDialog.tsx (h-[24rem]). */
   --sz-50vh: 50vh; /* Extracted from ui/src/components/NewGoalDialog.tsx (max-h-[50vh]). */
-  --sz-8_5rem: 8.5rem; /* Extracted from ui/src/components/NewIssueDialog.tsx (min-w-[8.5rem]). */
+  --sz-8_5rem: 8.5rem; /* Extracted from ui/src/components/NewTaskDraft.tsx (min-w-[8.5rem]). */
   --sz-160px: 160px; /* Extracted from ui/src/components/NewProjectDialog.tsx (max-w-[160px]). */
   --sz-80px: 80px; /* Extracted from ui/src/components/OnboardingWizard.tsx (min-h-[80px]). */
   --sz-calc-17: calc(100vh - 4rem); /* Extracted from ui/src/components/PageSkeleton.tsx (h-[calc(100vh-4rem)]). */
@@ -3192,7 +3190,7 @@ span.paperclip-mention-chip[data-mention-kind="external-object"] {
    * allow ui/src/components/IssueProperties.test.tsx — mock label/project color fixtures
    * allow ui/src/components/MarkdownBody.test.tsx — mock project color fed through a mention-href builder
    * allow ui/src/components/MarkdownEditor.test.tsx — mock projectColor mention fixture
-   * allow ui/src/components/NewIssueDialog.test.tsx — mock label color fixtures
+   * allow ui/src/components/NewTaskDraft.test.tsx — mock label color fixtures
    * allow ui/src/components/ProjectTile.test.tsx — mock project color prop
    * allow ui/src/components/RoutineRunVariablesDialog.test.tsx — mock label color fixture
    * allow ui/src/components/SidebarProjects.test.tsx — mock project color fixture

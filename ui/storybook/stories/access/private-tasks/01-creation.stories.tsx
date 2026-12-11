@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within, waitFor } from "storybook/test";
 import { PrivacyPage } from "./06-full-product-pages.stories";
@@ -24,7 +24,6 @@ function Creation({
   taskTitle?: string;
 }) {
   const { openNewIssue } = useDialog();
-  const opened = useRef(false);
   const open = () =>
     openNewIssue({
       ...(draft
@@ -46,13 +45,13 @@ function Creation({
   useEffect(() => {
     open();
   }, [parent, project, draft, taskTitle]);
-  return <PrivacyPage tasks />;
+  return <PrivacyPage taskCreation />;
 }
 const meta = {
   id: "private-tasks-01-creation",
   title: "Getting started and access/Login, invitations, and access/Private tasks/01 Creation",
   decorators: [privacyDecorator],
-  parameters: { ...privacyParameters, waitForViewport: true, docs: { description: { component: "Route /PAP/issues with the new-task composer. Choose Private task from +; the lock chip keeps the selection visible. Hover, focus, or tap an inherited chip to see the parent task or private project that requires privacy. Mobile stories use the real shell and check that menu actions and composer controls stay inside the viewport." } },
+  parameters: { ...privacyParameters, waitForViewport: true, docs: { description: { component: "Route /PAP/new-thread with the new-task composer. Choose Private task from +; the lock chip keeps the selection visible. Hover, focus, or tap an inherited chip to see the parent task or private project that requires privacy. Mobile stories use the real shell and check that menu actions and composer controls stay inside the viewport." } },
     paperclip: {
       "capabilities": [
         "access/resources",

@@ -1,7 +1,8 @@
 import { MobileSidebar } from "./MobileSidebar";
 import { Search, SquarePen } from "lucide-react";
 import { Button } from "./ui/button";
-import { MOBILE_NEW_THREAD_PATH } from "@/lib/mobile-launch";
+import { isNewTaskRoute } from "@/lib/mobile-launch";
+import { useVisualViewportHeight } from "@/hooks/useMobileEntityPickerViewportStyle";
 import { useTrackSettingsReturnLocation } from "@/hooks/useSettingsReturnLocation";
 import { useDesignSandbox } from "@/context/DesignSandboxContext";
 import { DesignSandboxSidebar } from "./DesignSandboxSidebar";
@@ -94,7 +95,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
     isMobile,
     setForceCollapsed,
   } = useSidebar();
-  const { openNewIssue, closeNewIssue, openOnboarding } = useDialogActions();
+  const { openNewIssue, openOnboarding } = useDialogActions();
   const { togglePanelVisible } = usePanel();
   // Optional: Layout also renders in harnesses without a ToastProvider.
   const pushToast = useOptionalToastActions()?.pushToast ?? null;
@@ -141,16 +142,12 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
     isAppsRoute && companyPathSegments[1]?.toLowerCase() === "app" && companyPathSegments[2]
       ? companyPathSegments[2]
       : null;
-  const isNewThreadRoute = companyPathSegments.length === 1 &&
-    `/${companyPathSegments[0]}` === MOBILE_NEW_THREAD_PATH;
+  const isNewThreadRoute = isNewTaskRoute(location.pathname);
+  const fillMobileDraft = isMobile && isNewThreadRoute;
+  const draftViewportHeight = useVisualViewportHeight(fillMobileDraft);
   useLayoutEffect(() => {
     syncThemeColor();
   }, [isMobile, isNewThreadRoute, sidebarOpen]);
-  useEffect(() => {
-    if (!isNewThreadRoute || !selectedCompanyId || companiesLoading) return;
-    openNewIssue({ navigateOnCreate: true, mobileThreadLaunch: true });
-    return closeNewIssue;
-  }, [isNewThreadRoute, selectedCompanyId, companiesLoading, openNewIssue, closeNewIssue]);
 
   const onboardingTriggered = useRef(false);
   const previousPathname = useRef<string | null>(null);
@@ -326,6 +323,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
     }
 
     if (
+      (isNewThreadRoute && navigationType === "POP" && selectedCompanyId !== matchedCompany.id) ||
       shouldSyncCompanySelectionFromRoute({
         selectionSource,
         selectedCompanyId,
@@ -339,6 +337,8 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
     companies,
     companiesLoading,
     matchedCompany,
+    isNewThreadRoute,
+    navigationType,
     location.pathname,
     location.search,
     navigate,
@@ -580,7 +580,8 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
   return (
     <ChatSetupSidebarProvider>
       <div
-      data-mobile-new-thread={isMobile && isNewThreadRoute ? "" : undefined}
+      data-mobile-new-thread={fillMobileDraft ? "" : undefined}
+      style={fillMobileDraft && draftViewportHeight !== null ? { height: draftViewportHeight } : undefined}
       data-mobile-sidebar-open={isMobile && sidebarOpen ? "" : undefined}
       className={cn(
         "bg-background text-foreground pt-(--sz-safe-top)",
@@ -588,7 +589,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
         // whole viewport scroll horizontally. clip (not hidden) leaves overflow-y
         // computed as visible, so native body scroll + the sticky breadcrumb keep
         // working.
-        isMobile ? "min-h-dvh overflow-x-clip" : "flex h-dvh flex-col overflow-clip",
+        isMobile && !fillMobileDraft ? "min-h-dvh overflow-x-clip" : "flex h-dvh flex-col overflow-clip",
       )}
       >
       <a
@@ -599,7 +600,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
       </a>
       <WorktreeBanner />
       <DevRestartBanner devServer={health?.devServer} />
-      <div className={cn("min-h-0 flex-1", isMobile ? "w-full" : "flex overflow-clip")}>
+      <div className={cn("min-h-0 flex-1", isMobile ? cn("w-full", fillMobileDraft && "flex flex-col") : "flex overflow-clip")}>
         {isMobile ? (
           <MobileSidebar
             open={sidebarOpen}
@@ -607,7 +608,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
             organizationSelector={<SidebarCompanyMenu />}
             headerActions={hasSecondarySidebar ? <>
               <Button type="button" variant="ghost" size="icon" className="size-11" aria-label="Search" onClick={() => navigate("/search")}><Search className="size-5" /></Button>
-              <Button type="button" variant="ghost" size="icon" className="size-11" aria-label="New task" onClick={() => navigate(MOBILE_NEW_THREAD_PATH)}><SquarePen className="size-5" /></Button>
+              <Button type="button" variant="ghost" size="icon" className="size-11" aria-label="New task" onClick={() => openNewIssue()}><SquarePen className="size-5" /></Button>
             </> : undefined}
             footer={
               <SidebarAccountMenu
@@ -658,7 +659,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
           </SecondarySidebar>
         ) : null}
 
-        <div data-workspace-surface="primary" className={cn("flex min-w-0 flex-col", isMobile ? "w-full" : "h-full flex-1")}>
+        <div data-workspace-surface="primary" className={cn("flex min-w-0 flex-col", isMobile && !fillMobileDraft ? "w-full" : "h-full min-h-0 flex-1")}>
           <div
             className={cn(
               !isMobile && useStreamlinedTaskDetailShell && "hidden",
@@ -668,7 +669,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
             <BreadcrumbBar />
           </div>
           <div className={cn(
-            isMobile ? "block" : "flex flex-1 min-h-0",
+            isMobile && !fillMobileDraft ? "block" : "flex flex-1 min-h-0",
             !isMobile && useStreamlinedTaskDetailShell && "streamlined-task-detail-surface",
           )}>
             {!isMobile && keepsPrimarySidebar ? (
@@ -688,7 +689,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
               ref={mainContentRef}
               tabIndex={-1}
               className={cn(
-                "flex-1 p-4 outline-none md:p-6",
+                isNewThreadRoute ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none" : "flex-1 p-4 outline-none md:p-6",
                 // The task thread owns its scrollable top spacing. Leaving the
                 // page shell's top padding in place creates a stationary dark
                 // strip below the breadcrumb while messages scroll behind it.
@@ -696,11 +697,9 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                 // Reserve the scrollbar gutter on desktop so pages whose height
                 // changes (e.g. switching skill-detail tabs) don't widen/shift
                 // when the vertical scrollbar appears or disappears (PAP-10907).
-                isMobile
-                  ? isTaskDetailRoute
-                    ? "overflow-visible pb-(--tc-composer-hidden-nav-offset)"
-                    : "overflow-visible pb-(--tc-composer-hidden-nav-offset)"
-                  : "overflow-auto [scrollbar-gutter:stable]",
+                !isNewThreadRoute && (isMobile
+                  ? "overflow-visible pb-(--tc-composer-hidden-nav-offset)"
+                  : "overflow-auto [scrollbar-gutter:stable]"),
               )}
             >
               {hasUnknownCompanyPrefix ? (
@@ -715,12 +714,12 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
               )}
               </main>
             </div>
-            <PropertiesPanel taskDetailLayout={!isMobile && useStreamlinedTaskDetailShell} />
+            {!isNewThreadRoute && <PropertiesPanel taskDetailLayout={!isMobile && useStreamlinedTaskDetailShell} />}
           </div>
         </div>
       </div>
       <CommandPalette />
-      <BoardDialogs isMobile={isMobile} />
+      <BoardDialogs />
       <KeyboardShortcutsCheatsheet open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <ToastViewport />
       <AnnouncementWell health={health} />

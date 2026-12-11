@@ -43,7 +43,7 @@ describe("aggregator setup task assignee", () => {
   it("preselects the chosen agent for either provider without mutating the roster", () => {
     const agents = [agent("b"), agent("a")];
     for (const provider of ["composio", "arcade"] as const) {
-      expect(aggregatorAppSetupTask("Circleback", { provider, toolkit: "circleback", logoUrl: "https://example.com/logo.png", docsUrl: "https://example.com/docs" }, undefined, agents)).toMatchObject({ assigneeAgentId: "a", navigateOnCreate: true });
+      expect(aggregatorAppSetupTask("Circleback", { provider, toolkit: "circleback", logoUrl: "https://example.com/logo.png", docsUrl: "https://example.com/docs" }, undefined, agents)).toMatchObject({ assigneeAgentId: "a" });
     }
     expect(agents.map(({ id }) => id)).toEqual(["b", "a"]);
   });

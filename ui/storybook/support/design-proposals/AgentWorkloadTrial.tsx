@@ -8,7 +8,7 @@ import { DesignPageShell } from "@/components/DesignPageShell";
 import { DesignSidebar } from "@/components/DesignSidebar";
 import { EmptyState } from "@/components/EmptyState";
 import { MetricCard } from "@/components/MetricCard";
-import { NewIssueDialog } from "@/components/NewIssueDialog";
+import { NewTaskDraftPreview } from "../NewTaskDraftPreview";
 import { AgentStatusCapsule } from "@/components/StatusBadge";
 import { TabFilters } from "@/components/TabBar";
 import { TaskRowGroup } from "@/components/TaskRowGroup";
@@ -147,7 +147,7 @@ function AgentWorkloadContent({ initialQuery = "", initialFilter = "all", initia
             })}
           </ul>}
     </DesignPageShell>
-    <NewIssueDialog />
+    <NewTaskDraftPreview />
     <CommandPalette />
   </div>;
 }

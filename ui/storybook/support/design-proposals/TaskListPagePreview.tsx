@@ -7,7 +7,7 @@ import { initialItems, recentTasks } from "./task-page-data";
 import { DesignPageShell } from "@/components/DesignPageShell";
 import { EmptyState } from "@/components/EmptyState";
 import { KanbanBoard } from "@/components/KanbanBoard";
-import { NewIssueDialog } from "@/components/NewIssueDialog";
+import { NewTaskDraftPreview } from "../NewTaskDraftPreview";
 import { TaskList } from "@/components/TaskList";
 import { TaskListToolbar } from "@/components/TaskListToolbar";
 import { TruncatedTextMarqueeProvider } from "@/components/TruncatedText";
@@ -57,7 +57,7 @@ function TaskListPageContent({ allColumns = false, initialQuery = "" }: PreviewP
         </div>
         {layout === "board" ? <div className="design-task-board">{matchingItems.length ? <KanbanBoard showOverflowFades issues={matchingItems.map(item => item.issue)} agents={storybookAgents} onUpdateIssue={(id, data) => setItems(current => current.map(item => item.issue.id === id ? { ...item, issue: { ...item.issue, ...data } } : item))} /> : emptyState}</div> : null}
       </DesignPageShell>
-      <NewIssueDialog />
+      <NewTaskDraftPreview />
       <CommandPalette />
     </TruncatedTextMarqueeProvider>
   );

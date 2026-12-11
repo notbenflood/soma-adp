@@ -26,7 +26,7 @@ import {
   AgentConfigForm,
   AdapterLoginPanel,
 } from "@/components/AgentConfigForm";
-import { NewIssueDialog } from "@/components/NewIssueDialog";
+import { NewTaskDraftPreview } from "../../support/NewTaskDraftPreview";
 import { Button } from "@/components/ui/button";
 import { useCompany } from "@/context/CompanyContext";
 import { agentsApi } from "@/api/agents";
@@ -513,7 +513,7 @@ function SettingsPage({ runtimeContent }: { runtimeContent?: ReactNode }) {
           </div>
         </main>
       </div>
-      <NewIssueDialog />
+      <NewTaskDraftPreview />
     </div>
   );
 }
