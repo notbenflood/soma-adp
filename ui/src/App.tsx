@@ -7,7 +7,8 @@ import { Navigate, Route, Routes, useActiveCompanyPrefix, useLocation, useParams
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/i18n";
 import { Layout } from "./components/Layout";
-import { MOBILE_NEW_THREAD_PATH, MOBILE_SIDEBAR_PARAM, shouldStartNewThread } from "./lib/mobile-launch";
+import { NewTaskPage } from "./pages/NewTaskPage";
+import { NEW_TASK_PATH, MOBILE_SIDEBAR_PARAM, shouldStartNewThread } from "./lib/mobile-launch";
 import { ConferenceRoomChatGate } from "./components/ConferenceRoomChatGate";
 import { CasesExperimentalGate } from "./components/CasesExperimentalGate";
 import { StatusCardsExperimentalGate } from "./components/StatusCardsExperimentalGate";
@@ -154,7 +155,7 @@ function boardRoutes() {
   return (
     <>
       <Route index element={<Navigate to="inbox" replace />} />
-      <Route path={MOBILE_NEW_THREAD_PATH.slice(1)} element={null} />
+      <Route path={NEW_TASK_PATH.slice(1)} element={<NewTaskPage />} />
       <Route path="dashboard" element={<NavigationDashboard />} />
       <Route path="dashboard/live" element={<DashboardLive />} />
       <Route
@@ -462,7 +463,7 @@ function TaskViewRedirect({ view }: { view: TaskViewKey }) {
   const params = new URLSearchParams(location.search);
   if (window.innerWidth < 768 && /^\/(?:[^/]+\/)?inbox(?:\/|$)/i.test(location.pathname)) {
     params.set(MOBILE_SIDEBAR_PARAM, "1");
-    return <Navigate to={`${MOBILE_NEW_THREAD_PATH}?${params}${location.hash}`} replace />;
+    return <Navigate to={`${NEW_TASK_PATH}?${params}${location.hash}`} replace />;
   }
   params.set(TASK_VIEW_PARAM, view);
   return <Navigate to={`/issues?${params.toString()}${location.hash}`} replace />;
@@ -657,7 +658,7 @@ function CompanyRootRedirect() {
     return <NoCompaniesStartPage />;
   }
 
-  const destination = shouldStartNewThread(location.pathname, window.innerWidth) ? MOBILE_NEW_THREAD_PATH : "/inbox";
+  const destination = shouldStartNewThread(location.pathname, window.innerWidth) ? NEW_TASK_PATH : "/inbox";
   return <Navigate to={`/${targetCompany.issuePrefix}${destination}`} replace />;
 }
 
@@ -792,6 +793,7 @@ export function App() {
           <Route path="instance/settings" element={<LegacySettingsRedirect />} />
           <Route path="instance/settings/*" element={<LegacySettingsRedirect />} />
           <Route path="companies" element={<UnprefixedBoardRedirect />} />
+          <Route path={NEW_TASK_PATH.slice(1)} element={<UnprefixedBoardRedirect />} />
           <Route path="issues" element={<UnprefixedBoardRedirect />} />
           <Route path="inbox/*" element={<UnprefixedBoardRedirect />} />
           <Route path="tasks" element={<UnprefixedBoardRedirect />} />

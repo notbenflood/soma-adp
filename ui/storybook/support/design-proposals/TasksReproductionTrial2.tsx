@@ -5,7 +5,7 @@ import { DesignPageShell } from "@/components/DesignPageShell";
 import { DesignSidebar } from "@/components/DesignSidebar";
 import { EmptyState } from "@/components/EmptyState";
 import { KanbanBoard } from "@/components/KanbanBoard";
-import { NewIssueDialog } from "@/components/NewIssueDialog";
+import { NewTaskDraftPreview } from "../NewTaskDraftPreview";
 import { TaskList } from "@/components/TaskList";
 import { TaskListToolbar } from "@/components/TaskListToolbar";
 import { useCompany } from "@/context/CompanyContext";
@@ -70,7 +70,7 @@ function TrialContent() {
         /> : emptyState}
       </div> : null}
     </DesignPageShell>
-    <NewIssueDialog />
+    <NewTaskDraftPreview />
     <CommandPalette />
   </>;
 }

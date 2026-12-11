@@ -62,23 +62,3 @@ it("allows cancelling an in-flight download", async () => {
   await act(async () => cancel.click());
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
-
-it("shows just the full-page logo for a pending mobile thread and keeps recovery available", async () => {
-  let reject!: (error: Error) => void;
-  const Pending = lazy(() => new Promise<never>((_, rejectImport) => { reject = rejectImport; }));
-  await act(async () => root.render(
-    <DeferredOverlay requested fullPageLoading title="New task" onClose={() => {}}>
-      <Pending />
-    </DeferredOverlay>,
-  ));
-  const status = container.querySelector('[role="status"]');
-  expect(status?.querySelector("svg")).not.toBeNull();
-  expect(status?.classList.contains("fixed")).toBe(true);
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
-  expect(document.querySelector("button")).toBeNull();
-
-  await act(async () => reject(new Error("Chunk download failed")));
-  expect(container.querySelector('[role="status"]')).toBeNull();
-  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Couldn't open new task");
-  expect(document.querySelector("button")?.textContent).toBe("Close");
-});

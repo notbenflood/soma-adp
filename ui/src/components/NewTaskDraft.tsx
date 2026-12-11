@@ -1,11 +1,11 @@
-import { MobileThreadHeader } from "./MobileThreadHeader";
 import { companyLeadership } from "../lib/agent-leadership";
 import { usePrimaryAgentPresentation } from "./primary-agent/PrimaryAgentPresentation";
+import { useMobileEntityPickerViewportStyle } from "@/hooks/useMobileEntityPickerViewportStyle";
 import { useWorkspaceIsolationControls } from "@/hooks/useWorkspaceIsolationControls";
-import { useState, useEffect, useRef, useCallback, useMemo, type CSSProperties, type DragEvent } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, type DragEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { AgentEnvConfig, EnvBinding, IssueWorkMode } from "@paperclipai/shared";
-import { useDialog } from "../context/DialogContext";
+import { useDialogActions, type NewIssueDefaults } from "../context/DialogContext";
 import { useCompany } from "../context/CompanyContext";
 import { executionWorkspacesApi } from "../api/execution-workspaces";
 import { issuesApi } from "../api/issues";
@@ -33,9 +33,8 @@ import { createUuid } from "../lib/uuid";
 import { isIssueWorkMode, nextWorkMode } from "../lib/work-mode-meta";
 import { useToastActions } from "../context/ToastContext";
 import { assigneeValueFromSelection, currentUserAssigneeOption, parseAssigneeValue } from "../lib/assignees";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Paperclip, FileText, Flag, PauseCircle, ListTree, X, ShieldAlert, Folder, ChevronDown, ArrowLeft, Menu } from "lucide-react";
+import { Paperclip, FileText, Flag, PauseCircle, ListTree, X, ShieldAlert, Folder, ChevronDown } from "lucide-react";
 import { cn } from "../lib/utils";
 import type { MentionOption } from "./MarkdownEditor";
 import { parseRunnerGoalCommand, TaskChatComposer } from "./task-chat/TaskChatComposer";
@@ -46,74 +45,18 @@ import { InlineBanner } from "./InlineBanner";
 import { InlineEntitySelector, type InlineEntityOption } from "./InlineEntitySelector";
 import { getTrustPreset } from "../lib/trust-policy-ui";
 
-const DRAFT_KEY = "paperclip:issue-draft";
 const DEBOUNCE_MS = 800;
 
-type VisualViewportLayout = {
-  height: number;
-  offsetTop: number;
-  constrained: boolean;
-};
-
-type NewIssueDialogViewportStyle = CSSProperties & {
-  "--new-issue-visual-viewport-height"?: string;
-  "--new-issue-dialog-top"?: string;
-  "--new-issue-dialog-height"?: string;
-};
-
-type MobileEntityPickerViewportStyle = CSSProperties & {
-  "--mobile-entity-picker-visual-viewport-height"?: string;
-};
-
-function readVisualViewportLayout(): VisualViewportLayout | null {
-  if (typeof window === "undefined" || !window.visualViewport) return null;
-  const { height, offsetTop } = window.visualViewport;
-  // Mobile browsers can briefly report unusable geometry while the visual
-  // viewport initializes or animates. Applying it collapses the dialog.
-  if (!Number.isFinite(height) || height <= 0 || !Number.isFinite(offsetTop) || offsetTop < 0) {
-    return null;
-  }
-  return {
-    height,
-    offsetTop,
-    constrained: height < window.innerHeight,
-  };
-}
-
-function useVisualViewportLayout(enabled: boolean) {
-  const [layout, setLayout] = useState<VisualViewportLayout | null>(() =>
-    enabled ? readVisualViewportLayout() : null,
-  );
-
-  useEffect(() => {
-    if (!enabled) {
-      setLayout(null);
-      return;
-    }
-
-    const viewport = window.visualViewport;
-    if (!viewport) return;
-
-    const updateLayout = () => {
-      const nextLayout = readVisualViewportLayout();
-      // Keep the last valid keyboard geometry during transient invalid readings.
-      if (nextLayout) setLayout(nextLayout);
-    };
-    updateLayout();
-    viewport.addEventListener("resize", updateLayout);
-    viewport.addEventListener("scroll", updateLayout);
-    window.addEventListener("resize", updateLayout);
-    return () => {
-      viewport.removeEventListener("resize", updateLayout);
-      viewport.removeEventListener("scroll", updateLayout);
-      window.removeEventListener("resize", updateLayout);
-    };
-  }, [enabled]);
-
-  return layout;
+interface DraftSubmission {
+  fingerprint: string;
+  draftFingerprint: string;
+  idempotencyKey: string;
+  fileNames?: string[];
+  savedGoalTaskHref?: string;
 }
 
 interface IssueDraft {
+  submission?: DraftSubmission;
   title: string;
   description: string;
   status: string;
@@ -135,6 +78,8 @@ interface IssueDraft {
   composerSettings?: ComposerRunSettings | null;
 }
 
+type DraftOverrides = Partial<Pick<IssueDraft, "title" | "description" | "workMode" | "composerSettings">>;
+
 type StagedIssueFile = {
   id: string;
   file: File;
@@ -146,9 +91,9 @@ type StagedIssueFile = {
 import { Badge } from "@/components/ui/badge";
 import { buildAssigneeAdapterOverrides, type IssueModelLane } from "../lib/issue-assignee-overrides";
 
-function loadDraft(): IssueDraft | null {
+function loadDraft(draftKey: string): IssueDraft | null {
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const raw = localStorage.getItem(draftKey);
     if (!raw) return null;
     return JSON.parse(raw) as IssueDraft;
   } catch {
@@ -156,12 +101,20 @@ function loadDraft(): IssueDraft | null {
   }
 }
 
-function saveDraft(draft: IssueDraft) {
-  localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+function saveDraft(draftKey: string, draft: IssueDraft) {
+  try {
+    localStorage.setItem(draftKey, JSON.stringify(draft));
+  } catch {
+    // The editor remains usable when browser storage is unavailable.
+  }
 }
 
-function clearDraft() {
-  localStorage.removeItem(DRAFT_KEY);
+function clearDraft(draftKey: string) {
+  try {
+    localStorage.removeItem(draftKey);
+  } catch {
+    // Task creation has already completed.
+  }
 }
 
 function isTextDocumentFile(file: File) {
@@ -273,14 +226,13 @@ function isWorkModeEscapeShortcut(e: Pick<KeyboardEvent, "key" | "metaKey">) {
   return e.metaKey && e.key === "Escape";
 }
 
-export function NewIssueDialog() {
+export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { defaults: NewIssueDefaults; draftKey: string }) {
   const { visible: workspaceIsolationControlsVisible } = useWorkspaceIsolationControls();
-  const { newIssueOpen, newIssueDefaults, closeNewIssue, openNewProject, newProjectOpen } = useDialog();
-  const visualViewportLayout = useVisualViewportLayout(newIssueOpen);
-  const dialogBodyRef = useRef<HTMLDivElement>(null);
-  const mobileCloseRef = useRef<HTMLButtonElement>(null);
+  const { openNewProject } = useDialogActions();
   const { companies, selectedCompanyId: effectiveCompanyId } = useCompany();
-  const creationScope = useRef({ companyId: effectiveCompanyId, open: newIssueOpen }); creationScope.current = { companyId: effectiveCompanyId, open: newIssueOpen };
+  const { isMobile, sidebarOpen } = useSidebar();
+  const entityPickerViewportStyle = useMobileEntityPickerViewportStyle(isMobile);
+  const activeDraft = useRef(true);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { pushToast } = useToastActions();
@@ -304,21 +256,18 @@ export function NewIssueDialog() {
   const [executionWorkspaceMode, setExecutionWorkspaceMode] = useState<string>("shared_workspace");
   const [selectedExecutionWorkspaceId, setSelectedExecutionWorkspaceId] = useState("");
   const [workMode, setWorkMode] = useState<IssueWorkMode>("standard");
-  const { isMobile, sidebarOpen, setSidebarOpen } = useSidebar();
-  const mobileThread = isMobile && newIssueDefaults.mobileThreadLaunch === true;
   const [composerSettings, setComposerSettings] = useState<ComposerRunSettings | null>(null);
   const [stagedFiles, setStagedFiles] = useState<StagedIssueFile[]>([]);
   const [isFileDragOver, setIsFileDragOver] = useState(false);
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDraftSave = useRef<(() => void) | null>(null);
+  const submitted = useRef(false);
   const executionWorkspaceDefaultProjectId = useRef<string | null>(null);
   const initializationKeyRef = useRef<string | null>(null);
   const defaultAssigneePendingRef = useRef(false);
   const defaultProjectPendingRef = useRef(false);
-  const createRequestRef = useRef<{
-    fingerprint: string;
-    idempotencyKey: string;
-    savedGoalTaskHref?: string;
-  } | null>(null);
+  const createRequestRef = useRef<DraftSubmission | null>(null);
+  const restoredSubmission = useRef<DraftSubmission | null>(null);
 
   const primaryAgent = usePrimaryAgentPresentation(effectiveCompanyId);
   const isSubIssueMode = Boolean(newIssueDefaults.parentId);
@@ -330,13 +279,13 @@ export function NewIssueDialog() {
   const { data: agents } = useQuery({
     queryKey: queryKeys.agents.list(effectiveCompanyId!),
     queryFn: () => agentsApi.list(effectiveCompanyId!),
-    enabled: !!effectiveCompanyId && newIssueOpen,
+    enabled: !!effectiveCompanyId,
   });
 
   const { data: projects } = useQuery({
     queryKey: queryKeys.projects.list(effectiveCompanyId!),
     queryFn: () => projectsApi.list(effectiveCompanyId!),
-    enabled: !!effectiveCompanyId && newIssueOpen,
+    enabled: !!effectiveCompanyId,
   });
   const { data: mentionIssues } = useQuery({
     queryKey: queryKeys.issues.mentionPool(effectiveCompanyId!),
@@ -345,7 +294,7 @@ export function NewIssueDialog() {
       sortField: "updated",
       sortDir: "desc",
     }),
-    enabled: Boolean(effectiveCompanyId) && newIssueOpen,
+    enabled: Boolean(effectiveCompanyId),
     staleTime: 60_000,
   });
   const { data: session, isFetched: sessionFetched } = useQuery({
@@ -355,12 +304,11 @@ export function NewIssueDialog() {
   const { data: companyMembers, isFetched: membersFetched } = useQuery({
     queryKey: queryKeys.access.companyUserDirectory(effectiveCompanyId!),
     queryFn: () => accessApi.listUserDirectory(effectiveCompanyId!),
-    enabled: Boolean(effectiveCompanyId) && newIssueOpen,
+    enabled: Boolean(effectiveCompanyId),
   });
   const { data: experimentalSettings } = useQuery({
     queryKey: queryKeys.instance.experimentalSettings,
     queryFn: () => instanceSettingsApi.getExperimental(),
-    enabled: newIssueOpen,
     retry: false,
   });
   const currentUserId = session?.user?.id ?? session?.session?.userId ?? null;
@@ -389,21 +337,21 @@ export function NewIssueDialog() {
       projectId,
       reuseEligible: true,
     }),
-    enabled: Boolean(effectiveCompanyId) && newIssueOpen && canChooseWorktrees,
+    enabled: Boolean(effectiveCompanyId) && canChooseWorktrees,
     retry: false,
   });
 
   const { data: parentTask, isError: parentTaskError, refetch: refetchParentTask } = useQuery({
     queryKey: queryKeys.issues.detail(newIssueDefaults.parentId ?? ""),
     queryFn: () => issuesApi.get(newIssueDefaults.parentId!),
-    enabled: newIssueOpen && Boolean(newIssueDefaults.parentId),
+    enabled: Boolean(newIssueDefaults.parentId),
     retry: false,
   });
   const parentTaskUnresolved = isSubIssueMode && !parentTask;
   useEffect(() => {
-    if (!newIssueOpen || !isSubIssueMode || newIssueDefaults.projectId || !parentTask?.projectId || projectId) return;
+    if (!isSubIssueMode || newIssueDefaults.projectId || !parentTask?.projectId || projectId) return;
     setProjectId(parentTask.projectId);
-  }, [newIssueOpen, isSubIssueMode, newIssueDefaults.projectId, parentTask?.projectId, projectId]);
+  }, [isSubIssueMode, newIssueDefaults.projectId, parentTask?.projectId, projectId]);
   const selectedAssignee = useMemo(() => parseAssigneeValue(assigneeValue), [assigneeValue]);
   const selectedAssigneeAgentId = selectedAssignee.assigneeAgentId;
   const selectedAssigneeUserId = selectedAssignee.assigneeUserId;
@@ -416,7 +364,7 @@ export function NewIssueDialog() {
   const goalCapability = useQuery({
     queryKey: ["runner-goal-capability", effectiveCompanyId, selectedAssigneeAgentId],
     queryFn: () => issuesApi.getAgentRunnerGoalCapability(effectiveCompanyId!, selectedAssigneeAgentId!),
-    enabled: newIssueOpen && Boolean(effectiveCompanyId && selectedAssigneeAgentId),
+    enabled: Boolean(effectiveCompanyId && selectedAssigneeAgentId),
     retry: false,
   });
   const supportsInitialGoal = goalCapability.data?.availability === "available"
@@ -434,11 +382,11 @@ export function NewIssueDialog() {
     mutationFn: async ({
       companyId,
       stagedFiles: pendingStagedFiles,
-      navigateOnCreate,
+      unavailableFiles,
       ...data
-    }: { companyId: string; stagedFiles: StagedIssueFile[]; navigateOnCreate?: boolean } & Record<string, unknown>) => {
+    }: { companyId: string; stagedFiles: StagedIssueFile[]; unavailableFiles: string[] } & Record<string, unknown>) => {
       const issue = await issuesApi.create(companyId, data);
-      const failures: string[] = [];
+      const failures = [...unavailableFiles];
 
       for (const stagedFile of pendingStagedFiles) {
         try {
@@ -458,9 +406,9 @@ export function NewIssueDialog() {
         }
       }
 
-      return { issue, companyId, failures, navigateOnCreate, submittedProjectId: data.projectId as string };
+      return { issue, companyId, failures, submittedProjectId: data.projectId as string, requestId: data.idempotencyKey };
     },
-    onSuccess: ({ issue, companyId, failures, navigateOnCreate, submittedProjectId }) => {
+    onSuccess: ({ issue, companyId, failures, submittedProjectId, requestId }) => {
       trackRecentProject(issue.projectId ?? submittedProjectId, companyId);
       if (issue.assigneeAgentId) trackRecentAssignee(issue.assigneeAgentId, companyId);
       if (issue.assigneeUserId) trackRecentAssigneeUser(issue.assigneeUserId, companyId);
@@ -470,7 +418,6 @@ export function NewIssueDialog() {
       queryClient.invalidateQueries({ queryKey: queryKeys.issues.listTouchedByMe(companyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.issues.listUnreadTouchedByMe(companyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.sidebarBadges(companyId) });
-      if (draftTimer.current) clearTimeout(draftTimer.current);
       const prefix = (companies.find((company) => company.id === companyId)?.issuePrefix ?? "").trim();
       const issueRef = issue.identifier ?? issue.id;
       const openIssueAction = prefix
@@ -490,10 +437,12 @@ export function NewIssueDialog() {
           action: openIssueAction,
         });
       }
-      clearDraft();
-      reset();
-      closeNewIssue();
-      if (navigateOnCreate) navigate(openIssueAction?.href ?? `/issues/${issueRef}`);
+      queryClient.setQueryData(queryKeys.issues.detail(issueRef), issue);
+      if (activeDraft.current) {
+        finishDraft(openIssueAction?.href ?? `/issues/${issueRef}`);
+      } else if (loadDraft(draftKey)?.submission?.idempotencyKey === requestId) {
+        clearDraft(draftKey);
+      }
     },
   });
 
@@ -502,11 +451,13 @@ export function NewIssueDialog() {
     if (draftTimer.current) clearTimeout(draftTimer.current);
     const persist = () => {
       draftTimer.current = null;
-      if (draft.title.trim() || draft.description.trim()) saveDraft(draft);
+      pendingDraftSave.current = null;
+      if (draft.title.trim() || draft.description.trim() || draft.submission) saveDraft(draftKey, draft);
     };
+    pendingDraftSave.current = persist;
     if (immediate) persist();
     else draftTimer.current = setTimeout(persist, DEBOUNCE_MS);
-  }, []);
+  }, [draftKey]);
 
   const setIssueText = useCallback((nextTitle: string, nextDescription: string) => {
     setHasTitle(Boolean(nextTitle));
@@ -516,36 +467,10 @@ export function NewIssueDialog() {
     setDescription(nextDescription);
   }, []);
 
-  const queueDraftSave = useCallback(
-    (overrides: { title?: string; description?: string } = {}) => {
-      if (!newIssueOpen) return;
-      const nextTitle = overrides.title ?? titleRef.current;
-      const nextDescription = overrides.description ?? descriptionRef.current;
-      scheduleSave({
-        title: nextTitle,
-        description: nextDescription,
-        status,
-        priority,
-        assigneeValue,
-        watchdogAgentId,
-        watchdogInstructions,
-        projectId,
-        projectWorkspaceId,
-        assigneeModelLane,
-        assigneeModelOverride,
-        assigneeThinkingEffort,
-        assigneeChrome,
-        executionWorkspaceMode,
-        selectedExecutionWorkspaceId,
-        workMode,
-        composerSettings,
-      }, mobileThread && sidebarOpen);
-    },
-    [
-      newIssueOpen,
-      mobileThread,
-      sidebarOpen,
-      scheduleSave,
+  const readDraft = useCallback(
+    (overrides: DraftOverrides): IssueDraft => ({
+      title: overrides.title ?? titleRef.current,
+      description: overrides.description ?? descriptionRef.current,
       status,
       priority,
       assigneeValue,
@@ -553,6 +478,24 @@ export function NewIssueDialog() {
       watchdogInstructions,
       projectId,
       projectWorkspaceId,
+      assigneeModelLane,
+      assigneeModelOverride,
+      assigneeThinkingEffort,
+      assigneeChrome,
+      executionWorkspaceMode,
+      selectedExecutionWorkspaceId,
+      workMode: overrides.workMode ?? workMode,
+      composerSettings: overrides.composerSettings === undefined ? composerSettings : overrides.composerSettings,
+    }),
+    [
+      status,
+      priority,
+      assigneeValue,
+      watchdogAgentId,
+      watchdogInstructions,
+      projectId,
+      projectWorkspaceId,
+      assigneeModelLane,
       assigneeModelOverride,
       assigneeThinkingEffort,
       assigneeChrome,
@@ -562,6 +505,11 @@ export function NewIssueDialog() {
       composerSettings,
     ],
   );
+  const queueDraftSave = useCallback((overrides: DraftOverrides = {}, immediate = false) => {
+    if (submitted.current) return;
+    const draft = readDraft(overrides);
+    scheduleSave({ ...draft, submission: createRequestRef.current ?? undefined }, immediate || (isMobile && sidebarOpen));
+  }, [isMobile, readDraft, scheduleSave, sidebarOpen]);
 
   const handleDescriptionChange = useCallback(
     (nextDescription: string) => {
@@ -575,7 +523,7 @@ export function NewIssueDialog() {
 
   // Save draft on meaningful changes
   useEffect(() => {
-    if (!newIssueOpen) return;
+    if (submitted.current) return;
     queueDraftSave();
   }, [
     status,
@@ -592,30 +540,58 @@ export function NewIssueDialog() {
     executionWorkspaceMode,
     selectedExecutionWorkspaceId,
     workMode,
-    newIssueOpen,
     queueDraftSave,
   ]);
 
-  // Restore draft or apply defaults when dialog opens
+  // Restore the saved draft or apply the launch defaults for this page.
   useEffect(() => {
-    if (!newIssueOpen) {
-      initializationKeyRef.current = null;
-      defaultAssigneePendingRef.current = false;
-      defaultProjectPendingRef.current = false;
-      return;
-    }
     const initializationKey = `${effectiveCompanyId ?? ""}:${JSON.stringify(newIssueDefaults)}`;
     if (initializationKeyRef.current === initializationKey) return;
     initializationKeyRef.current = initializationKey;
 
     executionWorkspaceDefaultProjectId.current = null;
 
-    const draft = loadDraft();
+    const draft = loadDraft(draftKey);
+    createRequestRef.current = draft?.submission ?? null;
+    restoredSubmission.current = draft?.submission ?? null;
     defaultProjectPendingRef.current = newIssueDefaults.projectId === undefined && !newIssueDefaults.parentId;
     defaultAssigneePendingRef.current = !newIssueDefaults.assigneeAgentId && !newIssueDefaults.assigneeUserId;
     setComposerSettings(null);
     createIssue.reset();
-    if (newIssueDefaults.parentId) {
+    if (draft && (draft.title.trim() || draft.description.trim() || draft.submission)) {
+      defaultAssigneePendingRef.current = false;
+      defaultProjectPendingRef.current = false;
+      const nextWorkMode = isIssueWorkMode(draft.workMode) ? draft.workMode : "standard";
+      const restoredProjectId = draft.projectId ?? newIssueDefaults.projectId ?? "";
+      const restoredProject = orderedProjects.find((project) => project.id === restoredProjectId);
+      setIssueText(draft.title, draft.description);
+      setComposerSettings(draft.composerSettings ?? null);
+      setStatus(draft.status || "todo");
+      setPriority(draft.priority);
+      setAssigneeValue(draft.assigneeValue ?? draft.assigneeId ?? assigneeValueFromSelection(newIssueDefaults));
+
+      setWatchdogAgentId(draft.watchdogAgentId ?? "");
+      setWatchdogInstructions(draft.watchdogInstructions ?? "");
+
+      setProjectId(restoredProjectId);
+      setProjectWorkspaceId(draft.projectWorkspaceId ?? defaultProjectWorkspaceIdForProject(restoredProject));
+      setAssigneeModelLane(draft.assigneeModelLane ?? "primary");
+      setAssigneeModelOverride(draft.assigneeModelOverride ?? "");
+      setAssigneeThinkingEffort(draft.assigneeThinkingEffort ?? "");
+      setAssigneeChrome(draft.assigneeChrome ?? false);
+      setExecutionWorkspaceMode(
+        draft.executionWorkspaceMode ??
+          (draft.useIsolatedExecutionWorkspace
+            ? "isolated_workspace"
+            : defaultExecutionWorkspaceModeForProject(restoredProject)),
+      );
+      setWorkMode(nextWorkMode);
+      setSelectedExecutionWorkspaceId(draft.selectedExecutionWorkspaceId ?? "");
+      executionWorkspaceDefaultProjectId.current =
+        draft.projectWorkspaceId !== undefined || draft.executionWorkspaceMode !== undefined || restoredProject
+          ? restoredProjectId || null
+          : null;
+    } else if (newIssueDefaults.parentId) {
       const nextWorkMode = isIssueWorkMode(newIssueDefaults.workMode) ? newIssueDefaults.workMode : "standard";
       const defaultProjectId = newIssueDefaults.projectId ?? "";
       const defaultProject = orderedProjects.find((project) => project.id === defaultProjectId);
@@ -666,56 +642,6 @@ export function NewIssueDialog() {
         hasExplicitProjectWorkspaceId || newIssueDefaults.executionWorkspaceId || defaultProject
           ? defaultProjectId || null
           : null;
-    } else if (draft && (draft.title.trim() || draft.description.trim())) {
-      defaultAssigneePendingRef.current = false;
-      defaultProjectPendingRef.current = false;
-      const nextWorkMode = isIssueWorkMode(draft.workMode) ? draft.workMode : "standard";
-      const restoredProjectId = newIssueDefaults.projectId ?? draft.projectId;
-      const restoredProject = orderedProjects.find((project) => project.id === restoredProjectId);
-      const hasExplicitProjectWorkspaceId = newIssueDefaults.projectWorkspaceId !== undefined;
-      const hasExplicitExecutionWorkspaceId = newIssueDefaults.executionWorkspaceId !== undefined;
-      const hasExplicitExecutionWorkspaceMode = newIssueDefaults.executionWorkspaceMode !== undefined;
-      setIssueText(draft.title, draft.description);
-      setComposerSettings(draft.composerSettings ?? null);
-      setStatus(draft.status || "todo");
-      setPriority(draft.priority);
-      setAssigneeValue(
-        newIssueDefaults.assigneeAgentId || newIssueDefaults.assigneeUserId
-          ? assigneeValueFromSelection(newIssueDefaults)
-          : (draft.assigneeValue ?? draft.assigneeId ?? ""),
-      );
-
-      setWatchdogAgentId(draft.watchdogAgentId ?? "");
-      setWatchdogInstructions(draft.watchdogInstructions ?? "");
-
-      setProjectId(restoredProjectId);
-      setProjectWorkspaceId(
-        hasExplicitProjectWorkspaceId
-          ? (newIssueDefaults.projectWorkspaceId ?? "")
-          : (draft.projectWorkspaceId ?? defaultProjectWorkspaceIdForProject(restoredProject)),
-      );
-      setAssigneeModelLane(draft.assigneeModelLane ?? "primary");
-      setAssigneeModelOverride(draft.assigneeModelOverride ?? "");
-      setAssigneeThinkingEffort(draft.assigneeThinkingEffort ?? "");
-      setAssigneeChrome(draft.assigneeChrome ?? false);
-      setExecutionWorkspaceMode(
-        hasExplicitExecutionWorkspaceId || hasExplicitExecutionWorkspaceMode
-          ? defaultExecutionWorkspaceModeForIssueDefaults(newIssueDefaults, restoredProject)
-          : (draft.executionWorkspaceMode ??
-              (draft.useIsolatedExecutionWorkspace
-                ? "isolated_workspace"
-                : defaultExecutionWorkspaceModeForProject(restoredProject))),
-      );
-      setWorkMode(nextWorkMode);
-      setSelectedExecutionWorkspaceId(
-        hasExplicitExecutionWorkspaceId
-          ? (newIssueDefaults.executionWorkspaceId ?? "")
-          : (draft.selectedExecutionWorkspaceId ?? ""),
-      );
-      executionWorkspaceDefaultProjectId.current =
-        hasExplicitProjectWorkspaceId || hasExplicitExecutionWorkspaceId || draft.projectWorkspaceId || restoredProject
-          ? restoredProjectId || null
-          : null;
     } else {
       setWorkMode(isIssueWorkMode(newIssueDefaults.workMode) ? newIssueDefaults.workMode : "standard");
       const defaultProjectId = newIssueDefaults.projectId ?? "";
@@ -741,42 +667,23 @@ export function NewIssueDialog() {
           ? defaultProjectId || null
           : null;
     }
-  }, [newIssueOpen, newIssueDefaults, orderedProjects, effectiveCompanyId, setIssueText]);
+  }, [draftKey, newIssueDefaults, orderedProjects, effectiveCompanyId, setIssueText]);
 
-  // Cleanup timer on unmount
   useEffect(() => {
+    activeDraft.current = true;
     return () => {
+      activeDraft.current = false;
       if (draftTimer.current) clearTimeout(draftTimer.current);
+      pendingDraftSave.current?.();
     };
   }, []);
 
-  function reset() {
-    createRequestRef.current = null;
-    setIssueText("", "");
-    setStatus("todo");
-    setPriority("");
-    setAssigneeValue("");
-
-    setWatchdogAgentId("");
-    setWatchdogInstructions("");
-
-    setProjectId("");
-    setProjectWorkspaceId("");
-    setAssigneeModelLane("primary");
-    setAssigneeModelOverride("");
-    setAssigneeThinkingEffort("");
-    setAssigneeChrome(false);
-    setExecutionWorkspaceMode("shared_workspace");
-    setSelectedExecutionWorkspaceId("");
-    setWorkMode("standard");
-
-    setComposerSettings(null);
-
-    setStagedFiles([]);
-    setIsFileDragOver(false);
-
-    executionWorkspaceDefaultProjectId.current = null;
-    initializationKeyRef.current = null;
+  function finishDraft(href: string) {
+    submitted.current = true;
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    pendingDraftSave.current = null;
+    clearDraft(draftKey);
+    navigate(href, { replace: true });
   }
 
   async function handleSubmit(body: string, mode: IssueWorkMode, settings: ComposerRunSettings | null) {
@@ -842,7 +749,6 @@ export function NewIssueDialog() {
       : inheritedOverrides;
     const createData = {
       companyId: effectiveCompanyId,
-      stagedFiles,
       ...(currentTitle ? { title: currentTitle } : {}),
       description: currentDescription || undefined,
       ...(initialRunnerGoal ? { initialRunnerGoal } : {}),
@@ -872,7 +778,14 @@ export function NewIssueDialog() {
     };
     // An explicit board create is a new task even when its title already exists.
     // Reuse the request key only for retries of the same submitted draft.
-    const fingerprint = JSON.stringify(createData);
+    const submittedDraft = { title: titleRef.current, description: body, workMode: mode, composerSettings: settings };
+    const draftFingerprint = JSON.stringify(readDraft(submittedDraft));
+    // On a cold reopen, settings and workspace queries may still be loading.
+    // Replay the original request when the saved form is still the same.
+    const requestData = createRequestRef.current?.draftFingerprint === draftFingerprint
+      ? { ...(JSON.parse(createRequestRef.current.fingerprint) as typeof createData), companyId: effectiveCompanyId }
+      : createData;
+    const fingerprint = JSON.stringify(requestData);
     if (createRequestRef.current?.fingerprint !== fingerprint) {
       if (createRequestRef.current?.savedGoalTaskHref) {
         pushToast({
@@ -883,14 +796,29 @@ export function NewIssueDialog() {
         });
         return;
       }
-      createRequestRef.current = { fingerprint, idempotencyKey: createUuid() };
+      createRequestRef.current = { fingerprint, draftFingerprint, idempotencyKey: createUuid() };
+    } else {
+      createRequestRef.current = { ...createRequestRef.current, draftFingerprint };
     }
+    // Attachments follow task creation. Losing local file handles on navigation
+    // must not change the task's create key.
+    const unavailableFiles = restoredSubmission.current?.idempotencyKey === createRequestRef.current.idempotencyKey
+      ? [...(restoredSubmission.current.fileNames ?? [])]
+      : [];
+    const stagedFileNames = stagedFiles.map(({ file }) => file.name);
+    for (const name of stagedFileNames) {
+      const index = unavailableFiles.indexOf(name);
+      if (index >= 0) unavailableFiles.splice(index, 1);
+    }
+    createRequestRef.current = { ...createRequestRef.current, fileNames: [...stagedFileNames, ...unavailableFiles] };
+    queueDraftSave(submittedDraft, true);
     try {
       await createIssue.mutateAsync({
-        ...createData,
+        ...requestData,
+        stagedFiles,
+        unavailableFiles,
         allowDuplicate: true,
         idempotencyKey: createRequestRef.current.idempotencyKey,
-        navigateOnCreate: newIssueDefaults.navigateOnCreate === true,
       });
     } catch (error) {
       const response = error instanceof ApiError && error.body && typeof error.body === "object"
@@ -903,6 +831,13 @@ export function NewIssueDialog() {
       if ((response.code === "goal_control_wake_skipped" || response.code === "initial_goal_admission_pending")
           && createRequestRef.current) {
         createRequestRef.current.savedGoalTaskHref = href;
+        if (activeDraft.current) queueDraftSave(submittedDraft, true);
+        else {
+          const saved = loadDraft(draftKey);
+          if (saved?.submission?.idempotencyKey === createRequestRef.current.idempotencyKey) {
+            saveDraft(draftKey, { ...saved, submission: createRequestRef.current });
+          }
+        }
         pushToast({
           title: "Task saved. Goal start is pending.",
           body: "Submit this form again to retry the Goal on the same task.",
@@ -911,21 +846,18 @@ export function NewIssueDialog() {
         });
         return;
       }
-      if (draftTimer.current) clearTimeout(draftTimer.current);
-      clearDraft();
-      reset();
-      closeNewIssue();
       pushToast({
         title: "Task created. Goal did not start.",
         body: "Open the task to review the Goal controls.",
         tone: "warn",
+        action: { label: "Open task", href },
       });
-      navigate(href);
+      if (activeDraft.current) finishDraft(href);
     }
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
-    if (isWorkModePeriodShortcut(e)) {
+    if (isWorkModePeriodShortcut(e) || isWorkModeEscapeShortcut(e)) {
       e.preventDefault();
       setWorkMode((current) => nextWorkMode(current));
       return;
@@ -1011,8 +943,8 @@ export function NewIssueDialog() {
     Boolean(parentExecutionWorkspaceId) &&
     !isUsingParentExecutionWorkspace;
   const leadership = useMemo(() => companyLeadership(agents ?? []), [agents]);
-  const recentAssigneeIds = useMemo(() => getRecentAssigneeIds(), [newIssueOpen]);
-  const recentProjectIds = useMemo(() => getRecentProjectIds(), [newIssueOpen]);
+  const recentAssigneeIds = useMemo(() => getRecentAssigneeIds(), []);
+  const recentProjectIds = useMemo(() => getRecentProjectIds(), []);
   const assigneeOptions = useMemo<InlineEntityOption[]>(
     () => [
       ...currentUserAssigneeOption(currentUserId),
@@ -1028,7 +960,7 @@ export function NewIssueDialog() {
   // Resolve once after the directory loads, without resetting text typed while
   // the queries were in flight or replacing an explicit/restored assignee.
   useEffect(() => {
-    if (!newIssueOpen || !effectiveCompanyId || !defaultAssigneePendingRef.current
+    if (!effectiveCompanyId || !defaultAssigneePendingRef.current
       || !agents || !sessionFetched || !membersFetched || primaryAgent?.loading) return;
     defaultAssigneePendingRef.current = false;
     const available = new Set(assigneeOptions.map((option) => option.id));
@@ -1042,9 +974,9 @@ export function NewIssueDialog() {
     const fallback = targets.find((agent) => agent.id === primaryAgent?.primaryAgentId)
       ?? leadership.ceo ?? targets[0];
     setAssigneeValue(recent ?? (fallback ? assigneeValueFromSelection({ assigneeAgentId: fallback.id }) : ""));
-  }, [newIssueOpen, effectiveCompanyId, agents, assigneeOptions, sessionFetched, membersFetched, primaryAgent?.loading, primaryAgent?.primaryAgentId, leadership]);
+  }, [effectiveCompanyId, agents, assigneeOptions, sessionFetched, membersFetched, primaryAgent?.loading, primaryAgent?.primaryAgentId, leadership]);
   useEffect(() => {
-    if (!newIssueOpen || !effectiveCompanyId || !defaultProjectPendingRef.current || !projects) return;
+    if (!effectiveCompanyId || !defaultProjectPendingRef.current || !projects) return;
     defaultProjectPendingRef.current = false;
     const available = new Set(orderedProjects.filter((project) => !project.archivedAt).map((project) => project.id));
     const last = getLastProjectId(effectiveCompanyId);
@@ -1052,7 +984,7 @@ export function NewIssueDialog() {
       ? (available.has(last) ? last : "")
       : (getRecentProjectIds().find((id) => available.has(id)) ?? "");
     setProjectId(remembered);
-  }, [newIssueOpen, effectiveCompanyId, projects, orderedProjects]);
+  }, [effectiveCompanyId, projects, orderedProjects]);
   const projectOptions = useMemo<InlineEntityOption[]>(
     () =>
       [...orderedProjects.map((project) => ({
@@ -1081,7 +1013,6 @@ export function NewIssueDialog() {
 
   useEffect(() => {
     if (
-      !newIssueOpen ||
       !projectId ||
       selectedExecutionWorkspaceId ||
       executionWorkspaceDefaultProjectId.current === projectId
@@ -1094,60 +1025,7 @@ export function NewIssueDialog() {
     setProjectWorkspaceId(defaultProjectWorkspaceIdForProject(project));
     setExecutionWorkspaceMode(defaultExecutionWorkspaceModeForProject(project));
     setSelectedExecutionWorkspaceId("");
-  }, [newIssueOpen, orderedProjects, projectId, selectedExecutionWorkspaceId]);
-  const dialogViewportStyle = useMemo<NewIssueDialogViewportStyle>(() => {
-    const dialogGeometry = {
-      // Fixed-position coordinates are relative to Safari's visual viewport.
-      // Adding visualViewport.offsetTop here places the dialog below that
-      // viewport after the software keyboard pans the page.
-      "--new-issue-dialog-top": "var(--new-issue-dialog-top-gap)",
-      "--new-issue-dialog-height":
-        "calc(var(--new-issue-visual-viewport-height) - var(--new-issue-dialog-top-gap) - var(--new-issue-dialog-bottom-gap))",
-    };
-    if (!visualViewportLayout) return dialogGeometry;
-    return {
-      ...dialogGeometry,
-      "--new-issue-visual-viewport-height": `${visualViewportLayout.height}px`,
-      ...(visualViewportLayout.constrained
-        ? {
-            top: "var(--new-issue-dialog-top)",
-            maxHeight: "var(--new-issue-dialog-height)",
-            translate: "var(--pct-neg-50)",
-          }
-        : {}),
-    };
-  }, [visualViewportLayout]);
-  const entityPickerViewportStyle = useMemo<MobileEntityPickerViewportStyle>(() => {
-    if (!visualViewportLayout) return {};
-    return {
-      "--mobile-entity-picker-visual-viewport-height": `${visualViewportLayout.height}px`,
-    };
-  }, [visualViewportLayout]);
-
-  useEffect(() => {
-    if (!visualViewportLayout?.constrained) return;
-    const focusedElement = document.activeElement;
-    const body = dialogBodyRef.current;
-    if (!(focusedElement instanceof HTMLElement) || !body?.contains(focusedElement)) return;
-
-    const frame = window.requestAnimationFrame(() => {
-      if (!isMobile) {
-        focusedElement.scrollIntoView?.({ block: "nearest" });
-        return;
-      }
-
-      // Keep keyboard-driven scrolling inside the dialog so it cannot pan the page again.
-      const fieldBounds = focusedElement.getBoundingClientRect();
-      const bodyBounds = body.getBoundingClientRect();
-      if (fieldBounds.top < bodyBounds.top) {
-        body.scrollTop += fieldBounds.top - bodyBounds.top;
-      } else if (fieldBounds.bottom > bodyBounds.bottom) {
-        body.scrollTop += fieldBounds.bottom - bodyBounds.bottom;
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [isMobile, visualViewportLayout]);
-
+  }, [orderedProjects, projectId, selectedExecutionWorkspaceId]);
   const modelAgents = useMemo(() => new Map((agents ?? []).map((agent) => [agent.id, agent])), [agents]);
   const inheritedOverrides = buildAssigneeAdapterOverrides({
     adapterType: assigneeAdapterType,
@@ -1158,73 +1036,21 @@ export function NewIssueDialog() {
   });
 
   return (
-    <Dialog
-      open={newIssueOpen}
-      modal={!mobileThread}
-      onOpenChange={(open) => {
-        if (open || createIssue.isPending || newProjectOpen) return;
-        if (mobileThread) setSidebarOpen(true);
-        else closeNewIssue();
-      }}
+    <section
+      aria-label={isSubIssueMode ? "New sub-task thread" : "New task thread"}
+      data-task-draft-thread=""
+      className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain", isFileDragOver && "bg-accent/20")}
+      onKeyDown={handleKeyDown}
+      onDragEnter={handleFileDragEnter}
+      onDragOver={handleFileDragOver}
+      onDragLeave={handleFileDragLeave}
+      onDrop={handleFileDrop}
     >
-      <DialogContent
-        showCloseButton={false}
-        data-floating-surface="transparent"
-        data-mobile-task-draft={mobileThread ? "" : undefined}
-        aria-describedby={undefined}
-        style={isMobile ? {
-          ...dialogViewportStyle,
-          top: visualViewportLayout?.offsetTop ?? 0,
-          left: 0,
-          translate: "none",
-          height: "var(--new-issue-visual-viewport-height, 100dvh)",
-          maxHeight: "none",
-        } : dialogViewportStyle}
-        className={cn("flex max-h-(--new-issue-dialog-height) flex-col gap-0 overflow-hidden rounded-(--radius-task-composer) border-0 bg-transparent p-0 shadow-none sm:max-w-2xl", isMobile && "w-full max-w-none rounded-none bg-background pt-(--sz-safe-top) sm:max-w-none",
-          mobileThread && "z-40")}
-        onKeyDown={handleKeyDown}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          if (mobileThread && sidebarOpen) return;
-          if (isMobile) mobileCloseRef.current?.focus({ preventScroll: true });
-          else dialogBodyRef.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
-        }}
-        onEscapeKeyDown={(event) => {
-          if (event.defaultPrevented) return;
-          if (isWorkModeEscapeShortcut(event)) {
-            event.preventDefault();
-            setWorkMode((current) => nextWorkMode(current));
-          } else if (createIssue.isPending) event.preventDefault();
-        }}
-        onInteractOutside={mobileThread ? (event) => event.preventDefault() : undefined}
-        onPointerDownOutside={(event) => {
-          const target = event.detail.originalEvent.target as HTMLElement | null;
-          if (
-            newProjectOpen || createIssue.isPending ||
-            target?.closest("[data-radix-popper-content-wrapper], [data-paperclip-floating-ui]")
-          ) {
-            event.preventDefault();
-          }
-        }}
+      <div
+        data-task-draft-composer=""
+        className="mx-auto mt-auto w-full max-w-(--tc-shell-max-w) shrink-0 px-3 pb-3 md:px-6 md:pb-6"
+        style={isMobile ? { paddingBottom: "max(var(--sz-safe-bottom), calc(var(--spacing) * 3))" } : undefined}
       >
-        {isMobile ? (
-          <MobileThreadHeader>
-            <Button ref={mobileCloseRef} type="button" variant="ghost" size="icon" className="size-11 shrink-0" aria-label={mobileThread ? "Open sidebar" : "Close new task"}
-              onClick={mobileThread ? () => setSidebarOpen(true) : closeNewIssue} disabled={createIssue.isPending}>
-              {mobileThread ? <Menu className="size-5" /> : <ArrowLeft className="size-5" />}
-            </Button>
-            <DialogTitle className="text-sm font-medium">{isSubIssueMode ? "New sub-task" : "New task"}</DialogTitle>
-          </MobileThreadHeader>
-        ) : <DialogTitle className="sr-only">{isSubIssueMode ? "New sub-task" : "New task"}</DialogTitle>}
-        <div
-          ref={dialogBodyRef}
-          style={isMobile ? { paddingBottom: "max(var(--sz-safe-bottom), calc(var(--spacing) * 3))" } : undefined}
-          className={cn("min-h-0 overflow-y-auto overscroll-contain", isMobile && "flex flex-1 flex-col px-3 [&>:first-child]:mt-auto", isFileDragOver && "bg-accent/20")}
-          onDragEnter={handleFileDragEnter}
-          onDragOver={handleFileDragOver}
-          onDragLeave={handleFileDragLeave}
-          onDrop={handleFileDrop}
-        >
             <TaskChatComposer
               workMode={workMode}
               onWorkModeChange={setWorkMode}
@@ -1476,7 +1302,7 @@ export function NewIssueDialog() {
                       onChange={id => {
                         if (id !== "__create_project__") { handleProjectChange(id); return; }
                         const launchCompanyId = effectiveCompanyId;
-                        openNewProject({ onCreated: project => { if (!creationScope.current.open || creationScope.current.companyId !== launchCompanyId || project.companyId !== launchCompanyId) return; queryClient.setQueryData(queryKeys.projects.list(project.companyId), (old: typeof projects) => [...(old ?? []).filter(item => item.id !== project.id), project]); handleProjectChange(project.id); setProjectWorkspaceId(defaultProjectWorkspaceIdForProject(project)); setExecutionWorkspaceMode(defaultExecutionWorkspaceModeForProject(project)); } });
+                        openNewProject({ onCreated: project => { if (!activeDraft.current || project.companyId !== launchCompanyId) return; queryClient.setQueryData(queryKeys.projects.list(project.companyId), (old: typeof projects) => [...(old ?? []).filter(item => item.id !== project.id), project]); handleProjectChange(project.id); setProjectWorkspaceId(defaultProjectWorkspaceIdForProject(project)); setExecutionWorkspaceMode(defaultExecutionWorkspaceModeForProject(project)); } });
                       }}
                       renderTriggerValue={(option) =>
                         option && currentProject ? (
@@ -1532,8 +1358,7 @@ export function NewIssueDialog() {
                 ),
               }}
             />
-        </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </section>
   );
 }

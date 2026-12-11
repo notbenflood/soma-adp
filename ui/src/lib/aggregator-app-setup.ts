@@ -41,7 +41,6 @@ export function aggregatorAppSetupTask(appName: string, route: AggregatorAppRout
   const permissionInstruction = "Use the service tools and saved connection configured for this instance. If access is missing, tell the requester which account or permission is needed.";
   const agent = aggregatorSetupAgent(agents);
   return {
-    navigateOnCreate: true,
     ...(agent ? { assigneeAgentId: agent.id } : {}),
     title: `Connect ${appName} through ${providerName}`,
     description: `Help me connect ${appName} through ${providerName}, using my existing ${providerName} gateway.${accountInstruction} The provider toolkit is ${route.toolkit}. Do not switch providers or create another gateway.\n\nHandle this connection setup directly. Do not hire agents or delegate the setup. If a human needs to sign in or authorize access, provide the browser link and wait for them.\n\n${permissionInstruction}\n\n${aggregatorContinuationInstruction(route.provider, appName)}`,

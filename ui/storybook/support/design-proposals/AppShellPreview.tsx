@@ -1,7 +1,7 @@
 import { CommandPalette } from "@/components/CommandPalette";
 import { DesignPageShell } from "@/components/DesignPageShell";
 import { DesignSidebar } from "@/components/DesignSidebar";
-import { NewIssueDialog } from "@/components/NewIssueDialog";
+import { NewTaskDraftPreview } from "../NewTaskDraftPreview";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -91,7 +91,7 @@ function AppShellContent({ rightSidebar, overflowingContent }: AppShellPreviewPr
       </section>
       <ContentBlocks count={overflowingContent ? 20 : 3} label="Page content" />
     </DesignPageShell>
-    <NewIssueDialog />
+    <NewTaskDraftPreview />
     <CommandPalette />
   </>;
 }

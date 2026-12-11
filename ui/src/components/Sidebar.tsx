@@ -1,5 +1,3 @@
-import { MOBILE_NEW_THREAD_PATH } from "@/lib/mobile-launch";
-import { useNavigate } from "@/lib/router";
 import { SidebarFrame, SidebarNavigation } from "./ContextualSidebarFrame";
 import { useSidebarSectionOpen } from "../hooks/useSidebarSectionOpen";
 import {
@@ -53,7 +51,6 @@ export function Sidebar({ children, showCompanyMenu = true }: { children?: React
   const [workOpen, setWorkOpen] = useSidebarSectionOpen("work", selectedCompanyId);
   const [organizationOpen, setOrganizationOpen] = useSidebarSectionOpen("organization", selectedCompanyId);
   const { collapsed, peeking, isMobile } = useSidebar();
-  const navigate = useNavigate();
 
   const projectNavigation = (
     <>
@@ -114,7 +111,7 @@ export function Sidebar({ children, showCompanyMenu = true }: { children?: React
           {(() => {
             const newTaskButton = (
               <button
-                onClick={() => isMobile ? navigate(MOBILE_NEW_THREAD_PATH) : openNewIssue()}
+                onClick={() => openNewIssue()}
                 data-slot="icon-button"
                 aria-label={rail ? "New Task" : undefined}
                 className={cn(

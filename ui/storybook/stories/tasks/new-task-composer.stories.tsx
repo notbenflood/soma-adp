@@ -12,9 +12,10 @@ import {
   buildUserMentionHref,
 } from "@paperclipai/shared";
 import { MarkdownBody } from "@/components/MarkdownBody";
-import { NewIssueDialog } from "@/components/NewIssueDialog";
+import { NewTaskDraftPreview } from "../../support/NewTaskDraftPreview";
 import { useCompany } from "@/context/CompanyContext";
 import { useDialog } from "@/context/DialogContext";
+import { newTaskDraftKey } from "@/lib/mobile-launch";
 import { queryKeys } from "@/lib/queryKeys";
 import { trackRecentAssignee, trackRecentAssigneeUser } from "@/lib/recent-assignees";
 import { trackRecentProject } from "@/lib/recent-projects";
@@ -128,7 +129,7 @@ function NewTaskStory({
     }
     if (opened.current) return;
     opened.current = true;
-    localStorage.removeItem("paperclip:issue-draft");
+    localStorage.removeItem(newTaskDraftKey(storybookAuthSession.user.id, COMPANY_ID));
     localStorage.removeItem("paperclip:recent-assignees");
     localStorage.removeItem(`paperclip:recent-assignees:${COMPANY_ID}`);
     localStorage.removeItem("paperclip:recent-projects");
@@ -202,7 +203,7 @@ function NewTaskStory({
           {submitted.executionWorkspaceId ? <p>Reused: {String(submitted.executionWorkspaceId)}</p> : null}
         </div>
       ) : null}
-      <NewIssueDialog />
+      <NewTaskDraftPreview />
     </div>
   );
 }

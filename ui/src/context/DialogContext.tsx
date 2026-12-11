@@ -1,7 +1,12 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { useAccountIdentity } from "../api/companies-query";
+import { createUuid } from "../lib/uuid";
+import { useCompany } from "./CompanyContext";
+import { useLocation, useNavigate } from "../lib/router";
+import { NEW_TASK_PATH, isNewTaskRoute } from "../lib/mobile-launch";
 import type { Project, IssueWorkMode } from "@paperclipai/shared";
 
-interface NewIssueDefaults {
+export interface NewIssueDefaults {
   status?: string;
   workMode?: IssueWorkMode;
   priority?: string;
@@ -18,9 +23,6 @@ interface NewIssueDefaults {
   assigneeUserId?: string;
   title?: string;
   description?: string;
-  /** Open the created task after submission; disabled unless the caller opts in. */
-  navigateOnCreate?: boolean;
-  mobileThreadLaunch?: boolean;
 }
 
 interface NewGoalDefaults {
@@ -33,10 +35,7 @@ interface OnboardingOptions {
 }
 
 interface DialogContextValue {
-  newIssueOpen: boolean;
-  newIssueDefaults: NewIssueDefaults;
   openNewIssue: (defaults?: NewIssueDefaults) => void;
-  closeNewIssue: () => void;
   newProjectOpen: boolean;
   openNewProject: (options?: { onCreated(project: Project): void }) => void;
   newProjectOnCreated: ((project: Project) => void) | null;
@@ -61,8 +60,6 @@ interface DialogContextValue {
 
 type DialogStateValue = Pick<
   DialogContextValue,
-  | "newIssueOpen"
-  | "newIssueDefaults"
   | "newProjectOpen"
   | "newProjectOnCreated"
   | "newGoalOpen"
@@ -79,8 +76,11 @@ const DialogStateContext = createContext<DialogStateValue | null>(null);
 const DialogActionsContext = createContext<DialogActionsValue | null>(null);
 
 export function DialogProvider({ children }: { children: ReactNode }) {
-  const [newIssueOpen, setNewIssueOpen] = useState(false);
-  const [newIssueDefaults, setNewIssueDefaults] = useState<NewIssueDefaults>({});
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { selectedCompanyId } = useCompany();
+  const { userId } = useAccountIdentity();
+  const alreadyDrafting = isNewTaskRoute(pathname);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [newProjectOnCreated, setNewProjectOnCreated] = useState<((project: Project) => void) | null>(null);
   const [newGoalOpen, setNewGoalOpen] = useState(false);
@@ -91,14 +91,16 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   const [onboardingRouteDismissed, setOnboardingRouteDismissed] = useState(false);
 
   const openNewIssue = useCallback((defaults: NewIssueDefaults = {}) => {
-    setNewIssueDefaults(defaults);
-    setNewIssueOpen(true);
-  }, []);
-
-  const closeNewIssue = useCallback(() => {
-    setNewIssueOpen(false);
-    setNewIssueDefaults({});
-  }, []);
+    navigate(NEW_TASK_PATH, {
+      replace: alreadyDrafting,
+      state: {
+        newIssueDefaults: defaults,
+        draftCompanyId: selectedCompanyId,
+        draftUserId: userId,
+        draftId: Object.keys(defaults).length ? createUuid() : "default",
+      },
+    });
+  }, [alreadyDrafting, navigate, selectedCompanyId, userId]);
 
   const openNewProject = useCallback((options?: { onCreated(project: Project): void }) => {
     setNewProjectOnCreated(() => options?.onCreated ?? null);
@@ -140,8 +142,6 @@ export function DialogProvider({ children }: { children: ReactNode }) {
 
   const stateValue = useMemo<DialogStateValue>(
     () => ({
-      newIssueOpen,
-      newIssueDefaults,
       newProjectOpen,
       newProjectOnCreated,
       newGoalOpen,
@@ -152,8 +152,6 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       onboardingRouteDismissed,
     }),
     [
-      newIssueOpen,
-      newIssueDefaults,
       newProjectOpen,
       newProjectOnCreated,
       newGoalOpen,
@@ -168,7 +166,6 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   const actionsValue = useMemo<DialogActionsValue>(
     () => ({
       openNewIssue,
-      closeNewIssue,
       openNewProject,
       closeNewProject,
       openNewGoal,
@@ -181,7 +178,6 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     }),
     [
       openNewIssue,
-      closeNewIssue,
       openNewProject,
       closeNewProject,
       openNewGoal,

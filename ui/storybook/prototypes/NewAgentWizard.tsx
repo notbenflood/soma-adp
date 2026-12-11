@@ -17,7 +17,7 @@ import { RuntimeTestCard } from "./RuntimeTestCard";
 import { ModelDropdown } from "@/components/AgentConfigForm";
 import { OnboardingCard, OnboardingHeading } from "@/components/onboarding/OnboardingPrimitives";
 import { Field } from "@/components/agent-config-primitives";
-import { NewIssueDialog } from "@/components/NewIssueDialog";
+import { NewTaskDraftPreview } from "../support/NewTaskDraftPreview";
 import { useDialog } from "@/context/DialogContext";
 import { useCompany } from "@/context/CompanyContext";
 import { useQueryClient } from "@tanstack/react-query";
@@ -102,7 +102,7 @@ export function NewAgentWizard({ initialScreen = "name", initialAdapter = null, 
   initialRunnerProvider?: RunnerProvider; initialConnectionMethod?: ConnectionMethod; initialConnectionWaiting?: boolean;
   initialTestState?: TestState; testOutcome?: TestOutcome; testDelayMs?: number;
 }) {
-  const { openNewIssue, closeNewIssue } = useDialog();
+  const { openNewIssue } = useDialog();
   const { setSelectedCompanyId } = useCompany();
   const queryClient = useQueryClient();
   const [taskCreated, setTaskCreated] = useState<string | null>(null);
@@ -171,9 +171,9 @@ export function NewAgentWizard({ initialScreen = "name", initialAdapter = null, 
   const previewAgent: Agent = { ...storybookHiredAgent, id: PREVIEW_AGENT_ID, name: name || "Darnold", adapterType: selected, adapterConfig };
   useNewAgentFixtures(previewAgent, testOutcome, testDelayMs, setTaskCreated);
   useEffect(() => () => {
-    testRun.current++; closeNewIssue();
+    testRun.current++;
     queryClient.setQueryData<Agent[]>(queryKeys.agents.list(PREVIEW_COMPANY_ID), previous => previous?.filter(agent => agent.id !== PREVIEW_AGENT_ID));
-  }, [closeNewIssue, queryClient]);
+  }, [queryClient]);
   async function runTest() {
     if (!validateRuntime()) return;
     const run = ++testRun.current;
@@ -364,7 +364,7 @@ export function NewAgentWizard({ initialScreen = "name", initialAdapter = null, 
           </div>
         </div>
       </div>}
-      <NewIssueDialog />
+      <NewTaskDraftPreview />
     </div>
   </MotionConfig>;
 }

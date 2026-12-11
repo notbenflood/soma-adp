@@ -8,7 +8,7 @@ People create, assign, organize, discuss, and finish tasks. A task retains its o
 
 Feature ID: `tasks`.
 
-Implementation: [new task](../../ui/src/components/NewIssueDialog.tsx), [task list](../../ui/src/pages/Issues.tsx), [task detail](../../ui/src/pages/IssueDetail.tsx).
+Implementation: [new task](../../ui/src/pages/NewTaskPage.tsx), [draft composer](../../ui/src/components/NewTaskDraft.tsx), [task list](../../ui/src/pages/Issues.tsx), [task detail](../../ui/src/pages/IssueDetail.tsx).
 
 Agent access: [companion](../agent-access-map/tasks.md).
 
@@ -68,7 +68,7 @@ Use these checks alongside the entry-point recipes below and the operation recor
 
 ### `new-task`
 
-Automated: [creation dialog](../../ui/src/components/NewIssueDialog.test.tsx) is component coverage with mocked requests.
+Automated: [creation thread](../../ui/src/components/NewTaskDraft.test.tsx) is component coverage with mocked requests.
 
 Manual: Create a uniquely named task with an agent and project. Open its resulting link and reload. Confirm text, attachment, assignment, and project persisted, and verify execution started only when the task and agent are eligible.
 
