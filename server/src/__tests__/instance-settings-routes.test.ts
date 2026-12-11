@@ -101,6 +101,16 @@ describe("instance settings routes", () => {
     return app;
   }
 
+  it("returns no update for a disabled deployment and rejects non-admin checks", async () => {
+    const admin = await request(createApp(localAdminActor())).get("/api/instance/local-app-update");
+    expect(admin.status).toBe(200);
+    expect(admin.body).toBeNull();
+    expect(admin.headers["cache-control"]).toBe("private, no-store");
+
+    const member = { ...localAdminActor(), source: "session", isInstanceAdmin: false };
+    await request(createApp(member)).get("/api/instance/local-app-update").expect(403);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockReadIdleSleepSafety.mockReset();

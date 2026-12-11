@@ -612,6 +612,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
             footer={
               <SidebarAccountMenu
                 deploymentMode={health?.deploymentMode}
+                showLocalAppUpdates={health?.deploymentExposure === "private"}
                 forceExpanded={replacesPrimarySidebar}
               />
             }
@@ -644,6 +645,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
               </div>
               <SidebarAccountMenu
                 deploymentMode={health?.deploymentMode}
+                showLocalAppUpdates={health?.deploymentExposure === "private"}
                 forceExpanded={replacesPrimarySidebar}
               />
             </>}

@@ -28,6 +28,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn, SIDEBAR_RAIL_HIDDEN_LABEL } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
+import { LocalAppUpdateNotice } from "./LocalAppUpdateNotice";
 import { SidebarServerInfo } from "./SidebarServerInfo";
 import { TruncatedText } from "./TruncatedText";
 
@@ -36,6 +37,7 @@ const DOCS_URL = "https://docs.paperclip.ing/";
 const mobileFooterControl = "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 
 interface SidebarAccountMenuProps {
+  showLocalAppUpdates?: boolean;
   deploymentMode?: DeploymentMode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -124,6 +126,7 @@ export function SidebarAccountMenu({
   open: controlledOpen,
   onOpenChange,
   forceExpanded = false,
+  showLocalAppUpdates = false,
   shadow,
 }: SidebarAccountMenuProps) {
   const { selectedCompanyId } = useCompany();
@@ -178,6 +181,7 @@ export function SidebarAccountMenu({
 
   return (
     <div data-sidebar-layer="base" data-slot="sidebar-account-footer" className={cn("bg-border/50 py-2 dark:bg-muted", rail ? "px-3" : "px-2")}>
+      {showLocalAppUpdates && !isCloud && <LocalAppUpdateNotice rail={rail} />}
       <Popover open={open} onOpenChange={setOpen}>
         {/* Anchor the full native footer row, including the Settings gear. */}
         <PopoverAnchor asChild>

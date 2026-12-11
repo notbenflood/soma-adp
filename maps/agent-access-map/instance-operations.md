@@ -26,6 +26,8 @@ Agent access: `operator-only` — Existing CLI install/update/rollback commands.
 Policy: Local machine operator and instance-administrator authority; distinct from
 company-scoped agent keys.
 
+`GET /api/instance/local-app-update` reports availability to the instance admin on a private self-hosted Soma ADP installation. The check compares the deployed commit with the standalone repository. The existing release procedure controls installation.
+
 Evidence: `source-only` — [implementation](../../cli/src/index.ts#L91) at the reviewed
 commit above.
 

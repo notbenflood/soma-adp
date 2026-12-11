@@ -191,7 +191,9 @@ describe("AuthPage", () => {
 
   it("exposes password-manager metadata and a11y attributes on the sign-in form", async () => {
     const { root } = await mount();
-    expect(container.querySelector("h1")?.textContent).toBe("Sign in to soma-adp");
+    const heading = container.querySelector("h1");
+    expect(heading?.textContent).toBe("SOMA");
+    expect(heading?.nextElementSibling?.textContent).toBe("by Varro Solutions Inc.");
 
     const emailInput = container.querySelector('input[name="email"]') as HTMLInputElement;
     const passwordInput = container.querySelector('input[name="password"]') as HTMLInputElement;
