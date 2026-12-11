@@ -2870,6 +2870,7 @@ export function createHeartbeatRunPreparation(db: Db) {
         identifier: issues.identifier,
         title: issues.title,
         titleNeedsGeneration: issues.titleNeedsGeneration,
+        taskIntroduction: issues.taskIntroduction,
         description: issues.description,
         status: issues.status,
         workMode: issues.workMode,

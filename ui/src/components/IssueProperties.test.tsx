@@ -512,6 +512,22 @@ function reviewPolicyStages(): Pick<IssueExecutionPolicy, "stages"> {
 describe("IssueProperties", () => {
   let container: HTMLDivElement;
 
+  it("shows the three saved introduction properties as plain text", () => {
+    const root = renderProperties(container, {
+      issue: createIssue({
+        taskIntroduction: { name: "Fern", pronouns: "they/them", emoji: "🪁", emojiReason: "I like how it follows the wind." },
+      }),
+      onUpdate: vi.fn(),
+    });
+    const value = (label: string) => container.querySelector(
+      `[data-property-label="${label}"] + [data-property-value]`,
+    )?.textContent;
+    expect(value("Name (pronoun)")).toBe("Fern (they/them)");
+    expect(value("Emoji")).toBe("🪁");
+    expect(value("Why that emoji")).toBe("I like how it follows the wind.");
+    flushSync(() => root.unmount());
+  });
+
   it("surfaces saved PR review links even when external objects are unavailable", async () => {
     mockIssuesApi.listWorkProducts.mockResolvedValue([{
       id: "pr-1", type: "pull_request", provider: "github", title: "Update runtime probe",

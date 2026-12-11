@@ -44,6 +44,7 @@ describe("managed Worker correction at the Direct Codex provider boundary", () =
       `### Correction\n${correction}\n### Check to rerun\n${rerun}`,
     ];
     const resumed = mode === "resume";
+    const intro = "Optional: call set_task_introduction or continue with the assignment.";
     await execute({
       runId: "correction-test-run",
       agent: { id: "worker", companyId: "fixture", name: "Worker", adapterType: "codex_local", adapterConfig: {} },
@@ -52,6 +53,7 @@ describe("managed Worker correction at the Direct Codex provider boundary", () =
         sessionParams: resumed ? { sessionId: threadId, codexHome, cwd } : null, taskKey: "worker-task" },
       context: {
         forceFreshSession: !resumed,
+        paperclipTaskCommunicationGuidance: intro,
         paperclipWorkspace: { cwd, source: "project_primary" },
         paperclipTaskAssignmentParts: assignmentParts,
         paperclipWake: { reason: "issue_result_correction_requested", issue: { id: "worker-task", title: "Worker correction" } },
@@ -63,6 +65,7 @@ describe("managed Worker correction at the Direct Codex provider boundary", () =
     const args = launch.mock.calls[0]![3];
     const stdin = launch.mock.calls[0]![4].stdin;
     expect(args.includes("resume")).toBe(resumed);
+    expect(String(stdin).includes(intro)).toBe(!resumed);
     expect(args.includes(threadId)).toBe(resumed);
     for (const exactText of [outcome, requirements, correction, rerun]) {
       expect(stdin).toContain(exactText);

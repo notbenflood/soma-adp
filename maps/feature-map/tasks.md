@@ -16,7 +16,7 @@ Agent access: [companion](../agent-access-map/tasks.md).
 
 - `create`: `tasks/create` — capture a title/request with the intended agent, project, and attachments.
 - `organize`: `tasks/organize` — filter, sort, group, and navigate tasks without losing the selected context.
-- `properties`: `tasks/properties` — change status, priority, assignee, project, and relationships where authorized.
+- `properties`: `tasks/properties` — view the optional agent introduction and change status, priority, assignee, project, and relationships where authorized.
 - `discussion`: `tasks/discussion` — persist comments, references, and files on the task.
 - `browser`: `tasks/browser` — open the task’s hosted tabs and interact through the Browser view.
 - `completion`: `tasks/completion` — distinguish backlog, active work, review, blocked, done, and cancelled outcomes. Task owners complete verified work with **Done**. Parent agents review child results before completing their parent task. A manual **Done** archives the task for the operator. Agent-completed work stays available in the inbox.

@@ -846,7 +846,15 @@ export type IssueSummary = Pick<
   archivedAt?: Date | string | null;
 };
 
+export interface TaskIntroduction {
+  name?: string;
+  pronouns?: string;
+  emoji?: string;
+  emojiReason?: string;
+}
+
 export interface Issue {
+  taskIntroduction?: TaskIntroduction | null;
   statusVersion?: number;
   /** True only while the title is the provisional slice of the initial prompt. */
   titleNeedsGeneration?: boolean;

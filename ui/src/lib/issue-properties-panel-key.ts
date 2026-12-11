@@ -7,6 +7,7 @@ type IssuePropertiesPanelKeyIssue = Pick<
   | "priority"
   | "assigneeAgentId"
   | "assigneeUserId"
+  | "taskIntroduction"
   | "projectId"
   | "projectWorkspaceId"
   | "parentId"
@@ -39,6 +40,7 @@ export function buildIssuePropertiesPanelKey(
     priority: issue.priority,
     assigneeAgentId: issue.assigneeAgentId,
     assigneeUserId: issue.assigneeUserId,
+    taskIntroduction: issue.taskIntroduction ?? null,
     projectId: issue.projectId,
     projectWorkspaceId: issue.projectWorkspaceId,
     parentId: issue.parentId,

@@ -1059,6 +1059,7 @@ export type {
   CompactIssue,
   SidebarIssue,
   IssueSummary,
+  TaskIntroduction,
   Issue,
   IssueVisibility,
   IssuePrivacyConstraints,

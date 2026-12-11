@@ -46,7 +46,7 @@ describe("task titles", () => {
   }
 
   it("creates a provisional title from the prompt through the API and preserves the full description", async () => {
-    const f = await server.fixture();
+    const f = await server.fixture({ agentRole: "manager" });
     const description = "  Investigate\n the sign-in redirect. " + "Keep this detail. ".repeat(20);
     const response = await request(f, `/companies/${f.companyId}/issues`, "POST", { description, status: "todo" });
     const result = await response.json();
@@ -106,7 +106,7 @@ describe("task titles", () => {
   });
 
   it("creates prompt-only children and still accepts explicit child titles", async () => {
-    const f = await server.fixture();
+    const f = await server.fixture({ agentRole: "manager" });
     const description = "Investigate the child sign-in redirect";
     const response = await request(f, `/issues/${f.issueId}/children`, "POST", { description, status: "todo" });
     const result = await response.json();
