@@ -26,7 +26,7 @@ function LocalAuthFrame({ children, loading = false }: { children: ReactNode; lo
     <div className="soma-auth-screen fixed inset-0 isolate overflow-y-auto bg-background text-foreground">
       <div className="soma-auth-art pointer-events-none fixed inset-0" aria-hidden="true">
         {reducedMotion || motionPaused ? (
-          <img src={heroPoster} alt="" className="size-full object-cover" />
+          <img src={heroPoster} alt="" className="size-full object-contain" />
         ) : (
           <video
             src={heroVideo}
@@ -35,7 +35,7 @@ function LocalAuthFrame({ children, loading = false }: { children: ReactNode; lo
             loop
             muted
             playsInline
-            className="size-full object-cover"
+            className="size-full object-contain"
           />
         )}
       </div>

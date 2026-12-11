@@ -524,3 +524,37 @@ Evidence: `source-only` — reviewed at `3bbc2104b65caf9f7763938a01260a5673e12f7
 Verification: `not-run` — Compare eligible owner/admin ordinary denied with explicit read/audit+notice; ordinary operator/agent/foreign denied, grants unchanged.
 
 Gaps: Local implicit/instance admin bypass cannot establish ordinary two-user private isolation.
+
+## `browser`
+
+Capability ID: `tasks/browser`.
+
+Review: `baseline`.
+
+API: `present` — `GET /api/issues/{id}/playwright-browser`,
+`GET|POST /api/issues/{id}/playwright-browser/tabs`,
+`DELETE /api/issues/{id}/playwright-browser/tabs/{pageId}`, and
+`POST /api/issues/{id}/playwright-browser/actions`. The signed-in app uses
+`GET /api/issues/{id}/playwright-browser/live` and
+`POST /api/issues/{id}/playwright-browser/input`.
+
+Agent access: `partial` — the existing task browser REST surface checks the
+current owned running task. Live viewing and human input require a board user
+on the same task. Private sign-in blocks inspection and control from other viewers
+and agents.
+
+Policy: Company and task access, task workspace binding, selected execution host,
+and existing agent run identity. Human input additionally binds the page, viewer,
+live connection, controller epoch and command sequence. A host without an
+available isolated browser runtime returns an availability error.
+
+Evidence: `source-only` — [browser routes](../../server/src/routes/playwright-browser.ts),
+[host selection](../../server/src/services/playwright-browser-host.ts), and
+[route checks](../../server/src/routes/playwright-browser.test.ts). Disposable
+provider and physical client results are recorded with the reviewed candidate.
+
+Verification: `not-run` — exercise two signed-in clients and a current agent against a
+disposable task, then change its workspace and attempt input with the old view.
+
+Gaps: Physical-client acceptance and isolated launcher availability depend on
+the selected execution hosts and their existing capabilities.

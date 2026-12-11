@@ -1296,6 +1296,8 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
           workspaceId: id,
           capturedGeneration,
           destroy: async () => {
+            const { taskBrowserService } = await import("../services/playwright-browser.js");
+            await taskBrowserService(db).retireWorkspace(existing.companyId, existing.id);
             await environmentRuntime.destroyReusableSandboxLeases({
               companyId: existing.companyId,
               executionWorkspaceId: existing.id,
