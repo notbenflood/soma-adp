@@ -210,6 +210,7 @@ import { IssueRelatedWorkPanel } from "../components/IssueRelatedWorkPanel";
 import { TaskReviewPanel } from "../components/issue-properties/TaskReviewPanel";
 import { OperatorBlockerAction } from "../components/OperatorBlockerAction";
 import { managedTaskStatusOptions, useTaskReview } from "@/hooks/useTaskReview";
+import { useVisualViewport } from "@/hooks/useMobileEntityPickerViewportStyle";
 import { isTerminalTaskStatus } from "@/lib/issue-status";
 import {
   IssueMonitorBanner,
@@ -3009,6 +3010,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
   const [renameOpen, setRenameOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [mobilePropsOpen, setMobilePropsOpen] = useState(false);
+  const mobilePanelViewport = useVisualViewport(isMobile && mobilePropsOpen);
   const [artifactsOpenRequest, setArtifactsOpenRequest] = useState<{
     issueId: string;
     requestId: number;
@@ -7644,8 +7646,13 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
               }
               showCloseButton={false}
               className={cn(
-                "mobile-task-side-panel inset-0 h-dvh max-h-dvh w-full max-w-none gap-0 border-0 p-0 pt-(--sz-safe-top) pb-(--sz-safe-bottom)",
+                "mobile-task-side-panel inset-x-0 top-0 h-dvh max-h-dvh w-full max-w-none gap-0 overflow-hidden border-0 p-0 pt-(--sz-safe-top) pb-(--sz-safe-bottom)",
               )}
+              style={mobilePanelViewport ? {
+                top: mobilePanelViewport.top,
+                height: mobilePanelViewport.height,
+                maxHeight: mobilePanelViewport.height,
+              } : undefined}
               data-testid={
                 "mobile-task-side-panel"
               }

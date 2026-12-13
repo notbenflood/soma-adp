@@ -109,6 +109,7 @@ describe("AuditFeed", () => {
   async function render(
     props: {
       companyId?: string;
+        compact?: boolean;
       lockedAgentId?: string;
       lockedRunId?: string;
       lockedEntity?: { type: string; id: string; label?: string };
@@ -130,6 +131,7 @@ describe("AuditFeed", () => {
         <QueryClientProvider client={client}>
           <AuditFeed
             companyId={props.companyId ?? "company-1"}
+            compact={props.compact}
             lockedAgentId={props.lockedAgentId}
             lockedRunId={props.lockedRunId}
             lockedEntity={props.lockedEntity}
@@ -214,7 +216,27 @@ describe("AuditFeed", () => {
     expect(container.textContent).toContain("Looks good to me");
     expect(container.textContent).toContain("on behalf of Dotta");
     expect(container.querySelector('a[href="/agents/agent-1/runs/run-1"]')).toBeTruthy();
-    expect(container.textContent).toContain("Recorded by Paperclip");
+    expect(container.textContent).toContain("Recorded by Soma");
+  });
+
+  it("shows the compact feed before opening its filters and retains the selected scope", async () => {
+    await render({ compact: true, actionDomain: "issue." });
+    expect(container.querySelector('[aria-label="Audit activity"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="From date"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Filters, active"]')).not.toBeNull();
+    await clickButton("Filters");
+
+    const sheet = document.querySelector('[role="dialog"]');
+    expect(sheet?.querySelector('[aria-label="From date"]')).not.toBeNull();
+    expect(sheet?.textContent).toContain("Export CSV");
+    expect(Array.from(sheet?.querySelectorAll('[role="combobox"]') ?? []).some(field => field.textContent === "Tasks")).toBe(true);
+    expect(listAgentActionsMock).toHaveBeenCalledWith("company-1", expect.objectContaining({ action: "issue." }));
+
+    const done = Array.from(sheet?.querySelectorAll("button") ?? []).find(button => button.textContent === "Done");
+    expect(done).toBeDefined();
+    await act(async () => done?.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Audit activity"]')).not.toBeNull();
   });
 
   it("filters and renders connection tests in the same audit row shape", async () => {
@@ -305,16 +327,16 @@ describe("AuditFeed", () => {
     expect(onEntityIdChange).not.toHaveBeenCalled();
   });
 
-  it("shows the permission-denied upsell when the feed 403s", async () => {
+  it("shows the permission-denied message when the feed 403s", async () => {
     listAgentActionsMock.mockRejectedValue(
       new ApiError("Missing permission: audit:view_agent_actions", 403, { error: "Missing permission" }),
     );
     await render();
 
-    expect(container.textContent).toContain("Paperclip Enterprise view");
+    expect(container.textContent).toContain("Agent audit requires additional access");
     expect(container.textContent).toContain("audit:view_agent_actions");
     // The feed chrome (filters, footer) is not rendered in the denied state.
-    expect(container.textContent).not.toContain("Recorded by Paperclip");
+    expect(container.textContent).not.toContain("Recorded by Soma");
   });
 
   it("hides attribution filters and export for a basic all-actors reader", async () => {
@@ -370,7 +392,7 @@ describe("AuditFeed", () => {
         expect.objectContaining({ actorScope: "all", agentId: undefined }),
       );
       expect(container.textContent).toContain("commented on");
-      expect(container.textContent).not.toContain("Paperclip Enterprise view");
+      expect(container.textContent).not.toContain("Agent audit requires additional access");
       expect(container.textContent).not.toContain("All agents");
       expect(container.textContent).not.toContain("Export CSV");
     });
@@ -597,7 +619,7 @@ describe("AuditFeed", () => {
     await render({ mode: "agents", onModeChange });
 
     expect(onModeChange).toHaveBeenCalledWith("all");
-    expect(container.textContent).not.toContain("Paperclip Enterprise view");
+    expect(container.textContent).not.toContain("Agent audit requires additional access");
     expect(container.textContent).toContain("Refreshing audit access…");
   });
 
@@ -607,7 +629,7 @@ describe("AuditFeed", () => {
     );
     await render({ mode: "agents" });
 
-    expect(container.textContent).toContain("Paperclip Enterprise view");
+    expect(container.textContent).toContain("Agent audit requires additional access");
   });
 
   it("renders a flat activity list with clearly labeled filters", async () => {

@@ -25,7 +25,7 @@ Agent access: [companion](../agent-access-map/navigation-preferences.md).
 
 ### `sidebar-deep-links`
 
-Use starred/recent/sidebar links and direct company-prefixed URLs.
+Use starred/recent/sidebar links and direct company-prefixed URLs. From an agent screen on mobile, open the top-left sidebar to reach projects and tasks. Swipe the section links below the header to reach that agent’s settings and audit pages. Organization Settings uses its own drawer.
 
 ### `profile-announcements`
 
@@ -33,7 +33,7 @@ Use Settings → Profile, `/u/:userSlug`, and the announcement well when a publi
 
 ### `palette-shortcuts`
 
-Press Cmd/Ctrl+K to open the command palette. `/` focuses the current page search or opens quick search; `?` opens shortcut help. Outside an input or modal, `c` starts New task and `g` then `i` opens Inbox/My work. In the palette, use **Search all** or Cmd/Ctrl+Enter for the full results page.
+On mobile, use the sidebar footer for **New task**, **Search**, and **Inbox**. Press Cmd/Ctrl+K to open the command palette. `/` focuses the current page search or opens quick search; `?` opens shortcut help. Outside an input or modal, `c` starts New task and `g` then `i` opens Inbox. In the palette, use **Search all** or Cmd/Ctrl+Enter for the full results page.
 
 ## Driving it with Playwright and the Paperclip CLI
 

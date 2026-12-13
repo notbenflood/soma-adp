@@ -89,14 +89,17 @@ export function BreadcrumbBar({ taskDetailLayout = false }: { taskDetailLayout?:
     : null;
 
   if (isMobile) {
-    if (mobileToolbar) return <MobileThreadHeader>{mobileToolbar}</MobileThreadHeader>;
+    const sidebarButton = (
+      <Button variant="ghost" size="icon" className="size-11 shrink-0" onClick={toggleSidebar} aria-label="Open sidebar">
+        <Menu className="size-5" />
+      </Button>
+    );
+    if (mobileToolbar) return <MobileThreadHeader>{sidebarButton}{mobileToolbar}</MobileThreadHeader>;
 
     const currentCrumb = breadcrumbs.at(-1);
     return (
       <MobileThreadHeader>
-        <Button variant="ghost" size="icon" className="size-11 shrink-0" onClick={toggleSidebar} aria-label="Open sidebar">
-          <Menu className="size-5" />
-        </Button>
+        {sidebarButton}
         {customHeader ?? (currentCrumb ? (
           <h1 className="flex min-w-0 flex-1 items-baseline gap-1.5 text-sm font-medium">
             {currentCrumb.leading ? <span className="flex shrink-0 items-center self-center">{currentCrumb.leading}</span> : null}

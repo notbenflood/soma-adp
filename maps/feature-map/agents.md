@@ -41,6 +41,7 @@ existing preparation and verification lifecycle.
 ### `agent-configuration`
 
 Open `/agents/:agentId` and the configuration/instruction surfaces it exposes.
+On mobile, swipe the section links below the header to open settings. Tap the compact agent name above the form to return to Overview and its agent actions.
 
 In `/agents/all`, select roster checkboxes and choose **Edit connection & model**.
 A mixed selection offers one action per harness. Each field is opt-in. The editor

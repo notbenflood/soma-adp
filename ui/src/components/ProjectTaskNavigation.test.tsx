@@ -283,14 +283,19 @@ it("uses the plugin drag block when the host provides project ordering", async (
   state.model.moveProject = vi.fn();
   state.model.projectRow = vi.fn((_project, row) => row);
   state.model.projectDragArea = vi.fn(children => children);
-  await render();
+  const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 0, 47));
+  try {
+    await render();
+  } finally {
+    measure.mockRestore();
+  }
 
   const project = host.querySelector('a[href="/PAP/projects/project"]')!;
   const thread = host.querySelector('a[href="/PAP/issues/task-1"]')!;
   const block = project.closest('[role="presentation"]') as HTMLElement;
   expect(block.contains(thread)).toBe(true);
-  expect(block.style.height).toBe("2440px");
-  expect((thread.closest('[role="treeitem"]') as HTMLElement).style.top).toBe("40px");
+  expect(block.style.height).toBe(`${61 * 47}px`);
+  expect((thread.closest('[role="treeitem"]') as HTMLElement).style.top).toBe("47px");
   expect(project.querySelector(".pct-row-icon [data-project-icon]")).not.toBeNull();
   expect(thread.querySelector(".pct-row-icon [data-task-status]")).not.toBeNull();
   expect(state.model.projectRow).not.toHaveBeenCalled();

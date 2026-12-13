@@ -31,8 +31,7 @@ import { canEnterAppsConnect } from "./pages/apps/app-connect-policy";
 import { NotFoundPage } from "./pages/NotFound";
 import { useCompany } from "./context/CompanyContext";
 import { useDialogActions, useDialogState } from "./context/DialogContext";
-import { loadLastInboxTab } from "./lib/inbox";
-import { TASK_VIEW_PARAM, taskViewForInboxTab, type TaskViewKey } from "./lib/task-views";
+import { loadLastTaskView, TASK_VIEW_PARAM, taskViewPath, type TaskViewKey } from "./lib/task-views";
 import {
   isOnboardingWizardActive,
   onboardingStepForCompany,
@@ -55,6 +54,7 @@ const AssistantConnectionsPage = lazy(() => import("./pages/McpConnect").then((m
 
 const TaskChatLab = lazy(() => import("./pages/TaskChatLab").then((module) => ({ default: module.TaskChatLab })));
 const Issues = lazy(() => import("./pages/Issues").then((module) => ({ default: module.Issues })));
+const Inbox = lazy(() => import("./pages/Inbox").then((module) => ({ default: module.Inbox })));
 const loadIssueDetail = () => import("./pages/IssueDetail").then((module) => ({ default: module.IssueDetail }));
 const IssueDetail = lazy(loadIssueDetail);
 const AgentChat = lazy(() => import("./pages/AgentChat").then((module) => ({ default: module.AgentChat })));
@@ -154,7 +154,7 @@ function NavigationDashboard() {
 function boardRoutes() {
   return (
     <>
-      <Route index element={<Navigate to="inbox" replace />} />
+      <Route index element={<BoardHomeRedirect />} />
       <Route path={NEW_TASK_PATH.slice(1)} element={<NewTaskPage />} />
       <Route path="dashboard" element={<NavigationDashboard />} />
       <Route path="dashboard/live" element={<DashboardLive />} />
@@ -412,15 +412,13 @@ function boardRoutes() {
         <Route path="dev/task-chat-lab" element={<TaskChatLab />} />
       ) : null}
       <Route path="decisions/*" element={<LegacyDecisionsRedirect />} />
-      {/* Preserve saved Inbox links on the unified task list. */}
-      <Route path="inbox" element={<InboxRootRedirect />} />
-      <Route path="inbox/mine" element={<TaskViewRedirect view="mine" />} />
-      <Route path="inbox/recent" element={<TaskViewRedirect view="recent" />} />
-      <Route path="inbox/unread" element={<TaskViewRedirect view="mine" />} />
-      <Route path="inbox/blocked" element={<TaskViewRedirect view="blocked" />} />
-      <Route path="inbox/all" element={<TaskViewRedirect view="everything" />} />
-      <Route path="inbox/new" element={<TaskViewRedirect view="mine" />} />
-      <Route path="inbox/requests" element={<JoinRequestQueue />} />
+      <Route path="inbox">
+        <Route index element={<Inbox surfaceLabel="Inbox" />} />
+        {["mine", "recent", "unread", "blocked", "all", "new"].map((tab) => (
+          <Route key={tab} path={tab} element={<Inbox surfaceLabel="Inbox" />} />
+        ))}
+        <Route path="requests" element={<JoinRequestQueue />} />
+      </Route>
       <Route path="u/:userSlug" element={<UserProfile />} />
       <Route path="design-guide" element={<DesignGuide />} />
       <Route path="instance/settings/adapters" element={<AdapterManager />} />
@@ -448,8 +446,14 @@ function OrgChartRedirect() {
   return <Navigate to={`/company/settings/org${search}${hash}`} replace />;
 }
 
-function InboxRootRedirect() {
-  return <TaskViewRedirect view={taskViewForInboxTab(loadLastInboxTab())} />;
+function BoardHomeRedirect() {
+  const { search, hash } = useLocation();
+  if (window.innerWidth < 768) {
+    const params = new URLSearchParams(search);
+    params.set(MOBILE_SIDEBAR_PARAM, "1");
+    return <Navigate to={`${NEW_TASK_PATH}?${params}${hash}`} replace />;
+  }
+  return <TaskViewRedirect view={loadLastTaskView()} />;
 }
 
 function LegacyDecisionsRedirect() {
@@ -457,14 +461,10 @@ function LegacyDecisionsRedirect() {
   return <Navigate to={`/issues${search}${hash}`} replace />;
 }
 
-/** Sends a retired Inbox/Tasks URL to its view on the merged Tasks surface. */
+/** Sends a saved Tasks URL to its view. */
 function TaskViewRedirect({ view }: { view: TaskViewKey }) {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
-  if (window.innerWidth < 768 && /^\/(?:[^/]+\/)?inbox(?:\/|$)/i.test(location.pathname)) {
-    params.set(MOBILE_SIDEBAR_PARAM, "1");
-    return <Navigate to={`${NEW_TASK_PATH}?${params}${location.hash}`} replace />;
-  }
   params.set(TASK_VIEW_PARAM, view);
   return <Navigate to={`/issues?${params.toString()}${location.hash}`} replace />;
 }
@@ -658,7 +658,9 @@ function CompanyRootRedirect() {
     return <NoCompaniesStartPage />;
   }
 
-  const destination = shouldStartNewThread(location.pathname, window.innerWidth) ? NEW_TASK_PATH : "/inbox";
+  const destination = shouldStartNewThread(location.pathname, window.innerWidth)
+    ? NEW_TASK_PATH
+    : taskViewPath(loadLastTaskView());
   return <Navigate to={`/${targetCompany.issuePrefix}${destination}`} replace />;
 }
 

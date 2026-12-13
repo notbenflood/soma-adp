@@ -36,7 +36,7 @@ Open `/issues` or a project’s Issues view; legacy `/tasks` links redirect.
 
 Open `/issues/:issueId` from a row, mention, or direct link. The main thread opens on Chat. Use **+** in the task side panel to add **Activity** or **Related work** on desktop or mobile. The panel remembers its open tabs per user and task. A continuation summary link opens Activity and focuses the handoff.
 
-On a phone, scroll inside the conversation while the composer stays above the keyboard. Use **Collapse question** to read the conversation or type a follow-up. Tap the pending question to reopen it with the draft answer intact. Use **Show properties** in a direct-link thread header to open the task details. **New task** and **Search** are in the mobile sidebar footer.
+On a phone, scroll inside the conversation while the composer stays above the keyboard. Use **Collapse question** to read the conversation or type a follow-up. Tap the pending question to reopen it with the draft answer intact. Use **Show properties** in a direct-link thread header to open the task details. **+** opens a scrollable picker in the panel. Tap its search field when you want to filter. **New task** and **Search** are in the mobile sidebar footer.
 
 ### `task-browser`
 

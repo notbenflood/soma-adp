@@ -7,6 +7,7 @@ import { PageTabBar } from "@/components/PageTabBar";
 import { Tabs } from "@/components/ui/tabs";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { useCompany } from "@/context/CompanyContext";
+import { useSidebar } from "@/context/SidebarContext";
 import { useNavigate, useSearchParams } from "@/lib/router";
 import { Costs } from "@/pages/Costs";
 import { Timeline } from "@/pages/Timeline";
@@ -24,6 +25,7 @@ import {
 export function AuditHub({ section }: { section: AuditSection }) {
   const navigate = useNavigate();
   const { selectedCompanyId } = useCompany();
+  const { isMobile } = useSidebar();
   const navigationSlot = useCompanyNavigationSlot(selectedCompanyId);
   const sections = navigationSlot ? AUDIT_SECTIONS : AUDIT_SECTIONS.filter(item => item.value !== "dashboard");
   const { setBreadcrumbs } = useBreadcrumbs();
@@ -112,25 +114,21 @@ export function AuditHub({ section }: { section: AuditSection }) {
     }, { replace: true });
   }, [setSearchParams]);
 
+  function selectSection(value: string) {
+    const next = value as AuditSection;
+    const href = auditSectionHref(next, scope);
+    navigate(navigationSlot ? `/work/audit${next === "dashboard" ? "" : `/${next}`}${href.includes("?") ? href.slice(href.indexOf("?")) : ""}` : href);
+  }
+
   if (!selectedCompanyId) {
     return <EmptyState icon={History} message="Select an organization to view Audit." />;
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">Audit</h1>
-      </div>
-
-      <Tabs
-        value={section}
-        onValueChange={(value) => {
-          const next = value as AuditSection;
-          const href = auditSectionHref(next, scope);
-          navigate(navigationSlot ? `/work/audit${next === "dashboard" ? "" : `/${next}`}${href.includes("?") ? href.slice(href.indexOf("?")) : ""}` : href);
-        }}
-      >
-        <PageTabBar items={sections} value={section} align="start" />
+    <div className="space-y-4 md:space-y-6">
+      {!isMobile ? <h1 className="text-3xl font-semibold tracking-tight text-foreground">Audit</h1> : null}
+      <Tabs value={section} onValueChange={selectSection}>
+        <PageTabBar items={sections} value={section} onValueChange={selectSection} align="start" />
       </Tabs>
 
       {section === "dashboard" ? <Dashboard /> : section === "commentary" ? (
@@ -141,6 +139,7 @@ export function AuditHub({ section }: { section: AuditSection }) {
         <AuditFeed
           companyId={selectedCompanyId}
           hideHeader
+          compact={isMobile}
           mode={mode}
           onModeChange={handleModeChange}
           actionDomain={actionDomain}

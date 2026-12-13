@@ -24,7 +24,7 @@ Agent access: [companion](../agent-access-map/inbox-search.md).
 
 ### `inbox`
 
-Use Inbox links or the corresponding task views in the unified task list. Open the agent run history to investigate failed attempts. The task conversation offers Retry when recovery is available.
+On mobile, open the sidebar and select **Inbox** in the footer. Inbox opens its own page at `/inbox`. Tasks keeps its existing My work and organization views. Open the agent run history to investigate failed attempts. The task conversation offers Retry when recovery is available.
 
 ### `decisions`
 
@@ -33,6 +33,7 @@ Open the relevant task to respond to a question or plan confirmation. A direct h
 ### `search`
 
 Open `/search` or the navigation search entry.
+On mobile, tap the **Search Soma** field to start typing.
 
 ### `toasts`
 

@@ -15,6 +15,7 @@ import { heartbeatsApi } from "../api/heartbeats";
 import { assetsApi } from "../api/assets";
 import { usePanel } from "../context/PanelContext";
 import { useCompany } from "../context/CompanyContext";
+import { useSidebar } from "../context/SidebarContext";
 import { useToastActions } from "../context/ToastContext";
 import { useBreadcrumbActions, BreadcrumbHeader } from "../context/BreadcrumbContext";
 import { queryKeys } from "../lib/queryKeys";
@@ -224,6 +225,7 @@ export function ProjectDetail() {
     filter?: string;
   }>();
   const { companies, selectedCompanyId, setSelectedCompanyId } = useCompany();
+  const { isMobile } = useSidebar();
   const { closePanel } = usePanel();
   const { setBreadcrumbs } = useBreadcrumbActions();
   const { pushToast } = useToastActions();
@@ -618,8 +620,58 @@ export function ProjectDetail() {
     }
   };
 
+  const projectIcon = (
+    <ProjectTilePicker
+      color={project.color ?? null}
+      icon={project.icon ?? null}
+      onSelect={(patch) => updateProject.mutate(patch)}
+      saving={updateProject.isPending}
+    />
+  );
+  const projectName = (
+    <InlineEditor
+      value={project.name}
+      onSave={(name) => updateProject.mutate({ name })}
+      as={isMobile ? "h1" : "h2"}
+      className={isMobile ? "min-w-0 truncate text-sm font-medium" : "text-xl font-bold"}
+    />
+  );
+  const projectBadges = (
+    <>
+      {project.pauseReason === "budget" ? (
+        <div className="inline-flex items-center gap-2 rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1 text-(length:--text-micro) font-medium uppercase tracking-(--tracking-caps) text-red-800 dark:text-red-200">
+          <span className="h-2 w-2 rounded-full bg-red-400" />
+          Paused by budget hard stop
+        </div>
+      ) : null}
+      {project.managedByPlugin ? (
+        <div className="inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 text-(length:--text-micro) font-medium text-muted-foreground">
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: project.color ?? "var(--project-seed)" }} />
+          Managed by {project.managedByPlugin.pluginDisplayName}
+        </div>
+      ) : null}
+    </>
+  );
+  const projectSections = (
+    <Tabs className={isMobile ? "min-w-0 max-w-full" : "ml-auto min-w-0 max-w-full"} value={activeTab ?? "list"} onValueChange={(value) => handleTabChange(value as ProjectTab)}>
+      <PageTabBar
+        items={[
+          { value: "list", label: "Tasks" },
+          ...(project.managedByPlugin ? [{ value: "plugin-operations", label: "Plugin operations" }] : []),
+          ...(showWorkspacesTab ? [{ value: "workspaces", label: "Workspaces" }] : []),
+          { value: "configuration", label: "Configuration" },
+          { value: "budget", label: "Budget" },
+          ...pluginTabItems.map((item) => ({ value: item.value, label: item.label })),
+        ]}
+        align="start"
+        value={activeTab ?? "list"}
+        onValueChange={(value) => handleTabChange(value as ProjectTab)}
+      />
+    </Tabs>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {showLeftProjectNotice ? (
         <div className="flex items-center gap-3 border border-yellow-300/35 bg-yellow-300/10 px-3 py-2 text-sm text-yellow-900 dark:text-yellow-100">
           <p className="min-w-0 flex-1">
@@ -655,58 +707,27 @@ export function ProjectDetail() {
         </div>
       ) : null}
       <BreadcrumbHeader companyId={resolvedCompanyId!} pathname={location.pathname}>
-      <div data-slot="project-title-navigation" className="flex min-w-0 flex-1 flex-wrap items-center gap-3"><Link to="/projects" className={`shrink-0 hover:underline focus-visible:underline ${BREADCRUMB_HEADING_CLASS}`}>Projects</Link><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div className="h-7 flex items-center">
-          <ProjectTilePicker
-            color={project.color ?? null}
-            icon={project.icon ?? null}
-            onSelect={(patch) => updateProject.mutate(patch)}
-            saving={updateProject.isPending}
-          />
-        </div>
-        <div className="min-w-0 space-y-2">
-          <InlineEditor
-            value={project.name}
-            onSave={(name) => updateProject.mutate({ name })}
-            as="h2"
-            className="text-xl font-bold"
-          />
-          {project.pauseReason === "budget" ? (
-            <div className="inline-flex items-center gap-2 rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1 text-(length:--text-micro) font-medium uppercase tracking-(--tracking-caps) text-red-800 dark:text-red-200">
-              <span className="h-2 w-2 rounded-full bg-red-400" />
-              Paused by budget hard stop
-            </div>
-          ) : null}
-          {project.managedByPlugin ? (
-            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 text-(length:--text-micro) font-medium text-muted-foreground">
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: project.color ?? "var(--project-seed)" }} />
-              Managed by {project.managedByPlugin.pluginDisplayName}
-            </div>
-          ) : null}
-        </div>
-
-      <Tabs className="ml-auto min-w-0 max-w-full" value={activeTab ?? "list"} onValueChange={(value) => handleTabChange(value as ProjectTab)}>
-        <PageTabBar
-          items={[
-            { value: "list", label: "Tasks" },
-
-            ...(project.managedByPlugin ? [{ value: "plugin-operations", label: "Plugin operations" }] : []),
-            ...(showWorkspacesTab ? [{ value: "workspaces", label: "Workspaces" }] : []),
-            { value: "configuration", label: "Configuration" },
-            { value: "budget", label: "Budget" },
-            ...pluginTabItems.map((item) => ({
-              value: item.value,
-              label: item.label,
-            })),
-          ]}
-          align="start"
-          value={activeTab ?? "list"}
-          onValueChange={(value) => handleTabChange(value as ProjectTab)}
-        />
-      </Tabs>
-      </div>
-
+        {isMobile ? (
+          <div data-slot="project-title-navigation" className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="shrink-0">{projectIcon}</div>
+            {projectName}
+          </div>
+        ) : (
+          <div data-slot="project-title-navigation" className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+            <Link to="/projects" className={`shrink-0 hover:underline focus-visible:underline ${BREADCRUMB_HEADING_CLASS}`}>Projects</Link>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <div className="flex h-7 items-center">{projectIcon}</div>
+            <div className="min-w-0 space-y-2">{projectName}{projectBadges}</div>
+            {projectSections}
+          </div>
+        )}
       </BreadcrumbHeader>
+      {isMobile ? (
+        <div data-slot="mobile-project-sections" className="flex flex-wrap items-center gap-2">
+          {projectSections}
+          {projectBadges}
+        </div>
+      ) : null}
 
       <SummarySlotCard
         companyId={resolvedCompanyId}

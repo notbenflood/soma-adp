@@ -17,7 +17,7 @@ import type { SidePanelLauncherItem, SidePanelLauncherSection } from "./types";
 export interface SidePanelLauncherProps {
   sections: SidePanelLauncherSection[];
   onSelect: (item: SidePanelLauncherItem) => void;
-  presentation?: "panel" | "popover";
+  presentation?: "panel" | "popover" | "mobile";
   trigger?: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -34,11 +34,18 @@ function LauncherContent({
   placeholder,
   emptyMessage,
   panel,
-}: Pick<SidePanelLauncherProps, "sections" | "onSelect" | "placeholder" | "emptyMessage"> & { panel: boolean }) {
+  mobile,
+}: Pick<SidePanelLauncherProps, "sections" | "onSelect" | "placeholder" | "emptyMessage"> & { panel: boolean; mobile: boolean }) {
   return (
-    <Command className={cn(panel && "border border-border shadow-sm")}>
+    <Command className={cn(
+      panel && "border border-border shadow-sm",
+      mobile && "min-h-0 rounded-none bg-background text-foreground **:data-[slot=command-input-wrapper]:h-12 **:data-[slot=command-input-wrapper]:shrink-0 **:data-[slot=command-input-wrapper]:px-4",
+    )}>
       <CommandInput placeholder={placeholder} aria-label={placeholder} />
-      <CommandList className={cn(panel && "max-h-none flex-1")}>
+      <CommandList className={cn(
+        panel && "max-h-none flex-1",
+        mobile && "min-h-0 max-h-none flex-1 overscroll-contain px-2 py-1",
+      )}>
         <CommandEmpty>{emptyMessage}</CommandEmpty>
         {sections.map((section, sectionIndex) => (
           <div key={section.id}>
@@ -63,7 +70,7 @@ function LauncherContent({
                   disabled={item.disabled}
                   title={item.disabledReason}
                   onSelect={() => onSelect(item)}
-                  className="min-h-10"
+                  className={cn("min-h-10", mobile && "min-h-(--sz-44px) gap-3 rounded-md px-3")}
                 >
                   {item.icon ? <span className="flex size-4 shrink-0 items-center justify-center">{item.icon}</span> : null}
                   <span className="min-w-0 flex-1">
@@ -112,8 +119,11 @@ export function SidePanelLauncher({
       placeholder={placeholder}
       emptyMessage={emptyMessage}
       panel={presentation === "panel"}
+      mobile={presentation === "mobile"}
     />
   );
+
+  if (presentation === "mobile") return content;
 
   if (presentation === "popover") {
     if (!trigger) return null;

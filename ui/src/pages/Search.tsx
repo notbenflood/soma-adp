@@ -45,6 +45,7 @@ import { SearchFilterSheet, SearchFilterSheetTrigger } from "../components/searc
 import { SearchSortMenu } from "../components/search/SearchSortMenu";
 import { ZeroResultsRecovery } from "../components/search/ZeroResultsRecovery";
 import { useSidebar } from "../context/SidebarContext";
+import { cn } from "@/lib/utils";
 import {
   SORT_LABELS,
   countActiveFilters,
@@ -450,6 +451,8 @@ export function Search() {
   const previewTotal = previewData ? totalMatchCount(previewData.countsByType) : null;
 
   const tabItems = useMemo<PageTabItem[]>(() => {
+    if (isMobile) return COMPANY_SEARCH_SCOPES.map((value) => ({ value, label: SCOPE_LABELS[value] }));
+
     function pill(value: number) {
       if (!data) return null;
       return (
@@ -491,7 +494,7 @@ export function Search() {
         ),
       } satisfies PageTabItem;
     });
-  }, [counts, data, filtersActive]);
+  }, [counts, data, filtersActive, isMobile]);
 
   const operatorPills = useMemo(() => searchFilterPills(draftFilters, parserContext), [draftFilters, parserContext]);
   const operatorSuggestions = useMemo(
@@ -544,13 +547,13 @@ export function Search() {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-page="search">
-      <div className="border-b border-border px-4 py-3 sm:px-6">
+      <div className="border-b border-border pb-3 md:px-6 md:py-3">
         <h1 className="sr-only">Search</h1>
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={inputRef}
-            autoFocus
+            autoFocus={!isMobile}
             value={draftQuery}
             onChange={(event) => setDraftQuery(event.currentTarget.value)}
             onFocus={() => setInputFocused(true)}
@@ -565,23 +568,23 @@ export function Search() {
                 }
               }
             }}
-            placeholder="Search tasks, comments, documents, artifacts, agents, projects…"
+            placeholder={isMobile ? "Search Soma…" : "Search tasks, comments, documents, artifacts, agents, projects…"}
             aria-label="Search query"
-            className="h-10 pl-9 pr-20 text-sm"
+            className={cn("h-11 pl-9 text-base md:h-10 md:pr-20 md:text-sm", draftQuery ? "pr-12" : "pr-3")}
           />
           {draftQuery.length > 0 ? (
             <button
               type="button"
               onClick={handleClear}
               aria-label="Clear search"
-              className="absolute right-12 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent/50"
+              className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 md:right-12 md:size-6"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           ) : null}
           <kbd
             aria-hidden
-            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 text-(length:--text-nano) font-medium text-muted-foreground"
+            className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 text-(length:--text-nano) font-medium text-muted-foreground md:inline-flex"
           >
             ⌘K
           </kbd>
@@ -792,13 +795,13 @@ function SearchTabContent({
         <ul className="space-y-1 text-xs text-muted-foreground">
           <li>
             <span className="font-medium text-foreground">Identifier lookup:</span> type{" "}
-            <code className="rounded bg-muted px-1 py-0.5 text-(length:--text-micro)">PAP-123</code> to jump straight to a task.
+            <code className="rounded bg-muted px-1 py-0.5 text-(length:--text-micro)">TASK-123</code> to jump straight to a task.
           </li>
           <li>
             <span className="font-medium text-foreground">Quoted phrases:</span> wrap a phrase in quotes to match the
             exact sequence.
           </li>
-          <li>
+          <li className="hidden md:list-item">
             <span className="font-medium text-foreground">⌘K:</span> reopens the command palette pre-seeded with your
             current query.
           </li>

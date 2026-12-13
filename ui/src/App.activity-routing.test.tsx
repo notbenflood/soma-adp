@@ -14,6 +14,8 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { INBOX_LAST_TAB_KEY, saveLastInboxTab } from "./lib/inbox";
+import { TASK_LAST_VIEW_KEY, saveLastTaskView } from "./lib/task-views";
 
 const navigationUiState = vi.hoisted(() => ({ enabled: false }));
 // jsdom's CSS parser rejects the custom-property marker rule stitches inserts
@@ -89,7 +91,7 @@ vi.mock("./pages/Projects", () => ({ Projects: () => { const location = useLocat
 
 vi.mock("./pages/Inbox", () => ({ Inbox: () => {
   const location = useLocation();
-  return <div>{`INBOX_PAGE@${location.pathname}`}</div>;
+  return <div>{`INBOX_PAGE@${location.pathname}${location.search}${location.hash}`}</div>;
 } }));
 vi.mock("./pages/Issues", () => ({
   Issues: () => {
@@ -178,6 +180,8 @@ describe("App Activity routing (PAP-16302)", () => {
   });
 
   afterEach(() => {
+    localStorage.removeItem(INBOX_LAST_TAB_KEY);
+    localStorage.removeItem(TASK_LAST_VIEW_KEY);
     container.remove();
     document.body.innerHTML = "";
     vi.clearAllMocks();
@@ -303,14 +307,35 @@ describe("App Activity routing (PAP-16302)", () => {
     await waitForRoute(container, "TASKS_PAGE@/PAP/issues?view=mine");
     flushSync(() => root.unmount());
   });
-  it.each([["unread", "mine"], ["all", "everything"], ["blocked", "blocked"]])(
-    "preserves the old inbox/%s deep link as the Tasks %s view",
-    async (legacy, view) => {
-      const root = renderAppAt(container, `/PAP/inbox/${legacy}?q=restore`);
-      await waitForRoute(container, `TASKS_PAGE@/PAP/issues?q=restore&view=${view}`);
+  it("uses the saved Tasks view for the home page independently of Inbox", async () => {
+    saveLastInboxTab("blocked");
+    saveLastTaskView("active");
+    const root = renderAppAt(container, "/PAP");
+    await waitForRoute(container, "TASKS_PAGE@/PAP/issues?view=active");
+    flushSync(() => root.unmount());
+  });
+  it.each(["", "/unread", "/all", "/blocked"])("opens the dedicated Inbox at /inbox%s", async (tab) => {
+    const path = `/PAP/inbox${tab}?q=restore#details`;
+    const root = renderAppAt(container, path);
+    await waitForRoute(container, `INBOX_PAGE@${path}`);
+    flushSync(() => root.unmount());
+  });
+  it("opens Inbox directly on a phone with the sidebar plugin enabled", async () => {
+    navigationUiState.enabled = true;
+    vi.stubGlobal("innerWidth", 390);
+    const root = renderAppAt(container, "/PAP/inbox");
+    try {
+      await waitForRoute(container, "INBOX_PAGE@/PAP/inbox");
+    } finally {
       flushSync(() => root.unmount());
-    },
-  );
+      vi.unstubAllGlobals();
+    }
+  });
+  it("keeps saved My work views on Tasks", async () => {
+    const root = renderAppAt(container, "/PAP/issues?view=mine");
+    await waitForRoute(container, "TASKS_PAGE@/PAP/issues?view=mine");
+    flushSync(() => root.unmount());
+  });
   it("moves legacy project management to Settings while preserving its query", async () => {
     navigationUiState.enabled = true;
     const root = renderAppAt(container, "/PAP/projects?view=list");

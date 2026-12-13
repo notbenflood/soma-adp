@@ -31,6 +31,7 @@ vi.mock("./ContextualSidebarFrame", () => ({
 
 vi.mock("./SidebarNavItem", () => ({
   SidebarNavItem: ({ to, label }: { to: string; label: string }) => <a href={to}>{label}</a>,
+  SidebarNavExpandedProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
 vi.mock("@/plugins/slots", () => ({ usePluginSlots: () => ({ slots: [{ pluginKey: "test.plugin", id: "insights", displayName: "Insights" }] }) }));
@@ -69,5 +70,24 @@ describe("AgentContextualSidebar", () => {
     expect(markup).toContain('href="/activity/runs?agentId=agent-1"');
     expect(markup).toContain("Harness / Runtime");
     expect(markup).toContain("Permissions / Trust");
+  });
+
+  it("keeps agent, plugin, and scoped audit destinations visible as mobile section links", () => {
+    const client = new QueryClient();
+    const markup = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/agents/codexcoder/permissions"]}>
+          <AgentContextualSidebar agentRef="codexcoder" agentId="agent-1" agentName="Codex Coder" inline />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(markup).toContain('data-mobile-agent-sections=""');
+    expect(markup).toContain('aria-label="Codex Coder navigation"');
+    expect(markup).toContain('href="/agents/codexcoder/permissions"');
+    expect(markup).toContain('href="/agents/codexcoder/plugin%3Atest.plugin%3Ainsights"');
+    expect(markup).toContain('href="/activity?mode=agents&amp;agentId=agent-1"');
+    expect(markup).not.toContain("<button");
+    client.clear();
   });
 });

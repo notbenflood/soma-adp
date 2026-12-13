@@ -7,7 +7,6 @@ import {
   normalizeTaskViewKey,
   resolveInitialTaskView,
   taskView,
-  taskViewForInboxTab,
   taskViewPath,
 } from "./task-views";
 
@@ -53,16 +52,6 @@ describe("task views registry (PAP-670)", () => {
     expect(normalizeTaskViewKey("")).toBeNull();
     expect(isTaskViewKey("mine")).toBe(true);
     expect(isTaskViewKey("Mine")).toBe(false);
-  });
-
-  it("maps the retired /inbox/* tabs onto views — /inbox/all becomes Everything, not All tasks", () => {
-    expect(taskViewForInboxTab("mine")).toBe("mine");
-    expect(taskViewForInboxTab("recent")).toBe("recent");
-    expect(taskViewForInboxTab("unread")).toBe("mine");
-    expect(taskViewForInboxTab("blocked")).toBe("blocked");
-    expect(taskViewForInboxTab("all")).toBe("everything");
-    expect(taskViewForInboxTab("requests")).toBe(DEFAULT_TASK_VIEW);
-    expect(taskViewForInboxTab(null)).toBe(DEFAULT_TASK_VIEW);
   });
 
   it("addresses views on the Tasks route", () => {

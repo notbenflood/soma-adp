@@ -20,12 +20,9 @@ function read(key: string): Preferences {
     return defaults();
   }
 }
-const rowHeight = 36;
-const rowGap = 4;
-const rowStride = rowHeight + rowGap;
-
 const style = `
-.pct-nav{display:flex;flex-direction:column;gap:var(--spacing);min-height:0;flex:1;font-family:var(--font-sans);color:var(--sidebar-foreground);font-size:var(--text-compact);line-height:var(--text-compact--line-height,1.5)}
+.pct-nav{--pct-row-height:2.5714em;--pct-row-gap:.2143em;display:flex;flex-direction:column;gap:var(--spacing);min-height:0;flex:1;font-family:var(--font-sans);color:var(--sidebar-foreground);font-size:var(--text-compact);line-height:var(--text-compact--line-height,1.5)}
+.pct-row-metrics{position:absolute;inset-block-start:0;inset-inline-start:0;width:0;height:calc(var(--pct-row-height) + var(--pct-row-gap));visibility:hidden;pointer-events:none}
 .pct-row-icon{display:inline-grid;place-items:center;position:relative;width:calc(var(--spacing)*4);height:calc(var(--spacing)*4);flex-shrink:0}
 .pct-project-icon-normal,.pct-project-icon-expand{transition:opacity var(--motion-duration-fast)}
 .pct-project-icon-expand{position:absolute;inset-inline-start:0;inset-block:0;display:inline-flex;align-items:center;flex-shrink:0;color:var(--muted-foreground);opacity:0}
@@ -39,7 +36,7 @@ const style = `
 .pct-projects{display:flex;flex-direction:column;min-height:0;flex:1}.pct-tree{overflow:auto;min-height:0;flex:1;position:relative;padding-inline:calc(var(--spacing)*2)}
 .pct-nav [data-slot="task-navigation-links"]{gap:0}
 .pct-nav [data-slot="task-navigation-links"] a,.pct-nav [data-slot="task-navigation-links"]>button{min-height:var(--sz-36px)}
-.pct-row{display:flex;align-items:center;gap:var(--spacing);height:${rowHeight}px;padding-inline:calc(var(--spacing)*2) var(--spacing);border-radius:var(--radius-lg)}
+.pct-row{display:flex;align-items:center;gap:var(--spacing);height:var(--pct-row-height);padding-inline:calc(var(--spacing)*2) var(--spacing);border-radius:var(--radius-lg)}
 .pct-row[aria-selected=true]{background:var(--sidebar-accent);color:var(--sidebar-accent-foreground)}
 .pct-row>a{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-decoration:none;color:inherit}.pct-title{position:relative;display:flex;align-items:center;gap:calc(var(--spacing)*2);min-width:0}.pct-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pct-project-label{font-weight:var(--font-weight-medium)}
 .pct-badge{font-size:var(--text-micro);flex-shrink:0;color:var(--muted-foreground);white-space:nowrap}.pct-attention{color:var(--destructive)}.pct-status-dot{display:inline-block;flex-shrink:0;width:calc(var(--spacing)*2);aspect-ratio:1;border-radius:50%}.pct-signals{display:inline-flex;align-items:center;gap:var(--spacing);flex-shrink:0}.pct-signals .pct-icon{width:calc(var(--spacing)*3);height:calc(var(--spacing)*3)}.pct-unread{color:var(--primary)}.pct-unread .pct-icon{stroke-width:8}
@@ -56,6 +53,9 @@ const style = `
 .pct-row:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}.pct-rail .pct-projects{display:none}
 @media (prefers-reduced-motion: reduce) {
   .pct-sortable-project{transition:none!important}
+}
+@media (width < 768px), (pointer: coarse) {
+  .pct-nav { --pct-row-height: max(var(--sz-44px), 3.1429em); }
 }
 @media (width < 768px) {
   [data-mobile-sidebar] .pct-nav [data-slot="task-navigation-links"] :is(a, button) {
@@ -111,11 +111,28 @@ function Navigation({ model, navigation, pathname, storageKey }: { model: Return
   const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  const rowMetrics = useRef<HTMLSpanElement>(null);
   const lastFocusedIndex = useRef(0);
   const keyboardArchiveId = useRef<string | null>(null);
   const [height, setHeight] = useState(480);
+  const [rowStride, setRowStride] = useState(37);
   useEffect(() => { try { localStorage.setItem(storageKey, JSON.stringify(preferences)); } catch {} }, [preferences, storageKey]);
-  useEffect(() => { const element = viewport.current; if (!element) return; const observer = new ResizeObserver(() => setHeight(element.clientHeight)); observer.observe(element); return () => observer.disconnect(); }, []);
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    const metrics = rowMetrics.current;
+    if (!element || !metrics) return;
+    const measure = () => {
+      setHeight(element.clientHeight);
+      const stride = metrics.getBoundingClientRect().height;
+      if (stride > 0) setRowStride(stride);
+    };
+    // Keep virtualization and keyboard scrolling aligned with the rendered rows.
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(metrics);
+    return () => observer.disconnect();
+  }, []);
   const expanded = useMemo(() => new Set(preferences.expanded), [preferences.expanded]);
   const toggleProject = (id: string) => setPreferences(previous => ({
     ...previous,
@@ -279,7 +296,7 @@ function Navigation({ model, navigation, pathname, storageKey }: { model: Return
         keyboardArchiveId.current = null;
       }
       focusRow(event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : Math.min(lastFocusedIndex.current, rows.length - 1));
-    }}><div style={{ height: treeHeight, position: "relative" }}>{groups.map(group => {
+    }}><span ref={rowMetrics} className="pct-row-metrics" aria-hidden="true" /><div style={{ height: treeHeight, position: "relative" }}>{groups.map(group => {
       const isActiveDrag = group === draggedGroup;
       const first = isActiveDrag ? group.start : Math.max(group.start, renderStart);
       const last = isActiveDrag ? group.end : Math.min(group.end, renderEnd);

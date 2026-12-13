@@ -130,6 +130,7 @@ import {
   loadCollapsedInboxParentIds,
   loadInboxNesting,
   loadInboxWorkItemGroupBy,
+  loadLastInboxTab,
   normalizeInboxIssueColumns,
   resolveInboxNestingEnabled,
   shouldResetInboxWorkspaceGrouping,
@@ -519,15 +520,7 @@ function JoinRequestInboxRow({
   );
 }
 
-/**
- * PAP-670: the inbox stopped being its own page and became the "My work" half
- * of Tasks. `Tasks` hosts this component and drives it through these props, so
- * every inbox behaviour (unread state, archive, date groups, the mixed
- * approval / failed-run / join-request rows) survives the merge by construction
- * rather than being reimplemented on the task list.
- *
- * With no tab override it can resolve the legacy `/inbox/*` tab from the URL.
- */
+/** Inbox owns the attention feed and the existing My work views inside Tasks. */
 export interface InboxSurfaceProps {
   /** Which view to render. Falls back to the last path segment when absent. */
   tab?: InboxTab;
@@ -589,15 +582,16 @@ function StreamlinedInbox({
   const { allCategoryFilter, allApprovalFilter, issueFilters } = filterPreferences;
   const archiveState = issueFilters.archiveState ?? "active";
 
-  const pathSegment = location.pathname.split("/").pop() ?? "mine";
+  const pathSegment = location.pathname.split("/").filter(Boolean).at(-1);
   const pathTab: InboxTab =
     pathSegment === "mine"
     || pathSegment === "recent"
     || pathSegment === "all"
     || pathSegment === "blocked"
       ? pathSegment
-      : "mine";
-  const tab: InboxTab = tabOverride === "unread" ? "mine" : tabOverride ?? pathTab;
+      : pathSegment === "inbox" ? loadLastInboxTab() : "mine";
+  const requestedTab = tabOverride ?? pathTab;
+  const tab: InboxTab = requestedTab === "unread" ? "mine" : requestedTab;
   const canArchiveFromTab = isMineInboxTab(tab);
   const issueLinkState = useMemo(
     () =>
@@ -652,10 +646,10 @@ function StreamlinedInbox({
   }, [setBreadcrumbs, surfaceLabel]);
 
   useEffect(() => {
-    saveLastInboxTab(tab);
+    if (tabOverride === undefined) saveLastInboxTab(tab);
     setSelectedIndex(-1);
     setSearchQuery("");
-  }, [tab]);
+  }, [tab, tabOverride]);
 
   const previousSelectedCompanyIdRef = useRef<string | null>(selectedCompanyId);
   const [presetHydratedCompany, setPresetHydratedCompany] = useState(selectedCompanyId);

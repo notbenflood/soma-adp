@@ -30,6 +30,7 @@ Open `/dashboard` or `/dashboard/live`.
 ### `activity-audit`
 
 Open `/activity`, `/activity/runs`, or `/activity/timeline` in the streamlined shell; legacy routes may redirect.
+On mobile, choose an Audit section from the picker. In Activity, use **Filters** to narrow the feed or export it when your access allows.
 
 ## Driving it with Playwright and the Paperclip CLI
 
