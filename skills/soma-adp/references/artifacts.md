@@ -110,8 +110,9 @@ bash scripts/paperclip-upload-artifact.sh path/to/result.png \
 `--chat-comment` uses the current run-scoped API directly, so it does not depend
 on a separately installed CLI version. It first uploads the file and creates
 the same-run artifact work product, then binds that exact attachment to the
-comment. Concurrent matching invocations on one host serialize by API, company,
-task, run, filename, content hash, and media type. On retry, the helper reuses
+comment. Concurrent matching invocations that share a state directory serialize
+by API, company, task, run, filename, content hash, and media type. Keep the same
+helper version and state directory throughout a run. On retry, the helper reuses
 the server's immutable same-run attachment record instead of uploading a second
 copy. A retry from a different host is still subject to server-side attachment
 admission and should not be run concurrently.
@@ -157,7 +158,11 @@ to an external chat provider. If registration fails, use the returned error to
 resolve the failure or explain the limitation; do not describe a workspace path
 as an uploaded file.
 
-The shell helper keeps temporary responses and retry receipts in the assigned
-workspace's private `.paperclip/artifact-helper` directory, so CLI sandboxes can
-write them even when the controller's `TMPDIR` is inaccessible.
-`PAPERCLIP_HELPER_STATE_DIR` overrides that directory when explicitly configured.
+The shell helper keeps response files and retry state in a private per-user
+directory under `/tmp`. This keeps state out of the checkout and works when the
+controller's `TMPDIR` is inaccessible. The Direct Codex Linux workspace sandbox
+mounts the same directory across launches and uses `flock` to coordinate uploads
+across those launches. For a sandbox with a different writable
+scratch location, set `PAPERCLIP_HELPER_STATE_DIR` to a private directory outside
+the checkout and keep using it for retries. The helper still checks for an
+unresolved matching upload recorded by an older version in the workspace.

@@ -113,15 +113,29 @@ sha256_text() {
   fi
 }
 
-helper_state_directory() {
-  printf '%s' "${PAPERCLIP_HELPER_STATE_DIR:-${PAPERCLIP_WORKSPACE_CWD:-$PWD}/.paperclip/artifact-helper}"
+initialize_helper_state() {
+  if [[ -n "${PAPERCLIP_HELPER_STATE_DIR:-}" ]]; then
+    operation_state_root="$PAPERCLIP_HELPER_STATE_DIR"
+    mkdir -p -- "$operation_state_root"
+    return
+  fi
+
+  # Workspace-write sandboxes allow /tmp even when the controller's TMPDIR
+  # is inaccessible. Use a stable location so matching retries share state.
+  operation_state_root="/tmp/soma-adp-artifact-helper-$UID"
+  mkdir -m 700 -- "$operation_state_root" 2>/dev/null || true
+  local mode=""
+  if [[ -d "$operation_state_root" && ! -L "$operation_state_root" && -O "$operation_state_root" ]]; then
+    mode="$(stat -c '%a' "$operation_state_root" 2>/dev/null || stat -f '%Lp' "$operation_state_root" 2>/dev/null || true)"
+  fi
+  if [[ "$mode" != "700" || ! -w "$operation_state_root" ]]; then
+    printf 'Artifact helper requires a private writable state directory. Set PAPERCLIP_HELPER_STATE_DIR to a sandbox-writable directory outside the checkout.\n' >&2
+    exit 1
+  fi
 }
 
 helper_response_file() {
-  local directory
-  directory="$(helper_state_directory)"
-  # TMPDIR can name a controller-owned directory outside a CLI sandbox.
-  (umask 077; mkdir -p "$directory" && mktemp "$directory/response.XXXXXX")
+  mktemp "$operation_state_root/response.XXXXXX"
 }
 
 request_json() {
@@ -234,8 +248,21 @@ acquire_operation_lock() {
   local attempts=0
 
   umask 077
-  operation_state_root="$(helper_state_directory)"
-  mkdir -p "$operation_state_root"
+  initialize_helper_state
+  if [[ "${PAPERCLIP_HELPER_KERNEL_LOCK:-0}" == "1" ]]; then
+    if ! command -v flock >/dev/null 2>&1; then
+      printf 'Artifact uploads in this sandbox require the flock utility.\n' >&2
+      exit 1
+    fi
+    # Kernel locks coordinate even when separate sandboxes cannot see each
+    # other's process IDs. Keep the lock inode available for future retries.
+    exec 9>>"$operation_state_root/$operation_key.flock"
+    if ! flock -x -w 40 9; then
+      printf 'Could not lock the matching artifact upload; retry after it finishes.\n' >&2
+      exit 1
+    fi
+    return
+  fi
   operation_lock_path="$operation_state_root/$operation_key.lock"
   operation_lock_owner="$$|$(process_start_identity "$$" || true)"
   while ! ln -s "$operation_lock_owner" "$operation_lock_path" 2>/dev/null; do
@@ -435,6 +462,27 @@ trap release_operation_lock EXIT
 attachment=""
 reused_attachment=0
 unknown_upload_marker="$operation_state_root/$operation_key.uncertain"
+# Consult the old location without creating or modifying checkout files.
+legacy_state_root="${PAPERCLIP_WORKSPACE_CWD:-$PWD}/.paperclip/artifact-helper"
+legacy_resolved_marker="$operation_state_root/$operation_key.legacy-resolved"
+legacy_upload_pending=0
+if [[ ! "$legacy_state_root" -ef "$operation_state_root" ]]; then
+  if [[ -L "$legacy_state_root/$operation_key.lock" ]]; then
+    legacy_owner="$(readlink "$legacy_state_root/$operation_key.lock" 2>/dev/null || true)"
+    IFS='|' read -r legacy_pid legacy_start <<<"$legacy_owner"
+    if [[ "$legacy_pid" =~ ^[0-9]+$ ]] && kill -0 "$legacy_pid" 2>/dev/null; then
+      current_start="$(process_start_identity "$legacy_pid" || true)"
+      if [[ -z "$legacy_start" || -z "$current_start" || "$legacy_start" == "$current_start" ]]; then
+        printf 'A matching upload is still running in the previous helper version. Retry after it finishes.\n' >&2
+        exit 1
+      fi
+    fi
+  fi
+  if [[ -f "$legacy_state_root/$operation_key.uncertain" && ! -f "$legacy_resolved_marker" ]]; then
+    : >"$unknown_upload_marker"
+    legacy_upload_pending=1
+  fi
+fi
 lookup_attempts=1
 if [[ -f "$unknown_upload_marker" && "$retry_unknown_upload" != "1" ]]; then
   lookup_attempts=20
@@ -460,6 +508,9 @@ for ((lookup_attempt = 1; lookup_attempt <= lookup_attempts; lookup_attempt++));
   )"
   if [[ -n "$attachment" ]]; then
     reused_attachment=1
+    if [[ "$legacy_upload_pending" == "1" ]]; then
+      : >"$legacy_resolved_marker"
+    fi
     rm -f "$unknown_upload_marker"
     break
   fi
@@ -477,6 +528,11 @@ fi
 if [[ -z "$attachment" ]]; then
   rm -f "$unknown_upload_marker"
   : >"$unknown_upload_marker"
+  if [[ "$legacy_upload_pending" == "1" ]]; then
+    # An explicit retry resolved the legacy uncertainty. Keep tracking the
+    # new request, including if it fails definitively or is interrupted.
+    : >"$legacy_resolved_marker"
+  fi
   upload_status=0
   attachment="$(
     upload_file \

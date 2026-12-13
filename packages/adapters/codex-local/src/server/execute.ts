@@ -1205,12 +1205,28 @@ async function executeCli(
     const biller = managedBilling?.biller ?? resolveCodexBiller(effectiveEnv, billingType);
     const networkScope = parseLocalProcessNetworkScope(config.networkScope);
     const filesystemScope = parseLocalProcessFilesystemScope(config.filesystemScope);
+    // Bubblewrap replaces /tmp on each launch. Bind the helper's private
+    // directory back in so an interrupted upload can be retried in this run.
+    const uid = process.getuid?.();
+    const linuxWorkspaceSandbox = filesystemScope === "workspace"
+      && !executionTargetIsRemote && process.platform === "linux";
+    const uploadStateDir = linuxWorkspaceSandbox && uid !== undefined && !env.PAPERCLIP_HELPER_STATE_DIR
+      ? `/tmp/soma-adp-artifact-helper-${uid}` : null;
+    if (linuxWorkspaceSandbox) env.PAPERCLIP_HELPER_KERNEL_LOCK = "1";
+    if (uploadStateDir) {
+      await fs.mkdir(uploadStateDir, { recursive: true, mode: 0o700 });
+      const state = await fs.lstat(uploadStateDir);
+      if (!state.isDirectory() || state.uid !== uid || (state.mode & 0o777) !== 0o700) {
+        throw new Error("Artifact uploads require a private, owner-only state directory.");
+      }
+    }
     const localProcessSandbox: LocalProcessSandboxOptions | null =
       (filesystemScope || networkScope) && !executionTargetIsRemote
         ? {
             workspaceDir: effectiveExecutionCwd,
             filesystemScope,
             managedPaths: [{ path: effectiveCodexHome, access: "rw" },
+              ...(uploadStateDir ? [{ path: uploadStateDir, access: "rw" as const }] : []),
               ...(native ? [{ path: native.home, access: "rw" as const }] : [])],
             extraPaths: parseLocalProcessSandboxExtraPaths(config.filesystemExtraPaths),
             pathAliases: targetWorkspaceRealization?.mode === "copy"
