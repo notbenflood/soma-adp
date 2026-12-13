@@ -12,8 +12,7 @@ today's binaries or a requirement to repeat every historical test.
 All reusable principles and acceptance criteria are written here and in the
 templates. No private Codex session, Paperclip task, historical evidence archive,
 or separate private repository is a prerequisite. Links point to code and docs
-in this checkout or public provider documentation. The matching skill is
-[create-runner-adapter](../.agents/skills/create-runner-adapter/SKILL.md).
+in this checkout or public provider documentation.
 
 Legacy direct-adapter authoring, agent conversion, and migration are outside
 this playbook. Existing legacy behavior remains a regression boundary.

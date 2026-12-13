@@ -2,15 +2,17 @@
   "schemaVersion": 1,
   "dispositions": ["control_plane_owned", "always_agent_tool", "optional_agent_tool"],
   "skillSources": [
-    "skills/paperclip/SKILL.md",
-    "skills/paperclip/references/api-reference.md",
-    "skills/paperclip/references/artifacts.md",
-    "skills/paperclip/references/cases.md",
-    "skills/paperclip/references/company-skills.md",
-    "skills/paperclip/references/issue-documents.md",
-    "skills/paperclip/references/issue-workspaces.md",
-    "skills/paperclip/references/routines.md",
-    "skills/paperclip/references/workflows.md"
+    "skills/soma-adp/SKILL.md",
+    "skills/soma-adp/references/api-reference.md",
+    "skills/soma-adp/references/artifacts.md",
+    "skills/soma-adp/references/cases.md",
+    "skills/soma-adp/references/company-skills.md",
+    "skills/soma-adp/references/issue-documents.md",
+    "skills/soma-adp/references/issue-workspaces.md",
+    "skills/soma-adp/references/routines.md",
+    "skills/soma-adp/references/run-diagnostics.md",
+    "skills/soma-adp/references/verification.md",
+    "skills/soma-adp/references/workflows.md"
   ],
   "toolMappings": {
     "paperclipMe": ["control_plane_owned", "injected_actor_context"],

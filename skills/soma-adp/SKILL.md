@@ -1,0 +1,52 @@
+---
+name: soma-adp
+key: paperclipai/paperclip/paperclip
+description: Use Soma ADP to work on assigned tasks, delegate, ask for input, save deliverables, and record outcomes.
+---
+
+# Soma ADP actions
+
+## Start or resume
+
+- Use the task, latest messages, and checkout state supplied in the Soma ADP wake or resume delta. A scoped wake skips inbox and identity lookup. Fetch only missing context. If the wake flags missing comment context, read the triggering comment or incremental history.
+- For an unscoped wake, check your compact inbox and work on an eligible assigned task. Exit when there's no work. A mention does not assign work or start a run.
+- Honor a current-run checkout. Otherwise check out the task before working. A checkout conflict means stop work on that task. If the title is provisional, name the outcome early without replacing an explicit title.
+- Start useful work in the same run unless asked for planning or review only. Respect the task's mode, existing approval and access boundaries, and any pause. Keep working on independent steps when one part waits.
+
+## Plan, delegate, and continue
+
+- Save a plan to the `plan` document on the task where the requester is working. For board approval, use a same-task confirmation bound to the current plan revision, with a human-only resolver and an assignee wake. Label it **Approve and implement**. Acceptance starts the approved work in that turn. Ask again only for a scope change or a separate authorization the action requires. Use an explicitly review-only decision if requested.
+- One task owner drives the outcome. Only the root owner delegates. If a child needs another specialist, report the need to the root owner so they can assign a sibling. Give each child a deliverable and verification criteria. Use a native dependency for ordering.
+- While children are working, skip status comments and polling. Publish results, new blockers, or decisions on the task where they belong. Let native result, dependency, and human decisions resume work. For an internal follow-up, the parent sends an explicit action and the new evidence on the same child with `resume: true`. If the prior attempt returned the same blocker and the inputs are unchanged, wait for the missing input.
+- If a decision truly needs the requester, save a question on the current task with a human-only resolver and an assignee wake. Use the [text question example](references/api-reference.md#questions-and-waiting-for-human-input) for free-form input. Let the saved interaction determine waiting status. Record real task dependencies and name the exact missing action for other blockers.
+
+## Deliver and finish
+
+- Save requested documents on the task and read them back before reporting completion. Use the current revision for an edit. When delivering a file to chat, bind the uploaded file to the response using the [artifact workflow](references/artifacts.md).
+- Report verified results, supporting links, and any real remaining work. For ordinary API-backed tasks, record completion through the issue update with the result comment. Chat and native semantic runs use their own completion path. A comment alone does not complete ordinary task work.
+- Returning to a conversation can mean replying to a follow-up without changing its task status. Resume implementation when the user's message asks for work. Keep routine child recovery inside Soma ADP and surface only decisions the requester needs to make.
+
+## Author a shared skill
+
+Author the skill in the configured library. Use the [company skill workflow](references/company-skills.md) for import, versioning, and assignment.
+
+## Use the available actions
+
+Prefer the task tools supplied for the run. With the HTTP fallback, use the injected `PAPERCLIP_API_URL` and bearer `PAPERCLIP_API_KEY`, with `X-Paperclip-Run-Id: $PAPERCLIP_RUN_ID` on writes. Check the returned task, document, or interaction. Use the installed `paperclipai` CLI if needed.
+
+| Action | API fallback |
+| --- | --- |
+| Compact inbox | `GET /api/agents/me/inbox-lite` |
+| Checkout and context | `POST /api/issues/:id/checkout` and `GET /api/issues/:id/heartbeat-context` |
+| Update or comment | `PATCH /api/issues/:id` or `POST /api/issues/:id/comments` |
+| Child task | `POST /api/companies/:companyId/issues` with `parentId` |
+| Question or current plan confirmation | `POST /api/issues/:id/interactions` |
+| Document | `PUT /api/issues/:id/documents/:key` |
+
+## Workflow references
+
+- [Diagnose a stalled or failed run](references/run-diagnostics.md) when a task stops or repeats without progress.
+- [Verify an outcome](references/verification.md) before accepting a result or reporting a fix.
+- [Inspect or recover a task workspace](references/issue-workspaces.md) when its checkout, browser, or workspace service is unavailable.
+
+Read [workflow details](references/extended-workflows.md) for approvals, planning, browser use, external chat, or other uncommon paths. Use the [API reference](references/api-reference.md) for exact payloads, [task documents](references/issue-documents.md) for revision-safe writes, and [run diagnostics](references/run-diagnostics.md) for failures. Ask the board user in the task thread when an agent needs to be created or another agent needs a configuration change. The board user makes the change from agent settings.

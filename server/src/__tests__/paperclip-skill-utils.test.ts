@@ -4,11 +4,15 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   listPaperclipSkillEntries,
   removeMaintainerOnlySkillSymlinks,
 } from "@paperclipai/adapter-utils/server-utils";
+import {
+  assertConfiguredSkillPath,
+  discoverConfiguredBundledSkillDirectories,
+} from "../services/skill-storage-root.js";
 
 async function makeTempDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -246,8 +250,56 @@ describe("paperclip skill utils", () => {
   const cleanupDirs = new Set<string>();
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await Promise.all(Array.from(cleanupDirs).map((dir) => fs.rm(dir, { recursive: true, force: true })));
     cleanupDirs.clear();
+  });
+
+  it("discovers the renamed repo package under its existing operational key", async () => {
+    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", undefined);
+    const root = await makeTempDir("soma-adp-repo-skills-");
+    cleanupDirs.add(root);
+    const packageDir = path.join(root, "soma-adp");
+    await fs.mkdir(packageDir);
+    await fs.symlink(packageDir, path.join(root, "paperclip"));
+
+    const entries = await listPaperclipSkillEntries(root, [root]);
+
+    expect(entries).toEqual([{ key: "paperclipai/paperclip/paperclip", runtimeName: "soma-adp", source: packageDir }]);
+  });
+
+  it("allows the operator's exact released bundle alias while retaining local child skills", async () => {
+    const temp = await makeTempDir("soma-adp-release-skills-");
+    cleanupDirs.add(temp);
+    const root = await fs.realpath(temp);
+    const library = path.join(root, "library");
+    const released = path.join(root, "installed-release", "soma-adp");
+    const localPackage = path.join(library, "paperclip");
+    const child = path.join(localPackage, "local-child");
+    for (const dir of [released, localPackage, child]) {
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(path.join(dir, "SKILL.md"), "# Available workflow");
+    }
+    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", library);
+    vi.stubEnv("SOMA_ADP_BUNDLED_SKILL_DIR", released);
+    const alias = path.join(library, "soma-adp");
+    await fs.symlink(released, alias);
+
+    expect(await discoverConfiguredBundledSkillDirectories("fixture")).toEqual([child, alias]);
+    await expect(assertConfiguredSkillPath(path.join(alias, "SKILL.md"))).resolves.toBeUndefined();
+
+    const unrelated = path.join(library, "unrelated");
+    await fs.symlink(released, unrelated);
+    await expect(assertConfiguredSkillPath(unrelated)).rejects.toThrow("inside the configured skill root");
+    await fs.symlink(path.join(child, "SKILL.md"), path.join(released, "other.md"));
+    await expect(assertConfiguredSkillPath(path.join(alias, "other.md"))).rejects.toThrow("inside the configured skill root");
+
+    await fs.unlink(alias);
+    await fs.symlink(localPackage, alias);
+    await expect(discoverConfiguredBundledSkillDirectories("fixture")).rejects.toThrow("inside the configured skill root");
+
+    vi.stubEnv("SOMA_ADP_BUNDLED_SKILL_DIR", undefined);
+    expect(await discoverConfiguredBundledSkillDirectories("fixture")).toEqual([localPackage, child]);
   });
 
   it("lists bundled runtime skills from ./skills without pulling in .agents/skills", async () => {
@@ -283,7 +335,7 @@ describe("paperclip skill utils", () => {
     const helperBody = await fs.readFile(path.resolve("skills/paperclip/scripts/paperclip-upload-artifact.sh"), "utf8");
     const normalizedReferenceBody = referenceBody.replace(/\s+/g, " ");
 
-    expect(skillBody).toContain("Generated Artifacts and Work Products");
+    expect(skillBody).toContain("[artifact workflow](references/artifacts.md)");
     const artifacts = await readInstalledWorkflowSection("### Generated Artifacts and Work Products", "**Step 8");
     expect(artifacts).toContain("references/artifacts.md");
     expect(skillBody).not.toContain("/api/companies/$PAPERCLIP_COMPANY_ID/issues/$PAPERCLIP_TASK_ID/attachments");
@@ -310,7 +362,7 @@ describe("paperclip skill utils", () => {
 
   it("honors only the current scoped runtime claim without removing legacy disposition", async () => {
     const body = await fs.readFile(path.resolve("skills/paperclip/SKILL.md"), "utf8");
-    const checkout = body.split("**Step 5 — Checkout.**")[1]?.split("**Step 6")[0];
+    const checkout = await readInstalledWorkflowSection("## Current-run checkout", "## CLI safety");
     expect(checkout).toContain("runtime's **Paperclip Wake Payload** or **Paperclip Resume Delta**");
     expect(checkout).toContain("only to that issue in that run");
     expect(checkout).toContain("statement is absent, or you switch to another task");
@@ -564,24 +616,6 @@ describe("paperclip skill utils", () => {
     // The helper's verification behavior (HTTP status parsing, retry
     // classification, attempt bound, exit codes) is exercised end-to-end in
     // paperclip-issue-update-helper.test.ts against a live local server.
-  });
-
-  it("keeps the create-issue-interaction-ui guide as a maintainer-only skill", async () => {
-    const skillPath = path.resolve(".agents/skills/create-issue-interaction-ui/SKILL.md");
-    const skillBody = await fs.readFile(skillPath, "utf8");
-    const normalizedSkillBody = skillBody.replace(/\s+/g, " ");
-    const normalizedLowerSkillBody = normalizedSkillBody.toLowerCase();
-
-    expect(skillBody).toContain("name: create-issue-interaction-ui");
-    expect(normalizedLowerSkillBody).toContain("developer/maintainer skill");
-    expect(normalizedLowerSkillBody).toContain(
-      "not the operational agents that run inside a deployed paperclip company",
-    );
-    expect(skillBody).toContain("packages/shared/src/constants.ts");
-    expect(skillBody).toContain("server/src/services/issue-thread-interactions.ts");
-    expect(skillBody).toContain("ui/src/components/IssueThreadInteractionCard.tsx");
-    expect(skillBody).toContain("packages/plugins/sdk/src/testing.ts");
-    await expect(fs.access(path.resolve("skills/create-issue-interaction-ui/SKILL.md"))).rejects.toThrow();
   });
 
   it("removes stale maintainer-only symlinks from a shared skills home", async () => {

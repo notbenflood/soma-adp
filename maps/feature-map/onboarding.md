@@ -42,10 +42,7 @@ Preconditions: follow the [baseline](./README.md#before-driving-a-journey). Use 
 Automated: [wizard tests](../../ui/src/components/OnboardingWizard.test.tsx) cover mocked wizard behavior; [onboarding browser suite](../../tests/e2e/onboarding.spec.ts) supplies its own test environment. Live model execution is a separate check.
 
 - **Create company and resume.** Start a fresh empty instance and run doctor using
-  the [verification skill](../../.agents/skills/verify-paperclip/SKILL.md). Run
-  `node .agents/skills/verify-paperclip/scripts/onboarding-smoke.mjs --evidence-dir "$VERIFY_EVIDENCE_DIR"`.
-  The helper opens `/onboarding` in a fresh self-hosted instance, enters a unique
-  name in `e.g. Northwind Labs`, and chooses `Continue`. The agent-name field must
+  the [verification workflow](../../skills/soma-adp/references/verification.md). Open `/onboarding`, enter a unique company name, and choose `Continue`. The agent-name field must
   appear and the saved company must have no invented goal. Reopen the
   company-prefixed onboarding route and reload; the agent step must appear
   without creating another company. Screenshots and a trace capture the real UI action and result.

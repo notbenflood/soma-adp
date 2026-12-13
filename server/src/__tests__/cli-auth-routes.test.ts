@@ -1,4 +1,7 @@
 import express from "express";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createInviteRateLimiter, type InviteRateLimiter } from "../services/invite-rate-limit.js";
@@ -256,12 +259,22 @@ describe("cli auth routes", () => {
       })),
     };
 
-    const app = await createApp({ type: "none", source: "none" }, db);
-    const res = await request(app).get("/api/invites/token-123/skills/paperclip");
+    const claudeHome = await mkdtemp(join(tmpdir(), "soma-adp-invite-skill-"));
+    try {
+      vi.stubEnv("CLAUDE_HOME", claudeHome);
+      const staleSkill = join(claudeHome, "skills", "paperclip");
+      await mkdir(staleSkill, { recursive: true });
+      await writeFile(join(staleSkill, "SKILL.md"), "# Stale cached instructions\n");
+      const app = await createApp({ type: "none", source: "none" }, db);
+      const res = await request(app).get("/api/invites/token-123/skills/paperclip");
 
-    expect(res.status).toBe(200);
-    expect(res.headers["content-type"]).toContain("text/markdown");
-    expect(res.text).toContain("# Paperclip Skill");
+      expect(res.status).toBe(200);
+      expect(res.headers["content-type"]).toContain("text/markdown");
+      expect(res.text).toContain("# Soma ADP actions");
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(claudeHome, { recursive: true, force: true });
+    }
   });
 
   it("marks challenge status as requiring sign-in for anonymous viewers", async () => {

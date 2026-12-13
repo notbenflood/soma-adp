@@ -3847,8 +3847,11 @@ export async function listPaperclipSkillEntries(
   try {
     const entries = await fs.readdir(root, { withFileTypes: true });
     const dirs = entries.filter((entry) => entry.isDirectory());
-    return dirs.map((entry) => ({
-      key: `paperclipai/paperclip/${entry.name}`,
+    const renamedBundle = dirs.some((entry) => entry.name === "soma-adp") && process.env.PAPERCLIP_SKILLS_ROOT === undefined;
+    return dirs.filter((entry) => !renamedBundle || entry.name !== "paperclip").map((entry) => ({
+      key: renamedBundle && entry.name === "soma-adp"
+        ? PAPERCLIP_OPERATIONAL_SKILL_KEY
+        : `paperclipai/paperclip/${entry.name}`,
       runtimeName: entry.name,
       source: path.join(root, entry.name),
     }));

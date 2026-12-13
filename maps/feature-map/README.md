@@ -141,14 +141,7 @@ metadata; generation does not depend on this high-level index.
    persisted state or continuation. Use read-only API checks to corroborate UI
    evidence; creating state through the API does not prove the creation UI.
 
-For agent-driven acceptance work, start with the
-[Paperclip verification skill](../../.agents/skills/verify-paperclip/SKILL.md) for an
-isolated launch, ownership/readiness checks, browser driving, evidence, and cleanup.
-It uses this directory as its feature map. The existing
-[dev-workspace run/verify skill](../../.agents/skills/paperclip-dev-workspace-run-verify-fix/SKILL.md)
-and [evaluation skill](../../.agents/skills/paperclip-evals/SKILL.md) describe runtime
-ownership and evidence handling. Reuse them; this map introduces no environment
-launcher, credentials, scheduled job, or second test framework.
+For agent-driven acceptance work, use the [Soma ADP verification workflow](../../skills/soma-adp/references/verification.md) with the product recipes in this directory. For eval campaigns, use the [eval guide](../../doc/evals.md).
 
 ## Evidence contract
 
@@ -222,8 +215,6 @@ After frontmatter, each recipe starts with an H1 and a user-visible description,
    with `Automated:` and `Manual:` paragraphs. Name test scope and gaps honestly.
 4. **Gotchas** — misleading look-alikes, feature gates, and invalid evidence.
 
-New or updated entries follow
-[Poteto's feature-map examples](../../.agents/skills/create-verification-skill/references/feature-map-example).
 Existing entries with a `Driving it` heading can adopt the named harness when
 their recipes are updated. The original format was inspired by
 [Omnigent's feature map](https://github.com/omnigent-ai/omnigent/tree/91acfbbb59f6fc210ff95a9e9428aadd62e06582/feature-map).

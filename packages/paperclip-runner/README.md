@@ -1,8 +1,7 @@
 # Paperclip Native Runner
 
 To add a harness/provider to native Runner, start with
-[create-runner-adapter](../../.agents/skills/create-runner-adapter/SKILL.md), the
-[Runner integration playbook](../../doc/RUNNER-INTEGRATION-PLAYBOOK.md), and
+the [Runner integration playbook](../../doc/RUNNER-INTEGRATION-PLAYBOOK.md), and
 [acceptance/evidence templates](../../doc/runner-integration-templates.md).
 They cover the new Runner integration path; legacy adapters are preserved as a
 compatibility boundary.
