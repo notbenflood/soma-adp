@@ -931,7 +931,7 @@ describe("paperclipai CLI invocation safety", () => {
   });
 
   it("documents the safe form in the agent-facing skill", () => {
-    const skill = read("skills/paperclip/SKILL.md");
+    const skill = read("skills/soma-adp/references/extended-workflows.md");
     expect(skill).toContain("CLI safety");
     expect(skill).toContain("use the installed `paperclipai` binary directly");
     expect(skill).toContain("Never fetch a different build with `npx paperclipai`");

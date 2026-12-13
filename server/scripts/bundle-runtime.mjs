@@ -1,5 +1,5 @@
 
-import { readFile, rm } from "node:fs/promises";
+import { cp, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
@@ -102,7 +102,9 @@ export async function bundleRuntime({ entry, outdir, isBundled = (specifier) => 
 
 async function main() {
   const started = performance.now();
-  const summary = await bundleRuntime({ entry: join(serverDir, "dist", "index.js"), outdir: join(serverDir, "dist-runtime") });
+  const outdir = join(serverDir, "dist-runtime");
+  const summary = await bundleRuntime({ entry: join(serverDir, "dist", "index.js"), outdir });
+  await cp(join(serverDir, "..", "skills", "soma-adp"), join(outdir, "skills", "soma-adp"), { recursive: true });
   console.log(`[bundle-runtime] ${summary.inputs} inputs -> ${summary.chunks} chunks in ${Math.round(performance.now() - started)} ms: ${summary.outfile}`);
 }
 

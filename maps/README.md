@@ -137,12 +137,7 @@ recipe as appropriate in the same change. Preserve IDs across renames where the
 capability is unchanged; update the affected cross-links together. Indexes discover recipes automatically. An API-only
 change may update the companion without rewriting unchanged user instructions.
 
-[maintain-verification-skill](../.agents/skills/maintain-verification-skill/SKILL.md)
-owns reconciliation of both maps. It follows changed source and authorization,
-checks real agent reachability, and records product gaps without implementing
-them during a maintenance pass. The creation skill uses this structure.
-[verify-paperclip](../.agents/skills/verify-paperclip/SKILL.md) consumes the relevant
-recipes and reports evidence/drift; map editing belongs to maintenance.
+Follow the changed source and authorization to update both maps. Exercise agent reachability and record product gaps with the evidence. Use the [Soma ADP verification workflow](../skills/soma-adp/references/verification.md) when driving a product recipe.
 
 Run the structural check after map changes:
 

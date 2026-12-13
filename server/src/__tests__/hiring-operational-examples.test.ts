@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createAgentHireSchema, createIssueThreadInteractionSchema, updateIssueSchema } from "@paperclipai/shared";
 import { runnerApiReference } from "../services/native-runtime/runner-api-reference.js";
 
-const reference = readFileSync(new URL("../../../skills/paperclip/references/api-reference.md", import.meta.url), "utf8");
+const reference = readFileSync(new URL("../../../skills/soma-adp/references/api-reference.md", import.meta.url), "utf8");
 const uuid = "11111111-1111-4111-8111-111111111111";
 const examples = [...reference.matchAll(/^(POST|PATCH) (\/api\/[^\s]+)\n(\{[^\n]*\}|\{\n[\s\S]*?\n\})/gm)]
   .flatMap((match) => {
@@ -29,10 +29,11 @@ describe("published hiring and human-input examples", () => {
     for (const { body } of waits) expect(updateIssueSchema.safeParse(substituteIds(body))).toMatchObject({ success: true });
   });
 
-  it("includes a complete valid text-field recipe in the skill itself", () => {
-    const skill = readFileSync(new URL("../../../skills/paperclip/SKILL.md", import.meta.url), "utf8");
-    const section = skill.split('<a id="asking-for-human-input"></a>')[1]!;
-    const body = JSON.parse(section.match(/```json\n([\s\S]*?)\n```/)![1]);
+  it("links the action skill to a complete text-field recipe", () => {
+    const skill = readFileSync(new URL("../../../skills/soma-adp/SKILL.md", import.meta.url), "utf8");
+    expect(skill).toContain("references/api-reference.md#questions-and-waiting-for-human-input");
+    const body = questions.find(({ body }) => body.payload?.questionSet?.questions[0]?.answerMode === "text")?.body;
+    expect(body).toBeDefined();
     const normalized = createIssueThreadInteractionSchema.parse(substituteIds(body));
     expect(body).toMatchObject({ resolverPolicy: "human_only", continuationPolicy: "wake_assignee" });
     expect(body).not.toHaveProperty("addresseeUserId");

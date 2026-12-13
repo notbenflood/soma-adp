@@ -399,7 +399,7 @@ Recommended local generation flow:
 
 ```bash
 VERSION="$(./scripts/release.sh stable --date 2026-03-18 --print-version)"
-claude --print --output-format stream-json --verbose --dangerously-skip-permissions --model claude-opus-4-6 "Use the release-changelog skill to draft or update releases/v${VERSION}.md for Paperclip. Read doc/RELEASING.md and .agents/skills/release-changelog/SKILL.md, then generate the stable changelog for v${VERSION} from commits since the last stable tag. Do not create a canary changelog."
+claude --print --output-format stream-json --verbose --dangerously-skip-permissions --model claude-opus-4-6 "Read doc/RELEASING.md. Draft or update releases/v${VERSION}.md from commits and merged PRs since the last stable tag. Summarize changes from a user's perspective. Do not create a canary changelog."
 ```
 
 The repo intentionally does not run this through GitHub Actions because:

@@ -306,10 +306,6 @@ and [Runner Product E2E history](https://d1p6rlowie26tp.cloudfront.net/runner-e2
 The consolidated eval hub is at
 [pages.paperclip.ing/evals](https://pages.paperclip.ing/evals/).
 
-For a repeatable workflow, use the matching skill: [paperclip-evals](../.agents/skills/paperclip-evals/SKILL.md),
-[add-runner-eval](../.agents/skills/add-runner-eval/SKILL.md), or
-[add-product-e2e-eval](../.agents/skills/add-product-e2e-eval/SKILL.md).
-
 ## Diagnose failures before buying another campaign
 
 Use this loop to turn eval failures into product improvements. The unit of work
@@ -382,25 +378,6 @@ explicit selection manifest rather than treating `--all` as that planner. Review
 the launcher's automatic retry policy when budgeting; Product E2E may create one
 fresh attempt for a retryable failure.
 
-## Install the authoring skills
-
-The reviewable sources live in this repository's `.agents/skills`. For a
-multi-repository workspace, install the three skills at
-`~/paperclipai/.agents/skills` (not `~/paperclipai/skills`). From the Paperclip
-checkout, run:
-
-```sh
-for skill in paperclip-evals add-runner-eval add-product-e2e-eval; do
-  install -d "$HOME/paperclipai/.agents/skills/$skill"
-  install -m 644 ".agents/skills/$skill/SKILL.md" \
-    "$HOME/paperclipai/.agents/skills/$skill/SKILL.md"
-done
-```
-
-This replaces only the three named skill entrypoints. Run it again after
-updating their tracked sources. Each skill locates the repository independently
-of its installation directory.
-
 ## Maintain the public hub
 
 The hub is a static directory with two links to the existing history systems.
@@ -420,26 +397,6 @@ For offline checks, pass `--history-dir <directory>` containing
 `runner-protocol-evals-history.json` and `runner-e2e-history.json`.
 For a pre-merge preview, pass `--docs-ref <branch-or-sha>` to link the guide
 at that revision. The default guide link uses `master`.
-
-Publish with the [Paperclip page helper](../.agents/skills/paperclip-page/SKILL.md)
-and the configured page-uploader credentials. Use Bash 4 or newer; macOS's
-system Bash 3 cannot run this helper. On macOS with Homebrew Bash installed,
-put `$(brew --prefix bash)/bin` first in `PATH` before these commands:
-
-```sh
-export PAPERCLIP_PAGE_BUCKET=pages.paperclip.ing
-export PAPERCLIP_PAGE_BASE_URL=https://pages.paperclip.ing
-export AWS_REGION=us-east-1
-bash .agents/skills/paperclip-page/scripts/publish.sh .paperclip/evals-hub --slug evals --dry-run
-bash .agents/skills/paperclip-page/scripts/publish.sh .paperclip/evals-hub --slug evals
-```
-
-For later refreshes, rebuild in the same output directory and publish with
-`--update`. Keep its ignored `.paperclip-page/state.json` ownership record;
-without that record, the helper will refuse to overwrite an existing prefix.
-Verify the public page and its links after publication. This manual refresh
-does not add a scheduled workflow. Preserve the measurement date when choosing
-a newer rendering of the same campaign.
 
 Remaining native chat boundaries are in the explicit-only
 `agent-chat-qualification` suite: active task reassignment, user Retry after

@@ -173,12 +173,15 @@ function readSkillMarkdown(skillName: string): string | null {
   }
   const moduleDir = path.dirname(fileURLToPath(import.meta.url));
   const claudeSkillsDir = resolveClaudeSkillsDir();
-  const candidates = [
-    claudeSkillsDir ? path.resolve(claudeSkillsDir, normalized, "SKILL.md") : null,
-    path.resolve(moduleDir, "../../skills", normalized, "SKILL.md"), // published: dist/routes/ -> <pkg>/skills/
-    path.resolve(process.cwd(), "skills", normalized, "SKILL.md"), // cwd (e.g. monorepo root)
-    path.resolve(moduleDir, "../../../skills", normalized, "SKILL.md") // dev: src/routes/ -> repo root/skills/
-  ].filter((candidate): candidate is string => Boolean(candidate));
+  const local = path.resolve(claudeSkillsDir, normalized, "SKILL.md");
+  const bundledCandidates = (name: string) => [
+    path.resolve(moduleDir, "../../skills", name, "SKILL.md"), // published: dist/routes/ -> <pkg>/skills/
+    path.resolve(process.cwd(), "skills", name, "SKILL.md"),
+    path.resolve(moduleDir, "../../../skills", name, "SKILL.md"), // dev: src/routes/ -> repo root/skills/
+  ];
+  const candidates = normalized === "paperclip" || normalized === "soma-adp"
+    ? [...bundledCandidates("soma-adp"), ...bundledCandidates("paperclip"), local]
+    : [local, ...bundledCandidates(normalized)];
   for (const skillPath of candidates) {
     try {
       return fs.readFileSync(skillPath, "utf8");

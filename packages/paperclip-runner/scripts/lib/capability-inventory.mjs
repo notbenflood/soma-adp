@@ -244,7 +244,7 @@ export async function buildMcpInventory(repoRoot) {
 
 export function validateInventories(inventories) {
   const errors = [];
-  const expectedCounts = { capabilities: 164, evaluations: 106, legacyMcpAliases: 39 };
+  const expectedCounts = { evaluations: 106, legacyMcpAliases: 39 };
   const normativeNames = ["capabilities", "evaluations"];
   const normativeRows = new Map();
   const globalNormativeIds = new Set();

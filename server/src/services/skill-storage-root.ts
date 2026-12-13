@@ -11,7 +11,9 @@ export function isPaperclipRoleSkillFamily(name: string) {
 
 export function isConfiguredPaperclipCoreDirectory(directory: string | null) {
   const root = configuredSkillRoot();
-  return Boolean(root && directory && path.resolve(directory) === path.join(root, "paperclip"));
+  if (!root || !directory) return false;
+  const absolute = path.resolve(directory);
+  return absolute === path.join(root, "paperclip") || absolute === path.join(root, "soma-adp");
 }
 
 export function configuredSkillRoot() {
@@ -35,6 +37,13 @@ function within(root: string, candidate: string) {
   return candidate === root || candidate.startsWith(`${root}${path.sep}`);
 }
 
+function configuredSomaAdpBundleDir() {
+  const value = process.env.SOMA_ADP_BUNDLED_SKILL_DIR;
+  if (value === undefined) return null;
+  if (!path.isAbsolute(value)) throw new Error("SOMA_ADP_BUNDLED_SKILL_DIR must be an absolute directory path");
+  return path.resolve(value);
+}
+
 export async function assertConfiguredSkillPath(candidate: string, companyId?: string) {
   const root = configuredSkillRoot();
   if (!root) return;
@@ -45,6 +54,14 @@ export async function assertConfiguredSkillPath(candidate: string, companyId?: s
   if (!within(root, absolute)) throw deny();
   const realRoot = await fs.realpath(root);
   const realCandidate = await fs.realpath(absolute);
+  const bundleDir = configuredSomaAdpBundleDir();
+  const alias = path.join(root, "soma-adp");
+  if (bundleDir && within(alias, absolute)) {
+    // The release sets this one target. A changed alias or a link inside the
+    // package must never extend the configured skills boundary.
+    if (realCandidate !== path.join(bundleDir, path.relative(alias, absolute))) throw deny();
+    return;
+  }
   if (!within(realRoot, realCandidate)) throw deny();
   for (const [base, target] of [[root, absolute], [realRoot, realCandidate]]) {
     if (companyId && within(path.join(base, ".paperclip"), target)
@@ -67,26 +84,39 @@ export async function assertVisibleSkillImportPath(candidate: string, companyId:
   }
 }
 
-// The shared Paperclip skill is a package: its own SKILL.md plus optional
-// immediate child skills. Do not require an onboarding/catalog installation,
-// scan other departments, or fall back to an application-local skill copy.
+// Studio may expose the released Soma ADP package at a single configured alias.
+// Keep discovering separately assigned skills in the existing local package.
 export async function discoverConfiguredBundledSkillDirectories(companyId: string): Promise<string[] | null> {
   const root = configuredSkillRoot();
   if (!root) return null;
   await assertConfiguredSkillPath(root, companyId);
+  const bundleDir = configuredSomaAdpBundleDir();
+  const directories: string[] = [];
+  if (bundleDir) {
+    const alias = path.join(root, "soma-adp");
+    const skillFile = path.join(alias, "SKILL.md");
+    if (!(await fs.lstat(alias)).isSymbolicLink()) {
+      throw forbidden("The Soma ADP skill alias must point to the configured release directory");
+    }
+    await assertConfiguredSkillPath(alias, companyId);
+    await assertConfiguredSkillPath(skillFile, companyId);
+    if (!(await fs.lstat(skillFile)).isFile()) {
+      throw forbidden("The Soma ADP skill must contain a regular SKILL.md file");
+    }
+    directories.push(alias);
+  }
   const packageRoot = path.join(root, "paperclip");
   const packageStat = await fs.lstat(packageRoot).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return null;
     throw error;
   });
-  if (!packageStat) return [];
+  if (!packageStat) return directories;
   await assertConfiguredSkillPath(packageRoot, companyId);
   if (packageStat.isSymbolicLink() || !packageStat.isDirectory()) {
     throw forbidden("Configured Paperclip skill package must be a directory without symbolic links");
   }
-  const directories: string[] = [];
   const entries = await fs.readdir(packageRoot, { withFileTypes: true });
-  for (const directory of [packageRoot, ...entries.filter((entry) => !isPaperclipRoleSkillFamily(entry.name) && (entry.isDirectory() || entry.isSymbolicLink()))
+  for (const directory of [...(bundleDir ? [] : [packageRoot]), ...entries.filter((entry) => !isPaperclipRoleSkillFamily(entry.name) && (entry.isDirectory() || entry.isSymbolicLink()))
     .map((entry) => path.join(packageRoot, entry.name))]) {
     await assertConfiguredSkillPath(directory, companyId);
     if ((await fs.lstat(directory)).isSymbolicLink()) {

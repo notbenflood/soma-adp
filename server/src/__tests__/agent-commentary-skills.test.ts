@@ -30,7 +30,7 @@ describe("optional feedback skills are not defaults", () => {
 
   it("retains explicit optional names and mounts only available selected skills", async () => {
     const entries = [
-      { key: coreKey, runtimeName: "paperclip", source: fileURLToPath(new URL("../../../skills/paperclip", import.meta.url)) },
+      { key: coreKey, runtimeName: "soma-adp", source: fileURLToPath(new URL("../../../skills/soma-adp", import.meta.url)) },
     ];
     expect(resolveLegacyPaperclipDesiredSkillNames(
       { paperclipSkillSync: { desiredSkills: optionalKeys } }, entries,
@@ -48,7 +48,7 @@ describe("optional feedback skills are not defaults", () => {
     const staged = await stageCodexHomeForSync(codexHome, { runId: "selected-skills-test" });
     cleanup.push(staged);
     for (const skills of [join(codexHome, "skills"), join(claude.addDir, ".claude", "skills"), join(staged, "skills")]) {
-      expect(await readFile(join(skills, "paperclip", "SKILL.md"), "utf8")).toContain("# Paperclip Skill");
+      expect(await readFile(join(skills, "soma-adp", "SKILL.md"), "utf8")).toContain("# Soma ADP actions");
       const installed = await readdir(skills);
       expect(installed).not.toContain("complain");
       expect(installed).not.toContain("suggestion-box");
