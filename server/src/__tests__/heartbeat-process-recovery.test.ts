@@ -26,6 +26,7 @@ import { instanceSettingsService } from "../services/instance-settings.js";
 import { createHash, randomUUID } from "node:crypto";
 import { recordLegacyWorkspaceRestoreFailure, terminalizeLegacyExecution } from "../services/legacy-execution-recovery.js";
 import { issueService } from "../services/issues.js";
+import { queueIssueAssignmentWakeup } from "../services/issue-assignment-wakeup.js";
 import { getExecutionBlocker } from "../services/execution-blocker.js";
 import { adapterExecutionControls, createAdapterExecutionControl } from "../services/adapter-execution-control.js";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -13763,6 +13764,86 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       await heartbeat.drainActiveRunExecutions();
     },
   );
+
+  it("starts and resumes a Manager's Worker without a board comment after native task creation", async () => {
+    const companyId = randomUUID();
+    const managerId = randomUUID();
+    const workerId = randomUUID();
+    const userId = "responsible-user";
+    await seedRecoveryCompany(companyId, "NSTART");
+    await db.insert(agents).values(recoveryAgentRow(managerId, companyId, "Manager", "manager", "idle"));
+    await db.insert(agents).values({
+      ...recoveryAgentRow(workerId, companyId, "Worker", "worker", "idle"),
+      reportsTo: managerId,
+    });
+    const [parent] = await db.insert(issues).values({
+      companyId,
+      title: "Start work from the native task form",
+      description: "Review a fictional task.",
+      status: "todo",
+      assigneeAgentId: managerId,
+      createdByUserId: userId,
+      responsibleUserId: userId,
+    }).returning();
+    const heartbeat = heartbeatService(db);
+    mockAdapterExecute.mockResolvedValue({
+      exitCode: 0, signal: null, timedOut: false, errorMessage: null,
+      summary: "Worked on the assigned fixture.", provider: "test", model: "test-model",
+    });
+    await queueIssueAssignmentWakeup({
+      heartbeat, issue: parent!, reason: "issue_assigned", mutation: "create",
+      contextSource: "issue.create", requestedByActorType: "user", requestedByActorId: userId,
+    });
+    const parentRunId = await waitForValue(async () => (await selectRecoveryWakesByAgent(managerId))
+      .find(wake => wake.reason === "issue_assigned")?.runId);
+    if (!parentRunId) throw new Error("The native task assignment did not wake its Manager.");
+    const settledParent = await waitForRunToSettle(heartbeat, parentRunId);
+    expect(settledParent).toMatchObject({ status: "succeeded", activeIdentityContextId: expect.any(String) });
+    await heartbeat.waitForRunExecutionDrain(parentRunId);
+
+    const [child] = await db.insert(issues).values({
+      companyId,
+      parentId: parent!.id,
+      title: "Review assigned fixture",
+      status: "todo",
+      assigneeAgentId: workerId,
+      createdByAgentId: managerId,
+      responsibleUserId: userId,
+      originRunId: parentRunId,
+      originIdentityContextId: settledParent!.activeIdentityContextId,
+    }).returning();
+    await queueIssueAssignmentWakeup({
+      heartbeat, issue: child!, reason: "issue_assigned", mutation: "create",
+      contextSource: "issue.create", requestedByActorType: "agent", requestedByActorId: managerId,
+    });
+    const childRunId = await waitForValue(async () => (await selectRecoveryWakesByAgent(workerId))
+      .find(wake => wake.reason === "issue_assigned")?.runId);
+    if (!childRunId) throw new Error("The Manager's assignment did not wake its Worker.");
+    expect(await waitForRunToSettle(heartbeat, childRunId)).toMatchObject({ status: "succeeded" });
+    await heartbeat.waitForRunExecutionDrain(childRunId);
+
+    const [message] = await db.insert(issueComments).values({
+      companyId, issueId: child!.id, authorType: "agent", authorAgentId: managerId,
+      body: "Continue the assigned fixture.",
+    }).returning();
+    const followUp = await heartbeat.wakeup(workerId, {
+      source: "automation", triggerDetail: "system", reason: "issue_commented",
+      requestedByActorType: "agent", requestedByActorId: managerId,
+      payload: { issueId: child!.id, commentId: message!.id, mutation: "comment", resumeIntent: true },
+      contextSnapshot: {
+        issueId: child!.id, wakeCommentId: message!.id, source: "issue.comment", resumeIntent: true,
+      },
+    });
+    expect(followUp).toBeTruthy();
+    expect(await waitForRunToSettle(heartbeat, followUp!.id)).toMatchObject({ status: "succeeded" });
+    await heartbeat.waitForRunExecutionDrain(followUp!.id);
+    expect(mockAdapterExecute.mock.calls
+      .map(([input]) => input as { runId: string; agent: { id: string } })
+      .filter(input => input.agent.id === workerId)
+      .map(input => input.runId)).toEqual([childRunId, followUp!.id]);
+    expect(await selectRecoveryCommentsForIssue(child!.id)).not.toContainEqual(expect.objectContaining({ authorType: "user" }));
+    await heartbeat.drainActiveRunExecutions();
+  });
 
   it.each(["done", "open"] as const)("delivers child evidence to the CEO through native %s handoff", async (mode) => {
     const companyId = randomUUID();
