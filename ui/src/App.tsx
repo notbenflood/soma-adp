@@ -7,6 +7,7 @@ import { Navigate, Route, Routes, useActiveCompanyPrefix, useLocation, useParams
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/i18n";
 import { Layout } from "./components/Layout";
+import { CompanySettingsSidebar } from "./components/CompanySettingsSidebar";
 import { NewTaskPage } from "./pages/NewTaskPage";
 import { NEW_TASK_PATH, MOBILE_SIDEBAR_PARAM, shouldStartNewThread } from "./lib/mobile-launch";
 import { ConferenceRoomChatGate } from "./components/ConferenceRoomChatGate";
@@ -24,12 +25,13 @@ import { OnboardingWizardVariant } from "./components/OnboardingWizardVariant";
 import { CloudAccessGate } from "./components/CloudAccessGate";
 import { PaperclipLoading } from "./components/AnimatedPaperclipIcon";
 import { AGENT_FILTER_TABS } from "./lib/agent-filter-tabs";
-import { PROJECT_NAV_SETTINGS_REDIRECTS } from "./lib/shell-navigation";
+import { MOBILE_SETTINGS_PATH, PROJECT_NAV_SETTINGS_REDIRECTS } from "./lib/shell-navigation";
 import { ChatConnectorsExperimentalGate } from "./components/ChatConnectorsExperimentalGate";
 import { useChatConnectorsEnabled } from "./hooks/useChatConnectorsEnabled";
 import { canEnterAppsConnect } from "./pages/apps/app-connect-policy";
 import { NotFoundPage } from "./pages/NotFound";
 import { useCompany } from "./context/CompanyContext";
+import { useSidebar } from "./context/SidebarContext";
 import { useDialogActions, useDialogState } from "./context/DialogContext";
 import { loadLastTaskView, TASK_VIEW_PARAM, taskViewPath, type TaskViewKey } from "./lib/task-views";
 import {
@@ -151,6 +153,11 @@ function NavigationDashboard() {
   return slot ? <Navigate to={`/work/audit${location.search}${location.hash}`} replace /> : <Dashboard />;
 }
 
+function SettingsNavigationRoute() {
+  const { isMobile } = useSidebar();
+  return isMobile ? <CompanySettingsSidebar asPage /> : <CompanySettings />;
+}
+
 function boardRoutes() {
   return (
     <>
@@ -165,6 +172,7 @@ function boardRoutes() {
       <Route path="onboarding" element={<OnboardingRoutePage />} />
       <Route path="companies" element={<Companies />} />
       <Route path="company/settings" element={<CompanySettings />} />
+      <Route path={MOBILE_SETTINGS_PATH.slice(1)} element={<SettingsNavigationRoute />} />
       <Route path="company/settings/agent-roles" element={<AgentRoles />} />
       <Route path="company/settings/appearance" element={<AppearanceSettings />} />
       <Route path="company/settings/chat" element={<ChatSettings />} />

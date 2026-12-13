@@ -59,6 +59,7 @@ import { pinDocumentScrollToZero } from "../lib/pin-document-scroll";
 import {
   classifyShellRoute,
   getCompanyPathSegments,
+  MOBILE_SETTINGS_PATH,
   rememberContextualSidebarOrigin,
   type ContextualSidebarSurface,
 } from "../lib/shell-navigation";
@@ -128,6 +129,9 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
   const shellRoute = classifyShellRoute(location.pathname, companyPrefix);
   const isCompanySettingsRoute = shellRoute.builtInContextualSurface === "settings";
   const companyPathSegments = shellRoute.companySegments;
+  const mobileSettingsNavigation = isMobile
+    && `/${companyPathSegments.join("/").toLowerCase()}` === MOBILE_SETTINGS_PATH;
+  const showMobileSidebar = isMobile && !isCompanySettingsRoute;
   const isTaskDetailRoute = shellRoute.isTaskDetail;
   const { enabled: agentChatEnabled } = useAgentChatEnabled();
   const isAgentChatRoute = agentChatEnabled && companyPathSegments[0]?.toLowerCase() === "chats";
@@ -146,8 +150,8 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
   const isNewThreadRoute = isNewTaskRoute(location.pathname);
   const fillMobileDraft = isMobile && isNewThreadRoute;
   const fillMobileChat = isMobile && isTaskDetailRoute;
-  const fillMobileViewport = fillMobileDraft || fillMobileChat;
-  const mobileViewport = useVisualViewport(fillMobileViewport);
+  const fillMobileViewport = fillMobileDraft || fillMobileChat || mobileSettingsNavigation;
+  const mobileViewport = useVisualViewport(fillMobileDraft || fillMobileChat);
   const viewportStyle = mobileViewport ? {
     height: mobileViewport.height,
     ...(fillMobileChat && { top: mobileViewport.top }),
@@ -472,7 +476,9 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
   useKeyboardShortcuts({
     onNewIssue: () => openNewIssue(),
     onSearch: openSearch,
-    onToggleSidebar: toggleSidebar,
+    onToggleSidebar: () => {
+      if (!isMobile || showMobileSidebar) toggleSidebar();
+    },
     onTogglePanel: togglePanel,
     onShowShortcuts: () => setShortcutsOpen(true),
     onGoToInbox: () => navigate("/inbox"),
@@ -480,7 +486,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
 
   // Swipe gesture to open/close sidebar on mobile
   useEffect(() => {
-    if (!isMobile) return;
+    if (!showMobileSidebar) return;
 
     const EDGE_ZONE = 30; // px from left edge to start open-swipe
     const MIN_DISTANCE = 50; // minimum horizontal swipe distance
@@ -521,7 +527,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
       document.removeEventListener("touchstart", onTouchStart);
       document.removeEventListener("touchend", onTouchEnd);
     };
-  }, [isMobile, sidebarOpen, setSidebarOpen]);
+  }, [showMobileSidebar, sidebarOpen, setSidebarOpen]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -596,7 +602,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
       data-mobile-new-thread={fillMobileDraft ? "" : undefined}
       data-mobile-chat-viewport={fillMobileChat ? "" : undefined}
       style={viewportStyle}
-      data-mobile-sidebar-open={isMobile && sidebarOpen ? "" : undefined}
+      data-mobile-sidebar-open={showMobileSidebar && sidebarOpen ? "" : undefined}
       className={cn(
         "bg-background text-foreground pt-(--sz-safe-top)",
         // overflow-x-clip on mobile keeps a stray wide descendant from making the
@@ -616,7 +622,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
       <WorktreeBanner />
       <DevRestartBanner devServer={health?.devServer} />
       <div className={cn("min-h-0 flex-1", isMobile ? cn("w-full", fillMobileViewport && "flex flex-col") : "flex overflow-clip")}>
-        {isMobile ? (
+        {showMobileSidebar ? (
           <MobileSidebar
             open={sidebarOpen}
             onOpenChange={setSidebarOpen}
@@ -625,7 +631,6 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
               <SidebarAccountMenu
                 deploymentMode={health?.deploymentMode}
                 showLocalAppUpdates={health?.deploymentExposure === "private"}
-                forceExpanded={replacesPrimarySidebar}
                 mobileActions={
                   <>
                     <Button
@@ -672,13 +677,9 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
               />
             }
           >
-            {isCompanySettingsRoute && hasSecondarySidebar ? (
-              <SecondarySidebar>{secondarySidebar}</SecondarySidebar>
-            ) : (
-              <Sidebar showCompanyMenu={false}>{sidebarSections}</Sidebar>
-            )}
+            <Sidebar showCompanyMenu={false}>{sidebarSections}</Sidebar>
           </MobileSidebar>
-        ) : (
+        ) : !isMobile ? (
           <SidebarShell
             open={sidebarOpen}
             collapsed={designSandbox || replacesPrimarySidebar ? false : collapsed}
@@ -705,7 +706,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
               />
             </>}
           </SidebarShell>
-        )}
+        ) : null}
 
         {!isMobile && ((showsAdjacentSecondarySidebar && !keepsPrimarySidebar) || (designSandbox && replacesPrimarySidebar)) ? (
           <SecondarySidebar className="w-60 shrink-0">
@@ -714,13 +715,13 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
         ) : null}
 
         <div data-workspace-surface="primary" className={cn("flex min-w-0 flex-col", isMobile && !fillMobileViewport ? "w-full" : "h-full min-h-0 flex-1")}>
-          <div
+          {!mobileSettingsNavigation ? <div
             className={cn(
               !isMobile && useStreamlinedTaskDetailShell && "hidden",
               isMobile && "sticky top-0 z-20 shrink-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85",
             )}
           >
-            <BreadcrumbBar />
+            <BreadcrumbBar mobileSettingsDetail={isCompanySettingsRoute} />
             {isMobile && contextualAgentRef ? secondarySidebar : null}
             {isMobile && !isCompanySettingsRoute && !contextualAgentRef && hasSecondarySidebar ? (
               <Popover key={location.pathname}>
@@ -741,7 +742,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                 </PopoverContent>
               </Popover>
             ) : null}
-          </div>
+          </div> : null}
           <div className={cn(
             isMobile && !fillMobileViewport ? "block" : "flex flex-1 min-h-0",
             !isMobile && useStreamlinedTaskDetailShell && "streamlined-task-detail-surface",
@@ -763,7 +764,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
               ref={mainContentRef}
               tabIndex={-1}
               className={cn(
-                isNewThreadRoute ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none" : "flex-1 p-4 outline-none md:p-6",
+                isNewThreadRoute || mobileSettingsNavigation ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none" : "flex-1 p-4 outline-none md:p-6",
                 // The task thread owns its scrollable top spacing. Leaving the
                 // page shell's top padding in place creates a stationary dark
                 // strip below the breadcrumb while messages scroll behind it.
@@ -771,7 +772,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                 // Reserve the scrollbar gutter on desktop so pages whose height
                 // changes (e.g. switching skill-detail tabs) don't widen/shift
                 // when the vertical scrollbar appears or disappears (PAP-10907).
-                !isNewThreadRoute && (fillMobileChat
+                !isNewThreadRoute && !mobileSettingsNavigation && (fillMobileChat
                   ? "min-h-0 min-w-0 overflow-auto overscroll-contain pt-0 pb-0"
                   : isMobile ? "overflow-visible pb-(--tc-composer-hidden-nav-offset)"
                     : "overflow-auto [scrollbar-gutter:stable]"),

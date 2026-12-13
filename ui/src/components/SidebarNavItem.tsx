@@ -34,6 +34,7 @@ export function useSidebarNavExpanded() {
 interface SidebarNavItemProps {
   to: string;
   label: string;
+  state?: Record<string, unknown>;
   icon?: LucideIcon;
   /**
    * Pre-rendered icon element for rows whose icon isn't a plain Lucide
@@ -71,6 +72,7 @@ interface SidebarNavItemProps {
 export function SidebarNavItem({
   to,
   label,
+  state,
   icon: Icon,
   iconNode,
   end,
@@ -117,7 +119,7 @@ export function SidebarNavItem({
   const link = (
     <NavLink
       to={to}
-      state={SIDEBAR_SCROLL_RESET_STATE}
+      state={state ? { ...SIDEBAR_SCROLL_RESET_STATE, ...state } : SIDEBAR_SCROLL_RESET_STATE}
       end={end}
       aria-label={railAriaLabel}
       onClick={() => { if (isMobile) setSidebarOpen(false); }}

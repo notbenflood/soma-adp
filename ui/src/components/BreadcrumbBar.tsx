@@ -19,6 +19,8 @@ import { Fragment, useMemo, type ReactNode } from "react";
 import { PluginSlotOutlet, usePluginSlots } from "@/plugins/slots";
 import { PluginLauncherOutlet, usePluginLaunchers } from "@/plugins/launchers";
 import { cn } from "../lib/utils";
+import { MOBILE_SETTINGS_PATH } from "../lib/shell-navigation";
+import { MobileSettingsBackLink } from "./MobileSettingsBackLink";
 
 type GlobalToolbarContext = { companyId: string | null; companyPrefix: string | null };
 
@@ -54,7 +56,10 @@ function GlobalToolbar({
   );
 }
 
-export function BreadcrumbBar({ taskDetailLayout = false }: { taskDetailLayout?: boolean }) {
+export function BreadcrumbBar({ taskDetailLayout = false, mobileSettingsDetail = false }: {
+  taskDetailLayout?: boolean;
+  mobileSettingsDetail?: boolean;
+}) {
   const {
     breadcrumbs,
     breadcrumbHeader,
@@ -89,7 +94,9 @@ export function BreadcrumbBar({ taskDetailLayout = false }: { taskDetailLayout?:
     : null;
 
   if (isMobile) {
-    const sidebarButton = (
+    const sidebarButton = mobileSettingsDetail ? (
+      <MobileSettingsBackLink to={MOBILE_SETTINGS_PATH} parent="settings" />
+    ) : (
       <Button variant="ghost" size="icon" className="size-11 shrink-0" onClick={toggleSidebar} aria-label="Open sidebar">
         <Menu className="size-5" />
       </Button>
