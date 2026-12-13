@@ -33,13 +33,12 @@ describe("initial medium communication guidance", () => {
     expect(guidance).toContain("Protected approvals must be completed in Paperclip");
   });
 
-  it.each([false, true])("requires public links for created Slack tasks (DM: %s)", (isDirectMessage) => {
+  it.each([false, true])("uses public task links in Slack when the recipient needs them (DM: %s)", (isDirectMessage) => {
     const guidance = buildChatCommunicationGuidance({ provider: "slack", isDirectMessage });
-    expect(guidance).toContain("include a clickable link to each created task");
-    expect(guidance).toContain("task identifier or title as the link text");
-    expect(guidance).toContain("public task URL returned by Paperclip tools or supplied in task context");
-    expect(guidance).toContain("never guess a URL");
-    expect(guidance).toContain("If no public task URL is available, say that the link is unavailable");
+    expect(guidance).toContain("If the recipient needs to open a task or asks for its link");
+    expect(guidance).toContain("use its title and the public task URL supplied by Soma");
+    expect(guidance).toContain("Never guess a URL");
+    expect(guidance).toContain("If the URL is unavailable, say so");
   });
 
   it.each(CHAT_PROVIDERS.filter((provider) => provider !== "slack" && provider !== "speko"))("leaves %s unchanged", (provider) => {

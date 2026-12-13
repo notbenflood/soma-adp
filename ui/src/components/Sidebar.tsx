@@ -108,7 +108,7 @@ export function Sidebar({ children, showCompanyMenu = true }: { children?: React
       <SidebarNavigation>
         <div className={primarySidebarStyles.group}>
           {/* New Task button aligned with nav items */}
-          {(() => {
+          {!isMobile && (() => {
             const newTaskButton = (
               <button
                 onClick={() => openNewIssue()}
@@ -135,7 +135,7 @@ export function Sidebar({ children, showCompanyMenu = true }: { children?: React
               width; a nav row also keeps search reachable from the
               collapsed rail, where the old header icon was dropped entirely.
               Cmd/Ctrl+K remains the keyboard path (command palette). */}
-          <SidebarNavItem to="/search" label="Search" icon={Search} />
+          {!isMobile && <SidebarNavItem to="/search" label="Search" icon={Search} />}
           <SidebarNavItem to="/dashboard" label="Dashboard" icon={LayoutDashboard} liveCount={liveRunCount} />
           {agentChatEnabled && !chatRail ? <SidebarNavItem to="/chats" label="Chat" icon={MessageCircle} /> : null}
           {showStatusCards ? (

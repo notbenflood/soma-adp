@@ -2,7 +2,7 @@ import { MobileSidebar } from "./MobileSidebar";
 import { Search, SquarePen } from "lucide-react";
 import { Button } from "./ui/button";
 import { isNewTaskRoute } from "@/lib/mobile-launch";
-import { useVisualViewportHeight } from "@/hooks/useMobileEntityPickerViewportStyle";
+import { useVisualViewport } from "@/hooks/useMobileEntityPickerViewportStyle";
 import { useTrackSettingsReturnLocation } from "@/hooks/useSettingsReturnLocation";
 import { useDesignSandbox } from "@/context/DesignSandboxContext";
 import { DesignSandboxSidebar } from "./DesignSandboxSidebar";
@@ -144,7 +144,14 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
       : null;
   const isNewThreadRoute = isNewTaskRoute(location.pathname);
   const fillMobileDraft = isMobile && isNewThreadRoute;
-  const draftViewportHeight = useVisualViewportHeight(fillMobileDraft);
+  const fillMobileChat = isMobile && isTaskDetailRoute;
+  const fillMobileViewport = fillMobileDraft || fillMobileChat;
+  const mobileViewport = useVisualViewport(fillMobileViewport);
+  const viewportStyle = mobileViewport ? {
+    height: mobileViewport.height,
+    ...(fillMobileChat && { top: mobileViewport.top }),
+    "--tc-visual-viewport-height": `${mobileViewport.height}px`,
+  } : undefined;
   useLayoutEffect(() => {
     syncThemeColor();
   }, [isMobile, isNewThreadRoute, sidebarOpen]);
@@ -581,7 +588,8 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
     <ChatSetupSidebarProvider>
       <div
       data-mobile-new-thread={fillMobileDraft ? "" : undefined}
-      style={fillMobileDraft && draftViewportHeight !== null ? { height: draftViewportHeight } : undefined}
+      data-mobile-chat-viewport={fillMobileChat ? "" : undefined}
+      style={viewportStyle}
       data-mobile-sidebar-open={isMobile && sidebarOpen ? "" : undefined}
       className={cn(
         "bg-background text-foreground pt-(--sz-safe-top)",
@@ -589,7 +597,8 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
         // whole viewport scroll horizontally. clip (not hidden) leaves overflow-y
         // computed as visible, so native body scroll + the sticky breadcrumb keep
         // working.
-        isMobile && !fillMobileDraft ? "min-h-dvh overflow-x-clip" : "flex h-dvh flex-col overflow-clip",
+        isMobile && !fillMobileViewport ? "min-h-dvh overflow-x-clip" : "flex h-dvh flex-col overflow-clip",
+        fillMobileChat && "fixed inset-x-0 top-0",
       )}
       >
       <a
@@ -600,21 +609,47 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
       </a>
       <WorktreeBanner />
       <DevRestartBanner devServer={health?.devServer} />
-      <div className={cn("min-h-0 flex-1", isMobile ? cn("w-full", fillMobileDraft && "flex flex-col") : "flex overflow-clip")}>
+      <div className={cn("min-h-0 flex-1", isMobile ? cn("w-full", fillMobileViewport && "flex flex-col") : "flex overflow-clip")}>
         {isMobile ? (
           <MobileSidebar
             open={sidebarOpen}
             onOpenChange={setSidebarOpen}
             organizationSelector={<SidebarCompanyMenu />}
-            headerActions={hasSecondarySidebar ? <>
-              <Button type="button" variant="ghost" size="icon" className="size-11" aria-label="Search" onClick={() => navigate("/search")}><Search className="size-5" /></Button>
-              <Button type="button" variant="ghost" size="icon" className="size-11" aria-label="New task" onClick={() => openNewIssue()}><SquarePen className="size-5" /></Button>
-            </> : undefined}
             footer={
               <SidebarAccountMenu
                 deploymentMode={health?.deploymentMode}
                 showLocalAppUpdates={health?.deploymentExposure === "private"}
                 forceExpanded={replacesPrimarySidebar}
+                mobileActions={
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-11 shrink-0 text-muted-foreground"
+                      aria-label="New task"
+                      onClick={() => {
+                        setSidebarOpen(false);
+                        openNewIssue();
+                      }}
+                    >
+                      <SquarePen className="size-5" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-11 shrink-0 text-muted-foreground"
+                      aria-label="Search"
+                      onClick={() => {
+                        setSidebarOpen(false);
+                        navigate("/search");
+                      }}
+                    >
+                      <Search className="size-5" aria-hidden="true" />
+                    </Button>
+                  </>
+                }
               />
             }
           >
@@ -659,17 +694,17 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
           </SecondarySidebar>
         ) : null}
 
-        <div data-workspace-surface="primary" className={cn("flex min-w-0 flex-col", isMobile && !fillMobileDraft ? "w-full" : "h-full min-h-0 flex-1")}>
+        <div data-workspace-surface="primary" className={cn("flex min-w-0 flex-col", isMobile && !fillMobileViewport ? "w-full" : "h-full min-h-0 flex-1")}>
           <div
             className={cn(
               !isMobile && useStreamlinedTaskDetailShell && "hidden",
-              isMobile && "sticky top-0 z-20 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85",
+              isMobile && "sticky top-0 z-20 shrink-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85",
             )}
           >
             <BreadcrumbBar />
           </div>
           <div className={cn(
-            isMobile && !fillMobileDraft ? "block" : "flex flex-1 min-h-0",
+            isMobile && !fillMobileViewport ? "block" : "flex flex-1 min-h-0",
             !isMobile && useStreamlinedTaskDetailShell && "streamlined-task-detail-surface",
           )}>
             {!isMobile && keepsPrimarySidebar ? (
@@ -697,9 +732,10 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                 // Reserve the scrollbar gutter on desktop so pages whose height
                 // changes (e.g. switching skill-detail tabs) don't widen/shift
                 // when the vertical scrollbar appears or disappears (PAP-10907).
-                !isNewThreadRoute && (isMobile
-                  ? "overflow-visible pb-(--tc-composer-hidden-nav-offset)"
-                  : "overflow-auto [scrollbar-gutter:stable]"),
+                !isNewThreadRoute && (fillMobileChat
+                  ? "min-h-0 min-w-0 overflow-auto overscroll-contain pt-0 pb-0"
+                  : isMobile ? "overflow-visible pb-(--tc-composer-hidden-nav-offset)"
+                    : "overflow-auto [scrollbar-gutter:stable]"),
               )}
             >
               {hasUnknownCompanyPrefix ? (

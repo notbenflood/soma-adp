@@ -1062,7 +1062,7 @@ describe("chat prompt policy", () => {
       expect(prompt).not.toContain("Pre-boundary summary");
       expect(prompt).not.toContain("old-approved-plan");
       expect(prompt).not.toContain("Implement the accepted plan on this issue");
-      expect(prompt).toContain("Create and link each task before claiming it exists");
+      expect(prompt).toContain("Verify that the handoff and its source relationship were saved before reporting it");
     },
   );
 });

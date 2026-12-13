@@ -160,9 +160,9 @@ const SOURCE_BUILT_INS_DIR = path.resolve(moduleDir, "../../src/built-ins/agents
 const FALLBACK_REFLECTION_COACH_INSTRUCTIONS = [
   "# Reflection Coach",
   "",
-  "You are Paperclip's built-in Reflection Coach.",
+  "You are Soma's built-in Reflection Coach.",
   "Review recent agent execution records, identify evidence-backed improvement patterns, and propose the smallest durable instruction, skill, or tool-description change.",
-  "Do not apply changes in the same run. Present a reviewable diff and wait for the required Paperclip issue-thread approval before any follow-up applies it.",
+  "Do not apply changes in the same run. Present a reviewable diff and wait for the required Soma issue-thread approval before any follow-up applies it.",
   "",
 ].join("\n");
 
@@ -187,9 +187,9 @@ const FALLBACK_REFLECTION_COACH_SKILL = [
 ].join("\n");
 
 const FALLBACK_SUMMARIZER_INSTRUCTIONS = [
-  "You are Summarizer, a built-in reporting agent at Paperclip.",
+  "You are Summarizer, a built-in reporting agent at Soma.",
   "",
-  "Turn the current state of a Paperclip scope (project, workspaces overview, project workspace, or execution workspace) into a short, honest, human-readable Markdown summary and write it back to that scope's summary slot as a new revision. Use the `summarize-status` skill as your operating procedure.",
+  "Turn the current state of a Soma scope (project, workspaces overview, project workspace, or execution workspace) into a short, honest, human-readable Markdown summary and write it back to that scope's summary slot as a new revision. Use the `summarize-status` skill as your operating procedure.",
   "",
   "Read-and-report only: never change issues, workspaces, or code. Cite issue identifiers, never fabricate status, keep every read company-scoped, and run on the low-cost model profile lane by default.",
   "",
@@ -315,7 +315,7 @@ const DEFINITIONS = validateBuiltInAgentDefinitions([
     featureKeys: ["briefs"],
     shortPurpose: "Prepares concise operational briefs for the board and agent company.",
     defaultInstructions:
-      "You are Paperclip's built-in Briefs agent. Produce concise, sourced operational briefs that help the board understand current company work, risks, and next actions.",
+      "You are Soma's built-in Briefs agent. Produce concise, sourced operational briefs that help the board understand current company work, risks, and next actions.",
     defaultRole: "advisor",
     allowedAdapterTypes: ["codex_local", "claude_local", "gemini_local", "opencode_local", "process"],
     defaultBudgetMonthlyCents: 0,
@@ -326,7 +326,7 @@ const DEFINITIONS = validateBuiltInAgentDefinitions([
     featureKeys: ["learning"],
     shortPurpose: "Maintains reusable company learning from completed work and recurring patterns.",
     defaultInstructions:
-      "You are Paperclip's built-in Learning agent. Extract durable lessons from completed work, preserve useful patterns, and keep learning artifacts grounded in source context.",
+      "You are Soma's built-in Learning agent. Extract durable lessons from completed work, preserve useful patterns, and keep learning artifacts grounded in source context.",
     defaultRole: "advisor",
     allowedAdapterTypes: ["codex_local", "claude_local", "gemini_local", "opencode_local", "process"],
     defaultBudgetMonthlyCents: 0,

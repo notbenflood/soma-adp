@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { agentWakeupRequests, agents, chatConversations, chatEndpoints, chatMessageLinks, closeRegisteredClients, companies, createDb, heartbeatRuns, issueComments, issues, runIdentityContexts, toolApplications, toolConnections } from "@paperclipai/db";
+import { agentWakeupRequests, agents, chatConversations, chatEndpoints, chatMessageLinks, closeRegisteredClients, companies, createDb, heartbeatRuns, issueComments, issues, routineRuns, routines, runIdentityContexts, toolApplications, toolConnections } from "@paperclipai/db";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { boundRunIssueId, boundRunIssueIdSql } from "../run-task-binding.js";
 import { chatRunSourceMessageId } from "./run-origin.js";
@@ -221,6 +221,46 @@ const support = externalTestDatabaseUrl ? { supported: true } : await getEmbedde
     }).returning();
     await db.update(heartbeatRuns).set({ wakeupRequestId: creationWake!.id }).where(eq(heartbeatRuns.id, parentRun!.id));
     expect(await chatRunSourceMessageId(db, f.run, options)).toBeNull();
+  });
+
+  it("starts a routine task's Worker without granting chat authority", async () => {
+    const f = await fixture();
+    const [manager] = await db.insert(agents).values({
+      companyId: f.company.id, name: "Routine manager", role: "manager", adapterType: "codex_local",
+    }).returning();
+    const [routine] = await db.insert(routines).values({
+      companyId: f.company.id, title: "Review fixture results", assigneeAgentId: manager!.id,
+      responsibleUserId: "requester",
+    }).returning();
+    const [parent] = await db.insert(issues).values({
+      companyId: f.company.id, title: "Routine task", assigneeAgentId: manager!.id,
+      originKind: "routine_execution", originId: routine!.id, responsibleUserId: "requester",
+    }).returning();
+    const [routineRun] = await db.insert(routineRuns).values({
+      companyId: f.company.id, routineId: routine!.id, source: "manual", status: "failed",
+      linkedIssueId: parent!.id, responsibleUserId: "requester",
+    }).returning();
+    await db.update(issues).set({ originRunId: routineRun!.id }).where(eq(issues.id, parent!.id));
+    await db.update(issues).set({ parentId: parent!.id }).where(eq(issues.id, f.issue.id));
+    const [parentRun] = await db.insert(heartbeatRuns).values({
+      companyId: f.company.id, agentId: manager!.id, nativeIssueId: parent!.id,
+      status: "succeeded", responsibleUserId: "requester", invocationSource: "assignment",
+      contextSnapshot: { source: "routine.dispatch" },
+    }).returning();
+    const [wake] = await db.insert(agentWakeupRequests).values({
+      companyId: f.company.id, agentId: manager!.id, runId: parentRun!.id,
+      source: "assignment", reason: "issue_assigned", payload: { issueId: parent!.id, mutation: "create" },
+    }).returning();
+    await db.update(heartbeatRuns).set({ wakeupRequestId: wake!.id }).where(eq(heartbeatRuns.id, parentRun!.id));
+    await db.update(runIdentityContexts).set({ runId: parentRun!.id, messageId: null })
+      .where(eq(runIdentityContexts.id, f.origin.id));
+
+    const options = { provider: "github", allowLegacyWakeComment: true } as const;
+    expect(await chatRunSourceMessageId(db, f.run, options)).toBeNull();
+    await db.update(routineRuns).set({ linkedIssueId: null }).where(eq(routineRuns.id, routineRun!.id));
+    await expect(chatRunSourceMessageId(db, f.run, options)).rejects.toMatchObject({
+      status: 403, details: { code: "chat_run_provenance_denied" },
+    });
   });
 
   it.each(["task", "agent", "company", "requester", "missing-parent", "pending-parent", "pending-current", "cycle"])(

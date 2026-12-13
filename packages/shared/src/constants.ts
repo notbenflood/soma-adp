@@ -207,7 +207,8 @@ export const PROJECT_IMAGE_NAMES = [
 export type ProjectImageName = (typeof PROJECT_IMAGE_NAMES)[number];
 
 export const PROJECT_FULL_SQUARE = "square";
-export const PROJECT_APPEARANCE_VALUES = [...PROJECT_ICON_NAMES, PROJECT_FULL_SQUARE, ...PROJECT_IMAGE_NAMES] as const;
+export const PROJECT_SHARP_SQUARE = "sharp-square";
+export const PROJECT_APPEARANCE_VALUES = [...PROJECT_ICON_NAMES, PROJECT_SHARP_SQUARE, PROJECT_FULL_SQUARE, ...PROJECT_IMAGE_NAMES] as const;
 
 export const ISSUE_STATUSES = [
   "backlog",

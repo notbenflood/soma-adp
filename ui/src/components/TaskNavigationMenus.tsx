@@ -9,12 +9,13 @@ import type { TaskNavigationModel } from "@paperclipai/plugin-sdk/ui";
 import { SidebarSection, SidebarSectionHeader } from "./SidebarSection";
 import { SidebarNavItem } from "./SidebarNavItem";
 import { ProjectGlyph } from "./ProjectTile";
+import { isFullProjectSquare } from "@/lib/project-icons";
 import { Collapsible } from "./ui/collapsible";
 import { useSidebarSectionOpen } from "@/hooks/useSidebarSectionOpen";
 import { Search, CircleCheck, ListChecks, CircleDot, ClipboardCheck, Repeat, Package, Layers, Target, GitBranch, LayoutGrid, MessagesSquare, History, SquarePen, ChevronRight, Circle, Check, Ban, Diamond, Play, Pause, Clock, TriangleAlert, LoaderCircle } from "lucide-react";
 import { applyTaskTreeControl } from "@/lib/task-tree-actions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ISSUE_STATUSES, PROJECT_FULL_SQUARE, type SidebarIssue, type Project } from "@paperclipai/shared";
+import { ISSUE_STATUSES, type SidebarIssue, type Project } from "@paperclipai/shared";
 import { MoreVertical, Pencil, Plus } from "lucide-react";
 import { issuesApi } from "@/api/issues";
 import { projectsApi } from "@/api/projects";
@@ -302,7 +303,7 @@ export function nativeNavigationProjectIcon(project: Project) {
     <ProjectGlyph
       icon={project.icon}
       className="h-4 w-4 shrink-0"
-      style={project.icon === PROJECT_FULL_SQUARE && project.color ? { color: project.color } : undefined}
+      style={isFullProjectSquare(project.icon) && project.color ? { color: project.color } : undefined}
     />
   );
 }

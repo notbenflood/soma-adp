@@ -61,8 +61,8 @@ interface EnvironmentDescriptor {
 
 const localEnvironmentDescriptor: EnvironmentDescriptor = {
   label: "Local",
-  detail: "Paperclip host",
-  title: "Local - Paperclip host",
+  detail: "Soma ADP host",
+  title: "Local - Soma ADP host",
 };
 
 const loadingEnvironmentDescriptor: EnvironmentDescriptor = {
@@ -145,11 +145,11 @@ function describeEnvironment(
   capabilities?: EnvironmentCapabilities | null,
 ): EnvironmentDescriptor {
   const detail = isPlatformManagedEnvironment(environment)
-    ? "Managed by Paperclip"
+    ? "Managed by Soma ADP"
     : environment.driver === "sandbox"
       ? `${getSandboxProviderLabel(environment, capabilities)} sandbox provider`
       : environment.driver === "local"
-        ? "Paperclip host"
+        ? "Soma ADP host"
         : formatEnvironmentDriver(environment.driver);
 
   return {

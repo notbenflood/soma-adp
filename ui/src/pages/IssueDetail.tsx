@@ -1446,7 +1446,7 @@ const IssueDetailChatTab = memo(function IssueDetailChatTab({
     null;
   // Do not briefly select queue behavior from the current assignee while the
   // authoritative active-run lookup is still loading. The active runtime owns
-  // the protocol: native Paperclip turns can steer in place, while legacy
+  // the protocol: native Soma ADP turns can steer in place, while legacy
   // adapters expose the same composer queue with an interrupt fallback.
   const runtimeSelectionKnown =
     liveRunsFetched && (!activeRunQueryEnabled || activeRunFetched);
@@ -2352,7 +2352,7 @@ const IssueDetailChatTab = memo(function IssueDetailChatTab({
         if (code === "queued_comment_already_dispatching") {
           pushToast({
             title: "Message is already being sent",
-            body: "The continuation started before the discard was confirmed, so Paperclip could not unsend it.",
+            body: "The continuation started before the discard was confirmed, so Soma ADP could not unsend it.",
             tone: "error",
             ttlMs: 15_000,
             dedupeKey: `queued-comment-already-dispatching:${issueId}:${commentId}`,
@@ -2551,8 +2551,8 @@ const IssueDetailChatTab = memo(function IssueDetailChatTab({
                   }
                 : undefined
             }
-            stopRunLabel={grokWork ? "Stop Paperclip work" : "Pause work"}
-            stoppingRunLabel={grokWork ? "Stopping Paperclip work…" : "Pausing..."}
+            stopRunLabel={grokWork ? "Stop Soma ADP work" : "Pause work"}
+            stoppingRunLabel={grokWork ? "Stopping Soma ADP work…" : "Pausing..."}
             stopRunVariant={grokWork ? "stop" : "pause"}
             runFinalizationActions={runFinalizationActions}
             onAcceptInteraction={onAcceptInteraction}
@@ -2584,7 +2584,7 @@ const IssueDetailChatTab = memo(function IssueDetailChatTab({
               tryAgainNoLiveExecutionPathPending
             }
             footer={grokWork || stopGrokWork.error || classicQueuedDeliveryError ? <>
-              {grokWork && <p className="text-xs text-muted-foreground">Runs in Grok Bot · Usage not reported. Stop Paperclip work revokes this session’s authority; remote execution may continue. Open the Grok Bot desktop app to inspect it.</p>}
+              {grokWork && <p className="text-xs text-muted-foreground">Runs in Grok Bot · Usage not reported. Stop Soma ADP work revokes this session’s authority; remote execution may continue. Open the Grok Bot desktop app to inspect it.</p>}
               {stopGrokWork.error && <p role="alert" className="text-sm text-destructive">{stopGrokWork.error.message}</p>}
               {classicQueuedDeliveryError && <p role="status" className="text-sm text-destructive">{classicQueuedDeliveryError}</p>}
               {footer}
@@ -3706,12 +3706,17 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     onArrival: registerArtifactTab,
   });
   const toggleTaskSidePanel = useCallback(() => {
+    if (isMobile) {
+      setMobilePropsOpen(open => !open);
+      return;
+    }
     if (!panelVisible || suppressPanelUntilPlan) {
       openTaskSidePanel();
       return;
     }
     setPanelVisible(false);
   }, [
+    isMobile,
     openTaskSidePanel,
     panelVisible,
     setPanelVisible,
@@ -5342,13 +5347,15 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     }
 
     setBreadcrumbPanelControl({
-      open: panelVisible && !suppressPanelUntilPlan,
+      open: isMobile ? mobilePropsOpen : panelVisible && !suppressPanelUntilPlan,
       onToggle: toggleTaskSidePanel,
     });
 
     return () => setBreadcrumbPanelControl(null);
   }, [
     issue?.id,
+    isMobile,
+    mobilePropsOpen,
     panelVisible,
     setBreadcrumbPanelControl,
     suppressPanelUntilPlan,
@@ -6778,7 +6785,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
   // page flow, in their original order relative to the alert banners.
   const ancestorsNav =
     null;
-  // Creation provenance ("Created from PAP-168 by Paperclip QA"). Distinct from
+  // Creation provenance ("Created from PAP-168 by Soma ADP QA"). Distinct from
   // the parent chain above; the streamlined Tasks tab renders it instead.
   const createdFromNote =
     null;
@@ -7183,21 +7190,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
         primaryLabel={conversation ? "Chat" : "Task"}
         mobile={isMobile}
       >
-        <div
-          data-task-chat-shell={""}
-          className={
-            isMobile
-                ? // Mobile shell scrolls the DOCUMENT (main is overflow-visible,
-                  // auto height) — the thread renders in normal flow (PAP-360).
-                  "flex w-full flex-col gap-6"
-                : // Fill main exactly so the outer page never scrolls — the
-                  // thread's own viewport is the only scroll surface.
-                  // Keep status banners close to the transcript. A full section
-                  // gap here shortens the pinned message viewport enough to
-                  // leave its first visible bubble sliced at the top edge.
-                  "flex h-full min-h-0 w-full flex-col gap-3"
-          }
-        >
+        <div data-task-chat-shell="" className="flex h-full min-h-0 w-full flex-col gap-3">
           {/* Parent chain breadcrumb (redesign: rendered inside the thread viewport) */}
 
           <OperatorBlockerAction
@@ -7290,11 +7283,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
           <Tabs
             value={resolvedDetailTab}
             onValueChange={setDetailTab}
-            className={
-              isMobile
-                  ? undefined
-                  : "min-h-0 flex-1"
-            }
+            className="min-h-0 flex-1"
           >
             {issuePluginTabItems.length > 0 && (
               <TabsList aria-label="Task views">
@@ -7310,11 +7299,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
             <TabsContent
               data-testid="issue-detail-content"
               value="chat"
-              className={
-                isMobile
-                    ? undefined
-                    : "flex min-h-0 flex-col"
-              }
+              className="flex min-h-0 flex-col"
             >
               {resolvedDetailTab === "chat" ? (
                 <WorkspaceBaseRefRecoveryProvider issue={issue} agentMap={agentMap} onRepaired={() => { invalidateIssueDetail(); invalidateIssueCollections(); }}

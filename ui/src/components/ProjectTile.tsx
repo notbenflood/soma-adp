@@ -1,22 +1,22 @@
 import { cn } from "../lib/utils";
 import { useId, type CSSProperties } from "react";
-import { PROJECT_FULL_SQUARE, type ProjectIconName } from "@paperclipai/shared";
-import { getProjectIcon, getProjectImage, projectImageUrl } from "../lib/project-icons";
+import { PROJECT_SHARP_SQUARE, type ProjectIconName } from "@paperclipai/shared";
+import { getProjectIcon, getProjectImage, isFullProjectSquare, projectImageUrl } from "../lib/project-icons";
 
 export function ProjectGlyph({ icon, className, style }: {
   icon?: string | null;
   className?: string;
   style?: CSSProperties;
 }) {
-  if (icon === PROJECT_FULL_SQUARE) {
-    return <span className={cn("inline-block rounded-sm bg-current", className)} style={style} aria-hidden="true" />;
+  if (isFullProjectSquare(icon)) {
+    return <span className={cn("inline-block bg-current", icon === PROJECT_SHARP_SQUARE ? "rounded-none" : "rounded-sm", className)} style={style} aria-hidden="true" />;
   }
   const image = getProjectImage(icon);
   if (image) {
     const src = projectImageUrl(image.name);
-    return image.mask
-      ? <MaskedProjectImage src={src} icon={image.mask} className={className} />
-      : <img src={src} alt="" className={cn("rounded-sm object-cover", className)} />;
+    return isFullProjectSquare(image.shape)
+      ? <img src={src} alt="" className={cn("object-cover", image.shape === PROJECT_SHARP_SQUARE ? "rounded-none" : "rounded-sm", className)} />
+      : <MaskedProjectImage src={src} icon={image.shape} className={className} />;
   }
   const Icon = getProjectIcon(icon);
   return <Icon className={className} style={style} aria-hidden="true" />;
@@ -68,8 +68,9 @@ export interface ProjectTileProps {
 
 export function ProjectTile({ color, icon, size = "md", className }: ProjectTileProps) {
   const dims = SIZE_STYLES[size];
-  const square = icon === PROJECT_FULL_SQUARE;
-  const fillsTile = square || Boolean(getProjectImage(icon));
+  const square = isFullProjectSquare(icon);
+  const image = getProjectImage(icon);
+  const fillsTile = square || Boolean(image);
   const tinted = !fillsTile && Boolean(color);
 
   return (
@@ -78,6 +79,7 @@ export function ProjectTile({ color, icon, size = "md", className }: ProjectTile
       className={cn(
         "inline-flex shrink-0 items-center justify-center",
         dims.box,
+        (icon === PROJECT_SHARP_SQUARE || image?.shape === PROJECT_SHARP_SQUARE) && "rounded-none",
         fillsTile && "overflow-hidden",
         tinted ? "text-white" : "bg-muted text-muted-foreground",
         className,

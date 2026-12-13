@@ -328,7 +328,7 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
   const splitLabel = `Show ${primaryLabel.toLowerCase()} beside browser`;
   return (
     <Tabs value={selected} activationMode="manual" onValueChange={selectTab}
-      className={cn("w-full min-w-0 gap-0", !mobile && "h-full min-h-0")}>
+      className="h-full min-h-0 w-full min-w-0 gap-0">
       <div className="flex shrink-0 items-center gap-1 border-b border-border px-1">
         <TabsList ref={tabListRef} aria-label="Task workspace" className="min-w-0 justify-start gap-1 bg-transparent px-0">
           <TabsTrigger value={primaryTab} className="shrink-0 flex-none gap-2 rounded-md" onClick={showPrimaryPane}>
@@ -373,8 +373,7 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
       {view.ended && !browserVisible && <p role="status" className="shrink-0 px-2 py-1 text-xs text-muted-foreground">The browser session ended.</p>}
       {hostUnavailable && !error && <p role="status" className="shrink-0 px-2 py-1 text-xs text-muted-foreground">Browser host unavailable.</p>}
       {error && <p role="alert" className="shrink-0 px-2 py-1 text-xs text-destructive">{error}</p>}
-      <div className={cn("relative flex min-w-0 flex-col", !mobile && "min-h-0 flex-1 flex-row",
-        mobile && browserVisible && "h-(--sz-85vh)")}>
+      <div className={cn("relative flex min-h-0 min-w-0 flex-1", mobile ? "flex-col" : "flex-row")}>
         <TabsContent value={primaryTab} forceMount
           inert={browserVisible && !showSplit}
           className={cn("min-h-0 min-w-0", browserVisible && !showSplit && (mobile ? "hidden" : "invisible"),

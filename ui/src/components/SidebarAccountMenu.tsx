@@ -1,5 +1,5 @@
 import { useCompany } from "@/context/CompanyContext";
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
@@ -33,11 +33,12 @@ import { SidebarServerInfo } from "./SidebarServerInfo";
 import { TruncatedText } from "./TruncatedText";
 
 const INVITES_PATH = "/company/settings/members?tab=invites";
-const DOCS_URL = "https://docs.paperclip.ing/";
+const DOCS_URL = "https://github.com/notbenflood/soma-adp#readme";
 const mobileFooterControl = "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 
 interface SidebarAccountMenuProps {
   showLocalAppUpdates?: boolean;
+  mobileActions?: ReactNode;
   deploymentMode?: DeploymentMode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -127,6 +128,7 @@ export function SidebarAccountMenu({
   onOpenChange,
   forceExpanded = false,
   showLocalAppUpdates = false,
+  mobileActions,
   shadow,
 }: SidebarAccountMenuProps) {
   const { selectedCompanyId } = useCompany();
@@ -204,6 +206,7 @@ export function SidebarAccountMenu({
             </PopoverTrigger>
             {isMobile ? (
               <>
+                {mobileActions}
                 {selectedCompanyId ? (
                   <Link to="/costs" onClick={closeNavigationChrome} aria-label="Usage" className={mobileFooterControl}>
                     <BarChart3 className="size-5" aria-hidden="true" />

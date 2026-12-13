@@ -1133,7 +1133,7 @@ describe("agent skill routes", () => {
       .post("/api/companies/company-1/agents")
       .send({
         name: "Engineer",
-        role: "engineer",
+        role: "worker",
         adapterType: "claude_local",
         runner: "legacy",
         adapterConfig: {},
@@ -1145,11 +1145,11 @@ describe("agent skill routes", () => {
       expect(mockAgentInstructionsService.materializeManagedBundle).toHaveBeenCalledWith(
         expect.objectContaining({
           id: createdAgentId,
-          role: "engineer",
+          role: "worker",
           adapterType: "claude_local",
         }),
         expect.objectContaining({
-          "AGENTS.md": "You are an agent in a Paperclip company.\n",
+          "AGENTS.md": "You are an agent in a Soma company.\n",
         }),
         { entryFile: "AGENTS.md", replaceExisting: false },
       );

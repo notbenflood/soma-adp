@@ -2485,16 +2485,16 @@ function renderPaperclipWakePromptBody(
           "",
           "Continue the original provider request using the newly resolved answer or confirmation.",
           "Preserve and obey the original source comment's formatting and exact-output constraints literally. If it requests exact text or a token only, the externally visible response must contain exactly that and nothing else.",
-          "Use internal Paperclip tools to satisfy the task lifecycle, including marking the task done when its requested work is complete. Exact-output constraints apply to provider-visible prose, not necessary internal tool calls; perform those calls without narrating them.",
-          "Do not narrate answer receipt, interaction IDs, Paperclip workflow, delegation, task status, or closure unless the original user explicitly requested it.",
+          "Use the internal Soma tools to satisfy the task lifecycle, including marking the task done when its requested work is complete. Exact-output constraints apply to provider-visible prose, not necessary internal tool calls; perform those calls without narrating them.",
+          "Do not narrate answer receipt, interaction IDs, Soma workflow, delegation, task status, or closure unless the original user explicitly requested it.",
           "",
         ]
       : [];
   const lines = resumedSession
     ? [
-        "## Paperclip Resume Delta",
+        "## Soma Resume Delta",
         "",
-        "You are resuming an existing Paperclip session.",
+        "You are resuming an existing Soma session.",
         "This heartbeat is scoped to the issue below. Do not switch to another issue until you have handled this wake.",
         "Focus on the new wake delta below and continue the current task without restating the full heartbeat boilerplate.",
         ...(externalChatContract
@@ -2508,7 +2508,7 @@ function renderPaperclipWakePromptBody(
         ...wakeSummaryLines,
       ]
     : [
-        "## Paperclip Wake Payload",
+        "## Soma Wake Payload",
         "",
         "Use this wake to continue the task, applying new user direction and preserving its approval gates.",
         "This heartbeat is scoped to the issue below. Do not switch to another issue until you have handled this wake.",

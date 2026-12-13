@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronLeft,
@@ -288,6 +288,12 @@ function QuestionFormForRequest({
   );
   const [working, setWorking] = useState<"submit" | "cancel" | null>(null);
   const [inputUploading, setInputUploading] = useState(false);
+  const setTakeoverQuestionBusy = takeoverActions?.setQuestionBusy;
+  const inputBusy = Boolean(working) || inputUploading;
+  useLayoutEffect(() => {
+    setTakeoverQuestionBusy?.(inputBusy);
+    return () => setTakeoverQuestionBusy?.(false);
+  }, [inputBusy, setTakeoverQuestionBusy]);
   const [error, setError] = useState<FormError | null>(null);
   const promptRef = useRef<HTMLParagraphElement>(null);
   const previousPage = useRef(page);

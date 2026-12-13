@@ -269,7 +269,7 @@ export function TaskMessageScroller({ children, contentKey, className }: TaskMes
         // right gutter; matching padding preserves the message column while
         // placing the scrollbar against the properties-panel boundary.
         className={cn(
-          "task-chat-scroll-viewport scrollbar-while-scrolling absolute inset-y-0 left-0 overflow-y-auto",
+          "task-chat-scroll-viewport scrollbar-while-scrolling absolute inset-y-0 left-0 overflow-y-auto overscroll-contain",
           "-right-4 overflow-x-hidden pr-4 md:-right-6 md:pr-6",
           className,
         )}

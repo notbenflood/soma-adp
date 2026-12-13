@@ -105,6 +105,13 @@ export function BreadcrumbBar({ taskDetailLayout = false }: { taskDetailLayout?:
           </h1>
         ) : null)}
         {globalToolbarSlots}
+        {breadcrumbPanelControl ? (
+          <Button variant="ghost" size="icon" className="size-11 shrink-0"
+            onClick={toggleTaskPanel} aria-label={taskPanelOpen ? "Hide properties" : "Show properties"}
+            title={taskPanelOpen ? "Hide properties" : "Show properties"}>
+            {taskPanelOpen ? <PanelRightClose className="size-5" /> : <PanelRightOpen className="size-5" />}
+          </Button>
+        ) : null}
       </MobileThreadHeader>
     );
   }

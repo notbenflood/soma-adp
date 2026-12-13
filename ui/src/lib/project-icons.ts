@@ -46,7 +46,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Comet } from "./project-comet-icon";
-import { PROJECT_ICON_NAMES, PROJECT_IMAGE_NAMES, type ProjectIconName, type ProjectImageName } from "@paperclipai/shared";
+import {
+  PROJECT_FULL_SQUARE,
+  PROJECT_ICON_NAMES,
+  PROJECT_IMAGE_NAMES,
+  PROJECT_SHARP_SQUARE,
+  type ProjectIconName,
+  type ProjectImageName,
+} from "@paperclipai/shared";
 
 export const PROJECT_ICONS: Record<ProjectIconName, LucideIcon> = {
   folder: Folder,
@@ -125,21 +132,28 @@ const PROJECT_IMAGE_LABELS: Record<ProjectImageName, string> = {
   "image:slate-blue": "Slate blue",
 };
 
+export type ProjectShape = ProjectIconName | typeof PROJECT_FULL_SQUARE | typeof PROJECT_SHARP_SQUARE;
+
+export function isFullProjectSquare(value: string | null | undefined): value is typeof PROJECT_FULL_SQUARE | typeof PROJECT_SHARP_SQUARE {
+  return value === PROJECT_FULL_SQUARE || value === PROJECT_SHARP_SQUARE;
+}
+
 export function getProjectImage(value: string | null | undefined): {
   name: ProjectImageName;
-  mask: ProjectIconName | null;
+  shape: ProjectShape;
 } | null {
-  const [kind, image, glyph, extra] = value?.split(":") ?? [];
+  const [kind, image, storedShape, extra] = value?.split(":") ?? [];
   if (kind !== "image" || extra !== undefined) return null;
   const name = PROJECT_IMAGE_NAMES.find((candidate) => candidate === `image:${image}`);
   if (!name) return null;
-  if (glyph === undefined) return { name, mask: null };
-  const mask = PROJECT_ICON_NAMES.find((candidate) => candidate === glyph);
-  return mask ? { name, mask } : null;
+  if (storedShape === undefined) return { name, shape: PROJECT_FULL_SQUARE };
+  if (storedShape === PROJECT_SHARP_SQUARE) return { name, shape: storedShape };
+  const shape = PROJECT_ICON_NAMES.find((candidate) => candidate === storedShape);
+  return shape ? { name, shape } : null;
 }
 
-export function projectImageAppearance(image: ProjectImageName, mask: ProjectIconName | null): string {
-  return mask ? `${image}:${mask}` : image;
+export function projectImageAppearance(image: ProjectImageName, shape: ProjectShape): string {
+  return shape === PROJECT_FULL_SQUARE ? image : `${image}:${shape}`;
 }
 
 export function projectImageUrl(image: ProjectImageName): string {

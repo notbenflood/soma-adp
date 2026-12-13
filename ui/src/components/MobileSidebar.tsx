@@ -10,14 +10,12 @@ export function MobileSidebar({
   children,
   footer,
   organizationSelector,
-  headerActions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
   footer: ReactNode;
   organizationSelector?: ReactNode;
-  headerActions?: ReactNode;
 }) {
   const opener = useRef<HTMLElement | null>(null);
 
@@ -46,7 +44,6 @@ export function MobileSidebar({
             </Button>
           </Dialog.Close>
         </MobileThreadHeader>
-        {headerActions ? <div className="flex shrink-0 items-center justify-end px-4">{headerActions}</div> : null}
         <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
         <div data-slot="mobile-sidebar-footer" className="shrink-0">{footer}</div>
       </Dialog.Content>

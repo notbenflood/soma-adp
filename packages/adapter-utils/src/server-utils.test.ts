@@ -1476,7 +1476,7 @@ describe("renderPaperclipWakePrompt", () => {
       fallbackFetchNeeded: false,
     });
 
-    expect(prompt).toContain("## Paperclip Wake Payload");
+    expect(prompt).toContain("## Soma Wake Payload");
     expect(prompt).not.toContain("Execution contract:");
   });
 
@@ -1503,7 +1503,7 @@ describe("renderPaperclipWakePrompt", () => {
         const prompt = renderPaperclipWakePrompt(payload, {
           resumedSession, includeExecutionContract,
         });
-        expect(prompt).toContain(resumedSession ? "## Paperclip Resume Delta" : "## Paperclip Wake Payload");
+        expect(prompt).toContain(resumedSession ? "## Soma Resume Delta" : "## Soma Wake Payload");
         expect(prompt).toContain("- reason: issue_assigned");
         expect(prompt).toContain("- issue: PAP-1580 Update prompts");
         expect(prompt).toContain("- issue status: in_progress");
@@ -1556,13 +1556,13 @@ describe("renderPaperclipWakePrompt", () => {
         "the externally visible response must contain exactly that and nothing else",
       );
       expect(prompt).toContain(
-        "Use internal Paperclip tools to satisfy the task lifecycle, including marking the task done when its requested work is complete.",
+        "Use the internal Soma tools to satisfy the task lifecycle, including marking the task done when its requested work is complete.",
       );
       expect(prompt).toContain(
         "Exact-output constraints apply to provider-visible prose, not necessary internal tool calls",
       );
       expect(prompt).toContain(
-        "Do not narrate answer receipt, interaction IDs, Paperclip workflow, delegation, task status, or closure",
+        "Do not narrate answer receipt, interaction IDs, Soma workflow, delegation, task status, or closure",
       );
       expect(prompt).toContain(
         "Reply with exactly RELEASE-Saffron and nothing else.",
@@ -2018,7 +2018,7 @@ describe("renderPaperclipWakePrompt", () => {
     const resumedPrompt = renderPaperclipWakePrompt(payload, {
       resumedSession: true,
     });
-    expect(resumedPrompt).toContain("## Paperclip Resume Delta");
+    expect(resumedPrompt).toContain("## Soma Resume Delta");
     expect(resumedPrompt).not.toContain("execution workspace branch");
 
     expect(

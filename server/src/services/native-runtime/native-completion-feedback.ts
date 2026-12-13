@@ -2,7 +2,7 @@ import { pendingTaskRepository } from "../task-workspace-tools.js";
 import { eligibleIssueMonitorWait } from "../issue-monitors.js";
 import { assertNativeCaseHandoffResult } from "./native-case-handoff.js";
 import { activeIssueInteractionCondition, ordinaryQuestionCondition } from "../issue-question-context.js";
-import { publishedTaskDocuments, validateNativeDeliverableEvidence } from "./native-deliverable-feedback.js";
+import { validateNativeDeliverableEvidence } from "./native-deliverable-feedback.js";
 import { findAutomaticCompletionReviews } from "./automatic-completion-reviews.js";
 import { evaluateAgentInvokabilityFromDb } from "../agent-invokability.js";
 import { issueService } from "../issues.js";
@@ -17,7 +17,6 @@ import { and, eq, inArray, notInArray } from "drizzle-orm";
 import {
   approvals,
   agents,
-  companies,
   heartbeatRuns,
   completionContracts,
   issueApprovals,
@@ -35,15 +34,6 @@ const repositoryYieldCorrection = 'This task has a saved repository preparation 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown> : {};
-}
-
-/** Reconstruct links from current task state, never from provider-supplied URLs. */
-async function savedDocumentLinks(db: Db, run: typeof heartbeatRuns.$inferSelect, issue: typeof issues.$inferSelect) {
-  const saved = await publishedTaskDocuments(db, { companyId: run.companyId, issueId: issue.id });
-  if (!saved.length) return [];
-  const [company] = await db.select({ issuePrefix: companies.issuePrefix }).from(companies).where(eq(companies.id, run.companyId));
-  if (!company) return [];
-  return saved.map(document => `[Saved document](/${encodeURIComponent(company.issuePrefix)}/issues/${encodeURIComponent(issue.identifier ?? issue.id)}#document-${encodeURIComponent(document.key)})`);
 }
 
 /** Read current constraints before accepting the report, not a premature status commit. */
@@ -326,11 +316,8 @@ export async function nativeCompletionFeedback(
     if (!isTaskGoalComplete(goal)) throw new Error("Complete the active task goal before marking this task Done.");
     await assertNoUnfinishedDescendants(db, run.companyId, issue.id);
   }
-  const links = await savedDocumentLinks(db, run, issue);
-  const documentGuidance = links.length
-    ? ` When compatible with the requested response format, include these clickable links to this run's saved documents in your final response: ${links.join(" ")}` : "";
   if (issue.status === "done") {
-    return "Follow-up report accepted. The task stays Done. Answer the latest user message in the requested format." + documentGuidance;
+    return "Follow-up report accepted. The task stays Done. Answer the latest user message in the requested format.";
   }
-  return "Completion report accepted. Task status will be committed after this turn and workspace finalization finish. Follow the user's explicitly requested final-response format, including an exact response when requested. Otherwise describe the completed work and any explicitly requested reviewer action. Do not claim an approval is needed unless one was requested." + documentGuidance;
+  return "Completion report accepted. Task status will be committed after this turn and workspace finalization finish. Follow the user's explicitly requested final-response format, including an exact response when requested. Otherwise describe the completed work and any explicitly requested reviewer action. Do not claim an approval is needed unless one was requested.";
 }

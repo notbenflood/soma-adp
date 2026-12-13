@@ -111,7 +111,6 @@ import {
   useRunnerGoalControl,
 } from "@/components/task-chat/RunnerGoalWidget";
 import { TaskChatQueuedMessages } from "@/components/task-chat/TaskChatQueuedMessages";
-import { TaskChatWindowScroll } from "@/components/task-chat/useWindowAutoFollow";
 import { useSidebar } from "@/context/SidebarContext";
 import { useDismissedTaskQuestions } from "@/hooks/useDismissedTaskQuestions";
 import { cn } from "@/lib/utils";
@@ -2555,7 +2554,7 @@ function TaskChatThreadContent(props: TaskChatThreadProps) {
       && latestUserComment && toMs(input.interaction.createdAt) < toMs(latestUserComment.createdAt))),
   [pendingComposerInputs, isInputDismissed, latestUserComment]);
   const currentPendingKeys = useMemo(() => new Set(currentPendingInputs.map(input => input.key)), [currentPendingInputs]);
-  const [takeoverMode, setTakeoverMode] = useState<"open" | "normal">("open");
+  const [takeoverMode, setTakeoverMode] = useState<"open" | "collapsed" | "normal">("open");
   const [selectedPendingKey, setSelectedPendingKey] = useState<string | null>(
     null,
   );
@@ -2588,6 +2587,12 @@ function TaskChatThreadContent(props: TaskChatThreadProps) {
     pendingComposerInputs.find((input) => input.key === selectedPendingKey) ??
     currentPendingInputs[0] ??
     null;
+  const selectedPendingQuestion = selectedPendingInput?.kind === "durable"
+    ? selectedPendingInput.interaction.kind === "ask_user_questions"
+    : Boolean(selectedPendingInput?.item.questionSet);
+  const collapsedQuestion = takeoverMode === "collapsed" && selectedPendingQuestion
+    ? selectedPendingInput
+    : null;
   const selectedPendingInputKeyRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     selectedPendingInputKeyRef.current = selectedPendingInput?.key ?? null;
@@ -2861,6 +2866,7 @@ function TaskChatThreadContent(props: TaskChatThreadProps) {
             Boolean(selectedPendingInput.interaction.payload.toolAction),
           pendingCount: Math.max(1, pendingReminderInputs.length),
           content: takeoverContent,
+          onCollapse: selectedPendingQuestion ? () => setTakeoverMode("collapsed") : undefined,
           onDismiss: () => {
             void (async () => {
               setDismissError(null);
@@ -2902,12 +2908,6 @@ function TaskChatThreadContent(props: TaskChatThreadProps) {
   const expansionState = useRef(new Map<string, boolean>());
   const autoFollowContentKey = `${threadContentKey}:${composerTakeover?.id ?? "composer"}`;
 
-  // Mobile (PAP-360): the app shell scrolls the DOCUMENT (Layout's main is
-  // overflow-visible with auto height), so the desktop bounded h-dvh chain
-  // collapses the absolute-inset transcript viewport to 0px. Render the thread
-  // in document flow instead (the same scroll={false} path the previews use)
-  // and track auto-follow against window scroll. Both paths include takeover
-  // state so opening or closing composer input preserves bottom pinning.
   const { isMobile } = useSidebar();
   const initialCommentWindow = useRef<{
     oldestAt: number;
@@ -3021,23 +3021,12 @@ function TaskChatThreadContent(props: TaskChatThreadProps) {
     <TaskChatRequestHistoryContext.Provider value={issueId ?? "unknown"}>
     <TaskChatExpansionState.Provider value={expansionState.current}>
       <TaskChatScrollReady.Provider value={!historyPending || historyWaitExpired}>
-        <TaskChatWindowScroll
-          contentKey={isMobile ? autoFollowContentKey : 0}
-          enabled={isMobile && historyRevealed}
-        />
           <div
-            className={cn(
-              "flex flex-col",
-              !isMobile && "min-h-0 flex-1",
-              isMobile && !historyRevealed && "task-chat-history-pending",
-            )}
+            className="flex min-h-0 flex-1 flex-col"
             data-testid="task-chat-thread"
           >
             <div
-              className={cn(
-                "relative flex flex-col",
-                (!isMobile || !historyRevealed) && "min-h-0 flex-1",
-              )}
+              className="relative flex min-h-0 flex-1 flex-col"
               aria-busy={!historyRevealed}
             >
               {historyError || (historyPending && historyWaitExpired) ? (
@@ -3071,8 +3060,7 @@ function TaskChatThreadContent(props: TaskChatThreadProps) {
               <div
                 data-testid="task-chat-history-content"
                 className={cn(
-                  "flex flex-col",
-                  !isMobile && "min-h-0 flex-1",
+                  "flex min-h-0 flex-1 flex-col",
                   !historyRevealed && "invisible",
                 )}
                 inert={!historyRevealed}
@@ -3080,11 +3068,7 @@ function TaskChatThreadContent(props: TaskChatThreadProps) {
                 {prepareInitialContent ? (
                   <>
                     {items.length === 0 && !tailRunId && !optimisticRunnerStartup ? (
-                      <div
-                        className={
-                          isMobile ? undefined : "min-h-0 flex-1 overflow-y-auto"
-                        }
-                      >
+                      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                         {threadHeaderWithBlockers ? (
                           <div
                             className={cn(
@@ -3218,7 +3202,6 @@ function TaskChatThreadContent(props: TaskChatThreadProps) {
                         }
                         contentKey={`${autoFollowContentKey}:${historyRevealed}`}
                         className={isMobile ? undefined : "pt-3"}
-                        scroll={!isMobile}
                       />
                     )}
                   </>
@@ -3336,7 +3319,11 @@ function TaskChatThreadContent(props: TaskChatThreadProps) {
                           runnerGoalCapability={runnerGoal.data?.capability ?? null}
                           onRunnerGoalCommand={runnerGoal.executeComposerCommand}
                           pendingTakeover={
-                            pendingReminderInputs.length > 0
+                            collapsedQuestion ? {
+                              count: 1,
+                              label: collapsedQuestion.label,
+                              onOpen: () => setTakeoverMode("open"),
+                            } : pendingReminderInputs.length > 0
                               ? {
                                   count: pendingReminderInputs.length,
                                   label: `${pendingReminderInputs.length} pending input${pendingReminderInputs.length === 1 ? "" : "s"}`,

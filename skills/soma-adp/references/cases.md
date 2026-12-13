@@ -158,7 +158,7 @@ Follow the map with prose that defines its named outcomes:
 Use stable state IDs matching agent phase names and map every active phase to its
 actual agent ID. Define each transition's trigger, evidence, destination and any
 wait/resume, correction or escalation rules; a diagram alone is insufficient.
-Arrow labels are not executable guards. Paperclip stores this document as
+Arrow labels are not executable guards. Soma ADP stores this document as
 task data and does not parse or enforce its graph. Human waits use existing
 question/review/approval mechanisms, and `done` still requires accepted normal
 task completion. See [Mermaid state diagrams](https://mermaid.js.org/syntax/stateDiagram.html).
@@ -266,7 +266,7 @@ and verification. Operate on the case's primary task throughout:
    existing case and current versions, then completes the same task normally.
    Monitoring may create a new case for a new incident.
 
-Routing belongs in these instructions. Paperclip does not require a pipeline or
+Routing belongs in these instructions. Soma ADP does not require a pipeline or
 preconfigured phase graph to execute them.
 
 ## Read And Search
@@ -439,7 +439,7 @@ Roles:
 - `work`: an issue/run that changed the case
 - `reference`: related issue context
 
-Agent run writes auto-link the run's issue when Paperclip can resolve it from
+Agent run writes auto-link the run's issue when Soma ADP can resolve it from
 the run JWT or `X-Paperclip-Run-Id`. Creation/upsert writes use `origin`; later
 document, patch, and attachment writes use `work` when no link already exists.
 You do not need to manually link the current issue before writing the case.
@@ -500,12 +500,12 @@ Content-Type: application/json
 
 {
   "caseType": "blog_post",
-  "key": "paperclip-cases-launch",
-  "title": "Introducing Paperclip Cases",
+  "key": "soma-cases-launch",
+  "title": "Introducing Soma ADP Cases",
   "summary": "Blog post explaining the cases surface for agent outputs.",
   "status": "in_progress",
   "fields": {
-    "slug": "paperclip-cases-launch",
+    "slug": "soma-cases-launch",
     "target_audience": "AI company operators",
     "publish_url": null
   }
@@ -516,13 +516,13 @@ Start drafting on the case's first task and seed its body document:
 
 ```json
 {
-  "idempotencyKey": "paperclip-cases-launch-draft",
+  "idempotencyKey": "soma-cases-launch-draft",
   "case": {"id": "<blog-case-uuid>"},
   "expectedHandoffVersion": 0,
   "toAgentId": "<writer-agent-uuid>",
   "phase": "draft",
   "instructions": "Finish the draft on this same task, then hand it to editorial review.",
-  "initialDocuments": [{"key":"body","title":"Introducing Paperclip Cases","body":"# Introducing Paperclip Cases\n\n..."}]
+  "initialDocuments": [{"key":"body","title":"Introducing Soma ADP Cases","body":"# Introducing Soma ADP Cases\n\n..."}]
 }
 ```
 
@@ -537,12 +537,12 @@ Content-Type: application/json
 
 {
   "caseType": "image_assets",
-  "key": "paperclip-cases-launch:image-assets",
-  "title": "Image assets for Introducing Paperclip Cases",
+  "key": "soma-cases-launch:image-assets",
+  "title": "Image assets for Introducing Soma ADP Cases",
   "parentCaseId": "parent-case-uuid",
   "status": "in_progress",
   "fields": {
-    "slug": "paperclip-cases-launch",
+    "slug": "soma-cases-launch",
     "required_assets": ["hero", "social-card"],
     "publish_url": null
   }
@@ -559,9 +559,9 @@ Content-Type: application/json
 {
   "status": "in_review",
   "fields": {
-    "slug": "paperclip-cases-launch",
+    "slug": "soma-cases-launch",
     "target_audience": "AI company operators",
-    "publish_url": "https://example.com/blog/paperclip-cases-launch"
+    "publish_url": "https://example.com/blog/soma-cases-launch"
   }
 }
 ```

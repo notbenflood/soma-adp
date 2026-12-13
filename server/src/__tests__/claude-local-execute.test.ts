@@ -5,6 +5,7 @@ import path from "node:path";
 import type { AdapterRuntimeMcpServer } from "@paperclipai/adapter-utils";
 import { runChildProcess } from "@paperclipai/adapter-utils/server-utils";
 import { buildPaperclipTaskMarkdown } from "../services/heartbeat.js";
+import { loadSharedCommunicationPolicy } from "../services/shared-communication-policy.js";
 import {
   claudeCommandSupportsEffortFlag,
   claudeSessionCwdMatchesExecutionTarget,
@@ -1286,6 +1287,7 @@ describe("claude execute", () => {
       expect(typeof first.sessionParams?.promptBundleKey).toBe("string");
 
       const getFreshSessionHandoff = vi.fn(async () => "FRESH_HANDOFF_ONLY");
+      const currentPolicy = await loadSharedCommunicationPolicy();
       const second = await execute({
         getFreshSessionHandoff,
         runId: "run-2",
@@ -1320,6 +1322,7 @@ describe("claude execute", () => {
           wakeReason: "issue_commented",
           wakeCommentId: "comment-2",
           refreshTools: change !== "unchanged",
+          paperclipSharedCommunicationGuidance: currentPolicy,
           paperclipWake: {
             reason: "issue_commented",
             issue: {
@@ -1396,7 +1399,8 @@ describe("claude execute", () => {
         expect(capture2.mcpConfigContents).not.toContain('"run-jwt-token"');
         if (change === "added") expect(capture2.mcpConfigContents).toContain("fresh-github-token");
       }
-      expect(capture2.prompt).toContain("## Paperclip Resume Delta");
+      expect(capture2.prompt).toContain("## Soma Resume Delta");
+      expect(capture2.prompt).toContain(currentPolicy);
     } finally {
       if (previousHome === undefined) delete process.env.HOME;
       else process.env.HOME = previousHome;
