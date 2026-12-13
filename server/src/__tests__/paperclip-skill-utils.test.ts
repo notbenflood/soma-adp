@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -164,6 +164,10 @@ if [[ "$method" == "POST" && "$url" == */attachments ]]; then
     : >"$FAKE_CURL_STATE_DIR/upload-drop-used"
     exit 56
   fi
+  if [[ "\${FAKE_CURL_REJECT_UPLOAD:-0}" == "1" ]]; then
+    respond '{"error":"unauthorized"}' 401
+    exit 0
+  fi
   : >"$FAKE_CURL_STATE_DIR/upload-committed"
   printf '%s' "$PAPERCLIP_RUN_ID" >"$FAKE_CURL_STATE_DIR/originating-run-id"
   if [[ -n "\${FAKE_CURL_AMBIGUOUS_STATUS:-}" && ! -f "$FAKE_CURL_STATE_DIR/upload-status-used" ]]; then
@@ -203,7 +207,7 @@ exit 2
     { mode: 0o755 },
   );
 
-  const env = {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: `${binDir}:${process.env.PATH ?? ""}`,
     PAPERCLIP_API_KEY: "test-run-key",
@@ -212,6 +216,7 @@ exit 2
     PAPERCLIP_HELPER_STATE_DIR: lockDir,
     PAPERCLIP_RUN_ID: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
     PAPERCLIP_TASK_ID: "issue-1",
+    PAPERCLIP_WORKSPACE_CWD: root,
     FAKE_ATTACHMENT_SHA: sha256,
     FAKE_CURL_AMBIGUOUS_STATUS:
       options.ambiguousHttpStatusAfterCommit ?? "",
@@ -259,11 +264,14 @@ describe("paperclip skill utils", () => {
     vi.stubEnv("PAPERCLIP_SKILLS_ROOT", undefined);
     const root = await makeTempDir("soma-adp-repo-skills-");
     cleanupDirs.add(root);
-    const packageDir = path.join(root, "soma-adp");
-    await fs.mkdir(packageDir);
-    await fs.symlink(packageDir, path.join(root, "paperclip"));
+    const skillRoot = path.join(root, "skills");
+    const moduleDir = path.join(root, "packages", "adapter-utils");
+    const packageDir = path.join(skillRoot, "soma-adp");
+    await fs.mkdir(moduleDir, { recursive: true });
+    await fs.mkdir(packageDir, { recursive: true });
+    await fs.symlink(packageDir, path.join(skillRoot, "paperclip"));
 
-    const entries = await listPaperclipSkillEntries(root, [root]);
+    const entries = await listPaperclipSkillEntries(moduleDir);
 
     expect(entries).toEqual([{ key: "paperclipai/paperclip/paperclip", runtimeName: "soma-adp", source: packageDir }]);
   });
@@ -395,10 +403,13 @@ describe("paperclip skill utils", () => {
     );
   });
 
-  it("recovers a committed upload after its response is lost without uploading the file twice", async () => {
+  it("recovers a committed upload after its response is lost without creating checkout state", async () => {
     const harness = await makeArtifactHelperHarness(cleanupDirs, {
       dropFirstUpload: true,
     });
+    delete harness.env.PAPERCLIP_HELPER_STATE_DIR;
+    harness.env.PAPERCLIP_RUN_ID = randomUUID();
+    harness.env.TMPDIR = path.join(harness.root, "missing-controller-temp");
 
     await expect(harness.run("Here is the stable result.")).rejects.toThrow();
     expect(await fs.readFile(path.join(harness.stateDir, "upload-count"), "utf8")).toBe("1");
@@ -409,6 +420,37 @@ describe("paperclip skill utils", () => {
       "External publication requires an authorized active chat origin",
     );
     expect(await fs.readFile(path.join(harness.stateDir, "upload-count"), "utf8")).toBe("1");
+    await expect(fs.access(path.join(harness.root, ".paperclip"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("preserves an older helper's unresolved upload without writing in the checkout", async () => {
+    const harness = await makeArtifactHelperHarness(cleanupDirs, {
+      dropWithoutCommit: true,
+    });
+    const legacyDir = path.join(harness.root, ".paperclip", "artifact-helper");
+    harness.env.PAPERCLIP_RUN_ID = randomUUID();
+    harness.env.PAPERCLIP_HELPER_STATE_DIR = legacyDir;
+    await expect(harness.run()).rejects.toThrow();
+    const legacyFiles = await fs.readdir(legacyDir);
+    expect(legacyFiles.filter((entry) => entry.endsWith(".uncertain"))).toHaveLength(1);
+
+    harness.env.PAPERCLIP_HELPER_STATE_DIR = harness.lockDir;
+    await expect(harness.run()).rejects.toMatchObject({
+      stderr: expect.stringContaining("previous matching upload ended without a definitive response"),
+    });
+    expect(await fs.readFile(path.join(harness.stateDir, "upload-count"), "utf8")).toBe("1");
+    expect(await fs.readdir(legacyDir)).toEqual(legacyFiles);
+
+    harness.env.FAKE_CURL_REJECT_UPLOAD = "1";
+    await expect(harness.run(undefined, harness.filePath, ["--retry-unknown-upload"])).rejects.toMatchObject({
+      stderr: expect.stringContaining("Upload failed (401)"),
+    });
+    delete harness.env.FAKE_CURL_REJECT_UPLOAD;
+
+    const retry = await harness.run();
+    expect(retry.stdout).toContain("Uploaded artifact");
+    expect(await fs.readFile(path.join(harness.stateDir, "upload-count"), "utf8")).toBe("3");
+    expect(await fs.readdir(legacyDir)).toEqual(legacyFiles);
   });
 
   it.each(["408", "409", "502"] as const)(
