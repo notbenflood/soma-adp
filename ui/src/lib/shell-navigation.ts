@@ -14,6 +14,8 @@ export interface ShellRouteClassification {
   builtInContextualSurface: Exclude<ContextualSidebarSurface, `plugin:${string}`> | null;
 }
 
+export const MOBILE_SETTINGS_PATH = "/company/settings/navigation";
+
 /** Legacy project-navigation destinations that now open a Settings page. */
 export const PROJECT_NAV_SETTINGS_REDIRECTS = {
   projects: "/company/settings/projects",

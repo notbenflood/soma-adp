@@ -20,6 +20,7 @@ import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import { useSignOut } from "@/hooks/useSignOut";
 import { useStagingCommit } from "@/hooks/useStagingCommit";
 import { userProfilePath } from "@/lib/userProfileLinks";
+import { MOBILE_SETTINGS_PATH } from "@/lib/shell-navigation";
 import { useSidebar } from "../context/SidebarContext";
 import { Popover, PopoverAnchor, PopoverTrigger } from "@/components/ui/popover";
 import { FlyoutContent, FlyoutHeader, FlyoutOptions } from "@/components/ui/flyout";
@@ -217,8 +218,9 @@ export function SidebarAccountMenu({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Link
-                    to="/company/settings"
-                    onClick={closeNavigationChrome}
+                    to={isMobile ? MOBILE_SETTINGS_PATH : "/company/settings"}
+                    state={isMobile ? { mobileSettingsParent: "sidebar" } : undefined}
+                    onClick={() => setOpen(false)}
                     aria-label="Settings"
                     className={cn(
                       isMobile ? mobileFooterControl : "flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground/50 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",

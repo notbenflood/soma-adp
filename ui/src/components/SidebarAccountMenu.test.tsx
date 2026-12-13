@@ -733,7 +733,7 @@ describe("SidebarAccountMenu", () => {
       const content = document.querySelector('[data-slot="popover-content"]');
       expect(anchor?.contains(content)).toBe(false);
       expect(content?.getAttribute("data-align")).toBe(mode === "rail" ? "start" : "center");
-      expect(gear?.getAttribute("href")).toBe("/company/settings");
+      expect(gear?.getAttribute("href")).toBe(mode === "mobile" ? "/company/settings/navigation" : "/company/settings");
       expect(gear?.querySelector(".lucide-settings")).not.toBeNull();
       expect(gear?.hasAttribute("target")).toBe(false);
       expect(container.querySelector('[aria-label="Share feedback"]')).toBeNull();
@@ -747,7 +747,7 @@ describe("SidebarAccountMenu", () => {
         expect(anchor?.classList).toContain("justify-evenly");
         expect(anchor?.querySelector('[aria-label="Help"]')).toBeNull();
         await act(async () => gear?.click());
-        expect(mockSetSidebarOpen).toHaveBeenCalledWith(false);
+        expect(mockSetSidebarOpen).not.toHaveBeenCalled();
       }
     }
     footerState.companyId = null;

@@ -25,7 +25,7 @@ Agent access: [companion](../agent-access-map/navigation-preferences.md).
 
 ### `sidebar-deep-links`
 
-Use starred/recent/sidebar links and direct company-prefixed URLs. From an agent screen on mobile, open the top-left sidebar to reach projects and tasks. Swipe the section links below the header to reach that agent’s settings and audit pages. Organization Settings uses its own drawer.
+Use starred/recent/sidebar links and direct company-prefixed URLs. On mobile, open the top-left sidebar from a task or agent page. Settings in the footer opens the settings list. Each setting returns to that list, and the list returns to the main sidebar at the page you left. Swipe the section links on an agent page to reach that agent’s settings and audit pages.
 
 ### `profile-announcements`
 

@@ -119,7 +119,9 @@ vi.mock("./AppConnectionSidebar", () => ({
 }));
 
 vi.mock("./BreadcrumbBar", () => ({
-  BreadcrumbBar: () => <div>Breadcrumbs</div>,
+  BreadcrumbBar: ({ mobileSettingsDetail }: { mobileSettingsDetail?: boolean }) => (
+    <div>{mobileSettingsDetail ? "Settings breadcrumb" : "Breadcrumbs"}</div>
+  ),
 }));
 
 vi.mock("./PropertiesPanel", () => ({
@@ -591,7 +593,7 @@ describe("Layout", () => {
   });
 
 
-  it("uses only the sidebar for mobile company settings navigation", async () => {
+  it("keeps the main drawer closed on mobile settings and shows the detail back control", async () => {
     currentPathname = "/PAP/company/settings/secrets";
     mockSidebarState.isMobile = true;
     mockSidebarState.sidebarOpen = true;
@@ -607,9 +609,8 @@ describe("Layout", () => {
     await flushReact();
 
     expect(container.querySelector("select")).toBeNull();
-    const drawer = container.querySelector('[role="dialog"]');
-    expect(drawer?.textContent).toContain("Company settings sidebar");
-    expect(drawer?.querySelector('[data-slot="mobile-thread-header"]')?.textContent).toContain("Organization switcher");
+    expect(container.querySelector("[data-mobile-sidebar]")).toBeNull();
+    expect(container.textContent).toContain("Settings breadcrumb");
 
     await act(async () => {
       root.unmount();
@@ -642,7 +643,7 @@ describe("Layout", () => {
     });
   });
 
-  it.each([false, true])("replaces enabled tree navigation on Settings and restores it after exit (mobile=%s)", async (mobile) => {
+  it.each([false, true])("hides the task tree on Settings and restores it after exit (mobile=%s)", async (mobile) => {
     mockNavigationEnabled.enabled = true;
     mockSidebarState.isMobile = mobile;
     currentPathname = "/PAP/company/settings/projects";
@@ -650,7 +651,7 @@ describe("Layout", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await act(async () => renderLayoutView(root, client));
     await flushReact(); await flushReact();
-    expect(container.textContent).toContain("Company settings sidebar");
+    expect(container.textContent.includes("Company settings sidebar")).toBe(!mobile);
     expect(container.textContent).not.toContain("Main company nav");
     currentPathname = "/PAP/issues";
     await act(async () => renderLayoutView(root, client));
@@ -1303,7 +1304,7 @@ describe("Layout", () => {
     }
   });
 
-  it.each(["/PAP/dashboard", "/PAP/company/settings/secrets"])("places mobile drawer actions in the footer on %s", async (pathname) => {
+  it.each(["/PAP/dashboard", "/PAP/issues/example-task"])("places mobile drawer actions in the footer on %s", async (pathname) => {
     currentPathname = pathname;
     mockSidebarState.isMobile = true;
     mockSidebarState.sidebarOpen = true;

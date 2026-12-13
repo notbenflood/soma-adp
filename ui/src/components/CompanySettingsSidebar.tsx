@@ -25,17 +25,21 @@ import type { PluginRecord } from "@paperclipai/shared";
 import { sidebarBadgesApi } from "@/api/sidebarBadges";
 import { pluginsApi } from "@/api/plugins";
 import { ApiError } from "@/api/client";
-import { NavLink } from "@/lib/router";
+import { Navigate, NavLink } from "@/lib/router";
 import { INSTANCE_SETTINGS_PATH_PREFIX } from "@/lib/instance-settings";
+import { MOBILE_SIDEBAR_PARAM } from "@/lib/mobile-launch";
 import { SIDEBAR_SCROLL_RESET_STATE } from "@/lib/navigation-scroll";
 import { queryKeys } from "@/lib/queryKeys";
 import { useCompany } from "@/context/CompanyContext";
+import { useSidebar } from "@/context/SidebarContext";
 import { useCloudInstance } from "@/hooks/useCloudInstance";
 import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import { usePluginSlots } from "@/plugins/slots";
 import { SidebarNavItem } from "./SidebarNavItem";
 import { SidebarFrame, SidebarNavigation } from "./ContextualSidebarFrame";
 import { primarySidebarStyles } from "./primary-sidebar-styles";
+import { MobileSettingsBackLink } from "./MobileSettingsBackLink";
+import { MobileThreadHeader } from "./MobileThreadHeader";
 
 /**
  * Sandbox-provider-only plugins (e.g. E2B, exe.dev, Modal) have no per-plugin
@@ -49,7 +53,12 @@ function isSandboxProviderOnly(plugin: PluginRecord): boolean {
   return drivers.every((d) => d.kind === "sandbox_provider");
 }
 
-export function CompanySettingsSidebar() {
+export function MobileSettingsNavigation() {
+  const { isMobile } = useSidebar();
+  return isMobile ? <CompanySettingsSidebar asPage /> : <Navigate to="/company/settings" replace />;
+}
+
+export function CompanySettingsSidebar({ asPage = false }: { asPage?: boolean }) {
   const { selectedCompanyId } = useCompany();
   const navigationSlot = useCompanyNavigationSlot(selectedCompanyId);
   const returnLocation = useSettingsReturnLocation(Boolean(navigationSlot));
@@ -91,18 +100,29 @@ export function CompanySettingsSidebar() {
   });
   const sidebarPlugins = (plugins ?? []).filter((plugin) => !isSandboxProviderOnly(plugin));
 
+  const backToApp = returnLocation();
+  const sidebarLocation = asPage ? new URL(backToApp, window.location.origin) : null;
+  sidebarLocation?.searchParams.set(MOBILE_SIDEBAR_PARAM, "1");
+  const detailState = asPage ? { mobileSettingsParent: "settings" } : undefined;
+
   return (
     <SidebarFrame expanded surface="settings" className={primarySidebarStyles.surface}
-      header={<SidebarNavItem to={returnLocation()} label="Back to app" icon={ArrowLeft} className={primarySidebarStyles.headerAction} />}>
-      <SidebarNavigation aria-label="Settings" data-slot="contextual-sidebar-nav">
+      header={asPage ? undefined : <SidebarNavItem to={backToApp} label="Back to app" icon={ArrowLeft} className={primarySidebarStyles.headerAction} />}>
+      {sidebarLocation ? (
+        <MobileThreadHeader>
+          <MobileSettingsBackLink to={`${sidebarLocation.pathname}${sidebarLocation.search}${sidebarLocation.hash}`} parent="sidebar" />
+          <h1 className="truncate text-sm font-medium">Settings</h1>
+        </MobileThreadHeader>
+      ) : null}
+      <SidebarNavigation aria-label="Settings" data-slot="contextual-sidebar-nav" className={asPage ? "pb-(--sz-safe-bottom) [&_a]:min-h-11" : undefined}>
         <div data-slot="contextual-sidebar-group" className={primarySidebarStyles.group}>
-          <SidebarNavItem to="/company/settings" label="General" icon={SlidersHorizontal} end />
-          <SidebarNavItem to="/company/settings/appearance" label="Appearance" icon={Palette} end />
-          <SidebarNavItem to="/company/settings/chat" label="Chat" icon={MessageSquare} end />
-          {navigationSlot ? PROJECT_TASK_SETTINGS_DESTINATIONS.map(item => <SidebarNavItem key={item.value} to={item.href} label={item.label} icon={item.icon} end />) : null}
-          <SidebarNavItem to="/company/settings/archived-chats" label="Archived chats" icon={Archive} end />
+          <SidebarNavItem state={detailState} to="/company/settings" label="General" icon={SlidersHorizontal} end />
+          <SidebarNavItem state={detailState} to="/company/settings/appearance" label="Appearance" icon={Palette} end />
+          <SidebarNavItem state={detailState} to="/company/settings/chat" label="Chat" icon={MessageSquare} end />
+          {navigationSlot ? PROJECT_TASK_SETTINGS_DESTINATIONS.map(item => <SidebarNavItem state={detailState} key={item.value} to={item.href} label={item.label} icon={item.icon} end />) : null}
+          <SidebarNavItem state={detailState} to="/company/settings/archived-chats" label="Archived chats" icon={Archive} end />
           {showPage("instance.profile") && (
-            <SidebarNavItem
+            <SidebarNavItem state={detailState}
               to={`${INSTANCE_SETTINGS_PATH_PREFIX}/profile`}
               label="Profile"
               icon={UserRoundPen}
@@ -110,7 +130,7 @@ export function CompanySettingsSidebar() {
             />
           )}
           {showPage("company.members") && (
-            <SidebarNavItem
+            <SidebarNavItem state={detailState}
               to="/company/settings/members"
               label="Members"
               icon={Users}
@@ -118,11 +138,11 @@ export function CompanySettingsSidebar() {
               end
             />
           )}
-          <SidebarNavItem to="/company/settings/agent-roles" label="Agent Roles" icon={ShieldCheck} end />
+          <SidebarNavItem state={detailState} to="/company/settings/agent-roles" label="Agent Roles" icon={ShieldCheck} end />
           {companySettingsPluginSlots
             .filter((slot) => slot.routePath)
             .map((slot) => (
-              <SidebarNavItem
+              <SidebarNavItem state={detailState}
                 key={`${slot.pluginKey}:${slot.id}`}
                 to={`/company/settings/${slot.routePath}`}
                 label={slot.displayName}
@@ -131,19 +151,19 @@ export function CompanySettingsSidebar() {
               />
             ))}
           {showPage("company.secrets") && (
-            <SidebarNavItem to="/company/settings/secrets" label="Secrets" icon={KeyRound} end />
+            <SidebarNavItem state={detailState} to="/company/settings/secrets" label="Secrets" icon={KeyRound} end />
           )}
           {showPage("instance.environments") && (
-            <SidebarNavItem
+            <SidebarNavItem state={detailState}
               to={`${INSTANCE_SETTINGS_PATH_PREFIX}/environments`}
               label="Environments"
               icon={MonitorCog}
               end
             />
           )}
-          <SidebarNavItem to="/company/settings/connections" label="Connections" icon={Link2} end />
+          <SidebarNavItem state={detailState} to="/company/settings/connections" label="Connections" icon={Link2} end />
           {showPage("instance.access") && (
-            <SidebarNavItem
+            <SidebarNavItem state={detailState}
               to={`${INSTANCE_SETTINGS_PATH_PREFIX}/access`}
               label="Access"
               icon={Shield}
@@ -151,20 +171,20 @@ export function CompanySettingsSidebar() {
             />
           )}
           {showPage("company.export") && (
-            <SidebarNavItem to="/company/export" label="Export" icon={Download} />
+            <SidebarNavItem state={detailState} to="/company/export" label="Export" icon={Download} />
           )}
           {!isCloud && showPage("company.import") && (
-            <SidebarNavItem to="/company/import" label="Import" icon={Upload} end />
+            <SidebarNavItem state={detailState} to="/company/import" label="Import" icon={Upload} end />
           )}
           {showPage("instance.experimental") && (
-            <SidebarNavItem
+            <SidebarNavItem state={detailState}
               to={`${INSTANCE_SETTINGS_PATH_PREFIX}/experimental`}
               label="Experimental"
               icon={FlaskConical}
             />
           )}
           {showPlugins && (
-            <SidebarNavItem
+            <SidebarNavItem state={detailState}
               to={`${INSTANCE_SETTINGS_PATH_PREFIX}/plugins`}
               label="Plugins"
               icon={Puzzle}
@@ -176,7 +196,7 @@ export function CompanySettingsSidebar() {
                 <NavLink
                   key={plugin.id}
                   to={`${INSTANCE_SETTINGS_PATH_PREFIX}/plugins/${plugin.id}`}
-                  state={SIDEBAR_SCROLL_RESET_STATE}
+                  state={detailState ? { ...SIDEBAR_SCROLL_RESET_STATE, ...detailState } : SIDEBAR_SCROLL_RESET_STATE}
                   className={({ isActive }) =>
                     [
                       "rounded-md px-2 py-1.5 text-xs transition-colors",
@@ -192,7 +212,7 @@ export function CompanySettingsSidebar() {
             </div>
           ) : null}
           {showPage("instance.adapters") && (
-            <SidebarNavItem
+            <SidebarNavItem state={detailState}
               to={`${INSTANCE_SETTINGS_PATH_PREFIX}/adapters`}
               label="Adapters"
               icon={Cpu}
