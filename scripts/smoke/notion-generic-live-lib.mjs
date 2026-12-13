@@ -1,7 +1,7 @@
 const REQUIRED_ENVIRONMENT = [
-  "PAPERCLIP_E2E_BASE_URL",
-  "PAPERCLIP_E2E_EMAIL",
-  "PAPERCLIP_DEV_LOGIN_PASSWORD",
+  "SOMA_ADP_E2E_BASE_URL",
+  "SOMA_ADP_E2E_EMAIL",
+  "SOMA_ADP_DEV_LOGIN_PASSWORD",
   "PAPERCLIP_API_URL",
   "PAPERCLIP_API_KEY",
   "PAPERCLIP_RUN_ID",
@@ -119,10 +119,10 @@ export function preflightNotionGenericLive(environment = process.env) {
     throw new NotionGenericLivePreflightError("missing_environment", { missing });
   }
 
-  const base = explicitHttpsOrigin(requiredValue(environment, "PAPERCLIP_E2E_BASE_URL"), "unsafe_base_url");
+  const base = explicitHttpsOrigin(requiredValue(environment, "SOMA_ADP_E2E_BASE_URL"), "unsafe_base_url");
   const api = explicitHttpsOrigin(requiredValue(environment, "PAPERCLIP_API_URL"), "unsafe_api_url");
 
-  const email = requiredValue(environment, "PAPERCLIP_E2E_EMAIL");
+  const email = requiredValue(environment, "SOMA_ADP_E2E_EMAIL");
   if (!email.includes("@")) throw new NotionGenericLivePreflightError("invalid_paperclip_email");
 
   return {
@@ -130,7 +130,7 @@ export function preflightNotionGenericLive(environment = process.env) {
     apiBaseUrl: `${api.origin}/api`,
     callbackUrl: `${base.origin}/api/tools/oauth/callback`,
     paperclipEmail: email,
-    paperclipPassword: environment.PAPERCLIP_DEV_LOGIN_PASSWORD,
+    paperclipPassword: environment.SOMA_ADP_DEV_LOGIN_PASSWORD,
     agentApiKey: environment.PAPERCLIP_API_KEY,
     runId: environment.PAPERCLIP_RUN_ID,
     taskId: environment.PAPERCLIP_TASK_ID,

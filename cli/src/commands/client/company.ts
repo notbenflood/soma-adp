@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import * as p from "@clack/prompts";
 import pc from "picocolors";
-import { isAgentRole } from "@paperclipai/shared";
+import { isAgentRole } from "@soma-adp/shared";
 import type {
   AgentRole,
   Company,
@@ -14,7 +14,7 @@ import type {
   CompanyPortabilityInclude,
   CompanyPortabilityPreviewResult,
   CompanyPortabilityImportResult,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   buildAlreadyImportedMessage,
   companyImportTransferApplyPath,
@@ -23,7 +23,7 @@ import {
   COMPANY_IMPORT_TRANSFERS_ROUTE_PATH,
   type CompanyImportTransferCreated,
   type CompanyImportTransferDeclaration,
-} from "@paperclipai/shared/company-import-transfer";
+} from "@soma-adp/shared/company-import-transfer";
 import { getTelemetryClient, trackCompanyImported } from "../../telemetry.js";
 import { ApiRequestError, type PaperclipApiClient } from "../../client/http.js";
 import { openUrl } from "../../client/board-auth.js";
@@ -2046,7 +2046,7 @@ async function createCompanyForContext(ctx: {
   } catch (error) {
     if (isBoardAccessRequiredError(error) || isInstanceAdminRequiredError(error)) {
       throw new Error(
-        "Creating companies requires board/instance-admin authentication. Agent API keys are scoped to one company; use `paperclipai company list --json` or `paperclipai company current --json` to select the scoped company, or rerun create with a board token/login.",
+        "Creating companies requires board/instance-admin authentication. Agent API keys are scoped to one company; use `soma-adp company list --json` or `soma-adp company current --json` to select the scoped company, or rerun create with a board token/login.",
       );
     }
     throw error;

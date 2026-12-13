@@ -6,7 +6,8 @@ MIN_NODE_MINOR=11
 MIN_NODE_PATCH=0
 MIN_NODE_VERSION="${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}.${MIN_NODE_PATCH}"
 DEFAULT_NODE_MAJOR=24
-PAPERCLIP_PACKAGE="paperclipai"
+SOMA_ADP_PACKAGE="soma-adp"
+SOMA_ADP_SOURCE_REPO="https://github.com/notbenflood/soma-adp.git"
 PUBLIC_NPM_REGISTRY="https://registry.npmjs.org"
 HOMEBREW_INSTALL_COMMIT="99e13e96cbbdc1ac1ac09c0a40b450bf219ef3aa"
 HOMEBREW_INSTALL_SHA256="99287f194a8b3c9e6b0203a11a5fa54518be57209343e6bb954dec4635796d9d"
@@ -32,37 +33,38 @@ fi
 
 usage() {
   cat <<'EOF'
-Install Paperclip on macOS, Linux, or WSL2.
+Install Soma ADP on macOS, Linux, or WSL2.
 
 Usage:
-  curl -fsSLO https://paperclip.ing/install.sh
-  bash install.sh [options]
-  curl -fsSL https://paperclip.ing/install.sh | bash -s -- --no-prompt [options]
+  git clone https://github.com/notbenflood/soma-adp.git
+  cd soma-adp && bash scripts/install.sh [options]
 
 Options:
   --canary                 Install the canary channel
   --version <version>      Install an exact published version
   --no-onboard             Do not start onboarding after installation
   --no-prompt              Run non-interactively
-  --install-service        Install the per-user Paperclip service
+  --install-service        Install the per-user Soma ADP service
   --dry-run                Print the install plan without changing files
   --verbose                Enable verbose installer output
   -h, --help               Show this help
 
-Every option also has a PAPERCLIP_INSTALL_* environment equivalent, for example
-PAPERCLIP_INSTALL_VERSION=2026.722.0 and PAPERCLIP_INSTALL_NO_PROMPT=1.
+Every option also has a SOMA_ADP_INSTALL_* environment equivalent, for example
+SOMA_ADP_INSTALL_VERSION=2026.722.0 and SOMA_ADP_INSTALL_NO_PROMPT=1.
 
-To install from a git branch, tag, or commit, use the Paperclip CLI directly:
-npx paperclipai install --ref <ref>
+The default source is Soma ADP's main branch. Source installs require
+Git, Corepack, and a Rust toolchain (install Rust with rustup).
+An existing soma-adp CLI
+can also install a specific branch, tag, or commit with "soma-adp install --ref".
 EOF
 }
 
 log() {
-  printf '[paperclip] %s\n' "$*"
+  printf '[soma-adp] %s\n' "$*"
 }
 
 fail() {
-  printf '[paperclip] error: %s\n' "$*" >&2
+  printf '[soma-adp] error: %s\n' "$*" >&2
   exit 1
 }
 
@@ -93,15 +95,15 @@ cleanup() {
 
 trap cleanup EXIT
 
-CANARY="$(parse_bool PAPERCLIP_INSTALL_CANARY "${PAPERCLIP_INSTALL_CANARY:-}")"
-VERSION="${PAPERCLIP_INSTALL_VERSION:-}"
-REF="${PAPERCLIP_INSTALL_REF:-}"
-REPO="${PAPERCLIP_INSTALL_REPO:-}"
-NO_ONBOARD="$(parse_bool PAPERCLIP_INSTALL_NO_ONBOARD "${PAPERCLIP_INSTALL_NO_ONBOARD:-}")"
-NO_PROMPT="$(parse_bool PAPERCLIP_INSTALL_NO_PROMPT "${PAPERCLIP_INSTALL_NO_PROMPT:-}")"
-INSTALL_SERVICE="$(parse_bool PAPERCLIP_INSTALL_INSTALL_SERVICE "${PAPERCLIP_INSTALL_INSTALL_SERVICE:-}")"
-DRY_RUN="$(parse_bool PAPERCLIP_INSTALL_DRY_RUN "${PAPERCLIP_INSTALL_DRY_RUN:-}")"
-VERBOSE="$(parse_bool PAPERCLIP_INSTALL_VERBOSE "${PAPERCLIP_INSTALL_VERBOSE:-}")"
+CANARY="$(parse_bool SOMA_ADP_INSTALL_CANARY "${SOMA_ADP_INSTALL_CANARY:-}")"
+VERSION="${SOMA_ADP_INSTALL_VERSION:-}"
+REF="${SOMA_ADP_INSTALL_REF:-}"
+REPO="${SOMA_ADP_INSTALL_REPO:-}"
+NO_ONBOARD="$(parse_bool SOMA_ADP_INSTALL_NO_ONBOARD "${SOMA_ADP_INSTALL_NO_ONBOARD:-}")"
+NO_PROMPT="$(parse_bool SOMA_ADP_INSTALL_NO_PROMPT "${SOMA_ADP_INSTALL_NO_PROMPT:-}")"
+INSTALL_SERVICE="$(parse_bool SOMA_ADP_INSTALL_INSTALL_SERVICE "${SOMA_ADP_INSTALL_INSTALL_SERVICE:-}")"
+DRY_RUN="$(parse_bool SOMA_ADP_INSTALL_DRY_RUN "${SOMA_ADP_INSTALL_DRY_RUN:-}")"
+VERBOSE="$(parse_bool SOMA_ADP_INSTALL_VERBOSE "${SOMA_ADP_INSTALL_VERBOSE:-}")"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -165,7 +167,7 @@ if [ "$CANARY" = "1" ] && [ -n "$VERSION" ]; then
 fi
 
 if [ -n "$REF" ] || [ -n "$REPO" ]; then
-  fail "git-ref installs are not supported by install.sh; run 'npx paperclipai install --ref <ref>' instead"
+  fail "Use the installed 'soma-adp install --ref <ref>' for a different git ref"
 fi
 
 if { [ ! -t 0 ] || [ ! -t 1 ]; } && [ "$NO_PROMPT" != "1" ]; then
@@ -211,7 +213,7 @@ has_supported_node() {
 }
 
 print_command() {
-  printf '[paperclip] +'
+  printf '[soma-adp] +'
   printf ' %q' "$@"
   printf '\n'
 }
@@ -223,7 +225,7 @@ confirm_command() {
   fi
 
   local answer
-  printf '[paperclip] Run this command? [y/N] ' >/dev/tty
+  printf '[soma-adp] Run this command? [y/N] ' >/dev/tty
   IFS= read -r answer </dev/tty || answer=""
   case "$answer" in
     y|Y|yes|YES|Yes) ;;
@@ -248,7 +250,7 @@ run_privileged() {
 
 ensure_temp_dir() {
   if [ -z "$TEMP_DIR" ]; then
-    TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/paperclip-install.XXXXXX")"
+    TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/soma-adp-install.XXXXXX")"
   fi
 }
 
@@ -360,25 +362,46 @@ else
   log "Installed Node.js $(node --version)"
 fi
 
-PACKAGE_SPEC="$PAPERCLIP_PACKAGE@latest"
-if [ "$CANARY" = "1" ]; then
-  PACKAGE_SPEC="$PAPERCLIP_PACKAGE@canary"
-elif [ -n "$VERSION" ]; then
-  PACKAGE_SPEC="$PAPERCLIP_PACKAGE@$VERSION"
-fi
-
 INSTALL_ARGS=(install)
 [ "$CANARY" = "1" ] && INSTALL_ARGS+=(--canary)
 [ -n "$VERSION" ] && INSTALL_ARGS+=(--version "$VERSION")
 [ "$NO_PROMPT" = "1" ] && INSTALL_ARGS+=(--yes)
-ensure_temp_dir
-NPM_USERCONFIG="$TEMP_DIR/npmrc"
-printf 'registry=%s\n@paperclipai:registry=%s\n' "$PUBLIC_NPM_REGISTRY" "$PUBLIC_NPM_REGISTRY" >"$NPM_USERCONFIG"
-chmod 600 "$NPM_USERCONFIG"
-NPM_ENV=(env "NPM_CONFIG_REGISTRY=$PUBLIC_NPM_REGISTRY" "npm_config_registry=$PUBLIC_NPM_REGISTRY" "NPM_CONFIG_USERCONFIG=$NPM_USERCONFIG" "npm_config_userconfig=$NPM_USERCONFIG")
-INSTALL_COMMAND=("${NPM_ENV[@]}" npx --yes "--registry=$PUBLIC_NPM_REGISTRY" "$PACKAGE_SPEC" "${INSTALL_ARGS[@]}")
+if [ "$CANARY" = "0" ] && [ -z "$VERSION" ]; then
+  command -v corepack >/dev/null 2>&1 || fail "corepack is required to install from source"
+  command -v cargo >/dev/null 2>&1 || fail "Rust and Cargo are required to install from source"
+fi
+if [ "$CANARY" = "1" ] || [ -n "$VERSION" ]; then
+  PACKAGE_SPEC="$SOMA_ADP_PACKAGE@${VERSION:-canary}"
+  ensure_temp_dir
+  NPM_USERCONFIG="$TEMP_DIR/npmrc"
+  printf 'registry=%s\n@soma-adp:registry=%s\n' "$PUBLIC_NPM_REGISTRY" "$PUBLIC_NPM_REGISTRY" >"$NPM_USERCONFIG"
+  chmod 600 "$NPM_USERCONFIG"
+  CLI_COMMAND=(env "NPM_CONFIG_USERCONFIG=$NPM_USERCONFIG" "NPM_CONFIG_REGISTRY=$PUBLIC_NPM_REGISTRY"
+    npx --yes "--registry=$PUBLIC_NPM_REGISTRY" "$PACKAGE_SPEC")
+elif command -v soma-adp >/dev/null 2>&1; then
+  CLI_COMMAND=(soma-adp)
+else
+  command -v git >/dev/null 2>&1 || fail "git is required to install from source"
+  if [ "$DRY_RUN" = "1" ]; then
+    log "Build the bootstrap CLI from $SOMA_ADP_SOURCE_REPO main, then run soma-adp ${INSTALL_ARGS[*]}"
+    exit 0
+  fi
+  ensure_temp_dir
+  BOOTSTRAP_ROOT="$TEMP_DIR/source"
+  run_command git clone --depth 1 --branch main "$SOMA_ADP_SOURCE_REPO" "$BOOTSTRAP_ROOT"
+  (
+    cd "$BOOTSTRAP_ROOT"
+    mkdir "$TEMP_DIR/bin"
+    corepack enable pnpm --install-directory "$TEMP_DIR/bin"
+    export PATH="$TEMP_DIR/bin:$PATH"
+    corepack pnpm install --frozen-lockfile
+    corepack pnpm --filter soma-adp run build
+  )
+  CLI_COMMAND=(node "$BOOTSTRAP_ROOT/cli/dist/index.js")
+fi
+INSTALL_COMMAND=("${CLI_COMMAND[@]}" "${INSTALL_ARGS[@]}")
 
-log "Delegating to the Paperclip CLI"
+log "Delegating to the Soma ADP CLI"
 if [ "$DRY_RUN" = "1" ]; then
   print_command "${INSTALL_COMMAND[@]}"
   exit 0
@@ -388,23 +411,23 @@ print_command "${INSTALL_COMMAND[@]}"
 "${INSTALL_COMMAND[@]}"
 
 if [ "$INSTALL_SERVICE" = "1" ]; then
-  log "Installing the Paperclip service"
-  print_command "${NPM_ENV[@]}" npx --yes "--registry=$PUBLIC_NPM_REGISTRY" "$PACKAGE_SPEC" service install
-  "${NPM_ENV[@]}" npx --yes "--registry=$PUBLIC_NPM_REGISTRY" "$PACKAGE_SPEC" service install
+  log "Installing the Soma ADP service"
+  print_command "${CLI_COMMAND[@]}" service install
+  "${CLI_COMMAND[@]}" service install
 fi
 
 if [ "$NO_ONBOARD" = "0" ] && [ -t 0 ] && [ -t 1 ]; then
-  if command -v paperclipai >/dev/null 2>&1; then
-    exec paperclipai onboard
-  elif [ -x "${HOME:-}/.local/bin/paperclipai" ]; then
-    exec "${HOME}/.local/bin/paperclipai" onboard
+  if command -v soma-adp >/dev/null 2>&1; then
+    exec soma-adp onboard
+  elif [ -x "${HOME:-}/.local/bin/soma-adp" ]; then
+    exec "${HOME}/.local/bin/soma-adp" onboard
   else
-    fail "Paperclip was installed, but 'paperclipai' is not available on PATH. Open a new shell and run 'paperclipai onboard'."
+    fail "Soma ADP was installed, but 'soma-adp' is not available on PATH. Open a new shell and run 'soma-adp onboard'."
   fi
 fi
 
 if [ "$NO_ONBOARD" = "0" ]; then
-  log "Installation complete. Next: paperclipai onboard"
+  log "Installation complete. Next: soma-adp onboard"
 else
   log "Installation complete."
 fi

@@ -1,5 +1,5 @@
-import { isAgentRole, agentAppearanceSchema } from "@paperclipai/shared";
-import { approvals, type Db } from "@paperclipai/db";
+import { isAgentRole, agentAppearanceSchema } from "@soma-adp/shared";
+import { approvals, type Db } from "@soma-adp/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { unprocessable } from "../../../errors.js";
 import { approvalResolutionRecords, resolvableApprovalStatuses } from "../../../lib/approval-records.js";

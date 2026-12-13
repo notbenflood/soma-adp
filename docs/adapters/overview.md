@@ -25,8 +25,8 @@ When a heartbeat fires, Paperclip:
 | OpenCode | `opencode_local` | Runs OpenCode CLI locally (multi-provider `provider/model`) |
 | Cursor | `cursor` | Runs Cursor in background mode |
 | Pi | `pi_local` | Runs an embedded Pi agent locally |
-| Hermes | `hermes_local` | Runs the local Hermes CLI through `@paperclipai/hermes-paperclip-adapter` |
-| Hermes Gateway | `hermes_gateway` | Calls an already-running Hermes API server through `@paperclipai/hermes-paperclip-adapter/gateway` |
+| Hermes | `hermes_local` | Runs the local Hermes CLI through `@soma-adp/adapter-hermes` |
+| Hermes Gateway | `hermes_gateway` | Calls an already-running Hermes API server through `@soma-adp/adapter-hermes/gateway` |
 | OpenClaw Gateway | `openclaw_gateway` | Connects to an OpenClaw gateway endpoint |
 | [Process](/adapters/process) | `process` | Executes arbitrary shell commands |
 | [HTTP](/adapters/http) | `http` | Sends webhooks to external agents |
@@ -61,9 +61,9 @@ running as an HTTP/SSE API server and Paperclip should call that server instead
 of spawning a process. Both type keys are stable built-ins.
 
 The unified Hermes package owns both built-in adapters. The older
-`@paperclipai/adapter-hermes-gateway` package remains only as a deprecated
+`@soma-adp/adapter-hermes-gateway` package remains only as a deprecated
 compatibility shim that re-exports the gateway entrypoints for one release.
-New plugin overrides should target `@paperclipai/hermes-paperclip-adapter` and
+New plugin overrides should target `@soma-adp/adapter-hermes` and
 set the desired type key (`hermes_local` or `hermes_gateway`).
 
 ### External (plugin) adapters
@@ -104,7 +104,7 @@ my-adapter/
       test.ts           # Environment diagnostics
     ui-parser.ts        # Self-contained UI transcript parser (for external adapters)
     cli/
-      format-event.ts   # Terminal output for `paperclipai run --watch`
+      format-event.ts   # Terminal output for `soma-adp run --watch`
 ```
 
 | Registry | What it does | Source |

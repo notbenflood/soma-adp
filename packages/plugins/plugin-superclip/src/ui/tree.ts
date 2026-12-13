@@ -1,4 +1,4 @@
-import type { TaskNavigationModel } from "@paperclipai/plugin-sdk/ui";
+import type { TaskNavigationModel } from "@soma-adp/plugin-sdk/ui";
 export type Task = TaskNavigationModel["tasks"][number];
 export type Counts = { total: number; done: number; running: number; blocked: number; review: number; unread: number; attention: number; failed: number };
 export const emptyCounts = (): Counts => ({ total: 0, done: 0, running: 0, blocked: 0, review: 0, unread: 0, attention: 0, failed: 0 });

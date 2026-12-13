@@ -1,5 +1,5 @@
-import { toolCatalogEntries } from "@paperclipai/db";
-import type { ToolCatalogEntry } from "@paperclipai/shared";
+import { toolCatalogEntries } from "@soma-adp/db";
+import type { ToolCatalogEntry } from "@soma-adp/shared";
 
 export function toCatalogEntry(
   row: typeof toolCatalogEntries.$inferSelect,

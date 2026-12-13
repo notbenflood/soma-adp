@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { and, eq, sql } from "drizzle-orm";
 import express from "express";
 import request from "supertest";
-import { activityLog, agentApiKeys, agentCommentary, agents, authUsers, companyMemberships, heartbeatRuns, issues, nativeRunResults } from "@paperclipai/db";
+import { activityLog, agentApiKeys, agentCommentary, agents, authUsers, companyMemberships, heartbeatRuns, issues, nativeRunResults } from "@soma-adp/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createLocalAgentJwt } from "../agent-auth-jwt.js";
 import { submitAgentCommentary } from "../services/agent-commentary.js";
@@ -23,18 +23,18 @@ import { companyService } from "../services/companies.js";
 describe("internal agent commentary through both transports", () => {
   let server: Awaited<ReturnType<typeof startRunnerApiTestServer>>;
   let home: string;
-  const oldHome = process.env.PAPERCLIP_HOME;
-  const oldSecret = process.env.PAPERCLIP_AGENT_JWT_SECRET;
+  const oldHome = process.env.SOMA_ADP_HOME;
+  const oldSecret = process.env.SOMA_ADP_AGENT_JWT_SECRET;
   beforeAll(async () => {
     home = await mkdtemp(join(tmpdir(), "paperclip-commentary-"));
-    process.env.PAPERCLIP_HOME = home;
-    process.env.PAPERCLIP_AGENT_JWT_SECRET = randomUUID();
+    process.env.SOMA_ADP_HOME = home;
+    process.env.SOMA_ADP_AGENT_JWT_SECRET = randomUUID();
     server = await startRunnerApiTestServer();
   }, 90_000);
   afterAll(async () => {
     await server?.close();
-    if (oldHome === undefined) delete process.env.PAPERCLIP_HOME; else process.env.PAPERCLIP_HOME = oldHome;
-    if (oldSecret === undefined) delete process.env.PAPERCLIP_AGENT_JWT_SECRET; else process.env.PAPERCLIP_AGENT_JWT_SECRET = oldSecret;
+    if (oldHome === undefined) delete process.env.SOMA_ADP_HOME; else process.env.SOMA_ADP_HOME = oldHome;
+    if (oldSecret === undefined) delete process.env.SOMA_ADP_AGENT_JWT_SECRET; else process.env.SOMA_ADP_AGENT_JWT_SECRET = oldSecret;
     if (home) await rm(home, { recursive: true, force: true });
   });
   type Fixture = Awaited<ReturnType<typeof server.fixture>>;

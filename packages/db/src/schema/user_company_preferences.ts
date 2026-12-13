@@ -1,4 +1,4 @@
-import type { TaskFilterPresetStore } from "@paperclipai/shared";
+import type { TaskFilterPresetStore } from "@soma-adp/shared";
 import { jsonb, boolean, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents.js";
 import { companies } from "./companies.js";

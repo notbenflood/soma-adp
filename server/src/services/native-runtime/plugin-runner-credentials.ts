@@ -1,7 +1,7 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { copyBackCodexAuth } from "@paperclipai/adapter-codex-local/server";
-import { environmentTaskCredentialSchema, type PluginEnvironmentTaskCredential } from "@paperclipai/plugin-sdk";
+import { copyBackCodexAuth } from "@soma-adp/adapter-codex-local/server";
+import { environmentTaskCredentialSchema, type PluginEnvironmentTaskCredential } from "@soma-adp/plugin-sdk";
 import { readLocalAiCredentialFile } from "../local-ai-credential-file.js";
 
 /** Transfer only the selected account. Provider configuration stays at the dedicated provider boundary. */

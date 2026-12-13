@@ -31,7 +31,7 @@ the Smoke Lab — a private box is a private box. Every smoke-lab service method
 (or `404 Smoke lab is disabled` when the flag is off).
 
 **The shared dev worktree service works as-is now.** The Paperclip-managed dev
-service (`pnpm dev`, `PAPERCLIP_DEPLOYMENT_MODE=authenticated` + `NODE_ENV=production`,
+service (`pnpm dev`, `SOMA_ADP_DEPLOYMENT_MODE=authenticated` + `NODE_ENV=production`,
 e.g. `http://paperclip-dev:45439`) is private, so it can run the Smoke Lab directly —
 just turn the flag on. (Historically it was blocked because the gate required
 `local_trusted` + non-`production`; that restriction was removed in PAP-13351.) The
@@ -42,13 +42,13 @@ e2e config does (`tests/e2e/playwright.config.ts`):
 
 ```bash
 export NODE_ENV=test PORT=3211 \
-  PAPERCLIP_HOME=/tmp/pap-smoke-home \
-  PAPERCLIP_INSTANCE_ID=pap-smoke \
-  PAPERCLIP_CONFIG=/tmp/pap-smoke-home/instances/pap-smoke/config.json \
-  PAPERCLIP_BIND=loopback \
-  PAPERCLIP_DEPLOYMENT_MODE=local_trusted \
-  PAPERCLIP_DEPLOYMENT_EXPOSURE=private
-pnpm paperclipai onboard --yes --run    # serves http://127.0.0.1:3211, own embedded PG
+  SOMA_ADP_HOME=/tmp/pap-smoke-home \
+  SOMA_ADP_INSTANCE_ID=pap-smoke \
+  SOMA_ADP_CONFIG=/tmp/pap-smoke-home/instances/pap-smoke/config.json \
+  SOMA_ADP_BIND=loopback \
+  SOMA_ADP_DEPLOYMENT_MODE=local_trusted \
+  SOMA_ADP_DEPLOYMENT_EXPOSURE=private
+pnpm soma-adp onboard --yes --run    # serves http://127.0.0.1:3211, own embedded PG
 # wait for: GET /api/health -> 200
 ```
 

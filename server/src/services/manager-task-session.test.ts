@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { activityLog, agents, agentWakeupRequests, applyPendingMigrations, companies, createDb, documentRevisions, documents, heartbeatRuns, issueDocuments, issues, type Db } from "@paperclipai/db";
+import { activityLog, agents, agentWakeupRequests, applyPendingMigrations, companies, createDb, documentRevisions, documents, heartbeatRuns, issueDocuments, issues, type Db } from "@soma-adp/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../__tests__/helpers/embedded-postgres.js";
@@ -10,7 +10,7 @@ import { attachPaperclipSessionMetadataToSessionParams } from "./heartbeat/works
 import { persistNativeStatusWakeIntent } from "./native-runtime/status-decision-committer.js";
 import { isManagerTaskSessionExcluded, managerTaskSessionDecisionSchema, readManagerTaskCorrectionDirective, recordManagerTaskSessionDecision } from "./manager-task-session.js";
 
-const externalUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_MANAGER_SESSION_TEST_DATABASE_URL");
+const externalUrl = resolveExternalTestDatabaseUrl("SOMA_ADP_MANAGER_SESSION_TEST_DATABASE_URL");
 const support = externalUrl ? { supported: true } : await getEmbeddedPostgresTestSupport();
 const describePostgres = support.supported ? describe : describe.skip;
 if (!support.supported) console.warn(`Skipping managed session PostgreSQL tests: ${support.reason}`);

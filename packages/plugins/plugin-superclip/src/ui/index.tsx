@@ -1,4 +1,4 @@
-import { usePluginData } from "@paperclipai/plugin-sdk/ui";
+import { usePluginData } from "@soma-adp/plugin-sdk/ui";
 import { PaseoAppearance } from "./paseo-appearance.js";
 import { TaskStatusAppearance } from "./task-status-appearance.js";
 

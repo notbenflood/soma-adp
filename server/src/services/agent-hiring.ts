@@ -1,6 +1,6 @@
-import { agentAppearanceSchema, isAgentRole, randomAgentAppearance } from "@paperclipai/shared";
-import { normalizePaperclipRunnerAdapterConfig } from "@paperclipai/adapter-utils/server-utils";
-import { agents, toolConnectionInstalls, principalPermissionGrants, type Db } from "@paperclipai/db";
+import { agentAppearanceSchema, isAgentRole, randomAgentAppearance } from "@soma-adp/shared";
+import { normalizePaperclipRunnerAdapterConfig } from "@soma-adp/adapter-utils/server-utils";
+import { agents, toolConnectionInstalls, principalPermissionGrants, type Db } from "@soma-adp/db";
 import { and, eq } from "drizzle-orm";
 import { unprocessable } from "../errors.js";
 import { agentRecordQueries, isPlainRecord, configPatchFromApprovalPayload, normalizeRuntimeConfigForNewAgent,

@@ -10,7 +10,7 @@ import {
   issues,
   plugins,
   pluginCompanySettings,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   preparePluginWorkspace,
   inspectPluginWorkspace,

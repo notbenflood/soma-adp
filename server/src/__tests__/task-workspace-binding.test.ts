@@ -1,5 +1,5 @@
 import { findNativeChatWorkspaceScope } from "../services/native-runtime/native-chat-workspace.js";
-import { EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@paperclipai/db";
+import { EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@soma-adp/db";
 import { assertGitSensitiveAdapterWorkspaceValid, createHeartbeatWorkspaceResolver } from "../services/heartbeat/workspaces.js";
 import { resolveDefaultAgentWorkspaceDir } from "../home-paths.js";
 import fs from "node:fs/promises";
@@ -13,7 +13,7 @@ import request from "supertest";
 import { taskWorkspaceRoutes } from "../routes/task-workspaces.js";
 import { issueRoutes } from "../routes/issues.js";
 import { errorHandler } from "../middleware/error-handler.js";
-import { agents, authUsers, companies, companyMemberships, completionContracts, createDb, environmentLeases, executionWorkspaceRepositories, executionWorkspaceRepositoryAccess, executionWorkspaces, heartbeatRuns, issues, nativeRunFinalizations, nativeRunResults, workspaceOperations, principalPermissionGrants, projectAccessMembers, projects, projectWorkspaces } from "@paperclipai/db";
+import { agents, authUsers, companies, companyMemberships, completionContracts, createDb, environmentLeases, executionWorkspaceRepositories, executionWorkspaceRepositoryAccess, executionWorkspaces, heartbeatRuns, issues, nativeRunFinalizations, nativeRunResults, workspaceOperations, principalPermissionGrants, projectAccessMembers, projects, projectWorkspaces } from "@soma-adp/db";
 import { executionWorkspaceService } from "../services/execution-workspaces.js";
 import { authorizationService, canActorReadExecutionWorkspace } from "../services/authorization.js";
 import { assertChatExecutionDefaultsAccess } from "../services/chat-execution-defaults.js";
@@ -674,7 +674,7 @@ const support = await getEmbeddedPostgresTestSupport();
   it("defaults app and chat tasks to independent directories without hydrating legacy agent files", async () => {
     const f = await fixture();
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "task-workspace-default-"));
-    vi.stubEnv("PAPERCLIP_HOME", root);
+    vi.stubEnv("SOMA_ADP_HOME", root);
     try {
       const [agent] = await db.insert(agents).values({ companyId: f.companyId, name: "File worker", adapterType: "process", status: "idle" }).returning();
       const legacy = resolveDefaultAgentWorkspaceDir(agent!.id);
@@ -711,7 +711,7 @@ const support = await getEmbeddedPostgresTestSupport();
   it.each(["missing_path", "clone_failure", "deleted_source"] as const)("refuses sibling and session fallbacks for an explicit configured source: %s", async (failure) => {
     const f = await fixture();
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "task-source-selection-"));
-    vi.stubEnv("PAPERCLIP_HOME", root);
+    vi.stubEnv("SOMA_ADP_HOME", root);
     try {
       const projectId = randomUUID(), sourceId = randomUUID(), siblingId = randomUUID();
       const siblingCwd = path.join(root, "usable-sibling");

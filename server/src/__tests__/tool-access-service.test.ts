@@ -1,5 +1,5 @@
 import { retainedSetupInput } from "./helpers/retained-app-fixture.js";
-import { PROVIDER_METADATA_FIXTURES as APP_DEFINITIONS } from "@paperclipai/shared/__fixtures__/connection-metadata";
+import { PROVIDER_METADATA_FIXTURES as APP_DEFINITIONS } from "@soma-adp/shared/__fixtures__/connection-metadata";
 import * as fs from "node:fs/promises";
 import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -53,7 +53,7 @@ import {
   toolStdioCommandTemplates,
   userSecretDefinitions,
   userSecretDeclarations,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
 
@@ -65,7 +65,7 @@ import {
   getAvailableConnectionMethod,
   getConnectableAppDefinition,
   type GoogleWorkspaceConnectorProfileId,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
@@ -983,7 +983,7 @@ describeEmbeddedPostgres("tool access service", () => {
   }
 
   it.each(["pages", "rfc8693"] as const)("mints %s tokens over real HTTP and records upstream failures without token material", async (protocol) => {
-    vi.stubEnv("PAPERCLIP_TOKEN_BROKER_ALLOWED_HOSTS", "127.0.0.1");
+    vi.stubEnv("SOMA_ADP_TOKEN_BROKER_ALLOWED_HOSTS", "127.0.0.1");
     const received: Array<{ authorization: string | undefined; body: string }> = [];
     let failExchange = false;
     const server = createServer(async (incoming, response) => {
@@ -1381,7 +1381,7 @@ describeEmbeddedPostgres("tool access service", () => {
 
   it("allows an explicitly allowlisted internal token broker through the guarded fetch", async () => {
     vi.stubEnv(
-      "PAPERCLIP_TOKEN_BROKER_ALLOWED_HOSTS",
+      "SOMA_ADP_TOKEN_BROKER_ALLOWED_HOSTS",
       "broker.example, 127.0.0.1",
     );
     const company = await createCompany(db);
@@ -3599,7 +3599,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("implicitly allowlists the configured Pages API host for internal token brokers", async () => {
-    vi.stubEnv("PAPERCLIP_PAGES_API_URL", "http://127.0.0.1:8787");
+    vi.stubEnv("SOMA_ADP_PAGES_API_URL", "http://127.0.0.1:8787");
     const company = await createCompany(db);
     const service = createTestToolAccessService(db, {
       deploymentMode: "authenticated",
@@ -3980,7 +3980,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("cancels an ask-first test request when approval signing is unavailable", async () => {
-    vi.stubEnv("PAPERCLIP_TOOL_ACTION_SIGNING_SECRET", "");
+    vi.stubEnv("SOMA_ADP_TOOL_ACTION_SIGNING_SECRET", "");
     const company = await createCompany(db);
     const userId = `tool-tester-${randomUUID()}`;
     await grantBoardUser(db, company.id, userId, ["tools:use"]);
@@ -4010,7 +4010,7 @@ describeEmbeddedPostgres("tool access service", () => {
 
     expect(res.body).toMatchObject({
       reasonCode: "signing_secret_unconfigured",
-      error: expect.stringContaining("PAPERCLIP_TOOL_ACTION_SIGNING_SECRET"),
+      error: expect.stringContaining("SOMA_ADP_TOOL_ACTION_SIGNING_SECRET"),
     });
     const [actionRequest] = await db
       .select()
@@ -6129,9 +6129,9 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("validates a reviewed Vercel connector and stores no provider bearer or vault secret", async () => {
-    vi.stubEnv("PAPERCLIP_VERCEL_CONNECT_ENABLED", "true");
+    vi.stubEnv("SOMA_ADP_VERCEL_CONNECT_ENABLED", "true");
     vi.stubEnv(
-      "PAPERCLIP_VERCEL_CONNECT_ACCESS_TOKEN",
+      "SOMA_ADP_VERCEL_CONNECT_ACCESS_TOKEN",
       "vercel-bootstrap-authority",
     );
     const company = await createCompany(db);
@@ -6266,9 +6266,9 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("rejects an attached Vercel connector for the wrong reviewed service", async () => {
-    vi.stubEnv("PAPERCLIP_VERCEL_CONNECT_ENABLED", "true");
+    vi.stubEnv("SOMA_ADP_VERCEL_CONNECT_ENABLED", "true");
     vi.stubEnv(
-      "PAPERCLIP_VERCEL_CONNECT_ACCESS_TOKEN",
+      "SOMA_ADP_VERCEL_CONNECT_ACCESS_TOKEN",
       "vercel-bootstrap-authority",
     );
     const company = await createCompany(db);
@@ -6310,9 +6310,9 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("binds the Vercel OAuth callback to one company, actor, session, and one-time state", async () => {
-    vi.stubEnv("PAPERCLIP_VERCEL_CONNECT_ENABLED", "true");
+    vi.stubEnv("SOMA_ADP_VERCEL_CONNECT_ENABLED", "true");
     vi.stubEnv(
-      "PAPERCLIP_VERCEL_CONNECT_ACCESS_TOKEN",
+      "SOMA_ADP_VERCEL_CONNECT_ACCESS_TOKEN",
       "vercel-bootstrap-authority",
     );
     const company = await createCompany(db);
@@ -7615,7 +7615,7 @@ describeEmbeddedPostgres("tool access service", () => {
     await grantBoardUser(db, company.id, userId, [], "owner");
     const signing = generateKeyPairSync("ed25519");
     const sealing = generateKeyPairSync("x25519");
-    vi.stubEnv("PAPERCLIP_AUTH_PUBLIC_BASE_URL", "https://tenant.paperclip.app");
+    vi.stubEnv("SOMA_ADP_AUTH_PUBLIC_BASE_URL", "https://tenant.paperclip.app");
     vi.stubEnv("PAPERCLIP_CLOUD_CONNECTOR_BASE_URL", "https://my.paperclip.app");
     vi.stubEnv("PAPERCLIP_CLOUD_CONNECTOR_ENVIRONMENT", "production");
     vi.stubEnv("PAPERCLIP_CLOUD_CONNECTOR_INSTANCE_ID", "inst-cloud-workspace-regression");
@@ -7854,7 +7854,7 @@ describeEmbeddedPostgres("tool access service", () => {
                 id: 101,
                 repository_selection: "selected",
                 html_url: "https://github.com/settings/installations/101",
-                account: { login: "paperclipai" },
+                account: { login: "soma-adp" },
               },
             ],
           });
@@ -8114,7 +8114,7 @@ describeEmbeddedPostgres("tool access service", () => {
               id: 101,
               repository_selection: "selected",
               html_url: "https://github.com/settings/installations/101",
-              account: { login: "paperclipai" },
+              account: { login: "soma-adp" },
             },
           ],
         });
@@ -11671,7 +11671,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("uses Airtable DCR when both DCR and CIMD are advertised", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "https://paperclip.example");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "https://paperclip.example");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_AIRTABLE_CLIENT_ID", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_AIRTABLE_CLIENT_SECRET", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_CLIENT_ID", "");
@@ -11745,7 +11745,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("rebinds an Airtable CIMD client through DCR when the curated method opts in", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "https://paperclip.example");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "https://paperclip.example");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_AIRTABLE_CLIENT_ID", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_AIRTABLE_CLIENT_SECRET", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_CLIENT_ID", "");
@@ -11817,7 +11817,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("does not fall back to Airtable CIMD when DCR is required but unavailable", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "https://paperclip.example");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "https://paperclip.example");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_AIRTABLE_CLIENT_ID", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_AIRTABLE_CLIENT_SECRET", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_CLIENT_ID", "");
@@ -11869,7 +11869,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("registers Linear against its MCP authorization server instead of the pinned console endpoints", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "https://paperclip.example");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "https://paperclip.example");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_LINEAR_CLIENT_ID", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_LINEAR_CLIENT_SECRET", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_CLIENT_ID", "");
@@ -11973,7 +11973,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("returns a pre-scoped personal Notion callback directly to Permissions", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "https://paperclip.example");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "https://paperclip.example");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_NOTION_CLIENT_ID", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_NOTION_CLIENT_SECRET", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_CLIENT_ID", "");
@@ -12098,7 +12098,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("returns a declined curated OAuth draft to its exact resumable setup route", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "https://paperclip.example");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "https://paperclip.example");
     const company = await createCompany(db);
     const userId = `notion-resume-${randomUUID()}`;
     await grantBoardUser(db, company.id, userId, [], "owner");
@@ -12181,7 +12181,7 @@ describeEmbeddedPostgres("tool access service", () => {
         "slack-client-secret",
       );
       vi.stubEnv(
-        "PAPERCLIP_PUBLIC_URL",
+        "SOMA_ADP_PUBLIC_URL",
         origin.startsWith("https:") ? origin : "",
       );
       const company = await createCompany(db);
@@ -12343,7 +12343,7 @@ describeEmbeddedPostgres("tool access service", () => {
   );
 
   it("normalizes a direct numeric loopback origin for OAuth when no public URL is configured", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_SLACK_CLIENT_ID", "slack-client-id");
     vi.stubEnv(
       "PAPERCLIP_TOOL_OAUTH_SLACK_CLIENT_SECRET",
@@ -12366,7 +12366,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("does not derive an OAuth callback origin from a non-loopback request host", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_SLACK_CLIENT_ID", "slack-client-id");
     vi.stubEnv(
       "PAPERCLIP_TOOL_OAUTH_SLACK_CLIENT_SECRET",
@@ -12393,7 +12393,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("uses an authenticated same-origin HTTPS browser request without public URL config", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_SLACK_CLIENT_ID", "slack-client-id");
     vi.stubEnv(
       "PAPERCLIP_TOOL_OAUTH_SLACK_CLIENT_SECRET",
@@ -12425,7 +12425,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("rejects a browser HTTPS origin that does not match the routed request host", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_SLACK_CLIENT_ID", "slack-client-id");
     vi.stubEnv(
       "PAPERCLIP_TOOL_OAUTH_SLACK_CLIENT_SECRET",
@@ -12458,7 +12458,7 @@ describeEmbeddedPostgres("tool access service", () => {
 
   it("requires non-viewer board access to start OAuth for active app connections", async () => {
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_SLACK_CLIENT_ID", "slack-client-id");
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "http://paperclip.test");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "http://paperclip.test");
     const company = await createCompany(db);
     const service = createTestToolAccessService(db);
     const connect = await service.connectGalleryApp(
@@ -12513,7 +12513,7 @@ describeEmbeddedPostgres("tool access service", () => {
 
   it("lets the retained personal identity owner reconnect without manager configuration access", async () => {
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_SLACK_CLIENT_ID", "slack-client-id");
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "http://paperclip.test");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "http://paperclip.test");
     const company = await createCompany(db);
     const userId = `personal-oauth-member-${randomUUID()}`;
     const service = createTestToolAccessService(db);
@@ -12636,7 +12636,7 @@ describeEmbeddedPostgres("tool access service", () => {
       "PAPERCLIP_TOOL_OAUTH_SLACK_CLIENT_SECRET",
       "slack-client-secret",
     );
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "http://paperclip.test");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "http://paperclip.test");
     const company = await createCompany(db);
     await grantBoardUser(db, company.id, "oauth-operator", [
       "tools:manage_connections",
@@ -14834,7 +14834,7 @@ describeEmbeddedPostgres("tool access service", () => {
   });
 
   it("cancels invalid-signature pending action requests but keeps unsigned in-flight ones out of the review queue without cancelling them", async () => {
-    vi.stubEnv("PAPERCLIP_TOOL_ACTION_SIGNING_SECRET", "current-secret");
+    vi.stubEnv("SOMA_ADP_TOOL_ACTION_SIGNING_SECRET", "current-secret");
     const company = await createCompany(db);
     const [application] = await db
       .insert(toolApplications)
@@ -16434,7 +16434,7 @@ describeEmbeddedPostgres("tool access service", () => {
       "PAPERCLIP_TOOL_OAUTH_GENERIC_EXAMPLE_TEST_CLIENT_SECRET",
       "generic-client-secret",
     );
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "http://paperclip.test");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "http://paperclip.test");
     const company = await createCompany(db);
     await grantBoardUser(db, company.id, "board-user", [
       "tools:manage_connections",

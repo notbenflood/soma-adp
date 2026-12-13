@@ -8,17 +8,17 @@ import {
   inArray,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   chatConversations,
   chatEndpointResources,
   chatEndpoints,
   toolConnections,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import type {
   ChatEndpointSetupState,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 import {
   type DiscordGatewayCallbackEvent,

@@ -1,10 +1,10 @@
-import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@paperclipai/shared/__fixtures__/connection-metadata";
+import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@soma-adp/shared/__fixtures__/connection-metadata";
 // @vitest-environment jsdom
 
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {  GOOGLE_WORKSPACE_CONNECTOR_PROFILES, getConnectableAppDefinition } from "@paperclipai/shared";
+import {  GOOGLE_WORKSPACE_CONNECTOR_PROFILES, getConnectableAppDefinition } from "@soma-adp/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/client";
 import { aiConnectionsApi } from "@/api/ai-connections";
@@ -4310,7 +4310,7 @@ describe("AppsConnect — guided generic MCP flow (PAP-17087)", () => {
     connectAppMock.mockRejectedValue(apiError(
       422,
       "oauth_redirect_origin_unsupported",
-      "OAuth connections require PAPERCLIP_PUBLIC_URL or an auth public base URL",
+      "OAuth connections require SOMA_ADP_PUBLIC_URL or an auth public base URL",
     ));
     await render();
     await gotoLinkFrame(container, "https://mcp.example.test/mcp");
@@ -4321,7 +4321,7 @@ describe("AppsConnect — guided generic MCP flow (PAP-17087)", () => {
     await flushReact();
 
     expect(container.textContent).toContain("This Paperclip needs a public HTTPS address first");
-    expect(container.textContent).not.toContain("PAPERCLIP_PUBLIC_URL");
+    expect(container.textContent).not.toContain("SOMA_ADP_PUBLIC_URL");
   });
 
   it("does not ask the operator to resolve an internal name conflict", async () => {

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { agents, agentWakeupRequests, caseAccessSources, caseDocuments, caseEvents, caseHandoffs, caseIssueLinks, cases, documents, heartbeatRuns, issues, pipelineCases, pipelines, pipelineStages } from "@paperclipai/db";
-import { SYSTEM_ISSUE_DOCUMENT_KEYS } from "@paperclipai/shared";
+import { agents, agentWakeupRequests, caseAccessSources, caseDocuments, caseEvents, caseHandoffs, caseIssueLinks, cases, documents, heartbeatRuns, issues, pipelineCases, pipelines, pipelineStages } from "@soma-adp/db";
+import { SYSTEM_ISSUE_DOCUMENT_KEYS } from "@soma-adp/shared";
 import { startRunnerApiTestServer } from "../../__tests__/helpers/runner-api-server.js";
 import { instanceSettingsService } from "../instance-settings.js";
 import { PaperclipRunnerToolAuthority } from "./paperclip-runner-tool-authority.js";
@@ -11,16 +11,16 @@ import { documentService } from "../documents.js";
 
 describe("native case tools through authenticated production routes", () => {
   let server: Awaited<ReturnType<typeof startRunnerApiTestServer>>;
-  const priorSecret = process.env.PAPERCLIP_AGENT_JWT_SECRET;
+  const priorSecret = process.env.SOMA_ADP_AGENT_JWT_SECRET;
   beforeAll(async () => {
-    process.env.PAPERCLIP_AGENT_JWT_SECRET = randomUUID();
+    process.env.SOMA_ADP_AGENT_JWT_SECRET = randomUUID();
     server = await startRunnerApiTestServer();
     await instanceSettingsService(server.db).updateExperimental({ enableCases: true });
   }, 60_000);
   afterAll(async () => {
     await server?.close();
-    if (priorSecret === undefined) delete process.env.PAPERCLIP_AGENT_JWT_SECRET;
-    else process.env.PAPERCLIP_AGENT_JWT_SECRET = priorSecret;
+    if (priorSecret === undefined) delete process.env.SOMA_ADP_AGENT_JWT_SECRET;
+    else process.env.SOMA_ADP_AGENT_JWT_SECRET = priorSecret;
   });
   async function fixture(mode: "standard" | "planning" | "ask" = "standard") {
     const f = await server.fixture({ apiToolsEnabled: false, disableWakeOnDemand: true, mode });

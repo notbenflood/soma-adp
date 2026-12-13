@@ -259,18 +259,18 @@ function useScratchTmpdir(prefix: string): { scratch: string; restore(): void } 
 }
 
 describeWithPostgres("startEmbeddedPostgresTestDatabase template path", () => {
-  const originalTemplateSetting = process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE;
+  const originalTemplateSetting = process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE;
 
   afterEach(() => {
-    if (originalTemplateSetting === undefined) delete process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE;
-    else process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE = originalTemplateSetting;
+    if (originalTemplateSetting === undefined) delete process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE;
+    else process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE = originalTemplateSetting;
   });
 
   it("publishes a complete template and starts suites from a copy of it", { timeout: EMBEDDED_POSTGRES_TEST_TIMEOUT_MS }, async () => {
     // This test covers the template path, so it enables the cache even when
-    // the suite runs under PAPERCLIP_TEST_POSTGRES_TEMPLATE=0. The first
+    // the suite runs under SOMA_ADP_TEST_POSTGRES_TEMPLATE=0. The first
     // start then builds the template if the support probe did not.
-    delete process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE;
+    delete process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE;
 
     const database = await startEmbeddedPostgresTestDatabase("paperclip-template-copy-");
     try {
@@ -318,9 +318,9 @@ describeWithPostgres("startEmbeddedPostgresTestDatabase template path", () => {
   });
 
   it("refreshes the template's timestamp on every reuse so idle time drives pruning", { timeout: EMBEDDED_POSTGRES_TEST_TIMEOUT_MS }, async () => {
-    delete process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE;
+    delete process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE;
     // Make sure a template exists before ageing it: the support probe does
-    // not publish one under PAPERCLIP_TEST_POSTGRES_TEMPLATE=0, and a name
+    // not publish one under SOMA_ADP_TEST_POSTGRES_TEMPLATE=0, and a name
     // filter can run this test on its own.
     resetTemplateState();
     const first = await startEmbeddedPostgresTestDatabase("paperclip-template-touch-");
@@ -344,7 +344,7 @@ describeWithPostgres("startEmbeddedPostgresTestDatabase template path", () => {
   });
 
   it("rebuilds the template when it was pruned after this process resolved it", { timeout: EMBEDDED_POSTGRES_TEST_TIMEOUT_MS }, async () => {
-    delete process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE;
+    delete process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE;
     const scratch = useScratchTmpdir("paperclip-template-pruned-");
     try {
       resetTemplateState();
@@ -370,8 +370,8 @@ describeWithPostgres("startEmbeddedPostgresTestDatabase template path", () => {
     }
   });
 
-  it("runs the fresh initdb path when PAPERCLIP_TEST_POSTGRES_TEMPLATE=0", { timeout: EMBEDDED_POSTGRES_TEST_TIMEOUT_MS }, async () => {
-    process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE = "0";
+  it("runs the fresh initdb path when SOMA_ADP_TEST_POSTGRES_TEMPLATE=0", { timeout: EMBEDDED_POSTGRES_TEST_TIMEOUT_MS }, async () => {
+    process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE = "0";
     const database = await startEmbeddedPostgresTestDatabase("paperclip-template-bypass-");
     try {
       expect(lastStartMode()).toBe("fresh");
@@ -384,7 +384,7 @@ describeWithPostgres("startEmbeddedPostgresTestDatabase template path", () => {
 
   describeOnPosix("cache root safety", () => {
     it("uses fresh clusters when the cache root is not a private directory of this user", { timeout: EMBEDDED_POSTGRES_TEST_TIMEOUT_MS }, async () => {
-      delete process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE;
+      delete process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE;
       const scratch = useScratchTmpdir("paperclip-template-root-");
       const warnings: string[] = [];
       const warn = console.warn;
@@ -421,7 +421,7 @@ describeWithPostgres("startEmbeddedPostgresTestDatabase template path", () => {
     });
 
     it("uses fresh clusters when the cache root path is a symbolic link", { timeout: EMBEDDED_POSTGRES_TEST_TIMEOUT_MS }, async () => {
-      delete process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE;
+      delete process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE;
       const scratch = useScratchTmpdir("paperclip-template-root-");
       const warn = console.warn;
       console.warn = () => {};
@@ -453,8 +453,8 @@ describe("support probe when the template cannot be built", () => {
   });
 
   it("falls through to the fresh probe instead of reporting the host as unsupported", { timeout: EMBEDDED_POSTGRES_TEST_TIMEOUT_MS }, async () => {
-    const originalTemplateSetting = process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE;
-    delete process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE;
+    const originalTemplateSetting = process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE;
+    delete process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE;
     const scratch = useScratchTmpdir("paperclip-template-build-fail-");
     const warnings: string[] = [];
     const warn = console.warn;
@@ -486,8 +486,8 @@ describe("support probe when the template cannot be built", () => {
     } finally {
       console.warn = warn;
       scratch.restore();
-      if (originalTemplateSetting === undefined) delete process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE;
-      else process.env.PAPERCLIP_TEST_POSTGRES_TEMPLATE = originalTemplateSetting;
+      if (originalTemplateSetting === undefined) delete process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE;
+      else process.env.SOMA_ADP_TEST_POSTGRES_TEMPLATE = originalTemplateSetting;
     }
   });
 });

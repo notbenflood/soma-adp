@@ -5,7 +5,7 @@ import {
   capabilityEvalSuiteLookup,
 } from "@paperclip-runner-local/capability";
 
-import "@paperclipai/paperclip-runner/styles.css";
+import "@soma-adp/runner/styles.css";
 import "./explorer.css";
 
 import evalReport from "virtual:capability-eval-report";

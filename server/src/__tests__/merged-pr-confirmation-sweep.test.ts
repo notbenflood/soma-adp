@@ -9,7 +9,7 @@ import {
   goals,
   issueThreadInteractions,
   issues,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   extractGitHubPullRequestReferences,
   getMergeConfirmationPullRequestReferences,
@@ -42,7 +42,7 @@ describe("merged pull-request confirmation extraction", () => {
       "Also paperclipai/paperclip#40 and PAPERCLIPAI/paperclip#40.",
     ])).toEqual([
       { host: "github.com", owner: "PaperclipAI", repo: "paperclip", number: 39 },
-      { host: "github.com", owner: "paperclipai", repo: "paperclip", number: 40 },
+      { host: "github.com", owner: "soma-adp", repo: "paperclip", number: 40 },
     ]);
   });
 
@@ -84,8 +84,8 @@ describe("merged pull-request confirmation extraction", () => {
         },
       },
     })).toEqual([
-      { host: "github.com", owner: "paperclipai", repo: "paperclip", number: 39 },
-      { host: "github.com", owner: "paperclipai", repo: "paperclip", number: 40 },
+      { host: "github.com", owner: "soma-adp", repo: "paperclip", number: 39 },
+      { host: "github.com", owner: "soma-adp", repo: "paperclip", number: 40 },
     ]);
   });
 
@@ -272,7 +272,7 @@ describeEmbeddedPostgres("merged pull-request confirmation sweep", () => {
 
     await expect(service.sweepMergedPullRequestConfirmations([{
       companyId,
-      owner: "paperclipai",
+      owner: "soma-adp",
       repo: "paperclip",
       number: 39,
     }])).resolves.toEqual({

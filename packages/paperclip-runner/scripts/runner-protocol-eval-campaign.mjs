@@ -727,8 +727,8 @@ async function main() {
       maxParallel: Number(argument(args, "--max-parallel", "100")),
       grokAuthenticationMode: argument(args, "--grok-authentication", "api_key"),
       source: {
-        paperclipSha: process.env.PAPERCLIP_PROTOCOL_EVAL_SOURCE_SHA ?? null,
-        evalsSha: process.env.PAPERCLIP_PROTOCOL_EVALS_SHA ?? null,
+        paperclipSha: process.env.SOMA_ADP_PROTOCOL_EVAL_SOURCE_SHA ?? null,
+        evalsSha: process.env.SOMA_ADP_PROTOCOL_EVALS_SHA ?? null,
       },
     });
     await mkdir(dirname(output), { recursive: true });
@@ -758,14 +758,14 @@ async function main() {
       campaignOut: resolve(argument(args, "--campaign-out")),
       source: {
         paperclip: {
-          sha: process.env.PAPERCLIP_PROTOCOL_EVAL_SOURCE_SHA,
-          ref: process.env.PAPERCLIP_PROTOCOL_EVAL_SOURCE_REF,
+          sha: process.env.SOMA_ADP_PROTOCOL_EVAL_SOURCE_SHA,
+          ref: process.env.SOMA_ADP_PROTOCOL_EVAL_SOURCE_REF,
         },
         evals: {
           repository: "paperclipai/paperclip-evals",
-          sha: process.env.PAPERCLIP_PROTOCOL_EVALS_SHA,
+          sha: process.env.SOMA_ADP_PROTOCOL_EVALS_SHA,
         },
-        workflowRunUrl: process.env.PAPERCLIP_PROTOCOL_EVAL_WORKFLOW_URL,
+        workflowRunUrl: process.env.SOMA_ADP_PROTOCOL_EVAL_WORKFLOW_URL,
       },
     });
     console.log(json(campaign.totals).trim());

@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { heartbeatRuns, type Db } from "@paperclipai/db";
+import { heartbeatRuns, type Db } from "@soma-adp/db";
 import { conflict } from "../errors.js";
 import { withHumanDirectedWork } from "./human-directed-work.js";
 import { loadActorRolePin } from "./agent-roles.js";

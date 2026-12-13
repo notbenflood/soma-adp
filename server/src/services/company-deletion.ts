@@ -1,7 +1,7 @@
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "./delivery-work-notifications.js";
 import { agentObservabilityService } from "./agent-observability.js";
-import { withAccountHomeSecretMutationLock } from "@paperclipai/adapter-codex-local/server";
-import type { Db } from "@paperclipai/db";
+import { withAccountHomeSecretMutationLock } from "@soma-adp/adapter-codex-local/server";
+import type { Db } from "@soma-adp/db";
 import { eq, inArray } from "drizzle-orm";
 import { createAgentLifecycle, processAgentLifecycle } from "./agent-lifecycle.js";
 import { requestRestorePointDeletion } from "./git-restore-point-ledger.js";
@@ -44,7 +44,7 @@ import {
   routineTriggers,
   routineRevisions,
   routines,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 
 export async function deleteCompany(db: Db, id: string) {
   const lifecycle = createAgentLifecycle(db);

@@ -18,7 +18,7 @@ If already checked out by you, returns normally. If owned by another agent: `409
 
 ## CLI safety
 
-**CLI safety — use the installed `paperclipai` binary directly.** The local deployment puts its own built CLI on `PATH`. Invoke `paperclipai <command> <args>` so commands use the same source revision as this server. Never fetch a different build with `npx paperclipai`. Pass untrusted issue text, comments and Markdown as properly quoted arguments; the direct binary receives inert `argv` values. Do not use the `pnpm paperclipai` package script: it appends arguments to a second shell command, allowing command substitution or variable expansion even when the caller quoted them. If the installed binary is unavailable, use the HTTP API with the run's injected URL and token. For development only, the direct source command is `node cli/node_modules/tsx/dist/cli.mjs cli/src/index.ts <command> <args>`.
+**CLI safety — use the installed `soma-adp` binary directly.** The local deployment puts its own built CLI on `PATH`. Invoke `soma-adp <command> <args>` so commands use the same source revision as this server. Never fetch a different build with `npx soma-adp`. Pass untrusted issue text, comments and Markdown as properly quoted arguments; the direct binary receives inert `argv` values. Do not use the `pnpm soma-adp` package script: it appends arguments to a second shell command, allowing command substitution or variable expansion even when the caller quoted them. If the installed binary is unavailable, use the HTTP API with the run's injected URL and token. For development only, the direct source command is `node cli/node_modules/tsx/dist/cli.mjs cli/src/index.ts <command> <args>`.
 
 ## Questions and agent changes
 
@@ -291,17 +291,17 @@ Before proposing a credential you MUST read the "Agent secret proposals" section
 When authenticated with the current run's agent JWT, list the secrets available to that run before fetching a value:
 
 ```bash
-PAPERCLIP_API_BASE="${PAPERCLIP_API_URL%/}"
-PAPERCLIP_API_BASE="${PAPERCLIP_API_BASE%/api}"
+SOMA_ADP_API_BASE="${PAPERCLIP_API_URL%/}"
+SOMA_ADP_API_BASE="${SOMA_ADP_API_BASE%/api}"
 curl -s -H "Authorization: Bearer $PAPERCLIP_API_KEY" \
-  "$PAPERCLIP_API_BASE/api/agents/me/secrets"
+  "$SOMA_ADP_API_BASE/api/agents/me/secrets"
 ```
 
 The list is metadata-only. Fetch a specific value only when needed; the request has no body:
 
 ```bash
 curl -s -X POST -H "Authorization: Bearer $PAPERCLIP_API_KEY" \
-  "$PAPERCLIP_API_BASE/api/agents/me/secrets/github_token/value"
+  "$SOMA_ADP_API_BASE/api/agents/me/secrets/github_token/value"
 ```
 
 - An `env.*` secret binding also grants API read access; `access.*` bindings grant API access without env injection.

@@ -1,12 +1,12 @@
 import { NativeSelect } from "@/components/ui/select";
 import { StepHeader } from "./ConnectionSetupHeader";
 import { GoogleWorkspaceServicesDialog } from "./GoogleWorkspaceServices";
-import type { GoogleWorkspaceServiceSelection } from "@paperclipai/shared";
+import type { GoogleWorkspaceServiceSelection } from "@soma-adp/shared";
 export { StepHeader } from "./ConnectionSetupHeader";
 import { ConnectionInstructionsEditor } from "./ConnectionInstructions";
-import { connectionInstructionsConfig, defaultConnectionAgentInstructions, type ConnectionAgentInstructions } from "@paperclipai/shared";
+import { connectionInstructionsConfig, defaultConnectionAgentInstructions, type ConnectionAgentInstructions } from "@soma-adp/shared";
 import { RemoteMcpProductionSetup } from "./remote-mcp/RemoteMcpProductionSetup";
-import { findAggregatorApp } from "@paperclipai/shared/aggregator-app-catalog";
+import { findAggregatorApp } from "@soma-adp/shared/aggregator-app-catalog";
 import { useMemoryConnectorsEnabled } from "@/hooks/useMemoryConnectorsEnabled";
 import { useConnectorAvailability } from "@/hooks/useConnectorAvailability";
 import { AiConnectionCredentialStep } from "@/components/ai-connections/AiConnectionCredentialStep";
@@ -42,7 +42,7 @@ import type {
   ToolConnectionCredentialSource,
   ToolConnectionCreateCapabilities,
   ToolOAuthStartResult,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   aiConnectionMetadataSchema,
   appSupportsToolCatalogSetup,
@@ -59,7 +59,7 @@ import {
   getAvailableConnectionMethods,
   getRecommendedConnectionMethod,
   isGoogleWorkspaceConnectorProfileId,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { useNavigate, useParams, useSearchParams } from "@/lib/router";
 import { useCompany } from "@/context/CompanyContext";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
@@ -555,7 +555,7 @@ export interface ConnectionSetupFlowProps {
   connectionSettings?: ReactNode;
   additionalSettingsValid?: boolean;
   upstreamServiceName?: string;
-  aiConnection?: import("@paperclipai/shared").AiConnectionBinding | Pick<import("@paperclipai/shared").AiConnectionBinding, "provider" | "method" | "mode">;
+  aiConnection?: import("@soma-adp/shared").AiConnectionBinding | Pick<import("@soma-adp/shared").AiConnectionBinding, "provider" | "method" | "mode">;
   /** A company service requires a company-owned credential. Existing grants are never broadened. */
   requiredAiOwnership?: "shared";
   /** Provider-specific authentication inside the existing access/setup shell. Undefined retains the standard credential form. */

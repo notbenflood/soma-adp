@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { execute } from "@paperclipai/adapter-gemini-local/server";
+import { execute } from "@soma-adp/adapter-gemini-local/server";
 
 async function writeFakeGeminiCommand(commandPath: string): Promise<void> {
   const script = `#!/usr/bin/env node
 const fs = require("node:fs");
 
-const capturePath = process.env.PAPERCLIP_TEST_CAPTURE_PATH;
+const capturePath = process.env.SOMA_ADP_TEST_CAPTURE_PATH;
 const payload = {
   argv: process.argv.slice(2),
   paperclipEnvKeys: Object.keys(process.env)
@@ -172,7 +172,7 @@ describe("gemini execute", () => {
           cwd: workspace,
           model: "gemini-2.5-pro",
           env: {
-            PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
+            SOMA_ADP_TEST_CAPTURE_PATH: capturePath,
           },
         },
         context: { paperclipTaskMarkdownAssignment: "Inspect the current task." },
@@ -240,7 +240,7 @@ describe("gemini execute", () => {
           engine: "cli",
           command: commandPath,
           cwd: workspace,
-          env: { PAPERCLIP_TEST_CAPTURE_PATH: capturePath },
+          env: { SOMA_ADP_TEST_CAPTURE_PATH: capturePath },
         },
         context: {},
         authToken: "t",
@@ -437,7 +437,7 @@ describe("gemini execute", () => {
           cwd: workspace,
           model: "gemini-2.5-pro",
           env: {
-            PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
+            SOMA_ADP_TEST_CAPTURE_PATH: capturePath,
           },
         },
         context: {

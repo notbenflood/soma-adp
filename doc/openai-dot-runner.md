@@ -13,11 +13,11 @@ Runner setting in addition to Dot and Assistant connections (MCP).
 
 ## Enable and pair
 
-1. Configure `PAPERCLIP_PUBLIC_URL` to the instance's stable HTTPS origin and
+1. Configure `SOMA_ADP_PUBLIC_URL` to the instance's stable HTTPS origin and
    enable **Assistant connections (MCP)** and **OpenAI Dot**
    in **Instance settings → Experimental**. The instance must use authenticated
    sign-in. These settings are saved and take effect without a restart; the old
-   `PAPERCLIP_ENABLE_OPENAI_DOT` environment flag no longer enables the provider.
+   `SOMA_ADP_ENABLE_OPENAI_DOT` environment flag no longer enables the provider.
 2. In **Add agent**, choose the standalone **OpenAI Dot** option.
    Acknowledge that its provider billing is external and unmetered, then save it.
    Approve the agent if company policy requires it. Dot uses the shared Runner
@@ -102,7 +102,7 @@ same instance already has another trusted public HTTPS browser ingress, set
 `PAPERCLIP_MCP_AUTHORIZATION_ORIGIN` to that origin and allow its hostname in the
 instance configuration. The advertised authorization endpoint, consent pages,
 and device verification pages use that origin. The MCP resource, issuer, token
-endpoint and PKCE validation remain on `PAPERCLIP_PUBLIC_URL`. Consent mutations
+endpoint and PKCE validation remain on `SOMA_ADP_PUBLIC_URL`. Consent mutations
 accept only these explicitly configured origins; this does not allow arbitrary
 return destinations or expose another instance.
 

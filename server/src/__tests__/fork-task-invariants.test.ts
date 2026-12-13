@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { authUsers, companyMemberships, issues, projects } from "@paperclipai/db";
+import { authUsers, companyMemberships, issues, projects } from "@soma-adp/db";
 import request from "supertest";
 import { expect, it } from "vitest";
 import { issueRoutes } from "../routes/issues.js";

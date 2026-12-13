@@ -12,7 +12,7 @@ import type {
   RoutineRevisionSnapshotTriggerV1,
   RoutineVariable,
   SecretVersionSelector,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   routinesApi,
   type RestoreRoutineRevisionResponse,

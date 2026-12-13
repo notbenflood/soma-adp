@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildAgentMentionHref,
   buildSkillMentionHref,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { parseRunnerGoalCommand, TaskChatComposer } from "./TaskChatComposer";
 import { setChatSendOnEnter } from "../../lib/chat-preferences";
 import { ComposerAddMenu } from "./ComposerAddMenu";

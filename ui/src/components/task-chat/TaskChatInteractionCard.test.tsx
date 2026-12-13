@@ -4,7 +4,7 @@ import { act, forwardRef, useImperativeHandle, type ForwardedRef } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { IssueDocument } from "@paperclipai/shared";
+import type { IssueDocument } from "@soma-adp/shared";
 import type {
   IssueThreadInteraction,
   RequestConfirmationInteraction,
@@ -394,7 +394,7 @@ describe("TaskChatInteractionCard", () => {
       });
 
     render({ type: "custom", key: "github:paperclipai/paperclip-desktop:pull:16" });
-    expect(container.textContent).not.toContain("github:paperclipai");
+    expect(container.textContent).not.toContain("github:soma-adp");
     const prompt = Array.from(container.querySelectorAll("p")).find((node) =>
       node.textContent?.startsWith("The change is open"),
     );
@@ -412,7 +412,7 @@ describe("TaskChatInteractionCard", () => {
       'a[href="https://github.com/paperclipai/paperclip-desktop/pull/16"]',
     );
     expect(link?.textContent).toBe("PR #16");
-    expect(container.textContent).not.toContain("github:paperclipai");
+    expect(container.textContent).not.toContain("github:soma-adp");
   });
 
   it("stacks the checkbox confirmation prompt full-width and hides unlabeled custom target keys", () => {
@@ -438,7 +438,7 @@ describe("TaskChatInteractionCard", () => {
       });
 
     render({ type: "custom", key: "github:paperclipai/paperclip-desktop:pull:16" });
-    expect(container.textContent).not.toContain("github:paperclipai");
+    expect(container.textContent).not.toContain("github:soma-adp");
     const prompt = Array.from(container.querySelectorAll("p")).find((node) =>
       node.textContent?.startsWith("Pick the drafts"),
     );
@@ -456,7 +456,7 @@ describe("TaskChatInteractionCard", () => {
       'a[href="https://github.com/paperclipai/paperclip-desktop/pull/16"]',
     );
     expect(link?.textContent).toBe("PR #16");
-    expect(container.textContent).not.toContain("github:paperclipai");
+    expect(container.textContent).not.toContain("github:soma-adp");
   });
 
   it("keeps the plan revision in the header and hides the prompt while requesting changes", async () => {

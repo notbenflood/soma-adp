@@ -11,7 +11,7 @@ import {
   createDb,
   principalPermissionGrants,
   userInboxAgentPolicies,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { errorHandler } from "../middleware/index.js";
 import { inboxAgentPolicyRoutes } from "../routes/inbox-agent-policy.js";
 import {

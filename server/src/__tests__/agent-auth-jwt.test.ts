@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLocalAgentJwt, verifyLocalAgentJwt } from "../agent-auth-jwt.js";
 
 describe("agent local JWT", () => {
-  const secretEnv = "PAPERCLIP_AGENT_JWT_SECRET";
+  const secretEnv = "SOMA_ADP_AGENT_JWT_SECRET";
   const betterAuthSecretEnv = "BETTER_AUTH_SECRET";
   const ttlEnv = "PAPERCLIP_AGENT_JWT_TTL_SECONDS";
   const issuerEnv = "PAPERCLIP_AGENT_JWT_ISSUER";
   const audienceEnv = "PAPERCLIP_AGENT_JWT_AUDIENCE";
   const disableLegacyFallbackEnv = "PAPERCLIP_AGENT_JWT_DISABLE_LEGACY_FALLBACK";
-  const instanceIdEnv = "PAPERCLIP_INSTANCE_ID";
+  const instanceIdEnv = "SOMA_ADP_INSTANCE_ID";
 
   const originalEnv = {
     secret: process.env[secretEnv],
@@ -92,7 +92,7 @@ describe("agent local JWT", () => {
     expect(verifyLocalAgentJwt("abc.def.ghi")).toBeNull();
   });
 
-  it("falls back to BETTER_AUTH_SECRET when PAPERCLIP_AGENT_JWT_SECRET is absent", () => {
+  it("falls back to BETTER_AUTH_SECRET when SOMA_ADP_AGENT_JWT_SECRET is absent", () => {
     delete process.env[secretEnv];
     process.env[betterAuthSecretEnv] = "fallback-secret";
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
@@ -185,7 +185,7 @@ describe("agent local JWT", () => {
 
   // --- Instance isolation (PAP-12899) ---------------------------------------
   // A worktree/fork control-plane instance runs under a distinct
-  // PAPERCLIP_INSTANCE_ID but deliberately shares PAPERCLIP_AGENT_JWT_SECRET
+  // SOMA_ADP_INSTANCE_ID but deliberately shares SOMA_ADP_AGENT_JWT_SECRET
   // with its source instance (provisioning copies the secret). Before this
   // change, a fork-minted run JWT validated successfully against the live plane
   // (reads worked; writes then failed on missing heartbeat_runs FK rows). These

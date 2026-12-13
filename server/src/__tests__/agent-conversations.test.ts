@@ -27,7 +27,7 @@ import {
   issueThreadInteractions,
   issueRecoveryActions,
   issues,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
@@ -37,7 +37,7 @@ import { documentService } from "../services/documents.js";
 import { getTaskPlanContext } from "../services/task-plan-context.js";
 import { terminalizeLegacyExecution, LEGACY_RECOVERY_CAUSE } from "../services/legacy-execution-recovery.js";
 import { settleUnrecoverableExecutions } from "../services/execution-recovery-resolution.js";
-import { renderPaperclipWakePrompt } from "@paperclipai/adapter-utils/server-utils";
+import { renderPaperclipWakePrompt } from "@soma-adp/adapter-utils/server-utils";
 import { instanceSettingsService } from "../services/instance-settings.js";
 import {
   AGENT_CHAT_DIRECTIVE,
@@ -802,8 +802,8 @@ const support = await getEmbeddedPostgresTestSupport();
       const run = await runFor(chat.id, message.id);
       await prepareConversationTurn(db, run);
       await db.update(heartbeatRuns).set({ status: "cancelled" }).where(eq(heartbeatRuns.id, run.id));
-      const previousSecret = process.env.PAPERCLIP_AGENT_JWT_SECRET;
-      process.env.PAPERCLIP_AGENT_JWT_SECRET = "test-conversation-cancellation-secret";
+      const previousSecret = process.env.SOMA_ADP_AGENT_JWT_SECRET;
+      process.env.SOMA_ADP_AGENT_JWT_SECRET = "test-conversation-cancellation-secret";
       try {
         const app = express();
         app.use(actorMiddleware(db, { deploymentMode: "local_trusted" }));
@@ -811,8 +811,8 @@ const support = await getEmbeddedPostgresTestSupport();
         const token = createLocalAgentJwt(agentId, companyId, "process", run.id)!;
         expect((await request(app).post("/mutate").set("Authorization", `Bearer ${token}`)).status).toBe(403);
       } finally {
-        if (previousSecret === undefined) delete process.env.PAPERCLIP_AGENT_JWT_SECRET;
-        else process.env.PAPERCLIP_AGENT_JWT_SECRET = previousSecret;
+        if (previousSecret === undefined) delete process.env.SOMA_ADP_AGENT_JWT_SECRET;
+        else process.env.SOMA_ADP_AGENT_JWT_SECRET = previousSecret;
       }
       await expect(issueService(db).addComment(chat.id, "Late old reply", { agentId, runId: run.id }))
         .rejects.toThrow(/cancelled/);

@@ -94,7 +94,7 @@ describe("workProductService", () => {
 
     expect(resolve).toHaveBeenCalledWith("company-1", {
       host: "github.com",
-      owner: "paperclipai",
+      owner: "soma-adp",
       repo: "paperclip",
       number: 42,
     });
@@ -142,7 +142,7 @@ describe("workProductService", () => {
     })).resolves.toEqual({ additions: 13, deletions: 2, changedFiles: 3 });
     expect(resolveCommitDetails).toHaveBeenCalledWith("company-1", {
       host: "github.com",
-      owner: "paperclipai",
+      owner: "soma-adp",
       repo: "paperclip",
       sha: "9c12ae7b41e5",
     });

@@ -32,7 +32,7 @@ Author the skill in the configured library. Use the [company skill workflow](ref
 
 ## Use the available actions
 
-Prefer the task tools supplied for the run. With the HTTP fallback, use the injected `PAPERCLIP_API_URL` and bearer `PAPERCLIP_API_KEY`, with `X-Paperclip-Run-Id: $PAPERCLIP_RUN_ID` on writes. Check the returned task, document, or interaction. Use the installed `paperclipai` CLI if needed.
+Prefer the task tools supplied for the run. With the HTTP fallback, use the injected `PAPERCLIP_API_URL` and bearer `PAPERCLIP_API_KEY`, with `X-Paperclip-Run-Id: $PAPERCLIP_RUN_ID` on writes. Check the returned task, document, or interaction. Use the installed `soma-adp` CLI if needed.
 
 | Action | API fallback |
 | --- | --- |

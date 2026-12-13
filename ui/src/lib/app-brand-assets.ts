@@ -1,4 +1,4 @@
-import { getConnectableAppDefinition } from "@paperclipai/shared";
+import { getConnectableAppDefinition } from "@soma-adp/shared";
 export type AppBrandManifestProvider = {
   slug: string;
   provider: string;

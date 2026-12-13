@@ -1,17 +1,17 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import { resolvePaperclipSkillsDir } from "@paperclipai/adapter-utils/server-utils";
+import { resolvePaperclipSkillsDir } from "@soma-adp/adapter-utils/server-utils";
 import { isMultiProjectWorkspaceSyncEnabled, isMultiProjectWorkspaceSyncRemoteEnabled } from "../services/heartbeat/workspaces.js";
 import { loadSharedCommunicationPolicy } from "../services/shared-communication-policy.js";
 import { trackIdleWork } from "../services/task-admission.js";
 import { Router, type Request } from "express";
-import { companies, type Db } from "@paperclipai/db";
+import { companies, type Db } from "@soma-adp/db";
 import {
   patchInstanceSettingsSchema,
   patchInstanceExperimentalSettingsSchema,
   patchInstanceGeneralSettingsSchema,
   startTaskDrainRequestSchema,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { conflict, forbidden } from "../errors.js";
 import {
   cloudTenantPrimaryCompanyId,
@@ -231,7 +231,7 @@ export function instanceSettingsRoutes(
   router.get("/instance/settings/runtime-sources", async (req, res) => {
     assertCanManageInstanceSettings(req);
     res.set("Cache-Control", "no-store");
-    const configuredRoot = process.env.PAPERCLIP_SKILLS_ROOT;
+    const configuredRoot = process.env.SOMA_ADP_SKILLS_ROOT;
     let skillsRoot: { path: string; available: boolean } | null = null;
     if (configuredRoot !== undefined) {
       const resolved = await resolvePaperclipSkillsDir("").then(async (root) =>

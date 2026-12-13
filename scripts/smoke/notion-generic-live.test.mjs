@@ -19,9 +19,9 @@ import {
 } from "./notion-generic-live-lib.mjs";
 
 const COMPLETE_ENV = {
-  PAPERCLIP_E2E_BASE_URL: "https://paperclip.example.test",
-  PAPERCLIP_E2E_EMAIL: "operator@example.test",
-  PAPERCLIP_DEV_LOGIN_PASSWORD: "not-a-real-password",
+  SOMA_ADP_E2E_BASE_URL: "https://paperclip.example.test",
+  SOMA_ADP_E2E_EMAIL: "operator@example.test",
+  SOMA_ADP_DEV_LOGIN_PASSWORD: "not-a-real-password",
   PAPERCLIP_API_URL: "https://paperclip.example.test/api",
   PAPERCLIP_API_KEY: "not-a-real-agent-key",
   PAPERCLIP_RUN_ID: "run-123",
@@ -30,13 +30,13 @@ const COMPLETE_ENV = {
 
 test("preflight reports binding names without exposing supplied values", () => {
   assert.throws(
-    () => preflightNotionGenericLive({ PAPERCLIP_DEV_LOGIN_PASSWORD: "present" }),
+    () => preflightNotionGenericLive({ SOMA_ADP_DEV_LOGIN_PASSWORD: "present" }),
     (error) => {
       assert.ok(error instanceof NotionGenericLivePreflightError);
       assert.equal(error.code, "missing_environment");
       assert.deepEqual(error.details.missing, [
-        "PAPERCLIP_E2E_BASE_URL",
-        "PAPERCLIP_E2E_EMAIL",
+        "SOMA_ADP_E2E_BASE_URL",
+        "SOMA_ADP_E2E_EMAIL",
         "PAPERCLIP_API_URL",
         "PAPERCLIP_API_KEY",
         "PAPERCLIP_RUN_ID",
@@ -56,7 +56,7 @@ test("preflight requires explicit credential-free HTTPS target and control-plane
     "https://paperclip.example.test/?code=secret",
   ]) {
     assert.throws(
-      () => preflightNotionGenericLive({ ...COMPLETE_ENV, PAPERCLIP_E2E_BASE_URL: baseUrl }),
+      () => preflightNotionGenericLive({ ...COMPLETE_ENV, SOMA_ADP_E2E_BASE_URL: baseUrl }),
       (error) => error instanceof NotionGenericLivePreflightError && error.code === "unsafe_base_url",
     );
   }

@@ -51,8 +51,8 @@ import * as codexCommandRuntime from "../drivers/codex/codex-command.js";
 
 import {
   NATIVE_RUNTIME_ASSET_SCHEMA,
-  PAPERCLIP_EXECUTION_PROMPT,
-  PAPERCLIP_EXECUTION_PROMPT_REVISION,
+  SOMA_ADP_EXECUTION_PROMPT,
+  SOMA_ADP_EXECUTION_PROMPT_REVISION,
   canonicalNativeRuntimeContextDigest,
   composeNativeSystemInstructions,
   nativeRuntimePromptDigest,
@@ -110,7 +110,7 @@ import {
 
 // Explicit private-artifact test lane; production/default dist is never changed.
 const defaultCapabilityRunnerdBinary = () =>
-  process.env.PAPERCLIP_ATTACH_TRANSITION_RUNNER ??
+  process.env.SOMA_ADP_ATTACH_TRANSITION_RUNNER ??
   qualifiedCapabilityRunnerdBinary();
 
 it("attributes opened candidate sessions to the harness biller instead of the model vendor", () => {
@@ -1875,10 +1875,10 @@ it("derives the ACPX package authority only from the verified dist/cli layout", 
 
 it("uses the public server npm package as the authority for vendored sidecars", () => {
   expect(runnerdLaunchProfileInternals.acpxProviderPackageAuthority(
-    "/clean/node_modules/@paperclipai/server/dist/vendor/paperclip-runner/cli/acpx-runtime-sidecar.cjs",
+    "/clean/node_modules/@soma-adp/server/dist/vendor/paperclip-runner/cli/acpx-runtime-sidecar.cjs",
   )).toEqual({
-    root: "/clean/node_modules/@paperclipai/server",
-    manifest: "/clean/node_modules/@paperclipai/server/package.json",
+    root: "/clean/node_modules/@soma-adp/server",
+    manifest: "/clean/node_modules/@soma-adp/server/package.json",
   });
 });
 
@@ -1889,7 +1889,7 @@ it.each([false, true])("binds a vendored source server to its pnpm dependency ro
   await mkdir(join(server, "node_modules", ...(selfRooted ? [".pnpm"] : [])), { recursive: true });
   await writeFile(join(workspace, "package.json"), JSON.stringify({ name: "paperclip", private: true }));
   await writeFile(join(workspace, "pnpm-workspace.yaml"), "packages:\n  - server\n");
-  await writeFile(join(server, "package.json"), JSON.stringify({ name: "@paperclipai/server" }));
+  await writeFile(join(server, "package.json"), JSON.stringify({ name: "@soma-adp/server" }));
   try {
     expect(runnerdLaunchProfileInternals.acpxProviderPackageAuthority(
       join(server, "dist/vendor/paperclip-runner/cli/acpx-runtime-sidecar.cjs"),
@@ -1909,10 +1909,10 @@ it.each((["copilot", "pi"] as const).flatMap(agent =>
     const runnerRoot = layout === "source"
       ? join(directory, "packages/paperclip-runner")
       : layout === "scoped-npm"
-        ? join(directory, "node_modules/@paperclipai/paperclip-runner")
+        ? join(directory, "node_modules/@soma-adp/runner")
         : directory;
     await mkdir(join(runnerRoot, "dist/cli"), { recursive: true });
-    await writeFile(join(runnerRoot, "package.json"), JSON.stringify({ name: "@paperclipai/paperclip-runner" }));
+    await writeFile(join(runnerRoot, "package.json"), JSON.stringify({ name: "@soma-adp/runner" }));
     try {
       const authority = runnerdLaunchProfileInternals.acpxProviderPackageAuthority(
         join(runnerRoot, "dist/cli/acpx-runtime-sidecar.cjs"), runnerRoot, agent,
@@ -2240,7 +2240,7 @@ it.each([
     denied: [
       "CURSOR_API_KEY", "CURSOR_AUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN",
       "CLAUDE_CODE_OAUTH_TOKEN", "CODEX_API_KEY",
-      "PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET",
+      "SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET",
     ],
   },
   {
@@ -2250,7 +2250,7 @@ it.each([
       "OPENROUTER_API_KEY",
       "OPENAI_API_KEY",
       "CODEX_API_KEY",
-      "PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET",
+      "SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET",
     ],
   },
   {
@@ -2260,7 +2260,7 @@ it.each([
       "OPENROUTER_API_KEY",
       "ANTHROPIC_API_KEY",
       "CLAUDE_CODE_OAUTH_TOKEN",
-      "PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET",
+      "SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET",
     ],
   },
 ])(
@@ -2274,7 +2274,7 @@ it.each([
       CLAUDE_CODE_OAUTH_TOKEN: "claude-oauth-canary",
       OPENAI_API_KEY: "openai-canary",
       CODEX_API_KEY: "codex-canary",
-      PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "managed-codex-canary",
+      SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "managed-codex-canary",
     };
     const environment = createCapabilityRunnerdProviderEnvironment({
       provider: "acpx",
@@ -3709,8 +3709,8 @@ function assignedRuntimeContext(
   const digest = "0".repeat(64);
   const value = {
     prompt: {
-      revision: PAPERCLIP_EXECUTION_PROMPT_REVISION,
-      text: PAPERCLIP_EXECUTION_PROMPT,
+      revision: SOMA_ADP_EXECUTION_PROMPT_REVISION,
+      text: SOMA_ADP_EXECUTION_PROMPT,
       digest: nativeRuntimePromptDigest(),
     },
     instructions: {
@@ -5396,7 +5396,7 @@ it("captures exact provider frames and correlates Rust and TypeScript interpreta
   const bundle = createCapabilityRunnerdCodexTransport({
     // Qualification builds a debug daemon for this exact source. Its selected
     // binary must win over any separately staged product/runtime artifact.
-    runnerBinary: process.env.PAPERCLIP_STOCK_PREFLIGHT_RUNNERD ?? defaultCapabilityRunnerdBinary(),
+    runnerBinary: process.env.SOMA_ADP_STOCK_PREFLIGHT_RUNNERD ?? defaultCapabilityRunnerdBinary(),
     codexCommand: fakeCodex,
     codexArgs: fakeCodexArgs(traceDirectory, "--structured-activity"),
     stateDirectory: join(traceDirectory, "state"),
@@ -6121,7 +6121,7 @@ it.each([false, true])(
     };
     const bundle = createCapabilityRunnerdCodexTransport({
       runnerBinary:
-        process.env.PAPERCLIP_ATTACH_TRANSITION_RUNNER ??
+        process.env.SOMA_ADP_ATTACH_TRANSITION_RUNNER ??
         defaultCapabilityRunnerdBinary(),
       codexCommand: fakeCodex,
       codexArgs: fakeCodexArgs(
@@ -6319,7 +6319,7 @@ it.each([
   ),
   ...[
     "attach-wait",
-    ...(process.env.PAPERCLIP_ATTACH_TRANSITION_LEGACY_RUNNER
+    ...(process.env.SOMA_ADP_ATTACH_TRANSITION_LEGACY_RUNNER
       ? ["attach-capability"]
       : []),
   ].map((recoveryFault) => ({
@@ -6327,7 +6327,7 @@ it.each([
     routed: true,
     recoveryFault,
   })),
-  ...(process.env.PAPERCLIP_ATTACH_TRANSITION_LEGACY_RUNNER
+  ...(process.env.SOMA_ADP_ATTACH_TRANSITION_LEGACY_RUNNER
     ? [
         {
           lossPoint: "after-result",
@@ -6578,8 +6578,8 @@ it.each([
     const options = {
       runnerBinary:
         recoveryFault === "attach-capability"
-          ? process.env.PAPERCLIP_ATTACH_TRANSITION_LEGACY_RUNNER!
-          : (process.env.PAPERCLIP_ATTACH_TRANSITION_RUNNER ??
+          ? process.env.SOMA_ADP_ATTACH_TRANSITION_LEGACY_RUNNER!
+          : (process.env.SOMA_ADP_ATTACH_TRANSITION_RUNNER ??
             defaultCapabilityRunnerdBinary()),
       codexCommand: fakeCodex,
       codexArgs: fakeCodexArgs(
@@ -6596,7 +6596,7 @@ it.each([
         return {
           runnerInstanceId: randomUUID(),
           environmentLeaseId:
-            process.env.PAPERCLIP_ATTACH_TRANSITION_FIXTURE_SCOPE ===
+            process.env.SOMA_ADP_ATTACH_TRANSITION_FIXTURE_SCOPE ===
             "transient"
               ? runId
               : randomUUID(),
@@ -6823,7 +6823,7 @@ it.each([
       );
       commitSpy.mockRestore();
       const fixtureOutput =
-        process.env.PAPERCLIP_ATTACH_TRANSITION_FIXTURE_DIRECTORY;
+        process.env.SOMA_ADP_ATTACH_TRANSITION_FIXTURE_DIRECTORY;
       if (fixtureOutput && recoveryFault === "none") {
         const retainedArtifact = join(fixtureOutput, "paperclip-runnerd");
         await cp(options.runnerBinary, retainedArtifact, { force: false });
@@ -6895,7 +6895,7 @@ it.each([
       ).toHaveLength(1);
       if (recoveryFault === "legacy-parser") {
         const legacyBinary =
-          process.env.PAPERCLIP_ATTACH_TRANSITION_LEGACY_RUNNER!;
+          process.env.SOMA_ADP_ATTACH_TRANSITION_LEGACY_RUNNER!;
         const legacyDigest = `sha256:${createHash("sha256")
           .update(await readFile(legacyBinary))
           .digest("hex")}`;

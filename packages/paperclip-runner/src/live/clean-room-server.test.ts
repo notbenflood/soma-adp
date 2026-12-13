@@ -636,7 +636,7 @@ describe("Capability clean-room chat server", () => {
     })).toThrow("requires exact model claude-sonnet-5");
 
     const keys = [
-      "PAPERCLIP_CLAUDE_MANAGED_PROFILE_ID",
+      "SOMA_ADP_CLAUDE_MANAGED_PROFILE_ID",
       "ANTHROPIC_API_KEY",
       "ANTHROPIC_MANAGED_AGENT_ID",
       "ANTHROPIC_MANAGED_AGENT_VERSION",
@@ -644,7 +644,7 @@ describe("Capability clean-room chat server", () => {
     ] as const;
     const prior = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     try {
-      process.env.PAPERCLIP_CLAUDE_MANAGED_PROFILE_ID = "managed-qualified";
+      process.env.SOMA_ADP_CLAUDE_MANAGED_PROFILE_ID = "managed-qualified";
       process.env.ANTHROPIC_API_KEY = "test-only-key";
       process.env.ANTHROPIC_MANAGED_AGENT_ID = "agent-qualified";
       process.env.ANTHROPIC_MANAGED_ENVIRONMENT_ID = "environment-qualified";

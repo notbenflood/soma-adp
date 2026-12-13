@@ -7,7 +7,7 @@ import type {
   ToolCatalogEntry,
   ToolPolicy,
   ToolProfileEffectiveSummary,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { AgentToolsTab, mergeInstallDraft } from "./AgentToolsTab";
@@ -320,7 +320,7 @@ describe("AgentToolsTab", () => {
             repositoryCount: 1,
             repositorySelection: "selected",
             installationIds: ["456"],
-            installationOwnerLogins: ["paperclipai"],
+            installationOwnerLogins: ["soma-adp"],
           },
         },
       }],

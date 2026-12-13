@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { companies, issues, issueComments, createDb } from "@paperclipai/db";
+import { companies, issues, issueComments, createDb } from "@soma-adp/db";
 import { issueService } from "../services/issues.js";
 import { startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;

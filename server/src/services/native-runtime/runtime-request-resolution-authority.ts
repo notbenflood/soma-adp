@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
-import { heartbeatRunEvents } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
+import { heartbeatRunEvents } from "@soma-adp/db";
 import type { HarnessRuntimeRequestKind } from "../../vendor/paperclip-runner/index.js";
 
 const TERMINAL_RUNTIME_REQUEST_EVENTS = [

@@ -1,4 +1,4 @@
-import { AGENT_ROLES, AGENT_ROLE_LABELS } from "@paperclipai/shared";
+import { AGENT_ROLES, AGENT_ROLE_LABELS } from "@soma-adp/shared";
 import { NativeSelect } from "@/components/ui/select";
 
 export function AgentWorkflowRoleSelect({

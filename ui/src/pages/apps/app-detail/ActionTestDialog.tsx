@@ -19,8 +19,8 @@ import type {
   ToolConnectionTestCallStatus,
   ToolConnectionTestDecision,
   ToolUpstreamPending,
-} from "@paperclipai/shared";
-import { checkOAuthEndpointUrl } from "@paperclipai/shared";
+} from "@soma-adp/shared";
+import { checkOAuthEndpointUrl } from "@soma-adp/shared";
 import { Link } from "@/lib/router";
 import { toolsApi } from "@/api/tools";
 import { queryKeys } from "@/lib/queryKeys";

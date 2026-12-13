@@ -22,10 +22,10 @@ import os from "node:os";
 import path from "node:path";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { agents, approvals, budgetPolicies, costEvents, completionContracts, issueApprovals, issueTreeHolds, issueTreeHoldMembers, companies, createDb, environmentLeases, environments, heartbeatRuns, issueComments, issueRecoveryActions, issues, nativeRunFinalizations, nativeRunResults, agentWakeupRequests, workspaceOperations } from "@paperclipai/db";
+import { agents, approvals, budgetPolicies, costEvents, completionContracts, issueApprovals, issueTreeHolds, issueTreeHoldMembers, companies, createDb, environmentLeases, environments, heartbeatRuns, issueComments, issueRecoveryActions, issues, nativeRunFinalizations, nativeRunResults, agentWakeupRequests, workspaceOperations } from "@soma-adp/db";
 import { resumePreservedResultFinalization } from "./preserved-result-finalization.js";
-import type { AdapterSandboxExecutionTarget } from "@paperclipai/adapter-utils/execution-target";
-import type { EnvironmentLease } from "@paperclipai/shared";
+import type { AdapterSandboxExecutionTarget } from "@soma-adp/adapter-utils/execution-target";
+import type { EnvironmentLease } from "@soma-adp/shared";
 import { startEmbeddedPostgresTestDatabase } from "../__tests__/helpers/embedded-postgres.js";
 import { prepareNativeWorkspaceSync } from "./native-runtime/native-workspace-sync.js";
 import { remoteTerminationReceipt } from "./remote-execution-termination.js";
@@ -47,16 +47,16 @@ describe("automatic retained workspace recovery", () => {
   let temporary: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
   let db: ReturnType<typeof createDb>;
   let root: string;
-  const priorHome = process.env.PAPERCLIP_HOME, priorInstance = process.env.PAPERCLIP_INSTANCE_ID;
+  const priorHome = process.env.SOMA_ADP_HOME, priorInstance = process.env.SOMA_ADP_INSTANCE_ID;
   beforeAll(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), "workspace-recovery-"));
-    process.env.PAPERCLIP_HOME = path.join(root, "home"); process.env.PAPERCLIP_INSTANCE_ID = "recovery";
+    process.env.SOMA_ADP_HOME = path.join(root, "home"); process.env.SOMA_ADP_INSTANCE_ID = "recovery";
     temporary = await startEmbeddedPostgresTestDatabase("workspace-recovery-"); db = createDb(temporary.connectionString);
   }, 30_000);
   afterAll(async () => {
     await db?.$client.end(); await temporary?.cleanup(); await rm(root, { recursive: true, force: true });
-    if (priorHome === undefined) delete process.env.PAPERCLIP_HOME; else process.env.PAPERCLIP_HOME = priorHome;
-    if (priorInstance === undefined) delete process.env.PAPERCLIP_INSTANCE_ID; else process.env.PAPERCLIP_INSTANCE_ID = priorInstance;
+    if (priorHome === undefined) delete process.env.SOMA_ADP_HOME; else process.env.SOMA_ADP_HOME = priorHome;
+    if (priorInstance === undefined) delete process.env.SOMA_ADP_INSTANCE_ID; else process.env.SOMA_ADP_INSTANCE_ID = priorInstance;
   });
   async function seed(mode = "native", nativeDescriptor = true, owner: "agent" | "human" = "agent") {
     const companyId = randomUUID(), issueId = randomUUID(), agentId = randomUUID(), runId = randomUUID(), actionId = randomUUID();
@@ -608,7 +608,7 @@ describe("automatic retained workspace recovery", () => {
     vi.stubEnv("PAPERCLIP_CLOUD_API_ORIGIN", "https://cloud.example");
     vi.stubEnv("PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN", "fixture-token");
     vi.stubEnv("PAPERCLIP_PRIMARY_HOST", "fixture.paperclip.test");
-    vi.stubEnv("PAPERCLIP_AUTH_SECRET", "fixture-auth-secret");
+    vi.stubEnv("SOMA_ADP_AUTH_SECRET", "fixture-auth-secret");
     vi.stubEnv("PAPERCLIP_CLOUD_RUNTIME_IDENTITY_JWKS", JSON.stringify({ keys: [{
       ...publicKey.export({ format: "jwk" }), kid: "absence-test", alg: "EdDSA", use: "sig",
     }] }));

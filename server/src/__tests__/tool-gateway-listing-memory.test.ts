@@ -17,9 +17,9 @@ import {
   toolProfileEntries,
   toolProfiles,
   toolMcpGatewayTokens,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { and, eq } from "drizzle-orm";
-import type { ToolAccessDecisionInput } from "@paperclipai/shared";
+import type { ToolAccessDecisionInput } from "@soma-adp/shared";
 import {
   createToolAccessDecisionCache,
   toolAccessPolicyService,

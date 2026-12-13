@@ -8,8 +8,8 @@ import {
   trackInteractionCreated,
   trackInteractionResolved,
   trackInstallCompleted,
-} from "@paperclipai/shared/telemetry";
-import type { EventDimensionsMap, TelemetryClient } from "@paperclipai/shared/telemetry";
+} from "@soma-adp/shared/telemetry";
+import type { EventDimensionsMap, TelemetryClient } from "@soma-adp/shared/telemetry";
 
 function createClient(): TelemetryClient {
   return {

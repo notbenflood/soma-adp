@@ -1,6 +1,6 @@
 import { useMemo, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
-import type { SummarySlotIssueRef } from "@paperclipai/shared";
+import type { SummarySlotIssueRef } from "@soma-adp/shared";
 import { AlertTriangle, ExternalLink, Loader2, MoreVertical, PauseCircle, RefreshCw, Wand2 } from "lucide-react";
 
 import { MarkdownBody } from "@/components/MarkdownBody";

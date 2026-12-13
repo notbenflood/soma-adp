@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { activityLog, agents, assets, companies, createDb, heartbeatRuns, issueAttachments, issues, runnerApiResponseReservations } from "@paperclipai/db";
+import { activityLog, agents, assets, companies, createDb, heartbeatRuns, issueAttachments, issues, runnerApiResponseReservations } from "@soma-adp/db";
 import { startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import type { StorageService } from "../../storage/types.js";
 import { TaskAttachmentReadCache } from "./runner-task-attachments.js";
@@ -135,7 +135,7 @@ describe("Dot assigned-task attachment reading", () => {
       { companyId: f.companyId, runId: f.runId, assetId: f.asset.id, reservedBytes: f.body.length },
       { companyId: other.companyId, runId: other.runId, assetId: other.asset.id, reservedBytes: other.body.length },
     ]);
-    vi.stubEnv("PAPERCLIP_AGENT_JWT_SECRET", "synthetic-test-key-not-a-live-credential");
+    vi.stubEnv("SOMA_ADP_AGENT_JWT_SECRET", "synthetic-test-key-not-a-live-credential");
     vi.stubEnv("PAPERCLIP_API_URL", "http://127.0.0.1:3217");
     const fetch = vi.fn().mockResolvedValue(new Response(f.body, { status: 206, headers: { "Content-Type": "text/plain", "Content-Range": `bytes 0-${f.body.length - 1}/${f.body.length}` } }));
     vi.stubGlobal("fetch", fetch);

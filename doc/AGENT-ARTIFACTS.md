@@ -134,7 +134,7 @@ When a task produces a user-inspectable deliverable file:
 5. Then set the final issue status.
 
 For a response that is explicitly intended for an external chat conversation,
-also pass each intended file with `paperclipai issue comment --attachment-id
+also pass each intended file with `soma-adp issue comment --attachment-id
 <id>`. Paperclip binds only those exact uploaded files to that comment; other
 task attachments remain internal.
 
@@ -221,7 +221,7 @@ To run the same suite on disposable Daytona sandboxes, install the standalone
 Daytona plugin's dependencies and set `DAYTONA_API_KEY` in the test process:
 
 ```sh
-PAPERCLIP_FILE_DELIVERY_DAYTONA=1 pnpm exec vitest run server/src/__tests__/file-delivery-bridges.test.ts
+SOMA_ADP_FILE_DELIVERY_DAYTONA=1 pnpm exec vitest run server/src/__tests__/file-delivery-bridges.test.ts
 ```
 
 The live fixture deletes each sandbox before checking that its attachments

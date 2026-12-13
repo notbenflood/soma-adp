@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { CompanySkillCreateRequest } from "@paperclipai/shared";
+import type { CompanySkillCreateRequest } from "@soma-adp/shared";
 import { resolvePaperclipInstanceRoot } from "../../home-paths.js";
 import { companySkillService } from "../../services/company-skills.js";
 

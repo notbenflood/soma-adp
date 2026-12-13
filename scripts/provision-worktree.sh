@@ -3,8 +3,8 @@ set -euo pipefail
 
 base_cwd="${PAPERCLIP_WORKSPACE_BASE_CWD:?PAPERCLIP_WORKSPACE_BASE_CWD is required}"
 worktree_cwd="${PAPERCLIP_WORKSPACE_CWD:?PAPERCLIP_WORKSPACE_CWD is required}"
-paperclip_home="${PAPERCLIP_HOME:-$HOME/.paperclip}"
-paperclip_instance_id="${PAPERCLIP_INSTANCE_ID:-default}"
+paperclip_home="${SOMA_ADP_HOME:-$HOME/.soma-adp}"
+paperclip_instance_id="${SOMA_ADP_INSTANCE_ID:-default}"
 default_source_config_path="$paperclip_home/instances/$paperclip_instance_id/config.json"
 paperclip_dir="$worktree_cwd/.paperclip"
 worktree_config_path="$paperclip_dir/config.json"
@@ -54,11 +54,11 @@ if [[ ! -e "$source_config_path" && ! -L "$source_config_path" ]]; then
   # A base workspace that is a plain checkout carries no instance config of its own.
   # Fall back to the control plane's own registered instance config, which is process
   # state this workspace cannot rewrite.
-  source_config_path="${PAPERCLIP_CONFIG:-$default_source_config_path}"
+  source_config_path="${SOMA_ADP_CONFIG:-$default_source_config_path}"
   source_config_origin="control-plane instance"
   # Environment-configured servers need no local instance config. A new plain
   # checkout can still prepare dependencies without inventing a seed source.
-  # The Docker image sets PAPERCLIP_CONFIG to this default even without a file.
+  # The Docker image sets SOMA_ADP_CONFIG to this default even without a file.
   # Custom sources and existing development instances must still fail closed.
   if [[ "$source_config_path" == "$default_source_config_path" && ! -e "$source_config_path" && ! -L "$source_config_path" ]]; then
     source_required=0
@@ -176,18 +176,18 @@ run_isolated_worktree_init() {
     return
   fi
 
-  if command -v pnpm >/dev/null 2>&1 && pnpm paperclipai --help >/dev/null 2>&1; then
+  if command -v pnpm >/dev/null 2>&1 && pnpm soma-adp --help >/dev/null 2>&1; then
     (
       cd "$worktree_cwd" &&
-        pnpm paperclipai worktree init --force --no-seed --seed-mode minimal --name "$worktree_name" --instance "$worktree_instance_id" --from-config "$source_config_path"
+        pnpm soma-adp worktree init --force --no-seed --seed-mode minimal --name "$worktree_name" --instance "$worktree_instance_id" --from-config "$source_config_path"
     )
     return
   fi
 
-  if command -v paperclipai >/dev/null 2>&1; then
+  if command -v soma-adp >/dev/null 2>&1; then
     (
       cd "$worktree_cwd" &&
-        paperclipai worktree init --force --no-seed --seed-mode minimal --name "$worktree_name" --instance "$worktree_instance_id" --from-config "$source_config_path"
+        soma-adp worktree init --force --no-seed --seed-mode minimal --name "$worktree_name" --instance "$worktree_instance_id" --from-config "$source_config_path"
     )
     return
   fi
@@ -195,8 +195,8 @@ run_isolated_worktree_init() {
   return 127
 }
 
-paperclipai_command_available() {
-  if command -v pnpm >/dev/null 2>&1 && pnpm paperclipai --help >/dev/null 2>&1; then
+soma_adp_command_available() {
+  if command -v pnpm >/dev/null 2>&1 && pnpm soma-adp --help >/dev/null 2>&1; then
     return 0
   fi
 
@@ -204,7 +204,7 @@ paperclipai_command_available() {
     return 0
   fi
 
-  if command -v paperclipai >/dev/null 2>&1; then
+  if command -v soma-adp >/dev/null 2>&1; then
     return 0
   fi
 
@@ -257,16 +257,16 @@ const configPath = path.resolve(process.env.WORKTREE_CONFIG_PATH);
 const envPath = path.resolve(process.env.WORKTREE_ENV_PATH);
 const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
 const env = parseEnvFile(fs.readFileSync(envPath, "utf8"));
-const envConfigPath = expandHomePrefix(env.PAPERCLIP_CONFIG);
+const envConfigPath = expandHomePrefix(env.SOMA_ADP_CONFIG);
 if (envConfigPath && path.resolve(envConfigPath) !== configPath) {
   fail(`existing worktree env points at ${envConfigPath}, not ${configPath}`);
 }
 
-const homeDir = expandHomePrefix(env.PAPERCLIP_HOME);
-const instanceId = env.PAPERCLIP_INSTANCE_ID;
+const homeDir = expandHomePrefix(env.SOMA_ADP_HOME);
+const instanceId = env.SOMA_ADP_INSTANCE_ID;
 const expectedInstanceId = process.env.WORKTREE_INSTANCE_ID;
 if (!homeDir || !instanceId) {
-  fail("existing worktree env is missing PAPERCLIP_HOME or PAPERCLIP_INSTANCE_ID");
+  fail("existing worktree env is missing SOMA_ADP_HOME or SOMA_ADP_INSTANCE_ID");
 }
 if (instanceId !== expectedInstanceId) {
   fail(`existing worktree env names legacy or mismatched instance ${instanceId}, expected ${expectedInstanceId}`);
@@ -357,7 +357,7 @@ const sourceConfigPath = path.resolve(process.env.SOURCE_CONFIG_PATH);
 const sourceEnvPath = path.join(path.dirname(sourceConfigPath), ".env");
 let sourceInstanceId = path.basename(path.dirname(sourceConfigPath));
 if (fs.existsSync(sourceEnvPath)) {
-  const match = fs.readFileSync(sourceEnvPath, "utf8").match(/^\s*(?:export\s+)?PAPERCLIP_INSTANCE_ID\s*=\s*["']?([^\s"'#]+)["']?/m);
+  const match = fs.readFileSync(sourceEnvPath, "utf8").match(/^\s*(?:export\s+)?SOMA_ADP_INSTANCE_ID\s*=\s*["']?([^\s"'#]+)["']?/m);
   if (match?.[1]) sourceInstanceId = match[1];
 }
 fs.rmSync(completePath, { force: true });
@@ -391,11 +391,11 @@ write_fallback_worktree_config() {
   WORKTREE_NAME="$worktree_name" \
   BASE_CWD="$base_cwd" \
   WORKTREE_CWD="$worktree_cwd" \
-  PAPERCLIP_DIR="$paperclip_dir" \
+  SOMA_ADP_DIR="$paperclip_dir" \
   SOURCE_CONFIG_PATH="$source_config_path" \
   SOURCE_ENV_PATH="$source_env_path" \
   WORKTREE_INSTANCE_ID="$worktree_instance_id" \
-  PAPERCLIP_WORKTREES_DIR="${PAPERCLIP_WORKTREES_DIR:-}" \
+  SOMA_ADP_WORKTREES_DIR="${SOMA_ADP_WORKTREES_DIR:-}" \
   node <<'EOF'
 const fs = require("node:fs");
 const os = require("node:os");
@@ -496,10 +496,10 @@ function resolveRuntimeLikePath(value, configPath) {
 
 async function main() {
   const worktreeName = process.env.WORKTREE_NAME;
-  const paperclipDir = process.env.PAPERCLIP_DIR;
+  const paperclipDir = process.env.SOMA_ADP_DIR;
   const sourceConfigPath = process.env.SOURCE_CONFIG_PATH;
   const sourceEnvPath = process.env.SOURCE_ENV_PATH;
-  const worktreeHome = path.resolve(expandHomePrefix(nonEmpty(process.env.PAPERCLIP_WORKTREES_DIR) ?? "~/.paperclip-worktrees"));
+  const worktreeHome = path.resolve(expandHomePrefix(nonEmpty(process.env.SOMA_ADP_WORKTREES_DIR) ?? "~/.paperclip-worktrees"));
   const instanceId = process.env.WORKTREE_INSTANCE_ID;
   if (!/^[A-Za-z0-9_-]+$/.test(instanceId ?? "")) {
     throw new Error("WORKTREE_INSTANCE_ID is missing or unsafe");
@@ -589,7 +589,7 @@ async function main() {
 
   fs.writeFileSync(configPath, `${JSON.stringify(targetConfig, null, 2)}\n`, { mode: 0o600 });
 
-  const inlineMasterKey = nonEmpty(sourceEnvEntries.PAPERCLIP_SECRETS_MASTER_KEY);
+  const inlineMasterKey = nonEmpty(sourceEnvEntries.SOMA_ADP_SECRETS_MASTER_KEY);
   if (inlineMasterKey) {
     fs.mkdirSync(path.resolve(instanceRoot, "secrets"), { recursive: true });
     fs.writeFileSync(targetConfig.secrets.localEncrypted.keyFilePath, inlineMasterKey, {
@@ -597,8 +597,8 @@ async function main() {
       mode: 0o600,
     });
   } else {
-    const sourceKeyFilePath = nonEmpty(sourceEnvEntries.PAPERCLIP_SECRETS_MASTER_KEY_FILE)
-      ? resolveRuntimeLikePath(sourceEnvEntries.PAPERCLIP_SECRETS_MASTER_KEY_FILE, sourceConfigPath)
+    const sourceKeyFilePath = nonEmpty(sourceEnvEntries.SOMA_ADP_SECRETS_MASTER_KEY_FILE)
+      ? resolveRuntimeLikePath(sourceEnvEntries.SOMA_ADP_SECRETS_MASTER_KEY_FILE, sourceConfigPath)
       : nonEmpty(sourceConfig?.secrets?.localEncrypted?.keyFilePath)
         ? resolveRuntimeLikePath(sourceConfig.secrets.localEncrypted.keyFilePath, sourceConfigPath)
         : null;
@@ -611,22 +611,22 @@ async function main() {
   }
 
   const envLines = [
-    "PAPERCLIP_HOME=" + JSON.stringify(worktreeHome),
-    "PAPERCLIP_INSTANCE_ID=" + JSON.stringify(instanceId),
-    "PAPERCLIP_CONFIG=" + JSON.stringify(configPath),
-    "PAPERCLIP_CONTEXT=" + JSON.stringify(path.resolve(worktreeHome, "context.json")),
-    "PAPERCLIP_IN_WORKTREE=true",
-    "PAPERCLIP_WORKTREE_NAME=" + JSON.stringify(worktreeName),
+    "SOMA_ADP_HOME=" + JSON.stringify(worktreeHome),
+    "SOMA_ADP_INSTANCE_ID=" + JSON.stringify(instanceId),
+    "SOMA_ADP_CONFIG=" + JSON.stringify(configPath),
+    "SOMA_ADP_CONTEXT=" + JSON.stringify(path.resolve(worktreeHome, "context.json")),
+    "SOMA_ADP_IN_WORKTREE=true",
+    "SOMA_ADP_WORKTREE_NAME=" + JSON.stringify(worktreeName),
   ];
 
   // Secrets that must be carried over from the source instance so the worktree's
-  // dev server behaves like the real one. PAPERCLIP_TOOL_ACTION_SIGNING_SECRET is
+  // dev server behaves like the real one. SOMA_ADP_TOOL_ACTION_SIGNING_SECRET is
   // required for signed tool-gateway approvals (ask-first MCP policies); without
   // it the first gated POST /tool-gateway/tools/call returns Internal server error.
   // BETTER_AUTH_SECRET keeps auth tokens compatible across the source/worktree pair.
   const propagatedSecretKeys = [
-    "PAPERCLIP_AGENT_JWT_SECRET",
-    "PAPERCLIP_TOOL_ACTION_SIGNING_SECRET",
+    "SOMA_ADP_AGENT_JWT_SECRET",
+    "SOMA_ADP_TOOL_ACTION_SIGNING_SECRET",
     "BETTER_AUTH_SECRET",
   ];
   for (const key of propagatedSecretKeys) {
@@ -653,7 +653,7 @@ if [[ -n "$source_config_path" ]]; then
     if [[ -e "$worktree_config_path" || -e "$worktree_env_path" ]]; then
       echo "Existing isolated Paperclip worktree config is stale for this host; regenerating." >&2
     fi
-    if paperclipai_command_available; then
+    if soma_adp_command_available; then
       if run_isolated_worktree_init; then
         :
       else
@@ -661,17 +661,17 @@ if [[ -n "$source_config_path" ]]; then
         if [[ "$init_exit_code" -eq 127 ]]; then
           # Every CLI candidate was unusable (e.g. an unhealthy base install that
           # the repair could not fix); degrade instead of stranding the run.
-          echo "No usable paperclipai CLI found; writing isolated fallback config without DB seeding." >&2
+          echo "No usable soma-adp CLI found; writing isolated fallback config without DB seeding." >&2
           write_fallback_worktree_config
         else
           # A CLI that ran and failed signals a real problem; do not paper over
           # it with an unseeded fallback config.
-          echo "paperclipai worktree init failed (exit $init_exit_code); failing provisioning instead of writing an unseeded fallback config." >&2
+          echo "soma-adp worktree init failed (exit $init_exit_code); failing provisioning instead of writing an unseeded fallback config." >&2
           exit "$init_exit_code"
         fi
       fi
     else
-      echo "paperclipai worktree init unavailable; writing isolated fallback config without DB seeding." >&2
+      echo "soma-adp worktree init unavailable; writing isolated fallback config without DB seeding." >&2
       write_fallback_worktree_config
     fi
     created_worktree_config=1

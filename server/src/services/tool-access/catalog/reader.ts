@@ -3,9 +3,9 @@ import type { ActorInfo } from "../types.js";
 import { descriptorHash } from "../../tool-catalog-hash.js";
 import { nativeProviderCatalogFor } from "../../native-provider-catalogs.js";
 import { desc, eq } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
-import { toolCatalogEntries, toolConnections } from "@paperclipai/db";
-import type { ToolCatalogEntry } from "@paperclipai/shared";
+import type { Db } from "@soma-adp/db";
+import { toolCatalogEntries, toolConnections } from "@soma-adp/db";
+import type { ToolCatalogEntry } from "@soma-adp/shared";
 
 import type { RefreshConnectionCatalog } from "./contracts.js";
 export function createToolCatalogReader(db: Db, options: { catalogCacheTtlMs?: number }, now: () => Date, getConnectionRow: (idOrUid: string, companyId?: string) => Promise<typeof toolConnections.$inferSelect>, refreshCatalog: RefreshConnectionCatalog, toCatalogEntryForConnection: (row: typeof toolCatalogEntries.$inferSelect, connection: typeof toolConnections.$inferSelect) => ToolCatalogEntry) {

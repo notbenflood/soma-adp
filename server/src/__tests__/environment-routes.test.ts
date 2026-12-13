@@ -225,7 +225,7 @@ function createDeleteBlastRadius(overrides: Partial<{
 let server: Server | null = null;
 let currentActor: Record<string, unknown> = localBoardActor();
 const routeOptions: Record<string, unknown> = {};
-const originalSecretsProviderEnv = process.env.PAPERCLIP_SECRETS_PROVIDER;
+const originalSecretsProviderEnv = process.env.SOMA_ADP_SECRETS_PROVIDER;
 
 // The routes open a transaction around environment writes and their binding
 // syncs. Service calls are mocked, so the executor never runs a real query —
@@ -320,9 +320,9 @@ function createSshConfig() {
 describe("environment routes", () => {
   afterAll(async () => {
     if (originalSecretsProviderEnv === undefined) {
-      delete process.env.PAPERCLIP_SECRETS_PROVIDER;
+      delete process.env.SOMA_ADP_SECRETS_PROVIDER;
     } else {
-      process.env.PAPERCLIP_SECRETS_PROVIDER = originalSecretsProviderEnv;
+      process.env.SOMA_ADP_SECRETS_PROVIDER = originalSecretsProviderEnv;
     }
     if (!server) return;
     await new Promise<void>((resolve, reject) => {
@@ -405,7 +405,7 @@ describe("environment routes", () => {
     mockSecretService.replaceSecretRefsForInstanceTarget.mockResolvedValue([]);
     mockSecretService.remove.mockResolvedValue(null);
     mockSecretService.resolveSecretValueForEphemeralAccess.mockResolvedValue("resolved-provider-key");
-    delete process.env.PAPERCLIP_SECRETS_PROVIDER;
+    delete process.env.SOMA_ADP_SECRETS_PROVIDER;
     mockValidatePluginEnvironmentDriverConfig.mockReset();
     mockValidatePluginEnvironmentDriverConfig.mockImplementation(async ({ config }) => config);
     mockValidatePluginSandboxProviderConfig.mockReset();
@@ -1922,7 +1922,7 @@ describe("environment routes", () => {
   });
 
   it("uses the configured provider for SSH private key secret materialization", async () => {
-    process.env.PAPERCLIP_SECRETS_PROVIDER = "aws_secrets_manager";
+    process.env.SOMA_ADP_SECRETS_PROVIDER = "aws_secrets_manager";
     const environment = createSecretBackedSshEnvironment();
     mockEnvironmentService.create.mockResolvedValue(environment);
     const app = createApp(localBoardActor());
@@ -2237,7 +2237,7 @@ describe("environment routes", () => {
   });
 
   it("uses the configured provider for schema-driven sandbox secret fields", async () => {
-    process.env.PAPERCLIP_SECRETS_PROVIDER = "aws_secrets_manager";
+    process.env.SOMA_ADP_SECRETS_PROVIDER = "aws_secrets_manager";
     const environment = {
       ...createEnvironment(),
       id: "env-sandbox-secure-plugin",

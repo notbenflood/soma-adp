@@ -1,11 +1,11 @@
-import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@paperclipai/shared/__fixtures__/connection-metadata";
+import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@soma-adp/shared/__fixtures__/connection-metadata";
 import { useState, type ComponentProps } from "react";
 import {
   getConnectableAppDefinition,
 
   aiProviderSetupPreset,
   type ToolConnection,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AiProviderSetup } from "@/components/ai-connections/AiProviderSetup";
 import { appDefinitionLogoUrl } from "@/pages/apps/app-definition-display";

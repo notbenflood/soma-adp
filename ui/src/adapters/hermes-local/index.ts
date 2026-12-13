@@ -1,5 +1,5 @@
 import type { UIAdapterModule } from "../types";
-import { parseHermesStdoutLine, buildHermesConfig } from "@paperclipai/hermes-paperclip-adapter/ui";
+import { parseHermesStdoutLine, buildHermesConfig } from "@soma-adp/adapter-hermes/ui";
 import { SchemaConfigFields } from "../schema-config-fields";
 
 export const hermesLocalUIAdapter: UIAdapterModule = {

@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import {
   activityLog, agents, agentWakeupRequests, authUsers, companyMemberships, companies,
   createDb, heartbeatRuns, issues, issueComments,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { issueService } from "../issues.js";
 import { PaperclipRunnerToolAuthority } from "./paperclip-runner-tool-authority.js";

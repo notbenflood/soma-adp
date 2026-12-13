@@ -23,7 +23,7 @@ import {
   canonicalTeamsThreadId,
 } from "../../chat-control-chronology.js";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import {
   createDurableChatWakeupRequest,
 } from "../../durable-chat-wakeup.js";
@@ -45,14 +45,14 @@ import {
   issueAttachments,
   issues,
   toolConnections,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import type {
   ChatEndpointSetupState,
   ToolCredentialSecretRef,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   isUuidLike,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   isAllowedContentType,
   MAX_ATTACHMENT_BYTES,

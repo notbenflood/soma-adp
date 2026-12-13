@@ -19,7 +19,7 @@ import {
   type EnvironmentProbeResult,
   type EnvironmentCustomImageSetupSession,
   type JsonSchema,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   environmentsApi,
   type EnvironmentCustomImageActiveTemplateDrift,

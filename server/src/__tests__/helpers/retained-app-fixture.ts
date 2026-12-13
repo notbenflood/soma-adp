@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { createDb, companyMemberships, toolApplications, toolConnections } from "@paperclipai/db";
-import { getAvailableConnectionMethod, getConnectableAppDefinition } from "@paperclipai/shared";
+import { createDb, companyMemberships, toolApplications, toolConnections } from "@soma-adp/db";
+import { getAvailableConnectionMethod, getConnectableAppDefinition } from "@soma-adp/shared";
 
 /** Existing-account repair remains supported after fresh catalog setup retires. */
 export async function retainedSetupInput(db: ReturnType<typeof createDb>, companyId: string, input: any) {

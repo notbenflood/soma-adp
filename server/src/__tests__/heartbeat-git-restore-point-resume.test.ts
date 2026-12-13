@@ -19,7 +19,7 @@ import {
   heartbeatRuns,
   issues,
   projects,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { drainHeartbeatRunsToQuiescence } from "./helpers/drain-heartbeat-runs.js";
 import { heartbeatService } from "../services/heartbeat.ts";
@@ -70,9 +70,9 @@ describe.skipIf(!support.supported)("heartbeat resume of an idle-expired workspa
 
   async function seed() {
     const home = path.join(root, randomUUID());
-    vi.stubEnv("PAPERCLIP_HOME", home);
-    vi.stubEnv("PAPERCLIP_INSTANCE_ID", "default");
-    vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+    vi.stubEnv("SOMA_ADP_HOME", home);
+    vi.stubEnv("SOMA_ADP_INSTANCE_ID", "default");
+    vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
     const companyId = randomUUID(), projectId = randomUUID(), agentId = randomUUID(), issueId = randomUUID();
     const workspaceId = randomUUID(), runId = randomUUID(), wakeupId = randomUUID();
     const issuePrefix = `R${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}`;

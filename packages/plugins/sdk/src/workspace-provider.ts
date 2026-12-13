@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { workspaceProviderBindingSchema } from "@paperclipai/shared";
+import { workspaceProviderBindingSchema } from "@soma-adp/shared";
 
 const recoveryFile = z.object({
   path: z.string().min(1),

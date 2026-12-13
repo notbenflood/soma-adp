@@ -3,11 +3,11 @@ import {
   eq,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   chatSdkState,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 
 import type {
   ChatSdkStateCompareAndSetInput,

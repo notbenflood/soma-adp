@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   chatActions,
@@ -21,11 +21,11 @@ import {
   chatPublications,
   chatTeamsFileTransfers,
   issues,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import type {
   ChatPublicationSummary,
   SafeChatPublicationPayload,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 import {
   teamsFileTransferService,

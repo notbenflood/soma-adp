@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import * as p from "@clack/prompts";
 import pc from "picocolors";
 import { Option, type Command } from "commander";
-import type { Agent, Company, InstanceExperimentalSettings } from "@paperclipai/shared";
+import type { Agent, Company, InstanceExperimentalSettings } from "@soma-adp/shared";
 import { PaperclipApiClient } from "../client/http.js";
 import { openUrl } from "../client/board-auth.js";
 import {
@@ -173,7 +173,7 @@ export async function prepareTestDriveEnvironment(
   const preservedCredential = sourceEnvName ? process.env[sourceEnvName] : undefined;
 
   for (const key of Object.keys(process.env)) {
-    if (key.startsWith("PAPERCLIP_")) {
+    if (key.startsWith("SOMA_ADP_") || key.startsWith("PAPERCLIP_")) {
       delete process.env[key];
     }
   }
@@ -186,20 +186,20 @@ export async function prepareTestDriveEnvironment(
 
   const dataDir = resolveTestDriveDataDir(options.dataDir);
   const linkedWorktree = isLinkedGitWorktree(cwd);
-  process.env.PAPERCLIP_HOME = dataDir;
-  process.env.PAPERCLIP_INSTANCE_ID = "default";
-  process.env.PAPERCLIP_CONFIG = resolveDefaultConfigPath("default");
-  process.env.PAPERCLIP_CONTEXT = resolveDefaultContextPath();
-  process.env.PAPERCLIP_IN_WORKTREE = linkedWorktree ? "true" : "false";
-  process.env.PAPERCLIP_OPEN_ON_LISTEN = "false";
-  process.env.PAPERCLIP_DISABLE_CWD_ENV_FILE = "true";
-  process.env.PAPERCLIP_DEPLOYMENT_MODE = "local_trusted";
-  process.env.PAPERCLIP_DEPLOYMENT_EXPOSURE = "private";
-  process.env.PAPERCLIP_BIND = "loopback";
+  process.env.SOMA_ADP_HOME = dataDir;
+  process.env.SOMA_ADP_INSTANCE_ID = "default";
+  process.env.SOMA_ADP_CONFIG = resolveDefaultConfigPath("default");
+  process.env.SOMA_ADP_CONTEXT = resolveDefaultContextPath();
+  process.env.SOMA_ADP_IN_WORKTREE = linkedWorktree ? "true" : "false";
+  process.env.SOMA_ADP_OPEN_ON_LISTEN = "false";
+  process.env.SOMA_ADP_DISABLE_CWD_ENV_FILE = "true";
+  process.env.SOMA_ADP_DEPLOYMENT_MODE = "local_trusted";
+  process.env.SOMA_ADP_DEPLOYMENT_EXPOSURE = "private";
+  process.env.SOMA_ADP_BIND = "loopback";
   process.env.HOST = "127.0.0.1";
   let preferredPort = 3100;
   try {
-    preferredPort = readConfig(process.env.PAPERCLIP_CONFIG)?.server.port ?? preferredPort;
+    preferredPort = readConfig(process.env.SOMA_ADP_CONFIG)?.server.port ?? preferredPort;
   } catch {
     // The normal startup doctor owns invalid-config diagnostics and repair.
   }
@@ -322,7 +322,7 @@ export async function reconcileTestDriveWorktreeExecution(
   if (!worktreeExecutionArmed(verified, instanceId)) {
     throw new Error(
       `Could not arm “Run tasks in this worktree” for Paperclip instance ${instanceId}. ` +
-        "Check that PAPERCLIP_IN_WORKTREE=true and retry the command.",
+        "Check that SOMA_ADP_IN_WORKTREE=true and retry the command.",
     );
   }
 }
@@ -421,9 +421,9 @@ export async function testDriveCommand(
   // Commander has already copied the value into options. Remove it from the
   // JavaScript argv view before logging, telemetry, diagnostics, or startup.
   redactTestDriveArgv(options.apiKey);
-  const dataDir = path.resolve(process.env.PAPERCLIP_HOME ?? resolveTestDriveDataDir(options.dataDir));
-  const linkedWorktree = process.env.PAPERCLIP_IN_WORKTREE === "true";
-  const instanceId = process.env.PAPERCLIP_INSTANCE_ID ?? "default";
+  const dataDir = path.resolve(process.env.SOMA_ADP_HOME ?? resolveTestDriveDataDir(options.dataDir));
+  const linkedWorktree = process.env.SOMA_ADP_IN_WORKTREE === "true";
+  const instanceId = process.env.SOMA_ADP_INSTANCE_ID ?? "default";
   // Resolve environment-backed credentials against the CLI environment as it
   // exists before server startup. In-process server initialization must not
   // change which credential the post-listen bootstrap observes.
@@ -449,7 +449,7 @@ export async function testDriveCommand(
       // Auto-created directories are private to this process. Explicitly reused
       // directories retain the normal guard against an already-managed instance.
       skipServiceManagerCheck: !options.dataDir?.trim(),
-      introLabel: "paperclipai test-drive",
+      introLabel: "soma-adp test-drive",
       afterStart: async (server) => {
         const api = dependencies.createApi(server.apiUrl);
         const result = await bootstrapTestDrive({

@@ -1,13 +1,13 @@
 import { hasRemoteTerminationReceipt } from "./remote-execution-termination.js";
 import { aiConnectionService } from "./ai-connections.js";
-import { aiRuntimeConnectionBindingSchema, aiConnectionMetadataSchema } from "@paperclipai/shared";
+import { aiRuntimeConnectionBindingSchema, aiConnectionMetadataSchema } from "@soma-adp/shared";
 import { adapterExecutionControls } from "./adapter-execution-control.js";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
-import { agents, agentConfigRevisions, companySecrets, projects, projectWorkspaces, agentTaskSessions, environmentLeases, heartbeatRuns, issues, nativeRunFinalizations, type Db } from "@paperclipai/db";
-import { withVerifiedCodexHistoryCheckpoint } from "@paperclipai/adapter-codex-local/server";
-import { resolvePaperclipInstanceRootForAdapter } from "@paperclipai/adapter-utils/server-utils";
+import { agents, agentConfigRevisions, companySecrets, projects, projectWorkspaces, agentTaskSessions, environmentLeases, heartbeatRuns, issues, nativeRunFinalizations, type Db } from "@soma-adp/db";
+import { withVerifiedCodexHistoryCheckpoint } from "@soma-adp/adapter-codex-local/server";
+import { resolvePaperclipInstanceRootForAdapter } from "@soma-adp/adapter-utils/server-utils";
 import { conflict } from "../errors.js";
 import { persistActivity } from "./activity-log.js";
 

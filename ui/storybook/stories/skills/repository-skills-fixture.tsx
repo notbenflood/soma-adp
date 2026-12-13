@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@paperclipai/shared/__fixtures__/connection-metadata";
+import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@soma-adp/shared/__fixtures__/connection-metadata";
 import { Layout } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { CompanySkills } from "@/pages/CompanySkills";

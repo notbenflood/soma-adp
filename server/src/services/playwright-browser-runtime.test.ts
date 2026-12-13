@@ -4,13 +4,13 @@ import { localPlaywrightAdapterToken, playwrightToolRoot } from "./playwright-br
 describe("shared Playwright service location", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
 
-  it("is unavailable until PAPERCLIP_PLAYWRIGHT_TOOL_ROOT is set", async () => {
-    vi.stubEnv("PAPERCLIP_PLAYWRIGHT_TOOL_ROOT", "");
+  it("is unavailable until SOMA_ADP_PLAYWRIGHT_TOOL_ROOT is set", async () => {
+    vi.stubEnv("SOMA_ADP_PLAYWRIGHT_TOOL_ROOT", "");
     expect(playwrightToolRoot()).toBeNull();
     await expect(localPlaywrightAdapterToken()).rejects.toMatchObject({ status: 503, message: "Shared Playwright service is not configured" });
   });
 
   it("reads the configured tool root", () => {
-    expect(playwrightToolRoot({ PAPERCLIP_PLAYWRIGHT_TOOL_ROOT: " /opt/example/playwright " })).toBe("/opt/example/playwright");
+    expect(playwrightToolRoot({ SOMA_ADP_PLAYWRIGHT_TOOL_ROOT: " /opt/example/playwright " })).toBe("/opt/example/playwright");
   });
 });

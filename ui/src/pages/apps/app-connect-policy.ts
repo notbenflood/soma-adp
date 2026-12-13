@@ -5,7 +5,7 @@ import {
   getConnectableAppDefinition,
   isFreshAiConnectorAvailable,
   type AppDefinition,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 export function isMcpDirectOAuthConnectSlug(slug: string | null | undefined): boolean {
   const definition = slug ? getConnectableAppDefinition(slug) : null;

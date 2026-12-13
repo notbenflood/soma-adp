@@ -1,14 +1,14 @@
 {
-  "name": "@paperclipai/mcp-server",
+  "name": "@soma-adp/mcp-server",
   "version": "0.1.0",
   "license": "MIT",
-  "homepage": "https://github.com/paperclipai/paperclip",
+  "homepage": "https://github.com/notbenflood/soma-adp",
   "bugs": {
-    "url": "https://github.com/paperclipai/paperclip/issues"
+    "url": "https://github.com/notbenflood/soma-adp/issues"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/paperclipai/paperclip",
+    "url": "https://github.com/notbenflood/soma-adp",
     "directory": "packages/mcp-server"
   },
   "type": "module",
@@ -44,7 +44,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.31.0",
-    "@paperclipai/shared": "workspace:*",
+    "@soma-adp/shared": "workspace:*",
     "zod": "^4.4.3"
   },
   "devDependencies": {

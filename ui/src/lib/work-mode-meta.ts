@@ -1,4 +1,4 @@
-import type { IssueWorkMode } from "@paperclipai/shared";
+import type { IssueWorkMode } from "@soma-adp/shared";
 import { ClipboardList, Hammer, MessageCircleQuestion, type LucideIcon } from "lucide-react";
 
 export type WorkModeTone = "neutral" | "ask" | "planning";

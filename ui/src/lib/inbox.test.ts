@@ -9,7 +9,7 @@ import type {
   Issue,
   JoinRequest,
   ProjectWorkspace,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   DEFAULT_INBOX_ISSUE_COLUMNS,
   buildGroupedInboxSections,
@@ -1546,7 +1546,7 @@ describe("Tasks attention chat badge", () => {
     mineIssues: [], dismissedAlerts: new Set<string>(), dismissedAtByKey: new Map<string, number>(), currentUserId: "user-1" };
   function attention(issueId: string, sourceKind = "issue_thread_interaction", extra = {}) {
     return { id: `${sourceKind}:${issueId}`, sourceKind, relatedIssue: { kind: "issue", id: issueId },
-      subject: { metadata: {} }, archivedAt: null, dismissal: null, snoozedUntil: null, ...extra } as unknown as import("@paperclipai/shared").AttentionItem;
+      subject: { metadata: {} }, archivedAt: null, dismissal: null, snoozedUntil: null, ...extra } as unknown as import("@soma-adp/shared").AttentionItem;
   }
   const reply = (id: string, extra = {}) => ({...makeIssue(id, true), isUnreadReplyForMe: true, ...extra});
   it("unions replies and pending decisions once per chat, including more than 100 chats", () => {

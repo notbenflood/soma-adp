@@ -86,14 +86,14 @@ async function executeProcess(ctx: AdapterExecutionContext): Promise<AdapterExec
   const instructions = parseObject(ctx.context.connectionInstructions);
   let instructionsDirectory: string | undefined;
   // Override configured/inherited paths even when the connection was removed.
-  env.PAPERCLIP_CONNECTION_INSTRUCTIONS_FILE = "";
+  env.SOMA_ADP_CONNECTION_INSTRUCTIONS_FILE = "";
   let proc: Awaited<ReturnType<typeof runChildProcess>>;
   try {
     if (typeof instructions.text === "string" && instructions.text) {
       instructionsDirectory = await mkdtemp(join(tmpdir(), "paperclip-connection-instructions-"));
       const instructionsFile = join(instructionsDirectory, "instructions.json");
       await writeFile(instructionsFile, JSON.stringify(instructions), { mode: 0o600 });
-      env.PAPERCLIP_CONNECTION_INSTRUCTIONS_FILE = instructionsFile;
+      env.SOMA_ADP_CONNECTION_INSTRUCTIONS_FILE = instructionsFile;
     }
     proc = await runChildProcess(runId, command, args, {
       cwd, env, timeoutSec, graceSec, onLog, onSpawn: ctx.onSpawn,

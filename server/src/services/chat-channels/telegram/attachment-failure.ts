@@ -9,13 +9,13 @@ import {
   eq,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   chatActions,
   chatDeliveries,
   issueComments,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 
 import {
   formatAttachmentSize,

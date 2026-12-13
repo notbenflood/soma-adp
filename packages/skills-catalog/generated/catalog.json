@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "packageName": "@paperclipai/skills-catalog",
+  "packageName": "@soma-adp/skills-catalog",
   "packageVersion": "0.3.1",
-  "generatedAt": "2026-12-06T18:42:21.761Z",
+  "generatedAt": "2026-12-13T21:50:07.971Z",
   "skills": [
     {
-      "id": "paperclipai:bundled:docs:doc-maintenance",
+      "id": "soma-adp:bundled:docs:doc-maintenance",
       "key": "paperclipai/bundled/docs/doc-maintenance",
       "kind": "bundled",
       "category": "docs",
@@ -39,7 +39,7 @@
       "contentHash": "sha256:2e02299210fd17c1fe1867b4ee8c144a11b6fe1fe481f83b8268cfbaaf10f9aa"
     },
     {
-      "id": "paperclipai:bundled:paperclip-operations:issue-triage",
+      "id": "soma-adp:bundled:paperclip-operations:issue-triage",
       "key": "paperclipai/bundled/paperclip-operations/issue-triage",
       "kind": "bundled",
       "category": "paperclip-operations",
@@ -74,7 +74,7 @@
       "contentHash": "sha256:88dc13560371fb364963782cb4f6eeb4090fcde92ee3774479428ed6b90e11c1"
     },
     {
-      "id": "paperclipai:bundled:paperclip-operations:reflection-coach",
+      "id": "soma-adp:bundled:paperclip-operations:reflection-coach",
       "key": "paperclipai/bundled/paperclip-operations/reflection-coach",
       "kind": "bundled",
       "category": "paperclip-operations",
@@ -109,7 +109,7 @@
       "contentHash": "sha256:f2592d81f616628a3eba92636616424f2eed82ec22bb504240a58f6be115e407"
     },
     {
-      "id": "paperclipai:bundled:paperclip-operations:status-card-query",
+      "id": "soma-adp:bundled:paperclip-operations:status-card-query",
       "key": "paperclipai/bundled/paperclip-operations/status-card-query",
       "kind": "bundled",
       "category": "paperclip-operations",
@@ -137,14 +137,14 @@
         {
           "path": "SKILL.md",
           "kind": "skill",
-          "sizeBytes": 6368,
-          "sha256": "0c6140f51d503cbadc98723ce54c0def48e7e31ea159b0935b8ad6369291498a"
+          "sizeBytes": 6362,
+          "sha256": "8afac463aae5e0db6d4bae7a9280b6f1e7b1b8bedff25b816aba37d6bcaf4a4e"
         }
       ],
-      "contentHash": "sha256:2b6e53bf8491f027afdbd6961ad84f677cfd385a0a6a73616ea84111ca8886ed"
+      "contentHash": "sha256:3295d5ff01db5f79fb5c606244b140551bdeb4feafeb73a8b05c878507fd9679"
     },
     {
-      "id": "paperclipai:bundled:paperclip-operations:summarize-status",
+      "id": "soma-adp:bundled:paperclip-operations:summarize-status",
       "key": "paperclipai/bundled/paperclip-operations/summarize-status",
       "kind": "bundled",
       "category": "paperclip-operations",
@@ -179,7 +179,7 @@
       "contentHash": "sha256:3e49ee2b8d83d1371fb0f59197bb96c46b64f722540405f46d4a5a756fbe1b89"
     },
     {
-      "id": "paperclipai:bundled:paperclip-operations:task-planning",
+      "id": "soma-adp:bundled:paperclip-operations:task-planning",
       "key": "paperclipai/bundled/paperclip-operations/task-planning",
       "kind": "bundled",
       "category": "paperclip-operations",
@@ -214,7 +214,7 @@
       "contentHash": "sha256:a1724bde58be85c445590aeaa2f5f2f1de2bee24fe62f07fa3b579c6e4b28e6d"
     },
     {
-      "id": "paperclipai:bundled:product:paperclip-capsules",
+      "id": "soma-adp:bundled:product:paperclip-capsules",
       "key": "paperclipai/bundled/product/paperclip-capsules",
       "kind": "bundled",
       "category": "product",
@@ -276,7 +276,7 @@
       "contentHash": "sha256:a2b26cf6895affeeb70c85567a061094450a59bd3c4fdcf28ee65858599ac12c"
     },
     {
-      "id": "paperclipai:bundled:product:wireframe",
+      "id": "soma-adp:bundled:product:wireframe",
       "key": "paperclipai/bundled/product/wireframe",
       "kind": "bundled",
       "category": "product",
@@ -348,7 +348,7 @@
       "contentHash": "sha256:7106d84fc9db2053090f692706e41cfc586e7dd85a44f568e3319c4eefbdde46"
     },
     {
-      "id": "paperclipai:bundled:quality:qa-acceptance",
+      "id": "soma-adp:bundled:quality:qa-acceptance",
       "key": "paperclipai/bundled/quality/qa-acceptance",
       "kind": "bundled",
       "category": "quality",
@@ -383,7 +383,7 @@
       "contentHash": "sha256:32372dacaf62e93454b9855968c4eec96456ba78b509f450b3dfaa48e31ef356"
     },
     {
-      "id": "paperclipai:bundled:software-development:github-pr-workflow",
+      "id": "soma-adp:bundled:software-development:github-pr-workflow",
       "key": "paperclipai/bundled/software-development/github-pr-workflow",
       "kind": "bundled",
       "category": "software-development",
@@ -416,7 +416,7 @@
       "contentHash": "sha256:90f278c89aa0711be150c1cd2456ca25620d02f36995b113ca9837d756a37f6c"
     },
     {
-      "id": "paperclipai:optional:browser:agent-browser",
+      "id": "soma-adp:optional:browser:agent-browser",
       "key": "paperclipai/optional/browser/agent-browser",
       "kind": "optional",
       "category": "browser",
@@ -451,7 +451,7 @@
       "contentHash": "sha256:eabb2c9f7b5e1a27ebb1e05a711d61433a266478154cd671a685e99e67aadea2"
     },
     {
-      "id": "paperclipai:optional:content:release-announcement",
+      "id": "soma-adp:optional:content:release-announcement",
       "key": "paperclipai/optional/content/release-announcement",
       "kind": "optional",
       "category": "content",
@@ -486,7 +486,7 @@
       "contentHash": "sha256:efe8ea89b552df95222609867c9c75f1b40e16f457d34e7e4a124f54daa33efa"
     },
     {
-      "id": "paperclipai:optional:content:simplified-english",
+      "id": "soma-adp:optional:content:simplified-english",
       "key": "paperclipai/optional/content/simplified-english",
       "kind": "optional",
       "category": "content",
@@ -522,7 +522,7 @@
       "contentHash": "sha256:642321f40d51e0125df05c6fbace49aeb07ec30392058756909c259c9c5eac6a"
     },
     {
-      "id": "paperclipai:optional:finance:ramp",
+      "id": "soma-adp:optional:finance:ramp",
       "key": "paperclipai/optional/finance/ramp",
       "kind": "optional",
       "category": "finance",
@@ -559,7 +559,7 @@
       "contentHash": "sha256:276d85e98a4732f278204e26438aa95fde158dd2d15c1e427c4c7c7d492e769d"
     },
     {
-      "id": "paperclipai:optional:product:design-critique",
+      "id": "soma-adp:optional:product:design-critique",
       "key": "paperclipai/optional/product/design-critique",
       "kind": "optional",
       "category": "product",
@@ -594,7 +594,7 @@
       "contentHash": "sha256:429f94df398a0697042b5bbe4755b1ff1a230aa5f41d99118ad37493ac65d21c"
     },
     {
-      "id": "paperclipai:optional:software-development:prepare-mcp-integration",
+      "id": "soma-adp:optional:software-development:prepare-mcp-integration",
       "key": "paperclipai/optional/software-development/prepare-mcp-integration",
       "kind": "optional",
       "category": "software-development",

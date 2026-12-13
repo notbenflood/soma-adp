@@ -1,4 +1,4 @@
-import type { AttentionFeed, AttentionFeedQuery } from "@paperclipai/shared";
+import type { AttentionFeed, AttentionFeedQuery } from "@soma-adp/shared";
 import { api } from "./client";
 
 export const attentionApi = {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { SidebarIssue } from "@paperclipai/shared";
+import type { SidebarIssue } from "@soma-adp/shared";
 import { reconcileNavigationPages, navigationScopeChanged } from "./task-navigation-cache";
 const task = (id: string, title = id) => ({ id, title } as SidebarIssue);
 it("patches live subsets and removes revoked/deleted tasks while keeping pagination stable", () => {

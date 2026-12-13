@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   listPaperclipSkillEntries,
   removeMaintainerOnlySkillSymlinks,
-} from "@paperclipai/adapter-utils/server-utils";
+} from "@soma-adp/adapter-utils/server-utils";
 import {
   assertConfiguredSkillPath,
   discoverConfiguredBundledSkillDirectories,
@@ -213,7 +213,7 @@ exit 2
     PAPERCLIP_API_KEY: "test-run-key",
     PAPERCLIP_API_URL: options.apiUrl ?? "http://paperclip.invalid",
     PAPERCLIP_COMPANY_ID: "company-1",
-    PAPERCLIP_HELPER_STATE_DIR: lockDir,
+    SOMA_ADP_HELPER_STATE_DIR: lockDir,
     PAPERCLIP_RUN_ID: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
     PAPERCLIP_TASK_ID: "issue-1",
     PAPERCLIP_WORKSPACE_CWD: root,
@@ -261,7 +261,7 @@ describe("paperclip skill utils", () => {
   });
 
   it("discovers the renamed repo package under its existing operational key", async () => {
-    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", undefined);
+    vi.stubEnv("SOMA_ADP_SKILLS_ROOT", undefined);
     const root = await makeTempDir("soma-adp-repo-skills-");
     cleanupDirs.add(root);
     const skillRoot = path.join(root, "skills");
@@ -288,7 +288,7 @@ describe("paperclip skill utils", () => {
       await fs.mkdir(dir, { recursive: true });
       await fs.writeFile(path.join(dir, "SKILL.md"), "# Available workflow");
     }
-    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", library);
+    vi.stubEnv("SOMA_ADP_SKILLS_ROOT", library);
     vi.stubEnv("SOMA_ADP_BUNDLED_SKILL_DIR", released);
     const alias = path.join(library, "soma-adp");
     await fs.symlink(released, alias);
@@ -357,7 +357,7 @@ describe("paperclip skill utils", () => {
     expect(referenceBody).toContain("--retry-unknown-upload");
     expect(referenceBody).toContain("was **not**");
     expect(normalizedReferenceBody).toContain("bound to the response comment");
-    expect(referenceBody).not.toContain("npx paperclipai issue comment");
+    expect(referenceBody).not.toContain("npx soma-adp issue comment");
     expect(helperBody).toContain("--chat-comment TEXT");
     expect(helperBody).toContain("--retry-unknown-upload");
     expect(helperBody).toContain('"$api_base/issues/$issue_id/comments"');
@@ -407,7 +407,7 @@ describe("paperclip skill utils", () => {
     const harness = await makeArtifactHelperHarness(cleanupDirs, {
       dropFirstUpload: true,
     });
-    delete harness.env.PAPERCLIP_HELPER_STATE_DIR;
+    delete harness.env.SOMA_ADP_HELPER_STATE_DIR;
     harness.env.PAPERCLIP_RUN_ID = randomUUID();
     harness.env.TMPDIR = path.join(harness.root, "missing-controller-temp");
 
@@ -429,12 +429,12 @@ describe("paperclip skill utils", () => {
     });
     const legacyDir = path.join(harness.root, ".paperclip", "artifact-helper");
     harness.env.PAPERCLIP_RUN_ID = randomUUID();
-    harness.env.PAPERCLIP_HELPER_STATE_DIR = legacyDir;
+    harness.env.SOMA_ADP_HELPER_STATE_DIR = legacyDir;
     await expect(harness.run()).rejects.toThrow();
     const legacyFiles = await fs.readdir(legacyDir);
     expect(legacyFiles.filter((entry) => entry.endsWith(".uncertain"))).toHaveLength(1);
 
-    harness.env.PAPERCLIP_HELPER_STATE_DIR = harness.lockDir;
+    harness.env.SOMA_ADP_HELPER_STATE_DIR = harness.lockDir;
     await expect(harness.run()).rejects.toMatchObject({
       stderr: expect.stringContaining("previous matching upload ended without a definitive response"),
     });

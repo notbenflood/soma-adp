@@ -7,7 +7,7 @@ import path from "node:path";
 import express from "express";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { agentWakeupRequests, agents, authUsers, caseHandoffs, companies, companyMemberships, createDb, heartbeatRunEvents, heartbeatRuns, issues, issueThreadInteractions } from "@paperclipai/db";
+import { agentWakeupRequests, agents, authUsers, caseHandoffs, companies, companyMemberships, createDb, heartbeatRunEvents, heartbeatRuns, issues, issueThreadInteractions } from "@soma-adp/db";
 import { actorMiddleware } from "../middleware/auth.js";
 import { errorHandler } from "../middleware/error-handler.js";
 import { caseRoutes } from "../routes/cases.js";
@@ -70,11 +70,11 @@ describe("case handoff through actual legacy process and HTTP boundaries", () =>
   let releaseSource: (() => void) | undefined;
   const ownedBackgroundGroups = new Set<number>();
   const fixtureDirs = new Set<string>();
-  const oldJwt = process.env.PAPERCLIP_AGENT_JWT_SECRET;
+  const oldJwt = process.env.SOMA_ADP_AGENT_JWT_SECRET;
   const oldApi = process.env.PAPERCLIP_API_URL;
-  const oldAuthz = process.env.PAPERCLIP_AUTHZ_MODE;
+  const oldAuthz = process.env.SOMA_ADP_AUTHZ_MODE;
   beforeAll(async () => {
-    process.env.PAPERCLIP_AGENT_JWT_SECRET = "case-handoff-process-integration-secret";
+    process.env.SOMA_ADP_AGENT_JWT_SECRET = "case-handoff-process-integration-secret";
     temporary = await startEmbeddedPostgresTestDatabase("case-process-integration-");
     db = createDb(temporary.connectionString);
     await instanceSettingsService(db).updateExperimental({ enableCases: true });
@@ -98,9 +98,9 @@ describe("case handoff through actual legacy process and HTTP boundaries", () =>
   });
   afterAll(async () => {
     await temporary?.cleanup();
-    if (oldJwt === undefined) delete process.env.PAPERCLIP_AGENT_JWT_SECRET; else process.env.PAPERCLIP_AGENT_JWT_SECRET = oldJwt;
+    if (oldJwt === undefined) delete process.env.SOMA_ADP_AGENT_JWT_SECRET; else process.env.SOMA_ADP_AGENT_JWT_SECRET = oldJwt;
     if (oldApi === undefined) delete process.env.PAPERCLIP_API_URL; else process.env.PAPERCLIP_API_URL = oldApi;
-    if (oldAuthz === undefined) delete process.env.PAPERCLIP_AUTHZ_MODE; else process.env.PAPERCLIP_AUTHZ_MODE = oldAuthz;
+    if (oldAuthz === undefined) delete process.env.SOMA_ADP_AUTHZ_MODE; else process.env.SOMA_ADP_AUTHZ_MODE = oldAuthz;
   });
 
   it.each([false, true])("keeps the recipient stopped until the source process tree settles, then executes the same task (scratch failure=%s)", async scratchFailure => {

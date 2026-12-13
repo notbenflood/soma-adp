@@ -1,10 +1,10 @@
 import { readLocalAiCredentialFile } from "./local-ai-credential-file.js";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { readIsolatedClaudeKeychainToken } from "@paperclipai/adapter-claude-local/server";
-import { readCodexAuthInfo, fetchCodexQuota } from "@paperclipai/adapter-codex-local/server";
-import { parseGrokAuthPayload, hasUsableGrokAuthValue } from "@paperclipai/adapter-grok-local/server";
-import type { AiProvider } from "@paperclipai/shared";
+import { readIsolatedClaudeKeychainToken } from "@soma-adp/adapter-claude-local/server";
+import { readCodexAuthInfo, fetchCodexQuota } from "@soma-adp/adapter-codex-local/server";
+import { parseGrokAuthPayload, hasUsableGrokAuthValue } from "@soma-adp/adapter-grok-local/server";
+import type { AiProvider } from "@soma-adp/shared";
 import { unprocessable } from "../errors.js";
 
 /** Read and verify a connection-specific login home. */

@@ -17,7 +17,7 @@ import {
   issues,
   nativeRunFinalizations,
   nativeRunResults,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 
 import {
   getEmbeddedPostgresTestSupport,

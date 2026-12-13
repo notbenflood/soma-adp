@@ -10,11 +10,11 @@ import { afterEach, describe, expect, it } from "vitest";
 
 // Opt-in real storage/protocol proof. No host auth/environment is inherited.
 // Run with an explicit native CLI binary, not a wrapper that discovers a login.
-const binary = process.env.PAPERCLIP_REAL_CODEX_BIN;
-const resumeBinary = process.env.PAPERCLIP_REAL_CODEX_RESUME_BIN ?? binary;
-const model = process.env.PAPERCLIP_REAL_CODEX_MODEL ?? "mock-model";
+const binary = process.env.SOMA_ADP_REAL_CODEX_BIN;
+const resumeBinary = process.env.SOMA_ADP_REAL_CODEX_RESUME_BIN ?? binary;
+const model = process.env.SOMA_ADP_REAL_CODEX_MODEL ?? "mock-model";
 // History scopes reject symlinked ancestors, so resolve the temp directory (macOS /var -> /private/var).
-const scratch = process.env.PAPERCLIP_REAL_CODEX_SCRATCH ?? realpathSync(os.tmpdir());
+const scratch = process.env.SOMA_ADP_REAL_CODEX_SCRATCH ?? realpathSync(os.tmpdir());
 const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
 
@@ -161,7 +161,7 @@ exec /usr/bin/sandbox-exec -f '${profile}' '${activeBinary}' -c project_doc_max_
     const tsx = path.resolve(import.meta.dirname, "../../../../../cli/node_modules/tsx/dist/loader.mjs");
     const run = async (args: string[], input: string, scope = "synthetic-stable-task-scope") => {
       const childEnvironment = { ...env, CODEX_HOME: nativeHostConfigured ? nativeHome : codexHome,
-        PAPERCLIP_CODEX_APP_SERVER_COMMAND: nativeHostConfigured ? wrapper : "", PAPERCLIP_HOME: paperclipHome, PAPERCLIP_INSTANCE_ID: "fixture" };
+        SOMA_ADP_CODEX_APP_SERVER_COMMAND: nativeHostConfigured ? wrapper : "", SOMA_ADP_HOME: paperclipHome, SOMA_ADP_INSTANCE_ID: "fixture" };
       // Each invocation is a new coordinator process: no helper memory can
       // substitute for the on-disk checkpoint after auth-home cleanup.
       await writeFile(driver, `import { spawn } from "node:child_process";

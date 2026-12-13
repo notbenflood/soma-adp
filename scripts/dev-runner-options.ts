@@ -52,22 +52,22 @@ export function applyDevRunnerOptions(
   }
 
   const dataDir = path.resolve(cwd, expandHomePrefix(dataDirRaw));
-  const hasExplicitConfig = Boolean(env.PAPERCLIP_CONFIG?.trim());
-  const hasExplicitContext = Boolean(env.PAPERCLIP_CONTEXT?.trim());
+  const hasExplicitConfig = Boolean(env.SOMA_ADP_CONFIG?.trim());
+  const hasExplicitContext = Boolean(env.SOMA_ADP_CONTEXT?.trim());
 
-  env.PAPERCLIP_HOME = dataDir;
+  env.SOMA_ADP_HOME = dataDir;
   if (!hasExplicitConfig) {
     const instanceId = resolvePaperclipInstanceId(
-      env.PAPERCLIP_INSTANCE_ID ?? DEFAULT_PAPERCLIP_INSTANCE_ID,
+      env.SOMA_ADP_INSTANCE_ID ?? DEFAULT_PAPERCLIP_INSTANCE_ID,
     );
-    env.PAPERCLIP_INSTANCE_ID = instanceId;
-    env.PAPERCLIP_CONFIG = resolvePaperclipConfigPathForInstance({
+    env.SOMA_ADP_INSTANCE_ID = instanceId;
+    env.SOMA_ADP_CONFIG = resolvePaperclipConfigPathForInstance({
       homeDir: dataDir,
       instanceId,
     });
   }
   if (!hasExplicitContext) {
-    env.PAPERCLIP_CONTEXT = path.resolve(dataDir, "context.json");
+    env.SOMA_ADP_CONTEXT = path.resolve(dataDir, "context.json");
   }
 
   return { forwardedArgs, dataDir };

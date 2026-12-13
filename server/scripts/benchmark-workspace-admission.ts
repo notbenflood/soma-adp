@@ -17,7 +17,7 @@ import {
   heartbeatRuns,
   issues,
   startEmbeddedPostgresTestDatabase,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 
 import { createAgentLifecycle } from "../src/services/agent-lifecycle.js";
 

@@ -1,6 +1,6 @@
-import { addCents, normalizeCents, usdToUnits, unitsToCents } from "@paperclipai/shared";
+import { addCents, normalizeCents, usdToUnits, unitsToCents } from "@soma-adp/shared";
 import { and, eq, gte, inArray, lt, or, sql, type SQL } from "drizzle-orm";
-import { budgetPolicies, budgetReservations, costEvents, heartbeatRuns, nativeRunFinalizations, type Db } from "@paperclipai/db";
+import { budgetPolicies, budgetReservations, costEvents, heartbeatRuns, nativeRunFinalizations, type Db } from "@soma-adp/db";
 import { withBudgetSpan } from "./budget-tracing.js";
 
 export interface BudgetExposure {

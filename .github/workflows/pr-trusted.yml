@@ -14,7 +14,7 @@ permissions:
 # Test reporters write local artifacts only. The workflow_run exporter owns
 # the Honeycomb credential, so fork PRs cannot execute with it.
 env:
-  PAPERCLIP_CI_PROFILE_DIR: ${{ github.workspace }}/.ci-profile
+  SOMA_ADP_CI_PROFILE_DIR: ${{ github.workspace }}/.ci-profile
 
 concurrency:
   group: pr-${{ github.event.pull_request.number }}
@@ -30,8 +30,8 @@ jobs:
     timeout-minutes: 10
 
     env:
-      PAPERCLIP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
-      PAPERCLIP_CI_PROFILE_JOB: policy
+      SOMA_ADP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
+      SOMA_ADP_CI_PROFILE_JOB: policy
 
     steps:
       - name: Checkout repository
@@ -42,7 +42,7 @@ jobs:
 
       - name: Initialize CI profile
         continue-on-error: true
-        if: env.PAPERCLIP_CI_PROFILE == 'true'
+        if: env.SOMA_ADP_CI_PROFILE == 'true'
         run: node scripts/ci-profile/initialize.mjs
 
       - name: Select compatible Node test command
@@ -130,7 +130,7 @@ jobs:
       - name: Verify release package bootstrap for changed manifests
         run: |
           mapfile -t changed_paths < <(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
-          PAPERCLIP_RELEASE_BOOTSTRAP_BASE_SHA="${{ github.event.pull_request.base.sha }}" \
+          SOMA_ADP_RELEASE_BOOTSTRAP_BASE_SHA="${{ github.event.pull_request.base.sha }}" \
             node ./scripts/check-release-package-bootstrap.mjs "${changed_paths[@]}"
 
       # Each lane resolves a stale lockfile inline; this early check still
@@ -140,7 +140,7 @@ jobs:
 
       - name: Upload CI profile timings
         continue-on-error: true
-        if: always() && env.PAPERCLIP_CI_PROFILE == 'true'
+        if: always() && env.SOMA_ADP_CI_PROFILE == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ci-profile-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index || 0 }}
@@ -157,8 +157,8 @@ jobs:
     timeout-minutes: 20
 
     env:
-      PAPERCLIP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
-      PAPERCLIP_CI_PROFILE_JOB: Typecheck + Release Registry
+      SOMA_ADP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
+      SOMA_ADP_CI_PROFILE_JOB: Typecheck + Release Registry
 
     steps:
       - name: Checkout repository
@@ -168,7 +168,7 @@ jobs:
 
       - name: Initialize CI profile
         continue-on-error: true
-        if: env.PAPERCLIP_CI_PROFILE == 'true'
+        if: env.SOMA_ADP_CI_PROFILE == 'true'
         run: node scripts/ci-profile/initialize.mjs
 
       - name: Setup Node.js for pnpm bootstrap
@@ -221,7 +221,7 @@ jobs:
             pnpm install --frozen-lockfile
           fi
 
-      # typecheck:build-gaps builds @paperclipai/server, whose build script
+      # typecheck:build-gaps builds @soma-adp/server, whose build script
       # rebuilds the Runner release binary; without the shared Rust cache that
       # is a ~3m40s cold compile of all third-party crates (run 35036001734,
       # 2026-09-15). Same restore-only contract as Verify Paperclip Runner.
@@ -337,7 +337,7 @@ jobs:
 
       - name: Upload CI profile timings
         continue-on-error: true
-        if: always() && env.PAPERCLIP_CI_PROFILE == 'true'
+        if: always() && env.SOMA_ADP_CI_PROFILE == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ci-profile-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index || 0 }}
@@ -421,7 +421,7 @@ jobs:
             shard_count: 3
           # workspaces-a was the slowest check in the fully-green PR run
           # 31371439296 (2026-08-10) at 319s, with the ui project's single
-          # vitest invocation accounting for ~224s and the paperclipai CLI
+          # vitest invocation accounting for ~224s and the soma-adp CLI
           # ~37s. Two shards use Vitest's native --shard on each project's
           # file list (ui: 439 files, cli: 54), bringing each job to roughly
           # half the suite time (~130s + setup) without a duration manifest.
@@ -445,8 +445,8 @@ jobs:
             group_label: workspaces-c
 
     env:
-      PAPERCLIP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
-      PAPERCLIP_CI_PROFILE_JOB: General tests (${{ matrix.group_label }})
+      SOMA_ADP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
+      SOMA_ADP_CI_PROFILE_JOB: General tests (${{ matrix.group_label }})
 
     steps:
       - name: Checkout repository
@@ -456,7 +456,7 @@ jobs:
 
       - name: Initialize CI profile
         continue-on-error: true
-        if: env.PAPERCLIP_CI_PROFILE == 'true'
+        if: env.SOMA_ADP_CI_PROFILE == 'true'
         run: node scripts/ci-profile/initialize.mjs
 
       - name: Setup Node.js for pnpm bootstrap
@@ -520,7 +520,7 @@ jobs:
 
       - name: Upload CI profile timings
         continue-on-error: true
-        if: always() && env.PAPERCLIP_CI_PROFILE == 'true'
+        if: always() && env.SOMA_ADP_CI_PROFILE == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ci-profile-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index || 0 }}
@@ -537,8 +537,8 @@ jobs:
     timeout-minutes: 15
 
     env:
-      PAPERCLIP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
-      PAPERCLIP_CI_PROFILE_JOB: Docker context integrity
+      SOMA_ADP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
+      SOMA_ADP_CI_PROFILE_JOB: Docker context integrity
 
     steps:
       - name: Checkout repository
@@ -551,7 +551,7 @@ jobs:
       # too rather than failing before it checks anything.
       - name: Initialize CI profile
         continue-on-error: true
-        if: env.PAPERCLIP_CI_PROFILE == 'true'
+        if: env.SOMA_ADP_CI_PROFILE == 'true'
         run: node scripts/ci-profile/initialize.mjs
 
       - name: Set up Docker Buildx
@@ -577,7 +577,7 @@ jobs:
 
       - name: Upload CI profile timings
         continue-on-error: true
-        if: always() && env.PAPERCLIP_CI_PROFILE == 'true'
+        if: always() && env.SOMA_ADP_CI_PROFILE == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ci-profile-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index || 0 }}
@@ -660,8 +660,8 @@ jobs:
             release_crate: true
 
     env:
-      PAPERCLIP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
-      PAPERCLIP_CI_PROFILE_JOB: Verify Paperclip Runner (${{ matrix.lane_label }})
+      SOMA_ADP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
+      SOMA_ADP_CI_PROFILE_JOB: Verify Paperclip Runner (${{ matrix.lane_label }})
 
     steps:
       - name: Checkout repository
@@ -671,7 +671,7 @@ jobs:
 
       - name: Initialize CI profile
         continue-on-error: true
-        if: env.PAPERCLIP_CI_PROFILE == 'true'
+        if: env.SOMA_ADP_CI_PROFILE == 'true'
         run: node scripts/ci-profile/initialize.mjs
 
       - name: Setup Node.js for pnpm bootstrap
@@ -847,11 +847,11 @@ jobs:
         # so the vitest lanes' --shard lands on `vitest run`. Do not add a
         # `--` separator: pnpm forwards it literally and vitest would then
         # read the shard flag as a test filter.
-        run: pnpm --filter @paperclipai/paperclip-runner ${{ matrix.command }}
+        run: pnpm --filter @soma-adp/runner ${{ matrix.command }}
 
       - name: Upload CI profile timings
         continue-on-error: true
-        if: always() && env.PAPERCLIP_CI_PROFILE == 'true'
+        if: always() && env.SOMA_ADP_CI_PROFILE == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ci-profile-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index || 0 }}
@@ -868,8 +868,8 @@ jobs:
     timeout-minutes: 20
 
     env:
-      PAPERCLIP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
-      PAPERCLIP_CI_PROFILE_JOB: Build
+      SOMA_ADP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
+      SOMA_ADP_CI_PROFILE_JOB: Build
 
     steps:
       - name: Checkout repository
@@ -879,7 +879,7 @@ jobs:
 
       - name: Initialize CI profile
         continue-on-error: true
-        if: env.PAPERCLIP_CI_PROFILE == 'true'
+        if: env.SOMA_ADP_CI_PROFILE == 'true'
         run: node scripts/ci-profile/initialize.mjs
 
       - name: Setup Node.js for pnpm bootstrap
@@ -947,7 +947,7 @@ jobs:
           (
             # The default `bash -e` would skip the status line on a failure.
             set +e
-            PAPERCLIP_PUBLIC_INSTALL_NPM_CACHE="$RUNNER_TEMP/public-install-npm-cache" node scripts/warm-public-install-npm-cache.mjs
+            SOMA_ADP_PUBLIC_INSTALL_NPM_CACHE="$RUNNER_TEMP/public-install-npm-cache" node scripts/warm-public-install-npm-cache.mjs
             echo $? > "$RUNNER_TEMP/public-install-npm-cache.status"
           ) > "$RUNNER_TEMP/public-install-npm-cache.log" 2>&1 &
 
@@ -1060,7 +1060,7 @@ jobs:
         run: node scripts/runner-release-crate-cache.mjs mark-current
 
       - name: Build Runner Evalbook viewer
-        run: pnpm --filter @paperclipai/paperclip-runner build:issue-thread
+        run: pnpm --filter @soma-adp/runner build:issue-thread
 
       - name: Build
         run: pnpm build
@@ -1071,7 +1071,7 @@ jobs:
       # instance, and wait for /api/health to report ok.
       - name: Boot the production runtime bundle
         run: |
-          pnpm --filter @paperclipai/server build:runtime
+          pnpm --filter @soma-adp/server build:runtime
           scripts/server-boot-smoke.sh node server/dist-runtime/index.mjs
 
       # This verification only needs `pnpm build` output (the verifier stages
@@ -1097,13 +1097,13 @@ jobs:
               echo '::notice title=Public-install npm cache::warm-up did not finish cleanly; the verifier fetches what is missing'
               tail -n 20 "$RUNNER_TEMP/public-install-npm-cache.log"
             fi
-            export PAPERCLIP_PUBLIC_INSTALL_NPM_CACHE="$RUNNER_TEMP/public-install-npm-cache"
+            export SOMA_ADP_PUBLIC_INSTALL_NPM_CACHE="$RUNNER_TEMP/public-install-npm-cache"
           fi
           node scripts/verify-grok-npm-install.mjs
 
       - name: Upload CI profile timings
         continue-on-error: true
-        if: always() && env.PAPERCLIP_CI_PROFILE == 'true'
+        if: always() && env.SOMA_ADP_CI_PROFILE == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ci-profile-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index || 0 }}
@@ -1159,8 +1159,8 @@ jobs:
             shard_label: 9/9
 
     env:
-      PAPERCLIP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
-      PAPERCLIP_CI_PROFILE_JOB: Verify serialized server suites (${{ matrix.shard_label }})
+      SOMA_ADP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
+      SOMA_ADP_CI_PROFILE_JOB: Verify serialized server suites (${{ matrix.shard_label }})
 
     steps:
       - name: Checkout repository
@@ -1170,7 +1170,7 @@ jobs:
 
       - name: Initialize CI profile
         continue-on-error: true
-        if: env.PAPERCLIP_CI_PROFILE == 'true'
+        if: env.SOMA_ADP_CI_PROFILE == 'true'
         run: node scripts/ci-profile/initialize.mjs
 
       - name: Setup Node.js for pnpm bootstrap
@@ -1228,7 +1228,7 @@ jobs:
 
       - name: Upload CI profile timings
         continue-on-error: true
-        if: always() && env.PAPERCLIP_CI_PROFILE == 'true'
+        if: always() && env.SOMA_ADP_CI_PROFILE == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ci-profile-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index || 0 }}
@@ -1245,8 +1245,8 @@ jobs:
     timeout-minutes: 20
 
     env:
-      PAPERCLIP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
-      PAPERCLIP_CI_PROFILE_JOB: Canary Dry Run
+      SOMA_ADP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
+      SOMA_ADP_CI_PROFILE_JOB: Canary Dry Run
 
     steps:
       - name: Checkout repository
@@ -1256,7 +1256,7 @@ jobs:
 
       - name: Initialize CI profile
         continue-on-error: true
-        if: env.PAPERCLIP_CI_PROFILE == 'true'
+        if: env.SOMA_ADP_CI_PROFILE == 'true'
         run: node scripts/ci-profile/initialize.mjs
 
       - name: Setup Node.js for pnpm bootstrap
@@ -1443,7 +1443,7 @@ jobs:
 
       - name: Upload CI profile timings
         continue-on-error: true
-        if: always() && env.PAPERCLIP_CI_PROFILE == 'true'
+        if: always() && env.SOMA_ADP_CI_PROFILE == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ci-profile-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index || 0 }}
@@ -1499,8 +1499,8 @@ jobs:
             shard_label: 8/8
 
     env:
-      PAPERCLIP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
-      PAPERCLIP_CI_PROFILE_JOB: e2e shard (${{ matrix.shard_label }})
+      SOMA_ADP_CI_PROFILE: ${{ needs.gate.outputs.profile_ci }}
+      SOMA_ADP_CI_PROFILE_JOB: e2e shard (${{ matrix.shard_label }})
 
     steps:
       - name: Checkout repository
@@ -1510,7 +1510,7 @@ jobs:
 
       - name: Initialize CI profile
         continue-on-error: true
-        if: env.PAPERCLIP_CI_PROFILE == 'true'
+        if: env.SOMA_ADP_CI_PROFILE == 'true'
         run: node scripts/ci-profile/initialize.mjs
 
       - name: Setup Node.js for pnpm bootstrap
@@ -1571,8 +1571,8 @@ jobs:
 
       - name: Generate Paperclip config
         run: |
-          mkdir -p ~/.paperclip/instances/default
-          cat > ~/.paperclip/instances/default/config.json << 'CONF'
+          mkdir -p ~/.soma-adp/instances/default
+          cat > ~/.soma-adp/instances/default/config.json << 'CONF'
           {
             "$meta": { "version": 1, "updatedAt": "2026-01-01T00:00:00.000Z", "source": "onboard" },
             "database": { "mode": "embedded-postgres" },
@@ -1586,8 +1586,8 @@ jobs:
 
       - name: Run e2e tests
         env:
-          PAPERCLIP_E2E_SKIP_LLM: "true"
-          PAPERCLIP_PLAYWRIGHT_CHANNEL: "chrome"
+          SOMA_ADP_E2E_SKIP_LLM: "true"
+          SOMA_ADP_PLAYWRIGHT_CHANNEL: "chrome"
         run: |
           # Playwright's own --shard balances by test count, and one spec
           # (smoke-lab) is ~40% of the lane's wall clock. Partition by recorded
@@ -1611,7 +1611,7 @@ jobs:
 
       - name: Upload CI profile timings
         continue-on-error: true
-        if: always() && env.PAPERCLIP_CI_PROFILE == 'true'
+        if: always() && env.SOMA_ADP_CI_PROFILE == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ci-profile-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index || 0 }}

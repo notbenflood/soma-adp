@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Project, SidebarIssue } from "@paperclipai/shared";
+import type { Project, SidebarIssue } from "@soma-adp/shared";
 import { useAccountIdentity } from "@/api/companies-query";
 import { useTaskNavigationFeed } from "@/hooks/useTaskNavigationFeed";
 import { NativeTaskNavigationMenu } from "../TaskNavigationMenus";

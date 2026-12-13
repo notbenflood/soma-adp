@@ -10,7 +10,7 @@ import { PluginAppShellOverlays } from "./PluginAppShellOverlays";
 
 const state = vi.hoisted(() => ({ userId: "alice" as string | null, settled: true, company: "first", onboarding: false, dismissed: false, pathname: "/ACME/issues", context: {} as Record<string, unknown>, failed: false, enabled: true, appearance: false, mounts: 0, disposals: 0 }));
 const appearanceConfig = vi.hoisted(() => vi.fn());
-vi.mock("@paperclipai/plugin-sdk/ui", () => ({
+vi.mock("@soma-adp/plugin-sdk/ui", () => ({
   usePluginData: appearanceConfig,
 }));
 vi.mock("@/api/companies-query", () => ({ useAccountIdentity: () => ({ userId: state.userId, settled: state.settled }) }));

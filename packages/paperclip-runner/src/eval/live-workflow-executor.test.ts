@@ -288,7 +288,7 @@ describe("live workflow executor infrastructure failures", () => {
     vi.stubEnv("CODEX_API_KEY", "unqualified-codex-secret");
     vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "unqualified-claude-secret");
     vi.stubEnv("GITHUB_TOKEN", "unrelated-host-secret");
-    vi.stubEnv("PAPERCLIP_AUTH_HEADER", "Bearer unrelated-control-secret");
+    vi.stubEnv("SOMA_ADP_AUTH_HEADER", "Bearer unrelated-control-secret");
     vi.stubEnv("RUNNER_EVAL_CANARY", "preserved-nonsecret-value");
     const candidates = [
       RUNNER_LIVE_CANDIDATE_SLOTS[0]!.candidates[0]!,
@@ -325,7 +325,7 @@ describe("live workflow executor infrastructure failures", () => {
         "CODEX_API_KEY",
         "CLAUDE_CODE_OAUTH_TOKEN",
         "GITHUB_TOKEN",
-        "PAPERCLIP_AUTH_HEADER",
+        "SOMA_ADP_AUTH_HEADER",
       ]) {
         if (candidate.qualification.requiredEnvironment.includes(credential)) {
           expect(environment?.[credential]).toBe(process.env[credential]);
@@ -371,7 +371,7 @@ describe("live workflow executor infrastructure failures", () => {
       candidate,
       evalCase: runnerWorkflowCase(entry.caseId),
       allowMissingUsage: true,
-      expectedAssistantText: "PAPERCLIP_LOCAL_PROVIDER_SMOKE_OK",
+      expectedAssistantText: "SOMA_ADP_LOCAL_PROVIDER_SMOKE_OK",
       promptOverride: "Return the smoke marker.",
     });
 

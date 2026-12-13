@@ -8,7 +8,7 @@ import type {
   PaperclipQuestionSet,
 } from "../../contracts/harness-driver.js";
 import {
-  PAPERCLIP_QUESTION_SET_SCHEMA,
+  SOMA_ADP_QUESTION_SET_SCHEMA,
   PAPERCLIP_RUNTIME_REQUEST_SCHEMA_V2,
   parsePaperclipQuestionSet,
 } from "../../contracts/harness-driver.js";
@@ -349,7 +349,7 @@ export function normalizeCodexQuestionSet(
       };
     });
     return retainNativeOptionValues(parsePaperclipQuestionSet({
-      schema: PAPERCLIP_QUESTION_SET_SCHEMA,
+      schema: SOMA_ADP_QUESTION_SET_SCHEMA,
       title: exactRedactedQuestionText(
         text(params.title, "Codex needs your input"),
         "form title",
@@ -436,7 +436,7 @@ export function normalizeCodexQuestionSet(
   });
   if (questions.length === 0) return null;
   return retainNativeOptionValues(parsePaperclipQuestionSet({
-    schema: PAPERCLIP_QUESTION_SET_SCHEMA,
+    schema: SOMA_ADP_QUESTION_SET_SCHEMA,
     title: "A tool needs your input",
     ...(text(params.message).length > 0
       ? {

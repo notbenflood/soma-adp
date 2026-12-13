@@ -233,7 +233,7 @@ function buildConnectionErrorMessage(input: {
     "Check that the Soma ADP server is running, the configured URL is correct, and the server is reachable from this machine.",
     "",
     "Try:",
-    "- Start Soma ADP with `pnpm dev` from the source checkout or `paperclipai run` from the installed CLI.",
+    "- Start Soma ADP with `pnpm dev` from the source checkout or `soma-adp run` from the installed CLI.",
     `- Verify the server is reachable with \`curl ${healthUrl}\`.`,
     `- If Soma ADP is running elsewhere, pass \`--api-base ${input.apiBase.replace(/\/+$/, "")}\` or set \`PAPERCLIP_API_URL\`.`,
   );

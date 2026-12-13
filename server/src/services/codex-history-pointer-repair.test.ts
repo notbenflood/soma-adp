@@ -2,10 +2,10 @@ import { activityService } from "./activity.js";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { agents, agentTaskSessions, companies, createDb, heartbeatRuns, issues, activityLog, environmentLeases, companyMemberships, companySecrets, toolApplications, toolConnections, connectionGrants, toolConnectionInstalls, aiProviderDefaults } from "@paperclipai/db";
+import { agents, agentTaskSessions, companies, createDb, heartbeatRuns, issues, activityLog, environmentLeases, companyMemberships, companySecrets, toolApplications, toolConnections, connectionGrants, toolConnectionInstalls, aiProviderDefaults } from "@soma-adp/db";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../__tests__/helpers/embedded-postgres.js";
 import { codexHistoryPointerRepair } from "./codex-history-pointer-repair.js";
-import type { withVerifiedCodexHistoryCheckpoint } from "@paperclipai/adapter-codex-local/server";
+import type { withVerifiedCodexHistoryCheckpoint } from "@soma-adp/adapter-codex-local/server";
 const support = await getEmbeddedPostgresTestSupport();
 describe.skipIf(!support.supported)("explicit Codex history pointer repair", () => {
   let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>, db: ReturnType<typeof createDb>;

@@ -10,7 +10,7 @@ import {
   buildRoutineMentionHref,
   buildSkillMentionHref,
   buildUserMentionHref,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { MarkdownBody } from "@/components/MarkdownBody";
 import { NewTaskDraftPreview } from "../../support/NewTaskDraftPreview";
 import { useCompany } from "@/context/CompanyContext";

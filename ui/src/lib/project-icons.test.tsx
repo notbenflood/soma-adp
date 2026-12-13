@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { PROJECT_ICON_NAMES, createProjectSchema, updateProjectSchema } from "@paperclipai/shared";
+import { PROJECT_ICON_NAMES, createProjectSchema, updateProjectSchema } from "@soma-adp/shared";
 import { PROJECT_ICONS, PROJECT_ICON_LABELS, getProjectIcon } from "./project-icons";
 
 const additions = ["tree-palm", "triangle", "dog", "comet", "plane", "sailboat", "hard-hat", "utensils", "sun", "moon"] as const;

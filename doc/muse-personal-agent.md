@@ -84,7 +84,7 @@ workflow, not the personal Muse service or its five-second polling behavior.
 
 ## Bounded 24-hour probe
 
-`scripts/smoke/muse-qualification.ts` is an operator-run receiver reliability probe using normal task APIs. It is not a registered Product E2E campaign and cannot substitute for the real journeys above. Authenticate through `paperclipai auth login`; the probe uses the saved operator credential and never accepts a Muse cookie or credential argument. State and retained evidence should live in a private directory outside Git.
+`scripts/smoke/muse-qualification.ts` is an operator-run receiver reliability probe using normal task APIs. It is not a registered Product E2E campaign and cannot substitute for the real journeys above. Authenticate through `soma-adp auth login`; the probe uses the saved operator credential and never accepts a Muse cookie or credential argument. State and retained evidence should live in a private directory outside Git.
 
 ```sh
 node cli/node_modules/tsx/dist/cli.mjs scripts/smoke/muse-qualification.ts start \

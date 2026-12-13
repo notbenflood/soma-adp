@@ -7,7 +7,7 @@ const ownerFile = ".github/** @cryppadotta @devinfoley @nickyleach @forgottendev
 function fixture(overrides = {}) {
   const calls = [];
   const context = {
-    repo: { owner: "paperclipai", repo: "paperclip" },
+    repo: { owner: "soma-adp", repo: "paperclip" },
     eventName: "workflow_dispatch",
     ref: "refs/heads/codex/example",
     actor: "cryppadotta",

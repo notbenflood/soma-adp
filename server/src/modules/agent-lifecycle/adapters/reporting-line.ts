@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { agents, type Db } from "@paperclipai/db";
+import { agents, type Db } from "@soma-adp/db";
 import { conflict } from "../../../errors.js";
 
 export async function assertManagerReportingLine(db: Db, companyId: string, role: string | undefined, reportsTo: string | null | undefined) {

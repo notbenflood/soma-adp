@@ -10,7 +10,7 @@ describe("GitHub commit details", () => {
       "https://github.com/paperclipai/paperclip/commit/9c12ae7b41e5",
     ])).toEqual({
       host: "github.com",
-      owner: "paperclipai",
+      owner: "soma-adp",
       repo: "paperclip",
       sha: "9c12ae7b41e5",
     });

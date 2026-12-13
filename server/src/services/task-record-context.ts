@@ -7,7 +7,7 @@ import {
   issuePlanDecompositions,
   issues,
   type Db,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   isUuidLike,
   taskAcceptanceCriterionSchema,
@@ -15,7 +15,7 @@ import {
   taskCheckReportsSchema,
   type TaskAcceptanceCriterion,
   type TaskCheckRequirement,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { parseObject } from "../adapters/utils.js";
 import { redactQuarantinedBodyForHigherTrust } from "./source-trust.js";
 import { TASK_RESULT_READY_ACTION } from "./task-status-reconciliation.js";

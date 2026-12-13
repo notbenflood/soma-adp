@@ -1,4 +1,4 @@
-import type { agentWakeupRequests, chatActions } from "@paperclipai/db";
+import type { agentWakeupRequests, chatActions } from "@soma-adp/db";
 import {
   assertDurableChatWakeupReceipt,
   createDurableChatWakeupRequest,

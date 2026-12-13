@@ -1,6 +1,6 @@
 import { and, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { environmentLeases, environments, executionWorkspaces, executionWorkspaceRuntimeLeases,
-  heartbeatRuns, issues, projectWorkspaces, workspaceOperations, workspaceRuntimeServices, type Db } from "@paperclipai/db";
+  heartbeatRuns, issues, projectWorkspaces, workspaceOperations, workspaceRuntimeServices, type Db } from "@soma-adp/db";
 import { conflict } from "../errors.js";
 import { readExecutionWorkspaceLifecycleGeneration } from "./execution-workspaces.js";
 

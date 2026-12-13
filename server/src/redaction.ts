@@ -1,5 +1,5 @@
-import { redactCommandText } from "@paperclipai/adapter-utils";
-import { isPublicExecutorToolSelector, looksLikeCredentialJwt } from "@paperclipai/adapter-utils/command-redaction";
+import { redactCommandText } from "@soma-adp/adapter-utils";
+import { isPublicExecutorToolSelector, looksLikeCredentialJwt } from "@soma-adp/adapter-utils/command-redaction";
 
 const SECRET_FIELD_NAME_PATTERN = String.raw`[A-Za-z0-9_-]*(?:api[-_]?key|access[-_]?token|auth(?:_?token)?|token|authorization(?:[-_]?code)?|bearer|secrets?|passwd|passwords?|credentials?|jwt|private[-_]?key|cookie|connectionstring|browser[-_]?code|login[-_]?url)(?:[-_]?(?:value|header|prod(?:uction)?|dev(?:elopment)?|test|staging|primary|secondary))*`;
 
@@ -42,12 +42,12 @@ function isAuditCountField(key: string, value: unknown): boolean {
   );
 }
 const COMMAND_PAYLOAD_KEY_RE =
-  /(^command$|^cmd$|command[-_]?line|resolved[-_]?command|PAPERCLIP_RESOLVED_COMMAND)/i;
+  /(^command$|^cmd$|command[-_]?line|resolved[-_]?command|SOMA_ADP_RESOLVED_COMMAND)/i;
 const COMMAND_ARGS_PAYLOAD_KEY_RE = /^(commandArgs|command_?args|argv)$/i;
 // Public protocol discriminators are retained verbatim. A dotted identifier
 // alone is not a credential; JWT detection requires an encoded JSON header.
-const PAPERCLIP_SCHEMA_FIELDS = new Set(["schema", "runtimeSchema"]);
-export const PAPERCLIP_PUBLIC_SCHEMA_IDS = new Set([
+const SOMA_ADP_SCHEMA_FIELDS = new Set(["schema", "runtimeSchema"]);
+export const SOMA_ADP_PUBLIC_SCHEMA_IDS = new Set([
   "paperclip.artifact.generated.v1",
   "paperclip.artifact.viewed.v1",
   "paperclip.auth.credentials.updated.v1",
@@ -890,9 +890,9 @@ function isPaperclipSchemaDiscriminator(
   value: unknown,
 ): value is string {
   return (
-    PAPERCLIP_SCHEMA_FIELDS.has(key) &&
+    SOMA_ADP_SCHEMA_FIELDS.has(key) &&
     typeof value === "string" &&
-    PAPERCLIP_PUBLIC_SCHEMA_IDS.has(value)
+    SOMA_ADP_PUBLIC_SCHEMA_IDS.has(value)
   );
 }
 

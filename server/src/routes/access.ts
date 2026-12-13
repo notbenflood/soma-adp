@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import {
   assets,
   agentApiKeys,
@@ -28,7 +28,7 @@ import {
   invites,
   joinRequests,
   principalPermissionGrants,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   EXTERNAL_AGENT_TOOL_GUIDANCE,
   acceptInviteSchema,
@@ -48,8 +48,8 @@ import {
   updateUserCompanyAccessSchema,
   PERMISSION_KEYS,
   isUuidLike,
-} from "@paperclipai/shared";
-import type { DeploymentExposure, DeploymentMode, HumanCompanyMembershipRole } from "@paperclipai/shared";
+} from "@soma-adp/shared";
+import type { DeploymentExposure, DeploymentMode, HumanCompanyMembershipRole } from "@soma-adp/shared";
 import {
   forbidden,
   conflict,
@@ -63,7 +63,7 @@ import { runtimeCanonicalOrigin } from "../services/cloud-runtime-identity.js";
 
 /**
  * Floor: when the hosting operator hides the Instance Access surface
- * (`instance.access` in PAPERCLIP_HIDDEN_SETTINGS), instance-admin user
+ * (`instance.access` in SOMA_ADP_HIDDEN_SETTINGS), instance-admin user
  * management is rejected alongside it — user administration then belongs to
  * the operator's own control plane. Applies to the Access page's reads too;
  * invite and company-membership routes are company-scoped and stay open.
@@ -1676,7 +1676,7 @@ function buildOnboardingDiscoveryDiagnostics(input: {
       // metacharacter span in the host before any CLI receives argv. A
       // direct-exec form such as `npx` does not stop the outer shell. Emit
       // a static `<host>` placeholder and keep the raw host in the message only.
-      hint: `Run npx paperclipai allowed-hostname <host>`
+      hint: `Run npx soma-adp allowed-hostname <host>`
     });
   }
 
@@ -1810,7 +1810,7 @@ function buildInviteOnboardingManifest(
         guidance:
           opts.deploymentMode === "authenticated" &&
           opts.deploymentExposure === "private"
-            ? "If OpenClaw runs on another machine, ensure the Paperclip hostname is reachable and allowed via `npx paperclipai allowed-hostname <host>`."
+            ? "If OpenClaw runs on another machine, ensure the Paperclip hostname is reachable and allowed via `npx soma-adp allowed-hostname <host>`."
             : "Ensure OpenClaw can reach this Paperclip API base URL for invite, claim, and skill bootstrap calls."
       },
       textInstructions: {
@@ -2036,7 +2036,7 @@ export function buildInviteOnboardingTextDocument(
 
       If none are reachable: ask your human operator for a reachable hostname/address and help them update network configuration.
       For authenticated/private mode, they may need:
-      - npx paperclipai allowed-hostname <host>
+      - npx soma-adp allowed-hostname <host>
       - then restart Paperclip and retry onboarding.
     `);
   }

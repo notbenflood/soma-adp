@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 
 import {
   NATIVE_RUNTIME_ASSET_SCHEMA,
-  PAPERCLIP_EXECUTION_PROMPT,
-  PAPERCLIP_EXECUTION_PROMPT_REVISION,
+  SOMA_ADP_EXECUTION_PROMPT,
+  SOMA_ADP_EXECUTION_PROMPT_REVISION,
   canonicalNativeRuntimeContextDigest,
   composeNativeSystemInstructions,
   nativeRuntimePromptDigest,
@@ -153,8 +153,8 @@ export async function prepareEvalRuntimeContext(
     );
   const context = {
     prompt: {
-      revision: PAPERCLIP_EXECUTION_PROMPT_REVISION,
-      text: PAPERCLIP_EXECUTION_PROMPT,
+      revision: SOMA_ADP_EXECUTION_PROMPT_REVISION,
+      text: SOMA_ADP_EXECUTION_PROMPT,
       digest: nativeRuntimePromptDigest(),
     },
     instructions: {

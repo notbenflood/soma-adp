@@ -1,4 +1,4 @@
-import { slackTestMessageSchema, slackRegistrationSchema, slackSetupActionSchema, slackManagedProvisionSchema } from "@paperclipai/shared";
+import { slackTestMessageSchema, slackRegistrationSchema, slackSetupActionSchema, slackManagedProvisionSchema } from "@soma-adp/shared";
 import { isCrossSiteOAuthCallbackNavigation, oauthCallbackInterstitialHtml } from "../lib/oauth-browser-return.js";
 import {
   Router,
@@ -7,8 +7,8 @@ import {
 } from "express";
 import { z } from "zod";
 import { githubChatManagementService } from "../services/chat-github-management.js";
-import { updateGitHubChatConfigurationSchema } from "@paperclipai/shared";
-import type { Db } from "@paperclipai/db";
+import { updateGitHubChatConfigurationSchema } from "@soma-adp/shared";
+import type { Db } from "@soma-adp/db";
 import {
   CHAT_PROVIDERS,
   configureChatEndpointSchema,
@@ -25,7 +25,7 @@ import {
   resolveChatPublicationSchema,
   updateChatEndpointSchema,
   type ChatProvider,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { validate } from "../middleware/validate.js";
 import {
   chatChannelService,

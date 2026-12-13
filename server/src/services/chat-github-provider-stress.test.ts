@@ -101,7 +101,7 @@ function commentPayload(input: {
       id: 97531,
       name: "chat-e2e",
       full_name: "paperclipai/chat-e2e",
-      owner: { id: 1357, login: "paperclipai" },
+      owner: { id: 1357, login: "soma-adp" },
     },
     sender: {
       id: userId,

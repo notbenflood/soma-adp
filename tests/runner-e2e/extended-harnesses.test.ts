@@ -117,7 +117,7 @@ describe("extended ACP harness qualification", () => {
   });
   it("requires both image executable pins for remote native cases before setup", () => {
     const remote = runnerMatrix.filter(cell => cell.environment.id === "daytona" && ["cursor-native", "pi-native", "copilot-protection"].includes(cell.suite.id));
-    const valid = { PAPERCLIP_E2E_DAYTONA_NODE_SHA256: `sha256:${"a".repeat(64)}`, PAPERCLIP_E2E_DAYTONA_RUNNERD_SHA256: `sha256:${"b".repeat(64)}` };
+    const valid = { SOMA_ADP_E2E_DAYTONA_NODE_SHA256: `sha256:${"a".repeat(64)}`, SOMA_ADP_E2E_DAYTONA_RUNNERD_SHA256: `sha256:${"b".repeat(64)}` };
     expect(() => assertRemoteNativeEvidencePrerequisites(remote, valid)).not.toThrow();
     for (const field of Object.keys(valid)) expect(() => assertRemoteNativeEvidencePrerequisites(remote, { ...valid, [field]: "latest" })).toThrow(field);
     expect(() => assertRemoteNativeEvidencePrerequisites(remote, {})).toThrow("exact image executable digests");

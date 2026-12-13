@@ -81,10 +81,10 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import {
   type EnvironmentLeaseStatus,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   agentWakeupRequests,
   companies,
@@ -95,7 +95,7 @@ import {
   issueRecoveryActions,
   issues,
   nativeRunFinalizations,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   conflict,
   HttpError,
@@ -121,7 +121,7 @@ import {
 import { terminateLocalService } from "../local-service-supervisor.js";
 import { deriveCommentId } from "../../modules/run-dispatch/index.js";
 import { WakeQueueApplicationError } from "../../modules/wake-queue/index.js";
-import { isUuidLike } from "@paperclipai/shared";
+import { isUuidLike } from "@soma-adp/shared";
 import {
   type ProviderResourceDisposition,
 } from "../environment-runtime.js";

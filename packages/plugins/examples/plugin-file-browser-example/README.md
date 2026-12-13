@@ -38,14 +38,14 @@ This is a repo-local example plugin for development. It should not be assumed to
 From the repo root, build the plugin and install it by local path:
 
 ```bash
-pnpm --filter @paperclipai/plugin-file-browser-example build
-npx paperclipai plugin install ./packages/plugins/examples/plugin-file-browser-example
+pnpm --filter @soma-adp/plugin-file-browser-example build
+npx soma-adp plugin install ./packages/plugins/examples/plugin-file-browser-example
 ```
 
 To uninstall:
 
 ```bash
-npx paperclipai plugin uninstall paperclip-file-browser-example --force
+npx soma-adp plugin uninstall paperclip-file-browser-example --force
 ```
 
 **Local development notes:**

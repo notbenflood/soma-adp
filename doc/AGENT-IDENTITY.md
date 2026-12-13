@@ -17,7 +17,7 @@ Public keys use SPKI PEM and private keys use PKCS#8 PEM. `keyId` is `sha256:`
 followed by the base64url SHA-256 digest of the public key's SPKI DER bytes.
 Private material is encrypted using the existing `local_encrypted` provider and
 stored separately from company secrets. The wrapping key is the stack's
-`PAPERCLIP_SECRETS_MASTER_KEY` or the local instance's secrets master-key file.
+`SOMA_ADP_SECRETS_MASTER_KEY` or the local instance's secrets master-key file.
 The file is published atomically with mode `0600` on first use. No per-agent
 Cloud secret or Cloud registry record is needed.
 

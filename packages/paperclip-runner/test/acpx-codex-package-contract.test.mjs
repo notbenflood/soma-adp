@@ -185,7 +185,7 @@ test("authentication rejects invalid isolated environments without host fallback
 
 test("the Codex patch enforces isolated instructions, tools, and skills", () => {
   for (const token of [
-    "PAPERCLIP_ACPX_ISOLATED_CONTEXT",
+    "SOMA_ADP_ACPX_ISOLATED_CONTEXT",
     "baseInstructions",
     "rawInput: { serverName: params.serverName }",
     '"features.apps": false',
@@ -207,7 +207,7 @@ test("the Codex patch keeps MCP tool approvals on the governed permission channe
 
 test("the Claude patch removes ambient project and local configuration", () => {
   for (const token of [
-    "PAPERCLIP_ACPX_ISOLATED_CONTEXT",
+    "SOMA_ADP_ACPX_ISOLATED_CONTEXT",
     'settingSources: ["user"]',
     "userProvidedOptions?.mcpServers",
   ]) {

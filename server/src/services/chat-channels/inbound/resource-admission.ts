@@ -9,12 +9,12 @@ import {
   sql,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   chatEndpointResources,
   chatEndpoints,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 
 import {
   notFound,

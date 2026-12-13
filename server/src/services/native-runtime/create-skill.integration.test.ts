@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
 import { agents, applyPendingMigrations, companies, companySkills, createDb, getEmbeddedPostgresTestSupport,
-  startEmbeddedPostgresTestDatabase } from "@paperclipai/db";
+  startEmbeddedPostgresTestDatabase } from "@soma-adp/db";
 import { eq } from "drizzle-orm";
 import express, { type Request } from "express";
 import request from "supertest";
@@ -14,7 +14,7 @@ import { resolveExternalTestDatabaseUrl } from "../../__tests__/helpers/external
 import { companySkillService } from "../company-skills.js";
 import { PaperclipRunnerToolAuthority } from "./paperclip-runner-tool-authority.js";
 
-const external = resolveExternalTestDatabaseUrl("PAPERCLIP_IMPORT_SKILLS_TEST_DATABASE_URL");
+const external = resolveExternalTestDatabaseUrl("SOMA_ADP_IMPORT_SKILLS_TEST_DATABASE_URL");
 const supported = external !== undefined && external !== null || (await getEmbeddedPostgresTestSupport()).supported;
 const markdown = "---\nname: review-sources\ndescription: Check sources.\n---\n\nReview each citation.\n";
 
@@ -34,9 +34,9 @@ describe.skipIf(!supported)("Skill authoring through the mounted company routes"
     home = await mkdtemp(join(tmpdir(), "paperclip-import-only-"));
     root = join(home, "shared");
     await mkdir(root);
-    vi.stubEnv("PAPERCLIP_HOME", home);
-    vi.stubEnv("PAPERCLIP_INSTANCE_ID", "default");
-    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", root);
+    vi.stubEnv("SOMA_ADP_HOME", home);
+    vi.stubEnv("SOMA_ADP_INSTANCE_ID", "default");
+    vi.stubEnv("SOMA_ADP_SKILLS_ROOT", root);
     if (external) await applyPendingMigrations(external);
     else temporary = await startEmbeddedPostgresTestDatabase("paperclip-import-only-");
     db = createDb(external ?? temporary!.connectionString);
@@ -167,7 +167,7 @@ describe.skipIf(!supported)("Skill authoring through the mounted company routes"
   });
 
   it("does not register generated skills from a fallback runtime root directory", async () => {
-    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", undefined);
+    vi.stubEnv("SOMA_ADP_SKILLS_ROOT", undefined);
     try {
       const runtime = join(home, "instances", "default", "skills", companyId);
       const materialized = join(runtime, "__runtime__", "generated");
@@ -179,7 +179,7 @@ describe.skipIf(!supported)("Skill authoring through the mounted company routes"
       const result = await request(app).post(`${base}/import`).send({ source: runtime }).expect(201);
       expect(result.body.imported.map((skill: { slug: string }) => skill.slug)).toEqual(["ordinary"]);
     } finally {
-      vi.stubEnv("PAPERCLIP_SKILLS_ROOT", root);
+      vi.stubEnv("SOMA_ADP_SKILLS_ROOT", root);
     }
   });
 
@@ -196,7 +196,7 @@ describe.skipIf(!supported)("Skill authoring through the mounted company routes"
     const generated = join(sibling, "__catalog__", "generated");
     await mkdir(generated, { recursive: true });
     await writeFile(join(generated, "SKILL.md"), markdown.replace("review-sources", "sibling-copy"));
-    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", instanceSkills);
+    vi.stubEnv("SOMA_ADP_SKILLS_ROOT", instanceSkills);
     try {
       const direct = await request(app).post(endpoint).send({ source: join(generated, "SKILL.md") }).expect(403);
       expect(direct.body).toMatchObject({ code: "skill_import_required" });
@@ -205,7 +205,7 @@ describe.skipIf(!supported)("Skill authoring through the mounted company routes"
       expect((await db.select().from(companySkills).where(eq(companySkills.companyId, importer))).some(skill =>
         skill.slug === "sibling-copy")).toBe(false);
     } finally {
-      vi.stubEnv("PAPERCLIP_SKILLS_ROOT", root);
+      vi.stubEnv("SOMA_ADP_SKILLS_ROOT", root);
     }
   });
 });

@@ -2,8 +2,8 @@ import type {
   SecretProvider,
   SecretProviderConfigDiscoveryPreviewResult,
   SecretProviderDescriptor,
-} from "@paperclipai/shared";
-import type { DeploymentMode } from "@paperclipai/shared";
+} from "@soma-adp/shared";
+import type { DeploymentMode } from "@soma-adp/shared";
 
 export interface StoredSecretVersionMaterial {
   [key: string]: unknown;

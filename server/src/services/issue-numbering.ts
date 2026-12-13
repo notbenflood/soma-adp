@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { companies, issues, type Db } from "@paperclipai/db";
+import { companies, issues, type Db } from "@soma-adp/db";
 import { notFound } from "../errors.js";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];

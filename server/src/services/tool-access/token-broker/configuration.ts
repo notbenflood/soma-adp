@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { toolApplications, toolConnections } from "@paperclipai/db";
-import type { ConnectionTokenIssuancePath, ConnectionTokenRequest } from "@paperclipai/shared";
+import { toolApplications, toolConnections } from "@soma-adp/db";
+import type { ConnectionTokenIssuancePath, ConnectionTokenRequest } from "@soma-adp/shared";
 import { forbidden, unprocessable } from "../../../errors.js";
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -216,7 +216,7 @@ export function exchangeTokenUrl(
     readConfigString(config, "tokenExchangeUrl") ??
     readConfigString(config, "pagesTokenExchangeUrl");
   if (url) return url;
-  const pagesApiBase = process.env.PAPERCLIP_PAGES_API_URL?.trim();
+  const pagesApiBase = process.env.SOMA_ADP_PAGES_API_URL?.trim();
   if (isPages && pagesApiBase)
     return new URL(
       "/v1/tokens/exchange",

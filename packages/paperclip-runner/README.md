@@ -89,7 +89,7 @@ authentication repairs retain their existing fresh-session recovery behavior.
 
 `acpx-profiles.json` owns the package versions, command/profile digests, and
 required execution policies used by TypeScript and Rust. It contains no models.
-After changing it, run `pnpm --filter @paperclipai/paperclip-runner generate:acpx-profiles`.
+After changing it, run `pnpm --filter @soma-adp/runner generate:acpx-profiles`.
 Normal build and typecheck reject stale generated declarations. Generation also
 checks installed dependency pins and agreement with Cursor's distribution manifest
 and immutable release attestation (`cursor-contract.json`). Cursor's per-platform
@@ -149,18 +149,18 @@ usage projection; the shared driver and sidecar consume those hooks.
 
 ## Public package surfaces
 
-- `@paperclipai/paperclip-runner` — production contracts, clients/backends,
+- `@soma-adp/runner` — production contracts, clients/backends,
   PRP validation/replay, canonical catalog/dispatcher, and compatibility check.
-- `@paperclipai/paperclip-runner/testing` — deterministic mocks plus PRP and
+- `@soma-adp/runner/testing` — deterministic mocks plus PRP and
   semantic conformance kits. Tests and external conformance consumers import
   this explicitly.
-- `@paperclipai/paperclip-runner/evals` — versioned native-attempt metadata,
+- `@soma-adp/runner/evals` — versioned native-attempt metadata,
   fail-closed package/binary compatibility checks, and explicit runnerd
   artifact resolution for eval consumers.
 
 The package root has no mock or scenario exports. Generic credential-free
 matrix orchestration lives in the workspace-private
-`@paperclipai/paperclip-eval-kernel`; scenario content and provider-backed eval
+`@soma-adp/eval-kernel`; scenario content and provider-backed eval
 campaigns remain outside the runtime package.
 See [ADR 0001](docs/adr/0001-runner-testing-eval-package-boundaries.md).
 
@@ -199,10 +199,10 @@ PRP tool delivery and supply the semantic tool bridge.
 PRP delivery keeps the controller's exact operation names, including compact MCP catalog tools.
 The selected permission and read-only policies still apply.
 
-Install Cursor explicitly with `paperclipai runtime setup cursor`; npm installation
+Install Cursor explicitly with `soma-adp runtime setup cursor`; npm installation
 does not download it. Run setup as the OS user that runs Paperclip (the service
 account for a managed service). Setup writes to that account's
-`~/.paperclip/runtimes/cursor/<platform>-<arch>/<closure-sha256>`, so a system-wide
+`~/.soma-adp/runtimes/cursor/<platform>-<arch>/<closure-sha256>`, so a system-wide
 npm installation can remain read-only. Isolated provider HOME/XDG settings do not
 redirect this cache. Container images continue to use their packaged assets.
 Configure a company secret binding for `CURSOR_API_KEY` or
@@ -518,8 +518,8 @@ prospective session configuration exactly.
 Run the complete contract gate with:
 
 ```sh
-pnpm install --filter @paperclipai/paperclip-runner --lockfile=false --offline --ignore-scripts --dev
-pnpm --filter @paperclipai/paperclip-runner verify
+pnpm install --filter @soma-adp/runner --lockfile=false --offline --ignore-scripts --dev
+pnpm --filter @soma-adp/runner verify
 ```
 
 The verification command requires a stable Rust toolchain with `cargo` on
@@ -530,7 +530,7 @@ Playwright browser libraries into a user-owned cache and run the same acceptance
 sequence with:
 
 ```sh
-pnpm --filter @paperclipai/paperclip-runner verify:rootless
+pnpm --filter @soma-adp/runner verify:rootless
 ```
 
 The tracer's final line is stable:
@@ -552,30 +552,30 @@ The tracer's final line is stable:
 Run only the tracer with:
 
 ```sh
-pnpm --filter @paperclipai/paperclip-runner trace:conformance
+pnpm --filter @soma-adp/runner trace:conformance
 ```
 
 Replay the Replay happy path, run a Local session, or open the browser
 devtool:
 
 ```sh
-pnpm --filter @paperclipai/paperclip-runner replay:fixture
-pnpm --filter @paperclipai/paperclip-runner trace:local-runner -- --scenario happy-path
-pnpm --filter @paperclipai/paperclip-runner trace:codex
-pnpm --filter @paperclipai/paperclip-runner demo:live-console -- --host 127.0.0.1 --port 4174
+pnpm --filter @soma-adp/runner replay:fixture
+pnpm --filter @soma-adp/runner trace:local-runner -- --scenario happy-path
+pnpm --filter @soma-adp/runner trace:codex
+pnpm --filter @soma-adp/runner demo:live-console -- --host 127.0.0.1 --port 4174
 
 # Live console: chat with a live session in the browser.
-pnpm --filter @paperclipai/paperclip-runner console:live-console
-pnpm --filter @paperclipai/paperclip-runner browser:dev --host 127.0.0.1 --port 4179
+pnpm --filter @soma-adp/runner console:live-console
+pnpm --filter @soma-adp/runner browser:dev --host 127.0.0.1 --port 4179
 
 # SDK: open the public-SDK reference console and mini consumer.
-pnpm --filter @paperclipai/paperclip-runner console:sdk
+pnpm --filter @soma-adp/runner console:sdk
 
 # Standalone: run the standalone legacy/native/kill-switch tracer and page.
-pnpm --filter @paperclipai/paperclip-runner trace:standalone
-pnpm --filter @paperclipai/paperclip-runner trace:standalone -- --feature-flag enabled
-pnpm --filter @paperclipai/paperclip-runner trace:standalone -- --feature-flag enabled --kill-switch enabled
-pnpm --filter @paperclipai/paperclip-runner demo:standalone
+pnpm --filter @soma-adp/runner trace:standalone
+pnpm --filter @soma-adp/runner trace:standalone -- --feature-flag enabled
+pnpm --filter @soma-adp/runner trace:standalone -- --feature-flag enabled --kill-switch enabled
+pnpm --filter @soma-adp/runner demo:standalone
 
 ```
 
@@ -607,8 +607,8 @@ The deterministic workflow scorer and the chaos schedule do not require
 provider credentials:
 
 ```sh
-pnpm --filter @paperclipai/paperclip-runner test:runner-workflow-evals
-pnpm --filter @paperclipai/paperclip-runner report:runner-chaos-evals
+pnpm --filter @soma-adp/runner test:runner-workflow-evals
+pnpm --filter @soma-adp/runner report:runner-chaos-evals
 ```
 
 `report:runner-live-evals` is a paid, provider-backed command. Native Codex
@@ -619,17 +619,17 @@ qualification uses `eval-session --candidate-profile <pi|cursor|copilot>` with a
 explicit model and a separately materialized pinned candidate pack. This option
 is a constructor-bound diagnostic opt-in; session JSON cannot enable a candidate.
 Missing credentials or unverifiable spend block paid qualification. Set
-`PAPERCLIP_EVAL_MAX_CAMPAIGN_COST_USD` to a positive finite number to bound
+`SOMA_ADP_EVAL_MAX_CAMPAIGN_COST_USD` to a positive finite number to bound
 additional scheduling after the observed campaign total reaches that value:
 
 ```sh
-PAPERCLIP_EVAL_MAX_CAMPAIGN_COST_USD=12 \
-  PAPERCLIP_EVALS_ROOT=/path/to/paperclip-evals \
-  pnpm --filter @paperclipai/paperclip-runner report:runner-live-evals
+SOMA_ADP_EVAL_MAX_CAMPAIGN_COST_USD=12 \
+  SOMA_ADP_EVALS_ROOT=/path/to/paperclip-evals \
+  pnpm --filter @soma-adp/runner report:runner-live-evals
 
 # Run two scheduled native Codex executions only.
-PAPERCLIP_EVALS_ROOT=/path/to/paperclip-evals \
-  pnpm --filter @paperclipai/paperclip-runner report:runner-live-evals -- \
+SOMA_ADP_EVALS_ROOT=/path/to/paperclip-evals \
+  pnpm --filter @soma-adp/runner report:runner-live-evals -- \
   --candidate codex-luna --limit 2
 ```
 
@@ -649,13 +649,13 @@ clear them after use. Validate locally, provision or inspect the stack, run the
 bounded lab/smoke, and tear it down explicitly with:
 
 ```sh
-pnpm --filter @paperclipai/paperclip-runner test:aws-agentcore-provisioning
-pnpm --filter @paperclipai/paperclip-runner aws-agentcore:provision -- --dry-run
-pnpm --filter @paperclipai/paperclip-runner aws-agentcore:provision
-pnpm --filter @paperclipai/paperclip-runner aws-agentcore:probe
-pnpm --filter @paperclipai/paperclip-runner aws-agentcore:lab
-pnpm --filter @paperclipai/paperclip-runner smoke:capability:aws-agentcore
-pnpm --filter @paperclipai/paperclip-runner aws-agentcore:destroy -- --yes
+pnpm --filter @soma-adp/runner test:aws-agentcore-provisioning
+pnpm --filter @soma-adp/runner aws-agentcore:provision -- --dry-run
+pnpm --filter @soma-adp/runner aws-agentcore:provision
+pnpm --filter @soma-adp/runner aws-agentcore:probe
+pnpm --filter @soma-adp/runner aws-agentcore:lab
+pnpm --filter @soma-adp/runner smoke:capability:aws-agentcore
+pnpm --filter @soma-adp/runner aws-agentcore:destroy -- --yes
 ```
 
 To admit the hosted direct-eval workflow, provision with the account-local
@@ -663,7 +663,7 @@ GitHub Actions OIDC provider and keep the default exact repository and protected
 environment binding:
 
 ```sh
-pnpm --filter @paperclipai/paperclip-runner aws-agentcore:provision -- \
+pnpm --filter @soma-adp/runner aws-agentcore:provision -- \
   --aws-profile paperclip-dev \
   --github-oidc-provider-arn arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com
 ```

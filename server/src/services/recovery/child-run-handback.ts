@@ -1,4 +1,4 @@
-import { agents, agentWakeupRequests, heartbeatRuns, issueComments, issues, nativeRunResults, statusDecisions, workAssessments, type Db } from "@paperclipai/db";
+import { agents, agentWakeupRequests, heartbeatRuns, issueComments, issues, nativeRunResults, statusDecisions, workAssessments, type Db } from "@soma-adp/db";
 import { and, asc, eq, exists, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "../delivery-work-notifications.js";
 import { parseObject } from "../../adapters/utils.js";

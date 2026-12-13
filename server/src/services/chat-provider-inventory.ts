@@ -1,4 +1,4 @@
-import type { ChatProvider } from "@paperclipai/shared";
+import type { ChatProvider } from "@soma-adp/shared";
 
 export interface ChatProviderResourceInventoryItem {
   providerResourceId: string;

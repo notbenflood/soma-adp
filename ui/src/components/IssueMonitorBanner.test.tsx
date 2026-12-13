@@ -3,7 +3,7 @@
 import { act } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import type { Issue, IssueWorkProduct } from "@paperclipai/shared";
+import type { Issue, IssueWorkProduct } from "@soma-adp/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {

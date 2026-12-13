@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import request from "supertest";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { agents, companies, createDb, issueComments, issueInboxArchives, issues } from "@paperclipai/db";
+import { agents, companies, createDb, issueComments, issueInboxArchives, issues } from "@soma-adp/db";
 import { issueService } from "../services/issues.js";
 import { issueRoutes } from "../routes/issues.js";
 import { errorHandler } from "../middleware/index.js";

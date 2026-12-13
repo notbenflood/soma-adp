@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { Db } from "@paperclipai/db";
-import { createAgentHireSchema } from "@paperclipai/shared";
+import type { Db } from "@soma-adp/db";
+import { createAgentHireSchema } from "@soma-adp/shared";
 import { describe, expect, it, vi } from "vitest";
 import { consumeBoardApprovedAgentMutation, type ApprovedAgentOperation } from "../services/board-approved-agent-mutation.js";
 

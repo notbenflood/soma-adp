@@ -3,8 +3,8 @@ import { alias } from "drizzle-orm/pg-core";
 import {
   agentWakeupRequests, chatConversations, chatEndpoints, chatMessageLinks, heartbeatRuns,
   issueComments, issues, routineRuns, runIdentityContexts, type Db,
-} from "@paperclipai/db";
-import type { ChatProvider } from "@paperclipai/shared";
+} from "@soma-adp/db";
+import type { ChatProvider } from "@soma-adp/shared";
 import { forbidden } from "../../errors.js";
 import { readAddressedInteractionWake } from "../addressed-interaction-wake.js";
 import { boundRunIssueId, boundRunIssueIdSql } from "../run-task-binding.js";

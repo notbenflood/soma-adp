@@ -79,14 +79,14 @@ The fastest path is the bundled example. From the Tools & Access UI (`/<prefix>/
 curl -fsS -X POST \
   -H "Authorization: Bearer $BOARD_API_KEY" \
   -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/companies/$COMPANY_ID/tools/examples/safe-read-only-todo-kv/install" \
+  "$SOMA_ADP_URL/api/companies/$COMPANY_ID/tools/examples/safe-read-only-todo-kv/install" \
   -d '{}' | jq .
 
 # Run the bundled smoke check (validates an allowed read, a denied write, audit visibility).
 curl -fsS -X POST \
   -H "Authorization: Bearer $BOARD_API_KEY" \
   -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/companies/$COMPANY_ID/tools/examples/safe-read-only-todo-kv/smoke" \
+  "$SOMA_ADP_URL/api/companies/$COMPANY_ID/tools/examples/safe-read-only-todo-kv/smoke" \
   -d '{}' | jq '{ok, checks: [.checks[] | {name, ok, decision, reasonCode}]}'
 ```
 
@@ -164,7 +164,7 @@ Operators do not paste arbitrary `command` / `args` for stdio. Allowed stdio ent
 curl -fsS -X POST \
   -H "Authorization: Bearer $BOARD_API_KEY" \
   -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/companies/$COMPANY_ID/tools/connections" \
+  "$SOMA_ADP_URL/api/companies/$COMPANY_ID/tools/connections" \
   -d '{
     "applicationId": "'"$APPLICATION_ID"'",
     "name": "Linear (remote)",
@@ -187,22 +187,22 @@ Connections are created `enabled: false`. Run a health check and a catalog refre
 ```sh
 # Health check (no secrets in output)
 curl -fsS -X POST -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/tool-connections/$CONNECTION_ID/health-check" -d '{}' \
+  "$SOMA_ADP_URL/api/tool-connections/$CONNECTION_ID/health-check" -d '{}' \
   | jq '{connection: {healthStatus: .connection.healthStatus, healthMessage: .connection.healthMessage}}'
 
 # Catalog refresh (pulls schema, sets risk levels, quarantines unexpected writes)
 curl -fsS -X POST -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/tool-connections/$CONNECTION_ID/catalog/refresh" -d '{}' \
+  "$SOMA_ADP_URL/api/tool-connections/$CONNECTION_ID/catalog/refresh" -d '{}' \
   | jq '{discoveredCount, quarantinedCount}'
 
 # Enable
 curl -fsS -X PATCH -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/tool-connections/$CONNECTION_ID" \
+  "$SOMA_ADP_URL/api/tool-connections/$CONNECTION_ID" \
   -d '{"enabled": true, "status": "active"}' | jq '{id, enabled, status, healthStatus}'
 
 # Disable (does not delete; preserves audit history)
 curl -fsS -X PATCH -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/tool-connections/$CONNECTION_ID" \
+  "$SOMA_ADP_URL/api/tool-connections/$CONNECTION_ID" \
   -d '{"enabled": false, "status": "disabled"}' | jq '{id, enabled, status}'
 ```
 
@@ -231,7 +231,7 @@ Example: create a profile that allows only read-only tools and bind it to a proj
 ```sh
 # Profile with default-deny and one include entry for read-only catalog entries.
 curl -fsS -X POST -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/companies/$COMPANY_ID/tools/profiles" \
+  "$SOMA_ADP_URL/api/companies/$COMPANY_ID/tools/profiles" \
   -d '{
     "profileKey": "engineering.read-only",
     "name": "Engineering read-only",
@@ -243,7 +243,7 @@ curl -fsS -X POST -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: ap
 
 # Bind it to a project so every agent run in that project gets this profile.
 curl -fsS -X POST -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/companies/$COMPANY_ID/tools/profiles/$PROFILE_ID/bind" \
+  "$SOMA_ADP_URL/api/companies/$COMPANY_ID/tools/profiles/$PROFILE_ID/bind" \
   -d '{ "targetType": "project", "targetId": "'"$PROJECT_ID"'", "priority": 10 }' | jq .
 ```
 
@@ -260,7 +260,7 @@ Binding scopes, narrowest first: `issue` > `routine` > `agent` > `project` > `co
 
 ```sh
 curl -fsS -H "Authorization: Bearer $BOARD_API_KEY" \
-  "$PAPERCLIP_URL/api/companies/$COMPANY_ID/tools/profiles/effective/agents/$AGENT_ID" \
+  "$SOMA_ADP_URL/api/companies/$COMPANY_ID/tools/profiles/effective/agents/$AGENT_ID" \
   | jq '{profileIds, allowedToolNames}'
 ```
 
@@ -308,7 +308,7 @@ To dry-run a policy decision without making a real call. The dry-run endpoint ta
 
 ```sh
 curl -fsS -X POST -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/companies/$COMPANY_ID/tools/policy/test" \
+  "$SOMA_ADP_URL/api/companies/$COMPANY_ID/tools/policy/test" \
   -d '{
     "companyId": "'"$COMPANY_ID"'",
     "actor": {
@@ -341,12 +341,12 @@ After approval, the operator can promote that approval into a **trust rule**: a 
 ```sh
 # Approve via API (UI does the same). Approval requires companyId — body or query.
 curl -fsS -X POST -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/tool-gateway/action-requests/$ACTION_REQUEST_ID/approve" \
+  "$SOMA_ADP_URL/api/tool-gateway/action-requests/$ACTION_REQUEST_ID/approve" \
   -d '{ "companyId": "'"$COMPANY_ID"'" }' | jq '{id, status, resolvedAt, resolvedByUserId}'
 
 # Retry the original tool call with approvedActionRequestId (the agent does this).
 curl -fsS -X POST -H "X-Paperclip-Tool-Gateway-Token: $GATEWAY_TOKEN" -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/tool-gateway/tools/call" \
+  "$SOMA_ADP_URL/api/tool-gateway/tools/call" \
   -d '{
     "tool": "create_item",
     "parameters": { "title": "Approved item" },
@@ -355,7 +355,7 @@ curl -fsS -X POST -H "X-Paperclip-Tool-Gateway-Token: $GATEWAY_TOKEN" -H "Conten
 
 # Promote the approval to a trust rule
 curl -fsS -X POST -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/companies/$COMPANY_ID/tools/action-requests/$ACTION_REQUEST_ID/trust-rule" \
+  "$SOMA_ADP_URL/api/companies/$COMPANY_ID/tools/action-requests/$ACTION_REQUEST_ID/trust-rule" \
   -d '{
     "approvalThreshold": 2,
     "expiresAt": "2026-09-01T00:00:00.000Z"
@@ -363,7 +363,7 @@ curl -fsS -X POST -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: ap
 
 # Revoke a trust rule (audit-safe; does not delete)
 curl -fsS -X POST -H "Authorization: Bearer $BOARD_API_KEY" -H "Content-Type: application/json" \
-  "$PAPERCLIP_URL/api/companies/$COMPANY_ID/tools/trust-rules/$POLICY_ID/revoke" \
+  "$SOMA_ADP_URL/api/companies/$COMPANY_ID/tools/trust-rules/$POLICY_ID/revoke" \
   -d '{ "reason": "Catalog schema changed." }' | jq '{id, enabled, config: {revokedAt: .config.trustRule.revokedAt}}'
 ```
 
@@ -383,7 +383,7 @@ You don't normally touch slots. They're spun up on first call and evicted after 
 
 Day-to-day runtime response — health summary, stuck-slot diagnosis, stop/restart, restart-storm playbook — lives in [MCP-RUNTIME-OPERATIONS.md](./MCP-RUNTIME-OPERATIONS.md). Read that doc when paged.
 
-Cloud reminder: in `authenticated/public`, local stdio slots fail closed unless `PAPERCLIP_TRUSTED_MCP_RUNTIME_HOST` is set on a worker explicitly designated to supervise local processes. Set it on one worker, not on the API edge.
+Cloud reminder: in `authenticated/public`, local stdio slots fail closed unless `SOMA_ADP_TRUSTED_MCP_RUNTIME_HOST` is set on a worker explicitly designated to supervise local processes. Set it on one worker, not on the API edge.
 
 ## Audit and the call event log
 
@@ -400,7 +400,7 @@ To pull recent audit:
 
 ```sh
 curl -fsS -H "Authorization: Bearer $BOARD_API_KEY" \
-  "$PAPERCLIP_URL/api/tool-gateway/audit?companyId=$COMPANY_ID&limit=100" \
+  "$SOMA_ADP_URL/api/tool-gateway/audit?companyId=$COMPANY_ID&limit=100" \
   | jq '[.[] | {createdAt, action: .action, decision: .details.decision, tool: .details.tool, outcome: .details.outcome, reasonCode: .details.reasonCode}]'
 ```
 
@@ -424,12 +424,12 @@ The decision matrix:
 | --- | --- | --- |
 | `local_trusted` | Available, used for fixtures and developer flows | Always; this mode exists for it. |
 | `authenticated/private` (Tailnet/VPN/LAN) | Available with explicit opt-in | When the operator has root on the host and trusts the template list. |
-| `authenticated/public` (internet-facing) | Fail closed | Only when one worker is designated trusted by setting `PAPERCLIP_TRUSTED_MCP_RUNTIME_HOST` and is isolated from the public-facing edge. |
+| `authenticated/public` (internet-facing) | Fail closed | Only when one worker is designated trusted by setting `SOMA_ADP_TRUSTED_MCP_RUNTIME_HOST` and is isolated from the public-facing edge. |
 
 In all modes:
 
 - `remote_http` is the preferred path. If you can replace a local stdio fixture with a remote_http endpoint, do.
-- Never set `PAPERCLIP_TRUSTED_MCP_RUNTIME_HOST` on the same worker that serves public HTTP traffic.
+- Never set `SOMA_ADP_TRUSTED_MCP_RUNTIME_HOST` on the same worker that serves public HTTP traffic.
 - Treat the approved-template list as a code-review surface: a PR that adds a new template ships a new code-execution path.
 
 For deployment mode and bind semantics generally, see [DEPLOYMENT-MODES.md](./DEPLOYMENT-MODES.md).
@@ -439,7 +439,7 @@ For deployment mode and bind semantics generally, see [DEPLOYMENT-MODES.md](./DE
 These are intentional gaps as of the MCP Access Governance v1 launch. Track or work around as noted.
 
 - **Audit-write failures are production incidents.** `mcp_runtime_audit_write_failures` is backed by the durable runtime metric counter and fires when MCP audit-event persistence fails. Treat any firing alert as a control-plane incident — page CloudOps and freeze tool calls until audit durability is restored.
-- **No CLI surface for tool access yet.** Connections, profiles, policies, approvals, and trust rules are managed via the UI and the REST API only. There is no `paperclipai tool ...` subcommand.
+- **No CLI surface for tool access yet.** Connections, profiles, policies, approvals, and trust rules are managed via the UI and the REST API only. There is no `soma-adp tool ...` subcommand.
 - **No bulk catalog review.** When an upstream server adds many new tools at once, you review each quarantined entry individually. Bulk operations are planned but not in v1.
 - **Trust rules match exact argument shapes only.** A trust rule built from one approval covers calls whose canonical argument hash matches and whose catalog schema hash is unchanged. Wildcards and structural filters across the rest of the schema are not supported in v1.
 - **Rate limits are per-policy.** Rate limit counters are scoped to the matching policy and counter key. There is no cross-policy aggregation (e.g. "300 requests/hour across all GitHub policies"). Operators who need that wire two `rate_limit` policies and accept the additive behavior.

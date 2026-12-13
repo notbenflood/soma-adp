@@ -4,17 +4,17 @@ import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { agents, heartbeatRuns, issueAttachments, issueComments, issues, issueWorkProducts } from "@paperclipai/db";
-import { startAdapterExecutionTargetPaperclipBridge, type AdapterSandboxExecutionTarget } from "@paperclipai/adapter-utils/execution-target";
-import type { CommandManagedRuntimeRunner } from "@paperclipai/adapter-utils/command-managed-runtime";
-import { runChildProcess } from "@paperclipai/adapter-utils/server-utils";
+import { agents, heartbeatRuns, issueAttachments, issueComments, issues, issueWorkProducts } from "@soma-adp/db";
+import { startAdapterExecutionTargetPaperclipBridge, type AdapterSandboxExecutionTarget } from "@soma-adp/adapter-utils/execution-target";
+import type { CommandManagedRuntimeRunner } from "@soma-adp/adapter-utils/command-managed-runtime";
+import { runChildProcess } from "@soma-adp/adapter-utils/server-utils";
 import { createLocalAgentJwt } from "../agent-auth-jwt.js";
 import { PaperclipRunnerToolAuthority } from "../services/native-runtime/paperclip-runner-tool-authority.js";
 import { readVerifiedRemoteWorkspaceFile } from "../services/native-runtime/remote-deliverable-file.js";
 import { startFileDeliveryDaytona } from "./helpers/file-delivery-daytona.js";
 import { startRunnerApiTestServer } from "./helpers/runner-api-server.js";
 
-const liveDaytona = process.env.PAPERCLIP_FILE_DELIVERY_DAYTONA === "1";
+const liveDaytona = process.env.SOMA_ADP_FILE_DELIVERY_DAYTONA === "1";
 const helper = path.resolve(import.meta.dirname, "../../../skills/paperclip/scripts/paperclip-upload-artifact.sh");
 // A real PNG and a PDF with binary bytes in its comment exercise UTF-8 corruption.
 const files = [
@@ -71,7 +71,7 @@ describe(`durable file delivery (${liveDaytona ? "Daytona" : "local processes"})
     return { workspace, runner, close, run, write, fetch: fetchFromWorkspace };
   }
   beforeAll(async () => {
-    vi.stubEnv("PAPERCLIP_AGENT_JWT_SECRET", "isolated-file-delivery-test-secret");
+    vi.stubEnv("SOMA_ADP_AGENT_JWT_SECRET", "isolated-file-delivery-test-secret");
     server = await startRunnerApiTestServer();
   });
   afterAll(async () => { await server?.close(); vi.unstubAllEnvs(); });

@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { Agent } from "@paperclipai/shared";
+import type { Agent } from "@soma-adp/shared";
 import { ApiError } from "../api/client";
 import { IssueThreadInteractionCard } from "./IssueThreadInteractionCard";
 import { ThemeProvider } from "../context/ThemeContext";
@@ -861,7 +861,7 @@ describe("IssueThreadInteractionCard", () => {
           payload: { ...pendingRequestConfirmationInteraction.payload, target: unlabeled(16) },
         },
       });
-      expect(host.textContent).not.toContain("github:paperclipai");
+      expect(host.textContent).not.toContain("github:soma-adp");
     });
 
     it("links a labeled target on a pending card", () => {
@@ -875,13 +875,13 @@ describe("IssueThreadInteractionCard", () => {
         'a[href="https://github.com/paperclipai/paperclip-desktop/pull/16"]',
       );
       expect(link?.textContent).toContain("PR #16");
-      expect(host.textContent).not.toContain("github:paperclipai");
+      expect(host.textContent).not.toContain("github:soma-adp");
     });
 
     it("shows no chips or chevron for an unlabeled stale-target change", () => {
       const host = renderCard({ interaction: staleTargetChange(unlabeled(15), unlabeled(16)) });
       expect(host.textContent).toContain("Expired by target change");
-      expect(host.textContent).not.toContain("github:paperclipai");
+      expect(host.textContent).not.toContain("github:soma-adp");
       expect(host.querySelector(".lucide-chevron-right")).toBeNull();
     });
 
@@ -889,14 +889,14 @@ describe("IssueThreadInteractionCard", () => {
       const host = renderCard({ interaction: staleTargetChange(labeled(15), labeled(16)) });
       expect(host.textContent).toContain("PR #15");
       expect(host.textContent).toContain("PR #16");
-      expect(host.textContent).not.toContain("github:paperclipai");
+      expect(host.textContent).not.toContain("github:soma-adp");
       expect(host.querySelector(".lucide-chevron-right")).not.toBeNull();
     });
 
     it("drops the chevron when only one side of the stale-target change is labeled", () => {
       const host = renderCard({ interaction: staleTargetChange(unlabeled(15), labeled(16)) });
       expect(host.textContent).toContain("PR #16");
-      expect(host.textContent).not.toContain("github:paperclipai");
+      expect(host.textContent).not.toContain("github:soma-adp");
       expect(host.querySelector(".lucide-chevron-right")).toBeNull();
     });
   });

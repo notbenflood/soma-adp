@@ -6,9 +6,9 @@ import { createCapabilityRunnerdProviderEnvironment } from './live/runnerd-codex
 import { spawnRunner } from './control-plane/durable-prp-control-plane.js';
 
 const pages = {
-  PAPERCLIP_PAGE_AWS_ACCESS_KEY_ID: 'fake-page-access-key',
+  SOMA_ADP_PAGE_AWS_ACCESS_KEY_ID: 'fake-page-access-key',
   PAPERCLIP_PAGE_AWS_SECRET_ACCESS_KEY: 'fake-page-secret',
-  PAPERCLIP_PAGE_BUCKET: 'pages.example.test',
+  SOMA_ADP_PAGE_BUCKET: 'pages.example.test',
 };
 const source = { ...configuredEnvironmentProjection(pages), PATH: '/bin', ...pages, DATABASE_URL: 'host-secret-must-not-cross', NODE_OPTIONS: '--require=/untrusted/bootstrap.js', PAPERCLIP_API_KEY: 'controller-api-key-must-not-cross' };
 const identity = { runnerInstanceId: 'runner-proof', environmentLeaseId: 'lease-proof', runId: 'run-proof', normalizedSessionId: 'session-proof', turnId: 'turn-proof', itemId: 'item-proof' };

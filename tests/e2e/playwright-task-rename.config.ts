@@ -7,8 +7,8 @@ export default defineConfig({
   use: {
     headless: true,
     serviceWorkers: "block",
-    launchOptions: process.env.PAPERCLIP_PLAYWRIGHT_EXECUTABLE
-      ? { executablePath: process.env.PAPERCLIP_PLAYWRIGHT_EXECUTABLE }
+    launchOptions: process.env.SOMA_ADP_PLAYWRIGHT_EXECUTABLE
+      ? { executablePath: process.env.SOMA_ADP_PLAYWRIGHT_EXECUTABLE }
       : undefined,
   },
   outputDir: "./test-results/task-rename",

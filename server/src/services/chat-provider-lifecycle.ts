@@ -1,7 +1,7 @@
 import type {
   ChatProvider,
   ChatResourceAvailability,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 export type ChatProviderLifecycleEffect =
   | {

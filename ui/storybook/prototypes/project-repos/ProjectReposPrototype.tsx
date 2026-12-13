@@ -1,4 +1,4 @@
-import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@paperclipai/shared/__fixtures__/connection-metadata";
+import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@soma-adp/shared/__fixtures__/connection-metadata";
 import { RepositoryEditor as ProductionRepositoryEditor } from "@/components/RepositoryEditor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

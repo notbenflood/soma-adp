@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import type { Db } from "@paperclipai/db";
-import { agents, agentWakeupRequests, budgetPolicies, companies, costEvents, environmentLeases, heartbeatRuns, issues, projects } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
+import { agents, agentWakeupRequests, budgetPolicies, companies, costEvents, environmentLeases, heartbeatRuns, issues, projects } from "@soma-adp/db";
 import { eq, inArray } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { runningProcesses } from "../../adapters/index.js";

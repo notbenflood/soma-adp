@@ -4,7 +4,7 @@ import { pipeline } from "node:stream/promises";
 import { Router, type Request } from "express";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { heartbeatRuns, issues, type Db } from "@paperclipai/db";
+import { heartbeatRuns, issues, type Db } from "@soma-adp/db";
 import { forbidden, HttpError } from "../errors.js";
 import { assertBoard, getAccessibleResource } from "./authz.js";
 import { taskBrowserService, type PlaywrightBrowserOwner } from "../services/playwright-browser.js";

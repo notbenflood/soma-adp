@@ -30,5 +30,5 @@ export type {
   UsageSummary,
   AdapterAgent,
   AdapterRuntime,
-} from "@paperclipai/adapter-utils";
+} from "@soma-adp/adapter-utils";
 export { runningProcesses } from "./utils.js";

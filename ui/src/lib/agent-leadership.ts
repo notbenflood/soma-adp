@@ -1,4 +1,4 @@
-import type { Agent } from "@paperclipai/shared";
+import type { Agent } from "@soma-adp/shared";
 import { isAgentTaskTarget } from "./company-members";
 
 export type AgentLeadershipTier = "all" | "leadership" | "ceo" | "team_leads" | "other";

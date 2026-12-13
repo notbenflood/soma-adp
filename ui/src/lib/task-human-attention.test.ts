@@ -1,4 +1,4 @@
-import type { Issue, IssueThreadInteraction } from "@paperclipai/shared";
+import type { Issue, IssueThreadInteraction } from "@soma-adp/shared";
 import { describe, expect, it } from "vitest";
 import { taskNeedsViewerDecision } from "./task-human-attention";
 const interaction = { id: "question", status: "pending", addresseeAgentId: null, addresseeUserId: "viewer-1", effectiveResolverPolicy: "human_only" } as IssueThreadInteraction;

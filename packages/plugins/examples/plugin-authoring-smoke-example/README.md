@@ -14,10 +14,10 @@ pnpm test
 ## Install Into Paperclip
 
 ```bash
-npx paperclipai plugin install ./
+npx soma-adp plugin install ./
 ```
 
 ## Build Options
 
-- `pnpm build` uses esbuild presets from `@paperclipai/plugin-sdk/bundlers`.
+- `pnpm build` uses esbuild presets from `@soma-adp/plugin-sdk/bundlers`.
 - `pnpm build:rollup` uses rollup presets from the same SDK.

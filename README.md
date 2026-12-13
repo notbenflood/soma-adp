@@ -64,7 +64,7 @@ The workspace uses fictional demo data. The enablement playbook describes propos
 
 The clone includes the bundled [skills](skills/) and [example agent instructions](extras/starter/company/). With the default settings, create a company and open **Settings → Skills**. soma-adp registers the bundled skills in that company automatically. Assign the skills you need to your agents, or import an example company to start with its declared skill assignments.
 
-If you configure a separate shared library using `PAPERCLIP_SKILLS_ROOT`, soma-adp uses that library for skill sources. Import its additional skills through Settings. Keep live agent instructions, assignments, and instance settings in your local installation.
+If you configure a separate shared library using `SOMA_ADP_SKILLS_ROOT`, soma-adp uses that library for skill sources. Import its additional skills through Settings. Keep live agent instructions, assignments, and instance settings in your local installation.
 
 Keep one editable source per skill. Edit repo-owned skills in `skills/` and shared local skills in their configured library. An optional `skills.local` link gives contributors access to that library from the checkout and is ignored by Git.
 

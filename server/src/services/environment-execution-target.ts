@@ -1,20 +1,20 @@
-import { environmentTaskOperationSchema } from "@paperclipai/plugin-sdk";
-import type { Db } from "@paperclipai/db";
-import type { Environment, EnvironmentLease } from "@paperclipai/shared";
-import { adapterSupportsRemoteManagedEnvironments } from "@paperclipai/shared";
+import { environmentTaskOperationSchema } from "@soma-adp/plugin-sdk";
+import type { Db } from "@soma-adp/db";
+import type { Environment, EnvironmentLease } from "@soma-adp/shared";
+import { adapterSupportsRemoteManagedEnvironments } from "@soma-adp/shared";
 import {
   adapterExecutionTargetToRemoteSpec,
   type AdapterExecutionTarget,
   type SandboxLeaseAcquisition,
-} from "@paperclipai/adapter-utils/execution-target";
-import type { DuplexObservabilityRecorder } from "@paperclipai/adapter-utils/duplex-observability";
+} from "@soma-adp/adapter-utils/execution-target";
+import type { DuplexObservabilityRecorder } from "@soma-adp/adapter-utils/duplex-observability";
 import {
   clampSpanLabel,
   getActiveStepContext,
   normalizeProviderFamily,
   SANDBOX_STARTUP_OUTCOME,
   SANDBOX_STARTUP_SPAN_ATTRS,
-} from "@paperclipai/adapter-utils/acpx-engine/startup-timing";
+} from "@soma-adp/adapter-utils/acpx-engine/startup-timing";
 import { parseObject } from "../adapters/utils.js";
 import { getStartupTracer } from "../instrumentation.js";
 import { resolveEnvironmentDriverConfigForRuntime } from "./environment-config.js";

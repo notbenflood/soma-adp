@@ -26,8 +26,8 @@ function required(name: string) {
 
 const logPath = required("PAPERCLIP_RUNNER_E2E_SERVER_LOG");
 const temporaryRoot = required("PAPERCLIP_RUNNER_E2E_TEMP_ROOT");
-const paperclipHome = required("PAPERCLIP_HOME");
-const configPath = required("PAPERCLIP_CONFIG");
+const paperclipHome = required("SOMA_ADP_HOME");
+const configPath = required("SOMA_ADP_CONFIG");
 const port = required("PAPERCLIP_RUNNER_E2E_PORT");
 const repositoryRoot = path.resolve(import.meta.dirname, "../..");
 const paperclipCli = path.join(repositoryRoot, "tests/runner-e2e/server-entry.ts");
@@ -54,40 +54,40 @@ const serverEnvironment = buildPaperclipServerEnvironment(installedRelease
   // Keep provider caches attempt-private without changing Playwright's browser
   // cache lookup in the parent process.
   XDG_CACHE_HOME: path.join(temporaryRoot, "xdg-cache"),
-  PAPERCLIP_HOME: paperclipHome,
-  PAPERCLIP_CONFIG: configPath,
-  PAPERCLIP_INSTANCE_ID: required("PAPERCLIP_INSTANCE_ID"),
-  PAPERCLIP_AGENT_JWT_SECRET: required("PAPERCLIP_AGENT_JWT_SECRET"),
-  PAPERCLIP_DECISION_SIGNING_SECRET: required(
-    "PAPERCLIP_DECISION_SIGNING_SECRET",
+  SOMA_ADP_HOME: paperclipHome,
+  SOMA_ADP_CONFIG: configPath,
+  SOMA_ADP_INSTANCE_ID: required("SOMA_ADP_INSTANCE_ID"),
+  SOMA_ADP_AGENT_JWT_SECRET: required("SOMA_ADP_AGENT_JWT_SECRET"),
+  SOMA_ADP_DECISION_SIGNING_SECRET: required(
+    "SOMA_ADP_DECISION_SIGNING_SECRET",
   ),
-  PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: required(
-    "PAPERCLIP_TOOL_ACTION_SIGNING_SECRET",
+  SOMA_ADP_TOOL_ACTION_SIGNING_SECRET: required(
+    "SOMA_ADP_TOOL_ACTION_SIGNING_SECRET",
   ),
   BETTER_AUTH_SECRET: required("BETTER_AUTH_SECRET"),
-  PAPERCLIP_BIND: "loopback",
-  PAPERCLIP_BIND_HOST: "127.0.0.1",
-  PAPERCLIP_DEPLOYMENT_MODE: process.env.PAPERCLIP_RUNNER_E2E_PUBLIC_MCP === "1" ? "authenticated" : "local_trusted",
+  SOMA_ADP_BIND: "loopback",
+  SOMA_ADP_BIND_HOST: "127.0.0.1",
+  SOMA_ADP_DEPLOYMENT_MODE: process.env.PAPERCLIP_RUNNER_E2E_PUBLIC_MCP === "1" ? "authenticated" : "local_trusted",
   ...(process.env.PAPERCLIP_RUNNER_E2E_PUBLIC_MCP === "1" ? {
-    PAPERCLIP_PUBLIC_URL: `http://127.0.0.1:${port}`,
-    PAPERCLIP_AUTH_PUBLIC_BASE_URL: `http://127.0.0.1:${port}`,
-    PAPERCLIP_AUTH_BASE_URL_MODE: "explicit",
+    SOMA_ADP_PUBLIC_URL: `http://127.0.0.1:${port}`,
+    SOMA_ADP_AUTH_PUBLIC_BASE_URL: `http://127.0.0.1:${port}`,
+    SOMA_ADP_AUTH_BASE_URL_MODE: "explicit",
     // Use empty provider configuration as the managed homes' seed. A local
     // operator's installed plugins, MCP connections and auth are not fixtures.
     CODEX_HOME: path.join(temporaryRoot, "provider-config", "codex"),
     CLAUDE_CONFIG_DIR: path.join(temporaryRoot, "provider-config", "claude"),
   } : {}),
-  PAPERCLIP_DEPLOYMENT_EXPOSURE: "private",
+  SOMA_ADP_DEPLOYMENT_EXPOSURE: "private",
   SERVE_UI: "true",
-  PAPERCLIP_STORAGE_PROVIDER: "local_disk",
-  PAPERCLIP_STORAGE_LOCAL_DIR: path.join(temporaryRoot, "storage"),
-  PAPERCLIP_SECRETS_PROVIDER: "local_encrypted",
-  PAPERCLIP_SECRETS_STRICT_MODE: "true",
-  PAPERCLIP_DB_BACKUP_ENABLED: "false",
-  PAPERCLIP_DB_BACKUP_DIR: path.join(temporaryRoot, "backups"),
+  SOMA_ADP_STORAGE_PROVIDER: "local_disk",
+  SOMA_ADP_STORAGE_LOCAL_DIR: path.join(temporaryRoot, "storage"),
+  SOMA_ADP_SECRETS_PROVIDER: "local_encrypted",
+  SOMA_ADP_SECRETS_STRICT_MODE: "true",
+  SOMA_ADP_DB_BACKUP_ENABLED: "false",
+  SOMA_ADP_DB_BACKUP_DIR: path.join(temporaryRoot, "backups"),
   // Onboarding normally opens the app after listen. Browser ownership belongs
   // to Playwright in this harness, so never create a developer desktop tab.
-  PAPERCLIP_OPEN_ON_LISTEN: "false",
+  SOMA_ADP_OPEN_ON_LISTEN: "false",
 });
 assertIsolatedServerEnvironment(serverEnvironment, {
   temporaryRoot,

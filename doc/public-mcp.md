@@ -17,10 +17,10 @@ effect immediately without restarting the server.
 Use the instance's configured authentication public URL, or explicitly set:
 
 ```sh
-PAPERCLIP_PUBLIC_URL=https://YOUR-PAPERCLIP-HOST
+SOMA_ADP_PUBLIC_URL=https://YOUR-PAPERCLIP-HOST
 ```
 
-The retired `PAPERCLIP_PUBLIC_MCP_ENABLED` variable has no effect. The persisted
+The retired `SOMA_ADP_PUBLIC_MCP_ENABLED` variable has no effect. The persisted
 `enablePublicMcp` setting controls discovery, sign-in, tools and event delivery.
 Turning it off blocks new calls and deliveries; already delegated work continues.
 Connection management and revocation remain available. Turning it back on allows
@@ -136,8 +136,8 @@ installation requires the separate deployment and submission work below.
 With a CLI build that includes this feature:
 
 ```sh
-paperclipai mcp login --device --url https://YOUR-PAPERCLIP-HOST/mcp/paperclip
-paperclipai mcp proxy --url https://YOUR-PAPERCLIP-HOST/mcp/paperclip
+soma-adp mcp login --device --url https://YOUR-PAPERCLIP-HOST/mcp/paperclip
+soma-adp mcp proxy --url https://YOUR-PAPERCLIP-HOST/mcp/paperclip
 ```
 
 Add `--company <organization UUID>` to login to restrict the consent choice.
@@ -146,8 +146,8 @@ the code, and approve or decline. The private device code and issued tokens stay
 inside the CLI. Configure the second command as a local stdio MCP server in a host
 without native device support. Do not copy tokens into chat or MCP configuration.
 
-The CLI stores credentials separately under `$PAPERCLIP_HOME/mcp` (default
-`~/.paperclip/mcp`), with a private directory and files, atomic replacement and a
+The CLI stores credentials separately under `$SOMA_ADP_HOME/mcp` (default
+`~/.soma-adp/mcp`), with a private directory and files, atomic replacement and a
 cross-process refresh mutex. It forwards only to the exact bound resource and
 rejects redirects. A failed write is never retried automatically because it may
 already have completed. Revoke access from Connections when finished.

@@ -1,4 +1,4 @@
-import { updateProjectSchema, PROJECT_ICON_NAMES, PROJECT_IMAGE_NAMES } from "@paperclipai/shared";
+import { updateProjectSchema, PROJECT_ICON_NAMES, PROJECT_IMAGE_NAMES } from "@soma-adp/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ProjectTile } from "./ProjectTile";

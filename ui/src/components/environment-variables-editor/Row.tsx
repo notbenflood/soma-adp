@@ -9,7 +9,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import type { CompanySecret, UserSecretDefinition } from "@paperclipai/shared";
+import type { CompanySecret, UserSecretDefinition } from "@soma-adp/shared";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,

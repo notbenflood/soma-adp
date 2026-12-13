@@ -7,7 +7,7 @@ import express from "express";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { agentIdentityKeys, agents, companies, createDb, closeRegisteredClients, ensurePostgresDatabase, runDatabaseBackup, runDatabaseRestore, type Db } from "@paperclipai/db";
+import { agentIdentityKeys, agents, companies, createDb, closeRegisteredClients, ensurePostgresDatabase, runDatabaseBackup, runDatabaseRestore, type Db } from "@soma-adp/db";
 import { resolveWorktreeSeedPlan } from "../../../cli/src/commands/worktree-lib.js";
 import { startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { agentIdentityService, supportsManagedAgentIdentity } from "../services/agent-identity.js";
@@ -29,9 +29,9 @@ describe("agent cryptographic identity", () => {
 
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), "paperclip-identity-"));
-    vi.stubEnv("PAPERCLIP_HOME", directory);
-    vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "");
-    vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY_FILE", join(directory, "master.key"));
+    vi.stubEnv("SOMA_ADP_HOME", directory);
+    vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "");
+    vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY_FILE", join(directory, "master.key"));
     database = await startEmbeddedPostgresTestDatabase("paperclip-identity-");
     db = createDb(database.connectionString);
     companyId = randomUUID();
@@ -96,10 +96,10 @@ describe("agent cryptographic identity", () => {
     const identity = await agentIdentityService(db).ensureAgentIdentity(companyId, agent.id);
     const [stored] = await db.select().from(agentIdentityKeys).where(eq(agentIdentityKeys.agentId, agent.id));
     expect(JSON.stringify(stored)).not.toContain(identity.privateKeyPem.split("\n")[1]);
-    vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", randomBytes(32).toString("base64"));
+    vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", randomBytes(32).toString("base64"));
     await expect(agentIdentityService(db).ensureAgentIdentity(companyId, agent.id)).rejects.toThrow("decryption failed");
     expect(await agentIdentityService(db).getPublicIdentity(companyId, agent.id)).toMatchObject({ keyId: identity.keyId });
-    vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "");
+    vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "");
     await db.update(agentIdentityKeys).set({ privateKeyMaterial: { ...stored.privateKeyMaterial, ciphertext: "AAAA" } }).where(eq(agentIdentityKeys.agentId, agent.id));
     await expect(agentIdentityService(db).ensureAgentIdentity(companyId, agent.id)).rejects.toThrow();
     const other = generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "pem" }).toString();

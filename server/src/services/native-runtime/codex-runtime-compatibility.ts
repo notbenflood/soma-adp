@@ -1,4 +1,4 @@
-import { codexCliVersionAtLeast, minimumCodexCliVersionForModel } from "@paperclipai/adapter-codex-local";
+import { codexCliVersionAtLeast, minimumCodexCliVersionForModel } from "@soma-adp/adapter-codex-local";
 
 /**
  * The app-server compatibility window is separate from the reproducible install

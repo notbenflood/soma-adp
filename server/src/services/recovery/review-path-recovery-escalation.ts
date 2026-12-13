@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, getTableColumns, or, sql } from "drizzle-orm";
-import { activityLog, agents, heartbeatRuns, issues, type Db } from "@paperclipai/db";
+import { activityLog, agents, heartbeatRuns, issues, type Db } from "@soma-adp/db";
 import { isWaitingConversation } from "../agent-conversations.js";
 import { logActivity, publishActivity, type ActivityPublication } from "../activity-log.js";
 import { issueRecoveryActionService } from "../issue-recovery-actions.js";

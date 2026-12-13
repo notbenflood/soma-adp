@@ -31,7 +31,7 @@ async function withPiTestPlatform<T>(arch: "x64" | "arm64", run: () => Promise<T
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "pi-installation-test-")); roots.push(root);
-  await writeFile(join(root, "package.json"), JSON.stringify({ name: "@paperclipai/paperclip-runner" }));
+  await writeFile(join(root, "package.json"), JSON.stringify({ name: "@soma-adp/runner" }));
   vi.stubEnv("PAPERCLIP_ACPX_PROVIDER_PACKAGE_ROOT", root);
   vi.stubEnv("PAPERCLIP_ACPX_PROVIDER_PACKAGE_MANIFEST", join(root, "package.json"));
   const assets = join(root, "provider-assets/pi", `${process.platform}-${process.arch}`);
@@ -222,18 +222,18 @@ describe("Pi installation factory", () => {
     expect(Object.hasOwn(PI_DISTRIBUTION_CLOSURE_SHA256, "linux-arm64")).toBe(false);
     await expect(verifyPiInstallation(candidate())).rejects.toThrow(/^Pi distribution target is unsupported$/);
   }));
-  it.runIf(process.env.PAPERCLIP_TEST_PI_DISTRIBUTION_ROOT)("launches the actual closed Pi snapshot with bound subprocess paths", async () => {
+  it.runIf(process.env.SOMA_ADP_TEST_PI_DISTRIBUTION_ROOT)("launches the actual closed Pi snapshot with bound subprocess paths", async () => {
     const { root, assets } = await fixture();
-    await cp(process.env.PAPERCLIP_TEST_PI_DISTRIBUTION_ROOT!, assets, { recursive: true });
+    await cp(process.env.SOMA_ADP_TEST_PI_DISTRIBUTION_ROOT!, assets, { recursive: true });
     const workspace = join(root, "workspace"); const agentHome = join(root, "agent");
     await mkdir(workspace); await mkdir(agentHome);
     const installation = await verifyPiInstallation(candidate());
     const command = await installation.openCommand();
     const child = command.spawn([], { cwd: workspace, env: {
       PATH: "/usr/bin:/bin", HOME: agentHome, PI_CODING_AGENT_DIR: agentHome,
-      PAPERCLIP_ACPX_ISOLATED_CONTEXT: "1", PAPERCLIP_PI_READ_ONLY: "1",
-      PAPERCLIP_PI_READ_ROOTS: "[]", PAPERCLIP_PI_PROTECTED_ROOTS: JSON.stringify([agentHome]),
-      PAPERCLIP_PI_ENTRYPOINT: "/unverified/ignored.js", PI_TELEMETRY: "0",
+      SOMA_ADP_ACPX_ISOLATED_CONTEXT: "1", SOMA_ADP_PI_READ_ONLY: "1",
+      SOMA_ADP_PI_READ_ROOTS: "[]", SOMA_ADP_PI_PROTECTED_ROOTS: JSON.stringify([agentHome]),
+      SOMA_ADP_PI_ENTRYPOINT: "/unverified/ignored.js", PI_TELEMETRY: "0",
     } });
     let stderr = ""; child.stderr!.on("data", chunk => { stderr += String(chunk); });
     const pending = new Map<number, { resolve(value: any): void; reject(error: Error): void }>();

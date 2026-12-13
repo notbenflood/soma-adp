@@ -1,6 +1,6 @@
 import { issueStatusLabel } from "../lib/issue-status";
 import { useState } from "react";
-import { ISSUE_STATUSES, type IssueBlockerAttention } from "@paperclipai/shared";
+import { ISSUE_STATUSES, type IssueBlockerAttention } from "@soma-adp/shared";
 import { cn } from "../lib/utils";
 import { StatusGlyph, type StatusGlyphSize } from "./StatusGlyph";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";

@@ -1,6 +1,6 @@
-import { prepareWorkspaceRepositorySchema, selectTaskWorkspaceSchema } from "@paperclipai/shared";
+import { prepareWorkspaceRepositorySchema, selectTaskWorkspaceSchema } from "@soma-adp/shared";
 import { badRequest } from "../errors.js";
-import { executionWorkspaceRepositories, type Db } from "@paperclipai/db";
+import { executionWorkspaceRepositories, type Db } from "@soma-adp/db";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 export async function pendingTaskRepository(db: Pick<Db, "select">, input: {

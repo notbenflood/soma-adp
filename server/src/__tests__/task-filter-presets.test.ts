@@ -3,7 +3,7 @@ import express from "express";
 import request from "supertest";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { agents, companies, createDb, userCompanyPreferences } from "@paperclipai/db";
+import { agents, companies, createDb, userCompanyPreferences } from "@soma-adp/db";
 import { taskFilterPresetService } from "../services/task-filter-presets.js";
 import { sidebarPreferenceRoutes } from "../routes/sidebar-preferences.js";
 import { errorHandler } from "../middleware/index.js";

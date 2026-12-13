@@ -1,4 +1,4 @@
-import type { AgentRoleBaseline } from "@paperclipai/shared";
+import type { AgentRoleBaseline } from "@soma-adp/shared";
 import { TRUST_PRESET_LABELS } from "@/lib/trust-policy-ui";
 
 export function RolePermissions({ baseline }: { baseline: AgentRoleBaseline }) {

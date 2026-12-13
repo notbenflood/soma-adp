@@ -9,7 +9,7 @@ import {
   readWorktreeInstancePointer,
   stopEmbeddedPostgresIfRunning,
 } from "../services/workspace-instance-cleanup.js";
-import type { WorkspaceOperation } from "@paperclipai/shared";
+import type { WorkspaceOperation } from "@soma-adp/shared";
 import type { WorkspaceOperationRecorder } from "../services/workspace-operations.js";
 
 const tempRoots = new Set<string>();
@@ -25,7 +25,7 @@ async function writeWorkspaceEnv(workspacePath: string, homeDir: string, instanc
   await fs.mkdir(envDir, { recursive: true });
   await fs.writeFile(
     path.join(envDir, ".env"),
-    `PAPERCLIP_HOME=${JSON.stringify(homeDir)}\nPAPERCLIP_INSTANCE_ID=${JSON.stringify(instanceId)}\n`,
+    `SOMA_ADP_HOME=${JSON.stringify(homeDir)}\nPAPERCLIP_INSTANCE_ID=${JSON.stringify(instanceId)}\n`,
     "utf8",
   );
 }
@@ -136,6 +136,28 @@ describe("worktree instance cleanup", () => {
     expect(result).toMatchObject({ status: "refused", instanceRoot });
     expect((result as { warning: string }).warning).toContain("no persisted instance root");
     await expect(fs.readFile(path.join(instanceRoot, "marker"), "utf8")).resolves.toBe("remove me");
+  });
+
+  it.each(["\n", "\r\n", "\r"])("refuses conflicting repetitions of a saved instance pointer with %j", async (separator) => {
+    const worktreesDir = await makeTempRoot("soma-adp-managed-worktrees-");
+    const workspacePath = await makeTempRoot("soma-adp-workspace-");
+    const instanceId = deriveWorktreeInstanceId(workspacePath);
+    const instanceRoot = path.join(worktreesDir, "instances", instanceId);
+    await fs.mkdir(instanceRoot, { recursive: true });
+    await writeWorkspaceEnv(workspacePath, worktreesDir, instanceId);
+    const pointer = await readWorktreeInstancePointer(workspacePath);
+    expect(pointer).not.toBeNull();
+    const envContents = `PAPERCLIP_INSTANCE_ID=other\n${pointer!.envContents}`.replaceAll("\n", separator);
+    const result = await cleanupWorktreeInstanceArtifacts({
+      pointer: { ...pointer!, envContents },
+      workspaceId: "workspace-1",
+      workspacePath,
+      expectedInstanceId: instanceId,
+      expectedInstanceRoot: instanceRoot,
+      worktreesDir,
+    });
+    expect(result).toMatchObject({ status: "refused", warning: expect.stringContaining("conflicting saved instance pointers") });
+    await expect(fs.stat(instanceRoot)).resolves.toBeDefined();
   });
 
   it("refuses and logs an instance pointer outside the managed worktree root", async () => {

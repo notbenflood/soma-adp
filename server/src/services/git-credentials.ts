@@ -8,7 +8,7 @@ import {
   toolConnections,
   userSecretDefinitions,
   type Db,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { isGitHubDotCom } from "./github-fetch.js";
 import { secretService } from "./secrets.js";
@@ -26,7 +26,7 @@ import { toolAccessService } from "./tool-access.js";
  */
 
 /** Company-secret names probed for a GitHub token, in priority order. */
-export const DEFAULT_GITHUB_TOKEN_SECRET_NAMES = ["GITHUB_TOKEN", "GH_TOKEN", "PAPERCLIP_GITHUB_TOKEN"] as const;
+export const DEFAULT_GITHUB_TOKEN_SECRET_NAMES = ["GITHUB_TOKEN", "GH_TOKEN", "SOMA_ADP_GITHUB_TOKEN"] as const;
 
 /** Env var the credential helper reads the token from; never appears in argv. */
 export const GIT_CREDENTIAL_TOKEN_ENV_KEY = "PAPERCLIP_GIT_TOKEN";

@@ -1,5 +1,5 @@
 {
-  "name": "@paperclipai/plugin-superclip",
+  "name": "@soma-adp/plugin-superclip",
   "version": "0.1.5",
   "private": true,
   "type": "module",
@@ -19,7 +19,7 @@
     "@dnd-kit/utilities": "^3.2.2"
   },
   "devDependencies": {
-    "@paperclipai/plugin-sdk": "workspace:*",
+    "@soma-adp/plugin-sdk": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.18",
     "esbuild": "^0.28.2",

@@ -46,7 +46,7 @@ import {
 import type {
   Agent,
   HeartbeatRun,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 export function RunButton({
   onClick,

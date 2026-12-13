@@ -1,4 +1,4 @@
-import type { Issue, IssueDocumentSummary } from "@paperclipai/shared";
+import type { Issue, IssueDocumentSummary } from "@soma-adp/shared";
 import type { TaskChatThreadProps } from "../TaskChatThread";
 import type { IssueChatComment } from "@/lib/issue-chat-messages";
 

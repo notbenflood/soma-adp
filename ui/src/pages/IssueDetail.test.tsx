@@ -15,8 +15,8 @@ import type {
   IssueTreeControlPreview,
   IssueTreeHold,
   IssueWorkProduct,
-} from "@paperclipai/shared";
-import { ONBOARDING_FIRST_TASK_ORIGIN_KIND } from "@paperclipai/shared";
+} from "@soma-adp/shared";
+import { ONBOARDING_FIRST_TASK_ORIGIN_KIND } from "@soma-adp/shared";
 import type {
   AnchorHTMLAttributes,
   ButtonHTMLAttributes,

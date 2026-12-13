@@ -1,13 +1,13 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
-import { heartbeatRuns, issueThreadInteractions } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
+import { heartbeatRuns, issueThreadInteractions } from "@soma-adp/db";
 import type {
   AskUserQuestionsInteraction,
   RespondIssueThreadInteraction,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
-import { questionSetToAskUserQuestionsPayload } from "@paperclipai/shared";
+import { questionSetToAskUserQuestionsPayload } from "@soma-adp/shared";
 
 import type { PrpEvent } from "../../vendor/paperclip-runner/index.js";
 import {

@@ -470,7 +470,7 @@ The durable pieces are:
   HTTP header name and prefix.
 
 On the default local provider, values are encrypted with the instance master
-key under `~/.paperclip/instances/<instance>/secrets/master.key`. A usable
+key under `~/.soma-adp/instances/<instance>/secrets/master.key`. A usable
 backup requires both the database and this key. Hosted provider-vault behavior
 is configured under Company Settings; the connection contract remains refs,
 not raw values.
@@ -897,7 +897,7 @@ The default ingestion corpus is the Vercel research checkout at
 when necessary:
 
 ```sh
-PAPERCLIP_CONTENT_TEMPLATES=/absolute/path/to/templates \
+SOMA_ADP_CONTENT_TEMPLATES=/absolute/path/to/templates \
   pnpm connections:ingest-app-definitions
 ```
 
@@ -1144,9 +1144,9 @@ without a test-name filter before handoff.
 Targeted type checks:
 
 ```sh
-pnpm --filter @paperclipai/shared typecheck
-pnpm --filter @paperclipai/server typecheck
-pnpm --filter @paperclipai/ui typecheck
+pnpm --filter @soma-adp/shared typecheck
+pnpm --filter @soma-adp/server typecheck
+pnpm --filter @soma-adp/ui typecheck
 ```
 
 If UI code changed, also run:
@@ -1161,7 +1161,7 @@ Use a worktree-local instance; never point two worktrees at the same embedded
 database.
 
 ```sh
-paperclipai worktree init
+soma-adp worktree init
 pnpm dev
 ```
 
@@ -1191,7 +1191,7 @@ provider registration. Loopback HTTP is acceptable only when provider and
 Paperclip redirect policies permit it. Browser-started setup on an authenticated
 private instance automatically uses the same-origin HTTPS address that served
 the setup page, including a Tailscale Serve address; the request must pass the
-hostname and board-mutation guards. An explicit `PAPERCLIP_PUBLIC_URL` remains
+hostname and board-mutation guards. An explicit `SOMA_ADP_PUBLIC_URL` remains
 available for non-browser starts and unusual proxy topologies. Internal service
 hostnames are not valid browser callback origins.
 
@@ -1434,7 +1434,7 @@ Suggested PR verification block:
 | Direct source link shows generic connection chooser | UI route state | `AppsConnect`, `ConnectionSetupFlow`, source slug lookup, availability. |
 | Finish setup opens Edit config and cannot continue | Draft identity/resume | `resumeConnectionId`, stored `sourceTemplateKey`, `connectionMethodKey`, exact draft status. |
 | OAuth never redirects | Method capability/client resolution | ownership modes, metadata discovery, callback origin, manual-client requirement. |
-| Provider rejects redirect URI | Deployment/provider rule | actual browser origin, `PAPERCLIP_PUBLIC_URL`, `redirectConstraints`, provider app registration. |
+| Provider rejects redirect URI | Deployment/provider rule | actual browser origin, `SOMA_ADP_PUBLIC_URL`, `redirectConstraints`, provider app registration. |
 | OAuth succeeds then connection needs reconnect | Grant/secret sync or refresh | organization versus user grant, token refs, default grant sync, expiry/refresh lease, `invalid_grant`. |
 | Tools list but calls return 401 | Token audience/scope/placement | RFC 8707 resource, `scopesHint`, header prefix/name, provider endpoint path. |
 | Health works but Test call fails | Gateway projection/policy | selected grant, managed headers/arguments, effective profile/policy, catalog entry risk/status. |
@@ -1862,7 +1862,7 @@ registers a client on the fly and stores it on the connection:
 DCR is **one of four** registration tiers, and `ownershipModes` gates only the *curated* path. The broker resolves a
 client in this order: a deployment-preconfigured client, then a Client ID
 Metadata Document when the authorization server advertises one (requires a public
-HTTPS `PAPERCLIP_PUBLIC_URL`), then DCR, then client credentials the operator
+HTTPS `SOMA_ADP_PUBLIC_URL`), then DCR, then client credentials the operator
 preregistered and pasted in. A URL-only connection with no `AppDefinition` may
 use the CIMD and DCR tiers too, but only after validated protected-resource and
 authorization-server discovery produced a metadata document. Registered client

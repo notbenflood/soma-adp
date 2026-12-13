@@ -1,10 +1,10 @@
 import type { CurrentBoardAccess } from "../api/access";
-import type { Issue, Project } from "@paperclipai/shared";
+import type { Issue, Project } from "@soma-adp/shared";
 import type {
   IssueAccessGrant,
   IssueAccessGrantAgentVisibility,
   IssueAccessGrantSource,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 /**
  * Client mirror of the server's `issueGrantAgentVisibility`

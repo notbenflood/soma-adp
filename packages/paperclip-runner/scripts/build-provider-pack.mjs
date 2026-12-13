@@ -108,7 +108,7 @@ try {
     "pnpm",
     [
       "--filter",
-      "@paperclipai/paperclip-runner",
+      "@soma-adp/runner",
       "deploy",
       "--prod",
       temporaryRoot,

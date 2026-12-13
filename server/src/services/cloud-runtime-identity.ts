@@ -1,7 +1,7 @@
 import { createPublicKey, timingSafeEqual, verify, type JsonWebKey } from "node:crypto";
 import { eq } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
-import { instanceSettings } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
+import { instanceSettings } from "@soma-adp/db";
 
 export const CLOUD_RUNTIME_IDENTITY_HEADER = "x-paperclip-cloud-runtime-identity";
 export const CLOUD_RUNTIME_IDENTITY_AUDIENCE = "paperclip-runtime-identity/v1";
@@ -77,8 +77,8 @@ function exactHttpsOrigin(value: unknown): string | null {
 }
 
 function configuredStartupOrigin(env: NodeJS.ProcessEnv): string | null {
-  const candidate = nonEmpty(env.PAPERCLIP_PUBLIC_URL)
-    ?? nonEmpty(env.PAPERCLIP_AUTH_PUBLIC_BASE_URL)
+  const candidate = nonEmpty(env.SOMA_ADP_PUBLIC_URL)
+    ?? nonEmpty(env.SOMA_ADP_AUTH_PUBLIC_BASE_URL)
     ?? nonEmpty(env.PAPERCLIP_API_URL);
   return candidate ? exactHttpsOrigin(candidate) : null;
 }
@@ -134,8 +134,8 @@ async function readPersistedIdentity(db: RuntimeIdentityDb): Promise<PersistedRu
 
 function applyCompatibilityEnvironment(identity: CloudRuntimeIdentitySnapshot, env: NodeJS.ProcessEnv) {
   const hostname = new URL(identity.canonicalOrigin).hostname;
-  env.PAPERCLIP_PUBLIC_URL = identity.canonicalOrigin;
-  env.PAPERCLIP_AUTH_PUBLIC_BASE_URL = identity.canonicalOrigin;
+  env.SOMA_ADP_PUBLIC_URL = identity.canonicalOrigin;
+  env.SOMA_ADP_AUTH_PUBLIC_BASE_URL = identity.canonicalOrigin;
   env.PAPERCLIP_API_URL = identity.canonicalOrigin;
   env.PAPERCLIP_PRIMARY_HOST = hostname;
   env.PAPERCLIP_STACK_SLUG = identity.stackSlug;
@@ -201,8 +201,8 @@ export function getCloudRuntimeIdentity(): CloudRuntimeIdentitySnapshot | null {
 /** The live canonical origin, falling back to startup configuration off Cloud. */
 export function runtimePublicOrigin(env: NodeJS.ProcessEnv = process.env): string | null {
   if (env === process.env && currentIdentity) return currentIdentity.canonicalOrigin;
-  const candidate = nonEmpty(env.PAPERCLIP_PUBLIC_URL)
-    ?? nonEmpty(env.PAPERCLIP_AUTH_PUBLIC_BASE_URL)
+  const candidate = nonEmpty(env.SOMA_ADP_PUBLIC_URL)
+    ?? nonEmpty(env.SOMA_ADP_AUTH_PUBLIC_BASE_URL)
     ?? nonEmpty(env.PAPERCLIP_API_URL);
   if (!candidate) return null;
   try {

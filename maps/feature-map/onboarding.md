@@ -31,7 +31,7 @@ Cloud-managed instances reuse their existing company for agent setup.
 
 ### `cli-setup`
 
-Use `paperclipai onboard --help` or `paperclipai run --help` to select an isolated data directory before setup.
+Use `soma-adp onboard --help` or `soma-adp run --help` to select an isolated data directory before setup.
 
 ## Driving it with Playwright and the Paperclip CLI
 

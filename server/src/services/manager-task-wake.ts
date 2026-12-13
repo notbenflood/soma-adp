@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
-import { activityLog, agentWakeupRequests, issues, type Db } from "@paperclipai/db";
-import { isUuidLike } from "@paperclipai/shared";
+import { activityLog, agentWakeupRequests, issues, type Db } from "@soma-adp/db";
+import { isUuidLike } from "@soma-adp/shared";
 import { parseObject } from "../adapters/utils.js";
 import { getManagedTaskParent } from "./manager-task-scope.js";
 

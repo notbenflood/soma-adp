@@ -225,7 +225,7 @@ describe("runner E2E provider environment", () => {
           { KEEP_ME: "yes", OPENCODE_ALLOW_ALL_MODELS: "ambient" },
           [execution],
         ),
-      ).toEqual({ KEEP_ME: "yes", OPENCODE_ALLOW_ALL_MODELS: "true", PAPERCLIP_ANNOUNCEMENTS_ENABLED: "false" });
+      ).toEqual({ KEEP_ME: "yes", OPENCODE_ALLOW_ALL_MODELS: "true", SOMA_ADP_ANNOUNCEMENTS_ENABLED: "false" });
     }
 
     for (const execution of [nativeOpenCode, breadthOpenCode]) {
@@ -234,16 +234,16 @@ describe("runner E2E provider environment", () => {
           { KEEP_ME: "yes", OPENCODE_ALLOW_ALL_MODELS: "ambient" },
           [execution],
         ),
-      ).toEqual({ KEEP_ME: "yes", PAPERCLIP_ANNOUNCEMENTS_ENABLED: "false" });
+      ).toEqual({ KEEP_ME: "yes", SOMA_ADP_ANNOUNCEMENTS_ENABLED: "false" });
     }
   });
 
   it("disables announcements through the server boundary for every runner cell", () => {
     for (const execution of runnerMatrix) {
-      const source = { PAPERCLIP_ANNOUNCEMENTS_ENABLED: "true" };
+      const source = { SOMA_ADP_ANNOUNCEMENTS_ENABLED: "true" };
       const env = buildRunnerE2EProcessEnvironment(source, [execution]);
-      expect(buildPaperclipServerEnvironment(env).PAPERCLIP_ANNOUNCEMENTS_ENABLED).toBe("false");
-      expect(source.PAPERCLIP_ANNOUNCEMENTS_ENABLED).toBe("true");
+      expect(buildPaperclipServerEnvironment(env).SOMA_ADP_ANNOUNCEMENTS_ENABLED).toBe("false");
+      expect(source.SOMA_ADP_ANNOUNCEMENTS_ENABLED).toBe("true");
     }
   });
 });
@@ -930,18 +930,18 @@ describe("runner E2E server isolation", () => {
         PAPERCLIP_API_KEY: "ambient-board-key",
         PAPERCLIP_AGENT_API_KEY: "ambient-agent-key",
         PAPERCLIP_TASK_BRIDGE_TOKEN: "ambient-task-token",
-        PAPERCLIP_SETUP_TOKEN: "ambient-setup-token",
-        PAPERCLIP_SECRETS_MASTER_KEY: "ambient-master-key",
-        PAPERCLIP_SECRETS_MASTER_KEY_FILE: "/outside/master.key",
-        PAPERCLIP_STORAGE_S3_BUCKET: "production-bucket",
+        SOMA_ADP_SETUP_TOKEN: "ambient-setup-token",
+        SOMA_ADP_SECRETS_MASTER_KEY: "ambient-master-key",
+        SOMA_ADP_SECRETS_MASTER_KEY_FILE: "/outside/master.key",
+        SOMA_ADP_STORAGE_S3_BUCKET: "production-bucket",
       },
       {
-        PAPERCLIP_HOME: "/tmp/cell/paperclip-home",
-        PAPERCLIP_CONFIG: "/tmp/cell/paperclip-home/instances/e2e/config.json",
+        SOMA_ADP_HOME: "/tmp/cell/paperclip-home",
+        SOMA_ADP_CONFIG: "/tmp/cell/paperclip-home/instances/e2e/config.json",
         XDG_CACHE_HOME: "/tmp/cell/xdg-cache",
-        PAPERCLIP_AGENT_JWT_SECRET: "generated-agent-jwt",
-        PAPERCLIP_DECISION_SIGNING_SECRET: "generated-decision-key",
-        PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: "generated-tool-key",
+        SOMA_ADP_AGENT_JWT_SECRET: "generated-agent-jwt",
+        SOMA_ADP_DECISION_SIGNING_SECRET: "generated-decision-key",
+        SOMA_ADP_TOOL_ACTION_SIGNING_SECRET: "generated-tool-key",
         BETTER_AUTH_SECRET: "generated-auth-key",
       },
     );
@@ -959,12 +959,12 @@ describe("runner E2E server isolation", () => {
     expect(env.PAPERCLIP_API_KEY).toBeUndefined();
     expect(env.PAPERCLIP_AGENT_API_KEY).toBeUndefined();
     expect(env.XDG_CACHE_HOME).toBe("/tmp/cell/xdg-cache");
-    expect(env.PAPERCLIP_AGENT_JWT_SECRET).toBe("generated-agent-jwt");
+    expect(env.SOMA_ADP_AGENT_JWT_SECRET).toBe("generated-agent-jwt");
     expect(env.PAPERCLIP_TASK_BRIDGE_TOKEN).toBeUndefined();
-    expect(env.PAPERCLIP_SETUP_TOKEN).toBeUndefined();
-    expect(env.PAPERCLIP_SECRETS_MASTER_KEY).toBeUndefined();
-    expect(env.PAPERCLIP_SECRETS_MASTER_KEY_FILE).toBeUndefined();
-    expect(env.PAPERCLIP_STORAGE_S3_BUCKET).toBeUndefined();
+    expect(env.SOMA_ADP_SETUP_TOKEN).toBeUndefined();
+    expect(env.SOMA_ADP_SECRETS_MASTER_KEY).toBeUndefined();
+    expect(env.SOMA_ADP_SECRETS_MASTER_KEY_FILE).toBeUndefined();
+    expect(env.SOMA_ADP_STORAGE_S3_BUCKET).toBeUndefined();
     expect(() =>
       assertIsolatedServerEnvironment(env, {
         temporaryRoot: "/tmp/cell",

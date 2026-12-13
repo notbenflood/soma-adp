@@ -17,11 +17,11 @@ records all ten local and all ten remote gates, including cleanup. The final
 public installed-package smoke is recorded separately there. The historical
 results below retain their own identities and limits.
 
-The public installation path is `paperclipai runtime setup cursor`. It explicitly
+The public installation path is `soma-adp runtime setup cursor`. It explicitly
 downloads the pinned CLI `2026.09.26-dd393fe`, applies the source-owned patch, and
 verifies the complete runtime closure. npm installation does not download Cursor.
 Run setup as the OS user that runs Paperclip. Local assets live in that account's
-`~/.paperclip/runtimes/cursor/<platform>-<arch>/<closure-sha256>`, independently of
+`~/.soma-adp/runtimes/cursor/<platform>-<arch>/<closure-sha256>`, independently of
 npm directory ownership and isolated provider HOME/XDG settings. Existing image
 assets remain authoritative; an invalid packaged runtime cannot fall back to the
 user cache. Release assembly and runtime loading reject stale Cursor profile or
@@ -398,7 +398,7 @@ canonical governance or custom entry instructions reached Cursor.
 The owned `paperclip-cursor-instructions-v2` patch preserves the v3 isolation and
 typed-error changes and adds the composed instructions through Cursor's native
 `LocalResourceProvider.additionalRules` path. The sandbox supplies an ephemeral,
-controller-owned `PAPERCLIP_CURSOR_INSTRUCTIONS` payload. Ambient environment
+controller-owned `SOMA_ADP_CURSOR_INSTRUCTIONS` payload. Ambient environment
 cannot select or replace it, and it is not persisted in ACPX's launch environment
 record. The payload binds exact UTF-8 content (maximum 32 KiB, no NUL) to SHA-256;
 it includes the already-composed governance, custom entry content and registered

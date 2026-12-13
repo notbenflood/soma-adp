@@ -21,7 +21,7 @@ it.each(["omitted", "null", "resolved"] as const)("retains a server-owned worksp
   await Promise.all([mkdir(join(root, "home")), mkdir(workspace)]);
   const environment = { PATH: process.env.PATH, HOME: join(root, "home"), CODEX_HOME: join(root, "codex-home"), LANG: "C.UTF-8" };
   const bundle = createCapabilityRunnerdCodexTransport({
-    runnerBinary: process.env.PAPERCLIP_ATTACH_TRANSITION_RUNNER ?? defaultCapabilityRunnerdBinary(),
+    runnerBinary: process.env.SOMA_ADP_ATTACH_TRANSITION_RUNNER ?? defaultCapabilityRunnerdBinary(),
     codexCommand: resolve(import.meta.dirname, "../../runner/target/debug/fake-codex-app-server"),
     codexArgs: ["--state-file", join(root, "provider-state.json"), "--call-log", callLog, "--terminal-result-file", reportFile],
     stateDirectory: root, environment,

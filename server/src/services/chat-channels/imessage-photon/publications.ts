@@ -13,18 +13,18 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import {
   chatActions,
   chatEndpointResources,
   chatMessageLinks,
   heartbeatRuns,
   issueThreadInteractions,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import type {
   ChatEndpointSetupState,
   SafeChatPublicationPayload,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 import {
   type ChatSdkRuntime,

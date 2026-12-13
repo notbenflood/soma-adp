@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { GOOGLE_WORKSPACE_DEFAULT_SELECTION, GOOGLE_WORKSPACE_SERVICE_GROUPS, googleWorkspaceAccountBindingSchema, googleWorkspaceSelectionForScopes, type ConnectToolApp, type GoogleWorkspaceServiceSelection, type ToolConnection } from "@paperclipai/shared";
+import { GOOGLE_WORKSPACE_DEFAULT_SELECTION, GOOGLE_WORKSPACE_SERVICE_GROUPS, googleWorkspaceAccountBindingSchema, googleWorkspaceSelectionForScopes, type ConnectToolApp, type GoogleWorkspaceServiceSelection, type ToolConnection } from "@soma-adp/shared";
 import { projectsApi } from "@/api/projects";
 import { toolsApi } from "@/api/tools";
 import { Button } from "@/components/ui/button";

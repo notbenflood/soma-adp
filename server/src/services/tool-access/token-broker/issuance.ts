@@ -1,7 +1,7 @@
 import type { ToolAccessMutationDb } from "../types.js";
-import type { Db } from "@paperclipai/db";
-import { connectionTokenIssuances } from "@paperclipai/db";
-import type { ConnectionTokenIssuanceOutcome, ConnectionTokenIssuancePath } from "@paperclipai/shared";
+import type { Db } from "@soma-adp/db";
+import { connectionTokenIssuances } from "@soma-adp/db";
+import type { ConnectionTokenIssuanceOutcome, ConnectionTokenIssuancePath } from "@soma-adp/shared";
 import { logActivity } from "../../activity-log.js";
 
 import type { ToolAccessAudit } from "../audit.js";

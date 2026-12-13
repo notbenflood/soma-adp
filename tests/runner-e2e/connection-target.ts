@@ -63,12 +63,12 @@ export async function startConnectionTarget(config: ConnectionConfig, executions
     // Only bootstrap essentials are inherited. Selected provider keys enter via UI.
     const env: NodeJS.ProcessEnv = Object.fromEntries(["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "NODE_EXTRA_CA_CERTS"].flatMap(key => process.env[key] ? [[key, process.env[key]!]] : []));
     Object.assign(env, {
-      PAPERCLIP_HOME: home, PAPERCLIP_INSTANCE_ID: instance, PAPERCLIP_CONFIG: path.join(home, "instances", instance, "config.json"),
+      SOMA_ADP_HOME: home, SOMA_ADP_INSTANCE_ID: instance, SOMA_ADP_CONFIG: path.join(home, "instances", instance, "config.json"),
       PAPERCLIP_RUNNER_E2E_TEMP_ROOT: root, PAPERCLIP_RUNNER_E2E_PORT: String(port), PAPERCLIP_RUNNER_E2E_SERVER_LOG: path.join(root, "server.log"),
       PAPERCLIP_RUNNER_BINARY: resolvePaperclipRunnerBinaryForHarness(executions, repositoryRoot),
-      PAPERCLIP_VITE_CACHE_DIR: path.join(root, "vite-cache"), PAPERCLIP_ANNOUNCEMENTS_ENABLED: "false",
-      PAPERCLIP_AGENT_JWT_SECRET: randomBytes(48).toString("hex"), PAPERCLIP_DECISION_SIGNING_SECRET: randomBytes(48).toString("hex"),
-      PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: randomBytes(48).toString("hex"), BETTER_AUTH_SECRET: randomBytes(48).toString("hex"),
+      SOMA_ADP_VITE_CACHE_DIR: path.join(root, "vite-cache"), SOMA_ADP_ANNOUNCEMENTS_ENABLED: "false",
+      SOMA_ADP_AGENT_JWT_SECRET: randomBytes(48).toString("hex"), SOMA_ADP_DECISION_SIGNING_SECRET: randomBytes(48).toString("hex"),
+      SOMA_ADP_TOOL_ACTION_SIGNING_SECRET: randomBytes(48).toString("hex"), BETTER_AUTH_SECRET: randomBytes(48).toString("hex"),
     });
     assertActive();
     child = spawn(process.execPath, runnerE2ETypeScriptProcessArgs(repositoryRoot, path.join(repositoryRoot, "tests/runner-e2e/server.ts")), { cwd: repositoryRoot, env, detached: process.platform !== "win32", stdio: "ignore" });

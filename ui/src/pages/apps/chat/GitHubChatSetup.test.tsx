@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitHubChatSetup, gitHubAppManifestAction } from "./GitHubChatSetup";
-import { defaultGitHubReviewPolicy } from "@paperclipai/shared";
+import { defaultGitHubReviewPolicy } from "@soma-adp/shared";
 import { ChatEndpointDetail } from "./ChatEndpointDetail";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { agentsApi } from "@/api/agents";
@@ -463,22 +463,22 @@ describe("GitHub App wizard", () => {
       ], connectionCount: 1, failedConnectionCount: 0,
     });
     vi.mocked(chatEndpointsApi.list).mockResolvedValue([
-      { ...fixture.endpoint, id: "connected", status: "active", setup: { github: { ownerType: "organization", ownerLogin: "paperclipai" } } },
+      { ...fixture.endpoint, id: "connected", status: "active", setup: { github: { ownerType: "organization", ownerLogin: "soma-adp" } } },
       { ...fixture.endpoint, id: "unconnected", setup: { github: { ownerType: "organization", ownerLogin: "unfinished" } } },
     ]);
     await render("resume=draft-1");
     const select = container.querySelector("#github-owner-type + select") as HTMLSelectElement;
     expect([...select.options].map(option => option.textContent)).toEqual([
-      "My account", "ACME", "paperclipai", "Another organization",
+      "My account", "ACME", "soma-adp", "Another organization",
     ]);
     await act(async () => {
-      select.value = "organization:paperclipai";
+      select.value = "organization:soma-adp";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(container.querySelector("#github-owner-login")).toBeNull();
     await click("Continue to GitHub");
     expect(githubChatApi.registration).toHaveBeenCalledWith("draft-1", {
-      name: "Reviewer", ownerType: "organization", ownerLogin: "paperclipai",
+      name: "Reviewer", ownerType: "organization", ownerLogin: "soma-adp",
     });
   });
   it("keeps Another organization editable even when the typed name is already known", async () => {

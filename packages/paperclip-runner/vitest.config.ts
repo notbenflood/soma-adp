@@ -8,12 +8,12 @@ const packageRoot = fileURLToPath(new URL(".", import.meta.url));
 export default defineConfig({
   resolve: {
     alias: [
-      { find: "@paperclipai/paperclip-runner/react", replacement: resolve(packageRoot, "src/react/index.ts") },
+      { find: "@soma-adp/runner/react", replacement: resolve(packageRoot, "src/react/index.ts") },
       { find: "@paperclip-runner-local/capability", replacement: resolve(packageRoot, "src/scenarios/index.ts") },
     ],
   },
   test: {
-    ...(process.env.PAPERCLIP_CI_PROFILE === "true"
+    ...(process.env.SOMA_ADP_CI_PROFILE === "true"
       ? { reporters: [...configDefaults.reporters, resolve(packageRoot, "../../scripts/ci-profile/vitest-reporter.mjs")] }
       : {}),
     environment: "node",

@@ -297,8 +297,8 @@ For ACPX, `acpx-profiles.json` owns release declarations. Generate the language
 representations instead of maintaining handwritten TypeScript/Rust tuples:
 
 ```sh
-pnpm --filter @paperclipai/paperclip-runner generate:acpx-profiles
-pnpm --filter @paperclipai/paperclip-runner check:acpx-profiles
+pnpm --filter @soma-adp/runner generate:acpx-profiles
+pnpm --filter @soma-adp/runner check:acpx-profiles
 ```
 
 The existing native Runner serialized field `qualificationModel` contains the selected
@@ -657,8 +657,8 @@ does not establish normal installation.
 Pi and Cursor currently have explicit setup commands:
 
 ```sh
-paperclipai runtime setup pi
-paperclipai runtime setup cursor
+soma-adp runtime setup pi
+soma-adp runtime setup cursor
 ```
 
 These are examples, not a generic command that already supports a new provider.
@@ -801,9 +801,9 @@ complete even when a contributor has no access to earlier campaigns.
 Start with targeted checks. Existing command entry points include:
 
 ```sh
-pnpm --filter @paperclipai/paperclip-runner check:acpx-profiles
-pnpm --filter @paperclipai/paperclip-runner typecheck
-pnpm --filter @paperclipai/paperclip-runner check:runner
+pnpm --filter @soma-adp/runner check:acpx-profiles
+pnpm --filter @soma-adp/runner typecheck
+pnpm --filter @soma-adp/runner check:runner
 pnpm test:e2e:runner:typecheck
 pnpm test:e2e:runner:unit
 pnpm test:e2e:runner -- --list

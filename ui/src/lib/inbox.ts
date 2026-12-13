@@ -5,7 +5,7 @@ import type {
   InboxDismissal,
   Issue,
   JoinRequest,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   applyIssueFilters,
   defaultIssueFilterState,

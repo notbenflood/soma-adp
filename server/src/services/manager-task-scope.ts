@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { agents, issueAgentRolePins, issues, type Db } from "@paperclipai/db";
+import { agents, issueAgentRolePins, issues, type Db } from "@soma-adp/db";
 
 type Task = typeof issues.$inferSelect;
 export type ReviewScope = Pick<Task, "id" | "companyId" | "status" | "assigneeAgentId" | "assigneeUserId" | "conversationAgentId"> & {

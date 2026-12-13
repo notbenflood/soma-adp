@@ -1,11 +1,11 @@
-import { PROVIDER_METADATA_FIXTURES as APP_DEFINITIONS } from "@paperclipai/shared/__fixtures__/connection-metadata";
+import { PROVIDER_METADATA_FIXTURES as APP_DEFINITIONS } from "@soma-adp/shared/__fixtures__/connection-metadata";
 import { BreadcrumbBar } from "@/components/BreadcrumbBar";
 import { AiReviewBoundary } from "./AiReviewFrame";
 import { AiConnectionAccountControls } from "@/components/ai-connections/AiConnectionAccountControls";
 import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Route, Routes, useNavigate, useSearchParams } from "@/lib/router";
-import {  getConnectableAppDefinition, type AppDefinition, type ToolApplication, type ToolConnection, type ConnectionGrantsResponse } from "@paperclipai/shared";
+import {  getConnectableAppDefinition, type AppDefinition, type ToolApplication, type ToolConnection, type ConnectionGrantsResponse } from "@soma-adp/shared";
 import { Browse } from "@/pages/apps/Browse";
 import { AppDetail } from "@/pages/apps/AppDetail";
 import { ConnectionSetupFlow } from "@/features/connections/ConnectionSetupFlow";

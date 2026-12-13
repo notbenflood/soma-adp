@@ -1,9 +1,9 @@
 import { nativeProviderCatalogFor } from "../../native-provider-catalogs.js";
-import { googleWorkspaceToolTarget } from "@paperclipai/shared";
-import { isMemoryConnectorId } from "@paperclipai/shared";
-import { toolConnections } from "@paperclipai/db";
-import type { ToolRiskLevel } from "@paperclipai/shared";
-import { GOOGLE_WORKSPACE_CONNECTOR_PROFILES, type GoogleWorkspaceConnectorProfileId } from "@paperclipai/shared";
+import { googleWorkspaceToolTarget } from "@soma-adp/shared";
+import { isMemoryConnectorId } from "@soma-adp/shared";
+import { toolConnections } from "@soma-adp/db";
+import type { ToolRiskLevel } from "@soma-adp/shared";
+import { GOOGLE_WORKSPACE_CONNECTOR_PROFILES, type GoogleWorkspaceConnectorProfileId } from "@soma-adp/shared";
 import { connectorToolPolicy } from "../../connectors/tool-policy.js";
 
 function asRecord(value: unknown): Record<string, unknown> {

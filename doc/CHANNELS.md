@@ -6,10 +6,10 @@ install.
 
 | Channel | What it is | Updates | npm | Docker |
 | --- | --- | --- | --- | --- |
-| `stable` | The recommended release | every week or two | `paperclipai@latest` | `ghcr.io/paperclipai/paperclip:latest` |
-| `beta` | Release candidates soaking before stable | when promoted | `paperclipai@beta` | `ghcr.io/paperclipai/paperclip:beta` |
-| `nightly` | Yesterday's merges, smoke-tested as a unit | once a night | `paperclipai@nightly` | `ghcr.io/paperclipai/paperclip:nightly` |
-| `canary` | Every merge to `master`, as it happens | many times a day | `paperclipai@canary` | `ghcr.io/paperclipai/paperclip:canary` |
+| `stable` | The recommended release | every week or two | `soma-adp@latest` | `ghcr.io/paperclipai/paperclip:latest` |
+| `beta` | Release candidates soaking before stable | when promoted | `soma-adp@beta` | `ghcr.io/paperclipai/paperclip:beta` |
+| `nightly` | Yesterday's merges, smoke-tested as a unit | once a night | `soma-adp@nightly` | `ghcr.io/paperclipai/paperclip:nightly` |
+| `canary` | Every merge to `master`, as it happens | many times a day | `soma-adp@canary` | `ghcr.io/paperclipai/paperclip:canary` |
 
 ## Choosing a channel
 
@@ -38,10 +38,10 @@ but it's available to anyone who wants the newest bits and accepts the risk.
 npm / npx:
 
 ```bash
-npx paperclipai@latest onboard    # stable
-npx paperclipai@beta onboard
-npx paperclipai@nightly onboard
-npx paperclipai@canary onboard
+npx soma-adp@latest onboard    # stable
+npx soma-adp@beta onboard
+npx soma-adp@nightly onboard
+npx soma-adp@canary onboard
 ```
 
 Docker:
@@ -59,7 +59,7 @@ stable images additionally get `:YYYY.MDD.P` version tags.
 ## Seeing where you are
 
 ```bash
-npx paperclipai channels
+npx soma-adp channels
 ```
 
 prints every channel with the version it currently resolves to, the install

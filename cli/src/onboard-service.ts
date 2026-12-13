@@ -42,7 +42,7 @@ type OnboardServiceDashboardDependencies = {
   warn: (message: string) => void;
 };
 
-function envDisablesBrowser(value = process.env.PAPERCLIP_NO_BROWSER): boolean {
+function envDisablesBrowser(value = process.env.SOMA_ADP_NO_BROWSER): boolean {
   const normalized = value?.trim().toLowerCase();
   return normalized === "1" || normalized === "true" || normalized === "yes";
 }
@@ -103,7 +103,7 @@ export async function handoffToOnboardedService(
   if (!runtime) {
     deps.warn(
       `The background service started, but the dashboard is not ready yet. ` +
-        `Open ${dashboardUrl} after checking \`paperclipai service logs\`.`,
+        `Open ${dashboardUrl} after checking \`soma-adp service logs\`.`,
     );
     return;
   }
@@ -151,7 +151,7 @@ export async function ensureServiceShim(options: { installIfMissing?: boolean } 
     return {
       ok: false,
       installedNow: false,
-      reason: `no executable exists at ${shimPath} (PAPERCLIP_SHIM_PATH), and it is outside the managed install store`,
+      reason: `no executable exists at ${shimPath} (SOMA_ADP_SHIM_PATH), and it is outside the managed install store`,
     };
   }
   let manifest: InstallManifest | null = null;
@@ -161,7 +161,7 @@ export async function ensureServiceShim(options: { installIfMissing?: boolean } 
   try {
     if (
       manifest &&
-      fs.existsSync(path.join(resolveInstallStorePaths().currentPath, "node_modules", "paperclipai", "dist", "index.js"))
+      fs.existsSync(path.join(resolveInstallStorePaths().currentPath, "node_modules", "soma-adp", "dist", "index.js"))
     ) {
       // Only the shim is missing: smoke-test and restore it for the recorded payload,
       // keeping its version and update channel instead of reinstalling.
@@ -181,7 +181,7 @@ export async function ensureServiceShim(options: { installIfMissing?: boolean } 
         installedNow: false,
         reason:
           `this build reports version ${packageVersion}, which is not an installable release; ` +
-          "run `paperclipai install` (or `paperclipai install --repo <repo> --ref <ref>` for source builds) first",
+          "run `soma-adp install` (or `soma-adp install --repo <repo> --ref <ref>` for source builds) first",
       };
     }
   } catch (error) {
@@ -235,7 +235,7 @@ export async function handleOnboardService(
   const canPrompt = options.yes !== true && deps.isInteractive();
   if (!explicitlyRequested && !canPrompt) {
     deps.info(
-      "Background service not installed. Use `paperclipai onboard --install-service` or `paperclipai service install` to opt in.",
+      "Background service not installed. Use `soma-adp onboard --install-service` or `soma-adp service install` to opt in.",
     );
     return false;
   }
@@ -257,12 +257,12 @@ export async function handleOnboardService(
   if (!shim.ok) {
     deps.warn(
       `Background service not installed: ${shim.reason ?? "the managed install could not be completed"}. ` +
-        "Run `paperclipai install`, then `paperclipai service install`.",
+        "Run `soma-adp install`, then `soma-adp service install`.",
     );
     return false;
   }
   if (shim.installedNow) {
-    deps.success("Installed the managed paperclipai payload and command shim for the service.");
+    deps.success("Installed the managed soma-adp payload and command shim for the service.");
   }
 
   await detection.manager.install({ startNow: true, startOnLogin: true });

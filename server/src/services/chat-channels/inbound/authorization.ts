@@ -16,7 +16,7 @@ import {
   sql,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   chatConversations,
@@ -24,7 +24,7 @@ import {
   chatExternalPrincipals,
   chatIdentityLinks,
   companyMemberships,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 
 import {
   HttpError,

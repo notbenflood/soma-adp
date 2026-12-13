@@ -10,7 +10,7 @@ import type {
   CompanySkillTestRunTemplate,
   IssueAttachment,
   IssueDocument,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   getIssueOutputs,
   getPromotedOutputAttachmentIds,

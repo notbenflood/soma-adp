@@ -1,4 +1,4 @@
-import { getConnectableAppDefinition } from "@paperclipai/shared";
+import { getConnectableAppDefinition } from "@soma-adp/shared";
 import { ApiKeyCredentialField } from "./ApiKeyCredentialField";
 
 export const AGENTMAIL_API_KEYS_URL = getConnectableAppDefinition("agentmail")!.methods[0]!.consoleLinks!.keys!;

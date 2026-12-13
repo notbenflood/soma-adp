@@ -127,7 +127,7 @@ describe("acpx identity split and launch environment", () => {
       KIMI_MODEL_PROVIDER_TYPE: "openai_legacy",
       KIMI_CODE_HOME: "/host/kimi",
       PAPERCLIP_NATIVE_MCP_TOKEN: "native-mcp-host-secret",
-      PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "managed-auth-host-secret",
+      SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "managed-auth-host-secret",
       UNRELATED_SECRET: "unrelated-host-secret",
       NODE_OPTIONS: "--require /tmp/host-hook.cjs",
     };

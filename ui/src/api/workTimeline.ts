@@ -1,4 +1,4 @@
-import type { WorkTimelineResult } from "@paperclipai/shared";
+import type { WorkTimelineResult } from "@soma-adp/shared";
 import { api, type RequestOptions } from "./client";
 
 export interface WorkTimelineParams {

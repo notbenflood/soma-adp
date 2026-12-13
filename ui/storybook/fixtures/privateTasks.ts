@@ -4,7 +4,7 @@ import type {
   IssueAccessGrant,
   Project,
   ProjectAccessMember,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import type { CurrentBoardAccess } from "@/api/access";
 import { newTaskDraftKey } from "@/lib/mobile-launch";
 import {

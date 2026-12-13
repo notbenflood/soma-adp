@@ -40,7 +40,7 @@ const meta = {
           read: () => ({
             id: "challenge-gap",
             status,
-            command: "paperclipai auth login",
+            command: "soma-adp auth login",
             clientName: "Review workstation",
             requestedAccess: "board",
             requestedCompanyId: "company-storybook",

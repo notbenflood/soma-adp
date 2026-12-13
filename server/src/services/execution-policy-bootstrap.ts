@@ -4,7 +4,7 @@
  * Lets an operator / gitops deployment force the instance onto the Kubernetes
  * sandbox provider purely via environment variables, with no manual product-API
  * calls. On startup we:
- *   1. Parse `PAPERCLIP_EXECUTION_MODE` (+ `PAPERCLIP_K8S_*`) from the env.
+ *   1. Parse `PAPERCLIP_EXECUTION_MODE` (+ `SOMA_ADP_K8S_*`) from the env.
  *   2. Persist `executionMode` into instance general settings (so the per-run
  *      heartbeat guard enforces it).
  *   3. Idempotently ensure a configured Kubernetes sandbox environment for every
@@ -17,8 +17,8 @@
  * The env-var parsing is a pure function so it is trivially unit-testable.
  */
 
-import type { Db } from "@paperclipai/db";
-import type { InstanceExecutionMode } from "@paperclipai/shared";
+import type { Db } from "@soma-adp/db";
+import type { InstanceExecutionMode } from "@soma-adp/shared";
 import { logger } from "../middleware/logger.js";
 import { environmentService, type KubernetesEnvironmentConfigInput } from "./environments.js";
 import { instanceSettingsService } from "./instance-settings.js";
@@ -46,7 +46,7 @@ function parsePositiveIntMs(value: string | undefined): number | undefined {
   const parsed = Number(trimmed);
   if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed <= 0) {
     throw new Error(
-      `PAPERCLIP_K8S_RPC_TIMEOUT_MS must be a positive integer of milliseconds (got "${value}").`,
+      `SOMA_ADP_K8S_RPC_TIMEOUT_MS must be a positive integer of milliseconds (got "${value}").`,
     );
   }
   return parsed;
@@ -80,49 +80,49 @@ export function parseExecutionPolicyBootstrapEnv(
 
   const kubernetesConfig: KubernetesEnvironmentConfigInput = {
     // inCluster defaults to false (matches the plugin schema default); an
-    // in-cluster cloud deployment sets PAPERCLIP_K8S_IN_CLUSTER=true.
-    inCluster: parseBool(env.PAPERCLIP_K8S_IN_CLUSTER) ?? false,
+    // in-cluster cloud deployment sets SOMA_ADP_K8S_IN_CLUSTER=true.
+    inCluster: parseBool(env.SOMA_ADP_K8S_IN_CLUSTER) ?? false,
   };
 
-  const backend = env.PAPERCLIP_K8S_BACKEND?.trim();
+  const backend = env.SOMA_ADP_K8S_BACKEND?.trim();
   if (backend) {
     if (backend !== "job" && backend !== "sandbox-cr") {
       throw new Error(
-        `PAPERCLIP_K8S_BACKEND must be "job" or "sandbox-cr" (got "${backend}").`,
+        `SOMA_ADP_K8S_BACKEND must be "job" or "sandbox-cr" (got "${backend}").`,
       );
     }
     kubernetesConfig.backend = backend;
   }
 
-  const egressMode = env.PAPERCLIP_K8S_EGRESS_MODE?.trim();
+  const egressMode = env.SOMA_ADP_K8S_EGRESS_MODE?.trim();
   if (egressMode) {
     if (egressMode !== "cilium" && egressMode !== "standard") {
       throw new Error(
-        `PAPERCLIP_K8S_EGRESS_MODE must be "cilium" or "standard" (got "${egressMode}").`,
+        `SOMA_ADP_K8S_EGRESS_MODE must be "cilium" or "standard" (got "${egressMode}").`,
       );
     }
     kubernetesConfig.egressMode = egressMode;
   }
 
-  const runtimeClassName = env.PAPERCLIP_K8S_RUNTIME_CLASS_NAME?.trim();
+  const runtimeClassName = env.SOMA_ADP_K8S_RUNTIME_CLASS_NAME?.trim();
   if (runtimeClassName) kubernetesConfig.runtimeClassName = runtimeClassName;
 
-  const namespacePrefix = env.PAPERCLIP_K8S_NAMESPACE_PREFIX?.trim();
+  const namespacePrefix = env.SOMA_ADP_K8S_NAMESPACE_PREFIX?.trim();
   if (namespacePrefix) kubernetesConfig.namespacePrefix = namespacePrefix;
 
-  const imageRegistry = env.PAPERCLIP_K8S_IMAGE_REGISTRY?.trim();
+  const imageRegistry = env.SOMA_ADP_K8S_IMAGE_REGISTRY?.trim();
   if (imageRegistry) kubernetesConfig.imageRegistry = imageRegistry;
 
-  const rpcTimeoutMs = parsePositiveIntMs(env.PAPERCLIP_K8S_RPC_TIMEOUT_MS);
+  const rpcTimeoutMs = parsePositiveIntMs(env.SOMA_ADP_K8S_RPC_TIMEOUT_MS);
   if (rpcTimeoutMs !== undefined) kubernetesConfig.timeoutMs = rpcTimeoutMs;
 
-  const adapterType = env.PAPERCLIP_K8S_ADAPTER_TYPE?.trim();
+  const adapterType = env.SOMA_ADP_K8S_ADAPTER_TYPE?.trim();
   if (adapterType) kubernetesConfig.adapterType = adapterType;
 
-  const egressAllowFqdns = parseList(env.PAPERCLIP_K8S_EGRESS_ALLOW_FQDNS);
+  const egressAllowFqdns = parseList(env.SOMA_ADP_K8S_EGRESS_ALLOW_FQDNS);
   if (egressAllowFqdns) kubernetesConfig.egressAllowFqdns = egressAllowFqdns;
 
-  const egressAllowCidrs = parseList(env.PAPERCLIP_K8S_EGRESS_ALLOW_CIDRS);
+  const egressAllowCidrs = parseList(env.SOMA_ADP_K8S_EGRESS_ALLOW_CIDRS);
   if (egressAllowCidrs) kubernetesConfig.egressAllowCidrs = egressAllowCidrs;
 
   const adapters = parseAdapterRegistryEnv(env);

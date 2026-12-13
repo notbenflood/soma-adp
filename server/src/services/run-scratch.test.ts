@@ -113,10 +113,10 @@ describe("heartbeat run scratch cleanup", () => {
 
     const result = buildHeartbeatRunScratchEnv({ TMPDIR: "/custom/tmp" }, scratch);
 
-    expect(result.env.PAPERCLIP_RUN_SCRATCH_DIR).toBe(scratch.dir);
+    expect(result.env.SOMA_ADP_RUN_SCRATCH_DIR).toBe(scratch.dir);
     expect(result.env.PAPERCLIP_TASK_SCRATCH_DIR).toBe(scratch.dir);
-    expect(result.env.PAPERCLIP_SCRATCH_DIR).toBe(scratch.dir);
-    expect(result.env.PAPERCLIP_TMPDIR).toBe(scratch.dir);
+    expect(result.env.SOMA_ADP_SCRATCH_DIR).toBe(scratch.dir);
+    expect(result.env.SOMA_ADP_TMPDIR).toBe(scratch.dir);
     expect(result.env.TMPDIR).toBeUndefined();
     expect(result.env.TEMP).toBe(scratch.dir);
     expect(result.env.TMP).toBe(scratch.dir);

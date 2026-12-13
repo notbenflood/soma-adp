@@ -1,4 +1,4 @@
-import type { PaperclipPluginManifestV1 } from "@paperclipai/plugin-sdk";
+import type { PaperclipPluginManifestV1 } from "@soma-adp/plugin-sdk";
 const manifest: PaperclipPluginManifestV1 = {
   id: "soma.project-task-tree", apiVersion: 1, version: "0.1.0", displayName: "Project task tree",
   description: "Persistent project, task and subtask navigation with native task controls.", author: "SOMA",

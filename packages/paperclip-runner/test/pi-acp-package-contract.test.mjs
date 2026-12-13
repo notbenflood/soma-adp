@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 // Optional test-only package location permits the isolated Pi branch to test
 // before the integration owner updates package.json and the shared lockfile.
-const packageJson = process.env.PAPERCLIP_TEST_PI_ACP_PACKAGE
+const packageJson = process.env.SOMA_ADP_TEST_PI_ACP_PACKAGE
   ?? createRequire(import.meta.url).resolve("pi-acp/package.json");
 const packageRoot = dirname(packageJson);
 const packageMetadata = JSON.parse(await readFile(packageJson, "utf8"));
@@ -37,9 +37,9 @@ async function fixture(t, extra = {}) {
     cwd: join(root, "workspace"), stdio: "pipe",
     env: {
       PATH: process.env.PATH, HOME: root, PI_CODING_AGENT_DIR: join(root, "agent"),
-      PAPERCLIP_ACPX_ISOLATED_CONTEXT: "1", PAPERCLIP_PI_READ_ONLY: "0",
-      PAPERCLIP_PI_NODE_EXECUTABLE: await realpath(process.execPath),
-      PAPERCLIP_PI_ENTRYPOINT: fakePi, PAPERCLIP_PI_EXTENSION_PATH: join(root, "extension.js"),
+      SOMA_ADP_ACPX_ISOLATED_CONTEXT: "1", SOMA_ADP_PI_READ_ONLY: "0",
+      SOMA_ADP_PI_NODE_EXECUTABLE: await realpath(process.execPath),
+      SOMA_ADP_PI_ENTRYPOINT: fakePi, SOMA_ADP_PI_EXTENSION_PATH: join(root, "extension.js"),
       ...extra,
     },
   });

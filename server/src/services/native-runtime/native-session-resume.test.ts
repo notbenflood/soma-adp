@@ -24,7 +24,7 @@ import {
   heartbeatRuns,
   issues,
   nativeRunResults,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { describe, expect, it, vi } from "vitest";
 const commandResolver = vi.hoisted(() => vi.fn((): string => { throw new Error("Fixture Codex command not configured"); }));
 vi.mock("../../../../packages/paperclip-runner/src/drivers/codex/codex-command.js", async (importOriginal) => ({
@@ -35,7 +35,7 @@ import {
   HarnessDriverBackend,
   createCodexTaskEnvelope,
   createRunnerdCodexTransport as createCapabilityRunnerdCodexTransport,
-} from "@paperclipai/paperclip-runner";
+} from "@soma-adp/runner";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,

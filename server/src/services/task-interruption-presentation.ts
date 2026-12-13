@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { agents, agentWakeupRequests, approvals, companies, heartbeatRuns, issueApprovals, issueRecoveryActions,
-  issues, issueTreeHoldMembers, issueTreeHolds, projects, type Db } from "@paperclipai/db";
-import type { TaskInterruptionPresentation } from "@paperclipai/shared";
+  issues, issueTreeHoldMembers, issueTreeHolds, projects, type Db } from "@soma-adp/db";
+import type { TaskInterruptionPresentation } from "@soma-adp/shared";
 import { isAiAuthenticationBlocked } from "./ai-auth-failure.js";
 import { readSystemRecovery } from "./system-recovery-state.js";
 

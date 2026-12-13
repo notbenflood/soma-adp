@@ -20,7 +20,7 @@ import type {
   SecretProviderDescriptor,
   SidebarBadges,
   WorkspaceRuntimeService,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import type { RunForIssue } from "@/api/activity";
 import type { LiveRunForIssue } from "@/api/heartbeats";
 
@@ -391,7 +391,7 @@ const storybookWorkspaceRuntime = {
       id: "typecheck-ui",
       name: "UI typecheck",
       kind: "job",
-      command: "pnpm --filter @paperclipai/ui typecheck",
+      command: "pnpm --filter @soma-adp/ui typecheck",
       cwd: ".",
     },
   ],
@@ -1507,7 +1507,7 @@ export const storybookSecrets: CompanySecret[] = [
     name: "OPENAI_API_KEY",
     provider: "local_encrypted",
     status: "active",
-    managedMode: "paperclip_managed",
+    managedMode: "soma_managed",
     externalRef: null,
     providerConfigId: null,
     providerMetadata: null,
@@ -1555,7 +1555,7 @@ export const storybookSecrets: CompanySecret[] = [
     name: "GITHUB_APP_PEM",
     provider: "local_encrypted",
     status: "disabled",
-    managedMode: "paperclip_managed",
+    managedMode: "soma_managed",
     externalRef: null,
     providerConfigId: null,
     providerMetadata: null,
@@ -1725,7 +1725,7 @@ export const storybookSecretProviderHealth = {
       status: "ok" as const,
       message: "Encryption key loaded; permissions OK.",
       warnings: [] as string[],
-      backupGuidance: ["Backup ~/.paperclip/instances/default/secrets/key separately from the database."],
+      backupGuidance: ["Backup ~/.soma-adp/instances/default/secrets/key separately from the database."],
     },
     {
       provider: "aws_secrets_manager" as const,

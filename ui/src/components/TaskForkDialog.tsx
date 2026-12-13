@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import type { Issue, IssueComment } from "@paperclipai/shared";
+import type { Issue, IssueComment } from "@soma-adp/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { issuesApi } from "../api/issues";
 import { Button } from "./ui/button";

@@ -114,8 +114,8 @@ sha256_text() {
 }
 
 initialize_helper_state() {
-  if [[ -n "${PAPERCLIP_HELPER_STATE_DIR:-}" ]]; then
-    operation_state_root="$PAPERCLIP_HELPER_STATE_DIR"
+  if [[ -n "${SOMA_ADP_HELPER_STATE_DIR:-}" ]]; then
+    operation_state_root="$SOMA_ADP_HELPER_STATE_DIR"
     mkdir -p -- "$operation_state_root"
     return
   fi
@@ -129,7 +129,7 @@ initialize_helper_state() {
     mode="$(stat -c '%a' "$operation_state_root" 2>/dev/null || stat -f '%Lp' "$operation_state_root" 2>/dev/null || true)"
   fi
   if [[ "$mode" != "700" || ! -w "$operation_state_root" ]]; then
-    printf 'Artifact helper requires a private writable state directory. Set PAPERCLIP_HELPER_STATE_DIR to a sandbox-writable directory outside the checkout.\n' >&2
+    printf 'Artifact helper requires a private writable state directory. Set SOMA_ADP_HELPER_STATE_DIR to a sandbox-writable directory outside the checkout.\n' >&2
     exit 1
   fi
 }
@@ -249,7 +249,7 @@ acquire_operation_lock() {
 
   umask 077
   initialize_helper_state
-  if [[ "${PAPERCLIP_HELPER_KERNEL_LOCK:-0}" == "1" ]]; then
+  if [[ "${SOMA_ADP_HELPER_KERNEL_LOCK:-0}" == "1" ]]; then
     if ! command -v flock >/dev/null 2>&1; then
       printf 'Artifact uploads in this sandbox require the flock utility.\n' >&2
       exit 1

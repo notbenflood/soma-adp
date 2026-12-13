@@ -1,4 +1,4 @@
-import type { ComposioAppAccount, ComposioAppSetupResult } from "@paperclipai/shared";
+import type { ComposioAppAccount, ComposioAppSetupResult } from "@soma-adp/shared";
 import { extractRemoteMcpPending } from "./remote-mcp-pending.js";
 import { unprocessable } from "../errors.js";
 

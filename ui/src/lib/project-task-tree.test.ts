@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SidebarIssue } from "@paperclipai/shared";
+import type { SidebarIssue } from "@soma-adp/shared";
 import { countTasks, sortProjectTasks, taskSignals, taskDot } from "../../../packages/plugins/plugin-superclip/src/ui/tree";
 function task(id: string, parentId: string | null = null, extra: Partial<SidebarIssue> = {}): SidebarIssue {
   return { id, companyId: "company", projectId: "project", parentId, title: id, identifier: id, status: "todo", priority: "medium", assigneeAgentId: null, assigneeUserId: null, updatedAt: new Date(0), hiddenAt: null, ...extra };

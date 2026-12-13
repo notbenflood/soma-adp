@@ -19,7 +19,7 @@ vi.mock("../services/environment-execution-target.js", () => ({
   resolveEnvironmentExecutionTransport: vi.fn().mockResolvedValue(null),
 }));
 
-vi.mock("@paperclipai/adapter-utils/execution-target", () => ({
+vi.mock("@soma-adp/adapter-utils/execution-target", () => ({
   adapterExecutionTargetToRemoteSpec: mockAdapterExecutionTargetToRemoteSpec,
 }));
 
@@ -65,7 +65,7 @@ import {
   environmentRunOrchestrator,
   EnvironmentRunError,
 } from "../services/environment-run-orchestrator.ts";
-import type { Environment, EnvironmentLease, ExecutionWorkspace } from "@paperclipai/shared";
+import type { Environment, EnvironmentLease, ExecutionWorkspace } from "@soma-adp/shared";
 import type { RealizedExecutionWorkspace } from "../services/workspace-runtime.ts";
 import type { EnvironmentRuntimeService } from "../services/environment-runtime.ts";
 

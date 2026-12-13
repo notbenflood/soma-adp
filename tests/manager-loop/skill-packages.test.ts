@@ -1,7 +1,7 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { companySkillService, PAPERCLIP_CORE_SKILL_KEYS } from "../../server/src/services/company-skills.js";
+import { companySkillService, SOMA_ADP_CORE_SKILL_KEYS } from "../../server/src/services/company-skills.js";
 import { startFixture, type Fixture } from "./fixture.js";
 
 let fixture: Fixture;
@@ -12,8 +12,8 @@ afterAll(async () => {
 });
 
 it("keeps role families out of the configured shared bundle and imports their exact leaves", async () => {
-  const root = join(process.env.PAPERCLIP_HOME!, "skills-fixture");
-  vi.stubEnv("PAPERCLIP_SKILLS_ROOT", root);
+  const root = join(process.env.SOMA_ADP_HOME!, "skills-fixture");
+  vi.stubEnv("SOMA_ADP_SKILLS_ROOT", root);
   const core = "---\nname: paperclip\n---\nShared workspace procedures.\n";
   const manager = "---\nname: review-task\n---\nManager review procedure.\n";
   const worker = "---\nname: submit-result\n---\nWorker submission procedure.\n";
@@ -32,7 +32,7 @@ it("keeps role families out of the configured shared bundle and imports their ex
   }
   const companyId = await fixture.company();
   const service = companySkillService(fixture.db);
-  const key = PAPERCLIP_CORE_SKILL_KEYS[0];
+  const key = SOMA_ADP_CORE_SKILL_KEYS[0];
   const discovered = await service.listFull(companyId);
   expect(discovered.map(skill => skill.key)).toEqual([key]);
   const shared = discovered[0]!;

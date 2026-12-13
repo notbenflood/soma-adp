@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { chmod, writeFile, symlink, mkdir, open } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { eq } from "drizzle-orm";
-import { agents, agentWakeupRequests, assets, documents, heartbeatRuns, issues, projects, routineDocuments, routines, runnerApiResponseReservations, companySkills, companyMemberships, principalPermissionGrants } from "@paperclipai/db";
+import { agents, agentWakeupRequests, assets, documents, heartbeatRuns, issues, projects, routineDocuments, routines, runnerApiResponseReservations, companySkills, companyMemberships, principalPermissionGrants } from "@soma-adp/db";
 import { initializeRunIdentity } from "../run-identity.js";
 import { beforeAll, afterAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { secretService } from "../secrets.js";
@@ -22,24 +22,24 @@ import { RUNNER_TOOL_RESULT_MAX_BYTES } from "./runner-tool-results.js";
 
 describe("runner API against real HTTP routes", () => {
   let server: Awaited<ReturnType<typeof startRunnerApiTestServer>>;
-  const oldSecret = process.env.PAPERCLIP_AGENT_JWT_SECRET;
-  const oldMasterKeyFile = process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE;
+  const oldSecret = process.env.SOMA_ADP_AGENT_JWT_SECRET;
+  const oldMasterKeyFile = process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE;
   beforeEach(() => {
     vi.stubEnv("PAPERCLIP_RUNNER_API_TOOLS_ENABLED", undefined);
     vi.stubEnv("PAPERCLIP_RUNNER_API_TOOLS_COMPANY_IDS", undefined);
   });
   afterEach(() => vi.unstubAllEnvs());
   beforeAll(async () => {
-    process.env.PAPERCLIP_AGENT_JWT_SECRET = randomUUID();
+    process.env.SOMA_ADP_AGENT_JWT_SECRET = randomUUID();
     server = await startRunnerApiTestServer();
-    process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE = join(server.root, "master.key");
+    process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE = join(server.root, "master.key");
   }, 60_000);
   afterAll(async () => {
     await server?.close();
-    if (oldMasterKeyFile === undefined) delete process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE;
-    else process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE = oldMasterKeyFile;
-    if (oldSecret === undefined) delete process.env.PAPERCLIP_AGENT_JWT_SECRET;
-    else process.env.PAPERCLIP_AGENT_JWT_SECRET = oldSecret;
+    if (oldMasterKeyFile === undefined) delete process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE;
+    else process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE = oldMasterKeyFile;
+    if (oldSecret === undefined) delete process.env.SOMA_ADP_AGENT_JWT_SECRET;
+    else process.env.SOMA_ADP_AGENT_JWT_SECRET = oldSecret;
   });
 
   it.each(["standard", "low_trust_review"])("delivers oversized assigned results without repeating the action (%s)", async trust => {
@@ -98,7 +98,7 @@ describe("runner API against real HTTP routes", () => {
       arguments: { artifactId: result.artifact.artifactId } })).rejects.toThrow("binding_not_authorized");
   });
 
-  it.skipIf(!process.env.PAPERCLIP_REQUIRE_RUNNER_API_INTEGRATION && !existsSync(defaultCapabilityRunnerdBinary())).each(["current", "legacy_http"])("runs runnerd → PRP → authority → actual authenticated HTTP (%s receipt)", async (receiptFormat) => {
+  it.skipIf(!process.env.SOMA_ADP_REQUIRE_RUNNER_API_INTEGRATION && !existsSync(defaultCapabilityRunnerdBinary())).each(["current", "legacy_http"])("runs runnerd → PRP → authority → actual authenticated HTTP (%s receipt)", async (receiptFormat) => {
     const fixture = await server.fixture();
     const provider = join(server.root, `scripted-api-provider-${receiptFormat}.mjs`);
     await writeFile(provider, `#!${process.execPath}
@@ -461,8 +461,8 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
 
   it("creates and reads secret proposals while preserving redaction and board review", async () => {
     const fixture = await server.fixture();
-    const keyFile = process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE;
-    process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE = join(server.root, "proposal-master.key");
+    const keyFile = process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE;
+    process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE = join(server.root, "proposal-master.key");
     try {
       const args = { operationId: "POST /api/agents/me/secret-proposals", body: {
         kind: "secret", name: "parity/example", value: "disposable-parity-secret", justification: "Test existing agent REST permission",
@@ -479,8 +479,8 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
       const [run] = await server.db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, fixture.runId));
       expect(JSON.stringify(run.resultJson)).not.toContain(args.body.value);
     } finally {
-      if (keyFile === undefined) delete process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE;
-      else process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE = keyFile;
+      if (keyFile === undefined) delete process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE;
+      else process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE = keyFile;
     }
   });
 

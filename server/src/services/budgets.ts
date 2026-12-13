@@ -1,6 +1,6 @@
-import { addCents, compareCents, normalizeCents } from "@paperclipai/shared";
+import { addCents, compareCents, normalizeCents } from "@soma-adp/shared";
 import { and, desc, eq, inArray, sql, or, isNull } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   agents,
@@ -12,7 +12,7 @@ import {
   costEvents,
   heartbeatRuns,
   projects,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import type {
   BudgetIncident,
   BudgetIncidentResolutionInput,
@@ -25,7 +25,7 @@ import type {
   BudgetScopeType,
   BudgetThresholdType,
   BudgetWindowKind,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { HttpError, notFound, unprocessable } from "../errors.js";
 import { logger } from "../middleware/logger.js";
 import { withAccountingTransaction } from "./accounting-transaction.js";

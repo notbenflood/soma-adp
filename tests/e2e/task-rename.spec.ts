@@ -4,9 +4,9 @@ import { preview, type PreviewServer } from "../../ui/node_modules/vite/dist/nod
 
 // Real built application, DOM, routing, menus, CSS, dialogs and HTTP client.
 // The API is a deterministic in-memory fixture; no live task is changed.
-// Build first: pnpm --filter @paperclipai/ui build
+// Build first: pnpm --filter @soma-adp/ui build
 // Run: playwright test --config tests/e2e/playwright-task-rename.config.ts
-// Set PAPERCLIP_PLAYWRIGHT_EXECUTABLE only to select an existing browser binary.
+// Set SOMA_ADP_PLAYWRIGHT_EXECUTABLE only to select an existing browser binary.
 let server: PreviewServer;
 let origin: string;
 const company = { id: "fixture-company", name: "Rename acceptance", issuePrefix: "RNAME", status: "active", budgetMonthlyCents: 0, spentMonthlyCents: 0, requireBoardApprovalForNewAgents: false, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" };

@@ -3,7 +3,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { AgentRoleSummary } from "@paperclipai/shared";
+import type { AgentRoleSummary } from "@soma-adp/shared";
 import { expect, it, vi } from "vitest";
 import { AgentRoles } from "./AgentRoles";
 import { queryKeys } from "@/lib/queryKeys";

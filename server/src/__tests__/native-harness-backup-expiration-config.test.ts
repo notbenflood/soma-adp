@@ -7,9 +7,9 @@ describe("native harness backup expiration config parsing", () => {
   });
 
   it("is enabled for issues closed seven days by default", () => {
-    vi.stubEnv("PAPERCLIP_NATIVE_HARNESS_BACKUP_EXPIRATION_ENABLED", undefined);
-    vi.stubEnv("PAPERCLIP_NATIVE_HARNESS_BACKUP_EXPIRATION_DRY_RUN", undefined);
-    vi.stubEnv("PAPERCLIP_NATIVE_HARNESS_BACKUP_EXPIRATION_DAYS", undefined);
+    vi.stubEnv("SOMA_ADP_NATIVE_HARNESS_BACKUP_EXPIRATION_ENABLED", undefined);
+    vi.stubEnv("SOMA_ADP_NATIVE_HARNESS_BACKUP_EXPIRATION_DRY_RUN", undefined);
+    vi.stubEnv("SOMA_ADP_NATIVE_HARNESS_BACKUP_EXPIRATION_DAYS", undefined);
     expect(loadConfig()).toMatchObject({
       nativeHarnessBackupExpirationEnabled: true,
       nativeHarnessBackupExpirationDryRun: false,
@@ -18,9 +18,9 @@ describe("native harness backup expiration config parsing", () => {
   });
 
   it("accepts explicit controls", () => {
-    vi.stubEnv("PAPERCLIP_NATIVE_HARNESS_BACKUP_EXPIRATION_ENABLED", "false");
-    vi.stubEnv("PAPERCLIP_NATIVE_HARNESS_BACKUP_EXPIRATION_DRY_RUN", "true");
-    vi.stubEnv("PAPERCLIP_NATIVE_HARNESS_BACKUP_EXPIRATION_DAYS", "3");
+    vi.stubEnv("SOMA_ADP_NATIVE_HARNESS_BACKUP_EXPIRATION_ENABLED", "false");
+    vi.stubEnv("SOMA_ADP_NATIVE_HARNESS_BACKUP_EXPIRATION_DRY_RUN", "true");
+    vi.stubEnv("SOMA_ADP_NATIVE_HARNESS_BACKUP_EXPIRATION_DAYS", "3");
     expect(loadConfig()).toMatchObject({
       nativeHarnessBackupExpirationEnabled: false,
       nativeHarnessBackupExpirationDryRun: true,
@@ -29,12 +29,12 @@ describe("native harness backup expiration config parsing", () => {
   });
 
   it.each(["", "-1", "many"])("falls back to seven days for %j", (value) => {
-    vi.stubEnv("PAPERCLIP_NATIVE_HARNESS_BACKUP_EXPIRATION_DAYS", value);
+    vi.stubEnv("SOMA_ADP_NATIVE_HARNESS_BACKUP_EXPIRATION_DAYS", value);
     expect(loadConfig()).toMatchObject({ nativeHarnessBackupExpirationDays: 7 });
   });
 
   it("never expires sooner than one day", () => {
-    vi.stubEnv("PAPERCLIP_NATIVE_HARNESS_BACKUP_EXPIRATION_DAYS", "0");
+    vi.stubEnv("SOMA_ADP_NATIVE_HARNESS_BACKUP_EXPIRATION_DAYS", "0");
     expect(loadConfig()).toMatchObject({ nativeHarnessBackupExpirationDays: 1 });
   });
 });

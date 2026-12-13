@@ -111,7 +111,7 @@ for (const journey of [
   }, testInfo) => {
     test.setTimeout(180_000);
     test.skip(
-      journey === "restart" && !process.env.PAPERCLIP_REVIEW_RESTART_FILE,
+      journey === "restart" && !process.env.SOMA_ADP_REVIEW_RESTART_FILE,
       "Use connection-reviews.config.ts for controlled server restart",
     );
     let suppressReviewEvents = journey === "decline";
@@ -238,7 +238,7 @@ for (const journey of [
         queue.getByRole("button", { name: "Decline", exact: true }),
       ).toBeVisible({ timeout: 20_000 });
       if (journey === "restart") {
-        const control = process.env.PAPERCLIP_REVIEW_RESTART_FILE!;
+        const control = process.env.SOMA_ADP_REVIEW_RESTART_FILE!;
         const token = String(Date.now());
         await writeFile(control, `restart:${token}`);
         await expect

@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
-import { toolApplications, toolActionRequests, toolCatalogEntries, toolConnections, toolInvocations } from "@paperclipai/db";
-import type { ToolActionRequestListItem, ToolActionRequestStatus } from "@paperclipai/shared";
+import type { Db } from "@soma-adp/db";
+import { toolApplications, toolActionRequests, toolCatalogEntries, toolConnections, toolInvocations } from "@soma-adp/db";
+import type { ToolActionRequestListItem, ToolActionRequestStatus } from "@soma-adp/shared";
 import { readSignedToolArgumentsPayload, TOOL_ACTION_REQUEST_SIGNING_GRACE_MS } from "../../tool-content-guards.js";
 import { toToolActionRequest } from "./projection.js";
 /** Pending requests stay hidden until signing completes; invalid signatures are cancelled. */

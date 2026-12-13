@@ -21,9 +21,9 @@ import {
   issueThreadInteractions,
   issues,
   nativeRunFinalizations,
-} from "@paperclipai/db";
-import type { PrpEvent } from "@paperclipai/paperclip-runner";
-import { respondIssueThreadInteractionSchema } from "@paperclipai/shared";
+} from "@soma-adp/db";
+import type { PrpEvent } from "@soma-adp/runner";
+import { respondIssueThreadInteractionSchema } from "@soma-adp/shared";
 
 import {
   getEmbeddedPostgresTestSupport,

@@ -4,7 +4,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import express from "express";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDb, instanceSettings } from "@paperclipai/db";
+import { createDb, instanceSettings } from "@soma-adp/db";
 import {
   applyCloudRuntimeIdentityAssertion,
   CLOUD_RUNTIME_IDENTITY_AUDIENCE,
@@ -95,8 +95,8 @@ describeEmbeddedPostgres("Cloud runtime identity", () => {
     process.env.PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN = "test-tenant-server-token";
     process.env.PAPERCLIP_CLOUD_STACK_ID = STACK_ID;
     process.env.PAPERCLIP_CLOUD_API_ORIGIN = "https://my-staging.paperclip.app";
-    process.env.PAPERCLIP_PUBLIC_URL = POOL_ORIGIN;
-    process.env.PAPERCLIP_AUTH_PUBLIC_BASE_URL = POOL_ORIGIN;
+    process.env.SOMA_ADP_PUBLIC_URL = POOL_ORIGIN;
+    process.env.SOMA_ADP_AUTH_PUBLIC_BASE_URL = POOL_ORIGIN;
     process.env.PAPERCLIP_API_URL = POOL_ORIGIN;
     process.env.PAPERCLIP_PRIMARY_HOST = "pool-123.staging.paperclip.app";
     process.env.PAPERCLIP_STACK_SLUG = "pool-123";
@@ -115,8 +115,8 @@ describeEmbeddedPostgres("Cloud runtime identity", () => {
       "PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN",
       "PAPERCLIP_CLOUD_STACK_ID",
       "PAPERCLIP_CLOUD_API_ORIGIN",
-      "PAPERCLIP_PUBLIC_URL",
-      "PAPERCLIP_AUTH_PUBLIC_BASE_URL",
+      "SOMA_ADP_PUBLIC_URL",
+      "SOMA_ADP_AUTH_PUBLIC_BASE_URL",
       "PAPERCLIP_API_URL",
       "PAPERCLIP_PRIMARY_HOST",
       "PAPERCLIP_STACK_SLUG",
@@ -149,8 +149,8 @@ describeEmbeddedPostgres("Cloud runtime identity", () => {
     expect(applied.canonicalOrigin).toBe(CANONICAL_ORIGIN);
     expect(getCloudRuntimeIdentity()?.stackSlug).toBe("gonzo");
     expect(runtimePublicOrigin()).toBe(CANONICAL_ORIGIN);
-    expect(process.env.PAPERCLIP_PUBLIC_URL).toBe(CANONICAL_ORIGIN);
-    expect(process.env.PAPERCLIP_AUTH_PUBLIC_BASE_URL).toBe(CANONICAL_ORIGIN);
+    expect(process.env.SOMA_ADP_PUBLIC_URL).toBe(CANONICAL_ORIGIN);
+    expect(process.env.SOMA_ADP_AUTH_PUBLIC_BASE_URL).toBe(CANONICAL_ORIGIN);
     expect(process.env.PAPERCLIP_API_URL).toBe(CANONICAL_ORIGIN);
     expect(process.env.PAPERCLIP_PRIMARY_HOST).toBe("gonzo.staging.paperclip.app");
     expect(process.env.PAPERCLIP_STACK_SLUG).toBe("gonzo");
@@ -247,7 +247,7 @@ describeEmbeddedPostgres("Cloud runtime identity", () => {
     expect(execute).toHaveBeenCalledOnce();
     expect((await request(app).get("/api/health").set("x-paperclip-cloud-runtime-identity", signed)).status).toBe(200);
     resetCloudRuntimeIdentityForTests();
-    process.env.PAPERCLIP_PUBLIC_URL = POOL_ORIGIN;
+    process.env.SOMA_ADP_PUBLIC_URL = POOL_ORIGIN;
     await initializeCloudRuntimeIdentity(db);
     expect((await createCloudWarmStandby(db, env))()).toBe(false);
   });
@@ -255,8 +255,8 @@ describeEmbeddedPostgres("Cloud runtime identity", () => {
   it("restores the canonical identity before consumers read stale startup variables", async () => {
     await applyCloudRuntimeIdentityAssertion({ db, compactJws: assertion(), now: NOW });
     resetCloudRuntimeIdentityForTests();
-    process.env.PAPERCLIP_PUBLIC_URL = POOL_ORIGIN;
-    process.env.PAPERCLIP_AUTH_PUBLIC_BASE_URL = POOL_ORIGIN;
+    process.env.SOMA_ADP_PUBLIC_URL = POOL_ORIGIN;
+    process.env.SOMA_ADP_AUTH_PUBLIC_BASE_URL = POOL_ORIGIN;
     process.env.PAPERCLIP_API_URL = POOL_ORIGIN;
 
     await initializeCloudRuntimeIdentity(db);
@@ -268,8 +268,8 @@ describeEmbeddedPostgres("Cloud runtime identity", () => {
   it("accepts the identical claim after a restart with already-aligned provider variables", async () => {
     await applyCloudRuntimeIdentityAssertion({ db, compactJws: assertion(), now: NOW });
     resetCloudRuntimeIdentityForTests();
-    process.env.PAPERCLIP_PUBLIC_URL = CANONICAL_ORIGIN;
-    process.env.PAPERCLIP_AUTH_PUBLIC_BASE_URL = CANONICAL_ORIGIN;
+    process.env.SOMA_ADP_PUBLIC_URL = CANONICAL_ORIGIN;
+    process.env.SOMA_ADP_AUTH_PUBLIC_BASE_URL = CANONICAL_ORIGIN;
     process.env.PAPERCLIP_API_URL = CANONICAL_ORIGIN;
     await initializeCloudRuntimeIdentity(db);
 

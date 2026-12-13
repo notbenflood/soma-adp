@@ -1,14 +1,14 @@
 {
-  "name": "@paperclipai/adapter-cursor-cloud",
+  "name": "@soma-adp/adapter-cursor-cloud",
   "version": "0.3.1",
   "license": "MIT",
-  "homepage": "https://github.com/paperclipai/paperclip",
+  "homepage": "https://github.com/notbenflood/soma-adp",
   "bugs": {
-    "url": "https://github.com/paperclipai/paperclip/issues"
+    "url": "https://github.com/notbenflood/soma-adp/issues"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/paperclipai/paperclip",
+    "url": "https://github.com/notbenflood/soma-adp",
     "directory": "packages/adapters/cursor-cloud"
   },
   "type": "module",
@@ -51,7 +51,7 @@
   },
   "dependencies": {
     "@cursor/sdk": "^1.3.1",
-    "@paperclipai/adapter-utils": "workspace:*",
+    "@soma-adp/adapter-utils": "workspace:*",
     "picocolors": "^1.1.1"
   },
   "devDependencies": {

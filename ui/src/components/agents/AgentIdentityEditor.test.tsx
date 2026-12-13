@@ -3,7 +3,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AGENT_PALETTE_IDS, appearanceForPalette, type Agent } from "@paperclipai/shared";
+import { AGENT_PALETTE_IDS, appearanceForPalette, type Agent } from "@soma-adp/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentsApi } from "@/api/agents";
 import { AgentIdentityEditor } from "./AgentIdentityEditor";

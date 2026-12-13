@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { ADAPTER_AGNOSTIC_KEYS, AGENT_ROLES, AGENT_ROLE_LABELS, agentHarnessType, isAiConnectionCompatible, paperclipRunnerProfileForHarness, type Agent, type AiConnectionBinding } from "@paperclipai/shared";
-import { DEFAULT_CURSOR_LOCAL_MODEL } from "@paperclipai/adapter-cursor-local";
-import { DEFAULT_GEMINI_LOCAL_MODEL } from "@paperclipai/adapter-gemini-local";
-import { DEFAULT_KIMI_LOCAL_MODEL, KIMI_SUPPORTED_EFFORTS } from "@paperclipai/adapter-kimi-local";
-import { DEFAULT_OPENCODE_LOCAL_MODEL } from "@paperclipai/adapter-opencode-local";
+import { ADAPTER_AGNOSTIC_KEYS, AGENT_ROLES, AGENT_ROLE_LABELS, agentHarnessType, isAiConnectionCompatible, paperclipRunnerProfileForHarness, type Agent, type AiConnectionBinding } from "@soma-adp/shared";
+import { DEFAULT_CURSOR_LOCAL_MODEL } from "@soma-adp/adapter-cursor-local";
+import { DEFAULT_GEMINI_LOCAL_MODEL } from "@soma-adp/adapter-gemini-local";
+import { DEFAULT_KIMI_LOCAL_MODEL, KIMI_SUPPORTED_EFFORTS } from "@soma-adp/adapter-kimi-local";
+import { DEFAULT_OPENCODE_LOCAL_MODEL } from "@soma-adp/adapter-opencode-local";
 import { getAdapterDisplay, getAdapterLabel } from "@/adapters/adapter-display-registry";
 import { adaptersApi } from "@/api/adapters";
 import { agentsApi } from "@/api/agents";

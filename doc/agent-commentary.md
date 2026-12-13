@@ -127,15 +127,15 @@ and specify a Linux amd64 runner built from this checkout:
 
 ```sh
 pnpm --dir packages/plugins/sandbox-providers/daytona install --frozen-lockfile
-PAPERCLIP_LIVE_ENVIRONMENT=daytona \
-PAPERCLIP_LIVE_DAYTONA_ENV_FILE=/path/to/private.env \
-PAPERCLIP_LIVE_LINUX_RUNNER=/path/to/linux-amd64/paperclip-runnerd \
-PAPERCLIP_LIVE_EVIDENCE_PATH=/tmp/commentary-evidence.json \
+SOMA_ADP_LIVE_ENVIRONMENT=daytona \
+SOMA_ADP_LIVE_DAYTONA_ENV_FILE=/path/to/private.env \
+SOMA_ADP_LIVE_LINUX_RUNNER=/path/to/linux-amd64/paperclip-runnerd \
+SOMA_ADP_LIVE_EVIDENCE_PATH=/tmp/commentary-evidence.json \
 node cli/node_modules/tsx/dist/cli.mjs server/scripts/verify-agent-commentary-live.ts
 ```
 
 The private env file needs only `DAYTONA_API_KEY` and
-`PAPERCLIP_E2E_DAYTONA_IMAGE` (`...@sha256:...`). Alternatively, export those
+`SOMA_ADP_E2E_DAYTONA_IMAGE` (`...@sha256:...`). Alternatively, export those
 variables directly. A positional `legacy` or `native` argument selects one path.
 For a current Linux runner, add an export stage to a temporary copy of the root
 Dockerfile and build it with `--platform linux/amd64 --target commentary-runner-export

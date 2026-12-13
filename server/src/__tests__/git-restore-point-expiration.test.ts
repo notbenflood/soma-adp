@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
-import { agents, companies, createDb, executionWorkspaceRestorePoints, executionWorkspaces, heartbeatRuns, issueComments, issues } from "@paperclipai/db";
+import { agents, companies, createDb, executionWorkspaceRestorePoints, executionWorkspaces, heartbeatRuns, issueComments, issues } from "@soma-adp/db";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { materializeIsolatedRemoteWorkspaceSource } from "../services/isolated-remote-workspace-source.js";
 import { ensurePersistedExecutionWorkspaceAvailable, realizeExecutionWorkspace } from "../services/workspace-runtime.js";
@@ -28,15 +28,15 @@ describeEmbeddedPostgres("git restore point expiration", () => {
   let db: ReturnType<typeof createDb>;
   let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
   let root: string;
-  const previousHome = process.env.PAPERCLIP_HOME;
-  const previousInstance = process.env.PAPERCLIP_INSTANCE_ID;
+  const previousHome = process.env.SOMA_ADP_HOME;
+  const previousInstance = process.env.SOMA_ADP_INSTANCE_ID;
   beforeAll(async () => {
     database = await startEmbeddedPostgresTestDatabase("git-restore-point-expiration-");
     db = createDb(database.connectionString);
     root = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-restore-point-expiration-"));
-    process.env.PAPERCLIP_HOME = path.join(root, "home");
-    process.env.PAPERCLIP_INSTANCE_ID = "default";
-    vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+    process.env.SOMA_ADP_HOME = path.join(root, "home");
+    process.env.SOMA_ADP_INSTANCE_ID = "default";
+    vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
   });
   afterEach(async () => {
     await db.delete(executionWorkspaceRestorePoints);
@@ -44,8 +44,8 @@ describeEmbeddedPostgres("git restore point expiration", () => {
   });
   afterAll(async () => {
     vi.unstubAllEnvs();
-    if (previousHome === undefined) delete process.env.PAPERCLIP_HOME; else process.env.PAPERCLIP_HOME = previousHome;
-    if (previousInstance === undefined) delete process.env.PAPERCLIP_INSTANCE_ID; else process.env.PAPERCLIP_INSTANCE_ID = previousInstance;
+    if (previousHome === undefined) delete process.env.SOMA_ADP_HOME; else process.env.SOMA_ADP_HOME = previousHome;
+    if (previousInstance === undefined) delete process.env.SOMA_ADP_INSTANCE_ID; else process.env.SOMA_ADP_INSTANCE_ID = previousInstance;
     await db.$client.end({ timeout: 1 }); await database.cleanup(); await fs.rm(root, { recursive: true, force: true });
   });
 

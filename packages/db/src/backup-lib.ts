@@ -305,7 +305,7 @@ async function runPgDumpBackup(opts: {
   backupFile: string;
   connectTimeout: number;
 }): Promise<void> {
-  const pgDumpBin = process.env.PAPERCLIP_PG_DUMP_PATH || "pg_dump";
+  const pgDumpBin = process.env.SOMA_ADP_PG_DUMP_PATH || "pg_dump";
   const child = spawn(
     pgDumpBin,
     [
@@ -336,7 +336,7 @@ async function runPgDumpBackup(opts: {
 }
 
 async function restoreWithPsql(opts: RunDatabaseRestoreOptions, connectTimeout: number): Promise<void> {
-  const psqlBin = process.env.PAPERCLIP_PSQL_PATH || "psql";
+  const psqlBin = process.env.SOMA_ADP_PSQL_PATH || "psql";
   const child = spawn(
     psqlBin,
     [

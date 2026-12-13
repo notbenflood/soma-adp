@@ -1,4 +1,4 @@
-import type { Db, issues } from "@paperclipai/db";
+import type { Db, issues } from "@soma-adp/db";
 import type { ReviewScope } from "./manager-task-scope.js";
 import { persistNativeStatusWakeIntent } from "./native-runtime/status-decision-committer.js";
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { materializePaperclipSkillCopy } from '@paperclipai/adapter-utils/server-utils';
+import { materializePaperclipSkillCopy } from '@soma-adp/adapter-utils/server-utils';
 import { repositorySkillProjection } from '../services/skill-repository-package.js';
 import { snapshotFile, skillFileBytes } from '../services/skill-snapshot.js';
 

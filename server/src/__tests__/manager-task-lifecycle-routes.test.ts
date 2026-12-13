@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   activityLog, agentWakeupRequests, agents, companies, createDb, documentRevisions, documents,
   heartbeatRuns, issueDocuments, issueThreadInteractions, issues, companyMemberships, principalPermissionGrants,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { issueRoutes } from "../routes/issues.js";
 import { accessService } from "../services/access.js";
 import { errorHandler } from "../middleware/index.js";
@@ -26,7 +26,7 @@ vi.mock("../services/heartbeat.js", async importOriginal => {
   };
 });
 
-const fixturePort = process.env.PAPERCLIP_MANAGER_TASK_LIFECYCLE_FIXTURE_PORT;
+const fixturePort = process.env.SOMA_ADP_MANAGER_TASK_LIFECYCLE_FIXTURE_PORT;
 if (fixturePort !== undefined && (!/^\d{1,5}$/.test(fixturePort) || Number(fixturePort) < 1 || Number(fixturePort) > 65_535)) {
   throw new Error("Invalid local lifecycle fixture port");
 }

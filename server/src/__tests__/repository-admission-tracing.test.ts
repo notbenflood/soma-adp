@@ -6,8 +6,8 @@ import { promisify } from "node:util";
 import { context, trace } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider, type ReadableSpan, type SpanProcessor } from "@opentelemetry/sdk-trace";
-import { withDirectoryPublicationLock } from "@paperclipai/adapter-utils/workspace-restore-merge";
-import { companyMemberships, createDb, executionWorkspaceRepositories, executionWorkspaces, issues, projects, projectWorkspaces, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@paperclipai/db";
+import { withDirectoryPublicationLock } from "@soma-adp/adapter-utils/workspace-restore-merge";
+import { companyMemberships, createDb, executionWorkspaceRepositories, executionWorkspaces, issues, projects, projectWorkspaces, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@soma-adp/db";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRunPreparationTiming, withRunExecutionTiming } from "../services/execution-preparation-timing.js";
@@ -42,9 +42,9 @@ const support = await getEmbeddedPostgresTestSupport();
 
   beforeEach(async () => {
     vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector.test");
-    vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", "enforce");
-    vi.stubEnv("PAPERCLIP_HOME", path.join(directory, "home"));
-    vi.stubEnv("PAPERCLIP_INSTANCE_ID", "admission-tracing");
+    vi.stubEnv("SOMA_ADP_ISSUE_PRIVACY_MODE", "enforce");
+    vi.stubEnv("SOMA_ADP_HOME", path.join(directory, "home"));
+    vi.stubEnv("SOMA_ADP_INSTANCE_ID", "admission-tracing");
     catalog.list.mockClear();
     started = [];
     lifecycle = [];

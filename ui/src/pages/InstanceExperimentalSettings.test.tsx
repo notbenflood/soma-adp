@@ -4,11 +4,11 @@ import { flushSync } from "react-dom";
 import { MemoryRouter } from "react-router-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { INSTANCE_FEATURE_KEYS } from "@paperclipai/shared";
+import { INSTANCE_FEATURE_KEYS } from "@soma-adp/shared";
 import type {
   InstanceExperimentalSettings as InstanceExperimentalSettingsPayload,
   InstanceExperimentalSettingsWithManaged,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InstanceExperimentalSettings } from "./InstanceExperimentalSettings";
 import { queryKeys } from "../lib/queryKeys";
@@ -60,7 +60,7 @@ const DECISIONS_TOGGLE_SELECTOR =
   'button[aria-label="Toggle decisions experimental setting"]';
 const SERVER_INFO_TOGGLE_SELECTOR =
   'button[aria-label="Toggle server info debug view experimental setting"]';
-const PAPERCLIP_DEVELOPER_MODE_TOGGLE_SELECTOR =
+const SOMA_ADP_DEVELOPER_MODE_TOGGLE_SELECTOR =
   'button[aria-label="Toggle Soma ADP developer mode experimental setting"]';
 const BUILT_IN_AGENTS_TOGGLE_SELECTOR =
   'button[aria-label="Toggle built-in agents experimental setting"]';
@@ -723,7 +723,7 @@ describe("InstanceExperimentalSettings — Conference Room Chat card (PAP-11233)
     expect(container.textContent).toContain("including Honeycomb trace queries on run pages");
 
     const toggle = container.querySelector<HTMLButtonElement>(
-      PAPERCLIP_DEVELOPER_MODE_TOGGLE_SELECTOR,
+      SOMA_ADP_DEVELOPER_MODE_TOGGLE_SELECTOR,
     );
     expect(toggle?.getAttribute("aria-checked")).toBe("false");
 

@@ -18,11 +18,11 @@ import type {
   IssueDocument,
   IssueDocumentSummary,
   IssueWorkProduct,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import type {
   PaperclipQuestionResponse,
   PaperclipQuestionSet,
-} from "@paperclipai/adapter-utils";
+} from "@soma-adp/adapter-utils";
 
 export type { PaperclipQuestionResponse, PaperclipQuestionSet };
 

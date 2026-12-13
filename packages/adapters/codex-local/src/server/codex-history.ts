@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants, promises as fs } from "node:fs";
 import path from "node:path";
 import { DatabaseSync, backup } from "node:sqlite";
-import { withDirectoryMergeLock } from "@paperclipai/adapter-utils/workspace-restore-merge";
+import { withDirectoryMergeLock } from "@soma-adp/adapter-utils/workspace-restore-merge";
 
 const MAX_BYTES = 128 * 1024 * 1024;
 const MAX_FILES = 2048;
@@ -261,7 +261,7 @@ export async function importCodexCheckpointRollout(input: {
     } finally { await fs.rm(pending, { force: true }); }
     await sync(parent);
     return destination;
-  }, { ...process.env, PAPERCLIP_HOME: input.root, PAPERCLIP_INSTANCE_ID: "history" });
+  }, { ...process.env, SOMA_ADP_HOME: input.root, SOMA_ADP_INSTANCE_ID: "history" });
 }
 
 export async function withCodexHistory<T>(input: {
@@ -417,7 +417,7 @@ export async function withCodexHistory<T>(input: {
         throw new CodexHistoryFailure({ ...metadata, candidateRetained });
       }
     } });
-  }, { ...process.env, PAPERCLIP_HOME: input.root, PAPERCLIP_INSTANCE_ID: "history" });
+  }, { ...process.env, SOMA_ADP_HOME: input.root, SOMA_ADP_INSTANCE_ID: "history" });
 }
 
 /** Verify a committed checkpoint on a disposable history-only copy. Never
@@ -452,5 +452,5 @@ export async function withVerifiedCodexHistoryCheckpoint<T>(input: { root: strin
       await verifyAndRebase(scratch, receipt.home, input.sessionId);
       return await operation({ receiptHash: digest(raw), scope, sessionId: receipt.sessionId });
     } finally { await fs.rm(scratch, { recursive: true, force: true }); }
-  }, { ...process.env, PAPERCLIP_HOME: input.root, PAPERCLIP_INSTANCE_ID: "history" });
+  }, { ...process.env, SOMA_ADP_HOME: input.root, SOMA_ADP_INSTANCE_ID: "history" });
 }

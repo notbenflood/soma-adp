@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import type { AgentAppearance, AgentLifecycleState, AgentLifecycleOperation } from "@paperclipai/shared";
+import type { AgentAppearance, AgentLifecycleState, AgentLifecycleOperation } from "@soma-adp/shared";
 import {
   type AnyPgColumn,
   check,

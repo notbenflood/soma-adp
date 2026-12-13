@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { readCodexToml } from "@paperclipai/adapter-utils/codex-toml";
-import { asString, parseObject } from "@paperclipai/adapter-utils/server-utils";
+import { readCodexToml } from "@soma-adp/adapter-utils/codex-toml";
+import { asString, parseObject } from "@soma-adp/adapter-utils/server-utils";
 import type { ManagedCodexMcpGateway } from "./codex-home.js";
 
 export type NativeCodexSettings = {
@@ -70,7 +70,7 @@ export async function prepareNativeCodexSettings(input: {
     let suffix = 2;
     while (reserved.has(name) || gateways.has(name)) name = `paperclip-${base}-${suffix++}`;
     const url = new URL(gateway.endpointPath, input.apiBaseUrl).toString();
-    const key = `PAPERCLIP_NATIVE_CODEX_MCP_TOKEN_${index}`;
+    const key = `SOMA_ADP_NATIVE_CODEX_MCP_TOKEN_${index}`;
     env[key] = gateway.bearerToken;
     gateways.set(name, url);
     string(`mcp_servers.${name}.url`, url);

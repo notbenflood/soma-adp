@@ -317,14 +317,14 @@ export function buildWorktreeEnvEntries(
   branding?: WorktreeUiBranding,
 ): Record<string, string> {
   return {
-    PAPERCLIP_HOME: paths.homeDir,
-    PAPERCLIP_INSTANCE_ID: paths.instanceId,
-    PAPERCLIP_CONFIG: paths.configPath,
-    PAPERCLIP_CONTEXT: paths.contextPath,
-    PAPERCLIP_IN_WORKTREE: "true",
-    PAPERCLIP_DB_BACKUP_ENABLED: "false",
-    ...(branding?.name ? { PAPERCLIP_WORKTREE_NAME: branding.name } : {}),
-    ...(branding?.color ? { PAPERCLIP_WORKTREE_COLOR: branding.color } : {}),
+    SOMA_ADP_HOME: paths.homeDir,
+    SOMA_ADP_INSTANCE_ID: paths.instanceId,
+    SOMA_ADP_CONFIG: paths.configPath,
+    SOMA_ADP_CONTEXT: paths.contextPath,
+    SOMA_ADP_IN_WORKTREE: "true",
+    SOMA_ADP_DB_BACKUP_ENABLED: "false",
+    ...(branding?.name ? { SOMA_ADP_WORKTREE_NAME: branding.name } : {}),
+    ...(branding?.color ? { SOMA_ADP_WORKTREE_COLOR: branding.color } : {}),
   };
 }
 

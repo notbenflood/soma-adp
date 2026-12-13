@@ -57,7 +57,7 @@ function skill(overrides: Record<string, unknown> = {}) {
 
 function catalogSkill(overrides: Record<string, unknown> = {}) {
   return {
-    id: "paperclipai:bundled:software-development:github-pr-workflow",
+    id: "soma-adp:bundled:software-development:github-pr-workflow",
     key: "paperclipai/bundled/software-development/github-pr-workflow",
     kind: "bundled",
     category: "software-development",
@@ -250,7 +250,7 @@ describe("skills CLI commands", () => {
     );
     const rendered = logSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
     expect(rendered).toContain("id");
-    expect(rendered).toContain("paperclipai:bundled:software-development:github-pr-workflow");
+    expect(rendered).toContain("soma-adp:bundled:software-development:github-pr-workflow");
     expect(rendered).toContain("roles");
   });
 
@@ -294,7 +294,7 @@ describe("skills CLI commands", () => {
     ]);
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://paperclip.test/api/skills/catalog/ref?ref=paperclipai%2Fbundled%2Fsoftware-development%2Fgithub-pr-workflow",
+      "http://paperclip.test/api/skills/catalog/ref?ref=soma-adp%2Fbundled%2Fsoftware-development%2Fgithub-pr-workflow",
       expect.objectContaining({ method: "GET" }),
     );
     expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toEqual(detail);

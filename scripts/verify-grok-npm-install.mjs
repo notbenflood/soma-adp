@@ -29,8 +29,8 @@ async function verifyMacConsumer(packageDirectory, sourceRevision, receiptPath) 
   const manifest = JSON.parse(readFileSync(join(packages, 'manifest.json'), 'utf8'));
   assert.equal(manifest.schema, 'paperclip.runner.public-packages/v1');
   assert.equal(manifest.sourceRevision, sourceRevision);
-  assert.ok(manifest.archives.some(entry => entry.name === '@paperclipai/server'));
-  assert.ok(manifest.archives.some(entry => entry.name === 'paperclipai'));
+  assert.ok(manifest.archives.some(entry => entry.name === '@soma-adp/server'));
+  assert.ok(manifest.archives.some(entry => entry.name === 'soma-adp'));
   assert.equal(new Set(manifest.archives.map(entry => entry.name)).size, manifest.archives.length);
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'paperclip-mac-public-install-')));
   try {
@@ -81,7 +81,7 @@ async function verifyMacConsumer(packageDirectory, sourceRevision, receiptPath) 
     for (const entry of manifest.archives) {
       assert.equal(JSON.parse(readFileSync(join(consumer, 'node_modules', entry.name, 'package.json'))).version, manifest.releaseVersion);
     }
-    const server = join(consumer, 'node_modules/@paperclipai/server'), installed = join(server, 'dist/vendor/paperclip-runner');
+    const server = join(consumer, 'node_modules/@soma-adp/server'), installed = join(server, 'dist/vendor/paperclip-runner');
     const probe = (name, source) => { const file = join(root, name); writeFileSync(file, source); return JSON.parse(run(process.execPath, [file]).trim()); };
     const daemon = probe('daemon-probe.mjs', installedDaemonProbeSource(installed, consumer, sourceRevision));
     const codex = probe('codex-probe.mjs', installedCodexProbeSource(join(installed, 'index.js'), consumer, undefined, { nativeCodex: true }));
@@ -107,8 +107,8 @@ async function verifyLinuxArmConsumer(packageDirectory, sourceRevision, receiptP
   const manifest = JSON.parse(readFileSync(join(packages, 'manifest.json'), 'utf8'));
   assert.equal(manifest.schema, 'paperclip.runner.public-packages/v1');
   assert.equal(manifest.sourceRevision, sourceRevision);
-  assert.ok(manifest.archives.some(entry => entry.name === '@paperclipai/server'));
-  assert.ok(manifest.archives.some(entry => entry.name === 'paperclipai'));
+  assert.ok(manifest.archives.some(entry => entry.name === '@soma-adp/server'));
+  assert.ok(manifest.archives.some(entry => entry.name === 'soma-adp'));
   assert.equal(new Set(manifest.archives.map(entry => entry.name)).size, manifest.archives.length);
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'paperclip-arm-public-install-')));
   try {
@@ -144,7 +144,7 @@ async function verifyLinuxArmConsumer(packageDirectory, sourceRevision, receiptP
     for (const entry of manifest.archives) {
       assert.equal(JSON.parse(readFileSync(join(consumer, 'node_modules', entry.name, 'package.json'))).version, manifest.releaseVersion);
     }
-    const server = '/consumer/node_modules/@paperclipai/server', installed = server + '/dist/vendor/paperclip-runner';
+    const server = '/consumer/node_modules/@soma-adp/server', installed = server + '/dist/vendor/paperclip-runner';
     const probe = (name, source, options = {}) => { writeFileSync(join(assets, name), source); return JSON.parse(isolated(['node', '/packages/' + name], options).trim()); };
     const daemon = probe('daemon-probe.mjs', installedDaemonProbeSource(installed, '/consumer', sourceRevision));
     assert.equal(daemon.target, 'linux-arm64');
@@ -159,7 +159,7 @@ async function verifyLinuxArmConsumer(packageDirectory, sourceRevision, receiptP
       return JSON.parse(execFileSync(process.execPath, [file], { cwd: consumer, env: hostEnv,
         timeout: 120_000, maxBuffer: 1024 * 1024, encoding: 'utf8' }).trim());
     };
-    const hostServer = join(consumer, 'node_modules/@paperclipai/server'), hostInstalled = join(hostServer, 'dist/vendor/paperclip-runner');
+    const hostServer = join(consumer, 'node_modules/@soma-adp/server'), hostInstalled = join(hostServer, 'dist/vendor/paperclip-runner');
     const hostDaemon = () => hostProbe('host-daemon-probe.mjs', installedDaemonProbeSource(hostInstalled, consumer, sourceRevision));
     const hostCodex = () => hostProbe('host-codex-probe.mjs', installedCodexProbeSource(join(hostInstalled, 'index.js'), consumer, undefined, { nativeCodex: true }));
     const claude = hostProbe('host-claude-probe.mjs', installedClaudeProbeSource(join(hostInstalled, 'index.js')));
@@ -199,9 +199,9 @@ if (process.argv[2] === '--linux-arm64-consumer') {
 assert.equal(process.platform, 'linux', 'Run this verification on disposable EC2 Linux, not a developer host');
 const root = mkdtempSync(join(tmpdir(), 'paperclip-grok-public-install-'));
 const prerequisite = join(root, 'native/grok');
-const cache = process.env.PAPERCLIP_PUBLIC_INSTALL_NPM_CACHE ? resolve(process.env.PAPERCLIP_PUBLIC_INSTALL_NPM_CACHE) : join(root, 'cache');
+const cache = process.env.SOMA_ADP_PUBLIC_INSTALL_NPM_CACHE ? resolve(process.env.SOMA_ADP_PUBLIC_INSTALL_NPM_CACHE) : join(root, 'cache');
 mkdirSync(cache, { recursive: true });
-const env = { ...process.env, NODE_PATH: '', ...(process.env.PAPERCLIP_PUBLIC_INSTALL_NPM_CACHE ? { npm_config_cache: cache } : {}), PAPERCLIP_RELEASE_REUSE_UI_DIST: '1', npm_config_ignore_scripts: 'false', npm_config_audit: 'false', npm_config_fund: 'false' };
+const env = { ...process.env, NODE_PATH: '', ...(process.env.SOMA_ADP_PUBLIC_INSTALL_NPM_CACHE ? { npm_config_cache: cache } : {}), SOMA_ADP_RELEASE_REUSE_UI_DIST: '1', npm_config_ignore_scripts: 'false', npm_config_audit: 'false', npm_config_fund: 'false' };
 const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, env, stdio: 'pipe', maxBuffer: 32 * 1024 * 1024 });
 const sourceRevision = run('git', ['rev-parse', 'HEAD'], repo).toString().trim();
 const releaseVersion = `0.0.0-grok-verify.${sourceRevision.slice(0, 12)}`;
@@ -380,7 +380,7 @@ try {
   phase('lifecycle_rebuild');
   const piSetupReceipt = join(consumer, '.paperclip-pi-setup.json');
   const piSetupArgs = grokConsumerDockerArgs({ assets, consumer, cache, uid: consumerUid, gid: process.getgid(),
-    command: ['sh', '-c', 'exec node /consumer/node_modules/paperclipai/dist/index.js runtime setup pi > /consumer/.paperclip-pi-setup.json'],
+    command: ['sh', '-c', 'exec node /consumer/node_modules/soma-adp/dist/index.js runtime setup pi > /consumer/.paperclip-pi-setup.json'],
     download: true, temporarySizeMiB: 2048 });
   piSetupArgs.splice(1, 0, '--name', piSetupContainer);
   const piSetupReady = prefetch('pi_setup', 'docker', piSetupArgs);
@@ -390,12 +390,12 @@ try {
     assert.equal(installedManifest.version, releaseVersion, `Installed release version for ${name}`);
   }
   assert.equal(existsSync(prerequisite), false, 'npm must not provision Grok');
-  const server = join(consumer, 'node_modules/@paperclipai/server');
+  const server = join(consumer, 'node_modules/@soma-adp/server');
   const installed = join(server, 'dist/vendor/paperclip-runner');
   const codexVersion = JSON.parse(readFileSync(join(repo, 'packages/paperclip-runner/acpx-profiles.json'), 'utf8')).profiles.codex.agentRuntimeVersion;
   assert.match(codexVersion, /^\d+\.\d+\.\d+$/);
   writeFileSync(join(assets, 'codex-probe.mjs'), installedCodexProbeSource(
-    '/consumer/node_modules/@paperclipai/server/dist/vendor/paperclip-runner/index.js', '/consumer', codexVersion), { mode: 0o644 });
+    '/consumer/node_modules/@soma-adp/server/dist/vendor/paperclip-runner/index.js', '/consumer', codexVersion), { mode: 0o644 });
   const codex = JSON.parse(isolated(['node', '/packages/codex-probe.mjs']).toString().trim());
   phase('codex_probe');
   assert.equal(codex.codexConsumerHostOnly, true);
@@ -407,8 +407,8 @@ try {
   // separate process prevents module resolution from borrowing this checkout.
   const probe = `
     import assert from 'node:assert/strict';
-    import { verifyQualifiedAcpxInstallation } from '/consumer/node_modules/@paperclipai/server/dist/vendor/paperclip-runner/drivers/acpx/installation-integrity.js';
-    import { resolveQualifiedAcpxProfile } from '/consumer/node_modules/@paperclipai/server/dist/vendor/paperclip-runner/drivers/acpx/qualified-profiles.js';
+    import { verifyQualifiedAcpxInstallation } from '/consumer/node_modules/@soma-adp/server/dist/vendor/paperclip-runner/drivers/acpx/installation-integrity.js';
+    import { resolveQualifiedAcpxProfile } from '/consumer/node_modules/@soma-adp/server/dist/vendor/paperclip-runner/drivers/acpx/qualified-profiles.js';
     const profile = resolveQualifiedAcpxProfile('grok', 'grok-4.7');
     const inspect = () => verifyQualifiedAcpxInstallation(profile, () => { throw new Error('Grok must not resolve an npm package'); });
     if (process.argv[2] === 'missing') await assert.rejects(inspect, /prerequisite missing/);
@@ -443,7 +443,7 @@ try {
   // Verified launch leases also materialize the runtime in private scratch.
   // Docker defaults tmpfs to noexec. The offline admission probe must execute
   // its verified private snapshot while keeping lifecycle/download scratch noexec.
-  console.log(isolated(['node', '/packages/pi-public-install-probe.mjs', '/consumer/node_modules/@paperclipai/server'], { temporarySizeMiB: 2048, temporaryExecutable: true }).toString().trim());
+  console.log(isolated(['node', '/packages/pi-public-install-probe.mjs', '/consumer/node_modules/@soma-adp/server'], { temporarySizeMiB: 2048, temporaryExecutable: true }).toString().trim());
   phase('pi_probe');
   // Wall time per phase, so the slow part of this step is visible in the CI log
   // without re-running it. `*_prefetch_ms` runs from a download's start to its

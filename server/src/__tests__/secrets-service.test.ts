@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { MockInstance } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
-import { resolveCodexAuthCacheDir, withAccountHomeSecretMutationLock } from "@paperclipai/adapter-codex-local/server";
+import { resolveCodexAuthCacheDir, withAccountHomeSecretMutationLock } from "@soma-adp/adapter-codex-local/server";
 import {
   activityLog,
   agents,
@@ -21,8 +21,8 @@ import {
   secretAccessEvents,
   userSecretDeclarations,
   userSecretDefinitions,
-} from "@paperclipai/db";
-import { LOW_TRUST_REVIEW_PRESET } from "@paperclipai/shared";
+} from "@soma-adp/db";
+import { LOW_TRUST_REVIEW_PRESET } from "@soma-adp/shared";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { awsSecretsManagerProvider } from "../secrets/aws-secrets-manager-provider.js";
 import { localEncryptedProvider } from "../secrets/local-encrypted-provider.js";
@@ -147,12 +147,12 @@ function waitEntryDetectionWindow(uncontendedEntryDurationMs: number, violationS
 describeEmbeddedPostgres("secretService", () => {
   let stopDb: (() => Promise<void>) | null = null;
   let db!: ReturnType<typeof createDb>;
-  const previousKeyFile = process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE;
+  const previousKeyFile = process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE;
   const secretsTmpDir = path.join(os.tmpdir(), `paperclip-secrets-service-${randomUUID()}`);
 
   beforeAll(async () => {
     mkdirSync(secretsTmpDir, { recursive: true });
-    process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE = path.join(secretsTmpDir, "master.key");
+    process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE = path.join(secretsTmpDir, "master.key");
     const started = await startEmbeddedPostgresTestDatabase("secrets-service");
     stopDb = started.cleanup;
     db = createDb(started.connectionString);
@@ -177,9 +177,9 @@ describeEmbeddedPostgres("secretService", () => {
   afterAll(async () => {
     await stopDb?.();
     if (previousKeyFile === undefined) {
-      delete process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE;
+      delete process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE;
     } else {
-      process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE = previousKeyFile;
+      process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE = previousKeyFile;
     }
     rmSync(secretsTmpDir, { recursive: true, force: true });
   });
@@ -3390,7 +3390,7 @@ describeEmbeddedPostgres("secretService", () => {
         key: "vercel_token",
         provider: "aws_secrets_manager",
         providerConfigId: awsVault.id,
-        managedMode: "paperclip_managed",
+        managedMode: "soma_managed",
         value: "vcp_test",
       });
     } catch (error) {
@@ -3445,7 +3445,7 @@ describeEmbeddedPostgres("secretService", () => {
         key: "vercel_token",
         provider: "aws_secrets_manager",
         providerConfigId: awsVault.id,
-        managedMode: "paperclip_managed",
+        managedMode: "soma_managed",
         value: "vcp_test",
       }),
     ).rejects.toMatchObject({
@@ -4042,7 +4042,7 @@ describeEmbeddedPostgres("secretService", () => {
         key: "openai-api-key",
         name: "OpenAI API Key",
         provider: "aws_secrets_manager",
-        managedMode: "paperclip_managed",
+        managedMode: "soma_managed",
         externalRef,
         latestVersion: 1,
         status: "active",
@@ -4095,7 +4095,7 @@ describeEmbeddedPostgres("secretService", () => {
         key: "remove-failure",
         name: "Remove Failure",
         provider: "aws_secrets_manager",
-        managedMode: "paperclip_managed",
+        managedMode: "soma_managed",
         externalRef,
         latestVersion: 1,
         status: "active",
@@ -4141,7 +4141,7 @@ describeEmbeddedPostgres("secretService", () => {
       key: `retry-delete__deleted__${secretId}`,
       name: `Retry Delete__deleted__${secretId}`,
       provider: "aws_secrets_manager",
-      managedMode: "paperclip_managed",
+      managedMode: "soma_managed",
       externalRef,
       latestVersion: 1,
       status: "deleted",
@@ -4189,7 +4189,7 @@ describeEmbeddedPostgres("secretService", () => {
         name: "OpenAI API Key",
         provider: "aws_secrets_manager",
         providerConfigId: vault.id,
-        managedMode: "paperclip_managed",
+        managedMode: "soma_managed",
         externalRef,
         latestVersion: 1,
         status: "active",

@@ -3,7 +3,7 @@ import { reconcileTaskStatus, isTaskGoalComplete, assertNoPendingTaskDecision, a
 import { stopIssueTreeForOperator, issueTreeControlService as operatorTreeControlService } from "../services/issue-tree-control.js";
 import { parseObject } from "../adapters/utils.js";
 import { prepareRestrictedWorkspaceRetry } from "../services/restricted-workspace-retry.js";
-import { issueSummariesQuerySchema, type IssueSummary } from "@paperclipai/shared";
+import { issueSummariesQuerySchema, type IssueSummary } from "@soma-adp/shared";
 import { listIssueSummaries } from "../services/issue-summaries.js";
 import { assertNoCaseHandoffMutation } from "../services/heartbeat/case-handoff-lifecycle.js";
 import { assertLegacyRunTaskOwnership } from "../legacy-run-task-ownership.js";
@@ -40,7 +40,7 @@ import { getTaskDependencyContext } from "../services/task-dependency-context.js
 import { readEligibleInvestigationManager } from "../services/investigation-manager.js";
 import { hasUnverifiedNativeWorkspaceFinalizationOwner } from "../services/native-runtime/native-workspace-finalization-recovery-state.js";
 import { monitorPoliciesEqual, applyActorMonitorScheduledBy, assertCanManageIssueMonitor, summarizeIssueMonitor } from "../services/issue-monitors.js";
-import type { IssuePrivacyConstraints, IssueUnblockDescriptor, TaskAcceptanceCriterion, TaskAcceptanceReview } from "@paperclipai/shared";
+import type { IssuePrivacyConstraints, IssueUnblockDescriptor, TaskAcceptanceCriterion, TaskAcceptanceReview } from "@soma-adp/shared";
 import { canActorReadHeartbeatRun } from "../services/heartbeat-run-privacy.js";
 import {
   loadCreationSourceAgent,
@@ -50,19 +50,19 @@ import {
 } from "../services/issue-creation-source.js";
 import { activeIssueInteractionCondition, readTaskQuestionContext } from "../services/issue-question-context.js";
 import { setIssueTitle } from "../services/issue-title.js";
-import { setIssueTitleSchema } from "@paperclipai/shared";
+import { setIssueTitleSchema } from "@soma-adp/shared";
 import { resolveConfirmationFromComment } from "../services/confirmation-comment-resolution.js";
 import { createIssueReadTiming } from "../services/issue-read-timing.js";
-import { isNativeWorkspaceExportRepairCause } from "@paperclipai/shared";
+import { isNativeWorkspaceExportRepairCause } from "@soma-adp/shared";
 import { resumeNativeWorkspaceAfterOwnerStop } from "../services/native-runtime/native-workspace-owner-recovery.js";
 import { retryNativeWorkspaceExport } from "../services/native-runtime/native-workspace-export-retry.js";
 import { reconstructNativeWorkspace, unreconciledNativeExportPredicate } from "../services/native-runtime/native-workspace-reconstruction.js";
-import { reconstructWorkspaceSchema } from "@paperclipai/shared";
+import { reconstructWorkspaceSchema } from "@soma-adp/shared";
 import { queuedInteractionId, readQueuedInteractionResponse, hasQueuedInteractionResponse } from "../services/queued-interaction-response.js";
 import { deliverConversationComments, isConversation } from "../services/agent-conversations.js";
 import { issueRecoveryActionReadModel } from "../services/issue-recovery-actions.js";
 import { getExecutionBlocker } from "../services/execution-blocker.js";
-import { EXECUTION_RECONCILIATION_CAUSES, requiresExecutionReconciliation } from "@paperclipai/shared";
+import { EXECUTION_RECONCILIATION_CAUSES, requiresExecutionReconciliation } from "@soma-adp/shared";
 import {
   validateExecutionReconciliation,
   markExecutionReconciliation,
@@ -81,7 +81,7 @@ import { Router, type Request, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { and, asc, desc, eq, getTableColumns, inArray, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import type { ChatChannelService } from "../services/chat-channels.js";
 import {
   activityLog,
@@ -110,7 +110,7 @@ import {
   instanceUserRoles,
   projectWorkspaces,
   projects,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   addIssueCommentSchema,
   acceptIssueThreadInteractionSchema,
@@ -200,8 +200,8 @@ import {
   issueWriteDenialResponse,
   type IssueWriteDenialCode,
   type IssueWriteDenialContext,
-} from "@paperclipai/shared";
-import { trackAgentTaskCompleted } from "@paperclipai/shared/telemetry";
+} from "@soma-adp/shared";
+import { trackAgentTaskCompleted } from "@soma-adp/shared/telemetry";
 import { getTelemetryClient } from "../telemetry.js";
 import { isUniqueViolation } from "../db-errors.js";
 import type { StorageService } from "../storage/types.js";
@@ -8432,7 +8432,7 @@ export function issueRoutes(
           kind: "full",
           body: result.map((issue) => {
             if (req.query.view === "sidebar") {
-              const row = issue as unknown as import("@paperclipai/shared").SidebarIssue;
+              const row = issue as unknown as import("@soma-adp/shared").SidebarIssue;
               return {
                 id: issue.id, companyId: issue.companyId, projectId: issue.projectId,
                 parentId: issue.parentId, title: issue.title, identifier: issue.identifier,

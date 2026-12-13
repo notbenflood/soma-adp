@@ -1,8 +1,8 @@
 import { applicableCaseHandoff } from "../agent-run-cancellation.js";
 import { hasScheduledIssueMonitorPath } from "./recovery/issue-graph-liveness.js";
 import { and, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
-import { agentWakeupRequests, caseHandoffs, issues, type Db } from "@paperclipai/db";
-import type { RunnerGoalPendingAction, RunnerGoalSnapshot } from "@paperclipai/shared";
+import { agentWakeupRequests, caseHandoffs, issues, type Db } from "@soma-adp/db";
+import type { RunnerGoalPendingAction, RunnerGoalSnapshot } from "@soma-adp/shared";
 import { hasPendingAgentReview, parseIssueExecutionState } from "./issue-execution-policy.js";
 import { logActivity, publishActivity, type ActivityPublication } from "./activity-log.js";
 import { activeIssueInteractionCondition } from "./issue-question-context.js";

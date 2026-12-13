@@ -4,7 +4,7 @@ import {
   type LoginRunnerLifecycleOptions,
   type LoginRunnerOutcome,
   type LoginRunnerResult,
-} from "@paperclipai/adapter-utils";
+} from "@soma-adp/adapter-utils";
 import {
   parseSetupTokenCredential,
   parseSetupTokenPrompt,

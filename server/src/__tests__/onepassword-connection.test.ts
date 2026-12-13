@@ -6,13 +6,13 @@ import { eq } from "drizzle-orm";
 import express from "express";
 import request from "supertest";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import type { ConnectToolAppResult } from "@paperclipai/shared";
+import type { ConnectToolAppResult } from "@soma-adp/shared";
 import {
   agents, companies, companyMemberships, createDb, heartbeatRuns, issues,
   connectionGrants, projects, toolAccessAuditEvents, toolActionRequests, toolApplications, toolCatalogEntries,
   toolConnectionInstalls, toolConnections, toolInvocations, toolProfileBindings,
   toolPolicies, toolProfileEntries, toolProfiles, toolStdioCommandTemplates,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { buildPaperclipRuntimeMcpServers } from "../services/heartbeat/run-preparation.js";
 import { errorHandler } from "../middleware/index.js";
 import { toolAccessRoutes } from "../routes/tool-access.js";
@@ -84,14 +84,14 @@ it("admits an owner tool only in the current assigned task project", async () =>
     scopeKind: "issue", invocationSource: "automation", status: "running", contextSnapshot: { issueId, projectId } }).returning();
   const configDir = await mkdtemp(join(tmpdir(), "owner-tool-scope-"));
   const configPath = join(configDir, "config.json");
-  const originalConfig = process.env.PAPERCLIP_CONFIG;
+  const originalConfig = process.env.SOMA_ADP_CONFIG;
   try {
     await writeFile(configPath, JSON.stringify({
       $meta: { version: 1, updatedAt: new Date().toISOString(), source: "configure" },
       server: {}, database: {}, logging: { mode: "file" },
       secrets: { localStdioProjectScopes: { [companyId]: { "owner-tool": projectId } } },
     }));
-    process.env.PAPERCLIP_CONFIG = configPath;
+    process.env.SOMA_ADP_CONFIG = configPath;
     const { check: checkScope } = createLocalStdioProjectScope(db);
     const context = { companyId, projectId, agentId, issueId, runId: run!.id };
     await expect(checkScope(context, "other-tool")).resolves.toBeNull();
@@ -116,8 +116,8 @@ it("admits an owner tool only in the current assigned task project", async () =>
     await db.update(issues).set({ projectId: other!.id }).where(eq(issues.id, issueId));
     await expect(revalidate!()).rejects.toMatchObject({ status: 403 });
   } finally {
-    if (originalConfig === undefined) delete process.env.PAPERCLIP_CONFIG;
-    else process.env.PAPERCLIP_CONFIG = originalConfig;
+    if (originalConfig === undefined) delete process.env.SOMA_ADP_CONFIG;
+    else process.env.SOMA_ADP_CONFIG = originalConfig;
     await rm(configDir, { recursive: true, force: true });
   }
 });
@@ -248,7 +248,7 @@ it("delivers the current field only to the approved tool and fails closed across
     { id: "production", value: vaultId === fixture.vaultId ? current : vaultId === secondVault ? otherValue : sharedValue },
     { id: "test", value: fixture.canary },
   ] }));
-  const originalConfig = process.env.PAPERCLIP_CONFIG;
+  const originalConfig = process.env.SOMA_ADP_CONFIG;
   const configDir = await mkdtemp(join(tmpdir(), "paperclip-onepassword-config-"));
   try {
     const configPath = join(configDir, "config.json");
@@ -265,7 +265,7 @@ it("delivers the current field only to the approved tool and fails closed across
       $meta: { version: 1, updatedAt: new Date().toISOString(), source: "configure" },
       server: {}, database: {}, logging: { mode: "file" }, secrets: { onePassword },
     }));
-    process.env.PAPERCLIP_CONFIG = configPath;
+    process.env.SOMA_ADP_CONFIG = configPath;
     const gateway = createToolGatewayService(db, { toolActionSigningSecret: "fixture-only-project-scope-approval-signing-secret" });
     async function start(projectId: string | null, projectCredentialSelection = true, existingIssue?: typeof issues.$inferSelect) {
       const issue = existingIssue ?? (await db.insert(issues).values({ companyId, projectId, title: "Credential pilot fixture", assigneeAgentId: agent!.id }).returning())[0]!;
@@ -323,7 +323,7 @@ it("delivers the current field only to the approved tool and fails closed across
       server: {}, database: {}, logging: { mode: "file" },
       secrets: { localStdioProjectScopes: { [companyId]: { [templateKey]: birch!.id } } },
     }));
-    process.env.PAPERCLIP_CONFIG = ownerConfigPath;
+    process.env.SOMA_ADP_CONFIG = ownerConfigPath;
     const readsBeforeOwnerCall = fixture.get.mock.calls.length;
     const ownerRun = await start(birch!.id, false);
     expect((await ownerRun.call()).result).toMatchObject({ data: { structuredContent: { hasBootstrap: false } } });
@@ -390,8 +390,8 @@ it("delivers the current field only to the approved tool and fails closed across
     });
     for (const secret of [firstValue, secondValue, otherValue, sharedValue, credential, fixture.canary]) expect(history).not.toContain(secret);
   } finally {
-    if (originalConfig === undefined) delete process.env.PAPERCLIP_CONFIG;
-    else process.env.PAPERCLIP_CONFIG = originalConfig;
+    if (originalConfig === undefined) delete process.env.SOMA_ADP_CONFIG;
+    else process.env.SOMA_ADP_CONFIG = originalConfig;
     await rm(configDir, { recursive: true, force: true });
   }
 }, 30_000);

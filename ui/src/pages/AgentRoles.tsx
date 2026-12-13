@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AGENT_ROLE_LABELS, type AgentRoleConflict, type AgentRoleSummary } from "@paperclipai/shared";
+import { AGENT_ROLE_LABELS, type AgentRoleConflict, type AgentRoleSummary } from "@soma-adp/shared";
 import { ChevronDown } from "lucide-react";
 import { agentsApi } from "@/api/agents";
 import { RolePermissions } from "@/components/agents/RolePermissions";

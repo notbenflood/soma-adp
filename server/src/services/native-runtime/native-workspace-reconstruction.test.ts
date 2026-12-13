@@ -3,7 +3,7 @@ import express from "express";
 import request from "supertest";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { activityLog, agents, agentWakeupRequests, assets, authUsers, companies, companyMemberships, completionContracts, createDb, environmentLeases, heartbeatRuns, issueAttachments, issueComments, issueRecoveryActions, issues, nativeRunFinalizations, nativeRunResults } from "@paperclipai/db";
+import { activityLog, agents, agentWakeupRequests, assets, authUsers, companies, companyMemberships, completionContracts, createDb, environmentLeases, heartbeatRuns, issueAttachments, issueComments, issueRecoveryActions, issues, nativeRunFinalizations, nativeRunResults } from "@soma-adp/db";
 import { startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { errorHandler } from "../../middleware/index.js";
 import { issueRoutes } from "../../routes/issues.js";
@@ -128,7 +128,7 @@ describe("reconstruction after confirmed native workspace loss", () => {
   it("pins a historical cancelled workspace through public heartbeat startup without replaying its turn", async () => {
     const f = await seed();
     const later = await interveningCancelledRun(f, false);
-    const heartbeat = runningHeartbeat = heartbeatService(db, { runtimeEnv: { PAPERCLIP_IN_WORKTREE: "false" } });
+    const heartbeat = runningHeartbeat = heartbeatService(db, { runtimeEnv: { SOMA_ADP_IN_WORKTREE: "false" } });
     await heartbeat.recoverNativeRunsAfterRestart();
     expect((await db.select().from(environmentLeases).where(eq(environmentLeases.id, later.leaseId)))[0])
       .toMatchObject({ status: "pending_cleanup", leasePolicy: "retain_on_failure",
@@ -362,7 +362,7 @@ describe("reconstruction after confirmed native workspace loss", () => {
     await db.update(heartbeatRuns).set({ scheduledRetryAttempt: 0 }).where(eq(heartbeatRuns.id, f.runId));
     await reconstructNativeWorkspace(f);
     const [busy] = await db.insert(heartbeatRuns).values({ companyId: f.companyId, agentId: f.agentId, status: "running" }).returning();
-    const heartbeat = runningHeartbeat = heartbeatService(db, { runtimeEnv: { PAPERCLIP_IN_WORKTREE: "false" } });
+    const heartbeat = runningHeartbeat = heartbeatService(db, { runtimeEnv: { SOMA_ADP_IN_WORKTREE: "false" } });
     await deliverReconciledExecutions(db, heartbeat.wakeup);
     const [action] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, f.actionId));
     const firstId = String(action.evidence.continuationRunId);
@@ -404,7 +404,7 @@ describe("reconstruction after confirmed native workspace loss", () => {
     await db.update(agents).set({ adapterType: "codex_local" }).where(eq(agents.id, f.agentId));
     await reconstructNativeWorkspace(f);
     const [busy] = await db.insert(heartbeatRuns).values({ companyId: f.companyId, agentId: f.agentId, status: "running" }).returning();
-    const heartbeat = runningHeartbeat = heartbeatService(db, { runtimeEnv: { PAPERCLIP_IN_WORKTREE: "false" } });
+    const heartbeat = runningHeartbeat = heartbeatService(db, { runtimeEnv: { SOMA_ADP_IN_WORKTREE: "false" } });
     await deliverReconciledExecutions(db, heartbeat.wakeup);
     const [action] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, f.actionId));
     const successorId = String(action.evidence.continuationRunId);

@@ -1,5 +1,5 @@
-import type { Db } from "@paperclipai/db";
-import { agents, issues } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
+import { agents, issues } from "@soma-adp/db";
 import { and, eq } from "drizzle-orm";
 import type { Request } from "express";
 import { forbidden } from "../errors.js";

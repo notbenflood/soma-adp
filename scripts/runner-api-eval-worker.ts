@@ -20,7 +20,7 @@ if (process.argv.includes("--catalog")) {
   process.exit(0);
 }
 if (!process.argv.includes("--jsonl")) throw new Error("Use --catalog or --jsonl; there is no default campaign");
-process.env.PAPERCLIP_AGENT_JWT_SECRET = randomUUID() + randomUUID();
+process.env.SOMA_ADP_AGENT_JWT_SECRET = randomUUID() + randomUUID();
 const output = (value: unknown) => process.stdout.write("RUNNER_API_EVAL " + JSON.stringify(value) + "\n");
 const OPENROUTER_MODELS = new Set(["openrouter/anthropic/claude-sonnet-5", "openrouter/deepseek/deepseek-v4-flash-0731", "openrouter/google/gemini-3.8-flash"]);
 // The controller selects and injects one provider credential. The worker never

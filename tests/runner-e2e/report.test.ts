@@ -238,7 +238,7 @@ describe("runner E2E report aggregation", () => {
                 {
                   matcher: {
                     kind: "message_contains" as const,
-                    expected: "PAPERCLIP_E2E_OK",
+                    expected: "SOMA_ADP_E2E_OK",
                   },
                   passed: true,
                   detail: "matched",

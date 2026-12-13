@@ -20,17 +20,17 @@ describe("Paperclip Cloud self-host enrollment", () => {
 
   beforeEach(() => {
     root = mkdtempSync(path.join(os.tmpdir(), "paperclip-cloud-connector-"));
-    previousHome = process.env.PAPERCLIP_HOME;
-    previousInstance = process.env.PAPERCLIP_INSTANCE_ID;
-    process.env.PAPERCLIP_HOME = root;
-    process.env.PAPERCLIP_INSTANCE_ID = "connector-test";
+    previousHome = process.env.SOMA_ADP_HOME;
+    previousInstance = process.env.SOMA_ADP_INSTANCE_ID;
+    process.env.SOMA_ADP_HOME = root;
+    process.env.SOMA_ADP_INSTANCE_ID = "connector-test";
   });
 
   afterEach(() => {
-    if (previousHome === undefined) delete process.env.PAPERCLIP_HOME;
-    else process.env.PAPERCLIP_HOME = previousHome;
-    if (previousInstance === undefined) delete process.env.PAPERCLIP_INSTANCE_ID;
-    else process.env.PAPERCLIP_INSTANCE_ID = previousInstance;
+    if (previousHome === undefined) delete process.env.SOMA_ADP_HOME;
+    else process.env.SOMA_ADP_HOME = previousHome;
+    if (previousInstance === undefined) delete process.env.SOMA_ADP_INSTANCE_ID;
+    else process.env.SOMA_ADP_INSTANCE_ID = previousInstance;
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -374,7 +374,7 @@ describe("Paperclip Cloud self-host enrollment", () => {
       PAPERCLIP_CLOUD_CONNECTOR_SEAL_PRIVATE_KEY: "managed-sealing-key",
       PAPERCLIP_CLOUD_CONNECTOR_ENVIRONMENT: "staging",
       PAPERCLIP_CLOUD_CONNECTOR_BASE_URL: "https://my-staging.paperclip.app",
-      PAPERCLIP_PUBLIC_URL: "https://managed-stack.example.test",
+      SOMA_ADP_PUBLIC_URL: "https://managed-stack.example.test",
     };
     expect(paperclipCloudConnectorEnrollmentStatus(managedEnv)).toEqual({
       configured: true,
@@ -490,11 +490,11 @@ describe("Paperclip Cloud self-host enrollment", () => {
 
   it("does not treat legacy Paperclip ID keys as a Cloud enrollment", () => {
     expect(paperclipCloudConnectorEnrollmentStatus({
-      PAPERCLIP_ID_CONNECTOR_INSTANCE_ID: "legacy-instance",
-      PAPERCLIP_ID_CONNECTOR_SIGN_PRIVATE_KEY: "legacy-signing-key",
-      PAPERCLIP_ID_CONNECTOR_SEAL_PRIVATE_KEY: "legacy-sealing-key",
-      PAPERCLIP_ID_CONNECTOR_ENVIRONMENT: "production",
-      PAPERCLIP_ID_CONNECTOR_BASE_URL: "https://id.paperclip.app",
+      SOMA_ADP_ID_CONNECTOR_INSTANCE_ID: "legacy-instance",
+      SOMA_ADP_ID_CONNECTOR_SIGN_PRIVATE_KEY: "legacy-signing-key",
+      SOMA_ADP_ID_CONNECTOR_SEAL_PRIVATE_KEY: "legacy-sealing-key",
+      SOMA_ADP_ID_CONNECTOR_ENVIRONMENT: "production",
+      SOMA_ADP_ID_CONNECTOR_BASE_URL: "https://id.paperclip.app",
     })).toMatchObject({
       configured: false,
       status: "not_configured",

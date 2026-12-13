@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
-import { companies, projects, projectWorkspaces, issues, executionWorkspaces, agents, heartbeatRuns, nativeRunFinalizations, workspaceRuntimeServices, executionWorkspaceRestorePoints, createDb } from "@paperclipai/db";
+import { companies, projects, projectWorkspaces, issues, executionWorkspaces, agents, heartbeatRuns, nativeRunFinalizations, workspaceRuntimeServices, executionWorkspaceRestorePoints, createDb } from "@soma-adp/db";
 import { markGitRestorePointExpired } from "../services/git-restore-point-storage.js";
 import { GIT_RESTORE_POINT_EXPIRED_WARNING } from "../services/execution-workspaces.js";
 import { getStorageService } from "../storage/index.js";
@@ -34,19 +34,19 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
   let db: ReturnType<typeof createDb>;
   let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
   let root: string;
-  const previousHome = process.env.PAPERCLIP_HOME;
-  const previousInstance = process.env.PAPERCLIP_INSTANCE_ID;
+  const previousHome = process.env.SOMA_ADP_HOME;
+  const previousInstance = process.env.SOMA_ADP_INSTANCE_ID;
   beforeAll(async () => {
     database = await startEmbeddedPostgresTestDatabase("git-cache-expiration-");
     db = createDb(database.connectionString);
     root = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-git-expiration-"));
-    process.env.PAPERCLIP_HOME = path.join(root, "home");
-    process.env.PAPERCLIP_INSTANCE_ID = "default";
+    process.env.SOMA_ADP_HOME = path.join(root, "home");
+    process.env.SOMA_ADP_INSTANCE_ID = "default";
   });
   afterEach(async () => { vi.restoreAllMocks(); await db.execute(sql`TRUNCATE TABLE companies CASCADE`); });
   afterAll(async () => {
-    if (previousHome === undefined) delete process.env.PAPERCLIP_HOME; else process.env.PAPERCLIP_HOME = previousHome;
-    if (previousInstance === undefined) delete process.env.PAPERCLIP_INSTANCE_ID; else process.env.PAPERCLIP_INSTANCE_ID = previousInstance;
+    if (previousHome === undefined) delete process.env.SOMA_ADP_HOME; else process.env.SOMA_ADP_HOME = previousHome;
+    if (previousInstance === undefined) delete process.env.SOMA_ADP_INSTANCE_ID; else process.env.SOMA_ADP_INSTANCE_ID = previousInstance;
     await db.$client.end({ timeout: 1 }); await database.cleanup(); await fs.rm(root, { recursive: true, force: true });
   });
 
@@ -213,7 +213,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
     }
 
     it("expires a workspace whose nested checkout has unsaved work and restores the checkout exactly", async () => {
-      vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+      vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
       const f = await nestedFixture(false);
       const unpushed = await unpushedNestedWork(f.nested.cwd);
       expect(await f.expire({ expireBase: false })).toMatchObject({ expired: false, skipReason: "dirty_or_untracked_files" });
@@ -232,7 +232,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
     });
 
     it("reopens with a fresh workspace and a warning when a nested checkout's restore point expired", async () => {
-      vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+      vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
       const f = await nestedFixture(false);
       await unpushedNestedWork(f.nested.cwd);
       expect(await f.expire({ expireBase: false, restorePoint: restorePoint() })).toMatchObject({ expired: true, restorePoint: true });
@@ -250,7 +250,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
     });
 
     it("expires and restores a nested checkout that only has an unpushed commit", async () => {
-      vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+      vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
       const f = await nestedFixture(false);
       await fs.writeFile(path.join(f.nested.cwd, "nested.txt"), "nested B (unpushed)\n");
       git(f.nested.cwd, "commit", "-am", "Nested B unpushed");
@@ -264,7 +264,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
     });
 
     it("keeps a workspace whose nested checkout holds unpushed history only in another branch's reflog", async () => {
-      vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+      vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
       const f = await nestedFixture(false);
       const tree = git(f.nested.cwd, "rev-parse", "HEAD^{tree}");
       const orphan = execFileSync("git", ["commit-tree", tree, "-p", "HEAD", "-m", "Only in a reflog"],
@@ -279,7 +279,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
     });
 
     it("rolls back when new history appears after capture without changing files", async () => {
-      vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+      vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
       const f = await nestedFixture(false);
       await unpushedNestedWork(f.nested.cwd);
       const result = await f.expire({ expireBase: false, restorePoint: restorePoint(), beforeDelete: async () => {
@@ -292,7 +292,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
     });
 
     it("rolls back when the main worktree gains history after capture without changing files", async () => {
-      vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+      vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
       const f = await nestedFixture(false);
       await fs.writeFile(path.join(f.cwd, "draft.md"), "untracked main work\n");
       const result = await f.expire({ expireBase: false, restorePoint: restorePoint(), beforeDelete: async () => {
@@ -309,7 +309,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
       ["an oversized file", async (file: string) => { await fs.writeFile(file, "x".repeat(65 * 1024)); }],
       ["a symlink", async (file: string) => { await fs.symlink("/dev/zero", file); }],
     ])("keeps a workspace whose nested COMMIT_EDITMSG is %s without reading it unsafely", async (_name, plant) => {
-      vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+      vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
       const f = await nestedFixture(false);
       await unpushedNestedWork(f.nested.cwd);
       const file = path.join(f.nested.cwd, ".git", "COMMIT_EDITMSG");
@@ -322,7 +322,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
     });
 
     it("keeps a workspace whose nested checkout has unpushed work on another branch", async () => {
-      vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+      vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
       const f = await nestedFixture(false);
       git(f.nested.cwd, "checkout", "-q", "-b", "side");
       await fs.writeFile(path.join(f.nested.cwd, "side.txt"), "side branch work\n");
@@ -337,7 +337,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
     });
 
     it("keeps the workspace and drops every restore point when a nested checkout changes after capture", async () => {
-      vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+      vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
       const f = await nestedFixture(false);
       await unpushedNestedWork(f.nested.cwd);
       const result = await f.expire({ expireBase: false, restorePoint: restorePoint(),

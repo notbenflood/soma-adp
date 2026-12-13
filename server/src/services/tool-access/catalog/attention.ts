@@ -1,9 +1,9 @@
 import { pendingNewToolsForProfile, profileCatalogColumns } from "../profiles/projection.js";
 import { and, eq, isNotNull, ne } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
-import { toolActionRequests, toolCatalogEntries, toolConnections, toolInvocations, toolProfileEntries, toolProfiles } from "@paperclipai/db";
-import type { ToolConnectionHealthStatus, ToolAppsAttentionResponse } from "@paperclipai/shared";
-import { isToolConnectionAttentionHealth } from "@paperclipai/shared";
+import type { Db } from "@soma-adp/db";
+import { toolActionRequests, toolCatalogEntries, toolConnections, toolInvocations, toolProfileEntries, toolProfiles } from "@soma-adp/db";
+import type { ToolConnectionHealthStatus, ToolAppsAttentionResponse } from "@soma-adp/shared";
+import { isToolConnectionAttentionHealth } from "@soma-adp/shared";
 import { toConnection } from "../connections/projection.js";
 function isAttentionHealthStatus(
   status: ToolConnectionHealthStatus,

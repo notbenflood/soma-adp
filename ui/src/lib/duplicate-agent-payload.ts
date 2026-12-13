@@ -1,5 +1,5 @@
-import { stripRetiredAgentPromptSettings } from "@paperclipai/shared";
-import type { AgentDetail } from "@paperclipai/shared";
+import { stripRetiredAgentPromptSettings } from "@soma-adp/shared";
+import type { AgentDetail } from "@soma-adp/shared";
 
 const INSTRUCTION_CONFIG_KEYS = [
   "instructionsBundleMode",

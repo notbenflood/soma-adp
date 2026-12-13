@@ -1,4 +1,4 @@
-import type { IssueChangeReceiptEntry } from "@paperclipai/shared";
+import type { IssueChangeReceiptEntry } from "@soma-adp/shared";
 import { formatReviewPolicyValue } from "./review-policy";
 
 /**

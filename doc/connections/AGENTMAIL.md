@@ -228,11 +228,11 @@ also expose these operations. The CLI uses the same authenticated
 operations and inherits the agent run ID:
 
 ```sh
-paperclipai email inboxes
-paperclipai email thread "$PAPERCLIP_TASK_ID"
-paperclipai email send --file email-request.json
-paperclipai email reply --file email-reply.json
-paperclipai email delivery '<publication-uuid>'
+soma-adp email inboxes
+soma-adp email thread "$PAPERCLIP_TASK_ID"
+soma-adp email send --file email-request.json
+soma-adp email reply --file email-reply.json
+soma-adp email delivery '<publication-uuid>'
 ```
 
 A `202` response includes task, conversation, and publication IDs immediately.

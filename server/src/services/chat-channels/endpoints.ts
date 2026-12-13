@@ -6,9 +6,9 @@ import type { EndpointRow } from "./runtime-types.js";
 import { chatCredentialMutationLease } from "../chat-credential-mutation-lease.js";
 
 import { slackChatRegistrationService, slackRegistrationProjection } from "../chat-slack-registration.js";
-import { chatSlackRegistrations } from "@paperclipai/db";
+import { chatSlackRegistrations } from "@soma-adp/db";
 
-import { defaultSlackAppConfiguration } from "@paperclipai/shared";
+import { defaultSlackAppConfiguration } from "@soma-adp/shared";
 import {
   randomBytes,
   randomUUID,
@@ -20,24 +20,24 @@ import {
   ne,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   agents,
   chatEndpoints,
   toolApplications,
   toolConnections,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import type {
   ChatAdapterCapabilities,
   ChatEndpoint,
   ChatProvider,
   CreateChatEndpointInput,
   UpdateChatEndpointInput,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   isAgentStatusInvokable,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 import {
   badRequest,

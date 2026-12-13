@@ -42,7 +42,7 @@ describe("skills catalog manifest", () => {
     expect(result.errors).toEqual([]);
     expect(result.manifest.skills).toHaveLength(1);
     expect(result.manifest.skills[0]).toMatchObject({
-      id: "paperclipai:bundled:software-development:github-pr-workflow",
+      id: "soma-adp:bundled:software-development:github-pr-workflow",
       key: "paperclipai/bundled/software-development/github-pr-workflow",
       kind: "bundled",
       category: "software-development",
@@ -113,7 +113,7 @@ describe("skills catalog manifest", () => {
 
     expect(result.errors).toEqual([]);
     expect(result.manifest.skills[0]).toMatchObject({
-      id: "paperclipai:optional:research:remote-research",
+      id: "soma-adp:optional:research:remote-research",
       key: "paperclipai/optional/research/remote-research",
       path: "catalog/optional/research/remote-research",
       trustLevel: "scripts_executables",
@@ -156,11 +156,11 @@ describe("skills catalog manifest", () => {
       path.join(packageDir, "generated", "catalog.json"),
       formatCatalogManifest({
         schemaVersion: 1,
-        packageName: "@paperclipai/skills-catalog",
+        packageName: "@soma-adp/skills-catalog",
         packageVersion: "0.3.1",
         generatedAt: "2026-05-26T00:00:00.000Z",
         skills: [{
-          id: "paperclipai:optional:research:remote-research",
+          id: "soma-adp:optional:research:remote-research",
           key: "paperclipai/optional/research/remote-research",
           kind: "optional",
           category: "research",
@@ -243,11 +243,11 @@ describe("skills catalog manifest", () => {
       path.join(packageDir, "generated", "catalog.json"),
       formatCatalogManifest({
         schemaVersion: 1,
-        packageName: "@paperclipai/skills-catalog",
+        packageName: "@soma-adp/skills-catalog",
         packageVersion: "0.3.1",
         generatedAt: "2026-05-26T00:00:00.000Z",
         skills: [{
-          id: "paperclipai:optional:research:remote-research",
+          id: "soma-adp:optional:research:remote-research",
           key: "paperclipai/optional/research/remote-research",
           kind: "optional",
           category: "research",
@@ -354,7 +354,7 @@ describe("skills catalog manifest", () => {
       path.join(packageDir, "generated", "catalog.json"),
       formatCatalogManifest({
         schemaVersion: 1,
-        packageName: "@paperclipai/skills-catalog",
+        packageName: "@soma-adp/skills-catalog",
         packageVersion: "0.3.1",
         generatedAt: "2026-05-26T00:00:00.000Z",
         skills: [],
@@ -365,7 +365,7 @@ describe("skills catalog manifest", () => {
     const result = await validateCatalog(packageDir);
 
     expect(result.errors).toContain(
-      "generated/catalog.json is stale. Run pnpm --filter @paperclipai/skills-catalog build:manifest.",
+      "generated/catalog.json is stale. Run pnpm --filter @soma-adp/skills-catalog build:manifest.",
     );
   });
 });

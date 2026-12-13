@@ -51,7 +51,7 @@ async function createApp(actor: Record<string, unknown>) {
 
 function catalogTeam(overrides: Record<string, unknown> = {}) {
   return {
-    id: "paperclipai:bundled:software-development:product-engineering",
+    id: "soma-adp:bundled:software-development:product-engineering",
     key: "paperclipai/bundled/software-development/product-engineering",
     kind: "bundled",
     category: "software-development",
@@ -96,7 +96,7 @@ describe("teams catalog routes", () => {
     mockCatalogModule.listCatalogTeams.mockReturnValue([catalogTeam()]);
     mockCatalogModule.getCatalogTeamOrThrow.mockReturnValue(catalogTeam());
     mockCatalogModule.readCatalogTeamFile.mockResolvedValue({
-      catalogTeamId: "paperclipai:bundled:software-development:product-engineering",
+      catalogTeamId: "soma-adp:bundled:software-development:product-engineering",
       path: "TEAM.md",
       kind: "team",
       content: "# Product Engineering",
@@ -116,7 +116,7 @@ describe("teams catalog routes", () => {
     });
     mockTeamsCatalogService.listInstalledCatalogTeams.mockResolvedValue([
       {
-        catalogId: "paperclipai:bundled:software-development:product-engineering",
+        catalogId: "soma-adp:bundled:software-development:product-engineering",
         catalogKey: "paperclipai/bundled/software-development/product-engineering",
         present: true,
         currentContentHash: "sha256:catalog-team",
@@ -175,7 +175,7 @@ describe("teams catalog routes", () => {
     expect(mockTeamsCatalogService.listInstalledCatalogTeams).toHaveBeenCalledWith(companyId);
     expect(res.body).toEqual([
       expect.objectContaining({
-        catalogId: "paperclipai:bundled:software-development:product-engineering",
+        catalogId: "soma-adp:bundled:software-development:product-engineering",
         present: true,
         outOfDate: true,
         agentCount: 3,
@@ -222,7 +222,7 @@ describe("teams catalog routes", () => {
     });
 
     const res = await request(app)
-      .post(`/api/companies/${companyId}/teams/catalog/ref/preview?ref=paperclipai%2Fbundled%2Fsoftware-development%2Fproduct-engineering`)
+      .post(`/api/companies/${companyId}/teams/catalog/ref/preview?ref=soma-adp%2Fbundled%2Fsoftware-development%2Fproduct-engineering`)
       .send({
         targetManagerSlug: "engineering-lead",
         sourcePolicy: { allowExternalSources: true },

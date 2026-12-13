@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import type { Project, SidebarIssue } from "@paperclipai/shared";
+import type { Project, SidebarIssue } from "@soma-adp/shared";
 import { expect, it, vi } from "vitest";
 import { issuesApi } from "@/api/issues";
 import { NativeTaskNavigationMenu } from "./TaskNavigationMenus";

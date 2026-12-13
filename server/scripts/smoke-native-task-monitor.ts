@@ -12,10 +12,10 @@ import { and, eq } from "drizzle-orm";
 
 if (!process.argv.includes("--run")) throw new Error("Pass --run to authorize the live two-turn Codex smoke.");
 const root = await mkdtemp(join(tmpdir(), "paperclip-live-task-monitor-"));
-process.env.PAPERCLIP_HOME = join(root, "paperclip");
-process.env.PAPERCLIP_INSTANCE_ID = "monitor-smoke";
-process.env.PAPERCLIP_TELEMETRY_ENABLED = "false";
-const { createDb, companies, agents, authUsers, companyMemberships, issues, heartbeatRuns, agentWakeupRequests, nativeRunResults, statusDecisions } = await import("@paperclipai/db");
+process.env.SOMA_ADP_HOME = join(root, "paperclip");
+process.env.SOMA_ADP_INSTANCE_ID = "monitor-smoke";
+process.env.SOMA_ADP_TELEMETRY_ENABLED = "false";
+const { createDb, companies, agents, authUsers, companyMemberships, issues, heartbeatRuns, agentWakeupRequests, nativeRunResults, statusDecisions } = await import("@soma-adp/db");
 const { startEmbeddedPostgresTestDatabase } = await import("../src/__tests__/helpers/embedded-postgres.js");
 const { createAgentLifecycle, startAgentLifecycle } = await import("../src/services/agent-lifecycle.js");
 const { createLifecycleDriver } = await import("../src/services/agent-lifecycle-driver.js");

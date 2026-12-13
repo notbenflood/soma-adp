@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { getStoredBoardCredential } from "../../cli/src/client/board-auth.js";
-import type { MuseConnection, MuseQualificationEvidence } from "@paperclipai/shared";
+import type { MuseConnection, MuseQualificationEvidence } from "@soma-adp/shared";
 import { qualificationReport, qualificationCadence } from "./muse-qualification-report.mjs";
 
 const HOUR = 3_600_000;
@@ -19,7 +19,7 @@ interface State {
   samples: Sample[]; stopped: boolean; interventions: Array<{ kind: string; at: string }>;
 }
 if (process.argv.includes("--help")) {
-  console.log("Muse qualification: start|check|stop|report --state <private-file>\nStart additionally requires --api-base <origin> --company-id <uuid> --agent-id <uuid> --core-revision <sha> --runner-revision <sha> --environment local|cloud|self-hosted --evidence-mode live|synthetic. Authenticate with paperclipai auth login first. The server enforces the 24-hour deadline; schedule check externally. No Muse cookie or API key is accepted.");
+  console.log("Muse qualification: start|check|stop|report --state <private-file>\nStart additionally requires --api-base <origin> --company-id <uuid> --agent-id <uuid> --core-revision <sha> --runner-revision <sha> --environment local|cloud|self-hosted --evidence-mode live|synthetic. Authenticate with soma-adp auth login first. The server enforces the 24-hour deadline; schedule check externally. No Muse cookie or API key is accepted.");
   process.exit(0);
 }
 const args = process.argv.slice(2);
@@ -39,7 +39,7 @@ function origin(input: string) {
 }
 async function request<T>(state: Pick<State, "apiBase">, method: string, path: string, body?: unknown): Promise<T> {
   const credential = getStoredBoardCredential(state.apiBase);
-  if (!credential) throw new Error("Run paperclipai auth login for the selected API origin first");
+  if (!credential) throw new Error("Run soma-adp auth login for the selected API origin first");
   const response = await fetch(state.apiBase + "/api" + path, { method,
     headers: { Authorization: `Bearer ${credential.token}`, "Content-Type": "application/json", Accept: "application/json", Origin: state.apiBase },
     body: body === undefined ? undefined : JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(25_000) });

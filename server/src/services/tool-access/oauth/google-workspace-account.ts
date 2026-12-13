@@ -1,5 +1,5 @@
-import { googleWorkspaceAccountBindingSchema } from "@paperclipai/shared";
-import { heartbeatRuns, issues, projects, type Db } from "@paperclipai/db";
+import { googleWorkspaceAccountBindingSchema } from "@soma-adp/shared";
+import { heartbeatRuns, issues, projects, type Db } from "@soma-adp/db";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { unprocessable } from "../../../errors.js";
 import { boundRunIssueIdSql } from "../../run-task-binding.js";

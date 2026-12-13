@@ -271,7 +271,7 @@ describe("instance settings routes", () => {
   });
 
   it("keeps the server linked-project kill switch authoritative", async () => {
-    vi.stubEnv("PAPERCLIP_MULTI_PROJECT_WORKSPACE_SYNC", "false");
+    vi.stubEnv("SOMA_ADP_MULTI_PROJECT_WORKSPACE_SYNC", "false");
     try {
       const admin = createApp(localAdminActor());
       const sources = await request(admin).get("/api/instance/settings/runtime-sources").expect(200);
@@ -609,7 +609,7 @@ describe("instance settings routes", () => {
     });
 
     it("keeps operator-hidden experimental settings locked for stack admins", async () => {
-      vi.stubEnv("PAPERCLIP_HIDDEN_SETTINGS", "instance.experimental.enableFastResponses");
+      vi.stubEnv("SOMA_ADP_HIDDEN_SETTINGS", "instance.experimental.enableFastResponses");
       const app = createApp(stackAdmin);
       await request(app).patch("/api/instance/settings/experimental")
         .send({ enableFastResponses: true }).expect(403);
@@ -812,11 +812,11 @@ describe("instance settings routes", () => {
     };
 
     afterEach(() => {
-      delete process.env.PAPERCLIP_HIDDEN_SETTINGS;
+      delete process.env.SOMA_ADP_HIDDEN_SETTINGS;
     });
 
     it("rejects a write that changes a hidden general field", async () => {
-      process.env.PAPERCLIP_HIDDEN_SETTINGS = "instance.general.censorUsernameInLogs";
+      process.env.SOMA_ADP_HIDDEN_SETTINGS = "instance.general.censorUsernameInLogs";
       const app = await createApp(adminActor);
 
       const res = await request(app)
@@ -829,7 +829,7 @@ describe("instance settings routes", () => {
     });
 
     it("allows a same-value echo of a hidden general field", async () => {
-      process.env.PAPERCLIP_HIDDEN_SETTINGS = "instance.general.censorUsernameInLogs";
+      process.env.SOMA_ADP_HIDDEN_SETTINGS = "instance.general.censorUsernameInLogs";
       const app = await createApp(adminActor);
 
       const res = await request(app)
@@ -844,7 +844,7 @@ describe("instance settings routes", () => {
     });
 
     it("deep-compares hidden backupRetention echoes instead of rejecting them", async () => {
-      process.env.PAPERCLIP_HIDDEN_SETTINGS = "instance.general.backupRetention";
+      process.env.SOMA_ADP_HIDDEN_SETTINGS = "instance.general.backupRetention";
       mockInstanceSettingsService.getGeneral.mockResolvedValue({
         censorUsernameInLogs: false,
         feedbackDataSharingPreference: "prompt",
@@ -865,7 +865,7 @@ describe("instance settings routes", () => {
     });
 
     it("rejects a write that changes a hidden experimental toggle", async () => {
-      process.env.PAPERCLIP_HIDDEN_SETTINGS = "instance.experimental.enableEnvironments";
+      process.env.SOMA_ADP_HIDDEN_SETTINGS = "instance.experimental.enableEnvironments";
       const app = await createApp(adminActor);
 
       const res = await request(app)
@@ -878,7 +878,7 @@ describe("instance settings routes", () => {
     });
 
     it("enforces a wildcard allowlist at the API and preserves hidden values", async () => {
-      process.env.PAPERCLIP_HIDDEN_SETTINGS =
+      process.env.SOMA_ADP_HIDDEN_SETTINGS =
         "instance.experimental.*,!instance.experimental.enableIsolatedWorkspaces";
       const app = await createApp(adminActor);
 
@@ -900,7 +900,7 @@ describe("instance settings routes", () => {
     });
 
     it("does not let an allowlist exception bypass an explicit API restriction", async () => {
-      process.env.PAPERCLIP_HIDDEN_SETTINGS =
+      process.env.SOMA_ADP_HIDDEN_SETTINGS =
         "instance.experimental.*,!instance.experimental.enableEnvironments,instance.experimental.enableEnvironments";
       const app = await createApp(adminActor);
       const res = await request(app)
@@ -912,7 +912,7 @@ describe("instance settings routes", () => {
     });
 
     it("allows writes to non-hidden experimental toggles while others are hidden", async () => {
-      process.env.PAPERCLIP_HIDDEN_SETTINGS =
+      process.env.SOMA_ADP_HIDDEN_SETTINGS =
         "instance.experimental.enableEnvironments,instance.experimental.enableServerInfoDebugView";
       const app = await createApp(adminActor);
 
@@ -927,7 +927,7 @@ describe("instance settings routes", () => {
     });
 
     it("floors every experimental toggle when the whole Experimental page is hidden", async () => {
-      process.env.PAPERCLIP_HIDDEN_SETTINGS = "instance.experimental";
+      process.env.SOMA_ADP_HIDDEN_SETTINGS = "instance.experimental";
       const app = await createApp(adminActor);
 
       const res = await request(app)
@@ -963,7 +963,7 @@ describe("instance settings routes", () => {
       async (primaryHost, visibleExperimentStatus) => {
         vi.stubEnv("PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN", "tenant-token");
         vi.stubEnv("PAPERCLIP_PRIMARY_HOST", primaryHost);
-        vi.stubEnv("PAPERCLIP_HIDDEN_SETTINGS", "instance.experimental.*");
+        vi.stubEnv("SOMA_ADP_HIDDEN_SETTINGS", "instance.experimental.*");
         mockInstanceSettingsService.getExperimental.mockResolvedValue({
           enablePaperclipNotebook: false, enableChatConnectors: false,
         });
@@ -1034,7 +1034,7 @@ describe("instance settings routes", () => {
       async (hidden) => {
         vi.stubEnv("PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN", "tenant-token");
         vi.stubEnv("PAPERCLIP_PRIMARY_HOST", "team.staging.paperclip.app");
-        vi.stubEnv("PAPERCLIP_HIDDEN_SETTINGS", hidden);
+        vi.stubEnv("SOMA_ADP_HIDDEN_SETTINGS", hidden);
         mockInstanceSettingsService.getExperimental.mockResolvedValue({ enableManagedSandboxOnly: true });
         const app = createApp(localAdminActor());
         await request(app).patch("/api/instance/settings/experimental")
@@ -1046,7 +1046,7 @@ describe("instance settings routes", () => {
     it("lets a staging admin change hidden experiments but keeps general settings locked", async () => {
       vi.stubEnv("PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN", "tenant-token");
       vi.stubEnv("PAPERCLIP_PRIMARY_HOST", "team.staging.paperclip.app");
-      vi.stubEnv("PAPERCLIP_HIDDEN_SETTINGS", "instance.experimental,instance.experimental.*,instance.general.censorUsernameInLogs");
+      vi.stubEnv("SOMA_ADP_HIDDEN_SETTINGS", "instance.experimental,instance.experimental.*,instance.general.censorUsernameInLogs");
       const app = createApp({
         type: "board", userId: "admin-1", source: "cloud_tenant",
         isInstanceAdmin: false, canManageExperimentalSettings: true,
@@ -1060,7 +1060,7 @@ describe("instance settings routes", () => {
     it("keeps production locked even with a staging request hostname", async () => {
       vi.stubEnv("PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN", "tenant-token");
       vi.stubEnv("PAPERCLIP_PRIMARY_HOST", "team.paperclip.app");
-      vi.stubEnv("PAPERCLIP_HIDDEN_SETTINGS", "instance.experimental.*");
+      vi.stubEnv("SOMA_ADP_HIDDEN_SETTINGS", "instance.experimental.*");
       const app = createApp(localAdminActor());
       await request(app).patch("/api/instance/settings/experimental")
         .set("Host", "team.staging.paperclip.app").send({ enableChatConnectors: true }).expect(403);

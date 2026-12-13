@@ -119,8 +119,8 @@ describe("sandbox callback bridge", () => {
           (args[0] === "-c" || args[0] === "-lc") &&
           typeof args[1] === "string"
         ) {
-          env.PAPERCLIP_TEST_STDIN = input.stdin;
-          args[1] = `printf '%s' \"$PAPERCLIP_TEST_STDIN\" | (${args[1]})`;
+          env.SOMA_ADP_TEST_STDIN = input.stdin;
+          args[1] = `printf '%s' \"$SOMA_ADP_TEST_STDIN\" | (${args[1]})`;
         }
         try {
           const result = await execFile(command, args, {
@@ -1806,8 +1806,8 @@ describe("sandbox callback bridge", () => {
       expect(error).toEqual(new Error("Sandbox bridge control command timed out after 30000ms."));
       await operation;
       expect(runner.execute.mock.calls[0]?.[0].env).toMatchObject({
-        PAPERCLIP_BRIDGE_TOKEN: "private-bridge-token",
-        PAPERCLIP_SANDBOX_EXEC_CHANNEL: "bridge",
+        SOMA_ADP_BRIDGE_TOKEN: "private-bridge-token",
+        SOMA_ADP_SANDBOX_EXEC_CHANNEL: "bridge",
       });
       expect(runner.execute).toHaveBeenLastCalledWith(expect.objectContaining({ timeoutMs: 30_000 }));
       expect(vi.getTimerCount()).toBe(0);
@@ -1839,7 +1839,7 @@ describe("sandbox callback bridge", () => {
 
     expect(runner.execute).toHaveBeenCalledWith(expect.objectContaining({
       env: {
-        PAPERCLIP_SANDBOX_EXEC_CHANNEL: "bridge",
+        SOMA_ADP_SANDBOX_EXEC_CHANNEL: "bridge",
       },
     }));
   });
@@ -3120,9 +3120,9 @@ describe("sandbox callback bridge", () => {
     const child = spawn(process.execPath, [entrypoint], {
       env: {
         ...process.env,
-        PAPERCLIP_BRIDGE_QUEUE_DIR: queueDir,
-        PAPERCLIP_BRIDGE_TOKEN: "test-token",
-        PAPERCLIP_BRIDGE_PORT: String(blockedPort),
+        SOMA_ADP_BRIDGE_QUEUE_DIR: queueDir,
+        SOMA_ADP_BRIDGE_TOKEN: "test-token",
+        SOMA_ADP_BRIDGE_PORT: String(blockedPort),
       },
       stdio: ["ignore", "ignore", "pipe"],
     });
@@ -3154,9 +3154,9 @@ describe("sandbox callback bridge", () => {
       env: {
         ...process.env,
         PAPERCLIP_API_BRIDGE_MODE: "duplex_v1",
-        PAPERCLIP_BRIDGE_QUEUE_DIR: queueDir,
-        PAPERCLIP_BRIDGE_TOKEN: "test-token",
-        PAPERCLIP_BRIDGE_PORT: "0",
+        SOMA_ADP_BRIDGE_QUEUE_DIR: queueDir,
+        SOMA_ADP_BRIDGE_TOKEN: "test-token",
+        SOMA_ADP_BRIDGE_PORT: "0",
       },
       stdio: ["ignore", "ignore", "pipe"],
     });
@@ -3186,9 +3186,9 @@ describe("sandbox callback bridge", () => {
       env: {
         ...process.env,
         PAPERCLIP_API_BRIDGE_MODE: "totally_unknown_mode",
-        PAPERCLIP_BRIDGE_QUEUE_DIR: queueDir,
-        PAPERCLIP_BRIDGE_TOKEN: "test-token",
-        PAPERCLIP_BRIDGE_PORT: "0",
+        SOMA_ADP_BRIDGE_QUEUE_DIR: queueDir,
+        SOMA_ADP_BRIDGE_TOKEN: "test-token",
+        SOMA_ADP_BRIDGE_PORT: "0",
       },
       stdio: ["ignore", "ignore", "pipe"],
     });
@@ -3234,9 +3234,9 @@ describe("sandbox callback bridge", () => {
       env: {
         ...process.env,
         PAPERCLIP_API_BRIDGE_MODE: "http2_v1",
-        PAPERCLIP_BRIDGE_TOKEN: "test-token",
-        PAPERCLIP_BRIDGE_PORT: String(assignedPort),
-        PAPERCLIP_BRIDGE_NONCE: nonce,
+        SOMA_ADP_BRIDGE_TOKEN: "test-token",
+        SOMA_ADP_BRIDGE_PORT: String(assignedPort),
+        SOMA_ADP_BRIDGE_NONCE: nonce,
       },
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -3327,11 +3327,11 @@ describe("sandbox callback bridge", () => {
       env: {
         ...process.env,
         PAPERCLIP_API_BRIDGE_MODE: "http2_v1",
-        PAPERCLIP_BRIDGE_TOKEN: options.bridgeToken,
-        PAPERCLIP_BRIDGE_PORT: String(assignedPort),
-        PAPERCLIP_BRIDGE_NONCE: "test-nonce",
+        SOMA_ADP_BRIDGE_TOKEN: options.bridgeToken,
+        SOMA_ADP_BRIDGE_PORT: String(assignedPort),
+        SOMA_ADP_BRIDGE_NONCE: "test-nonce",
         ...(options.maxBodyBytes != null
-          ? { PAPERCLIP_BRIDGE_MAX_BODY_BYTES: String(options.maxBodyBytes) }
+          ? { SOMA_ADP_BRIDGE_MAX_BODY_BYTES: String(options.maxBodyBytes) }
           : {}),
       },
       stdio: ["pipe", "pipe", "pipe"],
@@ -3864,7 +3864,7 @@ describe("sandbox callback bridge", () => {
       bridgeToken: "",
       holdProbeOpen: () => { attempts++; return false; },
       forwardRequest: async () => { throw new Error("Unexpected request to an unstarted gateway"); },
-    })).rejects.toThrow("PAPERCLIP_BRIDGE_TOKEN");
+    })).rejects.toThrow("SOMA_ADP_BRIDGE_TOKEN");
     expect(attempts).toBe(1);
   });
 

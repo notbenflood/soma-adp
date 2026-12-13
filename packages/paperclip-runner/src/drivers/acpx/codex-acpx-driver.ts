@@ -2401,7 +2401,7 @@ function reportRetainedAcpxCleanupFailure(
       errorName,
     }),
     {
-      code: "PAPERCLIP_ACPX_RETAINED_CLEANUP_FAILURE",
+      code: "SOMA_ADP_ACPX_RETAINED_CLEANUP_FAILURE",
       type: "PaperclipRunnerCleanupWarning",
     },
   );

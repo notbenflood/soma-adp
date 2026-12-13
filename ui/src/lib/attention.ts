@@ -8,7 +8,7 @@ import type {
   AttentionSeverity,
   AttentionSourceKind,
   AttentionWorkspaceRef,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 export type AttentionListOptions = AttentionFeedQuery;
 

@@ -799,13 +799,13 @@ Use the worktree-local isolated config and database. For a desktop visual review
 without building the agent runner, the documented direct API/UI dev path is:
 
 ```sh
-PAPERCLIP_CONFIG="$PWD/.paperclip/config.json" \
-PAPERCLIP_HOME="$PWD/.paperclip-local" \
-PAPERCLIP_INSTANCE_ID=design-system-sandbox \
-PAPERCLIP_UI_DEV_MIDDLEWARE=true \
+SOMA_ADP_CONFIG="$PWD/.paperclip/config.json" \
+SOMA_ADP_HOME="$PWD/.paperclip-local" \
+SOMA_ADP_INSTANCE_ID=design-system-sandbox \
+SOMA_ADP_UI_DEV_MIDDLEWARE=true \
 VITE_PAPERCLIP_DESIGN_SANDBOX=true \
 HEARTBEAT_SCHEDULER_ENABLED=false \
-PAPERCLIP_TELEMETRY_DISABLED=1 \
+SOMA_ADP_TELEMETRY_DISABLED=1 \
 pnpm dev:server
 ```
 

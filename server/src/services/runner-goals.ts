@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import {
   agents,
   agentSessionGoalActions,
@@ -9,8 +9,8 @@ import {
   agentWakeupRequests,
   heartbeatRuns,
   issues,
-} from "@paperclipai/db";
-import { runnerGoalActionRequestSchema } from "@paperclipai/shared";
+} from "@soma-adp/db";
+import { runnerGoalActionRequestSchema } from "@soma-adp/shared";
 import type {
   InitialRunnerGoal,
   RunnerGoalActionAccepted,
@@ -19,7 +19,7 @@ import type {
   RunnerGoalPendingAction,
   RunnerGoalProjection,
   RunnerGoalSnapshot,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { queueLiveRunnerPrpCommand } from "../realtime/runner-prp-ws.js";
 import { dispatchLiveRunnerGoalControl } from "./runner-goal-control-broker.js";
 import { publishLiveEvent } from "./live-events.js";

@@ -10,7 +10,7 @@ import { inspectNativeCompletionSourceMetadata, inspectNativeCompletionRunnerd }
 export const NATIVE_INSTRUCTION_SUITE = "native-instruction-consolidation";
 export const NATIVE_INSTRUCTION_BASE_SHA = "2a8a99e4a5f69aa803b3f10b982f583e75a87042";
 export const NATIVE_INSTRUCTION_DEFAULT_SHA256 = "c6318bf7e425cc0dd7acd4ff2905dab5c46ffddedef979afdf06720c82f6e95a";
-export const NATIVE_INSTRUCTION_PREFLIGHT_ENV = "PAPERCLIP_NATIVE_INSTRUCTION_PREFLIGHT";
+export const NATIVE_INSTRUCTION_PREFLIGHT_ENV = "SOMA_ADP_NATIVE_INSTRUCTION_PREFLIGHT";
 const root = resolve(import.meta.dirname, "../..");
 const hash = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
 const OPENCODE_FEEDBACK_BASE_FILES = {
@@ -250,7 +250,7 @@ export function validateNativeInstructionMeasurement(measurement: {
 export function prepareNativeInstructionPreflight(directory: string) {
   const source = sourceReceipt();
   const build = (script: string, file: string) => {
-    const log = execFileSync("pnpm", ["--filter", "@paperclipai/paperclip-runner", script], {
+    const log = execFileSync("pnpm", ["--filter", "@soma-adp/runner", script], {
       cwd: root, timeout: 10 * 60_000, env: nativeCompletionPreflightEnvironment(process.env), maxBuffer: 8 * 1024 * 1024,
     });
     writeFileSync(join(directory, file), log);
@@ -264,7 +264,7 @@ export function prepareNativeInstructionPreflight(directory: string) {
   const measurementPath = join(directory, "native-instruction-measurement.json");
   execFileSync(process.execPath, [join(root, "node_modules/vitest/vitest.mjs"), "run", "src/backends/native-instruction-measurement.test.ts"], {
     cwd: join(root, "packages/paperclip-runner"), timeout: 60_000,
-    env: { ...nativeCompletionPreflightEnvironment(process.env), PAPERCLIP_NATIVE_INSTRUCTION_REPORT: measurementPath }, stdio: "inherit",
+    env: { ...nativeCompletionPreflightEnvironment(process.env), SOMA_ADP_NATIVE_INSTRUCTION_REPORT: measurementPath }, stdio: "inherit",
   });
   const measurement = JSON.parse(readFileSync(measurementPath, "utf8"));
   validateNativeInstructionMeasurement(measurement, source);

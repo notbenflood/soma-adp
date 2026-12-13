@@ -17,7 +17,7 @@ export type BrowserHost = {
 };
 
 export function playwrightToolRoot(env: NodeJS.ProcessEnv = process.env): string | null {
-  return env.PAPERCLIP_PLAYWRIGHT_TOOL_ROOT?.trim() || null;
+  return env.SOMA_ADP_PLAYWRIGHT_TOOL_ROOT?.trim() || null;
 }
 
 let localRuntime: Promise<BrowserTransport> | undefined;
@@ -55,7 +55,7 @@ async function startLocal(onClose: () => void): Promise<BrowserTransport> {
   const child = spawn(process.execPath, [script], {
     cwd: root,
     env: {
-      PATH: process.env.PAPERCLIP_PLAYWRIGHT_TOOL_PATH ?? process.env.PATH ?? "/usr/bin:/bin",
+      PATH: process.env.SOMA_ADP_PLAYWRIGHT_TOOL_PATH ?? process.env.PATH ?? "/usr/bin:/bin",
       PLAYWRIGHT_PAPERCLIP_ADAPTER_TOKEN: token,
       PLAYWRIGHT_ALLOWED_HOSTS: process.env.PLAYWRIGHT_ALLOWED_HOSTS ?? "",
       PLAYWRIGHT_SERVICE_PORT: "0",

@@ -1,5 +1,5 @@
 import { NativeSelect } from "@/components/ui/select";
-import { isUuidLike } from "@paperclipai/shared";
+import { isUuidLike } from "@soma-adp/shared";
 import { ApiError } from "@/api/client";
 import { AgentMailCredentialField } from "@/features/connections/AgentMailCredentialField";
 import { AgentMailApiKeyField } from "@/features/connections/AgentMailApiKeyField";
@@ -49,7 +49,7 @@ import { queryKeys } from "@/lib/queryKeys";
 import type {
   AgentPermissions,
   EmailEndpointSummary,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 const selectClass =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm";
 

@@ -41,8 +41,8 @@ import {
 } from "@/components/ui/select";
 import { auditSectionHref } from "./audit/audit-navigation";
 import { routineDetailHref } from "../components/RoutineContextualSidebar";
-import type { RoutineListItem, RoutineVariable } from "@paperclipai/shared";
-import type { FolderListItem } from "@paperclipai/shared";
+import type { RoutineListItem, RoutineVariable } from "@soma-adp/shared";
+import type { FolderListItem } from "@soma-adp/shared";
 import {
   AllUnfiledBanner,
   BulkBar,

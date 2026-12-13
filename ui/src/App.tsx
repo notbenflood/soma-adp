@@ -2,7 +2,7 @@ import { useCompanyNavigationSlot } from "./plugins/slots";
 import { AgentChats } from "./pages/AgentChats";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { AgentRosterRedirect } from "./components/AgentRosterRedirect";
-import type { ToolConnectionCredentialSource } from "@paperclipai/shared";
+import type { ToolConnectionCredentialSource } from "@soma-adp/shared";
 import { Navigate, Route, Routes, useActiveCompanyPrefix, useLocation, useParams } from "@/lib/router";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/i18n";

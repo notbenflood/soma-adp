@@ -1,4 +1,4 @@
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import { HttpError } from "../errors.js";
 import { localBrowserHost, type BrowserHost, type BrowserTransport } from "./playwright-browser-runtime.js";
 

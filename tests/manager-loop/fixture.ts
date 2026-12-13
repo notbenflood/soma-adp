@@ -57,7 +57,7 @@ async function startDatabase() {
 }
 
 export async function startFixture(heartbeatOptions?: Parameters<typeof heartbeatService>[1]) {
-  const home = process.env.PAPERCLIP_HOME;
+  const home = process.env.SOMA_ADP_HOME;
   if (!home) throw new Error("Run the Manager loop Vitest config to isolate Paperclip state.");
   const database = await startDatabase();
   const db = createDb(database.connectionString);

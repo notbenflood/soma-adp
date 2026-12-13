@@ -11,18 +11,18 @@ import {
   projects,
   projectWorkspaces,
   type Db,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   readWorkspaceProviderBinding,
   type WorkspaceProviderBinding,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   parseWorkspaceProviderResult,
   workspaceProviderOperationSchema,
   type PluginWorkspaceOperation,
   type PluginWorkspaceParams,
   type PluginFreshWorkspace,
-} from "@paperclipai/plugin-sdk";
+} from "@soma-adp/plugin-sdk";
 import type { PluginWorkerManager } from "./plugin-worker-manager.js";
 import { notifyTerminalWorkspaceWork } from "./terminal-workspace-work.js";
 import { withExecutionWorkspaceLifecycleLock } from "./execution-workspace-lifecycle-lock.js";

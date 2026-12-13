@@ -25,7 +25,7 @@ Agent access: [companion](../agent-access-map/cli-operations.md).
 
 ### `client-context`
 
-Use `paperclipai context show/list/use/set`, auth/connect, and the registered resource command help.
+Use `soma-adp context show/list/use/set`, auth/connect, and the registered resource command help.
 
 ### `subresources-and-runs`
 
@@ -33,13 +33,13 @@ Use issue subresource, asset/skill, and run/heartbeat commands exposed by the CL
 
 ### `worktree-instance`
 
-Use the documented worktree/test-drive commands in an owned checkout; inspect `paperclipai worktree --help` first.
+Use the documented worktree/test-drive commands in an owned checkout; inspect `soma-adp worktree --help` first.
 Inspect root help too: `worktree:make/list/merge-history/cleanup` are top-level
 commands rather than subcommands of `worktree`.
 
 ### `feedback-report-export`
 
-Use `paperclipai feedback report --company-id <company-id> --json`, `feedback trace <trace-id> --json`, or `feedback bundle <trace-id> --json`. Export with `paperclipai feedback export --company-id <company-id> --out <empty-owned-directory> --json`. Select the intended board context/profile and use report/export filters such as --vote, --status, --issue-id, --project-id, --from, --to, or --shared-only.
+Use `soma-adp feedback report --company-id <company-id> --json`, `feedback trace <trace-id> --json`, or `feedback bundle <trace-id> --json`. Export with `soma-adp feedback export --company-id <company-id> --out <empty-owned-directory> --json`. Select the intended board context/profile and use report/export filters such as --vote, --status, --issue-id, --project-id, --from, --to, or --shared-only.
 
 ## Driving it with the Paperclip CLI
 

@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import {
   agents, companies, companyMemberships, companySkillPolicies, createDb, heartbeatRuns,
   issueAgentRolePins, issues, principalPermissionGrants,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startEmbeddedPostgresTestDatabase, getEmbeddedPostgresTestSupport } from "./helpers/embedded-postgres.js";
 import { errorHandler } from "../middleware/error-handler.js";

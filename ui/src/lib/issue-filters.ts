@@ -1,4 +1,4 @@
-import { isAgentCreatedIssue, type ExternalObjectSummary, type Issue } from "@paperclipai/shared";
+import { isAgentCreatedIssue, type ExternalObjectSummary, type Issue } from "@soma-adp/shared";
 import { issueStatusLabel } from "./issue-status";
 
 export type IssueFilterWorkspaceLookup = {

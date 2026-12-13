@@ -1,6 +1,6 @@
 import { cn } from "../lib/utils";
 import { useId, type CSSProperties } from "react";
-import { PROJECT_SHARP_SQUARE, type ProjectIconName } from "@paperclipai/shared";
+import { PROJECT_SHARP_SQUARE, type ProjectIconName } from "@soma-adp/shared";
 import { getProjectIcon, getProjectImage, isFullProjectSquare, projectImageUrl } from "../lib/project-icons";
 
 export function ProjectGlyph({ icon, className, style }: {

@@ -19,7 +19,7 @@ import {
   isPaperclipExternalChatTurn,
   materializePaperclipSkillCopy,
   normalizePaperclipRunnerAdapterConfig,
-  PAPERCLIP_OPERATIONAL_SKILL_KEY,
+  SOMA_ADP_OPERATIONAL_SKILL_KEY,
   refreshPaperclipWorkspaceEnvForExecution,
   renderPaperclipWakePrompt,
   resolveLegacyPaperclipDesiredSkillNames,
@@ -82,7 +82,7 @@ describe("runtime connection tool delivery", () => {
 
 describe("legacy adapter skill selection", () => {
   const operationalEntry = {
-    key: PAPERCLIP_OPERATIONAL_SKILL_KEY,
+    key: SOMA_ADP_OPERATIONAL_SKILL_KEY,
     runtimeName: "paperclip",
   };
   const optionalEntry = {
@@ -96,7 +96,7 @@ describe("legacy adapter skill selection", () => {
         operationalEntry,
         optionalEntry,
       ]),
-    ).toEqual([PAPERCLIP_OPERATIONAL_SKILL_KEY]);
+    ).toEqual([SOMA_ADP_OPERATIONAL_SKILL_KEY]);
   });
 
   it("keeps the operational skill selected after an explicit empty replacement", () => {
@@ -105,7 +105,7 @@ describe("legacy adapter skill selection", () => {
         { paperclipSkillSync: { desiredSkills: [] } },
         [operationalEntry, optionalEntry],
       ),
-    ).toEqual([PAPERCLIP_OPERATIONAL_SKILL_KEY]);
+    ).toEqual([SOMA_ADP_OPERATIONAL_SKILL_KEY]);
   });
 
   it("does not force optional skills or synthesize a missing operational entry", () => {
@@ -117,7 +117,7 @@ describe("legacy adapter skill selection", () => {
         operationalEntry,
         optionalEntry,
       ]),
-    ).toEqual([PAPERCLIP_OPERATIONAL_SKILL_KEY, optionalEntry.key]);
+    ).toEqual([SOMA_ADP_OPERATIONAL_SKILL_KEY, optionalEntry.key]);
     expect(
       resolveLegacyPaperclipDesiredSkillNames(config, [optionalEntry]),
     ).toEqual([optionalEntry.key]);
@@ -134,13 +134,13 @@ describe("legacy adapter skill selection", () => {
     const inventory = [operationalEntry, ...optionalKeys.map((key) => ({ key }))];
     for (const config of [{}, { paperclipSkillSync: { desiredSkills: [] } }]) {
       expect(resolveLegacyPaperclipDesiredSkillNames(config, inventory)).toEqual([
-        PAPERCLIP_OPERATIONAL_SKILL_KEY,
+        SOMA_ADP_OPERATIONAL_SKILL_KEY,
       ]);
       expect(resolvePaperclipDesiredSkillNames(config, inventory)).toEqual([]);
     }
     expect(resolveLegacyPaperclipDesiredSkillNames({}, inventory.slice(1))).toEqual([]);
     expect(resolveLegacyPaperclipDesiredSkillNames({ paperclipSkillSync: { desiredSkills: optionalKeys } }, inventory))
-      .toEqual([PAPERCLIP_OPERATIONAL_SKILL_KEY, ...optionalKeys]);
+      .toEqual([SOMA_ADP_OPERATIONAL_SKILL_KEY, ...optionalKeys]);
   });
 });
 
@@ -188,7 +188,7 @@ describe("buildInvocationEnvForLogs", () => {
     );
 
     expect(loggedEnv.SAFE_VALUE).toBe("visible");
-    expect(loggedEnv.PAPERCLIP_RESOLVED_COMMAND).toBe(
+    expect(loggedEnv.SOMA_ADP_RESOLVED_COMMAND).toBe(
       "env OPENAI_API_KEY=***REDACTED*** PAPERCLIP_API_KEY='***REDACTED***' custom-acp --paperclip-api-key=***REDACTED*** --token ***REDACTED***",
     );
   });
@@ -3379,7 +3379,7 @@ describe("applyPaperclipWorkspaceEnv", () => {
     expect(env).toEqual({
       PAPERCLIP_WORKSPACE_CWD: "/tmp/workspace",
       PAPERCLIP_WORKSPACE_SOURCE: "project_primary",
-      PAPERCLIP_WORKSPACE_STRATEGY: "git_worktree",
+      SOMA_ADP_WORKSPACE_STRATEGY: "git_worktree",
       PAPERCLIP_WORKSPACE_ID: "workspace-1",
       PAPERCLIP_WORKSPACE_REPO_URL:
         "https://github.com/paperclipai/paperclip.git",
@@ -3738,8 +3738,8 @@ describe("buildPaperclipEnv", () => {
   const ENV_KEYS = [
     "PAPERCLIP_API_URL",
     "PAPERCLIP_RUNTIME_API_URL",
-    "PAPERCLIP_LISTEN_HOST",
-    "PAPERCLIP_LISTEN_PORT",
+    "SOMA_ADP_LISTEN_HOST",
+    "SOMA_ADP_LISTEN_PORT",
     "HOST",
     "PORT",
   ] as const;
@@ -3787,7 +3787,7 @@ describe("buildPaperclipEnv", () => {
 
   it("derives a listen-host URL when neither override is set", () => {
     withEnv(
-      { PAPERCLIP_LISTEN_HOST: "0.0.0.0", PAPERCLIP_LISTEN_PORT: "3200" },
+      { SOMA_ADP_LISTEN_HOST: "0.0.0.0", SOMA_ADP_LISTEN_PORT: "3200" },
       () => {
         const env = buildPaperclipEnv({
           id: "agent-1",
@@ -3803,8 +3803,8 @@ describe("buildPaperclipEnv", () => {
 describe("runtime skill assignment boundaries", () => {
   it("preserves an explicitly empty assignment instead of discovering bundled connector skills", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-skills-empty-"));
-    const previousSkillsRoot = process.env.PAPERCLIP_SKILLS_ROOT;
-    process.env.PAPERCLIP_SKILLS_ROOT = root;
+    const previousSkillsRoot = process.env.SOMA_ADP_SKILLS_ROOT;
+    process.env.SOMA_ADP_SKILLS_ROOT = root;
     try {
       await fs.mkdir(path.join(root, "agentmail"));
       await fs.writeFile(path.join(root, "agentmail", "SKILL.md"), "---\nname: agentmail\ndescription: Email connector\n---\n");
@@ -3812,8 +3812,8 @@ describe("runtime skill assignment boundaries", () => {
       expect(discovered.some((entry) => entry.runtimeName === "agentmail")).toBe(true);
       expect(await readPaperclipRuntimeSkillEntries({ paperclipRuntimeSkills: [] }, root, [root])).toEqual([]);
     } finally {
-      if (previousSkillsRoot === undefined) delete process.env.PAPERCLIP_SKILLS_ROOT;
-      else process.env.PAPERCLIP_SKILLS_ROOT = previousSkillsRoot;
+      if (previousSkillsRoot === undefined) delete process.env.SOMA_ADP_SKILLS_ROOT;
+      else process.env.SOMA_ADP_SKILLS_ROOT = previousSkillsRoot;
       await fs.rm(root, { recursive: true, force: true });
     }
   });

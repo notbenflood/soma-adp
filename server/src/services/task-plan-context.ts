@@ -6,8 +6,8 @@ import {
   issueThreadInteractions,
   issues,
   type Db,
-} from "@paperclipai/db";
-import { isUuidLike } from "@paperclipai/shared";
+} from "@soma-adp/db";
+import { isUuidLike } from "@soma-adp/shared";
 import { redactQuarantinedBodyForHigherTrust } from "./source-trust.js";
 
 type TaskPlanInput = {

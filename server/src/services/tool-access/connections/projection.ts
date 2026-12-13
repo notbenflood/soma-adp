@@ -1,8 +1,8 @@
 import { redactedVercelGrant } from "../vercel-credentials.js";
-import { connectionPurposeTransportSchema } from "@paperclipai/shared";
-import { connectionGrants, toolConnectionInstalls, toolConnections } from "@paperclipai/db";
-import type { ToolConnection, ToolConnectionInstall } from "@paperclipai/shared";
-import { isRetiredComposioConnection, RETIRED_COMPOSIO_MESSAGE } from "@paperclipai/shared";
+import { connectionPurposeTransportSchema } from "@soma-adp/shared";
+import { connectionGrants, toolConnectionInstalls, toolConnections } from "@soma-adp/db";
+import type { ToolConnection, ToolConnectionInstall } from "@soma-adp/shared";
+import { isRetiredComposioConnection, RETIRED_COMPOSIO_MESSAGE } from "@soma-adp/shared";
 
 export function toConnection(row: typeof toolConnections.$inferSelect): ToolConnection {
   connectionPurposeTransportSchema.parse(row);

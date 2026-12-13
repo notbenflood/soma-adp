@@ -1,4 +1,4 @@
-import type { Environment, EnvironmentCapabilities } from "@paperclipai/shared";
+import type { Environment, EnvironmentCapabilities } from "@soma-adp/shared";
 import { prepareFixtureApi, type FixtureState } from "./api";
 export const environment: Environment = {
   id: "environment-gap",

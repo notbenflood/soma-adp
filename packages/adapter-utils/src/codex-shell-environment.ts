@@ -19,7 +19,7 @@ export function codexShellEnvironmentKeys(
 ): string[] {
   const configuredSecrets = new Set(Object.entries(configuredEnvironment)
     .filter(([key, value]) => ENVIRONMENT_NAME.test(key) && typeof value === "string" && typeof environment[key] === "string"
-      && !/^PAPERCLIP_(?:GITHUB_|RUNNER_|NATIVE_|ACPX_)/i.test(key)
+      && !/^(?:PAPERCLIP_|SOMA_ADP_)(?:GITHUB_|RUNNER_|NATIVE_|ACPX_)/i.test(key)
       && SECRET_NAME.test(key) && !PROVIDER_ONLY_KEYS.has(key.toUpperCase()))
     .map(([key]) => key));
   return [...new Set([

@@ -1,4 +1,4 @@
-import { LOW_TRUST_REVIEW_PRESET, type PermissionKey } from "@paperclipai/shared";
+import { LOW_TRUST_REVIEW_PRESET, type PermissionKey } from "@soma-adp/shared";
 
 export function agentRoleCanDelegate(role: unknown): boolean {
   return role === "manager" || role === "ceo";

@@ -35,7 +35,7 @@ export async function stageManagedGrokCredential(input: {
   }
   const lease = await stageManagedCodexCredential({
     agentHomeDirectory: input.agentHomeDirectory,
-    environment: inline ? { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: inline } : { OPENAI_API_KEY: apiKey },
+    environment: inline ? { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: inline } : { OPENAI_API_KEY: apiKey },
   });
   const refresh = join(input.agentHomeDirectory, GROK_AUTH_REFRESH_FILE);
   await rm(refresh, { force: true }).catch(async (error) => { await lease.close(); throw error; });

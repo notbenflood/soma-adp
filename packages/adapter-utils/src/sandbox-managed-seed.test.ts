@@ -22,7 +22,7 @@ afterEach(async () => {
 
 it.each([undefined, "all"] as const)("keeps nested Git metadata sanitized in cold, cached and recovered seeds (file mode %s)", async (workspaceFileMode) => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "managed-seed-sanitized-")); roots.push(temp);
-  vi.stubEnv("PAPERCLIP_HOME", path.join(temp, "home"));
+  vi.stubEnv("SOMA_ADP_HOME", path.join(temp, "home"));
   const host = path.join(temp, "host"), remote = path.join(temp, "remote"), cache = path.join(temp, "cache");
   const relative = ".paperclip-repositories/fixture";
   const repository = path.join(host, relative); await fs.mkdir(repository, { recursive: true });
@@ -117,7 +117,7 @@ it.each([undefined, "all"] as const)("keeps nested Git metadata sanitized in col
 
 it.each([false, true])("overlaps seed verification and upload and drains both before %s failure settles", async (failUpload) => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "managed-seed-overlap-")); roots.push(temp);
-  vi.stubEnv("PAPERCLIP_HOME", path.join(temp, "home"));
+  vi.stubEnv("SOMA_ADP_HOME", path.join(temp, "home"));
   const host = path.join(temp, "host"); await fs.mkdir(host);
   await fs.writeFile(path.join(host, "work.txt"), "original\n");
   const entered = deferred<void>();

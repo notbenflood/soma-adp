@@ -19,12 +19,12 @@ const evalCandidates = [
   resolve(repoRoot, "../../../../paperclip-evals/paperclip-skill-optimization"),
 ];
 const sourceOnly = process.argv.includes("--source-only");
-const evalRoot = sourceOnly ? null : process.env.PAPERCLIP_EVALS_ROOT
+const evalRoot = sourceOnly ? null : process.env.SOMA_ADP_EVALS_ROOT
   ?? (await (async () => {
     for (const candidate of evalCandidates) {
       if (await access(candidate).then(() => true, () => false)) return candidate;
     }
-    throw new Error(`Paperclip eval corpus not found. Set PAPERCLIP_EVALS_ROOT. Checked:\n${evalCandidates.join("\n")}`);
+    throw new Error(`Paperclip eval corpus not found. Set SOMA_ADP_EVALS_ROOT. Checked:\n${evalCandidates.join("\n")}`);
   })());
 const outputPaths = {
   capabilities: resolve(packageRoot, "spec/capability/capabilities.yaml"),

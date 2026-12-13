@@ -15,7 +15,7 @@ Implement `onEnvironmentTask` with the SDK types:
 import type {
   PluginEnvironmentTaskParams,
   PluginEnvironmentTaskResult,
-} from "@paperclipai/plugin-sdk";
+} from "@soma-adp/plugin-sdk";
 
 type TaskHook = (
   params: PluginEnvironmentTaskParams,

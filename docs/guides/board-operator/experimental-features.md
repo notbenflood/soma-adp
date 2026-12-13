@@ -35,8 +35,8 @@ including managed-sandbox-only execution, remain managed on staging.
 The CLI exposes the same surface:
 
 ```sh
-pnpm paperclipai instance settings:experimental
-npx paperclipai instance settings:experimental:update --payload-json '{...}'
+pnpm soma-adp instance settings:experimental
+npx soma-adp instance settings:experimental:update --payload-json '{...}'
 ```
 
 Those commands change the same opt-in settings that the UI manages.

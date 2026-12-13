@@ -13,8 +13,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   NATIVE_RUNTIME_ASSET_SCHEMA,
-  PAPERCLIP_EXECUTION_PROMPT,
-  PAPERCLIP_EXECUTION_PROMPT_REVISION,
+  SOMA_ADP_EXECUTION_PROMPT,
+  SOMA_ADP_EXECUTION_PROMPT_REVISION,
   canonicalNativeRuntimeContextDigest,
   nativeRuntimePromptDigest,
   type NativeRuntimeContextSnapshot,
@@ -519,8 +519,8 @@ describe("ACPX runtime host", () => {
     };
     const snapshot = {
       prompt: {
-        revision: PAPERCLIP_EXECUTION_PROMPT_REVISION,
-        text: PAPERCLIP_EXECUTION_PROMPT,
+        revision: SOMA_ADP_EXECUTION_PROMPT_REVISION,
+        text: SOMA_ADP_EXECUTION_PROMPT,
         digest: nativeRuntimePromptDigest(),
       },
       instructions: { entryPath: "AGENTS.md", bundle },
@@ -818,7 +818,7 @@ describe("ACPX runtime host", () => {
           agent: "codex",
           model: "gpt-5.6-sol",
           permissionMode: "deny-all",
-          environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+          environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
           signal: controller.signal,
         },
         fixture.dependencies({ openRuntime }),
@@ -833,7 +833,7 @@ describe("ACPX runtime host", () => {
       stageManagedCodexCredential({
         agentHomeDirectory: credentialHome,
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
         },
       }),
     );
@@ -847,7 +847,7 @@ describe("ACPX runtime host", () => {
         agent: "codex",
         model: "gpt-5.6-sol",
         permissionMode: "deny-all",
-        environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+        environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
       },
       fixture.dependencies({ openRuntime: async () => retryRuntime }),
     );
@@ -932,7 +932,7 @@ describe("ACPX runtime host", () => {
           model: "gpt-5.6-sol",
           permissionMode: "approve-reads",
           environment: {
-            PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}",
+            SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}",
           },
           assertWorkspaceHeld,
         },
@@ -951,7 +951,7 @@ describe("ACPX runtime host", () => {
     let bridge: Extract<AcpxRuntimePortOpenOptions["mcpServers"][number], { url: string }> | undefined;
     const environment = agent === "claude" ? { ANTHROPIC_API_KEY: "fixture-not-a-real-credential" }
       : agent === "copilot" ? { COPILOT_GITHUB_TOKEN: "fixture-not-a-real-credential" }
-        : { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" };
+        : { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" };
     const host = await AcpxRuntimeHost.open({
       ...fixture.options, agent, model, permissionMode: "deny-all", environment,
       semanticTools: { tools: [{ name: "set_task_title", inputSchema: { type: "object", properties: {} } }], handler: async () => ({}) },
@@ -1006,7 +1006,7 @@ describe("ACPX runtime host", () => {
         agent: "codex",
         model: "gpt-5.6-sol",
         permissionMode: "deny-all",
-        environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+        environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
         semanticTools: {
           tools: [
             {
@@ -1094,9 +1094,9 @@ describe("ACPX runtime host", () => {
     const model = "openrouter/deepseek/deepseek-v4-flash-0731";
     const profile = resolveQualifiedAcpxProfile("pi", model);
     const openRuntime = vi.fn(async (options: AcpxRuntimePortOpenOptions) => {
-      expect(options.launchEnvironment.PAPERCLIP_PI_READ_ONLY).toBe("1");
-      expect(options.launchEnvironment.PAPERCLIP_PI_SYSTEM_INSTRUCTIONS).toBe("Bound instructions");
-      expect(JSON.parse(options.launchEnvironment.PAPERCLIP_PI_READ_ROOTS!)).toEqual([]);
+      expect(options.launchEnvironment.SOMA_ADP_PI_READ_ONLY).toBe("1");
+      expect(options.launchEnvironment.SOMA_ADP_PI_SYSTEM_INSTRUCTIONS).toBe("Bound instructions");
+      expect(JSON.parse(options.launchEnvironment.SOMA_ADP_PI_READ_ROOTS!)).toEqual([]);
       expect(options.permissionMode).toBe("approve-all");
       return runtimePort({ getStatus: async () => ({ models: { currentModelId: model } }), identity: async () => ({ acpxRecordId: "record-1", backendSessionId: "backend-1", agentSessionId: "agent-1", piThinkingLevel: "low" }) });
     });
@@ -1135,7 +1135,7 @@ describe("ACPX runtime host", () => {
     temporaryDirectories.push(copies);
     const model = agent === "pi" ? "openrouter/deepseek/deepseek-v4-flash-0731" : "explicit-test-model";
     const options = { ...fixture.options, agent, model, ...(agent === "pi" ? { piThinkingLevel: "low" as const } : {}), permissionMode: "approve-all" as const,
-      providerPolicy: { readOnly: false }, environment: { AGENT_HOME: "/ambient/other-agent", PAPERCLIP_PI_AGENT_HOME: "/ambient/other-agent",
+      providerPolicy: { readOnly: false }, environment: { AGENT_HOME: "/ambient/other-agent", SOMA_ADP_PI_AGENT_HOME: "/ambient/other-agent",
         ...(agent === "pi" ? { OPENROUTER_API_KEY: "test" } : agent === "cursor" ? { CURSOR_API_KEY: "test" } : { COPILOT_GITHUB_TOKEN: "test" }),
       },
     };
@@ -1147,7 +1147,7 @@ describe("ACPX runtime host", () => {
     // Missing trusted context must not turn ambient values into authority.
     const withoutCopy = await AcpxRuntimeHost.open(options, dependencies);
     expect(opened.at(-1)!.launchEnvironment.AGENT_HOME).toBeUndefined();
-    expect(opened.at(-1)!.launchEnvironment.PAPERCLIP_PI_AGENT_HOME).toBeUndefined();
+    expect(opened.at(-1)!.launchEnvironment.SOMA_ADP_PI_AGENT_HOME).toBeUndefined();
     await withoutCopy.close({ reason: "no registered copy" });
     for (const run of ["first", "second"]) {
       const rootPath = join(copies, run); await mkdir(rootPath);
@@ -1155,7 +1155,7 @@ describe("ACPX runtime host", () => {
       const host = await AcpxRuntimeHost.open({ ...options, runtimeContext }, dependencies);
       const launch = opened.at(-1)!;
       expect(launch.launchEnvironment.AGENT_HOME?.endsWith(`/${run}`)).toBe(true);
-      expect(launch.launchEnvironment.PAPERCLIP_PI_AGENT_HOME).toBe(agent === "pi" ? launch.launchEnvironment.AGENT_HOME : undefined);
+      expect(launch.launchEnvironment.SOMA_ADP_PI_AGENT_HOME).toBe(agent === "pi" ? launch.launchEnvironment.AGENT_HOME : undefined);
       expect(launch.launchEnvironment.HOME).not.toBe(launch.launchEnvironment.AGENT_HOME);
       if (run === "second") {
         await rename(rootPath, `${rootPath}-replaced`); await mkdir(rootPath);
@@ -1186,7 +1186,7 @@ describe("ACPX runtime host", () => {
         'printf "%s\\n" "$AGENT_HOME"; cat "$AGENT_HOME/notes/warm-memory.txt"'],
         { encoding: "utf8", env: process.env });
       console.log(JSON.stringify({ shell,
-        configuration: JSON.parse(process.env.PAPERCLIP_PI_RUNTIME_CONFIGURATION),
+        configuration: JSON.parse(process.env.SOMA_ADP_PI_RUNTIME_CONFIGURATION),
         arguments: process.argv.slice(2) }));
     `);
     const model = "openrouter/deepseek/deepseek-v4-flash-0731";
@@ -1194,9 +1194,9 @@ describe("ACPX runtime host", () => {
     const dependencies = fixture.dependencies({ openRuntime: async launch => {
       const spec = createPiLaunchSpec({ cwd: fixture.options.workingDirectory, sessionPath }, {
         ...launch.launchEnvironment,
-        PAPERCLIP_PI_NODE_EXECUTABLE: process.execPath,
-        PAPERCLIP_PI_ENTRYPOINT: entrypoint,
-        PAPERCLIP_PI_EXTENSION_PATH: extension,
+        SOMA_ADP_PI_NODE_EXECUTABLE: process.execPath,
+        SOMA_ADP_PI_ENTRYPOINT: entrypoint,
+        SOMA_ADP_PI_EXTENSION_PATH: extension,
         PI_CODING_AGENT_DIR: sessionHome,
       });
       observed.push(JSON.parse(execFileSync(spec.command, spec.args, {
@@ -1217,7 +1217,7 @@ describe("ACPX runtime host", () => {
       const host = await AcpxRuntimeHost.open({
         ...fixture.options, agent: "pi", model, piThinkingLevel: "low", permissionMode: "approve-all",
         providerPolicy: { readOnly: false }, runtimeContext, systemInstructions: instructions,
-        environment: { OPENROUTER_API_KEY: "test-only", AGENT_HOME: priorHome, PAPERCLIP_PI_AGENT_HOME: priorHome },
+        environment: { OPENROUTER_API_KEY: "test-only", AGENT_HOME: priorHome, SOMA_ADP_PI_AGENT_HOME: priorHome },
       }, dependencies);
       try {
         expect(observed.at(-1)).toMatchObject({
@@ -1356,7 +1356,7 @@ describe("ACPX runtime host", () => {
           model: "gpt-5.6-sol",
           permissionMode: "approve-all",
           environment: {
-            PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET:
+            SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET:
               '{"tokens":{"access_token":"canary"}}',
           },
         },
@@ -1400,7 +1400,7 @@ describe("ACPX runtime host", () => {
           model: "gpt-5.6-sol",
           permissionMode: "approve-all",
           environment: {
-            PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET:
+            SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET:
               '{"owner":"failed-admission"}',
           },
         },
@@ -1422,7 +1422,7 @@ describe("ACPX runtime host", () => {
       stageManagedCodexCredential({
         agentHomeDirectory: credentialHome,
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
         },
       }),
     ).rejects.toThrow("already has an active lease");
@@ -1439,7 +1439,7 @@ describe("ACPX runtime host", () => {
       stageManagedCodexCredential({
         agentHomeDirectory: credentialHome,
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
         },
       }),
     );
@@ -1466,7 +1466,7 @@ describe("ACPX runtime host", () => {
           agent: "codex",
           model: "gpt-5.6-sol",
           permissionMode: "approve-all",
-          environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+          environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
         },
         dependencies,
       ),
@@ -1507,7 +1507,7 @@ describe("ACPX runtime host", () => {
           agent: "codex",
           model: "gpt-5.6-sol",
           permissionMode: "approve-all",
-          environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+          environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
         },
         dependencies,
       ),
@@ -1545,7 +1545,7 @@ describe("ACPX runtime host", () => {
         model: "gpt-5.6-sol",
         permissionMode: "approve-all",
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}",
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}",
         },
       },
       fixture.dependencies({ openRuntime: async () => runtime }),
@@ -1560,7 +1560,7 @@ describe("ACPX runtime host", () => {
       stageManagedCodexCredential({
         agentHomeDirectory: join(host.runtimeRoot(), "codex-home"),
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
         },
       }),
     ).rejects.toThrow("already has an active lease");
@@ -1574,7 +1574,7 @@ describe("ACPX runtime host", () => {
       stageManagedCodexCredential({
         agentHomeDirectory: join(host.runtimeRoot(), "codex-home"),
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
         },
       }),
     );
@@ -1596,7 +1596,7 @@ describe("ACPX runtime host", () => {
         agent: "codex",
         model: "gpt-5.6-sol",
         permissionMode: "approve-all",
-        environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+        environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
       },
       fixture.dependencies({ openRuntime: async () => runtime }),
     );
@@ -1612,7 +1612,7 @@ describe("ACPX runtime host", () => {
       stageManagedCodexCredential({
         agentHomeDirectory: credentialHome,
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
         },
       }),
     ).rejects.toThrow("already has an active lease");
@@ -1629,7 +1629,7 @@ describe("ACPX runtime host", () => {
       stageManagedCodexCredential({
         agentHomeDirectory: credentialHome,
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
         },
       }),
     );
@@ -1652,7 +1652,7 @@ describe("ACPX runtime host", () => {
         agent: "codex",
         model: "gpt-5.6-sol",
         permissionMode: "approve-all",
-        environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+        environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
       },
       fixture.dependencies({ openRuntime: async () => runtime }),
     );
@@ -1687,7 +1687,7 @@ describe("ACPX runtime host", () => {
         agent: "codex",
         model: "gpt-5.6-sol",
         permissionMode: "approve-all",
-        environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+        environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
       },
       fixture.dependencies({ openRuntime: async () => runtime }),
     );
@@ -1718,7 +1718,7 @@ describe("ACPX runtime host", () => {
         agent: "codex",
         model: "gpt-5.6-sol",
         permissionMode: "approve-reads",
-        environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+        environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
       },
       fixture.dependencies({ openRuntime: async () => runtime }),
     );
@@ -1764,7 +1764,7 @@ describe("ACPX runtime host", () => {
         agent: "codex",
         model: "gpt-5.6-sol",
         permissionMode: "approve-reads",
-        environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+        environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
       },
       fixture.dependencies({ openRuntime: async () => runtime }),
     );
@@ -1794,7 +1794,7 @@ describe("ACPX runtime host", () => {
     let observed: Record<string, unknown> | undefined;
     const host = await AcpxRuntimeHost.open({
       ...fixture.options, agent: "codex", model: "gpt-5.6-sol", permissionMode: "approve-reads",
-      environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" }, clientCapabilities,
+      environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" }, clientCapabilities,
     }, fixture.dependencies({ openRuntime: async (options) => { observed = options.clientCapabilities; return runtime; } }));
     expect(observed).toEqual(clientCapabilities);
     expect(observed).not.toBe(clientCapabilities);
@@ -1819,7 +1819,7 @@ describe("ACPX runtime host", () => {
         agent: "codex",
         model: "gpt-5.6-sol",
         permissionMode: "approve-reads",
-        environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+        environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
       },
       fixture.dependencies({ openRuntime: async () => runtime }),
     );
@@ -1847,7 +1847,7 @@ describe("ACPX runtime host", () => {
           agent: "codex",
           model: "gpt-5.6-sol",
           permissionMode: "approve-reads",
-          environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+          environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
         },
         fixture.dependencies({ openRuntime: async () => runtime }),
       );
@@ -1886,7 +1886,7 @@ describe("ACPX runtime host", () => {
         agent: "codex",
         model: "gpt-5.6-sol",
         permissionMode: "approve-reads",
-        environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+        environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
       },
       fixture.dependencies({ openRuntime: async () => runtime }),
     );
@@ -1903,7 +1903,7 @@ describe("ACPX runtime host", () => {
       stageManagedCodexCredential({
         agentHomeDirectory: credentialHome,
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
         },
       }),
     ).rejects.toThrow("already has an active lease");
@@ -1939,7 +1939,7 @@ describe("ACPX runtime host", () => {
         agent: "codex",
         model: "gpt-5.6-sol",
         permissionMode: "approve-reads",
-        environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
+        environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}" },
       },
       fixture.dependencies({ openRuntime: async () => runtime }),
     );
@@ -2126,7 +2126,7 @@ describe("ACPX runtime host", () => {
           model: "gpt-5.6-sol",
           permissionMode: "deny-all",
           environment: {
-            PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: "{}",
+            SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: "{}",
           },
           signal: controller.signal,
           semanticTools: {
@@ -2150,7 +2150,7 @@ describe("ACPX runtime host", () => {
       stageManagedCodexCredential({
         agentHomeDirectory: credentialHome,
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
         },
       }),
     ).rejects.toThrow("already has an active lease");
@@ -2165,7 +2165,7 @@ describe("ACPX runtime host", () => {
       stageManagedCodexCredential({
         agentHomeDirectory: credentialHome,
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
         },
       }),
     ).rejects.toThrow("already has an active lease");
@@ -2182,7 +2182,7 @@ describe("ACPX runtime host", () => {
       stageManagedCodexCredential({
         agentHomeDirectory: credentialHome,
         environment: {
-          PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+          SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
         },
       }),
     );

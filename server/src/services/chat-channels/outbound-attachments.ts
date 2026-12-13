@@ -7,16 +7,16 @@ import {
   inArray,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   assets,
   chatPublications,
   issueAttachments,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import type {
   SafeChatPublicationPayload,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 import {
   isAllowedContentType,
