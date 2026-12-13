@@ -382,6 +382,17 @@ describe("agent routes adapter validation", () => {
     } finally { list.mockRestore(); refresh.mockRestore(); }
   });
 
+  it("offers Astra to Direct Codex while leaving it out of the Runner catalog", async () => {
+    const app = await createApp();
+    const direct = await requestApp(app, (baseUrl) => request(baseUrl).get("/api/companies/company-1/adapters/codex_local/models"));
+    const runner = await requestApp(app, (baseUrl) => request(baseUrl).get("/api/companies/company-1/adapters/paperclip_runner/models?provider=codex&refresh=true"));
+    expect(direct.status).toBe(200);
+    expect(direct.body).toContainEqual({ id: "gpt-6.3-astra", label: "gpt-6.3-astra" });
+    expect(runner.status).toBe(200);
+    expect(runner.body).toContainEqual({ id: "gpt-6.2-astra", label: "gpt-6.2-astra" });
+    expect(runner.body).not.toContainEqual({ id: "gpt-6.3-astra", label: "gpt-6.3-astra" });
+  });
+
   it("creates agents for dynamically registered external adapter types", async () => {
     const { registerServerAdapter } = await import("../adapters/index.js");
     registerServerAdapter(externalAdapter);

@@ -1,6 +1,7 @@
 import { prepareRuntimeSettingsPatch } from "../services/agent-runtime-settings.js";
 import { completeSetupTokenAiConnection } from "../services/setup-token-ai-connection.js";
 import { codexHistoryPointerRepair } from "../services/codex-history-pointer-repair.js";
+import { isCodexModelWithinRunnerVersionRange } from "../services/native-runtime/codex-runtime-compatibility.js";
 import { cancellationRequestId } from "../services/native-runtime/native-cancellation-request.js";
 import { agentHarnessType, type AgentRunnerChoice } from "@paperclipai/shared";
 import { resolveNewAgentRunnerForCompany } from "../services/agent-runner-selection.js";
@@ -3036,6 +3037,7 @@ export function agentRoutes(
         const memberAdapter = member.binding.provider === "openai" ? "codex_local" : member.binding.provider === "anthropic" ? "claude_local" : member.binding.provider === "xai" ? "grok_local" : "opencode_local";
         const models = [{ id: member.profile.model, label: member.profile.model }, ...await listAdapterModels(memberAdapter)];
         for (const model of models) {
+          if (type === "paperclip_runner" && memberAdapter === "codex_local" && !isCodexModelWithinRunnerVersionRange(model)) continue;
           try { poolMemberRuntimeConfig({ ...member, profile: { ...member.profile, model: model.id } }, type); catalog.set(model.id, model); } catch { /* Only qualified profiles belong in the pool catalog. */ }
         }
       }
@@ -3097,7 +3099,9 @@ export function agentRoutes(
     const models = refresh
       ? await refreshAdapterModels(modelAdapterType)
       : await listAdapterModels(modelAdapterType);
-    res.json(models);
+    res.json(type === "paperclip_runner" && modelAdapterType === "codex_local"
+      ? models.filter(isCodexModelWithinRunnerVersionRange)
+      : models);
   });
 
   router.get("/companies/:companyId/adapters/:type/detect-model", async (req, res) => {

@@ -1,3 +1,5 @@
+import { codexCliVersionAtLeast, minimumCodexCliVersionForModel } from "@paperclipai/adapter-codex-local";
+
 /**
  * The app-server compatibility window is separate from the reproducible install
  * pin. The minimum stays at 0.149.0 until maintainers explicitly change it;
@@ -9,6 +11,11 @@ export const REMOTE_CODEX_MINIMUM_VERSION = "0.149.0";
 export const REMOTE_CODEX_MAXIMUM_VERSION_EXCLUSIVE = "0.161.0";
 export const REMOTE_CODEX_SUPPORTED_RANGE =
   `>=${REMOTE_CODEX_MINIMUM_VERSION} <${REMOTE_CODEX_MAXIMUM_VERSION_EXCLUSIVE}`;
+
+export function isCodexModelWithinRunnerVersionRange(model: { id: string }): boolean {
+  const minimum = minimumCodexCliVersionForModel(model.id);
+  return !minimum || !codexCliVersionAtLeast(minimum, REMOTE_CODEX_MAXIMUM_VERSION_EXCLUSIVE);
+}
 
 const STABLE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
