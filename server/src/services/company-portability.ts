@@ -1,5 +1,5 @@
 import { createAgentLifecycle } from "./agent-lifecycle.js";
-import { AGENT_ROLE_LABELS, agentAppearanceSchema, agentHarnessType, agentRunner, isAgentRole, type AgentRole, type AgentRunnerChoice } from "@paperclipai/shared";
+import { AGENT_ROLE_LABELS, agentAppearanceSchema, agentHarnessType, agentRunner, isAgentRole, stripRetiredAgentPromptSettings, type AgentRole, type AgentRunnerChoice } from "@paperclipai/shared";
 import { resolveNewAgentRunnerForCompany } from "./agent-runner-selection.js";
 import { agentRoleCanDelegate, isTaskAssignmentGrant } from "../lib/agent-permissions.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -2262,15 +2262,13 @@ function normalizePortableConfig(
   const input = value as Record<string, unknown>;
   const next: Record<string, unknown> = {};
 
-  for (const [key, entry] of Object.entries(input)) {
+  for (const [key, entry] of Object.entries(stripRetiredAgentPromptSettings(input))) {
     if (
       key === "cwd" ||
       key === "instructionsFilePath" ||
       key === "instructionsBundleMode" ||
       key === "instructionsRootPath" ||
       key === "instructionsEntryFile" ||
-      key === "promptTemplate" ||
-      key === "bootstrapPromptTemplate" || // deprecated — kept for backward compat
       key === "paperclipSkillSync"
     ) continue;
     if (key === "env") continue;
@@ -3246,7 +3244,7 @@ function buildManifestFromPackageFiles(
     const extensionPermissionGrants = normalizePortablePermissionGrants(extension.permissionGrants);
     const extensionMetadata = isPlainRecord(extension.metadata) ? extension.metadata : null;
     const adapterConfig = isPlainRecord(extensionAdapter?.config)
-      ? extensionAdapter.config
+      ? stripRetiredAgentPromptSettings(extensionAdapter.config)
       : {};
     const runtimeConfig = extensionRuntime ?? {};
     const title = asString(frontmatter.title);
@@ -3672,7 +3670,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
     const resolved = await resolveNewAgentRunnerForCompany(db, companyId, {
       adapterType, adapterConfig, runner, defaultEnvironmentId,
     });
-    adapterConfig = resolved.adapterConfig;
+    adapterConfig = stripRetiredAgentPromptSettings(resolved.adapterConfig);
     const effectiveAdapterType = assertKnownImportAdapterType(resolved.adapterType);
     if (mode === "agent_safe" && IMPORT_FORBIDDEN_ADAPTER_TYPES.has(effectiveAdapterType)) {
       throw forbidden(`Adapter type "${effectiveAdapterType}" is not allowed in safe imports`);
@@ -3681,8 +3679,6 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
       applyImportAdapterRunDefaults(effectiveAdapterType, adapterConfig),
       desiredSkills,
     );
-    delete nextAdapterConfig.promptTemplate;
-    delete nextAdapterConfig.bootstrapPromptTemplate;
     delete nextAdapterConfig.instructionsFilePath;
     delete nextAdapterConfig.instructionsBundleMode;
     delete nextAdapterConfig.instructionsRootPath;
@@ -5631,11 +5627,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
               bundleFiles["AGENTS.md"] = importedInstructionsBody;
             }
           }
-          const fallbackPromptTemplate = asString((manifestAgent.adapterConfig as Record<string, unknown>).promptTemplate) || "";
-          if (!markdownRaw && fallbackPromptTemplate) {
-            bundleFiles["AGENTS.md"] = fallbackPromptTemplate;
-          }
-          if (!markdownRaw && !fallbackPromptTemplate) {
+          if (typeof markdownRaw !== "string") {
             warnings.push(`Missing AGENTS markdown for ${manifestAgent.slug}; imported with an empty managed bundle.`);
           }
           if (embeddedAssetIdMap.size > 0) {
@@ -5731,7 +5723,6 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
             }
             try {
               const materialized = await instructions.materializeManagedBundle(updated, bundleFiles, {
-                clearLegacyPromptTemplate: true,
                 replaceExisting: true,
               });
               updated = await agents.update(updated.id, { adapterConfig: materialized.adapterConfig }) ?? updated;
@@ -5781,7 +5772,6 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
           }
           try {
             const materialized = await instructions.materializeManagedBundle(created, bundleFiles, {
-              clearLegacyPromptTemplate: true,
               replaceExisting: true,
             });
             created = await agents.update(created.id, { adapterConfig: materialized.adapterConfig }) ?? created;

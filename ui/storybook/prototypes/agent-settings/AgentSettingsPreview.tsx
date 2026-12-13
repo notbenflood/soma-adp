@@ -394,7 +394,6 @@ function SettingsPage({ runtimeContent }: { runtimeContent?: ReactNode }) {
                           onSave={saveAgent}
                           isSaving={saving}
                           hideInlineSave
-                          hidePromptTemplate
                           hideInstructionsFile
                           content={
                             view === "runtime" ? "configuration" : "secrets"

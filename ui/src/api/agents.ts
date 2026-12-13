@@ -178,7 +178,6 @@ export const agentsApi = {
       mode?: "managed" | "external";
       rootPath?: string | null;
       entryFile?: string;
-      clearLegacyPromptTemplate?: boolean;
     },
     companyId?: string,
   ) => api.patch<AgentInstructionsBundle>(agentPath(id, companyId, "/instructions-bundle"), data),
@@ -188,7 +187,7 @@ export const agentsApi = {
     ),
   saveInstructionsFile: (
     id: string,
-    data: { path: string; content: string; baseRevisionId?: string | null; baseHash?: string | null; clearLegacyPromptTemplate?: boolean },
+    data: { path: string; content: string; baseRevisionId?: string | null; baseHash?: string | null },
     companyId?: string,
   ) => api.put<AgentInstructionsFileDetail>(agentPath(id, companyId, "/instructions-bundle/file"), data),
   instructionCandidates: (id: string, companyId?: string) =>

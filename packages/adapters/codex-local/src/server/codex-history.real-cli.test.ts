@@ -53,6 +53,13 @@ describe.skipIf(!binary || process.platform !== "darwin")("actual Codex CLI hist
     const marker = `FIRST_USER_${createHash("sha256").update(root).digest("hex").slice(0, 12)}`;
     const assistant = `FIRST_ASSISTANT_${createHash("sha256").update("assistant:" + root).digest("hex").slice(0, 12)}`;
     const requests: Array<Record<string, unknown>> = [];
+    const voice = "SOMA_VOICE_FIXTURE: Use short sentences.\nUse tables for precise comparisons.";
+    const assertVoiceDelivery = (request: Record<string, unknown>) => {
+      const items = request.input as Array<{ role?: string; content?: unknown }>;
+      const displaysVoice = (content: unknown) => JSON.stringify(content)?.includes("SOMA_VOICE_FIXTURE");
+      expect(items.filter(item => item.role === "developer" && displaysVoice(item.content))).toHaveLength(1);
+      expect(items.some(item => item.role === "user" && displaysVoice(item.content))).toBe(false);
+    };
     let stallResponse = false;
     let enableFixtureGateway = false;
     let rejectedModel: string | null = null;
@@ -177,9 +184,9 @@ const runtimeMcp = { getServers: () => ${JSON.stringify(enableFixtureGateway ? [
   name: "fixture_tools", url: `http://127.0.0.1:${address.port}/mcp`, token: fixtureIdentity,
 }] : [])} };
 const refreshManagedSubscription = ${nativeRun ? `async () => ({ accessToken: ${JSON.stringify(nativeAccessToken)}, accountId: "fixture-account" })` : "undefined"};
-const result = await execute({refreshManagedSubscription,runId:"fixture-${Date.now()}",agent:{id:"fixture-agent",companyId:"fixture-company",name:"Fixture",adapterType:"codex_local",adapterConfig:{}},runtime:{sessionId:params?.sessionId??null,sessionParams:sessionCodec.deserialize(params),sessionDisplayId:null,taskKey:${JSON.stringify(scope)}},config:{engine:"cli",command:${JSON.stringify(wrapper)},cwd:${JSON.stringify(cwd)},model:${JSON.stringify(rejectedModel ?? model)},...${JSON.stringify(nextRunSettings ?? {})},promptTemplate:"{{context.prompt}}",extraArgs:["--skip-git-repo-check"],managedAiConnection:{provider:"openai",method:"subscription",sessionIdentity:"synthetic-connection"},env:{CODEX_HOME:${JSON.stringify(codexHome)}},paperclipRuntimeSkills:${JSON.stringify(assignedSkill ? [{
+const result = await execute({refreshManagedSubscription,runId:"fixture-${Date.now()}",agent:{id:"fixture-agent",companyId:"fixture-company",name:"Fixture",adapterType:"codex_local",adapterConfig:{}},runtime:{sessionId:params?.sessionId??null,sessionParams:sessionCodec.deserialize(params),sessionDisplayId:null,taskKey:${JSON.stringify(scope)}},config:{engine:"cli",command:${JSON.stringify(wrapper)},cwd:${JSON.stringify(cwd)},model:${JSON.stringify(rejectedModel ?? model)},...${JSON.stringify(nextRunSettings ?? {})},extraArgs:["--skip-git-repo-check"],managedAiConnection:{provider:"openai",method:"subscription",sessionIdentity:"synthetic-connection"},env:{CODEX_HOME:${JSON.stringify(codexHome)}},paperclipRuntimeSkills:${JSON.stringify(assignedSkill ? [{
   key: "paperclip-assigned-fixture", runtimeName: "paperclip-assigned-fixture", source: assignedSkill,
-}] : [])},paperclipSkillSync:{desiredSkills:${JSON.stringify(assignedSkill ? ["paperclip-assigned-fixture"] : [])}},outputInactivityTimeoutMs:${stallResponse ? 2_000 : "undefined"},graceSec:1},context:{prompt:${JSON.stringify(input)},paperclipWorkspace:{cwd:${JSON.stringify(cwd)},source:"project_primary"}},onLog:async(stream,text)=>logs.push({stream,text}),onProviderStopped:async()=>{},runtimeMcp});
+}] : [])},paperclipSkillSync:{desiredSkills:${JSON.stringify(assignedSkill ? ["paperclip-assigned-fixture"] : [])}},outputInactivityTimeoutMs:${stallResponse ? 2_000 : "undefined"},graceSec:1},context:{paperclipTaskMarkdown:${JSON.stringify(input)},paperclipSharedCommunicationGuidance:${JSON.stringify(voice)},paperclipWorkspace:{cwd:${JSON.stringify(cwd)},source:"project_primary"}},onLog:async(stream,text)=>logs.push({stream,text}),onProviderStopped:async()=>{},runtimeMcp});
 const stdout = logs.filter(item=>item.stream==="stdout").map(item=>item.text).join("");
 process.stdout.write(JSON.stringify({code:result.exitCode,errorCode:result.errorCode,model:result.model,stdout:stdout.split("\\n").filter(line=>line.startsWith("{")).join("\\n"),stderr:JSON.stringify({error:result.errorMessage,logs:logs.filter(item=>item.stream==="stderr")}),restored:stdout.includes("restored provider session"),sessionParams:sessionCodec.serialize(result.sessionParams??null)}));
 `, { mode: 0o600 });
@@ -205,6 +212,7 @@ process.stdout.write(JSON.stringify({code:result.exitCode,errorCode:result.error
       expect(threadId).toBeTruthy();
       expect(requests).toHaveLength(1);
       expect(requests[0]?.model).toBe(model);
+      if (mode !== "helper") assertVoiceDelivery(requests[0]!);
       const rollout = (await walk(path.join(codexHome, "sessions"))).find(file => file.endsWith(".jsonl"));
       expect(rollout).toBeTruthy();
       const rolloutText = await readFile(rollout!, "utf8");
@@ -261,6 +269,7 @@ process.stdout.write(JSON.stringify({code:result.exitCode,errorCode:result.error
         expect(migrated.sessionParams).toMatchObject({ sessionId: threadId, nativeCodexHome: nativeHome });
         await expect(access(path.join(codexHome, "state_5.sqlite"))).rejects.toThrow();
         expect(JSON.stringify(requests[1]!.input)).toContain(marker);
+        assertVoiceDelivery(requests[1]!);
         const migratedInput = JSON.stringify(requests[1]!.input);
         expect(migratedInput.includes("paperclip-assigned-fixture"), "assigned Paperclip skill is visible").toBe(true);
         expect(migratedInput.includes("host-only-fixture"), "host-only skill is absent").toBe(false);
@@ -279,6 +288,7 @@ process.stdout.write(JSON.stringify({code:result.exitCode,errorCode:result.error
         expect(resumed.code, resumed.stderr).toBe(0);
         expect(resumed.sessionParams).toMatchObject({ sessionId: threadId, nativeCodexHome: nativeHome });
         expect(JSON.stringify(requests.at(-1)?.input)).toContain(marker);
+        assertVoiceDelivery(requests.at(-1)!);
         expect(requests.at(-1)).toMatchObject({
           model: "gpt-6.2-sol",
           reasoning: { effort: "high" },
@@ -324,6 +334,7 @@ process.stdout.write(JSON.stringify({code:result.exitCode,errorCode:result.error
       const secondEvents = second.stdout.trim().split("\n").map(line => JSON.parse(line));
       expect(secondEvents.find(event => event.type === "thread.started")?.thread_id).toBe(threadId);
       expect(requests).toHaveLength(2);
+      if (mode === "adapter") assertVoiceDelivery(requests[1]!);
       const resumedInput = requests[1]!.input as Array<{ role?: string; content?: unknown }>;
       expect(resumedInput.some(item => item.role === "user" && JSON.stringify(item.content).includes(marker))).toBe(true);
       expect(resumedInput.some(item => item.role === "assistant" && JSON.stringify(item.content).includes(assistant))).toBe(true);

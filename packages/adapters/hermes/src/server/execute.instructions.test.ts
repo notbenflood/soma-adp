@@ -8,7 +8,7 @@ import { execute } from "./execute.js";
 import { sessionCodec } from "./index.js";
 
 const SESSION_ID = "20261006_200000_abcdef";
-const INSTRUCTIONS = "Synthetic governance marker: request approval before governed actions.";
+const INSTRUCTIONS = "\n  Synthetic governance marker: preserve {{run.id}} literally.\n\n";
 
 interface Invocation {
   args: string[];
@@ -144,15 +144,16 @@ console.log("Fixture completed\\nsession_id: ${SESSION_ID}");
     expect(result.sessionParams).toBeUndefined();
   });
 
-  it("keeps custom templates and quiet mode dynamic while preserving a configured system overlay", async () => {
+  it("preserves task and wake input, quiet mode, and the configured system overlay", async () => {
     const ctx = context();
     await execute({ ...ctx, config: {
-      ...ctx.config, quiet: true, promptTemplate: "Current custom direction for {{runId}}.",
+      ...ctx.config, quiet: true,
       env: { CAPTURE_PATH: capturePath, HERMES_EPHEMERAL_SYSTEM_PROMPT: "User configured system guidance." },
     }, runtime: { ...ctx.runtime, sessionParams: { sessionId: SESSION_ID } } });
     const [invocation] = await invocations();
     expect(invocation.args).toContain("-Q");
-    expect(query(invocation)).toContain("Current custom direction for run-fresh.");
+    expect(query(invocation)).toContain("Current synthetic task.");
+    expect(query(invocation)).toContain("Fresh human direction.");
     expect(query(invocation)).not.toContain(INSTRUCTIONS);
     expect(invocation.systemPrompt).toContain("User configured system guidance.");
     expect(invocation.systemPrompt).toContain(INSTRUCTIONS);

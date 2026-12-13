@@ -1912,7 +1912,7 @@ for this retired variable are ignored. Scalar runtime variables such as
 Custom instructions that read the retired variable must use the wake payload in
 the prompt instead. This transport change adds no history limits or truncation;
 existing comment windows and resume-delta rendering still apply. Gateway request
-bodies and Hermes prompt-template JSON variables remain supported.
+bodies retain their structured wake data.
 
 This removes the duplicate environment entry, not every possible `E2BIG` cause.
 Legacy CLI paths that put prompts in command-line arguments (Gemini, Grok, Kimi,
@@ -2342,6 +2342,27 @@ The suite uses isolated PostgreSQL state, isolated `PAPERCLIP_HOME` roots, real
 and hard restarts with live and dead runners, the result-finalization race,
 incomplete bootstrap, repeated crashes with steering, and fail-closed process
 identity mismatches.
+
+## Maintaining runtime skills
+
+Edit the bundled [Soma ADP operating skill](../skills/soma-adp/SKILL.md) and its
+references together. A Studio release can link `<configured skills root>/soma-adp`
+to its installed `server/dist-runtime/skills/soma-adp/`. Set
+`SOMA_ADP_BUNDLED_SKILL_DIR` to that exact absolute directory in the release
+launcher. Change the alias and launcher in the same cutover. Roll back both with
+the release.
+
+Edit other shared skills in the configured `PAPERCLIP_SKILLS_ROOT`. A development
+checkout can use an ignored `skills.local` link. Manage live agent instructions
+and assignments in Studio. Keep the live roster and library private. Use
+`extras/starter/company/` for shareable templates and scope roster exports to
+`company,agents` unless the export needs skills too.
+
+When a code change requires a published skill, include its reviewed `SKILL.md`
+and supporting files in the same PR. Use relative links. Review the snapshot,
+its assets, and any screenshots for private data and host-specific settings.
+Verify delivery with `PAPERCLIP_SKILLS_ROOT` unset and without `skills.local`.
+Check the packaged build if it is the intended install path.
 
 ## App-Shipped Skills Catalog
 
@@ -3301,24 +3322,16 @@ URLs; the sleep suite truncates company data between tests.
 
 ### Shared operator communication policy
 
-An installation can set `PAPERCLIP_SHARED_COMMUNICATION_POLICY_PATH` on the server
-process to its canonical policy file. No host path is assumed: when it is unset
-nothing is injected. Each execution rereads the first paragraph under the
-file's `## Communicating with ...` heading (for example
-`## Communicating with the user`) and injects that small presentation extract,
-with source path and SHA-256 revision, through the common prompt builder.
-Fresh workers and resumed sessions receive the current policy; existing
-agent instruction files and frozen channel preferences are unchanged.
-The extract applies to replies to the user, preserving technical artifacts,
-worker evidence, machine output, permissions, and task lifecycle rules.
-A configured unreadable file or missing section fails with an actionable error
-instead of silently running with stale guidance. Activation requires the
-server's ordinary reviewed release/configuration process; editing source alone
-does not refresh an installed runtime or an already executing provider turn.
+Edit the Caveman Normal reply policy in
+[`skills/soma-adp/soma-personality.md`](../skills/soma-adp/soma-personality.md).
+The server build packages a copy in `server/dist/soma-personality.md`.
+The server supplies that policy at turn preparation. Direct Codex receives it as
+developer instructions. Other adapters and Runner providers receive it through
+their turn context. The guidance covers direct replies and honors the user's
+requested format. Agent-specific instructions and skills keep their own sources.
 
-**Settings → Chat → Shared communication** shows instance admins the rendered
-excerpt, including its source and revision. **Skills → Sources** shows the
-effective local runtime skills path when `PAPERCLIP_SKILLS_ROOT` is configured.
+Instance admins can read the policy under **Settings → Chat → Soma personality**. **Skills → Sources** shows the effective local runtime skills
+path when `PAPERCLIP_SKILLS_ROOT` is configured.
 
 ### Shared Playwright browser
 

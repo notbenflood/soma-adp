@@ -1445,7 +1445,6 @@ export function AgentDetail() {
             updatePermissions={updatePermissions}
             canConfigureProviderTrace={canUseProviderTrace}
             content="runtime"
-            hidePromptTemplate
             hideInstructionsFile
           />
         </div>
@@ -2008,7 +2007,6 @@ export function ConfigurationTab({
   onCancelActionChange,
   onSavingChange,
   updatePermissions,
-  hidePromptTemplate,
   hideInstructionsFile,
   content = "runtime",
   canConfigureProviderTrace = false,
@@ -2020,7 +2018,6 @@ export function ConfigurationTab({
   onCancelActionChange: (cancel: (() => void) | null) => void;
   onSavingChange: (saving: boolean) => void;
   updatePermissions: { mutate: (permissions: AgentPermissionUpdate) => void; isPending: boolean };
-  hidePromptTemplate?: boolean;
   hideInstructionsFile?: boolean;
   content?: "runtime" | "permissions" | "secrets";
   canConfigureProviderTrace?: boolean;
@@ -2161,7 +2158,6 @@ export function ConfigurationTab({
         onSaveActionChange={onSaveActionChange}
         onCancelActionChange={onCancelActionChange}
         hideInlineSave
-        hidePromptTemplate={hidePromptTemplate}
         hideInstructionsFile={hideInstructionsFile}
         content={content === "runtime" ? "configuration" : "secrets"}
         sectionLayout="cards"
@@ -2454,7 +2450,6 @@ export function PromptsTab({
       mode?: "managed" | "external";
       rootPath?: string | null;
       entryFile?: string;
-      clearLegacyPromptTemplate?: boolean;
     }) => agentsApi.updateInstructionsBundle(agent.id, data, companyId),
     onMutate: () => {
       editorInteractedRef.current = false;
@@ -2469,7 +2464,7 @@ export function PromptsTab({
   });
 
   const saveFile = useMutation({
-    mutationFn: (data: { path: string; content: string; baseRevisionId?: string | null; baseHash?: string | null; clearLegacyPromptTemplate?: boolean }) =>
+    mutationFn: (data: { path: string; content: string; baseRevisionId?: string | null; baseHash?: string | null }) =>
       agentsApi.saveInstructionsFile(agent.id, data, companyId),
     onMutate: () => {
       editorInteractedRef.current = false;
@@ -2484,8 +2479,7 @@ export function PromptsTab({
       queryClient.setQueryData<AgentInstructionsBundle>(queryKeys.agents.instructionsBundle(agent.id), previous => previous ? {
         ...previous, files: [...previous.files.filter(item => item.path !== file.path), {
           path: file.path, size: file.size, language: file.language, markdown: file.markdown,
-          isEntryFile: file.isEntryFile, editable: file.editable, deprecated: file.deprecated,
-          virtual: file.virtual, binary: file.binary, contentHash: file.contentHash,
+          isEntryFile: file.isEntryFile, editable: file.editable, binary: file.binary, contentHash: file.contentHash,
         }],
       } : previous);
       setPendingFiles((prev) => prev.filter((f) => f !== variables.path));
@@ -2639,8 +2633,6 @@ export function PromptsTab({
   useEffect(() => {
     onSaveActionChange(isDirty ? () => {
       const save = async () => {
-        const shouldClearLegacy =
-          Boolean(bundle?.legacyPromptTemplateActive) || Boolean(bundle?.legacyBootstrapPromptTemplateActive);
         if (bundleDirty && bundleDraft) {
           await updateBundle.mutateAsync({
             mode: bundleDraft.mode,
@@ -2657,7 +2649,6 @@ export function PromptsTab({
             content: displayValue,
             ...(bundle?.persistence === "agent_files" ? { baseHash: draftBaseHashRef.current !== undefined ? draftBaseHashRef.current : selectedFileDetail?.contentHash ?? null } : {}),
             ...(selectedOrEntryFile === currentEntryFile && currentMode === "managed" ? { baseRevisionId: draftBaseRevisionRef.current !== undefined ? draftBaseRevisionRef.current : selectedFileDetail?.revision?.id ?? null } : {}),
-            clearLegacyPromptTemplate: shouldClearLegacy,
           });
         }
       };
@@ -2723,7 +2714,7 @@ export function PromptsTab({
     !isMobile && instructionPaneWidth !== null && instructionPaneWidth >= filePanelWidth + 520;
 
   const selectableEntryFiles = bundleLocationMatchesDraft
-    ? bundle?.files.filter((file) => !file.deprecated && !file.binary && !file.virtual) ?? []
+    ? bundle?.files.filter((file) => !file.binary) ?? []
     : [];
 
   if (!isLocal) {
@@ -3042,20 +3033,6 @@ export function PromptsTab({
             renderFileExtra={(node) => {
               const file = bundle?.files.find((entry) => entry.path === node.path);
               if (!file) return null;
-              if (file.deprecated) {
-                return (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="ml-3 shrink-0 rounded border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 px-1.5 py-0.5 text-(length:--text-nano) uppercase tracking-wide cursor-help">
-                        virtual file
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent side="right" sideOffset={4}>
-                      Legacy inline prompt — this deprecated virtual file preserves the old promptTemplate content
-                    </TooltipContent>
-                  </Tooltip>
-                );
-              }
               return (
                 <span className="ml-3 shrink-0 rounded border border-border text-muted-foreground px-1.5 py-0.5 text-(length:--text-nano) uppercase tracking-wide">
                   {node.path === currentEntryFile ? "Entry" : `${file.size} B`}
@@ -3091,9 +3068,7 @@ export function PromptsTab({
                 <h4 className="text-sm font-medium font-mono truncate">{selectedOrEntryFile}</h4>
                 <p className="text-xs text-muted-foreground">
                   {selectedFileExists
-                    ? selectedFileSummary?.deprecated
-                      ? "Deprecated virtual file"
-                      : `${selectedFileDetail?.language ?? "text"} file`
+                    ? `${selectedFileDetail?.language ?? "text"} file`
                     : "New file in this bundle"}
                 </p>
               </div>
@@ -3125,7 +3100,7 @@ export function PromptsTab({
                   <Copy className="h-3.5 w-3.5" />
                 </CopyText>
               )}
-              {selectedFileExists && !selectedFileSummary?.deprecated && selectedOrEntryFile !== currentEntryFile && (
+              {selectedFileExists && selectedOrEntryFile !== currentEntryFile && (
                 <Button
                   type="button"
                   size="sm"

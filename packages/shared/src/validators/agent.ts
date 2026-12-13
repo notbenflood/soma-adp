@@ -1,3 +1,4 @@
+import { stripRetiredAgentPromptSettings } from "../agent-adapter-config.js";
 import { agentAppearanceSchema } from "../agent-appearance.js";
 import { aiRuntimeConnectionBindingSchema as aiConnectionBindingSchema } from "../ai-connection-router.js";
 import { z } from "zod";
@@ -27,7 +28,6 @@ export const updateAgentInstructionsBundleSchema = z.object({
   mode: agentInstructionsBundleModeSchema.optional(),
   rootPath: z.string().trim().min(1).nullable().optional(),
   entryFile: z.string().trim().min(1).optional(),
-  clearLegacyPromptTemplate: z.boolean().optional().default(false),
 });
 
 export type UpdateAgentInstructionsBundle = z.infer<typeof updateAgentInstructionsBundleSchema>;
@@ -37,7 +37,6 @@ export const upsertAgentInstructionsFileSchema = z.object({
   content: z.string().max(1024 * 1024),
   baseRevisionId: z.string().uuid().nullable().optional(),
   baseHash: z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
-  clearLegacyPromptTemplate: z.boolean().optional().default(false),
 }).strict();
 
 export const restoreAgentInstructionSchema = z.object({
@@ -59,7 +58,7 @@ const adapterConfigSchema = z.record(z.string(), z.unknown()).superRefine((value
       path: ["env"],
     });
   }
-});
+}).transform(stripRetiredAgentPromptSettings);
 
 export const createAgentInstructionsBundleSchema = z.object({
   entryFile: z.string().trim().min(1).optional(),

@@ -341,7 +341,6 @@ async function renderForm(
         mode="edit"
         agent={makeAgent(agentOverrides)}
         onSave={onSave}
-        hidePromptTemplate
         compactTestFeedback={options.compactTestFeedback}
         content={options.content}
         environmentVariablesPlacement={options.environmentVariablesPlacement}
@@ -384,7 +383,6 @@ async function renderCreateForm(
         mode="create"
         values={values}
         onChange={onChange}
-        hidePromptTemplate
         showAdapterTypeField={false}
         showAdapterTestEnvironmentButton={options.showAdapterTestEnvironmentButton ?? false}
       />
@@ -569,7 +567,6 @@ async function renderStatefulCreateClaudeSandbox(environments: Environment[]) {
         mode="create"
         values={values}
         onChange={(patch) => setValues((prev) => ({ ...prev, ...patch }))}
-        hidePromptTemplate
         showAdapterTypeField={false}
         showAdapterTestEnvironmentButton
       />
@@ -683,7 +680,7 @@ describe("AgentConfigForm environment selector", () => {
       const [values, setValues] = useState<typeof defaultCreateValues>(current);
       current = values as typeof current;
       return <AgentConfigForm mode="create" values={values}
-        onChange={patch => setValues(prev => ({ ...prev, ...patch }))} showAdapterTypeField hidePromptTemplate />;
+        onChange={patch => setValues(prev => ({ ...prev, ...patch }))} showAdapterTypeField />;
     }
     try {
       await act(async () => root.render(<QueryClientProvider client={queryClient}><ToastProvider><TooltipProvider>
@@ -775,7 +772,7 @@ describe("AgentConfigForm environment selector", () => {
     function Fixture() {
       const [agent, setAgent] = useState(() => makeAgent());
       changeAgent = () => setAgent(makeAgent({ id: "agent-2", name: "Another agent" }));
-      return <AgentConfigForm mode="edit" agent={agent} onSave={save} hidePromptTemplate />;
+      return <AgentConfigForm mode="edit" agent={agent} onSave={save} />;
     }
     await act(async () => renderFormView(root, createFormQueryClient(), <Fixture />));
     await flushReact();
@@ -1796,7 +1793,6 @@ describe("AgentConfigForm environment selector", () => {
               defaultEnvironmentId: "sandbox-1",
             }}
             onChange={() => {}}
-            hidePromptTemplate
             showAdapterTypeField={false}
             showAdapterTestEnvironmentButton
             onTestFeedbackChange={(feedback) => setLogin(feedback.login)}
@@ -2380,7 +2376,7 @@ describe("AgentConfigForm environment selector", () => {
       const lifecycle = useAgentLifecycleStatus(saved);
       return <>
         <AgentLifecycleStatus agent={lifecycle.data ?? saved} refreshError={lifecycle.isError} onRetry={() => {}} retryPending={false} />
-        <AgentConfigForm mode="edit" agent={saved} onSave={onSave} hidePromptTemplate showAdapterTypeField={false} />
+        <AgentConfigForm mode="edit" agent={saved} onSave={onSave} showAdapterTypeField={false} />
       </>;
     }
     await act(async () => renderFormView(root, queryClient, <Harness />));
@@ -2454,7 +2450,6 @@ describe("AgentConfigForm environment selector", () => {
           mode="edit"
           agent={agent}
           onSave={onSave}
-          hidePromptTemplate
           showAdapterTypeField={false}
           showAdapterTestEnvironmentButton
         />
@@ -3496,7 +3491,6 @@ describe("AgentConfigForm environment selector", () => {
               defaultEnvironmentId: "sandbox-1",
             })}
             onSave={vi.fn()}
-            hidePromptTemplate
             showAdapterTypeField={false}
             showAdapterTestEnvironmentButton
           />
@@ -3804,7 +3798,6 @@ async function renderEditClaudeSandbox(agentOverrides: Partial<Agent> = {}) {
           ...agentOverrides,
         })}
         onSave={onSave}
-        hidePromptTemplate
         showAdapterTypeField={false}
         showAdapterTestEnvironmentButton
       />

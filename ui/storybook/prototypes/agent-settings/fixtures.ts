@@ -137,8 +137,6 @@ export function createSettingsFixtures(
     resolvedEntryPath: `/managed/agents/${ID}/${entryFile}`,
     editable: true,
     warnings: [],
-    legacyPromptTemplateActive: false,
-    legacyBootstrapPromptTemplateActive: false,
     files: Object.entries(files).map(([path, content]) => ({
       path,
       size: content.length,
@@ -146,8 +144,6 @@ export function createSettingsFixtures(
       markdown: true,
       isEntryFile: path === entryFile,
       editable: true,
-      deprecated: false,
-      virtual: false,
     })),
   });
   const skills = (): AgentSkillSnapshot => ({

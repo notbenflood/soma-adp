@@ -2365,7 +2365,7 @@ for (const execution of executions) {
       if (execution.suite.id === "task-titles") {
         const titleEvidence = gradeTaskTitle({
           initial: titleCreation?.issue, submitted: titleCreation?.submitted,
-          final: issue, prompt, explicitTitle: title, agentId: fixtures.agent.id,
+          final: issue, prompt, explicitTitle: title, agentId: fixtures.agent.id, workMode: execution.task.workMode,
           runId: selectedRuns[0]!.id,
           events: runEventsByRun.find(captured => captured.runId === selectedRuns[0]!.id)?.events ?? [],
           activity: await api.get<unknown[]>(`/api/issues/${issue.id}/activity`),

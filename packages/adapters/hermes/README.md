@@ -251,33 +251,7 @@ Available toolsets: `terminal`, `file`, `web`, `browser`, `code_execution`, `vis
 | `quiet` | boolean | `true` | Quiet mode (clean output, no banner/spinner) |
 | `extraArgs` | string[] | `[]` | Additional CLI arguments |
 | `env` | object | `{}` | Extra environment variables |
-| `promptTemplate` | string | *(built-in)* | Custom prompt template |
 | `paperclipApiUrl` | string | `http://127.0.0.1:3100/api` | Paperclip API base URL |
-
-### Prompt Template Variables
-
-Use `{{variable}}` syntax in `promptTemplate`:
-
-| Variable | Description |
-|----------|-------------|
-| `{{agentId}}` | Paperclip agent ID |
-| `{{agentName}}` | Agent display name |
-| `{{companyId}}` | Company ID |
-| `{{companyName}}` | Company name |
-| `{{runId}}` | Current heartbeat run ID |
-| `{{taskId}}` | Assigned task/issue ID |
-| `{{taskTitle}}` | Task title |
-| `{{taskBody}}` | Task instructions |
-| `{{projectName}}` | Project name |
-| `{{paperclipApiUrl}}` | Paperclip API base URL |
-| `{{commentId}}` | Comment ID (when woken by a comment) |
-| `{{wakeReason}}` | Reason this run was triggered |
-
-Conditional sections:
-
-- `{{#taskId}}...{{/taskId}}` — included only when a task is assigned
-- `{{#noTask}}...{{/noTask}}` — included only when no task (heartbeat check)
-- `{{#commentId}}...{{/commentId}}` — included only when woken by a comment
 
 ## Architecture
 
@@ -329,8 +303,7 @@ run and requires an explicit session reset; it does not automatically restart
 work. The next fresh run receives the complete current instruction overlay.
 
 The `-q` user turn contains current runtime identity, task/wake context, handoff
-content, and the rendered custom `promptTemplate`, if configured. Custom templates
-run on every normal wake. `quiet` changes CLI display only. Disabling persistence
+content. `quiet` changes CLI display only. Disabling persistence
 uses full fresh-session context even if old session parameters are supplied.
 
 An explicit `HERMES_EPHEMERAL_SYSTEM_PROMPT` in `env` is preserved before the

@@ -132,7 +132,7 @@ Guide the user through:
 - Adapter type (default: `claude_local`)
 - Budget
 
-Generate the CEO's system prompt using the Agent System Prompt Template (Section D below).
+Use the example below to write the CEO's managed agent instructions.
 
 If the company has `requireBoardApprovalForNewAgents: true`, the hire will need approval. Check if an approval was created and auto-approve it for the CEO (since the user just asked to create it):
 
@@ -222,9 +222,9 @@ curl -sS -X PUT "$PAPERCLIP_API_URL/api/issues/{issueId}/documents/hiring-plan" 
 
 5. **When finalized** — create agent-hire requests for each role (see Agent Hiring below).
 
-## Agent System Prompt Template
+## Example agent instructions
 
-Every new agent's system prompt MUST include these sections by default (unless the board explicitly overrides):
+Use these sections as a starting point for the agent's managed instructions.
 
 ```markdown
 # {Agent Name}

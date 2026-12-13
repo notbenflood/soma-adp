@@ -79,7 +79,7 @@ see the [probe contract](../tests/runner-e2e/README.md#completion-update-probes-
 
 The explicit-only [task-titles suite](../tests/runner-e2e/README.md#automatic-task-titles)
 checks that production guidance causes a real native agent to name prompt-only
-standard/Ask tasks early, while preserving user-supplied titles. Its oracle
+Standard tasks early, while preserving provisional titles in Ask and user-supplied titles. Its oracle
 correlates browser creation, native tool receipts, durable titles, audit ownership,
 and the reloaded task UI; fixture prompts contain no naming instructions.
 

@@ -8,17 +8,24 @@ import {
 import { renderPaperclipWakePrompt } from "@paperclipai/adapter-utils/server-utils";
 
 describe("buildPaperclipTaskMarkdown", () => {
-  it("treats retained questions as conversation data in fresh and resumed task prompts", () => {
+  it("keeps routine fresh and resumed Ask prompts free of unrelated workflow instructions", () => {
     for (const includeDescription of [true, false]) {
       const markdown = buildPaperclipTaskMarkdown({
-        issue: { id: "task", title: "Verify configuration" }, includeDescription,
+        issue: { id: "task", identifier: "VAR-1", title: "Verify configuration", workMode: "ask" }, includeDescription,
       });
-      expect(markdown).toContain("Do not repeat a request or stop current work merely because a historical question is pending");
-      expect(markdown).toContain("Withdraw your obsolete question");
-      expect(markdown).toContain("Approvals, permissions, and configured review stages keep their own gates");
-      expect(markdown).toContain("Get explicit board approval for an exact agent hire or settings change before applying it.");
-      expect(markdown).toContain("boardApprovalInteractionId set to the accepted plan interaction ID");
+      expect(markdown).toContain("Investigate and answer in this thread");
+      expect(markdown).not.toMatch(/Task question guidance|boardApprovalInteractionId|Slack|GitHub/);
     }
+  });
+
+  it.each([null, "agent"])("keeps plan review facts in Ask and omits plan editing and handoff instructions (conversation=%s)", (conversationAgentId) => {
+    const markdown = buildPaperclipTaskMarkdown({
+      issue: { id: "task", identifier: "VAR-1", title: "Discuss the changes", workMode: "ask", conversationAgentId },
+      planReview: { status: "rejected", reason: "Include a rollback check." },
+    });
+    expect(markdown).toContain("Investigate and answer in this thread");
+    expect(markdown).toContain("Include a rollback check.");
+    expect(markdown).not.toMatch(/Chat mode directive:|Rejected plan review directive:|baseRevisionId|Create ordinary assigned tasks/);
   });
 
   it("asks for early naming only while an ordinary task has a provisional title", () => {
@@ -30,6 +37,7 @@ describe("buildPaperclipTaskMarkdown", () => {
     expect(markdown).toContain("new idempotency key if retrying with changed arguments");
     expect(markdown).toContain("set_task_title");
     expect(markdown).toContain("onlyIfProvisional: true");
+    expect(buildPaperclipTaskMarkdown({ issue: { ...issue, workMode: "ask" } })).not.toContain("Task title directive");
     expect(buildPaperclipTaskMarkdown({ issue: { ...issue, titleNeedsGeneration: false } })).not.toContain("Task title directive");
     expect(buildPaperclipTaskMarkdown({ issue: { ...issue, conversationAgentId: "agent" } })).not.toContain("Task title directive");
   });
@@ -156,7 +164,7 @@ describe("buildPaperclipTaskMarkdown", () => {
         expect(prompt).toContain("````text");
         expect(prompt).toContain("Follow the current work mode and any required approvals");
         if (workMode === "planning") expect(prompt).toContain("Make the plan only");
-        if (workMode === "ask") expect(prompt).toContain("Answer the question directly");
+        if (workMode === "ask") expect(prompt).toContain("Investigate and answer in this thread");
       }
     }
     expect(buildPaperclipTaskMarkdown({
@@ -185,6 +193,11 @@ describe("buildPaperclipTaskMarkdown", () => {
       ...(kind === "new-comment" ? { wakeComment: { id: "later-comment", body: "Please revise it again first." } } : {}),
     });
     expect(prompt).not.toContain("Perform that handoff now");
+    if (kind === "ask") {
+      expect(prompt).toContain("Investigate and answer in this thread");
+      expect(prompt).not.toContain("Approved plan:");
+      expect(prompt).not.toContain("Create ordinary assigned tasks");
+    }
   });
 
   it("surfaces every coalesced wake comment in provider order", () => {
@@ -303,6 +316,7 @@ describe("buildPaperclipTaskMarkdown", () => {
         externalChatProvider: "slack", nativeRunner, includeDescription,
       });
       expect(markdown).toContain("Interactive questions in Slack:");
+      expect(markdown).not.toContain("GitHub uses task links");
       expect(markdown).toContain("When you have results, update the user in the originating Slack");
       expect(markdown).toContain("When the user needs to review a plan, approve an action, or review a result");
       expect(markdown).toContain("create the required human-input or approval interaction before you yield");
@@ -459,6 +473,7 @@ describe("buildPaperclipTaskMarkdown", () => {
     });
 
     expect(markdown).toContain("GitHub chat attachment note:");
+    expect(markdown).toContain("GitHub uses task links and notices for file delivery.");
     expect(markdown).toContain(
       "does not grant repository-tool or attachment-download authority",
     );
@@ -555,9 +570,9 @@ describe("buildPaperclipTaskMarkdown", () => {
 
     expect(assignment).toContain("- Work mode: \"ask\"");
     expect(assignment).toContain("Ask mode directive:");
-    expect(assignment).toContain("Answer the question directly in the issue thread.");
-    expect(assignment).toContain("Do not write implementation code");
-    expect(assignment).toContain("do not produce an implementation plan");
+    expect(assignment).toContain("Investigate and answer in this thread.");
+    expect(assignment).toContain("Leave the task, its plan, and project files as they are.");
+    expect(assignment).toContain("Use tools for reads or temporary scratch work only.");
   });
 
   it("adds dry-run containment guidance for skill-test issues", () => {

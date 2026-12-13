@@ -45,13 +45,9 @@ import {
   readPaperclipIssueWorkModeFromContext,
   resolveLegacyPaperclipDesiredSkillNames,
   removeMaintainerOnlySkillSymlinks,
-  renderTemplate,
   hydrateFreshSessionHandoff,
   selectPaperclipPromptSections,
   selectInitialCommunicationGuidance,
-  isPaperclipRecoveryWakePayload,
-  DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE,
   runChildProcess,
 } from "@paperclipai/adapter-utils/server-utils";
 import { shellQuote } from "@paperclipai/adapter-utils/ssh";
@@ -233,13 +229,6 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
   });
   const executionTargetIsRemote = adapterExecutionTargetIsRemote(executionTarget);
 
-  const promptTemplate = asString(
-    config.promptTemplate,
-    context.conversationMode === true
-      ? DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE
-      : DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  );
-  const hasCustomPromptTemplate = asString(config.promptTemplate, "").trim().length > 0;
   const command = asString(config.command, "pi");
   const model = asString(config.model, "").trim();
   const thinking = asString(config.thinking, "").trim();
@@ -593,7 +582,8 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       : "";
     const instructionsFileDir = instructionsFilePath ? `${path.dirname(instructionsFilePath)}/` : "";
 
-    let systemPromptExtension = "";
+    const agentIdentity = `You are agent ${agent.id} (${agent.name}).`;
+    let systemPromptExtension = agentIdentity;
     let instructionsReadFailed = false;
     if (resolvedInstructionsFilePath) {
       try {
@@ -602,9 +592,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
           `${instructionsContents}\n\n` +
           `The above agent instructions were loaded from ${resolvedInstructionsFilePath}. ` +
           `Resolve any relative file references from ${instructionsFileDir}.\n\n` +
-          (context.conversationMode === true
-            ? DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE
-            : DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE);
+          agentIdentity;
       } catch (err) {
         instructionsReadFailed = true;
         const reason = err instanceof Error ? err.message : String(err);
@@ -612,25 +600,9 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
           "stdout",
           `[paperclip] Warning: could not read agent instructions file "${resolvedInstructionsFilePath}": ${reason}\n`,
         );
-        // Fall back to base prompt template
-        systemPromptExtension = promptTemplate;
       }
-    } else {
-      systemPromptExtension = promptTemplate;
     }
 
-    const bootstrapPromptTemplate = asString(config.bootstrapPromptTemplate, "");
-    const templateData = {
-      agentId: agent.id,
-      companyId: agent.companyId,
-      runId,
-      company: { id: agent.companyId },
-      agent,
-      run: { id: runId, source: "on_demand" },
-      context,
-    };
-    const renderedSystemPromptExtension = renderTemplate(systemPromptExtension, templateData);
-    const systemOwnsDefaultPolicy = !hasCustomPromptTemplate || Boolean(resolvedInstructionsFilePath && !instructionsReadFailed);
     const sessionHandoffNote = asString(context.paperclipSessionHandoffMarkdown, "").trim();
 
     const commandNotes = (() => {
@@ -660,7 +632,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       args.push("-p"); // Non-interactive mode: process prompt and exit
 
       // Use --append-system-prompt to extend Pi's default system prompt
-      args.push("--append-system-prompt", renderedSystemPromptExtension);
+      args.push("--append-system-prompt", systemPromptExtension);
 
       if (provider) args.push("--provider", provider);
       if (modelId) args.push("--model", modelId);
@@ -685,36 +657,23 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       const attemptSections = selectPaperclipPromptSections(context, {
         resumedSession: attemptResumedSession,
         includeCommunicationGuidance: false,
-        includeExecutionContract: systemOwnsDefaultPolicy ? false : undefined,
       });
-      const attemptBootstrapPrompt = !attemptResumedSession && bootstrapPromptTemplate.trim().length > 0
-        ? renderTemplate(bootstrapPromptTemplate, templateData).trim()
-        : "";
       const attemptWakePrompt = attemptSections.wakePrompt;
-      const attemptRenderedHeartbeatPrompt = attemptResumedSession && attemptWakePrompt.length > 0
-        || isPaperclipRecoveryWakePayload(context.paperclipWake)
-        || !hasCustomPromptTemplate
-        ? ""
-        : renderTemplate(promptTemplate, templateData);
       const attemptBaseUserPrompt = joinPromptSections([
-        attemptBootstrapPrompt,
         attemptWakePrompt,
         attemptSections.taskContextNote,
         sessionHandoffNote,
-        attemptRenderedHeartbeatPrompt,
       ]);
       const userPrompt = joinPromptSections([
         selectInitialCommunicationGuidance(context, { resumedSession: attemptResumedSession }),
         attemptBaseUserPrompt,
       ]);
       const promptMetrics = {
-        systemPromptChars: renderedSystemPromptExtension.length,
+        systemPromptChars: systemPromptExtension.length,
         promptChars: userPrompt.length,
-        bootstrapPromptChars: attemptBootstrapPrompt.length,
         wakePromptChars: attemptWakePrompt.length,
         taskContextChars: attemptSections.taskContextNote.length,
         sessionHandoffChars: sessionHandoffNote.length,
-        heartbeatPromptChars: attemptRenderedHeartbeatPrompt.length,
       };
       const args = buildArgs(sessionFile, userPrompt);
       if (onMeta) {

@@ -206,14 +206,6 @@ export function resolvePaperclipInstanceRootForAdapter(
   return path.resolve(homeDir, "instances", instanceId);
 }
 
-export const DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE =
-  "You are agent {{agent.id}} ({{agent.name}}).";
-
-// Task/chat modes arrive in server-owned context; operational procedures live
-// in the harness-delivered Paperclip skill rather than either default template.
-export const DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE =
-  DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE;
-
 export const WATCHDOG_DEFAULT_MANDATE = [
   "You are running as a task watchdog, not as the original deliverable worker.",
   "Your mission is to keep the watched issue tree moving by verifying stopped work, not by trusting agent claims.",
@@ -2225,7 +2217,7 @@ export function selectPaperclipTaskMarkdown(
 /**
  * Select Paperclip-owned sections together, at the actual provider attempt.
  * Assignment Markdown owns the brief; the wake renderer owns current events.
- * Adapters choose carriers and templates, not a second task/context policy.
+ * Adapters choose how to deliver each section.
  * Recompute with resumedSession=false when recovery starts a fresh attempt.
  */
 export function selectPaperclipPromptSections(
@@ -2801,11 +2793,12 @@ function renderPaperclipWakePromptBody(
 
   if (normalized.planReviewContext) {
     const context = normalized.planReviewContext;
+    const askMode = normalized.issue?.workMode === "ask";
     lines.push(
       "",
-      "Open plan comments to incorporate:",
+      askMode ? "Open plan comments:" : "Open plan comments to incorporate:",
       "These open plan annotations are user feedback. Resolved annotations were intentionally omitted.",
-      "Read this before revising the plan or acting on an accepted plan.",
+      askMode ? "Use this feedback to answer the current question." : "Read this before revising the plan or acting on an accepted plan.",
     );
     if (context.latestRevisionNumber || context.latestRevisionId) {
       lines.push(
@@ -2815,7 +2808,9 @@ function renderPaperclipWakePromptBody(
     if (context.interaction) {
       lines.push(`- interaction: ${context.interaction.kind ?? "unknown"} ${context.interaction.status ?? "unknown"}`);
       if (context.interaction.status === "rejected") {
-        lines.push("The user requested changes to this plan. Revise it using the feedback below; this is not approval to implement or hand off execution tasks. In Ask mode, discuss the requested changes without mutating documents or tasks.");
+        lines.push(askMode
+          ? "The user requested changes to this plan. Discuss the feedback in your answer."
+          : "The user requested changes to this plan. Revise it using the feedback below; this is not approval to implement or hand off execution tasks.");
       }
       if (context.interaction.result) {
         const result = context.interaction.result;

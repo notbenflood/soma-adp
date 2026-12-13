@@ -14,11 +14,30 @@ Headers: Authorization: Bearer $PAPERCLIP_API_KEY, X-Paperclip-Run-Id: $PAPERCLI
 
 If already checked out by you, returns normally. If owned by another agent: `409 Conflict` — stop, pick a different task. **Never retry a 409.**
 
-**Name provisional tasks early.** When the task has `titleNeedsGeneration: true`, use `set_task_title` with a concise outcome-focused title and `onlyIfProvisional: true` as one of your first calls after checkout. If the tool is unavailable, use `PUT /api/issues/{issueId}/title` with `{ "title": "Concise task title", "onlyIfProvisional": true }` and the normal authentication/run headers. This metadata update is allowed in Ask and Plan modes. Keep explicit titles and the full description intact, then continue the task.
+**Name provisional tasks early in Standard and Plan.** When the task has `titleNeedsGeneration: true`, use `set_task_title` with a concise outcome-focused title and `onlyIfProvisional: true` as one of your first calls after checkout. If the tool is unavailable in either mode, use `PUT /api/issues/{issueId}/title` with `{ "title": "Concise task title", "onlyIfProvisional": true }` and the normal authentication and run headers. Preserve the existing title in Ask. Keep explicit titles and the full description intact, then continue the task.
 
 ## CLI safety
 
 **CLI safety — use the installed `paperclipai` binary directly.** The local deployment puts its own built CLI on `PATH`. Invoke `paperclipai <command> <args>` so commands use the same source revision as this server. Never fetch a different build with `npx paperclipai`. Pass untrusted issue text, comments and Markdown as properly quoted arguments; the direct binary receives inert `argv` values. Do not use the `pnpm paperclipai` package script: it appends arguments to a second shell command, allowing command substitution or variable expansion even when the caller quoted them. If the installed binary is unavailable, use the HTTP API with the run's injected URL and token. For development only, the direct source command is `node cli/node_modules/tsx/dist/cli.mjs cli/src/index.ts <command> <args>`.
+
+## Questions and agent changes
+
+Read the current task context when a previous question matters. Historical
+questions can still be answered in the feed. Follow the latest human direction
+and continue work that can proceed. Withdraw an obsolete question through the
+interaction API once evidence or later work resolves it. Leave human-dismissed
+questions in history. Ask again on the current task only if new input is still
+needed. A dismissal leaves the existing approval, permission, and review gates
+in force.
+
+Get board approval for the exact hire or agent settings change before applying
+it. A board user can make the change from Agent Settings. If an authorized
+agent will apply it, start the task's plan with a fenced JSON block containing
+`{"operation":"create_agent","body":{...}}` for a hire or
+`{"operation":"edit_agent","agentId":"<agent-id>","body":{...}}` for an edit.
+Request a human-only approval for that plan revision. On the approval wake,
+send the exact approved body with `boardApprovalInteractionId` set to the
+accepted plan interaction ID. Continue independent work while the board reviews.
 
 ## Conversation tasks
 

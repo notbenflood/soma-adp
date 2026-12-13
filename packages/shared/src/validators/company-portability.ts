@@ -1,3 +1,4 @@
+import { stripRetiredAgentPromptSettings } from "../agent-adapter-config.js";
 import { agentAppearanceSchema } from "../agent-appearance.js";
 import { z } from "zod";
 import { AGENT_ROLES, PERMISSION_KEYS } from "../constants.js";
@@ -83,7 +84,7 @@ export const portabilityAgentManifestEntrySchema = z.object({
   capabilities: z.string().nullable(),
   reportsToSlug: z.string().min(1).nullable(),
   adapterType: z.string().min(1),
-  adapterConfig: z.record(z.string(), z.unknown()),
+  adapterConfig: z.record(z.string(), z.unknown()).transform(stripRetiredAgentPromptSettings),
   runtimeConfig: z.record(z.string(), z.unknown()),
   permissions: z.record(z.string(), z.unknown()),
   permissionGrants: z.array(z.object({
@@ -327,7 +328,7 @@ export type CompanyPortabilityPreview = z.infer<typeof companyPortabilityPreview
 export const portabilityAdapterOverrideSchema = z.object({
   runner: z.enum(["auto", "paperclip", "legacy"]).optional(),
   adapterType: z.string().min(1),
-  adapterConfig: z.record(z.string(), z.unknown()).optional(),
+  adapterConfig: z.record(z.string(), z.unknown()).transform(stripRetiredAgentPromptSettings).optional(),
 });
 
 export const companyPortabilityImportSchema = companyPortabilityPreviewSchema.extend({

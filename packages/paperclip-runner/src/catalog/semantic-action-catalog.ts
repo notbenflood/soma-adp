@@ -176,6 +176,7 @@ const descriptors: readonly PaperclipSemanticActionDescriptor[] = [
     description: setTaskTitleAction.documentation.description,
     effect: "write",
     placement: "optional",
+    allowedModes: setTaskTitleAction.live.descriptor.allowedModes,
     inputSchema: setTaskTitleAction.live.descriptor.inputSchema,
     outputSchema: openObject,
   }),

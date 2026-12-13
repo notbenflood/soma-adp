@@ -1,3 +1,4 @@
+import { stripRetiredAgentPromptSettings } from "@paperclipai/shared";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { agents, costEvents, type Db } from "@paperclipai/db";
@@ -123,7 +124,7 @@ export function buildConfigSnapshot(
 ): AgentConfigSnapshot {
   const adapterConfig =
     typeof row.adapterConfig === "object" && row.adapterConfig !== null && !Array.isArray(row.adapterConfig)
-      ? sanitizeRecord(row.adapterConfig as Record<string, unknown>)
+      ? sanitizeRecord(stripRetiredAgentPromptSettings(row.adapterConfig as Record<string, unknown>))
       : {};
   const runtimeConfig =
     typeof row.runtimeConfig === "object" && row.runtimeConfig !== null && !Array.isArray(row.runtimeConfig)

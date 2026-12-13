@@ -14,8 +14,6 @@ import {
   buildInvocationEnvForLogs,
   buildPaperclipEnv,
   buildRuntimeToolsEnv,
-  DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE,
   isPaperclipExternalChatContractTurn,
   isPaperclipExternalChatQuestionResponseTurn,
   isPaperclipExternalChatTurn,
@@ -79,16 +77,6 @@ describe("runtime connection tool delivery", () => {
 
   it("is absent outside an active runtime descriptor", () => {
     expect(buildRuntimeToolsEnv(undefined)).toEqual({});
-  });
-
-  it("keeps connection-catalog guidance out of the default heartbeat prompt", () => {
-    for (const template of [DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE, DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE]) {
-      expect(template).not.toContain("Connection tools:");
-      expect(template).not.toContain("connections_search");
-      expect(template).not.toContain("connection_request");
-    }
-    expect(DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE).not.toContain("Execution contract:");
-    expect(DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE).not.toContain("child issues");
   });
 });
 
@@ -1470,17 +1458,6 @@ describe("renderPaperclipWakePrompt", () => {
     );
   });
 
-  it("keeps task and chat defaults to agent identity only", () => {
-    for (const template of [
-      DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-      DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE,
-    ]) {
-      expect(template).toBe(
-        "You are agent {{agent.id}} ({{agent.name}}).",
-      );
-    }
-  });
-
   it("keeps current task data without generic procedures on fresh scoped wake prompts", () => {
     const prompt = renderPaperclipWakePrompt({
       reason: "issue_assigned",
@@ -1501,9 +1478,6 @@ describe("renderPaperclipWakePrompt", () => {
 
     expect(prompt).toContain("## Paperclip Wake Payload");
     expect(prompt).not.toContain("Execution contract:");
-    expect(DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE).not.toContain(
-      "Execution contract:",
-    );
   });
 
   it("does not restore generic procedures on resume or with the legacy opt-in", () => {
@@ -1930,30 +1904,6 @@ describe("renderPaperclipWakePrompt", () => {
     expect(prompt).toContain(
       "Do not narrate the recovery in your next comment — at most one short sentence; lead with the work.",
     );
-  });
-
-  it("keeps connection guidance without a generic manual in a composed fresh prompt", () => {
-    const wakePrompt = renderPaperclipWakePrompt({
-      reason: "issue_assigned",
-      issue: {
-        id: "issue-1",
-        identifier: "PAP-1580",
-        title: "Update prompts",
-        status: "in_progress",
-      },
-      commentWindow: {
-        requestedCount: 0,
-        includedCount: 0,
-        missingCount: 0,
-      },
-      comments: [],
-      fallbackFetchNeeded: false,
-    });
-    const composed = [wakePrompt, DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE].join(
-      "\n\n",
-    );
-    expect(composed).not.toContain("Connection tools:");
-    expect(composed).not.toContain("Execution contract:");
   });
 
   it("trims comment-batch boilerplate on fresh wakes with zero pending comments", () => {

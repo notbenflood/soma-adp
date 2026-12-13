@@ -792,7 +792,7 @@ export function agentRoutes(
     const path = snapshot.revision.entryFile;
     return { path, content: snapshot.content, contentHash: snapshot.revision.contentHash, size: snapshot.revision.byteLength, revision: snapshot.revision, receipt,
       language: path.toLowerCase().endsWith(".md") ? "markdown" : "text", markdown: path.toLowerCase().endsWith(".md"),
-      isEntryFile: true, editable: true, deprecated: false, virtual: false };
+      isEntryFile: true, editable: true };
   }
   const companySkills = companySkillService(db);
   const workspaceOperations = workspaceOperationService(db);
@@ -2453,20 +2453,7 @@ export function agentRoutes(
       || Boolean(asNonEmptyString(adapterConfig.instructionsEntryFile))
       || Boolean(asNonEmptyString(adapterConfig.instructionsFilePath))
       || Boolean(asNonEmptyString(adapterConfig.agentsMdPath));
-    if (hasExplicitInstructionsBundle) {
-      const nextAdapterConfig = { ...adapterConfig };
-      const hadLegacyPrompt =
-        Object.prototype.hasOwnProperty.call(nextAdapterConfig, "promptTemplate")
-        || Object.prototype.hasOwnProperty.call(nextAdapterConfig, "bootstrapPromptTemplate");
-      delete nextAdapterConfig.promptTemplate;
-      delete nextAdapterConfig.bootstrapPromptTemplate;
-      if (!hadLegacyPrompt) return agent;
-
-      const updated = await svc.update(agent.id, { adapterConfig: nextAdapterConfig }, {
-        allowPendingApprovalConfigUpdate: true,
-      });
-      return (updated as T | null) ?? { ...agent, adapterConfig: nextAdapterConfig };
-    }
+    if (hasExplicitInstructionsBundle) return agent;
 
     const files = input?.files
       ?? await loadDefaultAgentInstructionsBundle(resolveDefaultAgentInstructionsBundleRole(agent.role));
@@ -2475,9 +2462,7 @@ export function agentRoutes(
       files,
       { entryFile: input?.entryFile ?? "AGENTS.md", replaceExisting: false },
     );
-    const nextAdapterConfig = { ...materialized.adapterConfig };
-    delete nextAdapterConfig.promptTemplate;
-    delete nextAdapterConfig.bootstrapPromptTemplate;
+    const nextAdapterConfig = materialized.adapterConfig;
 
     const updated = await svc.update(agent.id, { adapterConfig: nextAdapterConfig }, {
       allowPendingApprovalConfigUpdate: true,
@@ -2504,18 +2489,6 @@ export function agentRoutes(
       agentName: params.agentName,
       organizationName: params.organizationName,
     });
-  }
-
-  function assertNoNewAgentLegacyPromptTemplate(adapterType: string, adapterConfig: Record<string, unknown>) {
-    if (!adapterSupportsInstructionsBundle(adapterType)) return;
-    if (
-      Object.prototype.hasOwnProperty.call(adapterConfig, "promptTemplate")
-      || Object.prototype.hasOwnProperty.call(adapterConfig, "bootstrapPromptTemplate")
-    ) {
-      throw unprocessable(
-        "New agents must use instructionsBundle/AGENTS.md instead of adapterConfig.promptTemplate or bootstrapPromptTemplate",
-      );
-    }
   }
 
   async function assertCanApplyProtectedAgentChange(
@@ -4454,10 +4427,6 @@ export function agentRoutes(
       hireInput.adapterType,
       rawHireAdapterConfig,
     );
-    assertNoNewAgentLegacyPromptTemplate(
-      hireInput.adapterType,
-      rawHireAdapterConfig,
-    );
     assertNoAgentAdapterConfigMutation(req, rawHireAdapterConfig);
     assertNoAgentLocalAdapterHostCommandMutation(req, hireInput.adapterType, rawHireAdapterConfig, await callerUsesAiConnectionPool(req, companyId));
     assertNoAgentProcessAdapterMutation(req, hireInput.adapterType, Object.keys(rawHireAdapterConfig).length > 0);
@@ -4702,10 +4671,6 @@ export function agentRoutes(
     assertProviderTraceSettingTransition(req, createInput.runtimeConfig);
     if (!setupId) await assertFreshPaperclipRunnerProvider(
       companyId,
-      createInput.adapterType,
-      rawCreateAdapterConfig,
-    );
-    assertNoNewAgentLegacyPromptTemplate(
       createInput.adapterType,
       rawCreateAdapterConfig,
     );
@@ -5048,7 +5013,6 @@ export function agentRoutes(
         mode: bundle.mode,
         rootPath: bundle.rootPath,
         entryFile: bundle.entryFile,
-        clearLegacyPromptTemplate: req.body.clearLegacyPromptTemplate === true,
       },
     });
 
@@ -5089,9 +5053,6 @@ export function agentRoutes(
   });
 
   router.put("/agents/:id/instructions-bundle/file", validate(upsertAgentInstructionsFileSchema), async (req, res) => {
-    if (req.actor.source === "mcp_oauth" && req.body.path === "promptTemplate.legacy.md") {
-      throw unprocessable("Migrate legacy prompt instructions to a managed instruction file in Paperclip before editing through an assistant", { code: "MCP_LEGACY_INSTRUCTIONS_UNVERSIONED" });
-    }
     const id = req.params.id as string;
     const existing = await getAccessibleResource(req, res, svc.getById(id), "Agent not found");
     if (!existing) return;
@@ -5100,8 +5061,6 @@ export function agentRoutes(
       assertExternalInstructionsAdmin(req, existing);
       if (req.body.baseHash !== undefined) req.body.baseRevisionId = req.body.baseHash === null ? null : agentFileTokenFromHash(req.body.baseHash);
       if (req.body.baseRevisionId === undefined) throw unprocessable("Read the entry and supply baseRevisionId (null for a new entry)", { code: "INSTRUCTION_BASE_REQUIRED" });
-      // Clearing legacy prompt configuration remains a protected config change.
-      if (req.body.clearLegacyPromptTemplate) await assertCanManageInstructionsPath(req, existing);
       const receipt = await instructionRevisions.commit({ companyId: existing.companyId, agentId: existing.id,
         entryFile, content: req.body.content, baseRevisionId: req.body.baseRevisionId,
         source: req.actor.type === "board" ? "board" : "api" }, req.actor);
@@ -5110,31 +5069,20 @@ export function agentRoutes(
           runId: req.actor.runId, entryFile: receipt.revision.entryFile, revisionId: receipt.revision.id,
           contentHash: receipt.revision.contentHash }).catch(() => undefined);
       }
-      if (req.body.clearLegacyPromptTemplate) {
-        const fresh = await svc.getById(existing.id);
-        if (fresh) {
-          const adapterConfig = { ...asRecord(fresh.adapterConfig) };
-          delete adapterConfig.promptTemplate;
-          delete adapterConfig.bootstrapPromptTemplate;
-          await svc.update(existing.id, { adapterConfig });
-        }
-      }
       res.json(instructionFileDetail(receipt, receipt));
       return;
     }
     await assertCanManageInstructionsPath(req, existing);
     assertExternalInstructionsAdmin(req, existing);
 
-    if (agentInstructionsBundleMode(existing) === "managed" && req.body.path !== "promptTemplate.legacy.md") {
+    if (agentInstructionsBundleMode(existing) === "managed") {
       if (req.body.baseHash === undefined) throw unprocessable("Read the file and supply baseHash (null for a new file)");
       await agentFiles.write({ companyId: existing.companyId, agentId: existing.id, path: req.body.path,
         bytes: Buffer.from(req.body.content, "utf8"), baseHash: req.body.baseHash }, req.actor);
       res.json(await instructions.readFile(existing, req.body.path)); return;
     }
     const actor = getActorInfo(req);
-    const result = await instructions.writeFile(existing, req.body.path, req.body.content, {
-      clearLegacyPromptTemplate: req.body.clearLegacyPromptTemplate,
-    });
+    const result = await instructions.writeFile(existing, req.body.path, req.body.content);
     const normalizedAdapterConfig = await secretsSvc.normalizeAdapterConfigForPersistence(
       existing.companyId,
       result.adapterConfig,
@@ -5165,7 +5113,6 @@ export function agentRoutes(
       details: {
         path: result.file.path,
         size: result.file.size,
-        clearLegacyPromptTemplate: req.body.clearLegacyPromptTemplate === true,
       },
     });
 

@@ -103,12 +103,7 @@ describePostgres("heartbeat task context delivered to an adapter", () => {
     for (const key of ["paperclipTaskMarkdown", "paperclipTaskMarkdownAssignment", "paperclipTaskMarkdownCompact", "paperclipTaskMarkdownAssignmentCompact"]) {
       expect(context[key]).toBeUndefined();
     }
-    await prepareHeartbeatTaskContext(db, {
-      ...input,
-      adapterConfig: { bootstrapPromptTemplate: "{{ context.paperclipTaskMarkdownAssignment }}" },
-    });
-    expect(context.paperclipTaskAssignmentParts).toBeUndefined();
-    expect(context.paperclipTaskMarkdownAssignment).toContain(REDACTED_EVENT_VALUE);
+
   });
 
   it("keeps assignment, wake, compact, and revision context aligned after secret redaction", async () => {

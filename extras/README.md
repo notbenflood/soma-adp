@@ -79,7 +79,7 @@ Tested on a Mac with Docker Desktop: the image builds, starts, creates a first a
 
 - Imported agents use Paperclip's current Claude setup (the "Paperclip Runner" with Claude), model `claude-sonnet-5-5`. Change models per agent in the UI.
 - Agents run with permissions approved automatically, which is how unattended runs work. Point them only at folders you are comfortable with.
-- Optional settings that point at your own machine live in environment variables, never in the repo. For example `PAPERCLIP_PLAYWRIGHT_TOOL_ROOT` enables the shared-browser tab if you have the Playwright tool, and `PAPERCLIP_SHARED_COMMUNICATION_POLICY_PATH` injects your own communication-style file into agent runs. Both are off when unset.
+- Optional machine paths use environment variables. For example, `PAPERCLIP_PLAYWRIGHT_TOOL_ROOT` enables the shared-browser tab when the Playwright tool is installed. Soma ADP ships its shared reply policy with the server.
 
 ## Starter agent attribution
 

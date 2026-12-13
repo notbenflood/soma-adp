@@ -163,7 +163,8 @@ import type {
 import {
   runChildProcess,
   buildPaperclipEnv,
-  renderTemplate,
+  joinPromptSections,
+  selectPaperclipPromptSections,
 } from "@paperclipai/adapter-utils/server-utils";
 
 export async function execute(
@@ -179,17 +180,11 @@ export async function execute(
   // 2. Build environment with Paperclip vars injected
   const env = buildPaperclipEnv(agent);
 
-  // 3. Render prompt template
-  const prompt = config.promptTemplate
-    ? renderTemplate(String(config.promptTemplate), {
-        agentId: agent.id,
-        agentName: agent.name,
-        companyId: agent.companyId,
-        runId: ctx.runId,
-        taskId: context.taskId ?? "",
-        taskTitle: context.taskTitle ?? "",
-      })
-    : "Continue your work.";
+  // 3. Assemble the current task and wake data
+  const { wakePrompt, taskContextNote } = selectPaperclipPromptSections(context, {
+    resumedSession: Boolean(runtime.sessionId),
+  });
+  const prompt = joinPromptSections([wakePrompt, taskContextNote]) || "Continue your work.";
 
   // 4. Spawn process
   const result = await runChildProcess(command, {
@@ -218,7 +213,7 @@ export async function execute(
 |--------|---------|
 | `runChildProcess(command, opts)` | Spawn a child process with timeout, grace period, and streaming callbacks |
 | `buildPaperclipEnv(agent)` | Inject `PAPERCLIP_*` environment variables |
-| `renderTemplate(template, data)` | `{{variable}}` substitution in prompt templates |
+| `selectPaperclipPromptSections(context, options?)` | Selects the current task brief and wake event |
 | `asString(v)`, `asNumber(v)`, `asBoolean(v)` | Safe config value extraction |
 
 ### src/server/test.ts

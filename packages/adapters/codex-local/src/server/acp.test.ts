@@ -272,7 +272,6 @@ function buildContext(root: string, overrides: Partial<AdapterExecutionContext> 
       env: {
         CODEX_HOME: path.join(root, "codex-home"),
       },
-      promptTemplate: "Do the assigned work.",
     },
     context: {
       issueId: "issue-1",
@@ -749,7 +748,6 @@ describe("codex_local ACP lane", () => {
         model: "gpt-5.5",
         modelReasoningEffort: "high",
         fastMode: true,
-        promptTemplate: "Do the assigned work.",
         paperclipRuntimeSkills: [skill],
         paperclipSkillSync: { desiredSkills: [skill.key] },
       },
@@ -889,7 +887,6 @@ describe("codex_local ACP lane", () => {
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
           env: { CODEX_HOME: path.join(root, "codex-home") },
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -947,7 +944,6 @@ describe("codex_local ACP lane", () => {
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
           env: { CODEX_HOME: sourceHome },
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -1019,7 +1015,6 @@ describe("codex_local ACP lane", () => {
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
           env: { CODEX_HOME: sourceHome },
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -1075,7 +1070,6 @@ describe("codex_local ACP lane", () => {
         agentCommand: "node ./fake-acp.js",
         stateDir: path.join(root, "state"),
         env: { CODEX_HOME: keyHome, OPENAI_API_KEY: "sk-test-key" },
-        promptTemplate: "Do the assigned work.",
       },
       context: {
         issueId: "issue-1",
@@ -1131,7 +1125,6 @@ describe("codex_local ACP lane", () => {
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
           env: { CODEX_HOME: sourceHome },
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -1199,7 +1192,6 @@ describe("codex_local ACP lane", () => {
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
           env: { CODEX_HOME: sourceHome },
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -1277,7 +1269,6 @@ describe("codex_local ACP lane", () => {
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
           env: { CODEX_HOME: sourceHome },
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -1333,7 +1324,6 @@ describe("codex_local ACP lane", () => {
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
           env: { CODEX_HOME: path.join(root, "codex-home") },
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",

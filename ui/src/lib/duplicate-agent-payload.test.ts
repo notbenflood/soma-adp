@@ -86,5 +86,6 @@ describe("duplicate agent payload", () => {
     });
     expect(payload.adapterConfig).not.toHaveProperty("instructionsFilePath");
     expect(payload.adapterConfig).not.toHaveProperty("promptTemplate");
+    expect(payload.adapterConfig).not.toHaveProperty("bootstrapPromptTemplate");
   });
 });

@@ -1,3 +1,4 @@
+import { stripRetiredAgentPromptSettings } from "@paperclipai/shared";
 import type { AgentDetail } from "@paperclipai/shared";
 
 const INSTRUCTION_CONFIG_KEYS = [
@@ -6,8 +7,6 @@ const INSTRUCTION_CONFIG_KEYS = [
   "instructionsEntryFile",
   "instructionsFilePath",
   "agentsMdPath",
-  "promptTemplate",
-  "bootstrapPromptTemplate",
 ] as const;
 
 export type DuplicateInstructionsBundle = {
@@ -46,7 +45,7 @@ export function buildDuplicateAgentPayload(
   agent: DuplicateAgentSource,
   instructionsBundle?: DuplicateInstructionsBundle | null,
 ): Record<string, unknown> {
-  const adapterConfig = cloneRecord(agent.adapterConfig);
+  const adapterConfig = stripRetiredAgentPromptSettings(cloneRecord(agent.adapterConfig));
   for (const key of INSTRUCTION_CONFIG_KEYS) {
     delete adapterConfig[key];
   }

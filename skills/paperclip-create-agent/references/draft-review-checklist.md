@@ -18,8 +18,7 @@ server default is sufficient; a full operating manual is not required.
 - Keep secrets out of instruction text and literal configuration values. Use
   this instance's supported credential bindings or environment injection.
 - Preserve requester-supplied company or role instructions. Send custom text
-  through `instructionsBundle` on adapters that support it, rather than legacy
-  `promptTemplate` or `bootstrapPromptTemplate` fields.
+  through `instructionsBundle` on adapters that support it.
 - Replace any name, company, responsibility, or URL placeholders in custom text.
 - Keep default role text short. Do not add generic execution or heartbeat rules,
   mandatory comments, fixed review routes, or domain-lens catalogs.

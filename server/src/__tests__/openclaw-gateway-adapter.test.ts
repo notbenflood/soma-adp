@@ -608,7 +608,6 @@ describe("openclaw gateway ui build config", () => {
     const config = buildOpenClawGatewayConfig({
       adapterType: "openclaw_gateway",
       cwd: "",
-      promptTemplate: "",
       model: "",
       thinkingEffort: "",
       chrome: false,

@@ -4,12 +4,14 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { unprocessable } from "../errors.js";
 
+export const RETIRED_INSTRUCTION_PATH = "promptTemplate.legacy.md";
 export const MAX_INSTRUCTION_BYTES = 1024 * 1024;
 export function instructionPath(value: string): string {
   if (
     !value ||
     value.length > 512 ||
     value.includes("\0") ||
+    value === RETIRED_INSTRUCTION_PATH ||
     value.includes("\\") ||
     path.posix.isAbsolute(value) ||
     /^[a-z]:/i.test(value) ||

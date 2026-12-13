@@ -21,11 +21,11 @@ The following intentions are explicitly preserved in this spec:
 2. We still need default built-ins to make the system useful immediately.
 3. First two built-ins are `claude-local` and `codex-local`.
 4. Those adapters run local CLIs directly on the host machine, unsandboxed.
-5. Agent config includes working directory and initial/default prompt.
+5. Agent config includes the working directory and managed instruction file path.
 6. Heartbeats run the configured adapter process, Paperclip manages lifecycle, and on exit Paperclip parses JSON output and updates state.
 7. Session IDs and token usage must be persisted so later heartbeats can resume.
 8. Adapters should support status updates (short message + color) and optional streaming logs.
-9. UI should support prompt template "pills" for variable insertion.
+9. UI should expose the managed instructions bundle.
 10. CLI errors must be visible in full (or as much as possible) in the UI.
 11. Status changes must live-update across task and agent views via server push.
 12. Wakeup triggers should be centralized by a heartbeat/wakeup service with at least:
@@ -69,8 +69,7 @@ Current gaps this spec addresses:
 4. No websocket/SSE push path to browser.
 5. No persisted run event timeline or external full-log storage contract.
 6. No typed local adapter contracts for Claude/Codex session and usage extraction.
-7. No prompt-template variable/pill system in agent setup.
-8. No deployment-aware adapter for full run log storage (disk/object store/etc).
+7. No deployment-aware adapter for full run log storage (disk/object store/etc).
 
 ## 5. Architecture Overview
 
@@ -247,7 +246,6 @@ Runs local `claude` CLI directly.
 ```json
 {
   "cwd": "/absolute/or/relative/path",
-  "promptTemplate": "You are agent {{agent.id}} ...",
   "model": "optional-model-id",
   "maxTurnsPerRun": 1000,
   "dangerouslySkipPermissions": true,
@@ -291,7 +289,6 @@ Runs local `codex` CLI directly.
 ```json
 {
   "cwd": "/absolute/or/relative/path",
-  "promptTemplate": "You are agent {{agent.id}} ...",
   "model": "optional-model-id",
   "search": false,
   "dangerouslyBypassApprovalsAndSandbox": true,
@@ -427,7 +424,7 @@ All tables remain company-scoped.
 ## 9.0 Changes to `agents`
 
 1. Extend `adapter_type` domain to include `claude_local` and `codex_local` (alongside existing `process`, `http`).
-2. Keep `adapter_config` as adapter-owned config (CLI flags, cwd, prompt templates, env overrides).
+2. Keep `adapter_config` as adapter-owned config (CLI flags, cwd, instruction file paths, env overrides).
 3. Add `runtime_config` jsonb for control-plane scheduling policy:
    - heartbeat enable/interval
    - wake-on-assignment
@@ -559,48 +556,9 @@ Rules:
 2. UI/API must not assume local filesystem semantics.
 3. Provider-specific secrets/credentials stay in server config, never in agent config.
 
-## 10. Prompt Template and Pill System
+## 10. Agent instructions and credentials
 
-## 10.1 Template format
-
-- Mustache-style placeholders: `{{path.to.value}}`
-- No arbitrary code execution.
-- Unknown variable on save = validation error.
-
-## 10.2 Initial variable catalog
-
-- `company.id`
-- `company.name`
-- `agent.id`
-- `agent.name`
-- `agent.role`
-- `agent.title`
-- `run.id`
-- `run.source`
-- `run.startedAt`
-- `heartbeat.reason`
-- `paperclip.skill` (shared Paperclip skill text block)
-- `credentials.apiBaseUrl`
-- `credentials.apiKey` (optional, sensitive)
-
-## 10.3 Prompt fields
-
-1. `promptTemplate`
-   - Used on every wakeup (first run and resumed runs).
-   - Can include run source/reason pills.
-
-## 10.4 UI requirements
-
-1. Agent setup/edit form includes prompt editors with pill insertion.
-2. Variables are shown as clickable pills for fast insertion.
-3. Save-time validation indicates unknown/missing variables.
-4. Sensitive pills (`credentials.*`) show explicit warning badge.
-
-## 10.5 Security notes for credentials
-
-1. Credentials in prompt are allowed for initial simplicity but discouraged.
-2. Preferred transport is env vars (`PAPERCLIP_*`) injected at runtime.
-3. Prompt preview and logs must redact sensitive values.
+Keep agent-specific directions in the managed instructions bundle. Use skills for shared procedures. Supply credentials through scoped runtime access and redact them from logs.
 
 ## 11. Realtime Status Delivery
 
@@ -743,11 +701,10 @@ All wakeup/run state mutations must create `activity_log` entries:
 2. Publish run/agent/issue events.
 3. Update UI pages to subscribe and invalidate/update relevant data.
 
-## Phase 5: Prompt pills and config UX
+## Phase 5: Agent configuration
 
-1. Add adapter-specific config editor with prompt templates.
-2. Add pill insertion and variable validation.
-3. Add sensitive-variable warnings and redaction.
+1. Add the adapter-specific config editor and managed instructions bundle.
+2. Add sensitive configuration warnings and redaction.
 
 ## Phase 6: Hardening
 
@@ -770,5 +727,4 @@ All wakeup/run state mutations must create `activity_log` entries:
 
 1. Should timer default be `null` (off until enabled) or `300` seconds by default?
 2. What should the default retention policy be for full log objects vs Postgres metadata?
-3. Should agent API credentials be allowed in prompt templates by default, or require explicit opt-in toggle?
-4. Should websocket be the only realtime channel, or should we also expose SSE for simpler clients?
+3. Should websocket be the only realtime channel, or should we also expose SSE for simpler clients?

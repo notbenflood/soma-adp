@@ -252,7 +252,7 @@ export function instanceSettingsRoutes(
     const guidance = await loadSharedCommunicationPolicy();
     if (req.query.view === "source") {
       res.set("X-Content-Type-Options", "nosniff");
-      res.type("text/plain").send(guidance || "No shared communication policy is configured.");
+      res.type("text/plain").send(guidance);
       return;
     }
     res.json({ guidance });

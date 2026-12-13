@@ -1022,7 +1022,6 @@ describe("chat prompt policy", () => {
     expect(AGENT_CHAT_DIRECTIVE).toContain("targetRevisionId from the saved document's latestRevisionId");
     expect(AGENT_CHAT_DIRECTIVE).toContain('payload.target to { type: "issue_document", key: "plan", revisionId: latestRevisionId }');
     expect(AGENT_CHAT_DIRECTIVE).toContain("ordinary conversation replies and draft planning do not need confirmation");
-    expect(AGENT_CHAT_DIRECTIVE).toContain("In Ask mode, discuss the plan without creating or revising documents or approval cards");
   });
 
   it.each([true, false])("preserves rejected-plan changes in task markdown (includeDescription=%s)", (includeDescription) => {
@@ -1043,7 +1042,7 @@ describe("chat prompt policy", () => {
     expect(prompt).not.toContain("Accepted chat plan directive:");
     expect(prompt).not.toContain("stale-approved-plan");
   });
-  it.each(["standard", "ask", "planning"])(
+  it.each(["standard", "planning"])(
     "keeps handoff instructions in %s, including accepted plans and resumes",
     (workMode) => {
       const prompt = buildPaperclipTaskMarkdown({

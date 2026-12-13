@@ -245,7 +245,6 @@ Core fields:
 - instructionsFilePath (string, optional): absolute path to a markdown role file included when the CLI starts a thread
 - model (string, optional): Codex model id
 - modelReasoningEffort (string, optional): reasoning effort override passed via -c model_reasoning_effort. GPT-6.2 Astra and Sol, GPT-6 Astra, GPT-6.1 Sol, GPT-6 Sol, and GPT-5.6 Sol/Terra support low|medium|high|xhigh|max|ultra. GPT-6 Luna and GPT-5.6 Luna support low|medium|high|xhigh|max.
-- promptTemplate (string, optional): run prompt template
 - search (boolean, optional): run codex with --search
 - fastMode (boolean, optional): enable Codex Fast mode on GPT-6.2 (astra/sol), GPT-6.1 Sol, GPT-6 (astra/sol/luna), GPT-5.6 (sol/terra/luna), GPT-5.5, GPT-5.4, or a manual model ID
 - dangerouslyBypassApprovalsAndSandbox (boolean, optional): run with bypass flag

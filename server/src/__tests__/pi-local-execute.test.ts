@@ -77,7 +77,6 @@ describe("pi_local execute", () => {
           command: commandPath,
           cwd: workspace,
           model: "google/gemini-3-flash-preview",
-          promptTemplate: "Keep working.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -128,7 +127,6 @@ describe("pi_local execute", () => {
           command: commandPath,
           cwd: workspace,
           model: "google/gemini-3-flash-preview",
-          promptTemplate: "Keep working.",
           paperclipRuntimeSkills: [
             { key: "demo-skill", runtimeName: "demo-skill", source: skillDir },
           ],
@@ -187,7 +185,6 @@ describe("pi_local execute", () => {
           command: commandPath,
           cwd: workspace,
           model: "google/gemini-3-flash-preview",
-          promptTemplate: "Keep working.",
           // The implicit legacy default applies only to the canonical Paperclip
           // operational skill, so this unrelated skill remains unselected.
           paperclipRuntimeSkills: [

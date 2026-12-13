@@ -35,6 +35,7 @@ export function nativeCodexProtocol(input: {
   cwd: string;
   prompt: string;
   resumeSessionId?: string | null;
+  developerInstructions?: string;
   model: string;
   refreshManagedSubscription?: AdapterManagedSubscriptionRefresh;
   signal?: AbortSignal;
@@ -72,6 +73,7 @@ export function nativeCodexProtocol(input: {
       cwd: input.cwd,
       ...(input.settings.bypass ? { sandbox: "danger-full-access" } : {}),
       ...(input.model ? { model: input.model } : {}),
+      ...(input.developerInstructions ? { developerInstructions: input.developerInstructions } : {}),
       ...(resume ? { threadId: resume, excludeTurns: true } : {}),
     };
     request(6, resume ? "thread/resume" : "thread/start", params);

@@ -47,7 +47,7 @@ describe("OpenCode local skill injection", () => {
     await fs.rm(configHome, { recursive: true, force: true });
   });
 
-  it.each([false, true])("keeps chat policy with a legacy OpenCode prompt (custom=%s)", async (custom) => {
+  it.each([false, true])("keeps chat policy in OpenCode (with instructions file=%s)", async (withInstructionsFile) => {
     const commandPath = path.join(configHome, "fake-opencode");
     await fs.writeFile(commandPath, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     runProcessMock.mockReset();
@@ -55,6 +55,9 @@ describe("OpenCode local skill injection", () => {
       type: "text", sessionID: "chat-session", part: { text: "Reply" },
     }) }));
     const directive = "Chat directive: clarify goals and hand plans off to project tasks.";
+    const instructionsFilePath = path.join(configHome, "AGENTS.md");
+    const instructions = "\n  Keep {{agent.id}} literal.\n";
+    if (withInstructionsFile) await fs.writeFile(instructionsFilePath, instructions);
     let prompt = "";
     const result = await execute({
       runId: "chat-run",
@@ -62,7 +65,7 @@ describe("OpenCode local skill injection", () => {
       runtime: { sessionId: null, sessionParams: null, sessionDisplayId: null, taskKey: null },
       config: {
         command: commandPath, cwd: configHome, model: "openai/gpt-5", env: { OPENCODE_ALLOW_ALL_MODELS: "1" },
-        ...(custom ? { promptTemplate: "Custom agent instruction." } : {}),
+        ...(withInstructionsFile ? { instructionsFilePath } : {}),
       },
       context: {
         conversationMode: true,
@@ -77,7 +80,8 @@ describe("OpenCode local skill injection", () => {
     });
     expect(result.exitCode).toBe(0);
     expect(prompt).toContain(directive);
-    expect(prompt).toContain(custom ? "Custom agent instruction." : "You are agent agent-1");
+    expect(prompt).toContain("You are agent agent-1 (OpenCode).");
+    if (withInstructionsFile) expect(prompt).toContain(instructions);
     expect(prompt).not.toContain("Execution contract:");
     expect(prompt).not.toContain("Create child issues");
   });
@@ -158,7 +162,6 @@ describe("OpenCode local skill injection", () => {
             runtimeName: "paperclip",
             source: skillSource,
           }],
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -221,7 +224,6 @@ describe("OpenCode local skill injection", () => {
             OPENROUTER_API_KEY: apiKey,
             OPENCODE_ALLOW_ALL_MODELS: "1",
           },
-          promptTemplate: "Run the task.",
         },
         context: {},
         authToken: "run-jwt-token",

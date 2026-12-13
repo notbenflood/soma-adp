@@ -401,11 +401,9 @@ export function pluginManagedAgentService(
       // A stock reset owns declared instruction paths, not the agent's other
       // persistent files (including a formerly configured entry).
       adapterConfig = { ...refreshed.adapterConfig };
-      delete adapterConfig.promptTemplate;
-      delete adapterConfig.bootstrapPromptTemplate;
     } else {
       const materialized = await instructions.materializeManagedBundle(agent, declared.files, {
-        entryFile: declared.entryFile, replaceExisting: false, clearLegacyPromptTemplate: true,
+        entryFile: declared.entryFile, replaceExisting: false,
       });
       adapterConfig = materialized.adapterConfig;
     }

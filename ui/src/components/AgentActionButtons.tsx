@@ -45,8 +45,6 @@ import {
 } from "../lib/duplicate-agent-payload";
 import type {
   Agent,
-  AgentInstructionsBundle,
-  AgentInstructionsFileSummary,
   HeartbeatRun,
 } from "@paperclipai/shared";
 
@@ -123,14 +121,6 @@ export function ClearErrorButton({
   );
 }
 
-function duplicateInstructionFilePath(
-  _bundle: AgentInstructionsBundle,
-  summary: AgentInstructionsFileSummary,
-): string | null {
-  if (summary.deprecated || summary.virtual) return null;
-  return summary.path;
-}
-
 export async function loadDuplicateInstructionsBundle(
   agentId: string,
   companyId?: string,
@@ -138,10 +128,8 @@ export async function loadDuplicateInstructionsBundle(
   const bundle = await agentsApi.instructionsBundle(agentId, companyId);
   const files: Record<string, string> = {};
 
-  for (const summary of bundle.files) {
-    const path = duplicateInstructionFilePath(bundle, summary);
-    if (!path) continue;
-    const file = await agentsApi.instructionsFile(agentId, summary.path, companyId);
+  for (const { path } of bundle.files) {
+    const file = await agentsApi.instructionsFile(agentId, path, companyId);
     files[path] = file.content;
   }
 

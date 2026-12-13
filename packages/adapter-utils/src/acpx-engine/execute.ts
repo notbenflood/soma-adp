@@ -61,8 +61,6 @@ import {
   describeWorkspaceRestoreFailure,
 } from "../workspace-restore-merge.js";
 import {
-  DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE,
   applyPaperclipWorkspaceEnv,
   asNumber,
   asString,
@@ -80,7 +78,6 @@ import {
   isPaperclipSkillSourceMissing,
   readPaperclipRuntimeSkillEntries,
   readPaperclipIssueWorkModeFromContext,
-  renderTemplate,
   resolvePaperclipInstanceRootForAdapter,
   hydrateFreshSessionHandoff,
   selectInitialCommunicationGuidance,
@@ -3107,14 +3104,7 @@ async function buildPrompt(ctx: AdapterExecutionContext, resumedSession: boolean
   promptMetrics: Record<string, number>;
   commandNotes: string[];
 }> {
-  const { agent, runId, config, context, onLog } = ctx;
-  const configuredPromptTemplate = asString(config.promptTemplate, "");
-  const hasCustomPromptTemplate = configuredPromptTemplate.trim().length > 0;
-  const promptTemplate = hasCustomPromptTemplate
-    ? configuredPromptTemplate
-    : context.conversationMode === true
-      ? DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE
-      : DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE;
+  const { agent, config, context, onLog } = ctx;
   const instructionsFilePath = asString(config.instructionsFilePath, "").trim();
   const instructionsDir = instructionsFilePath ? `${path.dirname(instructionsFilePath)}/` : "";
   let instructionsPrefix = "";
@@ -3140,43 +3130,30 @@ async function buildPrompt(ctx: AdapterExecutionContext, resumedSession: boolean
     }
   }
 
-  const bootstrapPromptTemplate = asString(config.bootstrapPromptTemplate, "");
-  const templateData = {
-    agentId: agent.id,
-    companyId: agent.companyId,
-    runId,
-    company: { id: agent.companyId },
-    agent,
-    run: { id: runId, source: "on_demand" },
-    context,
-  };
-  const renderedBootstrapPrompt =
-    !resumedSession && bootstrapPromptTemplate.trim().length > 0
-      ? renderTemplate(bootstrapPromptTemplate, templateData).trim()
-      : "";
   await hydrateFreshSessionHandoff(ctx, { resumedSession });
   const { taskContextNote, wakePrompt } = selectPaperclipPromptSections(context, { resumedSession, includeCommunicationGuidance: false });
   const externalChatTurn = isPaperclipExternalChatTurn(context.paperclipWake);
   const shouldUseResumeDeltaPrompt = resumedSession && wakePrompt.length > 0;
   const promptInstructionsPrefix = shouldUseResumeDeltaPrompt ? "" : instructionsPrefix;
-  const renderedPrompt =
-    shouldUseResumeDeltaPrompt || (externalChatTurn && !hasCustomPromptTemplate)
+  const agentIdentity =
+    shouldUseResumeDeltaPrompt || externalChatTurn
       ? ""
-      : renderTemplate(promptTemplate, templateData);
+      : `You are agent ${agent.id} (${agent.name}).`;
   const sessionHandoffNote = asString(context.paperclipSessionHandoffMarkdown, "").trim();
   const paperclipEnvNote = externalChatTurn ? "" : renderPaperclipEnvNote(env);
   const apiAccessNote = externalChatTurn ? "" : renderApiAccessNote(env);
-  const prompt = joinPromptSections([
-    promptInstructionsPrefix,
-    renderedBootstrapPrompt,
-    selectInitialCommunicationGuidance(context, { resumedSession }),
-    wakePrompt,
-    sessionHandoffNote,
-    taskContextNote,
-    paperclipEnvNote,
-    apiAccessNote,
-    renderedPrompt,
-  ]);
+  const prompt = [
+    promptInstructionsPrefix.trimEnd(),
+    joinPromptSections([
+      selectInitialCommunicationGuidance(context, { resumedSession }),
+      wakePrompt,
+      sessionHandoffNote,
+      taskContextNote,
+      paperclipEnvNote,
+      apiAccessNote,
+      agentIdentity,
+    ]),
+  ].filter(Boolean).join("\n\n");
 
   return {
     prompt,
@@ -3184,12 +3161,10 @@ async function buildPrompt(ctx: AdapterExecutionContext, resumedSession: boolean
     promptMetrics: {
       promptChars: prompt.length,
       instructionsChars: promptInstructionsPrefix.length,
-      bootstrapPromptChars: renderedBootstrapPrompt.length,
       wakePromptChars: wakePrompt.length,
       sessionHandoffChars: sessionHandoffNote.length,
       taskContextChars: taskContextNote.length,
       runtimeNoteChars: paperclipEnvNote.length + apiAccessNote.length,
-      heartbeatPromptChars: renderedPrompt.length,
     },
   };
 }
@@ -4974,7 +4949,7 @@ export function createAcpxEngineExecutor(deps: AcpxEngineExecutorOptions = {}) {
         // `prepare_turn`.
         preparePhaseStart = now();
         const { prompt, promptMetrics, commandNotes } = await buildPrompt(ctx, resumedSession, prepared.env);
-        runPrompt = joinPromptSections([prepared.skillPromptInstructions, prompt]);
+        runPrompt = [prepared.skillPromptInstructions.trim(), prompt].filter(Boolean).join("\n\n");
         await emitAcpxLog(ctx, {
           type: "acpx.session",
           agent: prepared.acpxAgent,

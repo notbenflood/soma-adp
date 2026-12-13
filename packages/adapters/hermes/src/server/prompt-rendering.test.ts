@@ -70,7 +70,7 @@ test("renders standard assignment wake with task authority and no backlog discov
       "",
       "Issue description:",
       "```text",
-      "Add focused unit tests for assignment wake and custom prompt rendering.",
+      "Add focused unit tests for assignment and wake delivery.",
       "```",
     ].join("\n"),
   }), {});
@@ -80,7 +80,7 @@ test("renders standard assignment wake with task authority and no backlog discov
   expect(prompt).toContain("- issue: PAP-11750 Add Hermes prompt rendering regression tests");
   expect(prompt).toContain("- issue work mode: standard");
   expect(prompt).toContain("Paperclip task context:");
-  expect(prompt).toContain("Add focused unit tests for assignment wake and custom prompt rendering.");
+  expect(prompt).toContain("Add focused unit tests for assignment and wake delivery.");
   expect(prompt).toContain("The harness already checked out this issue for the current run.");
   expect(prompt).not.toContain("clear final disposition");
   expect(prompt).not.toContain("check for unassigned issues");
@@ -246,37 +246,7 @@ test("keeps current runtime identity in the user turn without repeating static A
   expect(prompt).not.toContain("Safe multiline update pattern:");
 });
 
-test("preserves custom prompt templates while exposing runtime and wake variables", () => {
-  const prompt = buildPrompt(baseContext(), {
-    paperclipApiUrl: "http://paperclip.local/api",
-    promptTemplate: [
-      "CUSTOM TEMPLATE",
-      "agent={{agent.name}}",
-      "api={{paperclipApiUrl}}",
-      "keyEnv={{paperclipApiKeyEnv}}",
-      "runEnv={{paperclipRunIdEnv}}",
-      "wakePrompt={{paperclipWakePrompt}}",
-      "task={{paperclipTaskMarkdown}}",
-      "wakeJson={{paperclipWakeJson}}",
-      "wake={{wakePayloadJson}}",
-    ].join("\n"),
-  });
-
-  expect(prompt).toContain("CUSTOM TEMPLATE");
-  expect(prompt).toContain("agent=Hermes Engineer");
-  expect(prompt).toContain("api=http://paperclip.local/api");
-  expect(prompt).toContain("keyEnv=PAPERCLIP_API_KEY");
-  expect(prompt).toContain("runEnv=PAPERCLIP_RUN_ID");
-  expect(prompt).toContain("wakePrompt=## Paperclip Wake Payload");
-  expect(prompt).toContain("task=Paperclip task context:");
-  expect(prompt).toContain("wakeJson={\"reason\":\"issue_assigned\"");
-  expect(prompt).toContain('"reason":"issue_assigned"');
-  expect(prompt).toContain("## Paperclip Wake Payload");
-  expect(prompt).toContain("Issue description:\n```text\nUse the wake payload as runtime authority.\n```");
-  expect(prompt).toContain("Paperclip runtime identity:");
-});
-
-test("keeps historical task markdown available to custom templates while automatic context uses assignment markdown", () => {
+test("uses owned assignment markdown and keeps current comments in the wake", () => {
   const historical = "Historical task with current comment.";
   const assignment = "Assignment task without current comment.";
   const prompt = buildPrompt(baseContext({
@@ -289,8 +259,8 @@ test("keeps historical task markdown available to custom templates while automat
       commentWindow: { requestedCount: 1, includedCount: 1, missingCount: 0 },
       fallbackFetchNeeded: false,
     },
-  }), { promptTemplate: "custom={{paperclipTaskMarkdown}}" });
-  expect(prompt).toContain(`custom=${historical}`);
+  }), {});
+  expect(prompt).not.toContain(historical);
   expect(prompt).toContain(assignment);
   expect(prompt).toContain("Current comment.");
 });
@@ -316,12 +286,10 @@ test.each([false, true])("conversation prompts preserve the handoff policy (resu
   });
   ctx.context.paperclipWake.interactionKind = "request_confirmation";
   ctx.context.paperclipWake.interactionStatus = "accepted";
-  for (const config of [{}, { promptTemplate: "Custom agent instruction." }]) {
-    const prompt = buildPrompt(ctx, config, { resumedSession });
-    expect(prompt).toContain(directive);
-    expect(prompt).not.toContain("Execution contract:");
-    expect(prompt).not.toContain("clear final disposition");
-    expect(prompt).not.toContain("Create child issues");
-    expect(prompt).not.toContain("--arg status done");
-  }
+  const prompt = buildPrompt(ctx, {}, { resumedSession });
+  expect(prompt).toContain(directive);
+  expect(prompt).not.toContain("Execution contract:");
+  expect(prompt).not.toContain("clear final disposition");
+  expect(prompt).not.toContain("Create child issues");
+  expect(prompt).not.toContain("--arg status done");
 });

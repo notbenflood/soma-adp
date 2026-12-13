@@ -10,7 +10,7 @@ description: Use Soma ADP to work on assigned tasks, delegate, ask for input, sa
 
 - Use the task, latest messages, and checkout state supplied in the Soma ADP wake or resume delta. A scoped wake skips inbox and identity lookup. Fetch only missing context. If the wake flags missing comment context, read the triggering comment or incremental history.
 - For an unscoped wake, check your compact inbox and work on an eligible assigned task. Exit when there's no work. A mention does not assign work or start a run.
-- Honor a current-run checkout. Otherwise check out the task before working. A checkout conflict means stop work on that task. If the title is provisional, name the outcome early without replacing an explicit title.
+- Honor a current-run checkout. Otherwise check out the task before working. A checkout conflict means stop work on that task. In Standard and Plan, name a provisional task for its outcome early. Preserve existing titles in Ask.
 - Start useful work in the same run unless asked for planning or review only. Respect the task's mode, existing approval and access boundaries, and any pause. Keep working on independent steps when one part waits.
 
 ## Plan, delegate, and continue
@@ -49,4 +49,4 @@ Prefer the task tools supplied for the run. With the HTTP fallback, use the inje
 - [Verify an outcome](references/verification.md) before accepting a result or reporting a fix.
 - [Inspect or recover a task workspace](references/issue-workspaces.md) when its checkout, browser, or workspace service is unavailable.
 
-Read [workflow details](references/extended-workflows.md) for approvals, planning, browser use, external chat, or other uncommon paths. Use the [API reference](references/api-reference.md) for exact payloads, [task documents](references/issue-documents.md) for revision-safe writes, and [run diagnostics](references/run-diagnostics.md) for failures. Ask the board user in the task thread when an agent needs to be created or another agent needs a configuration change. The board user makes the change from agent settings.
+Read [workflow details](references/extended-workflows.md) for approvals, planning, browser use, external chat, or other uncommon paths. Use the [API reference](references/api-reference.md) for exact payloads, [task documents](references/issue-documents.md) for revision-safe writes, and [run diagnostics](references/run-diagnostics.md) for failures. See [questions and agent changes](references/extended-workflows.md#questions-and-agent-changes) when a previous question or an exact hire or settings approval matters to the task.

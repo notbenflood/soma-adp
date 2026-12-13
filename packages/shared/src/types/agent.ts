@@ -40,8 +40,6 @@ export interface AgentInstructionsFileSummary {
   markdown: boolean;
   isEntryFile: boolean;
   editable: boolean;
-  deprecated: boolean;
-  virtual: boolean;
 }
 
 export interface AgentInstructionsFileDetail extends AgentInstructionsFileSummary {
@@ -61,8 +59,6 @@ export interface AgentInstructionsBundle {
   resolvedEntryPath: string | null;
   editable: boolean;
   warnings: string[];
-  legacyPromptTemplateActive: boolean;
-  legacyBootstrapPromptTemplateActive: boolean;
   files: AgentInstructionsFileSummary[];
 }
 

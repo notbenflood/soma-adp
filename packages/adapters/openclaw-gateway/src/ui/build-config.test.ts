@@ -6,7 +6,6 @@ function baseValues(): CreateConfigValues {
   return {
     adapterType: "openclaw_gateway",
     cwd: "",
-    promptTemplate: "",
     model: "",
     thinkingEffort: "",
     chrome: false,
@@ -20,7 +19,6 @@ function baseValues(): CreateConfigValues {
     envVars: "",
     envBindings: {},
     url: "wss://gateway.example/ws",
-    bootstrapPrompt: "",
     maxTurnsPerRun: 0,
     heartbeatEnabled: false,
     intervalSec: 0,

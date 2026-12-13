@@ -197,7 +197,7 @@ describe("customer-success read authority", () => {
       .set({
         adapterConfig: {
           env: { API_KEY: "hidden", NOTE: "same existing env policy" },
-          promptTemplate: "Do useful work",
+          model: "fixture-model",
         },
       })
       .where(eq(schema.agents.id, agentId));
@@ -206,9 +206,9 @@ describe("customer-success read authority", () => {
       resource: "agents",
       companyId,
       resourceId: agentId,
-    })) as { adapterConfig: { env: Record<string, unknown>; promptTemplate: string } };
+    })) as { adapterConfig: { env: Record<string, unknown>; model: string } };
     expect(JSON.stringify(agent)).not.toContain("hidden");
-    expect(agent.adapterConfig.promptTemplate).toEqual("Do useful work");
+    expect(agent.adapterConfig.model).toEqual("fixture-model");
     const [task] = await db
       .insert(schema.issues)
       .values({

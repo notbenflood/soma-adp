@@ -742,7 +742,6 @@ export interface CreateConfigValues {
   paperclipRunnerIdleTimeoutMs?: number;
   cwd: string;
   instructionsFilePath?: string;
-  promptTemplate: string;
   model: string;
   thinkingEffort: string;
   chrome: boolean;
@@ -774,7 +773,6 @@ export interface CreateConfigValues {
   envVars: string;
   envBindings: Record<string, unknown>;
   url: string;
-  bootstrapPrompt: string;
   /**
    * The non-secret stored-session claim from a completed Claude subscription
    * login. The create form holds it after the login reaches the server `stored`

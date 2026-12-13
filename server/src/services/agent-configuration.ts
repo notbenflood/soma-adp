@@ -1,3 +1,4 @@
+import { stripRetiredAgentPromptSettings } from "@paperclipai/shared";
 import { and, eq } from "drizzle-orm";
 import { assets, agentConfigRevisions, agentTaskSessions, agentRuntimeState, type Db } from "@paperclipai/db";
 import { isAgentRole, normalizeAgentUrlKey } from "@paperclipai/shared";
@@ -78,7 +79,7 @@ export async function prepareAgentConfiguration(db: Db, existing: AgentConfigura
   ) {
     normalizedPatch.adapterConfig = normalizePaperclipRunnerAdapterConfig(
       normalizedPatch.adapterType as string,
-      existing.adapterConfig,
+      stripRetiredAgentPromptSettings(existing.adapterConfig),
     );
   }
   return normalizedPatch;

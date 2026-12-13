@@ -500,10 +500,6 @@ pending storage is cleaned on subsequent transfer requests; completed attachment
 remain durable. Cloud deployments also need the narrowly scoped transfer proxy.
 
 Instruction edits require a managed instruction file with a current revision/hash.
-The legacy `promptTemplate.legacy.md` entry has no version protection, so MCP
-rejects edits to it with `MCP_LEGACY_INSTRUCTIONS_UNVERSIONED`. Migrate the legacy
-prompt to a managed instruction file in Paperclip first; native runner behavior
-is unchanged.
 
 Client-side tool approval remains separate from OAuth consent. For example, a
 noninteractive Codex invocation that forbids tool approvals may read successfully

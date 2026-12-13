@@ -76,11 +76,6 @@ export function buildHermesConfig(
     ac.extraArgs = existing;
   }
 
-  // Prompt template
-  if (v.promptTemplate) {
-    ac.promptTemplate = v.promptTemplate;
-  }
-
   // Heartbeat config is handled by Paperclip itself
 
   return ac;

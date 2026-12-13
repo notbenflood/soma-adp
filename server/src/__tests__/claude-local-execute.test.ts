@@ -386,7 +386,6 @@ describe("claude execute", () => {
         config: {
           engine: "cli", command: commandPath, cwd: workspace,
           env: { PAPERCLIP_TEST_CAPTURE_PATH: capturePath },
-          promptTemplate: "Custom template keeps {{paperclipTaskMarkdown}} and {{paperclipWakePrompt}}.",
         },
         context: {
           issueId: "issue-1",
@@ -407,7 +406,6 @@ describe("claude execute", () => {
         onLog: async () => {},
       });
       const capture = JSON.parse(await fs.readFile(capturePath, "utf8")) as CapturePayload;
-      expect(capture.prompt).toContain("Custom template keeps");
       expect(capture.prompt.indexOf("comment-a")).toBeLessThan(capture.prompt.indexOf("comment-b"));
       expect(capture.prompt.split("Same event body.")).toHaveLength(3);
       expect(capture.prompt.split("Repeat phrase Repeat phrase")).toHaveLength(4);
@@ -459,7 +457,6 @@ describe("claude execute", () => {
             command: commandPath,
             cwd: workspace,
             env: { PAPERCLIP_TEST_CAPTURE_PATH: capturePath },
-            promptTemplate: "Do work.",
           },
           runtimeMcp: { getServers: () => servers },
           context: {},
@@ -520,10 +517,9 @@ describe("claude execute", () => {
           command: commandPath,
           cwd: workspace,
           env: { PAPERCLIP_TEST_CAPTURE_PATH: capturePath },
-          promptTemplate: "Do work.",
           instructionsFilePath: instructionsFile,
         },
-        context: {},
+        context: { paperclipTaskMarkdownAssignment: "Inspect the current task." },
         authToken: "tok",
         onLog: async () => {},
         onMeta: async () => {},
@@ -531,7 +527,7 @@ describe("claude execute", () => {
       const captured = JSON.parse(await fs.readFile(capturePath, "utf-8"));
       expect(captured.argv).toContain("--print");
       expect(captured.argv).not.toContain("-");
-      expect(captured.prompt).toContain("Do work.");
+      expect(captured.prompt).toContain("Inspect the current task.");
       expect(captured.argv).toContain("--append-system-prompt-file");
     } finally {
       restore();
@@ -554,7 +550,6 @@ describe("claude execute", () => {
           command: commandPath,
           cwd: workspace,
           env: { PAPERCLIP_TEST_CAPTURE_PATH: capturePath },
-          promptTemplate: "Do work.",
           instructionsFilePath: instructionsFile,
         },
         context: {},
@@ -593,7 +588,6 @@ describe("claude execute", () => {
           command: commandPath,
           cwd: workspace,
           env: {},
-          promptTemplate: "Do work.",
           instructionsFilePath: instructionsFile,
         },
         context: {},
@@ -624,7 +618,6 @@ describe("claude execute", () => {
           command: commandPath,
           cwd: workspace,
           env: {},
-          promptTemplate: "Do work.",
           instructionsFilePath: instructionsFile,
         },
         context: {},
@@ -663,7 +656,6 @@ describe("claude execute", () => {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
             PAPERCLIP_TEST_STATE_PATH: statePath,
           },
-          promptTemplate: "Do work.",
           instructionsFilePath: instructionsFile,
         },
         context: {},
@@ -734,7 +726,6 @@ describe("claude execute", () => {
           engine: "cli",
           command: commandPath,
           cwd: workspace,
-          promptTemplate: "Do work.",
         },
         context: {},
         authToken: "tok",
@@ -774,7 +765,6 @@ describe("claude execute", () => {
           engine: "cli",
           command: commandPath,
           cwd: workspace,
-          promptTemplate: "Do work.",
         },
         context: {},
         authToken: "tok",
@@ -810,7 +800,6 @@ describe("claude execute", () => {
           engine: "cli",
           command: commandPath,
           cwd: workspace,
-          promptTemplate: "Do work.",
         },
         context: {},
         authToken: "tok",
@@ -871,7 +860,6 @@ describe("claude execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -946,7 +934,6 @@ describe("claude execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath1,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         executionTarget: {
@@ -1023,7 +1010,6 @@ describe("claude execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: "Fallback cleanly if the sandbox CLI is old.",
         },
         context: {},
         executionTarget: {
@@ -1072,7 +1058,7 @@ describe("claude execute", () => {
         agent: { id: "agent-1", companyId: "company-1", name: "Claude Coder", adapterType: "claude_local", adapterConfig: { engine: "cli" } },
         runtime: { sessionId: null, sessionParams: null, sessionDisplayId: null, taskKey: null },
         config: { engine: "cli", command: "claude", cwd: workspace, model: "claude-opus-5-5", effort: "high",
-          env: { PAPERCLIP_TEST_CAPTURE_PATH: capturePath }, promptTemplate: "Keep the selected reasoning effort." },
+          env: { PAPERCLIP_TEST_CAPTURE_PATH: capturePath } },
         context: {},
         executionTarget: { kind: "remote", transport: "sandbox", providerKey: "daytona", environmentId: "env-1", leaseId: "lease-1", remoteCwd: remoteWorkspace,
           runner: { execute: async input => {
@@ -1134,7 +1120,6 @@ describe("claude execute", () => {
           PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           PAPERCLIP_TEST_HELP_COUNT_PATH: helpCountPath,
         },
-        promptTemplate: "Keep the requested effort when supported.",
       },
       context: {},
       executionTarget: {
@@ -1275,7 +1260,6 @@ describe("claude execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath1,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
           paperclipSkillSync: {
             desiredSkills: ["paperclip"],
           },
@@ -1326,7 +1310,6 @@ describe("claude execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath2,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
           paperclipSkillSync: {
             desiredSkills: ["paperclip"],
           },
@@ -1403,7 +1386,7 @@ describe("claude execute", () => {
       expect(capture1.instructionsContents).not.toContain(instructionsPath);
       expect(capture1.prompt).toContain(`Agent instructions for this run were loaded from ${instructionsPath}.`);
       expect(capture2.prompt).toContain(`Agent instructions for this run were loaded from ${instructionsPath}.`);
-      expect(capture1.skillEntries).toContain("paperclip");
+      expect(capture1.skillEntries).toContain("soma-adp");
       expect(capture2.argv).toContain("--resume");
       expect(getFreshSessionHandoff).not.toHaveBeenCalled();
       expect(capture2.argv).toContain("11111111-1111-4111-8111-111111111111");
@@ -1414,7 +1397,6 @@ describe("claude execute", () => {
         if (change === "added") expect(capture2.mcpConfigContents).toContain("fresh-github-token");
       }
       expect(capture2.prompt).toContain("## Paperclip Resume Delta");
-      expect(capture2.prompt).not.toContain("Follow the paperclip heartbeat.");
     } finally {
       if (previousHome === undefined) delete process.env.HOME;
       else process.env.HOME = previousHome;
@@ -1545,7 +1527,6 @@ describe("claude execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath1,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -1577,7 +1558,6 @@ describe("claude execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath2,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -1595,7 +1575,7 @@ describe("claude execute", () => {
 
       expect(before.instructionsFilePath).not.toBe(after.instructionsFilePath);
       expect(after.argv).not.toContain("--resume");
-      expect(after.prompt).toContain("Follow the paperclip heartbeat.");
+      expect(after.prompt).toContain("Agent instructions for this run were loaded from");
       expect(logs.join("")).toContain("will not be resumed with");
     } finally {
       if (previousHome === undefined) delete process.env.HOME;
@@ -1649,7 +1629,6 @@ describe("claude execute", () => {
           engine: "cli",
           command: commandPath,
           cwd: workspace,
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -1715,7 +1694,6 @@ describe("claude execute", () => {
           engine: "cli",
           command: commandPath,
           cwd: workspace,
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -1772,7 +1750,6 @@ describe("claude execute", () => {
           engine: "cli",
           command: commandPath,
           cwd: workspace,
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -1830,7 +1807,6 @@ describe("claude execute", () => {
           engine: "cli",
           command: commandPath,
           cwd: workspace,
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -1865,7 +1841,6 @@ describe("claude execute", () => {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
             PAPERCLIP_TEST_STATE_PATH: statePath,
           },
-          promptTemplate: "Do work.",
         },
         context: {},
         authToken: "tok",
@@ -1909,7 +1884,6 @@ describe("claude execute", () => {
           command: commandPath,
           cwd: workspace,
           env: { PAPERCLIP_TEST_CAPTURE_PATH: capturePath },
-          promptTemplate: "Do work.",
         },
         context: {},
         authToken: "tok",
@@ -1958,7 +1932,6 @@ describe("claude execute", () => {
           command: commandPath,
           cwd: workspace,
           env: { PAPERCLIP_TEST_CAPTURE_PATH: capturePath },
-          promptTemplate: "Do work.",
         },
         context: {},
         authToken: "tok",

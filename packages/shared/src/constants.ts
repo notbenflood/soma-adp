@@ -65,12 +65,10 @@ export const WORKSPACE_BRANCH_ROUTINE_VARIABLE = "workspaceBranch";
 // `paperclipSkillSync` is persisted in adapterConfig but must survive adapter swaps.
 export const ADAPTER_AGNOSTIC_KEYS = [
   "env",
-  "promptTemplate",
   "instructionsFilePath",
   "cwd",
   "timeoutSec",
   "graceSec",
-  "bootstrapPromptTemplate",
   "paperclipSkillSync",
 ] as const;
 export type AdapterAgnosticKey = (typeof ADAPTER_AGNOSTIC_KEYS)[number];

@@ -474,7 +474,6 @@ routines:
 
 Additional rules for Paperclip exporters:
 
-- do not duplicate `promptTemplate` when `AGENTS.md` already contains the agent instructions
 - do not export provider-specific secret bindings such as `secretId`, `version`, or `type: secret_ref`
 - export env inputs as portable declarations with `required` or `optional` semantics and optional defaults
 - warn on system-dependent values such as absolute commands and absolute `PATH` overrides
