@@ -97,12 +97,6 @@ export function getConfigSchema(): AdapterConfigSchema {
         type: "text",
         hint: "Optional API base override. Defaults to PAPERCLIP_API_URL.",
       },
-      {
-        key: "promptTemplate",
-        label: "Prompt template",
-        type: "textarea",
-        hint: "Optional custom prompt template with {{variable}} placeholders.",
-      },
     ],
   };
 }

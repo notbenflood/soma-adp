@@ -1047,22 +1047,25 @@ describe("agent routes adapter validation", () => {
     const env = { MIGRATION_MARKER: { type: "plain", value: "keep" } };
     const model = adapterType === "claude_local" ? "claude-sonnet-4-6" : "gpt-5.4";
     mockAgentService.getById.mockResolvedValue({ ...existing, adapterType,
-      adapterConfig: { model, effort: "medium", env, promptTemplate: "Keep these instructions", timeoutSec: 180 },
+      adapterConfig: { model, effort: "medium", env, timeoutSec: 180 },
     });
     const app = await createApp();
     const res = await requestApp(app, baseUrl => request(baseUrl)
-      .patch("/api/agents/11111111-1111-4111-8111-111111111111").send({ runner: "paperclip" }));
+      .patch("/api/agents/11111111-1111-4111-8111-111111111111").send({ runner: "paperclip",
+        adapterConfig: { promptTemplate: "Retired turn", bootstrapPromptTemplate: "Retired startup" } }));
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(mockAgentService.update).toHaveBeenCalledWith(existing.id, expect.objectContaining({
       adapterType: "paperclip_runner",
       adapterConfig: expect.objectContaining({ model, modelReasoningEffort: "medium", env,
-        promptTemplate: "Keep these instructions", timeoutSec: 180,
+        timeoutSec: 180,
         ...(adapterType === "claude_local" ? { provider: "acpx", acpxAgent: "claude" } : { provider: "codex" }),
       }),
     }), expect.objectContaining({ recordRevision: expect.objectContaining({ source: "patch" }) }));
     const patch = mockAgentService.update.mock.calls[0][1];
     expect(patch).not.toHaveProperty("runner");
     expect(patch.adapterConfig).not.toHaveProperty("effort");
+    expect(patch.adapterConfig).not.toHaveProperty("promptTemplate");
+    expect(patch.adapterConfig).not.toHaveProperty("bootstrapPromptTemplate");
     expect(patch).not.toHaveProperty("runtimeConfig");
     expect(mockLogActivity).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: "agent.updated", entityId: existing.id }));
   });

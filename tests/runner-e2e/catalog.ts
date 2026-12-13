@@ -104,7 +104,7 @@ function commonAgent(
 ) {
   return {
     name: `Runner E2E ${fixtureId} ${input.executionId}`,
-    role: "qa",
+    role: "worker",
     title: "Paid full-stack runner acceptance fixture",
     capabilities:
       "Completes deterministic standard, planning, and ask-mode runner acceptance tasks.",

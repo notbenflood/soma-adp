@@ -102,8 +102,6 @@ const agentManagementAgents: Agent[] = [
       modelReasoningEffort: "high",
       search: true,
       dangerouslyBypassApprovalsAndSandbox: true,
-      promptTemplate:
-        "You are {{ agent.name }}. Work only on the checked-out issue, keep comments concise, and verify before handoff.",
       instructionsFilePath: "agents/codexcoder/AGENTS.md",
       extraArgs: ["--full-auto"],
       env: {
@@ -489,8 +487,6 @@ function AgentConfigFormStory() {
     thinkingEffort: "high",
     search: true,
     dangerouslyBypassSandbox: true,
-    promptTemplate:
-      "You are {{ agent.name }}. Read the assigned issue, make a small verified change, and update the task.",
     extraArgs: "--full-auto, --search",
     envBindings: {
       OPENAI_API_KEY: { type: "secret_ref", secretId: "secret-openai", version: "latest" },

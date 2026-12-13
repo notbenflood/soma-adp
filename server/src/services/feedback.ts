@@ -1324,8 +1324,6 @@ async function buildAgentContext(
             `bundle.agentContext.instructions.warnings.${index}`,
             400,
           )),
-        legacyPromptTemplateActive: instructionsBundle.legacyPromptTemplateActive,
-        legacyBootstrapPromptTemplateActive: instructionsBundle.legacyBootstrapPromptTemplateActive,
         fileCount: instructionsBundle.files.length,
         files: instructionsBundle.files.slice(0, MAX_INSTRUCTION_FILES).map((file) => ({
           path: file.path,
@@ -1333,7 +1331,6 @@ async function buildAgentContext(
           language: file.language,
           markdown: file.markdown,
           isEntryFile: file.isEntryFile,
-          virtual: file.virtual,
         })),
         entryDigest,
         entryBody,

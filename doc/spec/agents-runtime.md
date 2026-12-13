@@ -60,13 +60,9 @@ For local adapters, set:
 - `graceSec` (time before force-kill after timeout/cancel)
 - optional env vars and extra CLI args
 
-## 3.4 Prompt templates
+## 3.4 Agent instructions
 
-You can set:
-
-- `promptTemplate`: used for every run (first run and resumed sessions)
-
-Templates support variables like `{{agent.id}}`, `{{agent.name}}`, and run context values.
+Store agent-specific directions in the managed instructions bundle. Use skills for reusable procedures.
 
 ## 4. Session resume behavior
 
@@ -114,7 +110,7 @@ If the connection drops, the UI reconnects automatically.
 
 1. Enable timer wakeups (for example every 300s)
 2. Keep assignment wakeups on
-3. Use a focused prompt template that tells agents to act in the same heartbeat, leave durable progress, and mark blocked work with an owner/action
+3. Use focused agent instructions that tell agents to act in the same heartbeat, leave durable progress, and mark blocked work with an owner/action
 4. Watch run logs and adjust prompt/config over time
 
 ## 7.2 Event-driven loop (less constant polling)
@@ -165,7 +161,7 @@ Start with least privilege where possible, and avoid exposing secrets in broad r
 
 1. Choose adapter (`claude_local` or `codex_local`).
 2. Set `cwd` to the target workspace.
-3. Add bootstrap + normal prompt templates.
+3. Add role-specific directions to the managed instructions bundle if needed.
 4. Configure heartbeat policy (timer and/or assignment wakeups).
 5. Trigger a manual wakeup.
 6. Confirm run succeeds and session/token usage is recorded.

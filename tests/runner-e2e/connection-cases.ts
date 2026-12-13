@@ -65,7 +65,7 @@ export function buildConnectionSuite(profiles: readonly RunnerProfileFixture[], 
       credential: h.key,
       supportedEnvironments: ["local", "daytona"], expectedRuntimeMode: generation,
       expectedRuntimeMetadata: { adapterType: generation === "native" ? "paperclip_runner" : h.adapter, provider: generation === "native" && ["claude", "grok"].includes(h.id) ? "acpx" : h.id },
-      buildAgent: () => ({ name: id, role: "qa", adapterType: generation === "native" ? "paperclip_runner" : h.adapter, adapterConfig: {}, runtimeConfig: {} }),
+      buildAgent: () => ({ name: id, role: "worker", adapterType: generation === "native" ? "paperclip_runner" : h.adapter, adapterConfig: {}, runtimeConfig: {} }),
     } satisfies RunnerProfileFixture;
   }));
   const tasks: RunnerTaskFixture[] = (["agent", "apps"] as const).flatMap(entry => connectionModes.map(mode => ({

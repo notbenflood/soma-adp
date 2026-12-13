@@ -179,8 +179,6 @@ function makeSummary(
     markdown,
     isEntryFile: path === entryFile,
     editable: true,
-    deprecated: false,
-    virtual: false,
     ...overrides,
   };
 }
@@ -212,8 +210,6 @@ function makeBundle(
     resolvedEntryPath: `/paperclip/agents/agent-1/instructions/${entryFile}`,
     editable: true,
     warnings: [],
-    legacyPromptTemplateActive: false,
-    legacyBootstrapPromptTemplateActive: false,
     files,
     ...overrides,
   };
@@ -244,8 +240,6 @@ describe("PromptsTab instruction editor", () => {
       markdown: true,
       isEntryFile: true,
       editable: true,
-      deprecated: false,
-      virtual: false,
       content: data.content,
     }));
     mockAgentsApi.deleteInstructionsFile.mockResolvedValue({});
@@ -344,7 +338,6 @@ describe("PromptsTab instruction editor", () => {
           path: "AGENTS",
           content: "# Updated",
           baseRevisionId: null,
-          clearLegacyPromptTemplate: false,
         },
         "company-1",
       );
@@ -461,7 +454,7 @@ describe("PromptsTab instruction editor", () => {
     await act(async () => { editor.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); setNativeValue(editor, preserved); });
     await waitFor(() => expect(saveAction).toEqual(expect.any(Function)));
     await act(async () => { saveAction?.(); });
-    await waitFor(() => expect(mockAgentsApi.saveInstructionsFile).toHaveBeenCalledWith("agent-1", { path: "CURRENT.md", content: preserved, baseRevisionId: "current-head", clearLegacyPromptTemplate: false }, "company-1"));
+    await waitFor(() => expect(mockAgentsApi.saveInstructionsFile).toHaveBeenCalledWith("agent-1", { path: "CURRENT.md", content: preserved, baseRevisionId: "current-head" }, "company-1"));
     expect(mockAgentsApi.resolveInstructionCandidate).not.toHaveBeenCalled();
   });
 

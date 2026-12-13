@@ -11,7 +11,7 @@ const event = (eventType: string, payload: unknown) => ({ eventType, payload: { 
 const start = (id: string, name: string, input: unknown = {}) => event("item.started", { item: { id, name, type: "tool_use", input } });
 function evidence(): TaskTitleEvidenceInput {
   return {
-    prompt, explicitTitle: "", agentId: "agent", runId: "run",
+    prompt, explicitTitle: "", workMode: "standard", agentId: "agent", runId: "run",
     submitted: { description: prompt },
     initial: { id: "task", title: provisional, titleNeedsGeneration: true, description: prompt },
     final: { id: "task", title, titleNeedsGeneration: false, description: prompt, assigneeAgentId: "agent" },
@@ -44,6 +44,17 @@ describe("task title Product E2E", () => {
 
   it("accepts early, correlated tool evidence plus the same agent/run's persisted title mutation", () => {
     expect(gradeTaskTitle(evidence())).toMatchObject({ passed: true, initialTitle: provisional, finalTitle: title });
+  });
+
+  it("requires Ask to preserve the provisional title without trying to rename it", () => {
+    const input = evidence();
+    input.workMode = "ask";
+    input.final = { ...(input.initial as object), assigneeAgentId: input.agentId };
+    input.events = [];
+    input.activity = [];
+    expect(gradeTaskTitle(input).passed).toBe(true);
+    input.events = [start("naming", "set_task_title")];
+    expect(gradeTaskTitle(input).passed).toBe(false);
   });
 
   it.each([

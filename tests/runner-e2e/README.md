@@ -1309,18 +1309,19 @@ group, or permanent public history in this public repository.
 ## Automatic task titles
 
 The explicit-only `task-titles` suite creates tasks in Chromium with an empty
-title field. Its ordinary writing request contains no naming or tool directions:
-the production execution prompt must cause the agent to call `set_task_title`.
-Six local cells cover standard and Ask naming plus an explicit-title preservation
+title field. Its ordinary writing request contains no naming or tool directions.
+In Standard, the production execution prompt must cause the agent to call `set_task_title`.
+Six local cells cover Standard naming, Ask title preservation, and an explicit-title
 control on native Codex and Codex Mini. Each expects one provider run, has a
 six-minute attempt deadline, and applies 500-cent company and agent budget caps.
 
-The oracle captures the browser's original POST and creation response, then
-requires a descriptive replacement title, cleared generation marker, unchanged
+The oracle captures the browser's original POST and creation response. The
+Standard naming case requires a descriptive replacement title, cleared generation marker, unchanged
 description/assignee, a correlated successful title call within the first five
 tool calls of the initial run and before completion, and a matching agent/run
 audit entry. Reloading the task must show the saved title and requested answer.
-The control rejects even a temporary rewrite of a user-supplied title. A model's
+Ask preserves the provisional title and generation marker and records zero title
+calls or writes. The explicit-title control rejects even a temporary rewrite. A model's
 claim that it renamed the task cannot pass. These cells require the dedicated
 native tool; they do not qualify legacy/API-fallback naming or planning mode.
 

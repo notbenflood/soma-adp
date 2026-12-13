@@ -1,3 +1,4 @@
+import { stripRetiredAgentPromptSettings } from "@paperclipai/shared";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, like, ne, notInArray, notLike, or, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
@@ -1942,17 +1943,18 @@ export function secretService(db: Db | DbTransaction) {
     adapterConfig: Record<string, unknown>,
     opts?: NormalizeAdapterConfigOptions,
   ) {
-    const normalized = { ...adapterConfig };
-    if (Object.prototype.hasOwnProperty.call(adapterConfig, "env")) {
-      normalized.env = await normalizeEnvConfig(companyId, adapterConfig.env, opts);
+    const config = stripRetiredAgentPromptSettings(adapterConfig);
+    const normalized = { ...config };
+    if (Object.prototype.hasOwnProperty.call(config, "env")) {
+      normalized.env = await normalizeEnvConfig(companyId, config.env, opts);
     }
     const secretFieldKeys = await listAdapterSchemaSecretFieldKeys(opts?.adapterType);
     for (const key of secretFieldKeys) {
-      if (!Object.prototype.hasOwnProperty.call(adapterConfig, key)) continue;
+      if (!Object.prototype.hasOwnProperty.call(config, key)) continue;
       const value = await normalizeSchemaSecretFieldForPersistence(companyId, {
         adapterType: opts?.adapterType ?? null,
         key,
-        rawValue: adapterConfig[key],
+        rawValue: config[key],
         actor: opts?.actor,
       });
       if (value === undefined) {

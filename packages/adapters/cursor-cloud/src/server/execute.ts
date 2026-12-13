@@ -11,8 +11,6 @@ import {
 } from "@cursor/sdk";
 import type { AdapterExecutionContext, AdapterExecutionResult, AdapterInvocationMeta } from "@paperclipai/adapter-utils";
 import {
-  DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE,
   asBoolean,
   asString,
   buildPaperclipEnv,
@@ -25,7 +23,6 @@ import {
   selectPaperclipPromptSections,
   selectInitialCommunicationGuidance,
   isPaperclipRecoveryWakePayload,
-  renderTemplate,
 } from "@paperclipai/adapter-utils/server-utils";
 
 type CursorCloudSession = {
@@ -192,7 +189,7 @@ async function buildInstructionsPrefix(
   try {
     const contents = await fs.readFile(instructionsFilePath, "utf8");
     const instructionsDir = `${path.dirname(instructionsFilePath)}/`;
-    const prefix = `${contents.trim()}\n\nThe above agent instructions were loaded from ${instructionsFilePath}. Resolve any relative file references from ${instructionsDir}.\n`;
+    const prefix = `${contents}\n\nThe above agent instructions were loaded from ${instructionsFilePath}. Resolve any relative file references from ${instructionsDir}.\n`;
     return {
       prefix,
       chars: prefix.length,
@@ -406,52 +403,28 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       }
     : null);
   const canReuseSession = sessionMatches(session, envType, envName, repos);
-  const promptTemplate = asString(config.promptTemplate, context.conversationMode === true
-    ? DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE
-    : DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE);
-  const bootstrapPromptTemplate = asString(config.bootstrapPromptTemplate, "");
-  const templateData = {
-    agentId: agent.id,
-    companyId: agent.companyId,
-    runId,
-    company: { id: agent.companyId },
-    agent,
-    run: { id: runId, source: "on_demand" },
-    context,
-  };
   const instructions = await buildInstructionsPrefix(config, onLog);
   await hydrateFreshSessionHandoff(ctx, { resumedSession: canReuseSession });
   const { taskContextNote, wakePrompt } = selectPaperclipPromptSections(context, {
     resumedSession: canReuseSession,
     includeCommunicationGuidance: false,
   });
-  const renderedBootstrapPrompt =
-    !canReuseSession && bootstrapPromptTemplate.trim().length > 0
-      ? renderTemplate(bootstrapPromptTemplate, templateData).trim()
-      : "";
-  const renderedPrompt =
+  const agentIdentity =
     (canReuseSession && wakePrompt.length > 0) || isPaperclipRecoveryWakePayload(context.paperclipWake)
       ? ""
-      : renderTemplate(promptTemplate, templateData).trim();
+      : `You are agent ${agent.id} (${agent.name}).`;
   const paperclipEnvNote = renderPaperclipEnvNote(remoteEnv);
-  const prompt = joinPromptSections([
-    selectInitialCommunicationGuidance(context, { resumedSession: canReuseSession }),
-    instructions.prefix,
-    renderedBootstrapPrompt,
-    wakePrompt,
-    taskContextNote,
-    paperclipEnvNote,
-    renderedPrompt,
-  ]);
   const sessionHandoffNote = asString(context.paperclipSessionHandoffMarkdown, "").trim();
-  const finalPrompt = joinPromptSections([prompt, sessionHandoffNote]);
+  const finalPrompt = [
+    selectInitialCommunicationGuidance(context, { resumedSession: canReuseSession }).trim(),
+    instructions.prefix.trimEnd(),
+    joinPromptSections([wakePrompt, taskContextNote, paperclipEnvNote, agentIdentity, sessionHandoffNote]),
+  ].filter(Boolean).join("\n\n");
   const promptMetrics = {
     promptChars: finalPrompt.length,
     instructionsChars: instructions.chars,
-    bootstrapPromptChars: renderedBootstrapPrompt.length,
     wakePromptChars: wakePrompt.length,
     taskContextChars: taskContextNote.length,
-    heartbeatPromptChars: renderedPrompt.length,
   };
 
   const agentOptions = buildAgentOptions({

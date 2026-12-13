@@ -105,7 +105,6 @@ function createContext(
     repoUrl: "https://github.com/paperclipai/paperclip.git",
     repoStartingRef: "main",
     runtimeEnvType: "cloud",
-    promptTemplate: "Do the work for {{agent.name}}",
     model: "gpt-5.4",
   };
   const context = overrides.context ?? {
@@ -144,11 +143,10 @@ describe("cursor_cloud execute", () => {
     getRunMock.mockReset();
   });
 
-  it.each([false, true])("sends the central chat directive to Cursor Cloud (custom=%s)", async (custom) => {
+  it("sends the central chat directive to Cursor Cloud", async () => {
     const sdkAgent = createMockSdkAgent();
     createMock.mockResolvedValue(sdkAgent);
     const ctx = createContext();
-    if (!custom) delete ctx.config.promptTemplate;
     const directive = "Chat directive: clarify goals and hand plans off to project tasks.";
     ctx.context = {
       ...ctx.context,
@@ -165,7 +163,7 @@ describe("cursor_cloud execute", () => {
     expect(result.exitCode).toBe(0);
     const prompt = String(sdkAgent.send.mock.calls[0]?.[0]);
     expect(prompt).toContain(directive);
-    expect(prompt).toContain(custom ? "Do the work for" : "You are agent agent-1");
+    expect(prompt).toContain("You are agent agent-1 (Cursor Cloud Agent).");
     expect(prompt).not.toContain("Execution contract:");
     expect(prompt).not.toContain("Create child issues");
   });
@@ -174,7 +172,6 @@ describe("cursor_cloud execute", () => {
     const sdkAgent = createMockSdkAgent();
     createMock.mockResolvedValue(sdkAgent);
     const ctx = createContext({ context: createPromptContextFixture() });
-    delete ctx.config.promptTemplate;
     const result = await execute(ctx);
     expect(result.exitCode).toBe(0);
     const prompt = String(sdkAgent.send.mock.calls[0]?.[0]);

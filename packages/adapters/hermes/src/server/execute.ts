@@ -31,13 +31,9 @@ import {
   runChildProcess,
   buildPaperclipEnv,
   buildRuntimeToolsEnv,
-  renderTemplate,
   ensureAbsoluteDirectory,
-  DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
   joinPromptSections,
   selectPaperclipPromptSections,
-  stringifyPaperclipWakePayload,
-  isPaperclipRecoveryWakePayload,
 } from "@paperclipai/adapter-utils/server-utils";
 
 import {
@@ -89,19 +85,9 @@ export function resolveHermesCommand(config: Record<string, unknown>): string {
 // Wake-up prompt builder
 // ---------------------------------------------------------------------------
 
-const HERMES_RUNTIME_IDENTITY_TEMPLATE = [
-  'You are "{{agent.name}}", an AI agent employee in a Paperclip-managed company.',
-  "",
-  "Paperclip runtime identity:",
-  "- Agent ID: {{agent.id}}",
-  "- Company ID: {{agent.companyId}}",
-  "- Run ID: {{run.id}}",
-  "- API base: {{paperclipApiUrl}}",
-].join("\n");
-
 // Hermes applies this overlay at each API call, including after compaction,
 // without storing it in conversation history. Keep run/task deltas in -q.
-const HERMES_SYSTEM_PROMPT_TEMPLATE = [
+const HERMES_SYSTEM_GUIDANCE = [
   "Paperclip API guidance:",
   "- Use `curl` from the terminal for Paperclip API calls; browser/web extraction tools may not reach localhost.",
   "- Use `$PAPERCLIP_API_URL`, `$PAPERCLIP_API_KEY`, and `$PAPERCLIP_RUN_ID`; do not hard-code local ports or copy secrets into comments.",
@@ -129,38 +115,14 @@ const HERMES_SYSTEM_PROMPT_TEMPLATE = [
   "    -H \"Content-Type: application/json\" \\",
   "    --data-binary @-",
   "```",
-  "",
-  DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
 ].join("\n");
-
-function renderConditionalSections(template: string, vars: Record<string, unknown>): string {
-  const isTruthy = (key: string) => {
-    if (key === "noTask") return !vars.taskId;
-    const value = vars[key];
-    if (Array.isArray(value)) return value.length > 0;
-    return Boolean(value);
-  };
-  return template.replace(
-    /\{\{#([a-zA-Z0-9_.-]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g,
-    (_match, key: string, body: string) => (isTruthy(key) ? body : ""),
-  );
-}
 
 export function buildPrompt(
   ctx: AdapterExecutionContext,
   config: Record<string, unknown>,
   options: { resumedSession?: boolean } = {},
 ): string {
-  const context = (ctx as any).context || {};
-  const template = cfgString(config.promptTemplate);
-  const taskId = cfgString(context.taskId) || cfgString(context.issueId) || cfgString(ctx.config?.taskId);
-  const taskTitle = cfgString(context.taskTitle) || cfgString(ctx.config?.taskTitle) || "";
-  const taskBody = cfgString(context.taskBody) || cfgString(ctx.config?.taskBody) || "";
-  const commentId = cfgString(context.commentId) || cfgString(context.wakeCommentId) || cfgString(ctx.config?.commentId) || "";
-  const wakeReason = cfgString(context.wakeReason) || cfgString(ctx.config?.wakeReason) || "";
-  const agentName = ctx.agent?.name || "Hermes Agent";
-  const companyName = cfgString(context.companyName) || cfgString(ctx.config?.companyName) || "";
-  const projectName = cfgString(context.projectName) || cfgString(ctx.config?.projectName) || "";
+  const { agent, context = {}, runId } = ctx;
 
   // Build API URL — ensure it has the /api path
   let paperclipApiUrl =
@@ -176,48 +138,20 @@ export function buildPrompt(
     resumedSession: options.resumedSession === true,
     includeCommunicationGuidance: true,
   });
-  // Keep the historical variable available to custom templates. Automatic
-  // assembly uses the ownership-aware assignment variant below.
-  const paperclipTaskMarkdown = cfgString(context.paperclipTaskMarkdown)?.trim() || "";
   const sessionHandoffMarkdown = cfgString(context.paperclipSessionHandoffMarkdown)?.trim() || "";
-  const wakePayloadJson = stringifyPaperclipWakePayload(context.paperclipWake) || "";
-
-  const vars: Record<string, unknown> = {
-    agentId: ctx.agent?.id || "",
-    agentName,
-    companyId: ctx.agent?.companyId || "",
-    companyName,
-    runId: ctx.runId || "",
-    agent: ctx.agent || {},
-    company: { id: ctx.agent?.companyId || "", name: companyName },
-    run: { id: ctx.runId || "", source: "on_demand" },
-    context,
-    taskId: taskId || "",
-    taskTitle,
-    taskBody,
-    commentId,
-    wakeReason,
-    projectName,
-    paperclipApiUrl,
-    paperclipWakePrompt: wakePrompt,
-    paperclipTaskMarkdown,
-    taskContext: paperclipTaskMarkdown,
-    taskContextMarkdown,
-    paperclipWakeJson: wakePayloadJson,
-    wakePayloadJson,
-    paperclipApiKeyEnv: "PAPERCLIP_API_KEY",
-    paperclipRunIdEnv: "PAPERCLIP_RUN_ID",
-  };
-
-  const rendered = template && !isPaperclipRecoveryWakePayload(context.paperclipWake)
-    ? renderTemplate(renderConditionalSections(template, vars), vars)
-    : "";
   return joinPromptSections([
-    renderTemplate(HERMES_RUNTIME_IDENTITY_TEMPLATE, vars),
+    [
+      `You are "${agent.name}", an AI agent employee in a Paperclip-managed company.`,
+      "",
+      "Paperclip runtime identity:",
+      `- Agent ID: ${agent.id}`,
+      `- Company ID: ${agent.companyId}`,
+      `- Run ID: ${runId}`,
+      `- API base: ${paperclipApiUrl}`,
+    ].join("\n"),
     wakePrompt,
     sessionHandoffMarkdown,
     taskContextMarkdown,
-    rendered,
   ]);
 }
 
@@ -507,13 +441,12 @@ export async function execute(
   // Scope the overlay to this child process. Read the current bundle on every
   // invocation; never infer its availability from a persisted session ID.
   // Preserve an operator's explicit overlay before Paperclip's instructions.
-  env.HERMES_EPHEMERAL_SYSTEM_PROMPT = joinPromptSections([
-    env.HERMES_EPHEMERAL_SYSTEM_PROMPT,
+  env.HERMES_EPHEMERAL_SYSTEM_PROMPT = [
+    env.HERMES_EPHEMERAL_SYSTEM_PROMPT?.trim(),
     agentInstructions,
-    renderTemplate(HERMES_SYSTEM_PROMPT_TEMPLATE, {
-      agent: ctx.agent,
-    }),
-  ]);
+    HERMES_SYSTEM_GUIDANCE,
+    `You are agent ${ctx.agent.id} (${ctx.agent.name}).`,
+  ].filter(Boolean).join("\n\n");
 
   if (ctx.runId) env.PAPERCLIP_RUN_ID = ctx.runId;
 

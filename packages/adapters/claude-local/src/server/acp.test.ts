@@ -251,11 +251,10 @@ function buildContext(root: string, overrides: Partial<AdapterExecutionContext> 
       engine: "acp",
       cwd: root,
       stateDir: path.join(root, "state"),
-      promptTemplate: "Do the assigned work.",
     },
     context: {
       issueId: "issue-1",
-      paperclipTaskMarkdown: "Task context",
+      paperclipTaskMarkdown: "Do the assigned work.",
       paperclipWorkspace: {
         cwd: root,
         source: "project_workspace",
@@ -558,7 +557,6 @@ describe("claude_local ACP lane", () => {
         stateDir: path.join(root, "state"),
         model: "claude-opus-4-7",
         effort: "high",
-        promptTemplate: "Do the assigned work.",
         paperclipRuntimeSkills: [skill],
         paperclipSkillSync: { desiredSkills: [skill.key] },
       },
@@ -614,7 +612,6 @@ describe("claude_local ACP lane", () => {
           cwd: localCwd,
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
-          promptTemplate: "Do the assigned work.",
           paperclipRuntimeSkills: [skill],
           paperclipSkillSync: { desiredSkills: [skill.key] },
         },
@@ -686,7 +683,6 @@ describe("claude_local ACP lane", () => {
           cwd: localCwd,
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
-          promptTemplate: "Do the assigned work.",
           paperclipRuntimeSkills: [skill],
           paperclipSkillSync: { desiredSkills: [] },
         },
@@ -741,7 +737,6 @@ describe("claude_local ACP lane", () => {
           cwd: localCwd,
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
-          promptTemplate: "Do the assigned work.",
           paperclipRuntimeSkills: [skill],
           paperclipSkillSync: { desiredSkills: [skill.key] },
         },
@@ -789,7 +784,6 @@ describe("claude_local ACP lane", () => {
         cwd: root,
         stateDir: path.join(root, "state"),
         model: "claude-fable-5-1",
-        promptTemplate: "Do the assigned work.",
       },
       onMeta: async (payload: AdapterInvocationMeta) => {
         meta.push(payload);
@@ -826,7 +820,6 @@ describe("claude_local ACP lane", () => {
           // a real claude-agent-acp binary in the local sandbox stand-in.
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -880,7 +873,6 @@ describe("claude_local ACP lane", () => {
           cwd: localCwd,
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -966,7 +958,6 @@ describe("claude_local ACP lane", () => {
           cwd: localCwd,
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -1041,7 +1032,6 @@ describe("claude_local ACP lane", () => {
             cwd: localCwd,
             agentCommand: "node ./fake-acp.js",
             stateDir: path.join(root, "state"),
-            promptTemplate: "Do the assigned work.",
           },
           context: {
             issueId: "issue-1",
@@ -1111,7 +1101,6 @@ describe("claude_local ACP lane", () => {
           cwd: localCwd,
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
-          promptTemplate: "Do the assigned work.",
           env: { CLAUDE_CONFIG_DIR: operatorConfigDir },
         },
         context: {
@@ -1180,7 +1169,6 @@ describe("claude_local ACP lane", () => {
           cwd: localCwd,
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
-          promptTemplate: "Do the assigned work.",
           // Explicit user-managed CLAUDE_CONFIG_DIR (adapter config env, not a host
           // env leak) pointing at a host-only path.
           env: { CLAUDE_CONFIG_DIR: operatorConfigDir },

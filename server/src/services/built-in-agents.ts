@@ -1116,13 +1116,10 @@ export function builtInAgentService(db: Db) {
       }
       // Preserve personal files outside this built-in bundle's declared paths.
       adapterConfig = { ...refreshed.adapterConfig };
-      delete adapterConfig.promptTemplate;
-      delete adapterConfig.bootstrapPromptTemplate;
     } else {
       const materialized = await instructionsSvc.materializeManagedBundle(agent, bundle.instructions.files, {
         entryFile: bundle.instructions.entryFile,
         replaceExisting: false,
-        clearLegacyPromptTemplate: true,
       });
       adapterConfig = materialized.adapterConfig;
     }

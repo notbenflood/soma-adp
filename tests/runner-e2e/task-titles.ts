@@ -17,7 +17,7 @@ export function taskTitlePrompt(nonce: string) {
 
 export const taskTitleTasks: readonly RunnerTaskFixture[] = ([
   ["prompt-title-standard", "Name a prompt-only task", "standard"],
-  ["prompt-title-ask", "Name a prompt-only Ask task", "ask"],
+  ["prompt-title-ask", "Keep a prompt-only Ask task's provisional title", "ask"],
   ["preserve-explicit-title", "Preserve the user's title", "standard"],
 ] as const).map(([id, label, workMode]) => ({
   id, label, groups: [], workMode,
@@ -45,6 +45,7 @@ export interface TaskTitleEvidenceInput {
   submitted: unknown;
   prompt: string;
   explicitTitle: string;
+  workMode: RunnerTaskFixture["workMode"];
   agentId: string;
   runId: string;
   events: readonly { eventType?: string; payload?: unknown }[];
@@ -78,18 +79,24 @@ export function gradeTaskTitle(input: TaskTitleEvidenceInput) {
     }
   });
   const calls = [...starts].filter(([, call]) => call.name === "set_task_title");
+  const ask = input.workMode === "ask";
   const titleWrites = input.activity.map(record).filter(row => row.action === "issue.updated"
     && row.entityType === "issue" && row.entityId === initial.id && typeof record(row.details).title === "string");
   check("creation-request", submitted.description === input.prompt
     && (input.explicitTitle ? submitted.title === input.explicitTitle : !Object.hasOwn(submitted, "title")), "Browser submitted the full prompt with the requested title, or omitted the title entirely.");
-  check("provider-tool-evidence", starts.size > 0 && Boolean(input.runId), "Provider tool evidence from the initial run is present; narration alone is insufficient.");
+  check("provider-run-evidence", Boolean(input.runId) && (ask || starts.size > 0),
+    "The initial run is recorded. A title-writing turn also needs provider tool evidence.");
   check("initial-title", initial.title === (input.explicitTitle || provisional)
     && initial.titleNeedsGeneration === !Boolean(input.explicitTitle), "Creation response proves the initial title and server-owned generation marker before the agent runs.");
   check("same-task-and-description", typeof initial.id === "string" && final.id === initial.id
     && initial.description === input.prompt && final.description === input.prompt
     && final.assigneeAgentId === input.agentId, "The original task, assignment, and complete prompt survive naming.");
-  check("generation-settled", final.titleNeedsGeneration === false, "The stored task no longer needs a generated title.");
-  if (input.explicitTitle) {
+  if (ask) {
+    check("ask-title-preserved", final.title === initial.title
+      && final.titleNeedsGeneration === initial.titleNeedsGeneration
+      && calls.length === 0 && completions.size === 0 && titleWrites.length === 0,
+      "Ask keeps the original title and generation marker, with zero title tool calls or title writes.");
+  } else if (input.explicitTitle) {
     check("explicit-title-preserved", final.title === input.explicitTitle && titleWrites.length === 0
       && calls.every(([id]) => results.get(id)?.changed === false), "No title-changing audit or tool result may overwrite a supplied title, even temporarily.");
   } else {
@@ -116,6 +123,9 @@ export function gradeTaskTitle(input: TaskTitleEvidenceInput) {
       && titleWrites[0]?.actorId === input.agentId && titleWrites[0]?.runId === input.runId
       && record(titleWrites[0]?.details).title === title
       && record(record(titleWrites[0]?.details).previous).title === provisional, "The same assigned agent and initial run must own the single persisted title mutation.");
+  }
+  if (!ask) {
+    check("generation-settled", final.titleNeedsGeneration === false, "The stored task no longer needs a generated title.");
   }
   return {
     schema: "paperclip.task-title-eval.v1", passed: checks.every(entry => entry.passed), checks,

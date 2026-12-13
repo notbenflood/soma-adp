@@ -5,12 +5,10 @@ import { ADAPTER_AGNOSTIC_KEYS } from "./constants.js";
 
 const EXPECTED_ADAPTER_AGNOSTIC_KEYS = [
   "env",
-  "promptTemplate",
   "instructionsFilePath",
   "cwd",
   "timeoutSec",
   "graceSec",
-  "bootstrapPromptTemplate",
   "paperclipSkillSync",
 ] as const;
 

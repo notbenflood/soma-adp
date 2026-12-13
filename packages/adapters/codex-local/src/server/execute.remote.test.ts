@@ -705,16 +705,23 @@ describe("codex remote execution", () => {
     });
 
     expect(runChildProcess).toHaveBeenCalledTimes(2);
-    const first = (runChildProcess.mock.calls[0] as unknown as [string, string, string[], { stdin?: string }])[3]?.stdin ?? "";
-    const retry = (runChildProcess.mock.calls[1] as unknown as [string, string, string[], { stdin?: string }])[3]?.stdin ?? "";
+    const [[, , firstArgs, firstOptions], [, , retryArgs, retryOptions]] = runChildProcess.mock.calls as unknown as [
+      [string, string, string[], { stdin?: string }],
+      [string, string, string[], { stdin?: string }],
+    ];
+    const first = firstOptions.stdin ?? "";
+    const retry = retryOptions.stdin ?? "";
+    const voiceConfig = 'developer_instructions="Fixture shared communication policy"';
+    expect(firstArgs.filter((arg) => arg === voiceConfig)).toHaveLength(1);
+    expect(retryArgs.filter((arg) => arg === voiceConfig)).toHaveLength(1);
     expect(first).toContain("## Compact assignment");
     expect(first).not.toContain("Explain the next step before starting work.");
     expect(first).not.toContain("Fixture role instructions");
-    expect(first.split("Fixture shared communication policy")).toHaveLength(2);
+    expect(first).not.toContain("Fixture shared communication policy");
     expect(retry).toContain("## Owned assignment");
     expect(retry).toContain("Explain the next step before starting work.");
     expect(retry.split("Fixture role instructions")).toHaveLength(2);
-    expect(retry.split("Fixture shared communication policy")).toHaveLength(2);
+    expect(retry).not.toContain("Fixture shared communication policy");
     expect(retry).not.toContain("## Compact assignment");
     expect(retry.indexOf("comment-first")).toBeLessThan(retry.indexOf("comment-second"));
     expect(retry.split("Append the same ledger entry.")).toHaveLength(3);

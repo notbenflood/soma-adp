@@ -571,7 +571,7 @@ describe("pi remote execution", () => {
         sessionDisplayId: "session-123",
         taskKey: null,
       },
-      config: { command: "pi", model: "openai/gpt-5.4-mini", bootstrapPromptTemplate: "BOOTSTRAP {{run.id}}" },
+      config: { command: "pi", model: "openai/gpt-5.4-mini" },
       context: {
         ...createPromptContextFixture(),
         paperclipWorkspace: { cwd: workspaceDir, source: "project_primary" },
@@ -598,7 +598,6 @@ describe("pi remote execution", () => {
     expect(usedSession).not.toBe("/remote/workspace/.paperclip-runtime/pi/sessions/session-123.jsonl");
     const prompt = String(call?.[2].at(-1) ?? "");
     expect(prompt).toContain("## Owned assignment");
-    expect(prompt).toContain("BOOTSTRAP run-ssh-head-failure");
     expect(prompt).toContain("comment-scope");
   });
 
@@ -639,7 +638,7 @@ describe("pi remote execution", () => {
     expect(deliveredPrompt).toContain("Change the final scope to the launch checklist.");
   });
 
-  it("keeps the default Paperclip policy in the system carrier without duplicating it in user input", async () => {
+  it("keeps Paperclip identity in the system carrier without duplicating it in user input", async () => {
     const rootDir = await mkdtemp(path.join(os.tmpdir(), "paperclip-pi-default-policy-"));
     cleanupDirs.push(rootDir);
 
@@ -666,39 +665,7 @@ describe("pi remote execution", () => {
     expect(userPrompt).not.toContain("You are agent agent-1 (Pi Builder).");
   });
 
-  it("preserves custom prompt templates in both configured carriers", async () => {
-    const rootDir = await mkdtemp(path.join(os.tmpdir(), "paperclip-pi-custom-policy-"));
-    cleanupDirs.push(rootDir);
-
-    await execute({
-      runId: "run-custom-policy",
-      agent: {
-        id: "agent-1",
-        companyId: "company-1",
-        name: "Pi Builder",
-        adapterType: "pi_local",
-        adapterConfig: {},
-      },
-      runtime: { sessionId: null, sessionParams: null, sessionDisplayId: null, taskKey: null },
-      config: {
-        command: "pi",
-        model: "openai/gpt-5.4-mini",
-        cwd: rootDir,
-        promptTemplate: "CUSTOM POLICY {{run.id}}",
-      },
-      context: {},
-      onLog: async () => {},
-    } as never);
-
-    const call = runChildProcess.mock.calls.at(-1) as unknown as [string, string, string[]] | undefined;
-    const args = call?.[2] ?? [];
-    const systemPrompt = args[args.indexOf("--append-system-prompt") + 1] ?? "";
-    const userPrompt = args.at(-1) ?? "";
-    expect(systemPrompt).toBe("CUSTOM POLICY run-custom-policy");
-    expect(userPrompt).toBe("CUSTOM POLICY run-custom-policy");
-  });
-
-  it("keeps resumed default identity and connection guidance in the system carrier", async () => {
+  it("keeps agent identity in the system carrier on resumed turns", async () => {
     const rootDir = await mkdtemp(path.join(os.tmpdir(), "paperclip-pi-resumed-policy-"));
     cleanupDirs.push(rootDir);
     const sessionPath = path.join(rootDir, "session.jsonl");
@@ -734,13 +701,14 @@ describe("pi remote execution", () => {
     expect(userPrompt).not.toContain("Execution contract:");
   });
 
-  it("keeps default identity in system input when custom prompt uses loaded instructions", async () => {
+  it("keeps standing instructions verbatim beside agent identity in resumed system input", async () => {
     const rootDir = await mkdtemp(path.join(os.tmpdir(), "paperclip-pi-instructions-policy-"));
     cleanupDirs.push(rootDir);
     const sessionPath = path.join(rootDir, "session.jsonl");
     const instructionsPath = path.join(rootDir, "AGENTS.md");
     await writeFile(sessionPath, `${JSON.stringify({ type: "session", cwd: rootDir })}\n`, "utf8");
-    await writeFile(instructionsPath, "Loaded instructions for this run.\n", "utf8");
+    const instructions = "\n  Loaded instructions with literal {{run.id}}.\n\n";
+    await writeFile(instructionsPath, instructions, "utf8");
 
     await execute({
       runId: "run-instructions-policy",
@@ -762,7 +730,6 @@ describe("pi remote execution", () => {
         model: "openai/gpt-5.4-mini",
         cwd: rootDir,
         instructionsFilePath: "AGENTS.md",
-        promptTemplate: "CUSTOM POLICY {{run.id}}",
       },
       context: createPromptContextFixture(),
       onLog: async () => {},
@@ -772,11 +739,12 @@ describe("pi remote execution", () => {
     const args = call?.[2] ?? [];
     const systemPrompt = args[args.indexOf("--append-system-prompt") + 1] ?? "";
     const userPrompt = args.at(-1) ?? "";
-    expect(systemPrompt).toContain("Loaded instructions for this run.");
+    expect(systemPrompt.startsWith(instructions)).toBe(true);
     expect(systemPrompt).toContain("You are agent agent-1 (Pi Builder).");
     expect(systemPrompt).not.toContain("Connection tools:");
     expect(systemPrompt).not.toContain("Execution contract:");
-    expect(userPrompt).not.toContain("CUSTOM POLICY run-instructions-policy");
+    expect(userPrompt).toContain("## Compact assignment");
+    expect(userPrompt).not.toContain("Loaded instructions with literal");
     expect(userPrompt).not.toContain("Execution contract:");
   });
 

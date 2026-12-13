@@ -90,7 +90,7 @@ function mockFailedProcess(stderr: string) {
   }));
 }
 
-function buildContext(config: Record<string, unknown> = {}) {
+function buildContext(config: Record<string, unknown> = {}, context: Record<string, unknown> = {}) {
   return {
     runId: "run-1",
     agent: {
@@ -111,7 +111,7 @@ function buildContext(config: Record<string, unknown> = {}) {
       env: { OPENAI_API_KEY: "test-key" },
       ...config,
     },
-    context: {},
+    context,
     onLog: vi.fn(async () => {}),
   };
 }
@@ -215,7 +215,7 @@ describe("codex_local stderr fallback error derivation", () => {
   });
 
   it("rejects oversized formatted stdin before starting a Codex process", async () => {
-    const result = await execute(buildContext({ promptTemplate: "🧪".repeat(1_048_577) }) as never);
+    const result = await execute(buildContext({}, { paperclipTaskMarkdown: "🧪".repeat(1_048_577) }) as never);
     expect(result).toMatchObject({
       errorCode: "codex_input_too_large",
       errorMessage: expect.stringContaining("1,048,577 characters. Codex allows 1,048,576"),
@@ -226,10 +226,10 @@ describe("codex_local stderr fallback error derivation", () => {
 
   it("passes exactly the Codex limit of Unicode characters without changing the input", async () => {
     mockFailedProcess("test provider boundary");
-    const promptTemplate = "🧪".repeat(1_048_576);
-    await execute(buildContext({ promptTemplate }) as never);
+    const taskText = "🧪".repeat(1_048_576);
+    await execute(buildContext({}, { paperclipTaskMarkdown: taskText }) as never);
     expect(runAdapterExecutionTargetProcess).toHaveBeenCalledOnce();
-    expect(runAdapterExecutionTargetProcess.mock.calls[0]?.[4]?.stdin === promptTemplate).toBe(true);
+    expect(runAdapterExecutionTargetProcess.mock.calls[0]?.[4]?.stdin === taskText).toBe(true);
   });
 
   it("surfaces a rejected oversized turn as an input error rather than a transient crash", async () => {

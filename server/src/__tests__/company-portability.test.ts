@@ -282,7 +282,8 @@ describe("company portability", () => {
         capabilities: "Writes code",
         adapterType: "claude_local",
         adapterConfig: {
-          promptTemplate: "You are ClaudeCoder.",
+          promptTemplate: "Retired turn setting",
+          bootstrapPromptTemplate: "Retired startup setting",
           paperclipSkillSync: {
             desiredSkills: [paperclipKey],
           },
@@ -618,6 +619,7 @@ describe("company portability", () => {
     const extension = asTextFile(exported.files[".paperclip.yaml"]);
     expect(extension).toContain('schema: "paperclip/v1"');
     expect(extension).not.toContain("promptTemplate");
+    expect(extension).not.toContain("bootstrapPromptTemplate");
     expect(extension).not.toContain("instructionsFilePath");
     expect(extension).not.toContain("command:");
     expect(extension).not.toContain("secretId");
@@ -3705,6 +3707,38 @@ describe("company portability", () => {
     ]);
   });
 
+  it("discards retired settings in portable manifest previews", async () => {
+    const portability = companyPortabilityService({} as any);
+    const preview = await portability.previewImport({
+      source: {
+        type: "inline",
+        rootPath: "retired-settings",
+        files: {
+          "COMPANY.md": "---\nname: Demo\n---\n",
+          "agents/worker/AGENTS.md": "---\nname: Worker\nrole: worker\n---\n\nExisting instructions.\n",
+          ".paperclip.yaml": [
+            'schema: "paperclip/v1"',
+            "agents:",
+            "  worker:",
+            "    adapter:",
+            "      type: codex_local",
+            "      config:",
+            "        promptTemplate: Retired turn",
+            "        bootstrapPromptTemplate: Retired startup",
+            "        model: gpt-5.4",
+          ].join("\n"),
+        },
+      },
+      include: { company: true, agents: true, projects: false, issues: false },
+      target: { mode: "new_company", newCompanyName: "Imported Demo" },
+      agents: "all",
+      collisionStrategy: "rename",
+    });
+
+    expect(preview.errors).toEqual([]);
+    expect(preview.manifest.agents[0]?.adapterConfig).toEqual({ model: "gpt-5.4" });
+  });
+
   it("applies adapter overrides while keeping imported AGENTS content implicit", async () => {
     const portability = companyPortabilityService({} as any);
 
@@ -3747,6 +3781,8 @@ describe("company portability", () => {
           adapterConfig: {
             dangerouslyBypassApprovalsAndSandbox: true,
             instructionsFilePath: "/tmp/should-not-survive.md",
+            promptTemplate: "Retired import override",
+            bootstrapPromptTemplate: "Retired startup import override",
           },
         },
       },
@@ -3758,19 +3794,17 @@ describe("company portability", () => {
         dangerouslyBypassApprovalsAndSandbox: true,
       }),
     }), { createdByUserId: "user-1" });
-    expect(agentSvc.create).toHaveBeenCalledWith("company-imported", expect.objectContaining({
-      adapterConfig: expect.not.objectContaining({
-        instructionsFilePath: expect.anything(),
-        promptTemplate: expect.anything(),
-      }),
-    }), { createdByUserId: "user-1" });
+    const imported = agentSvc.create.mock.calls.find(([, data]) => data.name === "ClaudeCoder")?.[1];
+    expect(imported?.adapterConfig).toBeDefined();
+    expect(imported?.adapterConfig).not.toHaveProperty("instructionsFilePath");
+    expect(imported?.adapterConfig).not.toHaveProperty("promptTemplate");
+    expect(imported?.adapterConfig).not.toHaveProperty("bootstrapPromptTemplate");
     expect(agentInstructionsSvc.materializeManagedBundle).toHaveBeenCalledWith(
       expect.objectContaining({ name: "ClaudeCoder" }),
       expect.objectContaining({
         "AGENTS.md": expect.stringContaining("You are ClaudeCoder."),
       }),
       expect.objectContaining({
-        clearLegacyPromptTemplate: true,
         replaceExisting: true,
       }),
     );

@@ -232,11 +232,12 @@ naming behavior; fixture prompts and agent instruction bundles contain no naming
 hints. Existing company/secret/environment/agent registry dependencies are reused,
 with 500-cent company and agent budgets and normal instance teardown.
 
-Keep the call input, successful result, execution receipt, saved task, and
-agent/run-attributed audit correlated. Missing evidence must fail. The first-five
+For Standard naming, correlate the call input, successful result, execution receipt,
+saved task, and agent/run-attributed audit. Missing evidence must fail. The first-five
 tool-call bound counts calls in the initial provider run, including discovery.
 The title must describe API-key rotation without requiring one exact wording.
-The control must retain its title throughout, not merely restore it at the end.
+Ask retains the provisional title and generation marker with zero title calls or writes.
+The explicit-title control must retain its title throughout.
 The source digest versions the grader and request in catalog metadata. See
 [Automatic task titles](README.md#automatic-task-titles) for live selectors,
 coverage limits, evidence, and calibration.

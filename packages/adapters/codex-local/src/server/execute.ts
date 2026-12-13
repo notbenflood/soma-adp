@@ -53,13 +53,9 @@ import {
   isPaperclipSkillSourceMissing,
   readPaperclipRuntimeSkillEntries,
   readPaperclipIssueWorkModeFromContext,
-  renderTemplate,
   hydrateFreshSessionHandoff,
   selectInitialCommunicationGuidance,
   selectPaperclipPromptSections,
-  isPaperclipRecoveryWakePayload,
-  DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE,
   joinPromptSections,
   resolvePaperclipInstanceRootForAdapter,
 } from "@paperclipai/adapter-utils/server-utils";
@@ -765,12 +761,7 @@ async function executeCli(
   const instructionsFingerprint = instructionsContents === null ? null
     : `sha256:${createHash("sha256").update(instructionsContents).digest("hex")}`;
 
-  const promptTemplate = asString(
-    config.promptTemplate,
-    context.conversationMode === true
-      ? DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE
-      : DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  );
+  const developerInstructions = asString(context.paperclipSharedCommunicationGuidance, "").trim();
   const command = native?.command ?? asString(config.command, "codex");
   const model = asString(config.model, "");
 
@@ -1331,16 +1322,6 @@ async function executeCli(
     }
     const repoAgentsNote =
       "Codex exec automatically applies repo-scoped AGENTS.md instructions from the current workspace; Paperclip does not currently suppress that discovery.";
-    const bootstrapPromptTemplate = asString(config.bootstrapPromptTemplate, "");
-    const templateData = {
-      agentId: agent.id,
-      companyId: agent.companyId,
-      runId,
-      company: { id: agent.companyId },
-      agent,
-      run: { id: runId, source: "on_demand" },
-      context,
-    };
     const continuationSummary = parseObject(context.paperclipContinuationSummary);
     const continuationSummaryBody = asString(continuationSummary.body, "").trim() || null;
     const codexFallbackHandoffNote =
@@ -1353,13 +1334,10 @@ async function executeCli(
         : "";
     const runAttempt = async (resumeSessionId: string | null, fallbackModel?: string) => {
       await hydrateFreshSessionHandoff(ctx, { resumedSession: Boolean(resumeSessionId) });
-      const renderedBootstrapPrompt =
-        !resumeSessionId && bootstrapPromptTemplate.trim().length > 0
-          ? renderTemplate(bootstrapPromptTemplate, templateData).trim()
-          : "";
       const { taskContextNote, wakePrompt } = selectPaperclipPromptSections(context, {
         resumedSession: Boolean(resumeSessionId),
         includeCommunicationGuidance: false,
+        includeSharedCommunicationGuidance: false,
       });
       const shouldUseResumeDeltaPrompt = Boolean(resumeSessionId) && wakePrompt.length > 0;
       const includeInstructions = instructionsFingerprint !== null &&
@@ -1397,28 +1375,22 @@ async function executeCli(
       if (preparedRuntimeConfig.notes.length > 0) {
         commandNotes.unshift(...preparedRuntimeConfig.notes);
       }
-      const renderedPrompt = shouldUseResumeDeltaPrompt || isPaperclipRecoveryWakePayload(context.paperclipWake)
-        ? ""
-        : renderTemplate(promptTemplate, templateData);
       const sessionHandoffNote = asString(context.paperclipSessionHandoffMarkdown, "").trim();
       const prompt = joinPromptSections([
         instructionsPrefix,
-        renderedBootstrapPrompt,
         selectInitialCommunicationGuidance(context, { resumedSession: Boolean(resumeSessionId) }),
         wakePrompt,
         codexFallbackHandoffNote,
         sessionHandoffNote,
         taskContextNote,
-        renderedPrompt,
-      ]);
+      ]) || `You are agent ${agent.id} (${agent.name}).`;
       const promptMetrics = {
         promptChars: prompt.length,
         instructionsChars: instructionsPrefix.length,
-        bootstrapPromptChars: renderedBootstrapPrompt.length,
         wakePromptChars: wakePrompt.length,
         sessionHandoffChars: sessionHandoffNote.length,
         taskContextChars: taskContextNote.length,
-        heartbeatPromptChars: renderedPrompt.length,
+        developerInstructionsChars: developerInstructions.length,
       };
       const execArgs = buildCodexExecArgs(
         {
@@ -1430,6 +1402,7 @@ async function executeCli(
           resumeSessionId,
           skipGitRepoCheck: executionTargetIsSandbox,
           networkAccess: env.PAPERCLIP_RUNNER_NETWORK_ACCESS !== "disabled",
+          developerInstructions: native ? undefined : developerInstructions,
         },
       );
       const args = execArgs.args;
@@ -1450,6 +1423,7 @@ async function executeCli(
       }) : undefined;
       const protocol = nativeSettings ? nativeCodexProtocol({
         settings: nativeSettings, cwd: effectiveExecutionCwd, prompt, resumeSessionId, model: execArgs.model,
+        developerInstructions,
         refreshManagedSubscription: ctx.refreshManagedSubscription, signal: ctx.signal,
       }) : undefined;
       const commandArgs = nativeSettings ? [
@@ -1466,6 +1440,7 @@ async function executeCli(
           cwd: effectiveExecutionCwd,
           commandNotes: commandNotesWithFastMode,
           commandArgs: native ? ["app-server"] : args.map((value, idx) => {
+            if (value.startsWith("developer_instructions=")) return "developer_instructions=<shared voice policy>";
             if (idx === args.length - 1 && value !== "-") return `<prompt ${prompt.length} chars>`;
             return value;
           }),

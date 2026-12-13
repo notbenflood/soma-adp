@@ -112,14 +112,13 @@ tools, persistent memory, session persistence, skills, and MCP support.
 | verbose | boolean | false | Enable verbose output |
 | extraArgs | string[] | [] | Additional CLI arguments |
 | env | object | {} | Extra environment variables |
-| promptTemplate | string | (default) | Custom prompt template with {{variable}} placeholders |
 
 Managed \`instructionsFilePath\` bundles and standard Paperclip API guidance use
 Hermes's native \`HERMES_EPHEMERAL_SYSTEM_PROMPT\` overlay on every run, including
 resume and reset. They are applied at request time and are not appended to user
-history. The query keeps current runtime identity, wake/task content, and custom
-templates. Use a Hermes CLI that supports this environment hook. An explicit
-overlay in \`env\` is preserved; the hook takes precedence over Hermes's configured
+history. The query carries current runtime identity, task and wake context, and
+session handoff content. Use a Hermes CLI that supports this environment hook.
+An explicit overlay in \`env\` is preserved; the hook takes precedence over Hermes's configured
 profile personality/system prompt.
 
 ## Hermes-Originated Paperclip Tasks
@@ -144,18 +143,6 @@ The bridge is separate from adapter execution:
 Create task bridge keys with a parent issue or project boundary. Do not expose
 normal claimed Paperclip agent API keys to internet-facing Hermes chat/webhook
 task-bridge surfaces.
-
-## Available Template Variables
-
-- \`{{agentId}}\` — Paperclip agent ID
-- \`{{agentName}}\` — Agent display name
-- \`{{companyId}}\` — Paperclip company ID
-- \`{{companyName}}\` — Company display name
-- \`{{runId}}\` — Current heartbeat run ID
-- \`{{taskId}}\` — Current task/issue ID (if assigned)
-- \`{{taskTitle}}\` — Task title (if assigned)
-- \`{{taskBody}}\` — Task description (if assigned)
-- \`{{projectName}}\` — Project name (if scoped to a project)
 `;
 
 /**

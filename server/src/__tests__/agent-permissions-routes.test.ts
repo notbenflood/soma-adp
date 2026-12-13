@@ -399,7 +399,7 @@ describe("agent permission routes", () => {
     mockCompanySkillService.resolveRequestedSkillKeys.mockImplementation(async (_companyId, requested) => requested);
     mockBudgetService.upsertPolicy.mockResolvedValue(undefined);
     mockAgentInstructionsService.materializeManagedBundle.mockImplementation(
-      async (agent: Record<string, unknown>, files: Record<string, string>) => ({
+      async (agent: Record<string, unknown>) => ({
         bundle: null,
         adapterConfig: {
           ...((agent.adapterConfig as Record<string, unknown> | undefined) ?? {}),
@@ -407,7 +407,6 @@ describe("agent permission routes", () => {
           instructionsRootPath: `/tmp/${String(agent.id)}/instructions`,
           instructionsEntryFile: "AGENTS.md",
           instructionsFilePath: `/tmp/${String(agent.id)}/instructions/AGENTS.md`,
-          promptTemplate: files["AGENTS.md"] ?? "",
         },
       }),
     );

@@ -219,11 +219,10 @@ function buildContext(root: string, overrides: Partial<AdapterExecutionContext> 
       cwd: root,
       stateDir: path.join(root, "state"),
       command: "fake-gemini",
-      promptTemplate: "Do the assigned work.",
     },
     context: {
       issueId: "issue-1",
-      paperclipTaskMarkdown: "Task context",
+      paperclipTaskMarkdown: "Do the assigned work.",
       paperclipWorkspace: {
         cwd: root,
         source: "project_workspace",
@@ -460,7 +459,6 @@ describe("gemini_local ACP lane", () => {
           // a real gemini binary in the local sandbox stand-in.
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -522,7 +520,6 @@ describe("gemini_local ACP lane", () => {
           // Drive resolveGeminiSkillsHome to a temp home so the engine prepares
           // skills off the real ~/.gemini, and deliver the key via config env.
           env: { HOME: hostHome, GEMINI_API_KEY: SECRET_KEY },
-          promptTemplate: "Do the assigned work.",
           paperclipRuntimeSkills: [{ key: "company/review", runtimeName: "review", source: skillSource }],
           paperclipSkillSync: { desiredSkills: ["company/review"] },
         },
@@ -607,7 +604,6 @@ describe("gemini_local ACP lane", () => {
           cwd: localCwd,
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -654,7 +650,6 @@ describe("gemini_local ACP lane", () => {
           cwd: localCwd,
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",
@@ -713,7 +708,6 @@ describe("gemini_local ACP lane", () => {
           agentCommand: "node ./fake-acp.js",
           stateDir: path.join(root, "state"),
           env: { HOME: hostHome },
-          promptTemplate: "Do the assigned work.",
         },
         context: {
           issueId: "issue-1",

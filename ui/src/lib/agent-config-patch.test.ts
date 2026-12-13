@@ -24,7 +24,7 @@ function makeAgent(): Agent {
           value: "secret",
         },
       },
-      promptTemplate: "Work the issue.",
+      timeoutSec: 180,
     },
     runtimeConfig: {
       heartbeat: {
@@ -103,7 +103,7 @@ describe("buildAgentUpdatePatch", () => {
     expect(patch).toEqual({
       adapterConfig: {
         model: "claude-sonnet-4-6",
-        promptTemplate: "Work the issue.",
+        timeoutSec: 180,
       },
       replaceAdapterConfig: true,
     });
@@ -159,7 +159,7 @@ describe("buildAgentUpdatePatch", () => {
             value: "secret",
           },
         },
-        promptTemplate: "Work the issue.",
+        timeoutSec: 180,
         model: "gpt-5.4",
         dangerouslyBypassApprovalsAndSandbox: true,
       },

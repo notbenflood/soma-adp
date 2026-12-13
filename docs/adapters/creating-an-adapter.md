@@ -73,7 +73,7 @@ Key responsibilities:
 1. Read config using safe helpers (`asString`, `asNumber`, etc.) from `@paperclipai/adapter-utils/server-utils`
 2. Build environment with `buildPaperclipEnv(agent)` plus context vars
 3. Resolve session state from `runtime.sessionParams`
-4. Render prompt with `renderTemplate(template, data)`
+4. Assemble the current task brief and wake with `selectPaperclipPromptSections(context)`
 5. Spawn the process with `runChildProcess()` or call via `fetch()`
 6. Parse output for usage, costs, session state, errors
 7. Handle unknown session errors (retry fresh, set `clearSession: true`)
@@ -84,7 +84,7 @@ Key responsibilities:
 |--------|--------|---------|
 | `runChildProcess(cmd, opts)` | `@paperclipai/adapter-utils/server-utils` | Spawn with timeout, grace, streaming |
 | `buildPaperclipEnv(agent)` | `@paperclipai/adapter-utils/server-utils` | Inject `PAPERCLIP_*` env vars |
-| `renderTemplate(tpl, data)` | `@paperclipai/adapter-utils/server-utils` | `{{variable}}` substitution |
+| `selectPaperclipPromptSections(context, options?)` | `@paperclipai/adapter-utils/server-utils` | Select the task brief and wake event |
 | `asString(v)` | `@paperclipai/adapter-utils` | Safe config value extraction |
 | `asNumber(v)` | `@paperclipai/adapter-utils` | Safe number extraction |
 
@@ -243,7 +243,7 @@ Make Paperclip skills discoverable to your agent runtime without writing to the 
 1. **Best: tmpdir + flag** — create tmpdir, symlink skills, pass via CLI flag, clean up after
 2. **Acceptable: global config dir** — symlink to the runtime's global plugins directory
 3. **Acceptable: env var** — point a skills path env var at the repo's `skills/` directory
-4. **Last resort: prompt injection** — include skill content in the prompt template
+4. **Last resort: prompt injection** — deliver the assigned skill content with the current turn
 
 ## Cross-run workspace persistence (no-remote-git contract)
 

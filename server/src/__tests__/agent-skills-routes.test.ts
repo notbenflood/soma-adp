@@ -367,7 +367,7 @@ describe("agent skill routes", () => {
       payload: input.payload ?? {},
     }));
     mockAgentInstructionsService.materializeManagedBundle.mockImplementation(
-      async (agent: Record<string, unknown>, files: Record<string, string>) => ({
+      async (agent: Record<string, unknown>) => ({
         bundle: null,
         adapterConfig: {
           ...((agent.adapterConfig as Record<string, unknown> | undefined) ?? {}),
@@ -375,7 +375,6 @@ describe("agent skill routes", () => {
           instructionsRootPath: `/tmp/${String(agent.id)}/instructions`,
           instructionsEntryFile: "AGENTS.md",
           instructionsFilePath: `/tmp/${String(agent.id)}/instructions/AGENTS.md`,
-          promptTemplate: files["AGENTS.md"] ?? "",
         },
       }),
     );
@@ -1035,10 +1034,10 @@ describe("agent skill routes", () => {
       .post("/api/companies/company-1/agents")
       .send({
         name: "QA Agent",
-        role: "engineer",
+        role: "worker",
         adapterType: "claude_local",
         runner: "legacy",
-        adapterConfig: {},
+        adapterConfig: { promptTemplate: "Retired per-turn setting", bootstrapPromptTemplate: "Retired startup setting" },
         instructionsBundle: {
           files: {
             "AGENTS.md": "You are QA.",
@@ -1060,32 +1059,9 @@ describe("agent skill routes", () => {
       }),
       expect.objectContaining({ allowPendingApprovalConfigUpdate: true }),
     );
-    expect(mockAgentService.update.mock.calls.at(-1)?.[1]).not.toMatchObject({
-      adapterConfig: expect.objectContaining({
-        promptTemplate: expect.anything(),
-      }),
-    });
-  });
-
-  it("rejects legacy prompt templates for directly created local agents", async () => {
-    const res = await requestApp(await createApp(), (baseUrl) => request(baseUrl)
-      .post("/api/companies/company-1/agents")
-      .send({
-        name: "QA Agent",
-        role: "engineer",
-        adapterType: "claude_local",
-        runner: "legacy",
-        adapterConfig: {
-          instructionsFilePath: "/tmp/existing/AGENTS.md",
-          promptTemplate: "You are QA.",
-          bootstrapPromptTemplate: "Bootstrap QA.",
-        },
-      }));
-
-    expect(res.status, JSON.stringify(res.body)).toBe(422);
-    expect(res.body.error).toContain("New agents must use instructionsBundle/AGENTS.md");
-    expect(mockAgentService.create).not.toHaveBeenCalled();
-    expect(mockAgentInstructionsService.materializeManagedBundle).not.toHaveBeenCalled();
+    const persistedConfig = mockAgentService.update.mock.calls.at(-1)?.[1]?.adapterConfig;
+    expect(persistedConfig).not.toHaveProperty("promptTemplate");
+    expect(persistedConfig).not.toHaveProperty("bootstrapPromptTemplate");
   });
 
   it.each(["claude_local", "paperclip_runner"].flatMap((adapterType) =>
@@ -1152,7 +1128,7 @@ describe("agent skill routes", () => {
     expect(returnedAgent.adapterConfig).not.toHaveProperty("promptTemplate");
   });
 
-  it("materializes minimal default instructions for non-CEO agents with no prompt template", async () => {
+  it("materializes minimal default instructions for non-CEO agents with no supplied instructions", async () => {
     const res = await requestApp(await createApp(), (baseUrl) => request(baseUrl)
       .post("/api/companies/company-1/agents")
       .send({
@@ -1303,24 +1279,25 @@ describe("agent skill routes", () => {
       .not.toContain("chief of staff");
   });
 
-  it("creates nothing for rejected Biff payloads and exactly one approval-gated hire after correction", async () => {
+  it("discards retired settings when a corrected hire supplies AGENTS.md", async () => {
     const app = await createApp(createDb(true));
-    const hire = { name: "Biff", role: "general", adapterType: "codex_local", capabilities: "Be a friendly, affable robot" };
-    const retired = await request(app).post("/api/companies/company-1/agent-hires")
-      .send({ ...hire, adapterConfig: { promptTemplate: "Be friendly" } });
-    expect(retired.status).toBe(422);
+    const hire = { name: "Biff", role: "worker", adapterType: "codex_local", capabilities: "Be a friendly, affable robot" };
     const malformed = await request(app).post("/api/companies/company-1/agent-hires")
       .send({ ...hire, instructionsBundle: { files: [{ path: "AGENTS.md", content: "Be friendly" }] } });
     expect(malformed.status).toBe(400);
     expect(mockAgentService.create).not.toHaveBeenCalled();
     expect(mockApprovalService.create).not.toHaveBeenCalled();
     const corrected = await request(app).post("/api/companies/company-1/agent-hires")
-      .send({ ...hire, instructionsBundle: { files: { "AGENTS.md": "Be a friendly, affable robot." } } });
+      .send({ ...hire, adapterConfig: { promptTemplate: "Retired turn", bootstrapPromptTemplate: "Retired startup" },
+        instructionsBundle: { files: { "AGENTS.md": "Be a friendly, affable robot." } } });
     expect(corrected.status, JSON.stringify(corrected.body)).toBe(201);
-    expect(corrected.body.agent).toMatchObject({ name: "Biff", status: "pending_approval" });
-    expect(corrected.body.approval).toMatchObject({ type: "hire_agent", status: "pending" });
+    expect(corrected.body.agent.name).toBe("Biff");
     expect(mockAgentService.create).toHaveBeenCalledTimes(1);
-    expect(mockApprovalService.create).toHaveBeenCalledTimes(1);
+    const persistedConfig = mockAgentService.create.mock.calls[0]?.[1]?.adapterConfig;
+    expect(persistedConfig).not.toHaveProperty("promptTemplate");
+    expect(persistedConfig).not.toHaveProperty("bootstrapPromptTemplate");
+    expect(mockAgentInstructionsService.materializeManagedBundle.mock.calls.at(-1)?.[1])
+      .toEqual({ "AGENTS.md": "Be a friendly, affable robot." });
   });
 
   it("gives a CEO hire the core paperclip skills when none are requested", async () => {
@@ -1538,26 +1515,7 @@ describe("agent skill routes", () => {
     expect(approvalInput?.payload?.adapterConfig?.promptTemplate).toBeUndefined();
   });
 
-  it("rejects legacy prompt templates for hire approval payloads", async () => {
-    const res = await request(await createApp(createDb(true)))
-      .post("/api/companies/company-1/agent-hires")
-      .send({
-        name: "QA Agent",
-        role: "engineer",
-        adapterType: "claude_local",
-        runner: "legacy",
-        adapterConfig: {
-          instructionsFilePath: "/tmp/existing/AGENTS.md",
-          promptTemplate: "You are QA.",
-          bootstrapPromptTemplate: "Bootstrap QA.",
-        },
-      });
 
-    expect(res.status, JSON.stringify(res.body)).toBe(422);
-    expect(res.body.error).toContain("New agents must use instructionsBundle/AGENTS.md");
-    expect(mockAgentService.create).not.toHaveBeenCalled();
-    expect(mockAgentInstructionsService.materializeManagedBundle).not.toHaveBeenCalled();
-  });
 });
 
 vi.mock("../services/agent-lifecycle.js", async (importOriginal) => {

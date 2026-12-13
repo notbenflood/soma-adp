@@ -20,8 +20,6 @@ Core fields:
 - autoCreatePR (boolean, optional): let Cursor auto-create a PR
 - skipReviewerRequest (boolean, optional): suppress reviewer request on auto-created PRs
 - instructionsFilePath (string, optional): agent instructions file prepended to the prompt
-- promptTemplate (string, optional): heartbeat prompt template
-- bootstrapPromptTemplate (string, optional): first-run-only bootstrap prompt template
 - model (string, optional): Cursor model id; omit to use the account default
 - env.CURSOR_API_KEY (string, required): Cursor API key
 - env.* (optional): additional env vars injected into the cloud agent shell

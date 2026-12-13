@@ -35,7 +35,7 @@ function AgentFilesStory({ failedSync = false, fullStorageRun = false, historica
       path, content, contentHash: `fixture-${++version}`, binary,
       size: binary ? 4 : new TextEncoder().encode(content).length,
       language: path.endsWith(".md") ? "markdown" : "text", markdown: path.endsWith(".md"),
-      isEntryFile: path === "AGENTS.md", editable: !binary, deprecated: false, virtual: false,
+      isEntryFile: path === "AGENTS.md", editable: !binary,
     });
     const files = new Map([
       ["AGENTS.md", file("AGENTS.md", originalInstructions)],
@@ -44,7 +44,7 @@ function AgentFilesStory({ failedSync = false, fullStorageRun = false, historica
     ]);
     const bundle = () => ({ agentId: agent.id, companyId: agent.companyId, persistence: "agent_files", mode: "managed",
       rootPath: root, managedRootPath: root, entryFile: "AGENTS.md", resolvedEntryPath: `${root}/AGENTS.md`, editable: true,
-      warnings: [], legacyPromptTemplateActive: false, legacyBootstrapPromptTemplateActive: false,
+      warnings: [],
       files: [...files.values()].map(({ content: _content, ...summary }) => summary),
     });
     simulateAgent.current = () => {

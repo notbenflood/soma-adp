@@ -18,6 +18,7 @@ import { issueService } from "../services/issues.js";
 import { externalObjectService } from "../services/external-objects.js";
 import { instanceSettingsService } from "../services/instance-settings.js";
 import { callProjectTool, projectToolDefinitions } from "../services/project-tools.js";
+import { PaperclipRunnerToolAuthority } from "../services/native-runtime/paperclip-runner-tool-authority.js";
 import { startRunnerApiTestServer } from "./helpers/runner-api-server.js";
 
 describe("task titles", () => {
@@ -157,7 +158,7 @@ describe("task titles", () => {
     expect((await svc.create(f.companyId, { description: prefix + "the login flow", idempotencyKey: "prompt-request" })).id).toBe(first.id);
   });
 
-  it.each(["standard", "ask", "planning"] as const)("names the active task once in %s mode without changing execution", async mode => {
+  it.each(["standard", "planning"] as const)("names the active task once in %s mode without changing execution", async mode => {
     const f = await server.fixture({ mode });
     await provisional(f);
     expect(f.authority.definitions().some(tool => tool.name === "set_task_title")).toBe(true);
@@ -174,8 +175,20 @@ describe("task titles", () => {
     await expect(rename(f, { title: "Conflicting retry" })).rejects.toThrow(/idempotency/);
   });
 
-  it("preserves a user edit and supports intentional renaming through the shared MCP/API path", async () => {
+  it("keeps agent title writes unavailable during Ask mode", async () => {
     const f = await server.fixture({ mode: "ask" });
+    await provisional(f);
+    const authority = new PaperclipRunnerToolAuthority(server.db, { ...f.authority.binding, workMode: "ask" });
+    expect(authority.definitions().some(tool => tool.name === "set_task_title")).toBe(false);
+    expect(projectToolDefinitions("ask", true).some(tool => tool.name === "set_task_title")).toBe(false);
+    await expect(rename(f)).rejects.toThrow(/mode_denied/);
+    const response = await request(f, `/issues/${f.issueId}/title`, "PUT", { title: "Agent rename" });
+    expect(response.status).toBe(403);
+    expect(await issueService(server.db).getById(f.issueId)).toMatchObject({ title: "Please investigate", titleNeedsGeneration: true });
+  });
+
+  it("preserves a user edit and supports intentional renaming through the shared MCP/API path", async () => {
+    const f = await server.fixture({ mode: "standard" });
     await provisional(f);
     await issueService(server.db).update(f.issueId, { title: "My chosen title" });
     expect(await rename(f)).toMatchObject({ title: "My chosen title", changed: false });

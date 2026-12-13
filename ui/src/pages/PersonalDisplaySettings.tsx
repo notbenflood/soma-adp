@@ -74,14 +74,14 @@ export function ChatSettings() {
       value={sendOnEnter ? "enter" : "shortcut"} onChange={(choice) => setChatSendOnEnter(choice === "enter")}
       options={[{ value: "enter", label: "Enter to send" }, { value: "shortcut", label: "Enter adds a new line" }]} />
     {showPolicy && (policy.data || policy.error) && <section className="space-y-3 p-4">
-      <h2 className="text-sm font-medium">Shared communication</h2>
+      <h2 className="text-sm font-medium">Soma personality</h2>
       {policy.error ? <p role="alert" className="text-sm text-destructive">Couldn’t load the shared communication policy.</p>
-        : policy.data?.guidance ? <>
-          <p className="text-xs text-muted-foreground">Managed by server config. This is the guidance Paperclip sends to agents.</p>
-          <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-background p-3 font-mono text-xs">{policy.data.guidance}</pre>
+        : <>
+          <p className="text-xs text-muted-foreground">Built into Soma ADP and shared across providers.</p>
+          <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-background p-3 font-mono text-xs">{policy.data?.guidance}</pre>
           <a href="/api/instance/settings/shared-communication?view=source" target="_blank" rel="noreferrer"
-            className="text-sm font-medium underline underline-offset-4">Open source excerpt</a>
-        </> : <p className="text-xs text-muted-foreground">No shared communication policy is configured.</p>}
+            className="text-sm font-medium underline underline-offset-4">Open policy</a>
+        </>}
     </section>}
     <Link to="/company/settings/archived-chats" className="block px-4 py-3 text-sm font-medium hover:bg-accent/50">
       Archived chats

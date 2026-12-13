@@ -59,8 +59,7 @@ hardlinks, and special
 files are rejected, rather than followed or silently skipped. The instruction
 entry remains valid UTF-8, at most 1 MiB, and cannot be deleted. The editor edits
 text up to 1 MiB and offers downloads for binary or larger files. The reserved
-`.paperclip-runtime` directory and the compatibility-only virtual file
-`promptTemplate.legacy.md` are not user storage. Task cache and Git ignore
+`.paperclip-runtime` directory is used by the runtime. Task cache and Git ignore
 exclusions do not apply to this directory.
 
 These storage limits are separate from the 1 MiB instruction/editor limit. Large

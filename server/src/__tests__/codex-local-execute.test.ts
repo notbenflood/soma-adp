@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -175,7 +176,6 @@ describe("codex execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -287,7 +287,6 @@ describe("codex execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         runtimeMcp: {
           getServers: () => [
@@ -374,7 +373,6 @@ describe("codex execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -437,7 +435,6 @@ describe("codex execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -504,7 +501,6 @@ describe("codex execute", () => {
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         executionTarget: {
@@ -576,7 +572,6 @@ describe("codex execute", () => {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
             PAPERCLIP_WAKE_PAYLOAD_JSON: description,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {
           issueId: "issue-1",
@@ -689,7 +684,6 @@ describe("codex execute", () => {
         config: {
           engine: "cli", command: commandPath, cwd: workspace,
           env: { PAPERCLIP_TEST_CAPTURE_PATH: capturePath },
-          promptTemplate: "Custom template keeps {{paperclipTaskMarkdown}} and {{paperclipWakePrompt}}.",
         },
         context: {
           issueId: "issue-1",
@@ -724,12 +718,9 @@ describe("codex execute", () => {
         onLog: async () => {},
       });
       const capture = JSON.parse(await fs.readFile(capturePath, "utf8")) as CapturePayload;
-      expect(capture.prompt).toContain("Custom template keeps");
       expect(capture.prompt).toContain("comment-a");
       expect(capture.prompt.indexOf("comment-a")).toBeLessThan(capture.prompt.indexOf("comment-b"));
       expect(capture.prompt.split("Same event body.")).toHaveLength(3);
-      // The custom template intentionally repeats task context; ownership only
-      // removes automatic wake-event duplication.
       expect(capture.prompt.split("Repeat phrase Repeat phrase")).toHaveLength(4);
       expect(capture.prompt).not.toContain('"objective":"Repeat phrase Repeat phrase"');
     } finally {
@@ -771,7 +762,6 @@ describe("codex execute", () => {
           engine: "cli",
           command: commandPath,
           cwd: workspace,
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -812,7 +802,7 @@ if (process.argv.includes("resume")) {
         runId: `resume-stop-${started}`,
         agent: { id: "agent-1", companyId: "company-1", name: "Codex", adapterType: "codex_local", adapterConfig: { engine: "cli" } },
         runtime: { sessionId: "existing-session", sessionParams: null, sessionDisplayId: "existing-session", taskKey: null },
-        config: { engine: "cli", command: commandPath, cwd: root, promptTemplate: "Test resume." },
+        config: { engine: "cli", command: commandPath, cwd: root },
         context: {}, onLog: async () => {},
       });
       expect((await fs.readFile(attemptsPath, "utf8")).trim().split("\n")).toHaveLength(1);
@@ -866,7 +856,6 @@ process.exit(1);
           engine: "cli",
           command: commandPath,
           cwd: workspace,
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -927,7 +916,6 @@ process.exit(1);
           command: commandPath,
           cwd: workspace,
           model: "gpt-5.3-codex-spark",
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -983,7 +971,6 @@ process.exit(1);
           engine: "cli",
           command: commandPath,
           cwd: workspace,
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -1043,7 +1030,6 @@ process.exit(1);
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {
           codexTransientFallbackMode: "fresh_session_safer_invocation",
@@ -1115,7 +1101,6 @@ process.exit(1);
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {
           issueId: "issue-1",
@@ -1185,7 +1170,6 @@ process.exit(1);
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: executorCapturePath,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {
           issueId: "issue-1",
@@ -1272,7 +1256,6 @@ process.exit(1);
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {
           issueId: "issue-1",
@@ -1326,14 +1309,21 @@ process.exit(1);
     }
   });
 
-  it.each([{ conversationMode: false, resumedSession: true }, { conversationMode: true, resumedSession: true }, { conversationMode: true, resumedSession: false }])("retains current task policy (conversation=$conversationMode, resumed=$resumedSession)", async ({ conversationMode, resumedSession }) => {
+  it.each([
+    { conversationMode: false, resumedSession: true, workMode: "standard" },
+    { conversationMode: true, resumedSession: true, workMode: "planning" },
+    { conversationMode: true, resumedSession: false, workMode: "planning" },
+    { conversationMode: true, resumedSession: true, workMode: "ask" },
+    { conversationMode: true, resumedSession: false, workMode: "ask" },
+  ])("retains current task policy (conversation=$conversationMode, resumed=$resumedSession, mode=$workMode)", async ({ conversationMode, resumedSession, workMode }) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-codex-execute-resume-wake-"));
     const workspace = path.join(root, "workspace");
     const commandPath = path.join(root, "codex");
     const capturePath = path.join(root, "capture.json");
     const instructionsPath = path.join(root, "AGENTS.md");
     await fs.mkdir(workspace, { recursive: true });
-    await fs.writeFile(instructionsPath, "You are managed instructions.\n", "utf8");
+    const instructions = "You are managed instructions.\n";
+    await fs.writeFile(instructionsPath, instructions, "utf8");
     await writeFakeCodexCommand(commandPath);
 
     const previousHome = process.env.HOME;
@@ -1342,12 +1332,13 @@ process.exit(1);
 
     const policy = conversationMode
       ? buildPaperclipTaskMarkdown({
-          issue: { id: "issue-1", title: "Chat", workMode: "planning", conversationAgentId: "agent-1" },
+          issue: { id: "issue-1", title: "Chat", workMode, conversationAgentId: "agent-1" },
           interaction: { kind: "request_confirmation", status: "rejected" },
           planReview: { status: "rejected", reason: "Revise the final note." },
           includeDescription: false,
         })
       : "Current ordinary task policy";
+    const sharedVoice = "Use plain language.\nUse compact tables for comparisons.";
     let invocationPrompt = "";
     let invocationNotes: string[] = [];
     let promptMetrics: Record<string, number> = {};
@@ -1366,6 +1357,7 @@ process.exit(1);
           sessionParams: {
             sessionId: resumedSession ? "codex-session-1" : null,
             cwd: workspace,
+            codexInstructionsFingerprint: `sha256:${createHash("sha256").update(instructions).digest("hex")}`,
           },
           sessionDisplayId: null,
           taskKey: null,
@@ -1378,12 +1370,12 @@ process.exit(1);
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: conversationMode ? undefined : "Follow the paperclip heartbeat.",
         },
         context: {
           conversationMode,
           paperclipTaskMarkdown: `Full description that must not replay\n${policy}`,
           paperclipTaskMarkdownCompact: policy,
+          paperclipSharedCommunicationGuidance: sharedVoice,
           issueId: "issue-1",
           taskId: "issue-1",
           wakeReason: "issue_commented",
@@ -1396,7 +1388,12 @@ process.exit(1);
               title: "chat-speed issues",
               status: "in_progress",
               priority: "medium",
+              workMode,
             },
+            planReviewContext: conversationMode ? {
+              documentKey: "plan",
+              interaction: { id: "review", kind: "request_confirmation", status: "rejected" },
+            } : undefined,
             commentIds: ["comment-2"],
             latestCommentId: "comment-2",
             comments: [
@@ -1441,23 +1438,29 @@ process.exit(1);
       if (resumedSession) expect(capture.prompt).not.toContain("Full description that must not replay");
       else expect(capture.prompt).toContain("Full description that must not replay");
       expect(promptMetrics.taskContextChars).toBe(resumedSession ? policy.length : `Full description that must not replay\n${policy}`.length);
-      if (conversationMode) {
+      if (workMode === "ask") {
+        expect(capture.prompt).toContain("Investigate and answer in this thread");
+        expect(capture.prompt).toContain("Revise the final note.");
+        expect(capture.prompt).toContain("Discuss the feedback in your answer.");
+        expect(capture.prompt).not.toMatch(/Revise it using the feedback|baseRevisionId|Create ordinary assigned tasks|Task title directive/);
+      } else if (conversationMode) {
         expect(invocationPrompt).toContain(AGENT_CHAT_DIRECTIVE);
         expect(invocationPrompt).toContain("baseRevisionId set to that latestRevisionId");
-        expect(capture.prompt).not.toContain("Execution contract:");
+        expect(capture.prompt).toContain("Revise it using the feedback");
         expect(capture.prompt).not.toContain("Use child issues");
       }
       expect(capture.prompt).not.toContain("Execution contract:");
-      expect(capture.prompt).not.toContain("Follow the paperclip heartbeat.");
+      expect(capture.prompt).not.toContain(sharedVoice);
+      expect(capture.argv).toContain(`developer_instructions=${JSON.stringify(sharedVoice)}`);
+      expect(promptMetrics.developerInstructionsChars).toBe(sharedVoice.length);
       if (resumedSession) {
         expect(capture.prompt).not.toContain("You are managed instructions.");
         expect(invocationPrompt).toContain("## Paperclip Resume Delta");
-        expect(invocationNotes).toContain("Skipped stdin instruction reinjection because an existing Codex session is being resumed with a wake delta.");
+        expect(invocationNotes).toContain("Skipped stdin instruction reinjection because the instructions match the resumed Codex session.");
         expect(promptMetrics.instructionsChars).toBe(0);
-        expect(promptMetrics.heartbeatPromptChars).toBe(0);
       } else {
         expect(capture.prompt).toContain("You are managed instructions.");
-        expect(promptMetrics.heartbeatPromptChars).toBeGreaterThan(0);
+        expect(promptMetrics.instructionsChars).toBeGreaterThan(0);
       }
     } finally {
       if (previousHome === undefined) delete process.env.HOME;
@@ -1480,7 +1483,7 @@ process.exit(1);
       "company-1",
       "codex-home",
     );
-    const homeSkill = path.join(isolatedCodexHome, "skills", "paperclip");
+    const homeSkill = path.join(isolatedCodexHome, "skills", "soma-adp");
     await fs.mkdir(workspace, { recursive: true });
     await fs.mkdir(sharedCodexHome, { recursive: true });
     await fs.writeFile(path.join(sharedCodexHome, "auth.json"), `${fakeCodexAuthJson}\n`, "utf8");
@@ -1522,7 +1525,6 @@ process.exit(1);
           env: {
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
         },
         context: {},
         authToken: "run-jwt-token",
@@ -1537,7 +1539,7 @@ process.exit(1);
       const capture = JSON.parse(await fs.readFile(capturePath, "utf8")) as CapturePayload;
       expect(capture.codexHome).toBe(isolatedCodexHome);
       expect(capture.argv).toEqual(expect.arrayContaining(["exec", "--json", "-"]));
-      expect(capture.prompt).toContain("Follow the paperclip heartbeat.");
+      expect(capture.prompt).toContain("You are agent agent-1 (Codex Coder).");
       expect(capture.paperclipEnvKeys).toEqual(
         expect.arrayContaining([
           "PAPERCLIP_AGENT_ID",
@@ -1565,7 +1567,7 @@ process.exit(1);
       expect(logs).toContainEqual(
         expect.objectContaining({
           stream: "stdout",
-          chunk: expect.stringContaining('Injected Codex skill "paperclip"'),
+          chunk: expect.stringContaining('Injected Codex skill "soma-adp"'),
         }),
       );
     } finally {
@@ -1813,7 +1815,6 @@ process.exit(1);
             PAPERCLIP_TEST_CAPTURE_PATH: capturePath,
             CODEX_HOME: explicitCodexHome,
           },
-          promptTemplate: "Follow the paperclip heartbeat.",
           paperclipSkillSync: {
             desiredSkills: ["paperclip"],
           },
@@ -1828,7 +1829,7 @@ process.exit(1);
 
       const capture = JSON.parse(await fs.readFile(capturePath, "utf8")) as CapturePayload;
       expect(capture.codexHome).toBe(explicitCodexHome);
-      expect((await fs.lstat(path.join(explicitCodexHome, "skills", "paperclip"))).isSymbolicLink()).toBe(true);
+      expect((await fs.lstat(path.join(explicitCodexHome, "skills", "soma-adp"))).isSymbolicLink()).toBe(true);
       await expect(fs.lstat(path.join(paperclipHome, "instances", "worktree-1", "codex-home"))).rejects.toThrow();
     } finally {
       if (previousHome === undefined) delete process.env.HOME;

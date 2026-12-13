@@ -56,6 +56,9 @@ export async function setIssueTitle(
     }
     return { result: prior.result, publication: null };
   }
+  if (authorizedRun && issue.workMode === "ask") {
+    throw forbidden("Ask mode does not allow agent title changes", { code: "ask_task_read_only" });
+  }
   // Keep all accepted keys replayable, including after a user edit. Reject new
   // keys at the limit instead of evicting receipts and allowing writes to replay.
   if (receiptKey && Object.keys(receipts).length >= MAX_TASK_TITLE_RECEIPTS_PER_RUN) {

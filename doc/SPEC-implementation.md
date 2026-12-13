@@ -393,12 +393,13 @@ See `doc/project-repositories.md` for the API and UI contract.
 
 Task creation accepts an omitted or blank title when the description contains a prompt.
 The server stores the first four words of its normalized prompt (up to 120 characters) as
-a provisional title and sets `title_needs_generation`. The assigned agent receives
-an early instruction to use `set_task_title` (or `PUT /api/issues/:id/title`) to
+a provisional title and sets `title_needs_generation`. In Standard and Plan,
+the assigned agent receives an early instruction to use `set_task_title`
+(or `PUT /api/issues/:id/title`) to
 replace it with an outcome-focused title of at most four words. `onlyIfProvisional: true` atomically preserves a
 user or agent title already chosen, including concurrent edits. Explicit title
-edits clear the marker. Naming is available in standard, ask, and planning modes;
-it does not change status, ownership, or the full description. Title writes are
+edits clear the marker. Ask keeps the existing title unless a human renames the task.
+Changing a title preserves status, ownership, and the full description. Title writes are
 company-scoped and audited; agent callers must own the active run. Existing tasks
 retain their titles and default to no generation request.
 

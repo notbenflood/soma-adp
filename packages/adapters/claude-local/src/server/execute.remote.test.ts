@@ -569,7 +569,7 @@ describe("claude remote execution", () => {
   });
 
 
-  it("reselects the full assignment and bootstrap guidance after a failed resume", async () => {
+  it("reselects the full assignment and initial communication guidance after a failed resume", async () => {
     const rootDir = await mkdtemp(path.join(os.tmpdir(), "paperclip-claude-cli-fallback-context-"));
     cleanupDirs.push(rootDir);
     const workspaceDir = path.join(rootDir, "workspace");

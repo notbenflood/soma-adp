@@ -224,7 +224,6 @@ export {
 export { buildPaperclipTaskMarkdown } from "./heartbeat/task-markdown.js";
 
 import { decisionModelService } from "./decision-models.js";
-import { TASK_QUESTION_GUIDANCE } from "./issue-question-context.js";
 import { createAgentIdentityRedactor } from "./agent-identity-redaction.js";
 
 
@@ -2634,7 +2633,6 @@ export function heartbeatService(
         run, agent,
         task: { issueRef, issueContext, wakeCommentContext, context, taskSession },
         policy: { trustPreset, experimentalInstanceSettings, recovering: Boolean(runOptions.nativeRestartRecovery || runOptions.nativeLeaseOwner) },
-        adapterConfig: sourceWorkspaceConfig,
         services: { issuesSvc, getPinnedSkillTestContext },
       });
       const {

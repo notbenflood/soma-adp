@@ -155,10 +155,10 @@ describeDatabase("agent runtime synchronization hooks", () => {
     expect(await fs.readFile(path.join(state!.instructionsRootPath!, state!.instructionsEntryFile), "utf8")).toBe("restored instructions");
   });
 
-  it("supplies default instructions when the agent has no instruction directory", async () => {
+  it("ignores retired settings when the agent has no instruction directory", async () => {
     await db.update(agents).set({ adapterConfig: { promptTemplate: "Fallback task instructions" } }).where(eq(agents.id, agentId));
     expect(await pluginAgentRuntimeState(db, pluginId, companyId, agentId)).toMatchObject({
-      instructionsRootPath: null, instructionsEntryFile: "AGENTS.md", instructionsEntryContent: "Fallback task instructions",
+      instructionsRootPath: null, instructionsEntryFile: "AGENTS.md", instructionsEntryContent: "",
     });
   });
 

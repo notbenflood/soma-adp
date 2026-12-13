@@ -13,6 +13,17 @@ Shared enum constants live in `packages/shared/src/constants.ts`. Use those
 constants when code needs a reusable domain, but treat the generated telemetry
 types as the final authority for emitted first-party telemetry shapes.
 
+## Reviewing data changes
+
+For first-party event changes, update the generated telemetry contract first,
+update this guide in the same PR, and request a privacy review. Installations
+can send these events to the configured first-party endpoint.
+
+For [OpenTelemetry traces](../../../../doc/observability.md), preserve the
+operator-set endpoint gate and the closed span-attribute allowlist. Changes
+within that allowlist use ordinary review. [Local run events](../../../../doc/run-log-events.md)
+stay in the instance database and also use ordinary review.
+
 ## Public Sources
 
 Use these files when reviewing or changing telemetry code:

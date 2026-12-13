@@ -29,7 +29,6 @@ export interface HeartbeatTaskContextInput {
   run: Pick<typeof heartbeatRuns.$inferSelect, "id">;
   agent: Pick<typeof agents.$inferSelect, "id" | "companyId" | "adapterType"> &
     Partial<Pick<typeof agents.$inferSelect, "role">>;
-  adapterConfig?: Record<string, unknown>;
   task: {
     issueRef: Pick<IssueContext,
       "id" | "identifier" | "title" | "status" | "workMode" |
@@ -355,21 +354,18 @@ export async function prepareHeartbeatTaskContext(db: Db, input: HeartbeatTaskCo
   else delete context.paperclipCase;
   const assignmentPrefix = liveVoiceTaskPrefix + caseExecutionMarkdown(workflowCase);
   const completionInstruction = chatCompletionInstruction(context);
-  const readsLegacyMarkdown = [input.adapterConfig?.promptTemplate, input.adapterConfig?.bootstrapPromptTemplate]
-    .some(template => template != null &&
-      (typeof template !== "string" || /{{\s*context(?:\s*}}|\.paperclipTaskMarkdown)/.test(template)));
   const splitAssignment = agent.adapterType === "codex_local" && issueRef &&
-    !readsLegacyMarkdown && !isConversation(issueContext) && !paperclipWakePayload?.externalChatProvider
+    !isConversation(issueContext) && !paperclipWakePayload?.externalChatProvider
     ? buildPaperclipTaskMarkdownParts({ ...taskMarkdownInput, taskRecord, turnReason: paperclipWakePayload?.reason, includeWakeComments: false })
     : null;
-  const legacyMarkdown = (includeDescription: boolean, includeWakeComments: boolean) =>
+  const unsplitMarkdown = (includeDescription: boolean, includeWakeComments: boolean) =>
     splitAssignment ? "" : assignmentPrefix + buildPaperclipTaskMarkdown({
       ...taskMarkdownInput, taskRecord, turnReason: paperclipWakePayload?.reason, includeDescription, includeWakeComments,
     }) + completionInstruction;
-  const taskMarkdown = legacyMarkdown(true, true);
-  const taskMarkdownAssignment = legacyMarkdown(true, false);
-  const taskMarkdownCompact = legacyMarkdown(false, true);
-  const taskMarkdownAssignmentCompact = legacyMarkdown(false, false);
+  const taskMarkdown = unsplitMarkdown(true, true);
+  const taskMarkdownAssignment = unsplitMarkdown(true, false);
+  const taskMarkdownCompact = unsplitMarkdown(false, true);
+  const taskMarkdownAssignmentCompact = unsplitMarkdown(false, false);
   if (splitAssignment) {
     const [beforeBrief, brief, afterBrief] = splitAssignment;
     context.paperclipTaskAssignmentParts = afterBrief

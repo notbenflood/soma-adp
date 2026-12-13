@@ -84,7 +84,6 @@ interface AgentInstructionsFilePutOptions extends BaseClientOptions {
   path: string;
   content?: string;
   contentFile?: string;
-  clearLegacyPromptTemplate?: boolean;
 }
 
 interface CreatedAgentKey {
@@ -697,7 +696,6 @@ export function registerAgentCommands(program: Command): void {
       .requiredOption("--path <path>", "Bundle-relative file path")
       .option("--content <text>", "File content")
       .option("--content-file <path>", "Read file content from disk")
-      .option("--clear-legacy-prompt-template", "Clear legacy prompt template")
       .action(async (agentId: string, opts: AgentInstructionsFilePutOptions) => {
         try {
           const ctx = resolveCommandContext(opts);
@@ -705,7 +703,6 @@ export function registerAgentCommands(program: Command): void {
           const payload = upsertAgentInstructionsFileSchema.parse({
             path: opts.path,
             content,
-            clearLegacyPromptTemplate: Boolean(opts.clearLegacyPromptTemplate),
           });
           const result = await ctx.api.put(apiPath`/api/agents/${agentId}/instructions-bundle/file`, payload);
           printOutput(result, { json: ctx.json });

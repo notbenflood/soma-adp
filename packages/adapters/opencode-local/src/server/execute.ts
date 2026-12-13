@@ -40,13 +40,10 @@ import {
   ensurePaperclipSkillSymlink,
   ensurePathInEnv,
   refreshPaperclipWorkspaceEnvForExecution,
-  renderTemplate,
   hydrateFreshSessionHandoff,
   selectPaperclipPromptSections,
   selectInitialCommunicationGuidance,
   isPaperclipRecoveryWakePayload,
-  DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE,
   runChildProcess,
   isPaperclipSkillSourceMissing,
   readPaperclipRuntimeSkillEntries,
@@ -233,12 +230,6 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
   });
   const executionTargetIsRemote = adapterExecutionTargetIsRemote(executionTarget);
 
-  const promptTemplate = asString(
-    config.promptTemplate,
-    context.conversationMode === true
-      ? DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE
-      : DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  );
   const command = asString(config.command, "opencode");
   const model = asString(config.model, "").trim();
   const variant = asString(config.variant, "").trim();
@@ -562,48 +553,34 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       return notes;
     })();
 
-    const bootstrapPromptTemplate = asString(config.bootstrapPromptTemplate, "");
-    const templateData = {
-      agentId: agent.id,
-      companyId: agent.companyId,
-      runId,
-      company: { id: agent.companyId },
-      agent,
-      run: { id: runId, source: "on_demand" },
-      context,
-    };
     const buildPrompt = (resumedSession: boolean) => {
-      const renderedBootstrapPrompt =
-        !resumedSession && bootstrapPromptTemplate.trim().length > 0
-          ? renderTemplate(bootstrapPromptTemplate, templateData).trim()
-          : "";
       const { taskContextNote, wakePrompt } = selectPaperclipPromptSections(context, {
         resumedSession,
         includeCommunicationGuidance: false,
       });
       const shouldUseResumeDeltaPrompt = resumedSession && wakePrompt.length > 0;
-      const renderedPrompt = shouldUseResumeDeltaPrompt || isPaperclipRecoveryWakePayload(context.paperclipWake)
+      const agentIdentity = shouldUseResumeDeltaPrompt || isPaperclipRecoveryWakePayload(context.paperclipWake)
         ? ""
-        : renderTemplate(promptTemplate, templateData);
+        : `You are agent ${agent.id} (${agent.name}).`;
       const sessionHandoffNote = asString(context.paperclipSessionHandoffMarkdown, "").trim();
-      const basePrompt = joinPromptSections([
-        instructionsPrefix,
-        renderedBootstrapPrompt,
-        wakePrompt,
-        taskContextNote,
-        sessionHandoffNote,
-        renderedPrompt,
-      ]);
+      const prompt = [
+        selectInitialCommunicationGuidance(context, { resumedSession }).trim(),
+        instructionsPrefix.trimEnd(),
+        joinPromptSections([
+          wakePrompt,
+          taskContextNote,
+          sessionHandoffNote,
+          agentIdentity,
+        ]),
+      ].filter(Boolean).join("\n\n");
       return {
-        basePrompt,
+        prompt,
         promptMetrics: {
-          promptChars: basePrompt.length,
+          promptChars: prompt.length,
           instructionsChars: instructionsPrefix.length,
-          bootstrapPromptChars: renderedBootstrapPrompt.length,
           wakePromptChars: wakePrompt.length,
           taskContextChars: taskContextNote.length,
           sessionHandoffChars: sessionHandoffNote.length,
-          heartbeatPromptChars: renderedPrompt.length,
         },
       };
     };
@@ -637,11 +614,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     const accountingEnv = executionTargetIsRemote ? preparedRuntimeConfig.env : runtimeEnv;
     const runAttempt = async (resumeSessionId: string | null) => {
       await hydrateFreshSessionHandoff(ctx, { resumedSession: Boolean(resumeSessionId) });
-      const { basePrompt, promptMetrics } = buildPrompt(Boolean(resumeSessionId));
-      const prompt = joinPromptSections([
-        selectInitialCommunicationGuidance(context, { resumedSession: Boolean(resumeSessionId) }),
-        basePrompt,
-      ]);
+      const { prompt, promptMetrics } = buildPrompt(Boolean(resumeSessionId));
       const args = buildArgs(resumeSessionId);
       if (onMeta) {
         await onMeta({

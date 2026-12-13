@@ -69,8 +69,8 @@ try {
           runId: f.runId,
           agent: { id: f.agentId, companyId: f.companyId, name: "Feedback smoke", adapterType: "codex_local", adapterConfig: {} },
           runtime: { sessionId: null, sessionParams: null, sessionDisplayId: null, taskKey: f.issueId },
-          config: { engine: "cli", cwd: f.workspace, timeoutSec: 180, promptTemplate: prompt, extraArgs: ["--skip-git-repo-check"], env: { CODEX_HOME: codexHome } },
-          context: { issueId: f.issueId },
+          config: { engine: "cli", cwd: f.workspace, timeoutSec: 180, extraArgs: ["--skip-git-repo-check"], env: { CODEX_HOME: codexHome } },
+          context: { issueId: f.issueId, paperclipTaskAssignmentParts: [prompt, "", ""] },
           executionTarget: remote?.target,
           authToken: createLocalAgentJwt(f.agentId, f.companyId, "codex_local", f.runId)!, onLog,
         });

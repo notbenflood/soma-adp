@@ -216,8 +216,6 @@ describe("agent instructions bundle routes", () => {
       resolvedEntryPath: "/tmp/agent-1/AGENTS.md",
       editable: true,
       warnings: [],
-      legacyPromptTemplateActive: false,
-      legacyBootstrapPromptTemplateActive: false,
       files: [{
         path: "AGENTS.md",
         size: 12,
@@ -225,8 +223,6 @@ describe("agent instructions bundle routes", () => {
         markdown: true,
         isEntryFile: true,
         editable: true,
-        deprecated: false,
-        virtual: false,
       }],
     });
     mockAgentInstructionsService.readFile.mockResolvedValue({
@@ -236,8 +232,6 @@ describe("agent instructions bundle routes", () => {
       markdown: true,
       isEntryFile: true,
       editable: true,
-      deprecated: false,
-      virtual: false,
       content: "# Agent\n",
     });
     mockAgentInstructionsService.writeFile.mockResolvedValue({
@@ -249,8 +243,6 @@ describe("agent instructions bundle routes", () => {
         markdown: true,
         isEntryFile: true,
         editable: true,
-        deprecated: false,
-        virtual: false,
         content: "# Updated Agent\n",
       },
       adapterConfig: {

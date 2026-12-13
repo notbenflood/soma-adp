@@ -6,16 +6,15 @@ import { readStockInstructionVariant } from "./stock-harness-instruction-variant
 // These are an independent product contract, not imports of the implementation
 // constants. Otherwise a larger shipped manual could silently update the oracle.
 export const STOCK_HIRE_IDENTITY = "You are an agent in a Paperclip company.\n";
-export const STOCK_TEMPLATE_IDENTITY = "You are agent";
-const SKILL_SOURCES = ["../../skills/paperclip/SKILL.md", "../../skills/paperclip/references/issue-documents.md",
-  "../../scripts/paperclip-issue-update.sh", "../../skills/paperclip/scripts/paperclip-issue-update.sh"];
+const SKILL_SOURCES = ["../../skills/soma-adp/SKILL.md", "../../skills/soma-adp/references/issue-documents.md",
+  "../../scripts/paperclip-issue-update.sh", "../../skills/soma-adp/scripts/paperclip-issue-update.sh"];
 export function stockHarnessSkillSources() {
   return SKILL_SOURCES.map(source => {
     try {
       return { path: source.replace(/^\.\.\/\.\.\//, ""), present: true,
         sha256: createHash("sha256").update(readFileSync(new URL(source, import.meta.url))).digest("hex") };
     } catch (error) {
-      if ((source.endsWith("/references/issue-documents.md") || source === "../../skills/paperclip/scripts/paperclip-issue-update.sh")
+      if ((source.endsWith("/references/issue-documents.md") || source === "../../skills/soma-adp/scripts/paperclip-issue-update.sh")
         && (error as NodeJS.ErrnoException).code === "ENOENT")
         return { path: source.replace(/^\.\.\/\.\.\//, ""), present: false, sha256: null };
       throw error;
@@ -80,6 +79,8 @@ export function gradeStockHarness(evidence: StockHarnessEvidence, instructionVar
       check("generic-procedures-absent", prompts.length > 0 && prompts.every(row =>
         REMOVED_PROCEDURES.every(procedure => !String(row.prompt).includes(procedure))),
       "Neither startup nor continuation may reintroduce the removed generic manual.");
+      check("fresh-default-delivered", prompts.some(row => String(row.prompt).includes("## Paperclip Wake Payload")),
+        "At least one fresh provider invocation must carry the current task wake.");
     } else {
       const classified = prompts.every(row => typeof row.conversationMode === "boolean" &&
         typeof row.promptMetrics?.heartbeatPromptChars === "number" &&
@@ -99,12 +100,11 @@ export function gradeStockHarness(evidence: StockHarnessEvidence, instructionVar
           : String(row.prompt).includes("Execution contract: take concrete action") &&
             String(row.prompt).includes("a successful process exit or final response is not sufficient"))),
       `Check all ${resumed.length} observed continuation invocations separately; zero observations do not claim live continuation coverage.`);
+      check("fresh-default-delivered", fresh.length > 0 && fresh.every(row =>
+        String(row.prompt).includes("You are agent") && String(row.prompt).includes("Connection tools:") &&
+        String(row.prompt).includes("connections_search")),
+      "At least one fresh invocation of the historical build must carry its old identity and connection guidance.");
     }
-    const fresh = prompts.filter(row => Number(row.promptMetrics?.heartbeatPromptChars) > 0);
-    check("fresh-default-delivered", fresh.length > 0 && fresh.every(row =>
-      String(row.prompt).includes(STOCK_TEMPLATE_IDENTITY) && String(row.prompt).includes("Connection tools:") &&
-      String(row.prompt).includes("connections_search")),
-    "At least one fresh invocation must carry default identity and connection guidance.");
   }
   return checks;
 }

@@ -1,273 +1,30 @@
-# AGENTS.md
-
-Guidance for human and AI contributors working in this repository.
-
-## 1. Purpose
-
-Paperclip is a control plane for AI-agent companies.
-The current implementation target is V1 and is defined in `doc/SPEC-implementation.md`.
-
-## 2. Read This First
-
-Before making changes, read in this order:
-
-1. `doc/GOAL.md`
-2. `doc/PRODUCT.md`
-3. `doc/SPEC-implementation.md`
-4. `doc/DEVELOPING.md`
-5. `doc/DATABASE.md`
-
-`doc/SPEC.md` is long-horizon product context.
-`doc/SPEC-implementation.md` is the concrete V1 build contract.
-
-When adding or changing an Apps catalog connection, also follow
-`doc/connections/CONNECTOR-PLAYBOOK.md`. It is the canonical connection
-authoring runbook for provider research, supported transport/auth patterns,
-credential handling, branding, implementation, testing, live proof, and PR
-submission.
-
-### Scoped repository rules
-
-Before editing or reviewing files, read the matching rules in `rules/*.mdc`.
-Each rule has Markdown content and YAML frontmatter: `globs` contains
-comma-separated, repository-relative file patterns, and `alwaysApply: true`
-means the rule applies throughout the repository. Read all rules whose scope
-matches the affected files. These rules supplement this file and any applicable
-nested `AGENTS.md` instructions.
-
-For `server/src/services/chat-channels.ts` and everything under
-`server/src/services/chat-channels/`, read
-[`rules/chat-channel-platform-boundaries.mdc`](rules/chat-channel-platform-boundaries.mdc).
-For `server/src/services/heartbeat.ts`, `server/src/services/heartbeat/`,
-heartbeat-prefixed sibling services, and heartbeat regression tests, read
-[`rules/heartbeat-execution-boundaries.mdc`](rules/heartbeat-execution-boundaries.mdc).
-See [`rules/README.md`](rules/README.md) for rule authoring and Greptile setup.
-
-## 3. Repo Map
-
-- `server/`: Express REST API and orchestration services
-- `ui/`: React + Vite board UI
-- `packages/db/`: Drizzle schema, migrations, DB clients
-- `packages/shared/`: shared types, constants, validators, API path constants
-- `packages/adapters/`: agent adapter implementations (Claude, Codex, Cursor, etc.)
-- `packages/adapter-utils/`: shared adapter utilities
-- `packages/plugins/`: plugin system packages
-- `packages/skills-catalog/`: app-shipped skills catalog (`@paperclipai/skills-catalog`)
-- `packages/teams-catalog/`: app-shipped teams catalog (`@paperclipai/teams-catalog`)
-- `cli/`: `paperclipai` CLI package (published bin, agent-facing commands)
-- [Soma ADP actions](skills/soma-adp/SKILL.md) explains app actions and links to the run, workspace, and verification workflows.
-- `doc/`: operational and product docs
-
-### Private state, skills, and agent instructions
-
-Keep live config and instance data beside the checkout. Keep chats, projects, task workspaces, live agent records, database backups, raw exports, and credentials out of Git and Docker build contexts. Preserve the ignore rules. Never force-add ignored private files or push private branches or tags to a public remote.
-
-When an installation uses `PAPERCLIP_SKILLS_ROOT`, edit shared skills in that library. An ignored `skills.local` link can point to the same library in a development checkout. Studio agent instructions and assignments are managed in the running instance.
-
-For the bundled Soma ADP operating skill, use the repo source under `skills/soma-adp/`. Studio can link `<configured skills root>/soma-adp` to the installed release's `server/dist-runtime/skills/soma-adp/` directory. Set `SOMA_ADP_BUNDLED_SKILL_DIR` to that exact absolute directory in the release launcher. Change the alias and launcher during the same cutover, and roll both back with the release.
-
-Maintain the [Soma ADP operating skill](skills/soma-adp/SKILL.md) and its workflow references together. Use the existing engineering docs for build, provider, database, and release work. Edit other repo-owned skills under `skills/`. When releasing a shared-library skill, keep the editable source in that library and update its public snapshot from that source. Review the selected skill's instructions, references, assets, and Git diff for private data and host-specific dependencies before committing. Use relative links within a published skill. Keep the full local library and live roster private. Check the staged diff for real project names, private hostnames, local paths, and credentials. Review screenshots for visible private data. Put shareable agent templates in `extras/starter/company/`. Use a portable export scoped to `company,agents` for roster changes. Include `skills` only when needed, and keep work data in the local instance.
-
-When a code change, plugin, or example agent requires a public skill, include the skill's `SKILL.md` and required supporting files in the same PR as that dependency. For an SSD-owned skill, stage only the reviewed release snapshot. Inspect the staged files and verify the skill resolves and its supporting files are available with `PAPERCLIP_SKILLS_ROOT` unset and without the local library link. Check the packaged build too if it is the intended install path.
-
-## 4. Dev Setup (Auto DB)
-
-Development uses embedded PostgreSQL by default. Set `DATABASE_URL` to use an external PostgreSQL database.
-
-```sh
-pnpm install
-pnpm dev
-```
-
-This starts:
-
-- API: `http://localhost:3100`
-- UI: `http://localhost:3100` (served by API server in dev middleware mode)
-
-Quick checks:
-
-```sh
-curl http://localhost:3100/api/health
-curl http://localhost:3100/api/companies
-```
-
-Reset local dev DB:
-
-```sh
-rm -rf data/pglite
-pnpm dev
-```
-
-## 5. Core Engineering Rules
-
-1. Keep changes company-scoped.
-Every domain entity should be scoped to a company and company boundaries must be enforced in routes/services.
-
-Explicit exception: announcement dismissals are instance-wide user preferences,
-keyed by user and announcement so they persist across companies. Their audit
-context must still validate company membership. The announcement publication-ID
-registry is instance-level feed metadata; it contains no company or user data.
-
-2. Keep contracts synchronized.
-If you change schema/API behavior, update all impacted layers:
-- `packages/db` schema and exports
-- `packages/shared` types/constants/validators
-- `server` routes/services
-- `ui` API clients and pages
-
-3. Preserve control-plane invariants.
-- Single-assignee task model
-- Atomic issue checkout semantics
-- Approval gates for governed actions
-- Budget hard-stop auto-pause behavior
-- Activity logging for mutating actions
-
-4. Do not replace strategic docs wholesale unless asked.
-Prefer additive updates. Keep `doc/SPEC.md` and `doc/SPEC-implementation.md` aligned.
-
-5. Keep repo plan docs dated and centralized.
-When you are creating a plan file in the repository itself, new plan documents belong in `doc/plans/` and should use `YYYY-MM-DD-slug.md` filenames. This does not replace Paperclip issue planning: if a Paperclip issue asks for a plan, update the issue `plan` document per the `paperclip` skill instead of creating a repo markdown file.
-
-6. Attach inspectable generated artifacts.
-When your task produces a user-inspectable deliverable file, follow the Paperclip skill's "Generated Artifacts and Work Products" workflow before final disposition. In this repo, prefer the self-contained skill helper at `skills/paperclip/scripts/paperclip-upload-artifact.sh` so the file is available through the Paperclip API, create/update an artifact work product when the file is the deliverable, link the uploaded artifact in the final issue comment, and then set status. Do not rely on local filesystem paths as the only access path. If an important file intentionally remains workspace-only, create/update a work product with `metadata.resourceRef.kind: "workspace_file"` and a workspace-relative path, then name that work product and path in the final comment. Treat browse/search as a fallback for recovering workspace files, not the preferred deliverable path. See `doc/AGENT-ARTIFACTS.md` for details and `.mp4`/`.webm` examples.
-
-7. Name the three data paths correctly.
-This repo has three separate data paths. Do not confuse them. Match a change to a path by its file path, not by the word "observability" or "telemetry" alone.
-
-- **Telemetry** is the Paperclip first-party event system. It is opt-out and it sends data to a Paperclip endpoint by default. Its paths are:
-  - `packages/shared/src/telemetry/`
-  - the generated contract `packages/shared/src/telemetry/generated/paperclip-telemetry.ts`
-  - each caller of `packages/shared/src/telemetry/events.ts` or `packages/shared/src/telemetry/client.ts`
-- **Observability** is the OpenTelemetry trace path. An operator must set an OTLP endpoint. Until an operator sets the endpoint, the tracer is a no-operation. Its paths are:
-  - `server/src/instrumentation.ts`
-  - `doc/observability.md`
-  - `packages/adapter-utils/src/duplex-observability.ts`
-  - `server/src/services/duplex-observability-recorder.ts`
-  - the span attributes in `packages/adapter-utils/src/acpx-engine/startup-timing.ts`
-- **The run log** holds rows in the local `heartbeat_run_events` table. The data stays in the instance database. Its paths are:
-  - `doc/run-log-events.md`
-  - `packages/db/src/schema/heartbeat_run_events.ts`
-  - the append path `appendRunEvent` in `server/src/services/heartbeat.ts`
-
-Apply a review level that matches the path:
-
-- **Telemetry change (strict review).** The author updates the generated contract first. The author updates `packages/shared/src/telemetry/README.md` in the same pull request. The author requests a privacy review. Reason: a Telemetry event goes to a Paperclip endpoint by default, so a mistake sends data immediately.
-- **Observability change (lighter review).** The operator endpoint gate stays in place. The no-operation behaviour stays when no endpoint is set. A privacy review is not necessary while the change stays inside the closed span-attribute allowlist.
-- **Run-log change (no extra review).** A run-log change needs neither review level above, because the data stays in the instance database.
-
-**Exclusion.** The word "observability" in a file such as `server/src/services/recovery-observability.ts` names a different concept. Apply this rule by path, not by word match.
-
-## 6. Database Change Workflow
-
-When changing data model:
-
-1. Edit `packages/db/src/schema/*.ts`
-2. Ensure new tables are exported from `packages/db/src/schema/index.ts`
-3. Generate migration:
-
-```sh
-pnpm db:generate
-```
-
-4. Validate compile:
-
-```sh
-pnpm -r typecheck
-```
-
-Notes:
-- `packages/db/drizzle.config.ts` reads compiled schema from `dist/schema/*.js`
-- `pnpm db:generate` compiles `packages/db` first
-
-## 7. Verification Before Hand-off
-
-[maps/feature-map/README.md](maps/feature-map/README.md) is an optional reference for user
-entry points, verification recipes, and coverage gaps. The map records coverage
-scope, not proof that a live journey passed.
-
-The sibling [agent access map](maps/agent-access-map/README.md) records APIs,
-agent entry points and permission boundaries using the same capability IDs.
-Follow [the map contract](maps/README.md): update affected entries when mapped
-behavior or access changes, and run `node scripts/check-maps.mjs` after map edits.
-Its structural checks do not prove live behavior or authorization.
-
-Storybook has a downstream [feature catalog](maps/storybook-map/README.md).
-Use `maintain-storybook` for story/fixture drift and `review-storybook` for browser
-evidence. Keep the feature-map skills independent of this catalog. After story or recipe changes, update the affected source annotations or
-recipe and run `node scripts/storybook-catalog.mjs`. Indexes are generated and
-ignored; never commit aggregate catalogs, refresh review fingerprints, or append
-a shared review journal. Use Git diffs and keep review evidence in the PR or issue.
-Structural checks are not production acceptance.
-
-Default local/agent test path:
-
-```sh
-pnpm test
-```
-
-This is the cheap default and only runs the Vitest suite. Browser suites stay opt-in:
-
-```sh
-pnpm test:e2e
-pnpm test:release-smoke
-```
-
-Run the browser suites only when your change touches them or when you are explicitly verifying CI/release flows.
-
-For normal issue work, run the smallest relevant verification first. Do not default to repo-wide typecheck/build/test on every heartbeat when a narrower check is enough to prove the change.
-
-Run this full check before claiming repo work done in a PR-ready hand-off, or when the change scope is broad enough that targeted checks are not sufficient:
-
-```sh
-pnpm -r typecheck
-pnpm test:run
-pnpm build
-```
-
-If anything cannot be run, explicitly report what was not run and why.
-
-## 8. API and Auth Expectations
-
-- Base path: `/api`
-- Board access is treated as full-control operator context
-- Agent access uses bearer API keys (`agent_api_keys`), hashed at rest
-- Agent keys must not access other companies
-
-When adding endpoints:
-
-- apply company access checks
-- enforce actor permissions (board vs agent)
-- write activity log entries for mutations
-- return consistent HTTP errors (`400/401/403/404/409/422/500`)
-
-## 9. UI Expectations
-
-- Keep routes and nav aligned with available API surface
-- Use company selection context for company-scoped pages
-- Surface failures clearly; do not silently ignore API errors
-- Form and wizard footers: keep Save & exit (or Cancel/Back) left and the primary action right in the same vertically aligned row. Each step owns the entire footer; never append Save & exit as a separate row. See `DESIGN.md`.
-
-## 10. Pull Request Requirements
-
-When creating a pull request (via `gh pr create` or any other method), you **must** read and fill in every section of [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md). Do not craft ad-hoc PR bodies — use the template as the structure for your PR description. Required sections:
-
-- **Thinking Path** — trace reasoning from project context to this change (see `CONTRIBUTING.md` for examples)
-- **What Changed** — bullet list of concrete changes
-- **Verification** — how a reviewer can confirm it works
-- **Risks** — what could go wrong
-- **Model Used** — the AI model that produced or assisted with the change (provider, exact model ID, context window, capabilities). Write "None — human-authored" if no AI was used.
-- **Checklist** — all items checked
-
-## 11. Definition of Done
-
-A change is done when all are true:
-
-1. Behavior matches `doc/SPEC-implementation.md`
-2. Typecheck, tests, and build pass
-3. Contracts are synced across db/shared/server/ui
-4. Docs updated when behavior or commands change
-5. PR description follows the [PR template](.github/PULL_REQUEST_TEMPLATE.md) with all sections filled in (including Model Used)
-
-## Design system
-
-`DESIGN.md` at the repo root is the source of truth for UI design decisions. The token-only rule applies to all `ui/` changes: every color, spacing, radius, type, shadow, and motion value in `ui/src/components/**` and `ui/src/pages/**` comes from the token layer in `ui/src/index.css` — no hex, raw px, arbitrary Tailwind bracket values, or raw `font-size`/`fontSize` declarations in components, outside the documented allowlist in `ui/src/index.css`. Run `pnpm check:token-gates` (`scripts/check-token-gates.mjs`) before committing UI changes — it fails on any violation not covered by that allowlist.
+# Working on Soma ADP
+
+Soma ADP coordinates agent tasks, runs, and reviews. Use this guide when editing the codebase. Use the [Soma ADP skill](skills/soma-adp/SKILL.md) to operate the app.
+
+## Start here
+
+- `server/` owns the API and orchestration. `ui/` owns the React app. `cli/` owns the command line.
+- `packages/db/` owns schema and migrations. `packages/shared/` owns shared contracts. `packages/adapters/`, `packages/paperclip-runner/`, and `packages/plugins/` own runtime integrations.
+- Run `pnpm install` and `pnpm dev` for local development. Use the [development guide](doc/DEVELOPING.md) for environment setup and `GET /api/health` to check the server.
+
+## Rules for code changes
+
+- Before editing or reviewing, read the nested `AGENTS.md` files that cover your changes. Follow the [repository rules](rules/README.md) marked `alwaysApply` and those whose `globs` match the affected files.
+- Enforce company and actor access at the API and service boundaries. Preserve single-assignee tasks, atomic checkout, approval gates, budget stops, and activity logs for mutations. Keep the DB, shared contracts, server, and UI in sync when behavior changes.
+- Keep credentials, instance data, chats, task workspaces, backups, and private agent records out of Git and Docker build contexts. Check what will be published, including screenshots, for private data and host-specific details.
+- Run the smallest relevant tests first. For broad code changes, run `pnpm -r typecheck`, `pnpm test:run`, and `pnpm build`. Report verification gaps and update docs when behavior or commands change.
+- Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) for PRs. For plans that need to live in the repo, use `doc/plans/YYYY-MM-DD-slug.md`.
+
+## Open the guide that matches your change
+
+| Work | Guide |
+| --- | --- |
+| Product behavior or requirements | [Product](doc/PRODUCT.md) and the relevant [implementation contract](doc/SPEC-implementation.md) |
+| Schema or migrations | [Database migration checklist](doc/DATABASE.md#migration-authoring-checklist) |
+| Provider, adapter, or connector | [Runner integration](doc/RUNNER-INTEGRATION-PLAYBOOK.md) or [app connections](doc/connections/CONNECTOR-PLAYBOOK.md) |
+| UI | [Design system](DESIGN.md). Use its tokens and run `pnpm check:token-gates`. |
+| User journeys, agent access, or Storybook | [Feature and access maps](maps/README.md) or [Storybook catalog](maps/storybook-map/README.md). Update affected maps and run their checks. |
+| Telemetry, traces, or run logs | [Data review rules](packages/shared/src/telemetry/README.md#reviewing-data-changes) |
+| Skill packaging or Studio alias | [Maintaining runtime skills](doc/DEVELOPING.md#maintaining-runtime-skills) |
+| Release packages | [Release guide](doc/RELEASING.md) |

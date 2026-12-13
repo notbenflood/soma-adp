@@ -30,7 +30,6 @@ subscription quota exhaustion merely because ACP labels them `limit`.
 |-------|------|----------|-------------|
 | `cwd` | string | Yes | Working directory for the agent process (absolute path; created automatically if missing when permissions allow) |
 | `model` | string | No | Claude model to use (default: `claude-opus-5`) |
-| `promptTemplate` | string | No | Prompt used for all runs |
 | `env` | object | No | Environment variables (supports secret refs) |
 | `timeoutSec` | number | No | Process timeout (0 = no timeout) |
 | `graceSec` | number | No | Grace period before force-kill |
@@ -57,18 +56,6 @@ settings apply only to local targets when resolving the model.
 
 The default does not change explicitly configured agent models or the separate
 Paperclip Runner's qualified provider profiles.
-
-## Prompt Templates
-
-Templates support `{{variable}}` substitution:
-
-| Variable | Value |
-|----------|-------|
-| `{{agentId}}` | Agent's ID |
-| `{{companyId}}` | Company ID |
-| `{{runId}}` | Current run ID |
-| `{{agent.name}}` | Agent's name |
-| `{{company.name}}` | Company name |
 
 ## Session Persistence
 

@@ -28,7 +28,7 @@ The CEO is the first agent you create. Choose an adapter type (Claude Code is a 
 - **Name** — e.g. "CEO"
 - **Role** — `ceo`
 - **Adapter** — how the agent runs (Claude Code, Codex, etc.)
-- **Prompt template** — instructions for what the CEO does on each heartbeat
+- **Agent instructions** — give the CEO role-specific directions in its managed instruction file
 - **Budget** — monthly spend limit in cents
 
 The CEO's prompt should instruct it to review company health, set strategy, and delegate work to reports.

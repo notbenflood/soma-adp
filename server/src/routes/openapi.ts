@@ -6636,7 +6636,7 @@ registry.registerPath({
   request: { query: z.object({ view: z.literal("source").optional() }) },
   responses: {
     200: {
-      description: "The configured policy",
+      description: "The bundled Soma ADP communication policy",
       content: {
         "application/json": { schema: z.object({ guidance: z.string() }) },
         "text/plain": { schema: z.string() },

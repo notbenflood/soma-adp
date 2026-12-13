@@ -2675,6 +2675,13 @@
       "when": 1796919801126,
       "tag": "0383_task_introduction",
       "breakpoints": true
+    },
+    {
+      "idx": 384,
+      "version": "7",
+      "when": 1797043200000,
+      "tag": "0384_retire_agent_prompt_settings",
+      "breakpoints": true
     }
   ]
 }

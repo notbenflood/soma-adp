@@ -16,7 +16,7 @@ export const setTaskTitleAction = {
   canonical: {
     operationId: "set_task_title", surfaces: ["live"], placement: "optional_agent_tool",
     optionalGroup: "discovery", requiredClaims: [],
-    taskModes: ["standard", "ask", "planning", "skill_test"],
+    taskModes: ["standard", "planning", "skill_test"],
     sideEffectClass: "task_write", idempotency: "required", disabledByDefault: false,
     realBindingStatus: "live_codex", realServiceBinding: "setIssueTitle",
     prpEvidence: "Run-bound title update and transactional activity record.",
@@ -33,7 +33,7 @@ export const setTaskTitleAction = {
     descriptor: {
       schema: "paperclip.semantic-tool.v1", operationId: "set_task_title", version: 1,
       title: "Set task title", description, exposure: "optional", requiredClaims: [],
-      allowedModes: ["standard", "ask", "planning", "skill_test"], inputSchema,
+      allowedModes: ["standard", "planning", "skill_test"], inputSchema,
       outputSchema: { type: "object", additionalProperties: true },
     },
   },

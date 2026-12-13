@@ -35,15 +35,12 @@ import {
   parseObject,
   readPaperclipIssueWorkModeFromContext,
   readPaperclipRuntimeSkillEntries,
-  renderTemplate,
   hydrateFreshSessionHandoff,
   selectPaperclipPromptSections,
   selectInitialCommunicationGuidance,
   isPaperclipRecoveryWakePayload,
   resolveLegacyPaperclipDesiredSkillNames,
   refreshPaperclipWorkspaceEnvForExecution,
-  DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE,
 } from "@paperclipai/adapter-utils/server-utils";
 import { DEFAULT_GROK_LOCAL_MODEL } from "../index.js";
 import { copyBackGrokAuth } from "./grok-auth-copyback.js";
@@ -255,12 +252,6 @@ async function executeTurn(ctx: AdapterExecutionContext): Promise<AdapterExecuti
   });
   const executionTargetIsRemote = adapterExecutionTargetIsRemote(executionTarget);
 
-  const promptTemplate = asString(
-    config.promptTemplate,
-    context.conversationMode === true
-      ? DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE
-      : DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  );
   const command = asString(config.command, "grok");
   const model = asString(config.model, DEFAULT_GROK_LOCAL_MODEL).trim();
   // No default permission mode: Grok >= 1.0 enforces `dontAsk` as
@@ -538,15 +529,6 @@ async function executeTurn(ctx: AdapterExecutionContext): Promise<AdapterExecuti
       return notes;
     })();
 
-    const templateData = {
-      agentId: agent.id,
-      companyId: agent.companyId,
-      runId,
-      company: { id: agent.companyId },
-      agent,
-      run: { id: runId, source: "on_demand" },
-      context,
-    };
     const sessionHandoffNote = asString(context.paperclipSessionHandoffMarkdown, "").trim();
     const paperclipEnvNote = renderPaperclipEnvNote(env);
     const apiAccessNote = renderApiAccessNote(env);
@@ -579,17 +561,17 @@ async function executeTurn(ctx: AdapterExecutionContext): Promise<AdapterExecuti
         includeCommunicationGuidance: false,
       });
       const attemptWakePrompt = attemptSections.wakePrompt;
-      const attemptRenderedPrompt = Boolean(resumeSessionId) && attemptWakePrompt.length > 0
+      const agentIdentity = Boolean(resumeSessionId) && attemptWakePrompt.length > 0
         || isPaperclipRecoveryWakePayload(context.paperclipWake)
         ? ""
-        : renderTemplate(promptTemplate, templateData);
+        : `You are agent ${agent.id} (${agent.name}).`;
       const attemptBasePrompt = joinPromptSections([
         attemptWakePrompt,
         attemptSections.taskContextNote,
         sessionHandoffNote,
         paperclipEnvNote,
         apiAccessNote,
-        attemptRenderedPrompt,
+        agentIdentity,
       ]);
       const prompt = joinPromptSections([
         selectInitialCommunicationGuidance(context, { resumedSession: Boolean(resumeSessionId) }),
@@ -601,7 +583,6 @@ async function executeTurn(ctx: AdapterExecutionContext): Promise<AdapterExecuti
         taskContextChars: attemptSections.taskContextNote.length,
         sessionHandoffChars: sessionHandoffNote.length,
         runtimeNoteChars: paperclipEnvNote.length + apiAccessNote.length,
-        heartbeatPromptChars: attemptRenderedPrompt.length,
       };
       const args = buildArgs(resumeSessionId, prompt);
       if (onMeta) {

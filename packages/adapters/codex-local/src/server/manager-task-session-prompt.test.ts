@@ -48,7 +48,7 @@ describe("managed Worker correction at the Direct Codex provider boundary", () =
     await execute({
       runId: "correction-test-run",
       agent: { id: "worker", companyId: "fixture", name: "Worker", adapterType: "codex_local", adapterConfig: {} },
-      config: { command: "codex", engine: "cli", env: { CODEX_HOME: codexHome }, promptTemplate: "Use the current task brief." },
+      config: { command: "codex", engine: "cli", env: { CODEX_HOME: codexHome } },
       runtime: { sessionId: resumed ? threadId : null, sessionDisplayId: resumed ? threadId : null,
         sessionParams: resumed ? { sessionId: threadId, codexHome, cwd } : null, taskKey: "worker-task" },
       context: {

@@ -7,7 +7,6 @@ function makeValues(overrides: Partial<CreateConfigValues> = {}): CreateConfigVa
     adapterType: "cursor_cloud",
     cwd: "",
     instructionsFilePath: "",
-    promptTemplate: "",
     model: "",
     thinkingEffort: "",
     chrome: false,
@@ -21,7 +20,6 @@ function makeValues(overrides: Partial<CreateConfigValues> = {}): CreateConfigVa
     envVars: "",
     envBindings: {},
     url: "",
-    bootstrapPrompt: "",
     payloadTemplateJson: "",
     workspaceStrategyType: "project_primary",
     workspaceBaseRef: "",
@@ -37,12 +35,10 @@ function makeValues(overrides: Partial<CreateConfigValues> = {}): CreateConfigVa
 }
 
 describe("buildCursorCloudConfig", () => {
-  it("persists schema values and top-level prompt fields", () => {
+  it("persists schema values, the model, and the instructions path", () => {
     const config = buildCursorCloudConfig(
       makeValues({
         instructionsFilePath: ".cursor/AGENTS.md",
-        promptTemplate: "hello {{agent.name}}",
-        bootstrapPrompt: "bootstrap",
         model: "gpt-5.4",
         adapterSchemaValues: {
           repoUrl: "https://github.com/paperclipai/paperclip.git",
@@ -55,8 +51,6 @@ describe("buildCursorCloudConfig", () => {
 
     expect(config).toMatchObject({
       instructionsFilePath: ".cursor/AGENTS.md",
-      promptTemplate: "hello {{agent.name}}",
-      bootstrapPromptTemplate: "bootstrap",
       model: "gpt-5.4",
       repoUrl: "https://github.com/paperclipai/paperclip.git",
       runtimeEnvType: "pool",

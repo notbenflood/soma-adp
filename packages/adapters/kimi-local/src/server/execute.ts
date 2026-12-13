@@ -38,13 +38,10 @@ import {
   readPaperclipIssueWorkModeFromContext,
   resolveLegacyPaperclipDesiredSkillNames,
   parseObject,
-  renderTemplate,
   hydrateFreshSessionHandoff,
   selectPaperclipPromptSections,
   selectInitialCommunicationGuidance,
   isPaperclipRecoveryWakePayload,
-  DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE,
 } from "@paperclipai/adapter-utils/server-utils";
 import {
   SANDBOX_INSTALL_COMMAND,
@@ -212,12 +209,6 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
   });
   const executionTargetIsRemote = adapterExecutionTargetIsRemote(executionTarget);
 
-  const promptTemplate = asString(
-    config.promptTemplate,
-    context.conversationMode === true
-      ? DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE
-      : DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
-  );
   const command = asString(config.command, "kimi");
   const model = asString(config.model, "").trim();
 
@@ -502,16 +493,6 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     return notes;
   })();
 
-  const bootstrapPromptTemplate = asString(config.bootstrapPromptTemplate, "");
-  const templateData = {
-    agentId: agent.id,
-    companyId: agent.companyId,
-    runId,
-    company: { id: agent.companyId },
-    agent,
-    run: { id: runId, source: "on_demand" },
-    context,
-  };
   const sessionHandoffNote = asString(context.paperclipSessionHandoffMarkdown, "").trim();
   const paperclipEnvNote = renderPaperclipEnvNote(env);
   const apiAccessNote = renderApiAccessNote(env);
@@ -546,37 +527,30 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       resumedSession: Boolean(resumeSessionId),
       includeCommunicationGuidance: false,
     });
-    const attemptBootstrapPrompt = !resumeSessionId && bootstrapPromptTemplate.trim().length > 0
-      ? renderTemplate(bootstrapPromptTemplate, templateData).trim()
-      : "";
     const attemptWakePrompt = attemptSections.wakePrompt;
-    const attemptRenderedPrompt = Boolean(resumeSessionId) && attemptWakePrompt.length > 0
+    const agentIdentity = Boolean(resumeSessionId) && attemptWakePrompt.length > 0
       || isPaperclipRecoveryWakePayload(context.paperclipWake)
       ? ""
-      : renderTemplate(promptTemplate, templateData);
-    const attemptBasePrompt = joinPromptSections([
-      instructionsPrefix,
-      attemptBootstrapPrompt,
-      attemptWakePrompt,
-      attemptSections.taskContextNote,
-      sessionHandoffNote,
-      paperclipEnvNote,
-      apiAccessNote,
-      attemptRenderedPrompt,
-    ]);
-    const prompt = joinPromptSections([
-      selectInitialCommunicationGuidance(context, { resumedSession: Boolean(resumeSessionId) }),
-      attemptBasePrompt,
-    ]);
+      : `You are agent ${agent.id} (${agent.name}).`;
+    const prompt = [
+      selectInitialCommunicationGuidance(context, { resumedSession: Boolean(resumeSessionId) }).trim(),
+      instructionsPrefix.trimEnd(),
+      joinPromptSections([
+        attemptWakePrompt,
+        attemptSections.taskContextNote,
+        sessionHandoffNote,
+        paperclipEnvNote,
+        apiAccessNote,
+        agentIdentity,
+      ]),
+    ].filter(Boolean).join("\n\n");
     const promptMetrics = {
       promptChars: prompt.length,
       instructionsChars: instructionsPrefix.length,
-      bootstrapPromptChars: attemptBootstrapPrompt.length,
       wakePromptChars: attemptWakePrompt.length,
       taskContextChars: attemptSections.taskContextNote.length,
       sessionHandoffChars: sessionHandoffNote.length,
       runtimeNoteChars: paperclipEnvNote.length + apiAccessNote.length,
-      heartbeatPromptChars: attemptRenderedPrompt.length,
     };
     const args = buildArgs(resumeSessionId, prompt);
     const invocationEnv = buildKimiHeadlessEnv(env);

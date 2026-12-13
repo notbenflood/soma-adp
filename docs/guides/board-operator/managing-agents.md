@@ -68,7 +68,7 @@ Agents can request to hire subordinates. When this happens, you'll see a `hire_a
 
 Edit an agent's configuration from the agent detail page:
 
-- **Adapter config** — change model, prompt template, working directory, environment variables
+- **Adapter config** — change model, working directory, and environment variables
 - **Heartbeat settings** — interval, cooldown, max concurrent runs, wake triggers
 - **Budget** — monthly spend limit
 

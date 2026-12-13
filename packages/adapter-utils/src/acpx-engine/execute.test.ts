@@ -922,13 +922,9 @@ describe("shared ACPX engine runtime behavior", () => {
     expect(resumedPrompt).toContain('"kind":"task_history_delta"');
   });
 
-  it.each([
-    ["claude", false], ["codex", false], ["claude", true], ["codex", true],
-  ] as const)("keeps %s ACP conversation policy on fresh, resumed, and reset turns (custom=%s)", async (agent, custom) => {
+  it.each(["claude", "codex"] as const)("keeps %s ACP conversation policy on fresh, resumed, and reset turns", async (agent) => {
     const root = await makeTempRoot();
-    const config = { agent, cwd: root, stateDir: path.join(root, "state"), mode: "persistent",
-      ...(custom ? { promptTemplate: "Custom agent instructions." } : {}),
-    };
+    const config = { agent, cwd: root, stateDir: path.join(root, "state"), mode: "persistent" };
     const chatDirective = "Chat mode: clarify goals and hand accepted plans off to ordinary project tasks.";
     const context = {
       conversationMode: true,
@@ -966,14 +962,14 @@ describe("shared ACPX engine runtime behavior", () => {
       expect(prompt).not.toContain("Create child issues");
       expect(prompt).not.toContain("Use child issues");
     }
-    expect(String(fresh.meta[0]?.prompt)).toContain(custom ? "Custom agent instructions." : "You are agent agent-1");
-    expect(String(reset.meta[0]?.prompt)).toContain(custom ? "Custom agent instructions." : "You are agent agent-1");
-    const ordinary = await runExecutor({ ...config, promptTemplate: "" }, { context: { ...context, conversationMode: false } });
+    expect(String(fresh.meta[0]?.prompt)).toContain("You are agent agent-1");
+    expect(String(reset.meta[0]?.prompt)).toContain("You are agent agent-1");
+    const ordinary = await runExecutor(config, { context: { ...context, conversationMode: false } });
     expect(String(ordinary.meta[0]?.prompt)).not.toContain("Execution contract:");
     expect(String(ordinary.meta[0]?.prompt)).toContain("Create child issues from the approved plan");
   });
 
-  it("uses only the guarded external-chat contract for a default ACPX prompt", async () => {
+  it("uses the guarded external-chat contract for ACPX turns", async () => {
     const { meta } = await runExecutor(
       { agent: "custom", agentCommand: "node ./fake-acp.js" },
       {
@@ -1025,7 +1021,7 @@ describe("shared ACPX engine runtime behavior", () => {
       "Leave durable progress in comments, documents, or work products",
     );
     expect(promptMetrics?.runtimeNoteChars).toBe(0);
-    expect(promptMetrics?.heartbeatPromptChars).toBe(0);
+    expect(prompt).not.toContain("You are agent agent-1");
   });
 
   it("keeps the authenticated API fallback when ACPX has no native wake reader", async () => {
@@ -1074,12 +1070,16 @@ describe("shared ACPX engine runtime behavior", () => {
     expect(prompt).toContain("Only fetch the API thread");
   });
 
-  it("preserves a configured agent prompt template on a guarded external-chat turn", async () => {
+  it("preserves the instructions file verbatim on a guarded external-chat turn", async () => {
+    const root = await makeTempRoot();
+    const instructionsFilePath = path.join(root, "AGENTS.md");
+    const instructions = "\n  Keep {{agent.id}} literal.\n\n";
+    await fs.writeFile(instructionsFilePath, instructions);
     const { meta } = await runExecutor(
       {
         agent: "custom",
         agentCommand: "node ./fake-acp.js",
-        promptTemplate: "Custom agent instruction for {{agent.id}}.",
+        instructionsFilePath,
       },
       {
         context: {
@@ -1109,7 +1109,7 @@ describe("shared ACPX engine runtime behavior", () => {
 
     const prompt = String(meta[0]?.prompt ?? "");
     expect(prompt).toContain("## External chat response contract");
-    expect(prompt).toContain("Custom agent instruction for agent-1.");
+    expect(prompt).toContain(instructions);
     expect(prompt).not.toContain(
       "Leave durable progress in comments, documents, or work products",
     );
