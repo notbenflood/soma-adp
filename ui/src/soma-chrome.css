@@ -9,6 +9,7 @@
   --soma-primary-foreground: #fafafa;
   --soma-accent: #e4e4e7;
   --soma-border: #e4e4e7;
+  --soma-composer-border: #ececf1;
   --soma-ring: var(--soma-primary);
 }
 
@@ -22,6 +23,7 @@
   --soma-primary-foreground: var(--soma-workspace-alt);
   --soma-accent: #434645;
   --soma-border: #252b2a;
+  --soma-composer-border: #2f3534;
   --soma-ring: #d4d4d8;
 }
 

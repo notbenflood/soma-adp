@@ -812,7 +812,7 @@ describe("TaskChatComposer", () => {
     expect(actions?.classList).not.toContain("mt-1");
   });
 
-  it("renders a light card shell while preserving the borderless dark treatment", () => {
+  it("keeps the composer outline and lift in both themes", () => {
     renderComposer({
       onAdd: async () => {},
       workMode: "planning",
@@ -831,12 +831,12 @@ describe("TaskChatComposer", () => {
     )!;
 
     expect(composer.classList).toContain("border");
-    expect(composer.classList).toContain("border-border");
+    expect(composer.classList).toContain("border-(--soma-composer-border)");
     expect(composer.classList).toContain("bg-card");
     expect(composer.classList).toContain("shadow-(--shadow-task-composer)");
-    expect(composer.classList).toContain("dark:border-0");
+    expect(composer.classList).not.toContain("dark:border-0");
     expect(composer.classList).toContain("dark:bg-muted");
-    expect(composer.classList).toContain("dark:shadow-none");
+    expect(composer.classList).not.toContain("dark:shadow-none");
     expect(composer.className).not.toContain("focus-within:ring");
     expect(mode.classList).toContain("rounded-full");
     expect(mode.getAttribute("aria-label")).toBe("Remove Plan mode");

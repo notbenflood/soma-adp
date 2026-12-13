@@ -1263,7 +1263,7 @@ export function TaskChatComposer({
       ) : null}
       {creation?.contextBar ? (
         <TaskChatComposerBar
-          className="flex h-11 min-w-0 items-center gap-2 px-2.5"
+          className="flex h-11 min-w-0 items-center gap-2 border-(--soma-composer-border) px-2.5 shadow-(--shadow-task-composer)"
           data-testid="task-chat-composer-context"
           role="group"
           aria-label="Task project and worktrees"
@@ -1273,7 +1273,7 @@ export function TaskChatComposer({
       ) : null}
       <div
         className={cn(
-        "paperclip-task-chat-composer rounded-(--radius-task-composer) border border-border bg-card p-(--sz-18px) shadow-(--shadow-task-composer) dark:border-0 dark:bg-muted dark:shadow-none",
+        "paperclip-task-chat-composer relative rounded-(--radius-task-composer) border border-(--soma-composer-border) bg-card p-(--sz-18px) shadow-(--shadow-task-composer) dark:bg-muted",
         mobile && "p-3",
       )}
         hidden={mobileQuestionOpen}

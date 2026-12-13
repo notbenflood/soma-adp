@@ -208,15 +208,6 @@ html,
 
   [data-mobile-task-draft] :is(.paperclip-task-chat-composer, [data-testid="task-chat-composer-context"]) {
     background-color: var(--mobile-composer-surface);
-    box-shadow: none;
-  }
-
-  [data-mobile-task-draft] .paperclip-task-chat-composer {
-    border-color: var(--mobile-card-active-border);
-  }
-
-  [data-mobile-task-draft] [data-testid="task-chat-composer-context"] {
-    border-color: transparent;
   }
 
   [data-mobile-task-draft] .paperclip-task-chat-composer .paperclip-mdxeditor [class*="_placeholder_"] {
@@ -253,10 +244,6 @@ html,
     [data-slot="card"][data-interactive]:hover {
       border-color: var(--mobile-card-active-border);
     }
-  }
-
-  .paperclip-task-chat-composer {
-    border-width: 1px;
   }
 }
 `}</style>;
