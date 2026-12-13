@@ -37,6 +37,7 @@ export function resolveCodexLocalCliPolicy(config: unknown, options: { networkAc
 }
 
 export const CODEX_LOCAL_FAST_MODE_SUPPORTED_MODELS = [
+  "gpt-6.3-astra",
   "gpt-6.2-astra",
   "gpt-6.2-sol",
   "gpt-6-astra",
@@ -97,6 +98,7 @@ export function codexLocalReasoningEffortsForModel(
 ): readonly CodexLocalReasoningEffort[] {
   const normalizedModel = normalizeCodexModel(model);
   switch (normalizedModel) {
+    case "gpt-6.3-astra":
     case "gpt-6.2-astra":
     case "gpt-6.2-sol":
     case "gpt-6-astra":
@@ -118,9 +120,11 @@ export function codexLocalReasoningEffortsForModel(
 // "The '<model>' model is not supported when using Codex with a ChatGPT account.", which reads
 // like an account problem when it is really a stale install, typically a sandbox image baked
 // before the catalog gained the model. Record the oldest stable release verified to work so the
-// Test and the remote runner can name the actual gap. Omit models with no verified floor; the
-// install pin in the runner and images is always at or above every floor listed here.
+// Test and the remote runner can name the actual gap. Omit models with no verified floor.
+// Configured executables and existing sandbox images may need separate upgrades.
 const CODEX_LOCAL_MODEL_MINIMUM_CLI_VERSIONS: Readonly<Record<string, string>> = {
+  // OpenAI's documented Codex CLI minimum, verified with a ChatGPT sign-in.
+  "gpt-6.3-astra": "0.177.1",
   // 0.156.1 and older are rejected (openai/codex#49396); 0.159.0 and 0.159.2 are accepted
   // (openai/codex#49464). No stable release between those was verified either way.
   "gpt-6.1-sol": "0.159.0",
@@ -194,6 +198,7 @@ export function isCodexLocalFastModeSupported(model: string | null | undefined):
 // then by decreasing capability inside each version, older models at the end. The server
 // returns this list as written and the model dropdown keeps its order.
 export const models = [
+  { id: "gpt-6.3-astra", label: "gpt-6.3-astra" },
   { id: "gpt-6.2-astra", label: "gpt-6.2-astra" },
   { id: "gpt-6.2-sol", label: "gpt-6.2-sol" },
   { id: "gpt-6.1-sol", label: "gpt-6.1-sol" },
