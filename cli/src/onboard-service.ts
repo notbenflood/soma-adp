@@ -206,7 +206,7 @@ const defaultDependencies: OnboardServiceDependencies = {
   ensureServiceShim: () => ensureServiceShim(),
   confirm: async () => {
     const answer = await p.confirm({
-      message: "Install Paperclip as a background service?",
+      message: "Install Soma ADP as a background service?",
       initialValue: true,
     });
     return !p.isCancel(answer) && answer === true;

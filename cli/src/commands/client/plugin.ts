@@ -327,7 +327,7 @@ export function registerPluginCommands(program: Command): void {
   addCommonClientOptions(
     plugin
       .command("init <packageName>")
-      .description("Scaffold a local Paperclip plugin project")
+      .description("Scaffold a local Soma ADP plugin project")
       .option("--output <dir>", "Directory to create the plugin folder in")
       .addOption(
         new Option("--template <template>", "Starter template")
