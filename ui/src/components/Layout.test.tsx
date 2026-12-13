@@ -89,8 +89,8 @@ vi.mock("./AppsSidebar", () => ({
 }));
 
 vi.mock("./AgentContextualSidebar", () => ({
-  AgentContextualSidebar: ({ agentRef }: { agentRef: string }) => (
-    <div>Agent sidebar {agentRef}</div>
+  AgentContextualSidebar: ({ agentRef, inline }: { agentRef: string; inline?: boolean }) => (
+    <div data-mobile-agent-sections={inline ? "" : undefined}>Agent sidebar {agentRef}</div>
   ),
 }));
 
@@ -610,6 +610,32 @@ describe("Layout", () => {
     const drawer = container.querySelector('[role="dialog"]');
     expect(drawer?.textContent).toContain("Company settings sidebar");
     expect(drawer?.querySelector('[data-slot="mobile-thread-header"]')?.textContent).toContain("Organization switcher");
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it("keeps the mobile project drawer and agent sections separate", async () => {
+    currentPathname = "/PAP/agents/briefing-analyst/runtime";
+    mockSidebarState.isMobile = true;
+    mockSidebarState.sidebarOpen = true;
+    const root = createRoot(container);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    await act(async () => {
+      renderLayoutView(root, queryClient);
+    });
+    await flushReact();
+
+    const drawer = container.querySelector("[data-mobile-sidebar]");
+    expect(drawer?.textContent).toContain("Main company nav");
+    expect(drawer?.textContent).not.toContain("Agent sidebar briefing-analyst");
+    const sections = container.querySelector("[data-mobile-agent-sections]");
+    expect(sections?.textContent).toContain("Agent sidebar briefing-analyst");
+    expect(drawer?.contains(sections)).toBe(false);
+    expect(Array.from(container.querySelectorAll("button")).some(button => button.textContent?.trim() === "Agent sections"))
+      .toBe(false);
 
     await act(async () => {
       root.unmount();
@@ -1286,14 +1312,20 @@ describe("Layout", () => {
     const footer = drawer.querySelector('[data-slot="mobile-sidebar-footer"]')!;
     const create = footer.querySelector<HTMLButtonElement>('[aria-label="New task"]')!;
     const search = footer.querySelector<HTMLButtonElement>('[aria-label="Search"]')!;
+    const inbox = footer.querySelector<HTMLButtonElement>('[aria-label="Inbox"]')!;
     expect(drawer.querySelectorAll('[aria-label="New task"]')).toHaveLength(1);
     expect(create.querySelector(".lucide-plus")).not.toBeNull();
     expect(drawer.querySelectorAll('[aria-label="Search"]')).toHaveLength(1);
+    expect(drawer.querySelectorAll('[aria-label="Inbox"]')).toHaveLength(1);
+    expect(inbox.querySelector(".lucide-inbox")).not.toBeNull();
     await act(async () => create.click());
     expect(mockOpenNewIssue).toHaveBeenCalledOnce();
     expect(mockSetSidebarOpen).toHaveBeenLastCalledWith(false);
     await act(async () => search.click());
     expect(mockNavigate).toHaveBeenLastCalledWith("/search");
+    expect(mockSetSidebarOpen).toHaveBeenLastCalledWith(false);
+    await act(async () => inbox.click());
+    expect(mockNavigate).toHaveBeenLastCalledWith("/inbox");
     expect(mockSetSidebarOpen).toHaveBeenLastCalledWith(false);
     await act(async () => root.unmount());
   });

@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
   BookOpen,
-  CircleHelp,
   LogOut,
   Settings,
   type LucideIcon,
@@ -154,7 +153,7 @@ export function SidebarAccountMenu({
     !hidesCompanyPage(hiddenSettings, "company.invites");
   const [internalOpen, setInternalOpen] = useState(false);
   const { isMobile, setSidebarOpen, collapsed, peeking } = useSidebar();
-  const rail = collapsed && !peeking && !forceExpanded;
+  const rail = !isMobile && collapsed && !peeking && !forceExpanded;
   const open = controlledOpen ?? internalOpen;
   const stagingCommit = useStagingCommit(open);
   const setOpen = onOpenChange ?? setInternalOpen;
@@ -182,12 +181,12 @@ export function SidebarAccountMenu({
   }
 
   return (
-    <div data-sidebar-layer="base" data-slot="sidebar-account-footer" className={cn("bg-border/50 py-2 dark:bg-muted", rail ? "px-3" : "px-2")}>
+    <div data-sidebar-layer="base" data-slot="sidebar-account-footer" className={cn("bg-border/50 py-2 dark:bg-muted", isMobile ? "px-1" : rail ? "px-3" : "px-2")}>
       {showLocalAppUpdates && !isCloud && <LocalAppUpdateNotice rail={rail} />}
       <Popover open={open} onOpenChange={setOpen}>
         {/* Anchor the full native footer row, including the Settings gear. */}
         <PopoverAnchor asChild>
-          <div className={cn("flex items-center gap-0.5", rail && "flex-col")}>
+          <div className={cn("flex items-center", isMobile ? "justify-evenly" : "gap-0.5", rail && "flex-col")}>
             <PopoverTrigger asChild>
               <button
                 type="button"
@@ -212,9 +211,6 @@ export function SidebarAccountMenu({
                     <BarChart3 className="size-5" aria-hidden="true" />
                   </Link>
                 ) : null}
-                <a href={DOCS_URL} target="_blank" rel="noreferrer" aria-label="Help" className={cn(mobileFooterControl, "ml-auto")}>
-                  <CircleHelp className="size-5" aria-hidden="true" />
-                </a>
               </>
             ) : null}
             {selectedCompanyId && hiddenSettingsLoaded ? (

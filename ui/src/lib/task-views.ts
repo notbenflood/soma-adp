@@ -94,21 +94,6 @@ export function taskViewPath(key: TaskViewKey): string {
   return `/issues?${TASK_VIEW_PARAM}=${key}`;
 }
 
-/** Inbox tab → view key, for redirecting the retired `/inbox/*` URLs. */
-const VIEW_BY_INBOX_TAB: Record<InboxTab, TaskViewKey> = {
-  mine: "mine",
-  unread: "mine",
-  blocked: "blocked",
-  recent: "recent",
-  all: "everything",
-};
-
-export function taskViewForInboxTab(tab: string | null | undefined): TaskViewKey {
-  return (tab && tab in VIEW_BY_INBOX_TAB)
-    ? VIEW_BY_INBOX_TAB[tab as InboxTab]
-    : DEFAULT_TASK_VIEW;
-}
-
 export function loadLastTaskView(): TaskViewKey {
   try {
     return normalizeTaskViewKey(window.localStorage.getItem(TASK_LAST_VIEW_KEY)) ?? DEFAULT_TASK_VIEW;

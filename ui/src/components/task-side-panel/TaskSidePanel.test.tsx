@@ -208,6 +208,27 @@ describe("TaskSidePanel", () => {
     expect(options.some((item) => item.textContent?.includes("Artifacts"))).toBe(true);
   });
 
+  it("opens the mobile tab picker in the panel without focusing search", async () => {
+    fixture.documents = [issueDocument("report", "Report")];
+    await render(panel({ mobile: true, streamlinedTabs: true }));
+    const add = container.querySelector<HTMLButtonElement>('button[aria-label="Open a new tab"]')!;
+    add.focus();
+    await act(async () => add.click());
+
+    const picker = container.querySelector("[data-mobile-tab-picker]")!;
+    expect(picker.querySelector('[data-slot="command-list"]')).not.toBeNull();
+    expect(document.activeElement).not.toBe(picker.querySelector("input"));
+    expect(container.querySelector("[data-side-panel-content-viewport]")?.classList.contains("hidden")).toBe(true);
+
+    const report = Array.from(picker.querySelectorAll<HTMLElement>('[role="option"]'))
+      .find(option => option.textContent?.includes("Report"));
+    expect(report).toBeDefined();
+    await act(async () => report?.click());
+
+    expect(container.querySelector("[data-mobile-tab-picker]")).toBeNull();
+    expect(container.querySelector("[data-side-panel-content-viewport]")?.textContent).toContain("Document report");
+  });
+
   it("opens, deduplicates, switches and closes text attachment tabs", async () => {
     const onAttachmentOpened = vi.fn();
     await render(panel({ openAttachment: { id: "file-1", title: "AGENTS.md", requestId: 1 }, onAttachmentOpened }));

@@ -52,6 +52,7 @@ export function SidePanelMobileTabs({ tabs, activeTabId, onActiveTabChange, onCl
           </Button>
         </PopoverTrigger>
         <PopoverContent
+          disablePortal
           aria-label="Open tabs"
           align="start"
           className="w-(--side-panel-mobile-tabs-width) max-w-(--radix-popover-content-available-width) p-2"

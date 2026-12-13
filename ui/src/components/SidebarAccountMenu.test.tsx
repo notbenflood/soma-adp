@@ -739,8 +739,16 @@ describe("SidebarAccountMenu", () => {
       expect(container.querySelector('[aria-label="Share feedback"]')).toBeNull();
       expect(document.querySelector('[data-slot="popover-content"] a[href="/company/settings"]')).toBeNull();
       expect(gear?.parentElement?.classList.contains("flex-col")).toBe(mode === "rail");
-      if (mode !== "rail") { expect(container.firstElementChild?.classList).toContain("px-2"); expect(gear?.parentElement?.classList).not.toContain("px-2"); }
-      if (mode === "mobile") { await act(async () => gear?.click()); expect(mockSetSidebarOpen).toHaveBeenCalledWith(false); }
+      if (mode !== "rail") {
+        expect(container.firstElementChild?.classList).toContain(mode === "mobile" ? "px-1" : "px-2");
+        expect(gear?.parentElement?.classList).not.toContain("px-2");
+      }
+      if (mode === "mobile") {
+        expect(anchor?.classList).toContain("justify-evenly");
+        expect(anchor?.querySelector('[aria-label="Help"]')).toBeNull();
+        await act(async () => gear?.click());
+        expect(mockSetSidebarOpen).toHaveBeenCalledWith(false);
+      }
     }
     footerState.companyId = null;
     await act(async () => root.render(<QueryClientProvider client={client}><TooltipProvider><AccountMenu /></TooltipProvider></QueryClientProvider>));

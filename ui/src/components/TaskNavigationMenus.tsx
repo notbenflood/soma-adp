@@ -284,14 +284,13 @@ const navigationIcons = { Tasks: CircleCheck, Audit: History, Approvals: Clipboa
 export function NativeTaskNavigationLinks({ model }: { model: Pick<TaskNavigationModel, "companyId" | "workItems" | "createTask" | "canManage"> }) {
   const { isMobile } = useSidebar();
   const [open, setOpen] = useSidebarSectionOpen("work", model.companyId);
+  if (isMobile) return null;
   return <div data-slot="task-navigation-links" className="flex flex-col gap-0.5"><button className="flex items-center gap-2.5 mx-2 rounded-lg px-2 py-1.5 text-(length:--text-compact) font-medium text-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" disabled={!model.canManage} onClick={() => model.createTask()}><Plus className="h-4 w-4" aria-hidden="true" />New task</button>
     <SidebarNavItem to="/search" label="Search" icon={Search} />
-    {!isMobile ? <SidebarNavItem to="/issues" label={GLOBAL_TASK_SURFACE_LABEL} icon={CircleCheck} /> : null}
-    {!isMobile ? (
-      <SidebarSection label="Work" controlsPosition="end" caretAlwaysVisible collapsible={{ open, onOpenChange: setOpen }}>
-        {projectTaskWorkItems(model.workItems).map(item => <SidebarNavItem key={item.href} to={item.href} label={item.label} icon={navigationIcons[item.label as keyof typeof navigationIcons] ?? CircleDot} />)}
-      </SidebarSection>
-    ) : null}
+    <SidebarNavItem to="/issues" label={GLOBAL_TASK_SURFACE_LABEL} icon={CircleCheck} />
+    <SidebarSection label="Work" controlsPosition="end" caretAlwaysVisible collapsible={{ open, onOpenChange: setOpen }}>
+      {projectTaskWorkItems(model.workItems).map(item => <SidebarNavItem key={item.href} to={item.href} label={item.label} icon={navigationIcons[item.label as keyof typeof navigationIcons] ?? CircleDot} />)}
+    </SidebarSection>
     </div>;
 }
 export function NativeTaskNavigationHeader(options: Parameters<NonNullable<TaskNavigationModel["sectionHeader"]>>[0]) {

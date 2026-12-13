@@ -1,6 +1,7 @@
 import { MobileSidebar } from "./MobileSidebar";
-import { Plus, Search } from "lucide-react";
+import { ChevronDown, Inbox, Plus, Search } from "lucide-react";
 import { Button } from "./ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { isNewTaskRoute } from "@/lib/mobile-launch";
 import { useVisualViewport } from "@/hooks/useMobileEntityPickerViewportStyle";
 import { useTrackSettingsReturnLocation } from "@/hooks/useSettingsReturnLocation";
@@ -218,12 +219,17 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
       </ContextualSidebarFrame>
     )
   ) : null;
-  const secondarySidebar = isAgentChatRoute ? <AgentConversationsSidebar /> : shellRoute.builtInContextualSurface === "agent" && agentId ? (
-    <AgentContextualSidebar agentRef={agentId} />
+  const contextualAgentRef = shellRoute.builtInContextualSurface === "agent" ? agentId : undefined;
+  const secondarySidebar = isAgentChatRoute ? <AgentConversationsSidebar /> : contextualAgentRef ? (
+    <AgentContextualSidebar agentRef={contextualAgentRef} inline={isMobile} />
   ) : shellRoute.builtInContextualSurface === "routine" && routineId ? (
     <SetupWizardSidebarOutlet><RoutineContextualSidebar routineId={routineId} /></SetupWizardSidebarOutlet>
   ) : sharedSecondarySidebar;
   const hasSecondarySidebar = secondarySidebar != null;
+  const mobileSectionLabel = isAgentChatRoute ? "Chats"
+    : shellRoute.builtInContextualSurface === "routine" ? "Routine sections"
+    : isAppsRoute || isToolsRoute ? "App sections"
+    : routeSidebarSlot?.displayName ?? "Sections";
   const keepsPrimarySidebar = !isCompanySettingsRoute && hasSecondarySidebar && (
     Boolean(companyNavigationSlot)
     || isAgentChatRoute
@@ -648,12 +654,25 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                     >
                       <Search className="size-5" aria-hidden="true" />
                     </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-11 shrink-0 text-muted-foreground"
+                      aria-label="Inbox"
+                      onClick={() => {
+                        setSidebarOpen(false);
+                        navigate("/inbox");
+                      }}
+                    >
+                      <Inbox className="size-5" aria-hidden="true" />
+                    </Button>
                   </>
                 }
               />
             }
           >
-            {hasSecondarySidebar ? (
+            {isCompanySettingsRoute && hasSecondarySidebar ? (
               <SecondarySidebar>{secondarySidebar}</SecondarySidebar>
             ) : (
               <Sidebar showCompanyMenu={false}>{sidebarSections}</Sidebar>
@@ -702,6 +721,26 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
             )}
           >
             <BreadcrumbBar />
+            {isMobile && contextualAgentRef ? secondarySidebar : null}
+            {isMobile && !isCompanySettingsRoute && !contextualAgentRef && hasSecondarySidebar ? (
+              <Popover key={location.pathname}>
+                <div className="border-b border-border px-4">
+                  <PopoverTrigger asChild>
+                    <Button type="button" variant="ghost" className="min-h-11 max-w-full gap-2 px-2 text-sm">
+                      <span className="truncate">{mobileSectionLabel}</span>
+                      <ChevronDown className="size-4" aria-hidden />
+                    </Button>
+                  </PopoverTrigger>
+                </div>
+                <PopoverContent
+                  align="start"
+                  aria-label={mobileSectionLabel}
+                  className="h-(--radix-popover-content-available-height) max-h-(--sz-320px) max-w-(--radix-popover-content-available-width) overflow-hidden p-0"
+                >
+                  <SecondarySidebar>{secondarySidebar}</SecondarySidebar>
+                </PopoverContent>
+              </Popover>
+            ) : null}
           </div>
           <div className={cn(
             isMobile && !fillMobileViewport ? "block" : "flex flex-1 min-h-0",

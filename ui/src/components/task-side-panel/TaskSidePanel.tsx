@@ -18,6 +18,7 @@ import {
 } from "@paperclipai/shared";
 import {
   Activity,
+  ArrowLeft,
   BookOpen,
   Box,
   FileCode2,
@@ -58,6 +59,7 @@ import {
   type SidePanelTabsState,
 } from "@/components/side-panel";
 import { Button } from "@/components/ui/button";
+import { MobileThreadHeader } from "@/components/MobileThreadHeader";
 import {
   FILE_VIEWER_NAVIGATE_OPTIONS,
   getCurrentFileViewerSearch,
@@ -319,6 +321,8 @@ export function TaskSidePanel({
   const [launcherOpen, setLauncherOpen] = useState(restoredRef.current?.launcherOpen ?? false);
   const [paneHeaderSlot, setPaneHeaderSlot] = useState<HTMLElement | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const mobileAddButtonRef = useRef<HTMLButtonElement>(null);
+  const mobilePickerBackRef = useRef<HTMLButtonElement>(null);
   const scrollPositionsRef = useRef(new Map<string, number>());
   const userInteractedRef = useRef(restoredRef.current?.userInteracted ?? false);
   const autoPlanHandledRef = useRef(restoredRef.current?.autoPlanHandled ?? false);
@@ -553,11 +557,11 @@ export function TaskSidePanel({
   }, [controller.activeTabId]);
 
   useEffect(() => {
-    if (activeTab) return;
+    if (activeTab || mobile) return;
     window.requestAnimationFrame(() => {
       bodyRef.current?.querySelector<HTMLInputElement>('input[aria-label="Search tabs and resources…"]')?.focus();
     });
-  }, [activeTab]);
+  }, [activeTab, mobile]);
 
   function closeTab(tabId: string) {
     markInteracted();
@@ -672,8 +676,14 @@ export function TaskSidePanel({
     return sections;
   }, [activityAvailable, relatedWorkAvailable, combineTasks, issue.id, conversationAgentId, taskCount, taskLabel, tasksTab?.hasError, controller.tabs, documents, fileTabsEnabled, hasSubtasksTab, hasPinnedPlan, planDocument, recentFilesQuery.data, recentFilesQuery.isError, recentFilesQuery.isLoading, showRelatedTasks]);
 
+  function closeMobileLauncher() {
+    setLauncherOpen(false);
+    window.requestAnimationFrame(() => mobileAddButtonRef.current?.focus());
+  }
+
   function selectLauncherItem(item: SidePanelLauncherItem) {
     markInteracted();
+    if (mobile) closeMobileLauncher();
     if (item.id === "properties") controller.openTab(taskPanelPropertiesTab());
     else if (item.id === "subtasks") {
       subtasksDismissedRef.current = false;
@@ -684,7 +694,7 @@ export function TaskSidePanel({
     }
     else if (item.id === "artifacts") controller.openTab(taskPanelArtifactsTab());
     else if (item.id === "activity" || item.id === "related-work") {
-      captureScroll();
+      if (!mobile) captureScroll();
       controller.openTab(item.id === "activity" ? taskPanelActivityTab() : taskPanelRelatedWorkTab());
       if (viewer.state || viewer.browse) viewer.close();
     }
@@ -709,7 +719,25 @@ export function TaskSidePanel({
     }
   }
 
-  const launcherControl = (
+  const mobileLauncherVisible = mobile && (launcherOpen || !activeTab);
+  const launcherControl = mobile ? (
+    <Button
+      ref={mobileAddButtonRef}
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="size-(--sz-44px) shrink-0 text-muted-foreground"
+      aria-label="Open a new tab"
+      aria-expanded={mobileLauncherVisible}
+      onClick={() => {
+        captureScroll();
+        setLauncherOpen(true);
+        window.requestAnimationFrame(() => mobilePickerBackRef.current?.focus());
+      }}
+    >
+      <Plus aria-hidden />
+    </Button>
+  ) : (
     <SidePanelLauncher
       sections={launcherSections}
       onSelect={selectLauncherItem}
@@ -723,9 +751,7 @@ export function TaskSidePanel({
           size="icon-sm"
           className={cn(
             "shrink-0 text-muted-foreground hover:text-foreground focus-visible:text-foreground",
-            mobile
-              ? "size-(--sz-44px) rounded-md"
-              : streamlinedTabs
+            streamlinedTabs
               ? "h-(--side-panel-tab-height) w-(--side-panel-tab-height) rounded-md"
               : "h-(--side-panel-tab-height) w-(--side-panel-tab-height) rounded-(--side-panel-control-radius)",
           )}
@@ -875,25 +901,50 @@ export function TaskSidePanel({
       <ArtifactUploadButton onUpload={artifactUploads.upload} />
     </div>
   ) : null}</>;
+  const mobileClose = onRequestClose ? (
+    <Button variant="ghost" size="icon" className="size-(--sz-44px) shrink-0" aria-label="Close side panel" onClick={onRequestClose}>
+      <X aria-hidden />
+    </Button>
+  ) : null;
   return (
     <ArtifactDropzone enabled={canUploadArtifacts} target={paneHeaderSlot?.closest<HTMLElement>("[data-presentation]")} onUpload={artifactUploads.upload}>
     <div className="flex h-full min-h-0 flex-col">
       <span className="sr-only" role="status" aria-live="polite">{artifactUploads.announcement}</span>
-      {paneHeaderSlot ? createPortal(header, paneHeaderSlot) : (
+      {mobile ? (
+        <MobileThreadHeader>
+          {mobileLauncherVisible ? (
+            <>
+              {activeTab ? (
+                <Button
+                  ref={mobilePickerBackRef}
+                  variant="ghost"
+                  size="icon"
+                  className="size-(--sz-44px) shrink-0"
+                  aria-label="Back to open tab"
+                  onClick={closeMobileLauncher}
+                >
+                  <ArrowLeft aria-hidden />
+                </Button>
+              ) : null}
+              <h2 className="min-w-0 flex-1 truncate text-sm font-medium">Add a tab</h2>
+            </>
+          ) : header}
+          {mobileClose}
+        </MobileThreadHeader>
+      ) : paneHeaderSlot ? createPortal(header, paneHeaderSlot) : (
         <div className={cn(
           "flex h-(--side-panel-header-height) shrink-0 items-center gap-1 px-2",
           streamlinedTabs && "border-b border-border",
         )}>
           {header}
-          {onRequestClose ? (
-            mobile ? (
-              <Button variant="ghost" size="icon" className="size-(--sz-44px) shrink-0" aria-label="Close side panel" onClick={onRequestClose}>
-                <X aria-hidden />
-              </Button>
-            ) : <SidePanelToggleButton open onToggle={onRequestClose} />
-          ) : null}
+          {onRequestClose ? <SidePanelToggleButton open onToggle={onRequestClose} /> : null}
         </div>
       )}
+      {mobileLauncherVisible ? (
+        <div data-mobile-tab-picker="" className="min-h-0 flex-1">
+          <SidePanelLauncher sections={launcherSections} onSelect={selectLauncherItem} presentation="mobile" />
+        </div>
+      ) : null}
       <div
         ref={bodyRef}
         data-side-panel-content-viewport="true"
@@ -903,6 +954,7 @@ export function TaskSidePanel({
         aria-labelledby={activeTab ? `side-panel-tab-${activeTab.id}` : undefined}
         className={cn(
           "min-h-0 flex-1",
+          mobileLauncherVisible && "hidden",
           contentMode === "full-bleed" ? "overflow-hidden" : "overflow-auto",
           contentMode !== "full-bleed" && "scrollbar-while-scrolling",
           contentMode === "padded" && "p-4",

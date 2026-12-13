@@ -360,9 +360,26 @@ describe("ProjectDetail", () => {
     await act(async()=>{root=createRoot(container);render();});await act(async()=>{await new Promise(resolve=>setTimeout(resolve,0));await new Promise(resolve=>setTimeout(resolve,0));});
     const shell=container.querySelector('[data-testid="shell"]')!;
     expect(shell.querySelector('[data-slot="project-title-navigation"]')).not.toBeNull();expect(container.querySelector('main [data-slot="project-title-navigation"]')).toBeNull();expect(container.querySelectorAll('[data-slot="project-title-navigation"]')).toHaveLength(1);expect(container.querySelectorAll('[role="tablist"]')).toHaveLength(1);
-    expect(shell.querySelector('a[href="/projects"]')).not.toBeNull();
-    for(const token of ["text-sm","font-semibold","uppercase","tracking-wider","text-foreground"])expect(shell.querySelector('a[href="/projects"]')?.classList.contains(token)).toBe(true);expect(!!shell.querySelector('[aria-label="Open sidebar"]')).toBe(mobile);
-    await act(async()=>[...shell.querySelectorAll<HTMLButtonElement>("button")].find(button=>button.textContent==="Budget")!.click());expect(mockNavigate).toHaveBeenCalledWith("/projects/project-1/budget");
+    const projectsLink = shell.querySelector('a[href="/projects"]');
+    const mobileSections = container.querySelector('[data-slot="mobile-project-sections"]');
+    if (mobile) {
+      expect(projectsLink).toBeNull();
+      expect(shell.querySelector('[role="tablist"]')).toBeNull();
+      expect(mobileSections?.querySelector('[role="tablist"]')).not.toBeNull();
+    } else {
+      expect(projectsLink).not.toBeNull();
+      for (const token of ["text-sm", "font-semibold", "uppercase", "tracking-wider", "text-foreground"]) {
+        expect(projectsLink?.classList.contains(token)).toBe(true);
+      }
+      expect(mobileSections).toBeNull();
+    }
+    expect(Boolean(shell.querySelector('[aria-label="Open sidebar"]'))).toBe(mobile);
+    const sectionHost = mobile ? mobileSections : shell;
+    const budgetTab = Array.from(sectionHost?.querySelectorAll<HTMLButtonElement>("button") ?? [])
+      .find(button => button.textContent === "Budget");
+    expect(budgetTab).toBeDefined();
+    await act(async () => budgetTab?.click());
+    expect(mockNavigate).toHaveBeenCalledWith("/projects/project-1/budget");
     mockCompanyContext.selectedCompanyId="company-2";await act(async()=>render());expect(shell.querySelector('[data-slot="project-title-navigation"]')).toBeNull();
     mockCompanyContext.selectedCompanyId="company-1";mockLocation.pathname="/issues/task";await act(async()=>render(false));expect(shell.querySelector('[data-slot="project-title-navigation"]')).toBeNull();expect(container.querySelectorAll('[role="tablist"]')).toHaveLength(0);
   });

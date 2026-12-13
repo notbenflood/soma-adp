@@ -1,7 +1,7 @@
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Download, ScrollText, ShieldAlert } from "lucide-react";
+import { Download, ScrollText, ShieldAlert, SlidersHorizontal } from "lucide-react";
 import type { Agent, CaseWorkflowTransition } from "@paperclipai/shared";
 import { Link, useCaseHref } from "@/lib/router";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Identity } from "@/components/Identity";
 import { cn, relativeTime } from "@/lib/utils";
 import { queryKeys } from "@/lib/queryKeys";
@@ -79,6 +80,8 @@ export interface AuditFeedProps {
   lockedEntity?: { type: string; id: string; label?: string };
   /** Hide the section header/description (the AgentDetail tab supplies its own chrome). */
   hideHeader?: boolean;
+  /** Put filters in a sheet when space is limited. */
+  compact?: boolean;
   /**
    * Controlled feed mode. Supplying `onModeChange` turns on the mode toggle for
    * callers that hold `audit:view_agent_actions`; without it the feed stays in
@@ -283,14 +286,14 @@ function AuditRow({
   );
 }
 
-/** The permission-denied / upsell state shown when the caller lacks the grant. */
+/** The permission-denied state shown when the caller lacks the grant. */
 function AuditUpsell() {
   return (
     <Card>
       <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
         <ShieldAlert className="h-10 w-10 text-muted-foreground/50" />
         <div>
-          <p className="text-sm font-medium text-foreground">Agent audit is a Paperclip Enterprise view</p>
+          <p className="text-sm font-medium text-foreground">Agent audit requires additional access</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
             The agent audit log gives you a searchable, exportable record of everything your agents
             did — every comment, task change, approval, and run — with the responsible person for
@@ -310,6 +313,7 @@ export function AuditFeed({
   lockedRunId,
   lockedEntity,
   hideHeader,
+  compact = false,
   mode,
   onModeChange,
   actionDomain: controlledActionDomain,
@@ -344,6 +348,10 @@ export function AuditFeed({
     setLocalEntityId(next);
     setEntityIdDraft(next);
     onEntityIdChange?.(next);
+  };
+  const commitEntityId = () => {
+    const next = entityIdDraft.trim();
+    if (next !== entityId) setEntityId(next);
   };
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
@@ -555,6 +563,157 @@ export function AuditFeed({
     return <AuditUpsell />;
   }
 
+  const modeToggle = showModeToggle ? (
+    <Tabs value={resolvedMode} onValueChange={(value) => onModeChange?.(value as AuditFeedMode)}>
+      <TabsList aria-label="Activity scope">
+        <TabsTrigger value="all">Activity</TabsTrigger>
+        <TabsTrigger
+          value="agents"
+          disabled={accessTier === "basic"}
+          title={accessTier === "basic" ? "Agent Actions requires audit access" : undefined}
+        >
+          Agent Actions
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  ) : null;
+
+  const filterControls = (
+    <>
+      {canUseAdvancedControls && !lockedAgentId && !lockedRunId ? (
+        <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
+          <span>Agent</span>
+          <Select value={agent} onValueChange={setAgent}>
+            <SelectTrigger className="w-full md:w-40">
+              <SelectValue placeholder="Agent" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All agents</SelectItem>
+              {(agents.data ?? []).map((a) => (
+                <SelectItem key={a.id} value={a.id}>
+                  {a.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
+      ) : null}
+      {canUseAdvancedControls ? (
+        <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
+          <span>Responsible user</span>
+          <Select value={responsibleUser} onValueChange={setResponsibleUser}>
+            {/* Wide enough for "All responsible users" — w-44 truncated it. */}
+            <SelectTrigger className="w-full md:w-52">
+              <SelectValue placeholder="Responsible user" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All responsible users</SelectItem>
+              {(userDirectory.data?.users ?? []).map((u) => (
+                <SelectItem key={u.principalId} value={u.principalId}>
+                  {u.user?.name ?? u.user?.email ?? u.principalId.slice(0, 8)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
+      ) : null}
+      <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
+        <span>Action</span>
+        <Select value={actionDomain} onValueChange={setActionDomain}>
+          <SelectTrigger className="w-full md:w-40">
+            <SelectValue placeholder="Action" />
+          </SelectTrigger>
+          <SelectContent>
+            {ACTION_DOMAINS.map((d) => (
+              <SelectItem key={d.value} value={d.value}>
+                {d.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+      {!lockedEntity ? (
+        <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
+          <span>Entity</span>
+          <Select value={entityType} onValueChange={setEntityType}>
+            <SelectTrigger className="w-full md:w-40">
+              <SelectValue placeholder="Entity" />
+            </SelectTrigger>
+            <SelectContent>
+              {ENTITY_TYPES.map((e) => (
+                <SelectItem key={e.value} value={e.value}>
+                  {e.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
+      ) : null}
+      {!lockedEntity && entityType === "case" ? (
+        <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
+          <span>Case</span>
+          <Input
+            type="search"
+            aria-label="Case ID or identifier"
+            placeholder="CAS-C1"
+            value={entityIdDraft}
+            onChange={event => {
+              setEntityIdDraft(event.target.value);
+              if (!event.target.value) setEntityId("");
+            }}
+            onBlur={commitEntityId}
+            onKeyDown={event => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commitEntityId();
+              }
+            }}
+            className="w-full font-mono md:w-44"
+          />
+        </label>
+      ) : null}
+      <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
+        <span>From</span>
+        <Input
+          type="date"
+          aria-label="From date"
+          value={dateFrom}
+          max={dateTo || undefined}
+          onChange={(e) => setDateFrom(e.target.value)}
+          className="w-full md:w-36"
+        />
+      </label>
+      <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
+        <span>To</span>
+        <Input
+          type="date"
+          aria-label="To date"
+          value={dateTo}
+          min={dateFrom || undefined}
+          onChange={(e) => setDateTo(e.target.value)}
+          className="w-full md:w-36"
+        />
+      </label>
+      {hasActiveFilters ? (
+        <Button variant="ghost" size="sm" onClick={clearFilters}>
+          Clear filters
+        </Button>
+      ) : null}
+      {canUseAdvancedControls ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="md:ml-auto"
+          onClick={handleExport}
+          disabled={exporting || feed.isLoading || items.length === 0}
+        >
+          <Download className="mr-1.5 h-4 w-4" />
+          {exporting ? "Exporting…" : "Export CSV"}
+        </Button>
+      ) : null}
+    </>
+  );
+
   return (
     <div className="space-y-4">
       {!hideHeader ? (
@@ -570,20 +729,42 @@ export function AuditFeed({
         </div>
       ) : null}
 
-      {showModeToggle ? (
-        <Tabs value={resolvedMode} onValueChange={(value) => onModeChange?.(value as AuditFeedMode)}>
-          <TabsList aria-label="Activity scope">
-            <TabsTrigger value="all">Activity</TabsTrigger>
-            <TabsTrigger
-              value="agents"
-              disabled={accessTier === "basic"}
-              title={accessTier === "basic" ? "Agent Actions requires audit access" : undefined}
+      {compact ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {modeToggle}
+          <Sheet onOpenChange={(open) => {
+            if (!open && !lockedEntity && entityType === "case") commitEntityId();
+          }}>
+            <SheetTrigger asChild>
+              <Button
+                type="button"
+                variant={hasActiveFilters ? "secondary" : "outline"}
+                className="h-11"
+                aria-label={hasActiveFilters ? "Filters, active" : "Filters"}
+              >
+                <SlidersHorizontal className="size-4" aria-hidden />
+                Filters
+              </Button>
+            </SheetTrigger>
+            <SheetContent
+              side="bottom"
+              aria-describedby={undefined}
+              showCloseButton={false}
+              className="max-h-(--sz-85vh) gap-0 rounded-t-xl pb-(--sz-safe-bottom)"
             >
-              Agent Actions
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      ) : null}
+              <SheetHeader className="border-b border-border">
+                <SheetTitle>Activity filters</SheetTitle>
+              </SheetHeader>
+              <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4">
+                {filterControls}
+              </div>
+              <SheetFooter className="border-t border-border">
+                <SheetClose asChild><Button type="button">Done</Button></SheetClose>
+              </SheetFooter>
+            </SheetContent>
+          </Sheet>
+        </div>
+      ) : modeToggle}
 
       {hasLockedScope ? (
         <div className="border-y border-border px-1 py-2 text-xs text-muted-foreground">
@@ -597,139 +778,11 @@ export function AuditFeed({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-end gap-3 border-y border-border py-3">
-        {canUseAdvancedControls && !lockedAgentId && !lockedRunId ? (
-          <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
-            <span>Agent</span>
-            <Select value={agent} onValueChange={setAgent}>
-              <SelectTrigger className="w-40">
-                <SelectValue placeholder="Agent" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All agents</SelectItem>
-                {(agents.data ?? []).map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-        ) : null}
-        {canUseAdvancedControls ? (
-          <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
-            <span>Responsible user</span>
-            <Select value={responsibleUser} onValueChange={setResponsibleUser}>
-              {/* Wide enough for "All responsible users" — w-44 truncated it. */}
-              <SelectTrigger className="w-52">
-                <SelectValue placeholder="Responsible user" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All responsible users</SelectItem>
-                {(userDirectory.data?.users ?? []).map((u) => (
-                  <SelectItem key={u.principalId} value={u.principalId}>
-                    {u.user?.name ?? u.user?.email ?? u.principalId.slice(0, 8)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-        ) : null}
-        <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
-          <span>Action</span>
-          <Select value={actionDomain} onValueChange={setActionDomain}>
-            <SelectTrigger className="w-40">
-              <SelectValue placeholder="Action" />
-            </SelectTrigger>
-            <SelectContent>
-              {ACTION_DOMAINS.map((d) => (
-                <SelectItem key={d.value} value={d.value}>
-                  {d.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-        {!lockedEntity ? (
-          <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
-            <span>Entity</span>
-            <Select value={entityType} onValueChange={setEntityType}>
-              <SelectTrigger className="w-40">
-                <SelectValue placeholder="Entity" />
-              </SelectTrigger>
-              <SelectContent>
-                {ENTITY_TYPES.map((e) => (
-                  <SelectItem key={e.value} value={e.value}>
-                    {e.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-        ) : null}
-        {!lockedEntity && entityType === "case" ? (
-          <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
-            <span>Case</span>
-            <Input
-              type="search"
-              aria-label="Case ID or identifier"
-              placeholder="CAS-C1"
-              value={entityIdDraft}
-              onChange={event => {
-                setEntityIdDraft(event.target.value);
-                if (!event.target.value) setEntityId("");
-              }}
-              onBlur={() => setEntityId(entityIdDraft.trim())}
-              onKeyDown={event => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  setEntityId(entityIdDraft.trim());
-                }
-              }}
-              className="w-44 font-mono"
-            />
-          </label>
-        ) : null}
-        <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
-          <span>From</span>
-          <Input
-            type="date"
-            aria-label="From date"
-            value={dateFrom}
-            max={dateTo || undefined}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="w-36"
-          />
-        </label>
-        <label className="grid gap-1 text-(length:--text-micro) font-medium text-muted-foreground">
-          <span>To</span>
-          <Input
-            type="date"
-            aria-label="To date"
-            value={dateTo}
-            min={dateFrom || undefined}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="w-36"
-          />
-        </label>
-        {hasActiveFilters ? (
-          <Button variant="ghost" size="sm" onClick={clearFilters}>
-            Clear filters
-          </Button>
-        ) : null}
-        {canUseAdvancedControls ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="ml-auto"
-            onClick={handleExport}
-            disabled={exporting || feed.isLoading || items.length === 0}
-          >
-            <Download className="mr-1.5 h-4 w-4" />
-            {exporting ? "Exporting…" : "Export CSV"}
-          </Button>
-        ) : null}
-      </div>
+      {!compact ? (
+        <div className="flex flex-wrap items-end gap-3 border-y border-border py-3">
+          {filterControls}
+        </div>
+      ) : null}
 
       {recoveringFromAccessDowngrade || fallingBackToAllActivity ? (
         <Card>
@@ -805,7 +858,7 @@ export function AuditFeed({
       ) : null}
 
       <p className="text-xs text-muted-foreground">
-        Recorded by Paperclip — entries can't be edited. Sensitive values are never stored.
+        Recorded by Soma. Entries are read-only. Sensitive values are never stored.
       </p>
     </div>
   );

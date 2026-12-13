@@ -29,6 +29,7 @@ Open `/projects`, create a project, and enter its overview or Issues view.
 ### `repository-settings`
 
 Open `/projects/:projectId/configuration` and its repository/workspace settings.
+On mobile, the section picker below the project name opens Configuration, Tasks, and the other available sections.
 Workspace storage shows the inherited installed default and allows an explicit
 provider or Core/local choice. Conflicting defaults remain visible for repair.
 
