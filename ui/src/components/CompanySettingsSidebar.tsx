@@ -25,13 +25,12 @@ import type { PluginRecord } from "@paperclipai/shared";
 import { sidebarBadgesApi } from "@/api/sidebarBadges";
 import { pluginsApi } from "@/api/plugins";
 import { ApiError } from "@/api/client";
-import { Navigate, NavLink } from "@/lib/router";
+import { NavLink } from "@/lib/router";
 import { INSTANCE_SETTINGS_PATH_PREFIX } from "@/lib/instance-settings";
 import { MOBILE_SIDEBAR_PARAM } from "@/lib/mobile-launch";
 import { SIDEBAR_SCROLL_RESET_STATE } from "@/lib/navigation-scroll";
 import { queryKeys } from "@/lib/queryKeys";
 import { useCompany } from "@/context/CompanyContext";
-import { useSidebar } from "@/context/SidebarContext";
 import { useCloudInstance } from "@/hooks/useCloudInstance";
 import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import { usePluginSlots } from "@/plugins/slots";
@@ -51,11 +50,6 @@ function isSandboxProviderOnly(plugin: PluginRecord): boolean {
   const drivers = plugin.manifestJson.environmentDrivers ?? [];
   if (drivers.length === 0) return false;
   return drivers.every((d) => d.kind === "sandbox_provider");
-}
-
-export function MobileSettingsNavigation() {
-  const { isMobile } = useSidebar();
-  return isMobile ? <CompanySettingsSidebar asPage /> : <Navigate to="/company/settings" replace />;
 }
 
 export function CompanySettingsSidebar({ asPage = false }: { asPage?: boolean }) {
