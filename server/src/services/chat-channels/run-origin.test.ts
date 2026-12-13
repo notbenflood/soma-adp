@@ -1,21 +1,29 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { agents, chatConversations, chatEndpoints, chatMessageLinks, companies, createDb, heartbeatRuns, issueComments, issues, runIdentityContexts, toolApplications, toolConnections } from "@paperclipai/db";
+import { agentWakeupRequests, agents, chatConversations, chatEndpoints, chatMessageLinks, closeRegisteredClients, companies, createDb, heartbeatRuns, issueComments, issues, runIdentityContexts, toolApplications, toolConnections } from "@paperclipai/db";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { boundRunIssueId, boundRunIssueIdSql } from "../run-task-binding.js";
 import { chatRunSourceMessageId } from "./run-origin.js";
 
-const support = await getEmbeddedPostgresTestSupport();
+const externalTestDatabaseUrl = process.env.PAPERCLIP_TEST_DATABASE_URL?.trim();
+const support = externalTestDatabaseUrl ? { supported: true } : await getEmbeddedPostgresTestSupport();
 (support.supported ? describe : describe.skip)("channel task provenance", () => {
-  let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
+  let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | undefined;
   let db: ReturnType<typeof createDb>;
 
   beforeAll(async () => {
-    database = await startEmbeddedPostgresTestDatabase("paperclip-channel-origin-");
-    db = createDb(database.connectionString);
+    if (externalTestDatabaseUrl) {
+      db = createDb(externalTestDatabaseUrl);
+    } else {
+      database = await startEmbeddedPostgresTestDatabase("paperclip-channel-origin-");
+      db = createDb(database.connectionString);
+    }
   }, 30_000);
-  afterAll(async () => { await database?.cleanup(); }, 60_000);
+  afterAll(async () => {
+    if (externalTestDatabaseUrl) await closeRegisteredClients(externalTestDatabaseUrl);
+    await database?.cleanup();
+  }, 60_000);
 
   async function fixture() {
     const [company] = await db.insert(companies).values({ name: "Channel continuation", issuePrefix: randomUUID().slice(0, 8) }).returning();
@@ -172,6 +180,47 @@ const support = await getEmbeddedPostgresTestSupport();
 
     await db.update(issueComments).set({ authorUserId: "different-user" }).where(eq(issueComments.id, boardMessage.id));
     await expect(chatRunSourceMessageId(db, f.run, options)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("requires the original board creation receipt even when the Manager delegates from a later run", async () => {
+    const f = await fixture();
+    const [manager] = await db.insert(agents).values({
+      companyId: f.company.id, name: "Manager", role: "manager", adapterType: "codex_local",
+    }).returning();
+    const [parent] = await db.insert(issues).values({
+      companyId: f.company.id, title: "Native parent", assigneeAgentId: manager!.id,
+      createdByUserId: "requester", responsibleUserId: "requester",
+    }).returning();
+    const [parentRun] = await db.insert(heartbeatRuns).values({
+      companyId: f.company.id, agentId: manager!.id, nativeIssueId: parent!.id,
+      status: "succeeded", responsibleUserId: "requester", invocationSource: "assignment",
+      contextSnapshot: { source: "issue.create" },
+    }).returning();
+    await db.update(runIdentityContexts).set({ runId: parentRun!.id, messageId: null })
+      .where(eq(runIdentityContexts.id, f.origin.id));
+    const [continuedRun] = await db.insert(heartbeatRuns).values({
+      companyId: f.company.id, agentId: manager!.id, nativeIssueId: parent!.id,
+      status: "succeeded", responsibleUserId: "requester", invocationSource: "automation",
+    }).returning();
+    const [continuedOrigin] = await db.insert(runIdentityContexts).values({
+      companyId: f.company.id, runId: continuedRun!.id, revision: 1, parentContextId: f.origin.id,
+      responsibleUserId: "requester", cause: "continuation", correlationId: "dispatch",
+    }).returning();
+    await db.update(runIdentityContexts).set({ parentContextId: continuedOrigin!.id })
+      .where(eq(runIdentityContexts.id, f.context.id));
+    await db.update(issues).set({ parentId: parent!.id }).where(eq(issues.id, f.issue.id));
+    const options = { provider: "github" } as const;
+    await expect(chatRunSourceMessageId(db, f.run, options)).rejects.toMatchObject({
+      status: 403, details: { code: "chat_run_provenance_denied" },
+    });
+
+    const [creationWake] = await db.insert(agentWakeupRequests).values({
+      companyId: f.company.id, agentId: manager!.id, runId: parentRun!.id,
+      source: "assignment", reason: "issue_assigned", requestedByActorType: "user",
+      requestedByActorId: "requester", payload: { issueId: parent!.id, mutation: "create" },
+    }).returning();
+    await db.update(heartbeatRuns).set({ wakeupRequestId: creationWake!.id }).where(eq(heartbeatRuns.id, parentRun!.id));
+    expect(await chatRunSourceMessageId(db, f.run, options)).toBeNull();
   });
 
   it.each(["task", "agent", "company", "requester", "missing-parent", "pending-parent", "pending-current", "cycle"])(

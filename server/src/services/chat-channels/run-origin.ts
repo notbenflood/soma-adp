@@ -1,6 +1,9 @@
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { chatConversations, chatEndpoints, chatMessageLinks, heartbeatRuns, issueComments, issues, runIdentityContexts, type Db } from "@paperclipai/db";
+import {
+  agentWakeupRequests, chatConversations, chatEndpoints, chatMessageLinks, heartbeatRuns,
+  issueComments, issues, runIdentityContexts, type Db,
+} from "@paperclipai/db";
 import type { ChatProvider } from "@paperclipai/shared";
 import { forbidden } from "../../errors.js";
 import { readAddressedInteractionWake } from "../addressed-interaction-wake.js";
@@ -26,6 +29,47 @@ type Options = {
 
 export function chatRunSourceMessageId(db: Db, run: Run, options: Options = {}): Promise<string | null> {
   return resolveChatRunSourceMessageId(db, run, options, new Set(), false);
+}
+
+async function hasBoardTaskCreationOrigin(db: Db, run: Run, originRunId: string): Promise<boolean> {
+  const issueId = boundRunIssueId(run);
+  const userId = run.responsibleUserId;
+  if (!issueId || !userId) return false;
+
+  const [receipt] = await db.select({ id: agentWakeupRequests.id })
+    .from(heartbeatRuns)
+    .innerJoin(agentWakeupRequests, and(
+      eq(agentWakeupRequests.id, heartbeatRuns.wakeupRequestId),
+      eq(agentWakeupRequests.runId, heartbeatRuns.id),
+      eq(agentWakeupRequests.companyId, heartbeatRuns.companyId),
+      eq(agentWakeupRequests.agentId, heartbeatRuns.agentId),
+    ))
+    .innerJoin(issues, and(
+      eq(issues.id, issueId),
+      eq(issues.companyId, heartbeatRuns.companyId),
+      eq(issues.createdByUserId, userId),
+      eq(issues.originKind, "manual"),
+      isNull(issues.createdByAgentId),
+      isNull(issues.originIdentityContextId),
+    ))
+    .where(and(
+      eq(heartbeatRuns.id, originRunId),
+      eq(heartbeatRuns.companyId, run.companyId),
+      eq(heartbeatRuns.agentId, run.agentId),
+      eq(heartbeatRuns.responsibleUserId, userId),
+      eq(boundRunIssueIdSql(), issueId),
+      eq(heartbeatRuns.invocationSource, "assignment"),
+      sql`${heartbeatRuns.contextSnapshot}->>'source' = 'issue.create'`,
+      eq(agentWakeupRequests.source, "assignment"),
+      eq(agentWakeupRequests.reason, "issue_assigned"),
+      eq(agentWakeupRequests.requestedByActorType, "user"),
+      eq(agentWakeupRequests.requestedByActorId, userId),
+      sql`${agentWakeupRequests.payload}->>'issueId' = ${issueId}`,
+      sql`${agentWakeupRequests.payload}->>'mutation' = 'create'`,
+      sql`${agentWakeupRequests.payload}->>'wakeCommentId' is null`,
+    )).limit(1);
+
+  return receipt !== undefined;
 }
 
 async function resolveChatRunSourceMessageId(
@@ -81,7 +125,14 @@ async function resolveChatRunSourceMessageId(
       legacyMessageId = null;
     }
     if (!origin.parentContextId) {
-      if (requireBoardOrigin && !verifiedBoardMessageSeen) throw chatRunProvenanceDenied("Chat tools cannot be inherited by another task");
+      if (requireBoardOrigin && !verifiedBoardMessageSeen) {
+        // A request made in New Task begins with a description. Verify its
+        // assignment receipt before treating it as a native origin with no chat authority.
+        if (legacyMessageId !== null || !(await hasBoardTaskCreationOrigin(db, run, origin.runId))) {
+          throw chatRunProvenanceDenied("Chat tools cannot be inherited by another task");
+        }
+        return null;
+      }
       return legacyMessageId;
     }
     if (seen.has(origin.id)) throw chatRunProvenanceDenied("Chat source provenance could not be verified");
