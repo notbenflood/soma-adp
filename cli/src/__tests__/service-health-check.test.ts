@@ -22,26 +22,26 @@ let previousPaperclipHome: string | undefined;
 let previousServiceManaged: string | undefined;
 
 beforeEach(() => {
-  previousPaperclipHome = process.env.PAPERCLIP_HOME;
-  previousServiceManaged = process.env.PAPERCLIP_SERVICE_MANAGED;
-  process.env.PAPERCLIP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "paperclip-service-restart-"));
+  previousPaperclipHome = process.env.SOMA_ADP_HOME;
+  previousServiceManaged = process.env.SOMA_ADP_SERVICE_MANAGED;
+  process.env.SOMA_ADP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "paperclip-service-restart-"));
 });
 
 afterEach(() => {
-  if (previousPaperclipHome === undefined) delete process.env.PAPERCLIP_HOME;
-  else process.env.PAPERCLIP_HOME = previousPaperclipHome;
-  if (previousServiceManaged === undefined) delete process.env.PAPERCLIP_SERVICE_MANAGED;
-  else process.env.PAPERCLIP_SERVICE_MANAGED = previousServiceManaged;
+  if (previousPaperclipHome === undefined) delete process.env.SOMA_ADP_HOME;
+  else process.env.SOMA_ADP_HOME = previousPaperclipHome;
+  if (previousServiceManaged === undefined) delete process.env.SOMA_ADP_SERVICE_MANAGED;
+  else process.env.SOMA_ADP_SERVICE_MANAGED = previousServiceManaged;
 });
 
 function managerFixture(active = true) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "paperclip-service-doctor-"));
-  const definitionPath = path.join(root, "paperclipai.service");
+  const definitionPath = path.join(root, "soma-adp.service");
   fs.writeFileSync(definitionPath, "unit");
   return {
     platform: "systemd" as const,
     instanceId: "default",
-    serviceName: "paperclipai.service",
+    serviceName: "soma-adp.service",
     definitionPath,
     renderDefinition: () => "unit",
     install: vi.fn(async () => ({ changed: false })),
@@ -51,7 +51,7 @@ function managerFixture(active = true) {
     restart: vi.fn(async () => undefined),
     status: vi.fn(async () => ({
       platform: "systemd" as const,
-      serviceName: "paperclipai.service",
+      serviceName: "soma-adp.service",
       installed: true,
       active,
       enabled: true,
@@ -65,7 +65,7 @@ function managerFixture(active = true) {
 
 describe("service health doctor checks", () => {
   it("skips live service checks during the managed unit's own activation", async () => {
-    process.env.PAPERCLIP_SERVICE_MANAGED = "1";
+    process.env.SOMA_ADP_SERVICE_MANAGED = "1";
     const detect = vi.fn();
     const probe = vi.fn();
     await expect(serviceHealthChecks(config, { detect, probe })).resolves.toEqual([]);
@@ -102,7 +102,7 @@ describe("service health doctor checks", () => {
   });
 
   it("reclaims restart locks left by terminated processes", async () => {
-    const lockPath = path.join(process.env.PAPERCLIP_HOME!, "instances", "default", "hot-restart.lock");
+    const lockPath = path.join(process.env.SOMA_ADP_HOME!, "instances", "default", "hot-restart.lock");
     fs.mkdirSync(path.dirname(lockPath), { recursive: true });
     fs.writeFileSync(lockPath, "424242:stale-token\n");
     const callback = vi.fn(async () => "restarted");
@@ -170,7 +170,7 @@ describe("service runtime shim awareness", () => {
     return {
       platform: "launchd" as const,
       instanceId: "default",
-      serviceName: "ing.paperclip.paperclipai",
+      serviceName: "com.soma.adp",
       definitionPath: "/tmp/nonexistent-definition.plist",
       renderDefinition: () => "plist",
       install: vi.fn(async () => ({ changed: false })),
@@ -180,7 +180,7 @@ describe("service runtime shim awareness", () => {
       restart: vi.fn(async () => undefined),
       status: vi.fn(async () => ({
         platform: "launchd" as const,
-        serviceName: "ing.paperclip.paperclipai",
+        serviceName: "com.soma.adp",
         installed: true,
         active: false,
         enabled: true,
@@ -201,7 +201,7 @@ describe("service runtime shim awareness", () => {
     const runtime = results.find((r) => r.name === "Service runtime");
     expect(runtime?.status).toBe("fail");
     expect(runtime?.message).toContain("no executable exists at");
-    expect(runtime?.repairHint).toContain("paperclipai install");
+    expect(runtime?.repairHint).toContain("soma-adp install");
   });
 
   it("diagnoses against the executable recorded in the definition, not the current env", async () => {
@@ -217,8 +217,8 @@ describe("service runtime shim awareness", () => {
     expect(shimPresent).toHaveBeenCalledWith("/custom/bin/paperclipai");
     expect(runtime?.message).toContain("/custom/bin/paperclipai");
     expect(runtime?.repairHint).toContain("/custom/bin/paperclipai");
-    expect(runtime?.repairHint).toContain("unset PAPERCLIP_SHIM_PATH");
-    expect(runtime?.repairHint).toContain("`paperclipai install` followed by `paperclipai service install`");
+    expect(runtime?.repairHint).toContain("unset SOMA_ADP_SHIM_PATH");
+    expect(runtime?.repairHint).toContain("`soma-adp install` followed by `soma-adp service install`");
   });
 
   it("attributes a healthy foreign responder instead of reporting Healthy", async () => {
@@ -229,7 +229,7 @@ describe("service runtime shim awareness", () => {
     });
     const healthResult = results.find((r) => r.name === "Service health");
     expect(healthResult?.status).toBe("warn");
-    expect(healthResult?.message).toContain("but not from ing.paperclip.paperclipai");
+    expect(healthResult?.message).toContain("but not from com.soma.adp");
     const runtime = results.find((r) => r.name === "Service runtime");
     expect(runtime?.message).toContain("serving another Paperclip process");
   });

@@ -21,7 +21,7 @@ import {
   sql,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import {
   createDurableChatWakeupRequest,
   assertDurableChatWakeupReceipt,
@@ -46,15 +46,15 @@ import {
   issueThreadInteractions,
   issueQuestionResponseDeliveries,
   issues,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import type {
   ChatProvider,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   isAgentStatusInvokable,
   CHAT_PROVIDERS,
   isUuidLike,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 import {
   nativeFailedRunRetryStateIsSafe,

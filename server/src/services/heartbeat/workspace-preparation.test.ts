@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { captureDirectorySnapshot, directorySnapshotSha256, serializeDirectorySnapshot } from "@paperclipai/adapter-utils/workspace-restore-merge";
-import type { AdapterExecutionTarget } from "@paperclipai/adapter-utils/execution-target";
-import { agents, companies, createDb, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS, environmentLeases, executionWorkspaces, executionWorkspaceRepositoryAccess, heartbeatRuns, issues, issueAccessGrants, plugins, projects, projectWorkspaces, type Db } from "@paperclipai/db";
+import { captureDirectorySnapshot, directorySnapshotSha256, serializeDirectorySnapshot } from "@soma-adp/adapter-utils/workspace-restore-merge";
+import type { AdapterExecutionTarget } from "@soma-adp/adapter-utils/execution-target";
+import { agents, companies, createDb, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS, environmentLeases, executionWorkspaces, executionWorkspaceRepositoryAccess, heartbeatRuns, issues, issueAccessGrants, plugins, projects, projectWorkspaces, type Db } from "@soma-adp/db";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
@@ -23,7 +23,7 @@ import { nativeRuntimeContextFixture } from "../native-runtime/runtime-context.t
 import * as managedRepositoryCheckout from "../managed-repository-checkout.js";
 import { isolatedRemoteSourcePath } from "../isolated-remote-workspace-source.js";
 import { cleanupExecutionWorkspaceArtifacts } from "../workspace-runtime.js";
-import { buildProjectMentionHref } from "@paperclipai/shared";
+import { buildProjectMentionHref } from "@soma-adp/shared";
 import { trace } from "@opentelemetry/api";
 import { effectiveProjectWorkspacePolicy } from "../project-workspace-provider.js";
 import { resolveExecutionWorkspaceMode, buildExecutionWorkspaceAdapterConfig } from "../execution-workspace-policy.js";
@@ -41,7 +41,7 @@ describe.skipIf(!support.supported)("heartbeat workspace preparation boundary", 
 
   beforeAll(async () => {
     home = await mkdtemp(join(tmpdir(), "paperclip-workspace-preparation-"));
-    vi.stubEnv("PAPERCLIP_HOME", home);
+    vi.stubEnv("SOMA_ADP_HOME", home);
     database = await startEmbeddedPostgresTestDatabase("paperclip-workspace-preparation");
     db = createDb(database.connectionString);
     await db.execute(sql`set client_min_messages = warning`);
@@ -432,7 +432,7 @@ describe.skipIf(!support.supported)("heartbeat workspace preparation boundary", 
 
   it("prepares, reuses, and reopens a selected source containing an inaccessible private worktree", async () => {
     const { input, source, issue } = await fixture(true);
-    vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", "enforce");
+    vi.stubEnv("SOMA_ADP_ISSUE_PRIVACY_MODE", "enforce");
     const [privateIssue] = await db.insert(issues).values({ companyId: issue.companyId,
       title: "Private historical task", visibility: "private", projectId: issue.projectId }).returning();
     const privateCwd = join(source, "private-work");
@@ -576,8 +576,8 @@ describe.skipIf(!support.supported)("heartbeat workspace preparation boundary", 
 
   it.each([true, false])("forwards only same-company plugin project IDs without staging (remote enabled: %s)", async enabled => {
     const { input, issue, envOrchestrator } = await fixture();
-    vi.stubEnv("PAPERCLIP_MULTI_PROJECT_WORKSPACE_SYNC", "true");
-    vi.stubEnv("PAPERCLIP_MULTI_PROJECT_WORKSPACE_SYNC_REMOTE", String(enabled));
+    vi.stubEnv("SOMA_ADP_MULTI_PROJECT_WORKSPACE_SYNC", "true");
+    vi.stubEnv("SOMA_ADP_MULTI_PROJECT_WORKSPACE_SYNC_REMOTE", String(enabled));
     input.agent = { ...input.agent, adapterType: "paperclip_runner" };
     input.environment.selectedEnvironmentForConfig = { ...input.environment.localEnvironment, driver: "plugin" };
     const [foreignCompany] = await db.insert(companies).values({ name: "Foreign project references", issuePrefix: "FOR" }).returning();
@@ -599,8 +599,8 @@ describe.skipIf(!support.supported)("heartbeat workspace preparation boundary", 
       }));
       await expect(access(unavailableCwd)).rejects.toMatchObject({ code: "ENOENT" });
     } finally {
-      vi.stubEnv("PAPERCLIP_MULTI_PROJECT_WORKSPACE_SYNC", "true");
-      vi.stubEnv("PAPERCLIP_MULTI_PROJECT_WORKSPACE_SYNC_REMOTE", "true");
+      vi.stubEnv("SOMA_ADP_MULTI_PROJECT_WORKSPACE_SYNC", "true");
+      vi.stubEnv("SOMA_ADP_MULTI_PROJECT_WORKSPACE_SYNC_REMOTE", "true");
     }
   });
 
@@ -679,8 +679,8 @@ describe.skipIf(!support.supported)("heartbeat workspace preparation boundary", 
   });
 
   it("rejects a configured sibling copy when its source disappears before publication", async () => {
-    const previousPrivacyMode = process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
-    vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", "enforce");
+    const previousPrivacyMode = process.env.SOMA_ADP_ISSUE_PRIVACY_MODE;
+    vi.stubEnv("SOMA_ADP_ISSUE_PRIVACY_MODE", "enforce");
     try {
       const { input, source, issue } = await fixture(true);
       const sibling = source + "-private-sibling";
@@ -717,7 +717,7 @@ describe.skipIf(!support.supported)("heartbeat workspace preparation boundary", 
       await db.delete(issueAccessGrants).where(eq(issueAccessGrants.issueId, privateIssue.id));
 
     } finally {
-      vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", previousPrivacyMode);
+      vi.stubEnv("SOMA_ADP_ISSUE_PRIVACY_MODE", previousPrivacyMode);
     }
   });
 

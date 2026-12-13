@@ -71,7 +71,7 @@ async function importFreshSentryWithGateOpen() {
 }
 
 beforeEach(() => {
-  vi.stubEnv("PAPERCLIP_SENTRY_RUN_FAILURES", "unexpected");
+  vi.stubEnv("SOMA_ADP_SENTRY_RUN_FAILURES", "unexpected");
   delete process.env[DSN_ENV];
   delete process.env[FRONTEND_DSN_ENV];
   delete process.env[BACKEND_DSN_ENV];
@@ -93,8 +93,8 @@ afterEach(() => {
 describe("captureRunFailure", () => {
   it.each([undefined, "off", "true", "invalid"])("keeps ordinary server errors enabled while run reporting is disabled: %s", async mode => {
     const { sentryModule, captureException } = await importFreshSentryWithGateOpen();
-    vi.stubEnv("PAPERCLIP_SENTRY_RUN_FAILURES", mode);
-    if (mode === undefined) delete process.env.PAPERCLIP_SENTRY_RUN_FAILURES;
+    vi.stubEnv("SOMA_ADP_SENTRY_RUN_FAILURES", mode);
+    if (mode === undefined) delete process.env.SOMA_ADP_SENTRY_RUN_FAILURES;
     sentryModule.captureRunFailure(baseEvent());
     const error = new Error("ordinary server failure");
     sentryModule.captureException(error);
@@ -103,7 +103,7 @@ describe("captureRunFailure", () => {
 
   it("provides authenticated run references and groups repeated causes without leaking scope", async () => {
     const { sentryModule, captureException } = await importFreshSentryWithGateOpen();
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "https://paperclip.example.com");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "https://paperclip.example.com");
     const event = baseEvent({ companyId: "company", agentId: "agent", taskId: null,
       diagnostics: { execution: { failurePhase: "setup", originalFailureCode: "tool_name_collision" }, adapter: {}, provider: {}, exceptions: [], truncatedFields: [] } });
     sentryModule.captureRunFailure(event);
@@ -123,7 +123,7 @@ describe("captureRunFailure", () => {
 
   it.each([undefined, "invalid", "ftp://example.com", "https://user:password@example.com", "https://example.com?token=private", "https://example.com/#private", "https://example.com/private"])("omits unsafe or absent instance URLs: %s", async value => {
     const { sentryModule, captureException } = await importFreshSentryWithGateOpen();
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", value);
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", value);
     sentryModule.captureRunFailure(baseEvent({ companyId: "company", agentId: "agent" }));
     const context = captureException.mock.calls[0]![1]!.contexts.paperclip;
     expect(context).toHaveProperty("runPath");

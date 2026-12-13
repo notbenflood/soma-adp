@@ -9,7 +9,7 @@ import {
   externalObjects,
   toolApplications,
   toolConnections,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { eq } from "drizzle-orm";
 import { githubConnectionEventService } from "../services/github-connection-events.js";
 import { subscribeCompanyLiveEvents } from "../services/live-events.js";
@@ -92,7 +92,7 @@ describeEmbeddedPostgres("GitHub connection event delivery", () => {
           repositoryCount: 3,
           repositorySelection: "selected",
           installationIds: ["101"],
-          installationOwnerLogins: ["paperclipai"],
+          installationOwnerLogins: ["soma-adp"],
           repositories: [{ id: "203", fullName: "paperclipai/removed", installationId: "101" }],
           webhookHealth: "pending",
         },
@@ -270,7 +270,7 @@ describeEmbeddedPostgres("GitHub connection event delivery", () => {
           repositoryCount: 3,
           repositorySelection: "selected",
           installationIds: ["101"],
-          installationOwnerLogins: ["paperclipai"],
+          installationOwnerLogins: ["soma-adp"],
           repositories: [{ id: "203", fullName: "paperclipai/removed", installationId: "101" }],
           webhookHealth: "pending",
         },

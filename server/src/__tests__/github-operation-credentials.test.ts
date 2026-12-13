@@ -23,8 +23,8 @@ import {
   toolConnectionInstalls,
   toolConnections,
   userSecretDefinitions,
-} from "@paperclipai/db";
-import { LOW_TRUST_REVIEW_PRESET } from "@paperclipai/shared";
+} from "@soma-adp/db";
+import { LOW_TRUST_REVIEW_PRESET } from "@soma-adp/shared";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
@@ -57,7 +57,7 @@ const support = await getEmbeddedPostgresTestSupport();
       db: ReturnType<typeof createDb>;
     beforeAll(async () => {
       vi.stubEnv(
-        "PAPERCLIP_AGENT_JWT_SECRET",
+        "SOMA_ADP_AGENT_JWT_SECRET",
         "test-github-broker-signing-secret",
       );
       database = await startEmbeddedPostgresTestDatabase(

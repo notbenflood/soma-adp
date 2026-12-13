@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import type { Approval } from "@paperclipai/shared";
+import type { Approval } from "@soma-adp/shared";
 import {
   addCommonClientOptions,
   apiPath,

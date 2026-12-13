@@ -10,7 +10,7 @@ import {
   or,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   agentWakeupRequests,
@@ -18,7 +18,7 @@ import {
   chatEndpoints,
   chatMessageLinks,
   issues,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 
 import { isUniqueViolation } from "../../../db-errors.js";
 

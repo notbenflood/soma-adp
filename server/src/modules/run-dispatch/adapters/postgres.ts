@@ -7,7 +7,7 @@ import { isManagerTaskSessionExcluded } from "../../../services/manager-task-ses
 import { ISSUE_BLOCKERS_RESOLVED_WAKE_REASON } from "../../../services/issue-dependency-wakeups.js";
 import { hasPendingTaskDecision } from "../../../services/task-status-reconciliation.js";
 import { and, asc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import {
   agentWakeupRequests,
   agents,
@@ -20,8 +20,8 @@ import {
   issues,
   nativeRunFinalizations,
   projects,
-} from "@paperclipai/db";
-import { ISSUE_DISPOSITION_REPAIR_RETRY_REASON } from "@paperclipai/shared";
+} from "@soma-adp/db";
+import { ISSUE_DISPOSITION_REPAIR_RETRY_REASON } from "@soma-adp/shared";
 import { withAccountingTransaction } from "../../../services/accounting-transaction.js";
 import type { ActivityPublication } from "../../../services/activity-log.js";
 import { parseObject } from "../../../adapters/utils.js";

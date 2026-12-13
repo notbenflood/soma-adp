@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { agentWakeupRequests, agents, chatConversations, chatEndpoints, chatMessageLinks, closeRegisteredClients, companies, createDb, heartbeatRuns, issueComments, issues, routineRuns, routines, runIdentityContexts, toolApplications, toolConnections } from "@paperclipai/db";
+import { agentWakeupRequests, agents, chatConversations, chatEndpoints, chatMessageLinks, closeRegisteredClients, companies, createDb, heartbeatRuns, issueComments, issues, routineRuns, routines, runIdentityContexts, toolApplications, toolConnections } from "@soma-adp/db";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { boundRunIssueId, boundRunIssueIdSql } from "../run-task-binding.js";
 import { chatRunSourceMessageId } from "./run-origin.js";
 
-const externalTestDatabaseUrl = process.env.PAPERCLIP_TEST_DATABASE_URL?.trim();
+const externalTestDatabaseUrl = process.env.SOMA_ADP_TEST_DATABASE_URL?.trim();
 const support = externalTestDatabaseUrl ? { supported: true } : await getEmbeddedPostgresTestSupport();
 (support.supported ? describe : describe.skip)("channel task provenance", () => {
   let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | undefined;

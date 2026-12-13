@@ -21,7 +21,7 @@ import { companies } from "./companies.js";
 import { heartbeatRuns } from "./heartbeat_runs.js";
 import { projectWorkspaces } from "./project_workspaces.js";
 import { executionWorkspaces } from "./execution_workspaces.js";
-import type { IssueReviewPolicy, IssueUnblockDescriptor, SourceTrustMetadata, TaskIntroduction, TaskWorkspaceIntent, TaskWorkspacePendingSelection } from "@paperclipai/shared";
+import type { IssueReviewPolicy, IssueUnblockDescriptor, SourceTrustMetadata, TaskIntroduction, TaskWorkspaceIntent, TaskWorkspacePendingSelection } from "@soma-adp/shared";
 
 export const issues = pgTable(
   "issues",

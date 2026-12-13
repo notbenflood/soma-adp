@@ -1,6 +1,6 @@
 import { guardPersistentLocalLease, type PersistentLocalLeaseSnapshot } from "./persistent-local-lease-guard.js";
 import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
-import { environmentLeases, heartbeatRuns, issues, nativeRunFinalizations, type Db } from "@paperclipai/db";
+import { environmentLeases, heartbeatRuns, issues, nativeRunFinalizations, type Db } from "@soma-adp/db";
 import { conflict } from "../errors.js";
 import { readRunCancellation } from "./run-cancellation.js";
 import { readProcessStartedAt } from "./hot-restart.js";

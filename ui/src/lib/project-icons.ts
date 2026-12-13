@@ -53,7 +53,7 @@ import {
   PROJECT_SHARP_SQUARE,
   type ProjectIconName,
   type ProjectImageName,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 export const PROJECT_ICONS: Record<ProjectIconName, LucideIcon> = {
   folder: Folder,

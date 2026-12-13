@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ISSUE_STATUSES, type Issue } from "@paperclipai/shared";
+import { ISSUE_STATUSES, type Issue } from "@soma-adp/shared";
 import { ApiError } from "@/api/client";
 import { issuesApi } from "@/api/issues";
 import { isTerminalTaskStatus } from "@/lib/issue-status";

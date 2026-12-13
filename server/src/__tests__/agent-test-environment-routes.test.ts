@@ -276,7 +276,7 @@ describe("agent test-environment route", () => {
   });
 
   it("accepts a managed Dot environment without allocating an idle sandbox", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "https://paperclip.example");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "https://paperclip.example");
     mockInstanceSettingsService.getExperimental.mockResolvedValue({
       enableManagedSandboxOnly: false,
       enableOpenAiDot: true,
@@ -294,7 +294,7 @@ describe("agent test-environment route", () => {
   });
 
   it("fails the Cloud Dot check without a managed sandbox instead of probing the host", async () => {
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "https://paperclip.example");
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "https://paperclip.example");
     vi.stubEnv("PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN", "test-cloud");
     mockInstanceSettingsService.getExperimental.mockResolvedValue({
       enableManagedSandboxOnly: false,

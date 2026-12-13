@@ -348,7 +348,7 @@ describe("CliAuthPage rate-limit recovery", () => {
   }
 
   function pending(expiresAt = new Date(Date.now() + 10 * 60_000).toISOString()) {
-    return { id: challengeId, status: "pending", command: "paperclipai auth login", clientName: "paperclipai cli",
+    return { id: challengeId, status: "pending", command: "soma-adp auth login", clientName: "soma-adp cli",
       requestedAccess: "board", requestedCompanyId: null, requestedCompanyName: null, approvedAt: null,
       cancelledAt: null, expiresAt, approvedByUser: null, requiresSignIn: false, canApprove: true, currentUserId: "operator" };
   }

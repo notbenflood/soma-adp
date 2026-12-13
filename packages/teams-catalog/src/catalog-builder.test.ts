@@ -11,12 +11,12 @@ import {
 const tempDirs: string[] = [];
 const catalogSkills = [
   {
-    id: "paperclipai:bundled:software-development:github-pr-workflow",
+    id: "soma-adp:bundled:software-development:github-pr-workflow",
     key: "paperclipai/bundled/software-development/github-pr-workflow",
     slug: "github-pr-workflow",
   },
   {
-    id: "paperclipai:bundled:paperclip-operations:task-planning",
+    id: "soma-adp:bundled:paperclip-operations:task-planning",
     key: "paperclipai/bundled/paperclip-operations/task-planning",
     slug: "task-planning",
   },
@@ -84,7 +84,7 @@ describe("teams catalog manifest", () => {
     expect(result.errors).toEqual([]);
     expect(result.manifest.teams).toHaveLength(1);
     expect(result.manifest.teams[0]).toMatchObject({
-      id: "paperclipai:bundled:software-development:product-engineering",
+      id: "soma-adp:bundled:software-development:product-engineering",
       key: "paperclipai/bundled/software-development/product-engineering",
       kind: "bundled",
       category: "software-development",
@@ -219,7 +219,7 @@ describe("teams catalog manifest", () => {
       path.join(packageDir, "generated", "catalog.json"),
       formatCatalogManifest({
         schemaVersion: 1,
-        packageName: "@paperclipai/teams-catalog",
+        packageName: "@soma-adp/teams-catalog",
         packageVersion: "0.1.0",
         generatedAt: "2026-06-03T00:00:00.000Z",
         teams: [],
@@ -241,7 +241,7 @@ describe("teams catalog manifest", () => {
     const result = await validateCatalog(packageDir);
 
     expect(result.errors).toContain(
-      "generated/catalog.json is stale. Run pnpm --filter @paperclipai/teams-catalog build:manifest.",
+      "generated/catalog.json is stale. Run pnpm --filter @soma-adp/teams-catalog build:manifest.",
     );
   });
 });

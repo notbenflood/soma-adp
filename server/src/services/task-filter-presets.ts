@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 import { and, eq } from "drizzle-orm";
-import { userCompanyPreferences, type Db } from "@paperclipai/db";
+import { userCompanyPreferences, type Db } from "@soma-adp/db";
 import {
   mutateTaskFilterPresetSchema,
   type MutateTaskFilterPreset,
   type TaskFilterPresetCollection,
   type TaskFilterPresetStore,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { conflict, notFound } from "../errors.js";
 
 function emptyCollection(): TaskFilterPresetCollection {

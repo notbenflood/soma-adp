@@ -23,8 +23,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
   NATIVE_RUNTIME_ASSET_SCHEMA,
-  PAPERCLIP_EXECUTION_PROMPT,
-  PAPERCLIP_EXECUTION_PROMPT_REVISION,
+  SOMA_ADP_EXECUTION_PROMPT,
+  SOMA_ADP_EXECUTION_PROMPT_REVISION,
   canonicalNativeRuntimeContextDigest,
   nativeRuntimePromptDigest,
   type NativeRuntimeContextSnapshot,
@@ -77,8 +77,8 @@ function runtimeContext(
   const digest = "0".repeat(64);
   const value = {
     prompt: {
-      revision: PAPERCLIP_EXECUTION_PROMPT_REVISION,
-      text: PAPERCLIP_EXECUTION_PROMPT,
+      revision: SOMA_ADP_EXECUTION_PROMPT_REVISION,
+      text: SOMA_ADP_EXECUTION_PROMPT,
       digest: nativeRuntimePromptDigest(),
     },
     instructions: {
@@ -1463,7 +1463,7 @@ describe("OpenCodeServerDriver", () => {
       writeFile(join(instructionRoot, "AGENTS.md"), "Read sibling.md\n"),
       writeFile(join(instructionRoot, "sibling.md"), "instruction sibling\n"),
     ]);
-    const systemInstructions = `${PAPERCLIP_EXECUTION_PROMPT}\n\nRead sibling.md\n\nRead-only instruction sibling root: ${instructionRoot}`;
+    const systemInstructions = `${SOMA_ADP_EXECUTION_PROMPT}\n\nRead sibling.md\n\nRead-only instruction sibling root: ${instructionRoot}`;
     let submittedPrompt: Record<string, unknown> | null = null;
     const driver = new OpenCodeServerDriver({
       model: "openrouter/deepseek/deepseek-v4-flash-0731",
@@ -1500,7 +1500,7 @@ describe("OpenCodeServerDriver", () => {
     // enabled in config without overwriting the allow/ask/deny or path policy.
     expect(submittedPrompt).not.toHaveProperty("tools");
     expect(JSON.stringify(submittedPrompt?.parts ?? null)).not.toContain(
-      PAPERCLIP_EXECUTION_PROMPT,
+      SOMA_ADP_EXECUTION_PROMPT,
     );
     const sessionRoot = join(root, "context");
     const isolatedHomes = (await readdir(sessionRoot)).filter((entry) =>

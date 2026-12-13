@@ -533,7 +533,7 @@ async function runSmoke({ config, chromium }) {
   const connectionName = `PostHog live self-test ${startedAt.toISOString()}`;
   const outputDirectory = process.env.POSTHOG_EVIDENCE_DIR
     ? path.resolve(process.env.POSTHOG_EVIDENCE_DIR)
-    : path.join(process.env.PAPERCLIP_RUN_SCRATCH_DIR || process.cwd(), `posthog-live-${runKey}`);
+    : path.join(process.env.SOMA_ADP_RUN_SCRATCH_DIR || process.cwd(), `posthog-live-${runKey}`);
   await mkdir(outputDirectory, { recursive: true });
 
   const summary = {

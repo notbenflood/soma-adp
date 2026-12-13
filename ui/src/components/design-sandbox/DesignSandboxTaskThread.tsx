@@ -5,7 +5,7 @@ import { ConversationPlayback } from "./ConversationPlayback";
 import { settledPreviewReply as settledReply } from "./settled-preview-reply";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { Agent, FeedbackVoteValue, IssueWorkMode } from "@paperclipai/shared";
+import type { Agent, FeedbackVoteValue, IssueWorkMode } from "@soma-adp/shared";
 import { Button } from "../ui/button";
 import { NativeSelect } from "../ui/select";
 import { useScrollbarWhileScrolling } from "../side-panel/use-scrollbar-while-scrolling";

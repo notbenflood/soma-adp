@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { agents, agentWakeupRequests, authUsers, companies, companyMemberships, createDb,
   heartbeatRuns, issueComments, issues, museAgentBindings, museMailboxItems,
-  museRunnerAssignments, museRunnerOperations } from "@paperclipai/db";
+  museRunnerAssignments, museRunnerOperations } from "@soma-adp/db";
 import { startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { heartbeatService } from "../heartbeat.js";
 import { instanceSettingsService } from "../instance-settings.js";
@@ -16,7 +16,7 @@ describe("Muse native comment follow-up", () => {
   beforeAll(async () => {
     temporary = await startEmbeddedPostgresTestDatabase("muse-native-follow-up-");
     db = createDb(temporary.connectionString);
-    vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", randomBytes(32).toString("base64"));
+    vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", randomBytes(32).toString("base64"));
     await instanceSettingsService(db).updateExperimental({ enableNativeRunner: true, enableMuse: true });
   }, 30000);
   afterAll(async () => { await temporary?.cleanup(); vi.unstubAllEnvs(); });

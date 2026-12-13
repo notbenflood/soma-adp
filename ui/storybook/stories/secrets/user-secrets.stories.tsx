@@ -6,7 +6,7 @@ import type {
   EnvBinding,
   UserSecretCoverageSummary,
   UserSecretDefinition,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { MemoryRouter } from "react-router-dom";
 import { MyUserSecretsTab } from "@/pages/secrets/MyUserSecretsTab";
 import { UserSecretDefinitionsTab } from "@/pages/secrets/UserSecretDefinitionsTab";
@@ -31,7 +31,7 @@ function makeDefinition(overrides: Partial<UserSecretDefinition>): UserSecretDef
     description: null,
     status: "active",
     provider: "local_encrypted",
-    managedMode: "paperclip_managed",
+    managedMode: "soma_managed",
     providerConfigId: null,
     providerMetadata: null,
     usageGuidance: null,
@@ -57,7 +57,7 @@ function makeValue(definitionId: string): CompanySecret {
     name: "User secret",
     provider: "local_encrypted",
     status: "active",
-    managedMode: "paperclip_managed",
+    managedMode: "soma_managed",
     externalRef: null,
     providerConfigId: null,
     providerMetadata: null,

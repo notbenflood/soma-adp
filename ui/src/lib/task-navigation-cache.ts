@@ -1,4 +1,4 @@
-import type { SidebarIssue } from "@paperclipai/shared";
+import type { SidebarIssue } from "@soma-adp/shared";
 export type NavigationPage = { rows: SidebarIssue[]; next: string | undefined };
 /** Fresh access-checked subset replaces requested rows; absent IDs are removed without disturbing page cursors. */
 export function reconcileNavigationPages(pages: NavigationPage[], requestedIds: readonly string[], fresh: SidebarIssue[]): NavigationPage[] {

@@ -1,8 +1,8 @@
 import type { ActorInfo } from "../types.js";
 import { and, eq } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
-import { issueThreadInteractions, toolOauthStates } from "@paperclipai/db";
-import { connectionIntentPayloadSchema } from "@paperclipai/shared";
+import type { Db } from "@soma-adp/db";
+import { issueThreadInteractions, toolOauthStates } from "@soma-adp/db";
+import { connectionIntentPayloadSchema } from "@soma-adp/shared";
 import { badRequest, forbidden } from "../../../errors.js";
 
 import { actorBinding } from "../actor.js";

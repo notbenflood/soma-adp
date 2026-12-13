@@ -1,4 +1,4 @@
-import { agents, environmentLeases, projects, type Db } from "@paperclipai/db";
+import { agents, environmentLeases, projects, type Db } from "@soma-adp/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createBrowserHostResolver } from "./playwright-browser-host.js";
 import type { EnvironmentRuntimeService } from "./environment-runtime.js";

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AdapterExecutionTarget } from "@paperclipai/adapter-utils/execution-target";
-import { codexModelFallbackCandidates } from "@paperclipai/adapter-codex-local";
+import type { AdapterExecutionTarget } from "@soma-adp/adapter-utils/execution-target";
+import { codexModelFallbackCandidates } from "@soma-adp/adapter-codex-local";
 import {
   compatibleCodexModel,
   readRemoteCodexModelCliVersion,

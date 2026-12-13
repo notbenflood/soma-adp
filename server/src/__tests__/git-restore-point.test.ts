@@ -39,7 +39,7 @@ describe("git restore points", () => {
   let work: string;
 
   beforeEach(async () => {
-    vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "31".repeat(32));
+    vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
     root = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-restore-point-test-"));
     remote = path.join(root, "remote.git");
     work = path.join(root, "work");
@@ -297,7 +297,7 @@ describe("git restore points", () => {
 
     it("cannot be opened with a different master key", async () => {
       const sealed = await sealRestorePoint(payload, identity);
-      vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", "42".repeat(32));
+      vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "42".repeat(32));
       await expect(openRestorePoint({ ...sealed, identity })).rejects.toThrow();
     });
   });

@@ -157,7 +157,7 @@ it("makes the actual report command fail an incomplete checkpoint while retainin
       path.join(repository, "tests/runner-e2e/report.ts")], { cwd: repository, timeout: 25_000,
       env: { PATH: process.env.PATH, HOME: process.env.HOME, PAPERCLIP_RUNNER_E2E_REPORT_ROOT: root,
         PAPERCLIP_RUNNER_E2E_REPORT_OUT: output, PAPERCLIP_RUNNER_E2E_EXPECTED_IDS: JSON.stringify([rows[0]!.result.executionId]),
-        PAPERCLIP_DEPENDABLE_QUALIFICATION_MANIFEST: manifest } })).rejects.toMatchObject({ code: 1 });
+        SOMA_ADP_DEPENDABLE_QUALIFICATION_MANIFEST: manifest } })).rejects.toMatchObject({ code: 1 });
     const report = JSON.parse(await readFile(path.join(output, "dependable-qualification.json"), "utf8"));
     expect(report.complete).toBe(false); expect(report.observations).toHaveLength(2); expect(report.failedAttempts).toBe(1);
     expect(report.cells[0].candidatePassed).toBe(1);
@@ -208,7 +208,7 @@ it.each(["missing", "duplicate", "linked", "unsafe"])("writes an incomplete repo
       await promisify(execFile)(process.execPath, [path.join(repository, "cli/node_modules/tsx/dist/cli.mjs"), path.join(repository, "tests/runner-e2e/report.ts")], {
         cwd: repository, timeout: 25_000, env: { PATH: process.env.PATH, HOME: process.env.HOME, PAPERCLIP_RUNNER_E2E_REPORT_ROOT: root,
           PAPERCLIP_RUNNER_E2E_REPORT_OUT: output, PAPERCLIP_RUNNER_E2E_EXPECTED_IDS: JSON.stringify([rows[0]!.result.executionId]),
-          PAPERCLIP_DEPENDABLE_QUALIFICATION_MANIFEST: manifest },
+          SOMA_ADP_DEPENDABLE_QUALIFICATION_MANIFEST: manifest },
       });
     } catch (error) { exitCode = (error as { code: number }).code; }
     expect(exitCode).toBe(1);

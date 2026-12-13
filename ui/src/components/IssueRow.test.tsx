@@ -9,7 +9,7 @@ function createRoot(container: Element) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return { render: (element: React.ReactNode) => root.render(<QueryClientProvider client={client}>{element}</QueryClientProvider>), unmount: () => { root.unmount(); client.clear(); } };
 }
-import type { Issue } from "@paperclipai/shared";
+import type { Issue } from "@soma-adp/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IssueRow } from "./IssueRow";
 import { StatusIcon } from "./StatusIcon";

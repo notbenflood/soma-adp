@@ -1,7 +1,7 @@
 import type {
   IssueBlockerAttentionIssueSummary,
   IssueRelationIssueSummary,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { CheckCircle2, Circle } from "lucide-react";
 import { createIssueDetailPath } from "@/lib/issueDetailBreadcrumb";
 import {

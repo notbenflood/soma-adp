@@ -11,7 +11,7 @@ describe("ordinary installed release smoke", () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "installed-paperclip-"))); roots.push(root);
     mkdirSync(path.join(root, "dist"));
     const cli = path.join(root, "dist", "index.js"); writeFileSync(cli, "");
-    writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "paperclipai", version: "0.0.0-verify" }));
+    writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "soma-adp", version: "0.0.0-verify" }));
     expect(installedReleaseLaunch(cli)).toMatchObject({ cwd: root, args: [cli, "onboard", "--yes", "--run"], version: "0.0.0-verify" });
     writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "other-cli", version: "1.0.0" }));
     expect(() => installedReleaseLaunch(cli)).toThrow("public package");
@@ -19,11 +19,11 @@ describe("ordinary installed release smoke", () => {
   });
   it("uses the public compiled Daytona plugin beside the installed CLI", () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "installed-daytona-"))); roots.push(root);
-    const cliRoot = path.join(root, "node_modules/paperclipai"), plugin = path.join(root, "node_modules/@paperclipai/plugin-daytona");
+    const cliRoot = path.join(root, "node_modules/paperclipai"), plugin = path.join(root, "node_modules/@soma-adp/plugin-daytona");
     mkdirSync(path.join(cliRoot, "dist"), { recursive: true }); mkdirSync(path.join(plugin, "dist"), { recursive: true });
     const cli = path.join(cliRoot, "dist/index.js"); writeFileSync(cli, "");
-    writeFileSync(path.join(cliRoot, "package.json"), JSON.stringify({ name: "paperclipai", version: "0.0.0-verify" }));
-    const manifest = { name: "@paperclipai/plugin-daytona", version: "0.0.0-verify", paperclipPlugin: { manifest: "./dist/manifest.js", worker: "./dist/worker.js" }, exports: { ".": { import: "./dist/index.js" } } };
+    writeFileSync(path.join(cliRoot, "package.json"), JSON.stringify({ name: "soma-adp", version: "0.0.0-verify" }));
+    const manifest = { name: "@soma-adp/plugin-daytona", version: "0.0.0-verify", paperclipPlugin: { manifest: "./dist/manifest.js", worker: "./dist/worker.js" }, exports: { ".": { import: "./dist/index.js" } } };
     for (const file of ["manifest.js", "worker.js", "index.js"]) writeFileSync(path.join(plugin, "dist", file), "");
     writeFileSync(path.join(plugin, "package.json"), JSON.stringify(manifest));
     expect(installedReleaseDaytonaPlugin(cli)).toBe(plugin);
@@ -45,8 +45,8 @@ describe("ordinary installed release smoke", () => {
     const source = { PATH: "/repo/packages/node_modules/.bin:/tmp/provider-bin:/usr/bin:/tmp/node/bin", NODE_OPTIONS: "--import /repo/loader", NODE_PATH: "/repo/node_modules",
       PAPERCLIP_RUNNER_BINARY: "/repo/runner", PAPERCLIP_RUNNER_PROVIDER_PACK_ROOT: "/private/pack",
       PAPERCLIP_RUNNER_REMOTE_PROVIDER_PACK_PATH: "/private/pack", PAPERCLIP_ACPX_BUILTIN_ROOT: "/repo/providers",
-      PAPERCLIP_NATIVE_RUNTIME_CONTEXT_PATH: "/repo/context", PAPERCLIP_RUNNER_E2E_PORT: "3100", PAPERCLIP_HOME: "/tmp/home" };
-    expect(installedReleaseEnvironment(source, "/repo", "/tmp/provider-bin")).toEqual({ PATH: "/usr/bin:/tmp/node/bin", PAPERCLIP_RUNNER_E2E_PORT: "3100", PAPERCLIP_HOME: "/tmp/home" });
+      PAPERCLIP_NATIVE_RUNTIME_CONTEXT_PATH: "/repo/context", PAPERCLIP_RUNNER_E2E_PORT: "3100", SOMA_ADP_HOME: "/tmp/home" };
+    expect(installedReleaseEnvironment(source, "/repo", "/tmp/provider-bin")).toEqual({ PATH: "/usr/bin:/tmp/node/bin", PAPERCLIP_RUNNER_E2E_PORT: "3100", SOMA_ADP_HOME: "/tmp/home" });
     expect(source.PAPERCLIP_RUNNER_BINARY).toBe("/repo/runner");
   });
   it("rejects qualification admission instead of silently relabeling it as production", () => {

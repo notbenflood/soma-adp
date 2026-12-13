@@ -17,17 +17,17 @@ export function isConfiguredPaperclipCoreDirectory(directory: string | null) {
 }
 
 export function configuredSkillRoot() {
-  const value = process.env.PAPERCLIP_SKILLS_ROOT;
+  const value = process.env.SOMA_ADP_SKILLS_ROOT;
   if (value === undefined) return null;
   if (!value.trim() || !path.isAbsolute(value)) {
-    throw new Error("PAPERCLIP_SKILLS_ROOT must be an absolute directory path");
+    throw new Error("SOMA_ADP_SKILLS_ROOT must be an absolute directory path");
   }
   return path.resolve(value);
 }
 
 export function rejectAlternateSkillSource() {
   if (configuredSkillRoot()) {
-    throw forbidden("This instance uses only PAPERCLIP_SKILLS_ROOT for skills. Place the skill there and import its local path.", {
+    throw forbidden("This instance uses only SOMA_ADP_SKILLS_ROOT for skills. Place the skill there and import its local path.", {
       code: "skill_single_root_required",
     });
   }

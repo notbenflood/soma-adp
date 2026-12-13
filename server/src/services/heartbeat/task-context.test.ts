@@ -10,8 +10,8 @@ import {
   issueRelations,
   issues,
   issueThreadInteractions,
-} from "@paperclipai/db";
-import { selectPaperclipPromptSections } from "@paperclipai/adapter-utils/server-utils";
+} from "@soma-adp/db";
+import { selectPaperclipPromptSections } from "@soma-adp/adapter-utils/server-utils";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";

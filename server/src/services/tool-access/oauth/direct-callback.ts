@@ -7,13 +7,13 @@ import { normalizeOAuthProviderError, oauthProviderErrorMessage } from "./provid
 import { oauthConfig, normalizeOauthScopes, resolveGrantedOauthScopes } from "./metadata.js";
 import { connectionMethodForConnection } from "../connection-methods.js";
 import { googleWorkspaceAccount, verifyGoogleWorkspaceAccount, withoutGoogleWorkspaceIdentityScopes } from "./google-workspace-account.js";
-import { googleWorkspaceEffectiveScopes, isGoogleWorkspaceScopeGrant } from "@paperclipai/shared";
+import { googleWorkspaceEffectiveScopes, isGoogleWorkspaceScopeGrant } from "@soma-adp/shared";
 import { emitConnectionUpdated } from "../../connector-telemetry.js";
 import { and, eq, ne } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
-import { connectionGrants, companyMemberships, principalPermissionGrants, issueThreadInteractions, toolApplications, toolConnections } from "@paperclipai/db";
-import type { ConnectToolAppResult } from "@paperclipai/shared";
-import { getConnectableAppDefinition, recommendedDefaultsForApp } from "@paperclipai/shared";
+import type { Db } from "@soma-adp/db";
+import { connectionGrants, companyMemberships, principalPermissionGrants, issueThreadInteractions, toolApplications, toolConnections } from "@soma-adp/db";
+import type { ConnectToolAppResult } from "@soma-adp/shared";
+import { getConnectableAppDefinition, recommendedDefaultsForApp } from "@soma-adp/shared";
 import { badRequest, forbidden, HttpError, unprocessable } from "../../../errors.js";
 import { secretService } from "../../secrets.js";
 

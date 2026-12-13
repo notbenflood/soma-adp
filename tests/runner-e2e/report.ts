@@ -288,7 +288,7 @@ async function main() {
   }
 
   await mkdir(output, { recursive: true });
-  const qualificationConfigPath = process.env.PAPERCLIP_DEPENDABLE_QUALIFICATION_MANIFEST;
+  const qualificationConfigPath = process.env.SOMA_ADP_DEPENDABLE_QUALIFICATION_MANIFEST;
   const dependable = qualificationConfigPath ? gradeRetainedDependableResults(
     JSON.parse(await readFile(qualificationConfigPath, "utf8")) as DependableQualification,
     [...candidates.values()].flat(),
@@ -316,7 +316,7 @@ async function main() {
   const generatedAt = new Date().toISOString();
   const campaign = buildRunnerCampaign({
     campaignId:
-      process.env.PAPERCLIP_E2E_CAMPAIGN_ID ??
+      process.env.SOMA_ADP_E2E_CAMPAIGN_ID ??
       (process.env.GITHUB_RUN_ID
         ? `gha-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT ?? "1"}`
         : `report-${generatedAt.replace(/[:.]/g, "-")}`),

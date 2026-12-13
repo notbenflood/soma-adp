@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { getConnectableAppDefinition } from "@paperclipai/shared";
+import { getConnectableAppDefinition } from "@soma-adp/shared";
 import { ConnectionSetupFlow } from "@/features/connections/ConnectionSetupFlow";
 import { useNavigate } from "@/lib/router";
 

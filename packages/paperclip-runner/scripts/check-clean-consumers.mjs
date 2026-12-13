@@ -19,15 +19,15 @@ import { withInstalledPackagePackInput } from "./lib/installed-package-pack.mjs"
 import { collectRunnerRuntimeDependencyRoots } from "./lib/runner-runtime-dependency-roots.mjs";
 
 const runnerRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const scratchParent = process.env.PAPERCLIP_RUN_SCRATCH_DIR
-  ?? process.env.PAPERCLIP_SCRATCH_DIR
+const scratchParent = process.env.SOMA_ADP_RUN_SCRATCH_DIR
+  ?? process.env.SOMA_ADP_SCRATCH_DIR
   ?? tmpdir();
 await mkdir(scratchParent, { recursive: true });
 const scratchRoot = await mkdtemp(join(scratchParent, "paperclip-package-consumer-"));
 const artifactsRoot = resolve(scratchRoot, "artifacts");
-const publicationRoot = process.env.PAPERCLIP_CLEAN_CONSUMER_OUTPUT_DIR === undefined
+const publicationRoot = process.env.SOMA_ADP_CLEAN_CONSUMER_OUTPUT_DIR === undefined
   ? undefined
-  : resolve(process.env.PAPERCLIP_CLEAN_CONSUMER_OUTPUT_DIR);
+  : resolve(process.env.SOMA_ADP_CLEAN_CONSUMER_OUTPUT_DIR);
 const pnpmInvocation = resolvePnpmInvocation();
 await mkdir(artifactsRoot, { recursive: true });
 
@@ -50,11 +50,11 @@ try {
   const runnerdArtifact = await stageRunnerdArtifact(artifactsRoot);
   const conformanceRecord = resolve(artifactsRoot, "paperclip-runner-consumer-conformance.json");
   const sourceCommit = (
-    process.env.PAPERCLIP_SOURCE_COMMIT
+    process.env.SOMA_ADP_SOURCE_COMMIT
     ?? capture("git", ["rev-parse", "HEAD"], runnerRoot)
   ).trim();
   if (!/^[a-f0-9]{40}$/.test(sourceCommit)) {
-    throw new Error("PAPERCLIP_SOURCE_COMMIT must be a full lowercase Git commit SHA");
+    throw new Error("SOMA_ADP_SOURCE_COMMIT must be a full lowercase Git commit SHA");
   }
 
   await verifyRunnerConsumer({
@@ -72,7 +72,7 @@ try {
   }
   process.stdout.write("Clean-consumer pack/install checks passed for the runner root, evals, and testing exports.\n");
 } finally {
-  if (process.env.PAPERCLIP_KEEP_PACKAGE_CONSUMERS !== "1") {
+  if (process.env.SOMA_ADP_KEEP_PACKAGE_CONSUMERS !== "1") {
     await rm(scratchRoot, { recursive: true, force: true });
   } else {
     process.stdout.write(`Kept clean-consumer scratch at ${scratchRoot}\n`);
@@ -201,7 +201,7 @@ async function verifyRunnerConsumer({
     type: "module",
     packageManager: "pnpm@9.15.4",
     dependencies: {
-      "@paperclipai/paperclip-runner": `file:${runnerTarball}`,
+      "@soma-adp/runner": `file:${runnerTarball}`,
     },
     pnpm: { overrides: localOverrides(runtimeDependencyTarballs) },
   }, null, 2)}\n`);
@@ -212,12 +212,12 @@ import { access, readFile, realpath, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defaultCapabilityRunnerdBinary } from "@paperclipai/paperclip-runner";
-import { parsePaperclipRunnerdBuildMetadata, PAPERCLIP_RUNNER_BUILD_METADATA } from "@paperclipai/paperclip-runner/evals";
+import { defaultCapabilityRunnerdBinary } from "@soma-adp/runner";
+import { parsePaperclipRunnerdBuildMetadata, PAPERCLIP_RUNNER_BUILD_METADATA } from "@soma-adp/runner/evals";
 // This is the installed package's default lookup. The separate eval artifact
 // below must not hide an unusable bundled daemon or repair its permissions.
 const bundledRunnerd = defaultCapabilityRunnerdBinary();
-const installedEntry = fileURLToPath(import.meta.resolve("@paperclipai/paperclip-runner"));
+const installedEntry = fileURLToPath(import.meta.resolve("@soma-adp/runner"));
 const expectedBundledRunnerd = resolve(dirname(installedEntry), "bin",
   "paperclip-runnerd" + (process.platform === "win32" ? ".exe" : ""));
 if (await realpath(bundledRunnerd) !== await realpath(expectedBundledRunnerd)) {
@@ -244,9 +244,9 @@ import { createHash } from "node:crypto";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 
-import * as runtime from "@paperclipai/paperclip-runner";
-import * as evals from "@paperclipai/paperclip-runner/evals";
-import * as testing from "@paperclipai/paperclip-runner/testing";
+import * as runtime from "@soma-adp/runner";
+import * as evals from "@soma-adp/runner/evals";
+import * as testing from "@soma-adp/runner/testing";
 
 if ("MockControlPlaneAdapter" in runtime || "runControlPlanePortConformance" in runtime) {
   throw new Error("test helpers leaked through the runtime root");
@@ -352,10 +352,10 @@ if (runnerdDigest !== process.env.PAPERCLIP_RUNNERD_SHA256) {
   throw new Error("runnerd artifact digest changed after staging");
 }
 
-await writeFile(process.env.PAPERCLIP_CONFORMANCE_RECORD, JSON.stringify({
+await writeFile(process.env.SOMA_ADP_CONFORMANCE_RECORD, JSON.stringify({
   schema: "paperclip-runner/clean-consumer-conformance/v1",
   recordedAt: new Date().toISOString(),
-  sourceCommit: process.env.PAPERCLIP_SOURCE_COMMIT,
+  sourceCommit: process.env.SOMA_ADP_SOURCE_COMMIT,
   platform: { os: process.platform, arch: process.arch },
   artifacts: {
     package: {
@@ -373,9 +373,9 @@ await writeFile(process.env.PAPERCLIP_CONFORMANCE_RECORD, JSON.stringify({
   consumer: {
     installMode: "offline-packed-artifact",
     imports: [
-      "@paperclipai/paperclip-runner",
-      "@paperclipai/paperclip-runner/evals",
-      "@paperclipai/paperclip-runner/testing",
+      "@soma-adp/runner",
+      "@soma-adp/runner/evals",
+      "@soma-adp/runner/testing",
     ],
     appSourceTreeImports: false,
     providerCalls: 0,
@@ -405,8 +405,8 @@ await writeFile(process.env.PAPERCLIP_CONFORMANCE_RECORD, JSON.stringify({
     PAPERCLIP_RUNNERD_SHA256: runnerdArtifact.sha256,
     PAPERCLIP_RUNNERD_BUILD_PROFILE: runnerdArtifact.buildProfile,
     PAPERCLIP_RUNNER_PACKAGE_ARTIFACT: runnerTarball,
-    PAPERCLIP_CONFORMANCE_RECORD: conformanceRecord,
-    PAPERCLIP_SOURCE_COMMIT: sourceCommit,
+    SOMA_ADP_CONFORMANCE_RECORD: conformanceRecord,
+    SOMA_ADP_SOURCE_COMMIT: sourceCommit,
   });
 }
 

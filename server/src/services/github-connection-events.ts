@@ -1,5 +1,5 @@
 import { dispatchGitHubBotCloudEvent } from "./chat-github-cloud-ingress.js";
-import { chatEndpoints } from "@paperclipai/db";
+import { chatEndpoints } from "@soma-adp/db";
 import { randomUUID } from "node:crypto";
 import {
   connectionEventDeliveries,
@@ -7,7 +7,7 @@ import {
   externalObjects,
   toolConnections,
   type Db,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { and, eq, sql } from "drizzle-orm";
 import {
   logActivity,

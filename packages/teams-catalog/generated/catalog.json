@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "packageName": "@paperclipai/teams-catalog",
+  "packageName": "@soma-adp/teams-catalog",
   "packageVersion": "0.1.0",
-  "generatedAt": "2026-12-10T04:05:29.487Z",
+  "generatedAt": "2026-12-13T21:48:04.258Z",
   "teams": [
     {
-      "id": "paperclipai:bundled:company-defaults:core-exec-team",
+      "id": "soma-adp:bundled:company-defaults:core-exec-team",
       "key": "paperclipai/bundled/company-defaults/core-exec-team",
       "kind": "bundled",
       "category": "company-defaults",
@@ -55,7 +55,7 @@
             "cto"
           ],
           "resolved": true,
-          "catalogSkillId": "paperclipai:bundled:software-development:github-pr-workflow",
+          "catalogSkillId": "soma-adp:bundled:software-development:github-pr-workflow",
           "catalogSkillKey": "paperclipai/bundled/software-development/github-pr-workflow"
         },
         {
@@ -65,7 +65,7 @@
             "ceo"
           ],
           "resolved": true,
-          "catalogSkillId": "paperclipai:bundled:paperclip-operations:issue-triage",
+          "catalogSkillId": "soma-adp:bundled:paperclip-operations:issue-triage",
           "catalogSkillKey": "paperclipai/bundled/paperclip-operations/issue-triage"
         },
         {
@@ -75,7 +75,7 @@
             "qa"
           ],
           "resolved": true,
-          "catalogSkillId": "paperclipai:bundled:quality:qa-acceptance",
+          "catalogSkillId": "soma-adp:bundled:quality:qa-acceptance",
           "catalogSkillKey": "paperclipai/bundled/quality/qa-acceptance"
         },
         {
@@ -86,7 +86,7 @@
             "cto"
           ],
           "resolved": true,
-          "catalogSkillId": "paperclipai:bundled:paperclip-operations:task-planning",
+          "catalogSkillId": "soma-adp:bundled:paperclip-operations:task-planning",
           "catalogSkillKey": "paperclipai/bundled/paperclip-operations/task-planning"
         }
       ],
@@ -135,7 +135,7 @@
       "contentHash": "sha256:68b2beb93c8a359fa025e423243a99ca0beae5bb064b355c853e7992bb251d1f"
     },
     {
-      "id": "paperclipai:bundled:product:product-design",
+      "id": "soma-adp:bundled:product:product-design",
       "key": "paperclipai/bundled/product/product-design",
       "kind": "bundled",
       "category": "product",
@@ -182,7 +182,7 @@
             "ux-designer"
           ],
           "resolved": true,
-          "catalogSkillId": "paperclipai:optional:product:design-critique",
+          "catalogSkillId": "soma-adp:optional:product:design-critique",
           "catalogSkillKey": "paperclipai/optional/product/design-critique"
         },
         {
@@ -192,7 +192,7 @@
             "ux-designer"
           ],
           "resolved": true,
-          "catalogSkillId": "paperclipai:bundled:paperclip-operations:task-planning",
+          "catalogSkillId": "soma-adp:bundled:paperclip-operations:task-planning",
           "catalogSkillKey": "paperclipai/bundled/paperclip-operations/task-planning"
         },
         {
@@ -202,7 +202,7 @@
             "ux-designer"
           ],
           "resolved": true,
-          "catalogSkillId": "paperclipai:bundled:product:wireframe",
+          "catalogSkillId": "soma-adp:bundled:product:wireframe",
           "catalogSkillKey": "paperclipai/bundled/product/wireframe"
         }
       ],
@@ -239,7 +239,7 @@
       "contentHash": "sha256:efba4a1efe2d64feb3dcf19408d0a17f5e66597a9604f10fe0f17e38424acc15"
     },
     {
-      "id": "paperclipai:bundled:software-development:product-engineering",
+      "id": "soma-adp:bundled:software-development:product-engineering",
       "key": "paperclipai/bundled/software-development/product-engineering",
       "kind": "bundled",
       "category": "software-development",
@@ -290,7 +290,7 @@
             "senior-coder"
           ],
           "resolved": true,
-          "catalogSkillId": "paperclipai:bundled:docs:doc-maintenance",
+          "catalogSkillId": "soma-adp:bundled:docs:doc-maintenance",
           "catalogSkillKey": "paperclipai/bundled/docs/doc-maintenance"
         },
         {
@@ -301,7 +301,7 @@
             "senior-coder"
           ],
           "resolved": true,
-          "catalogSkillId": "paperclipai:bundled:software-development:github-pr-workflow",
+          "catalogSkillId": "soma-adp:bundled:software-development:github-pr-workflow",
           "catalogSkillKey": "paperclipai/bundled/software-development/github-pr-workflow"
         },
         {
@@ -311,7 +311,7 @@
             "qa"
           ],
           "resolved": true,
-          "catalogSkillId": "paperclipai:bundled:quality:qa-acceptance",
+          "catalogSkillId": "soma-adp:bundled:quality:qa-acceptance",
           "catalogSkillKey": "paperclipai/bundled/quality/qa-acceptance"
         },
         {
@@ -321,7 +321,7 @@
             "cto"
           ],
           "resolved": true,
-          "catalogSkillId": "paperclipai:bundled:paperclip-operations:task-planning",
+          "catalogSkillId": "soma-adp:bundled:paperclip-operations:task-planning",
           "catalogSkillKey": "paperclipai/bundled/paperclip-operations/task-planning"
         }
       ],
@@ -376,7 +376,7 @@
       "contentHash": "sha256:f0086b8e028c977c5eadc41f8dc858aed55856ca7efec8161ce46407140cc2d2"
     },
     {
-      "id": "paperclipai:optional:communications:speko-company-phone-agent",
+      "id": "soma-adp:optional:communications:speko-company-phone-agent",
       "key": "paperclipai/optional/communications/speko-company-phone-agent",
       "kind": "optional",
       "category": "communications",
@@ -439,16 +439,16 @@
         {
           "path": "README.md",
           "kind": "readme",
-          "sizeBytes": 1417,
-          "sha256": "445c4b7ec5a201b73123aba1ce5dbb5a52352ed488364eed62a041c30656c7d7"
+          "sizeBytes": 1414,
+          "sha256": "7b1858efba08b3843636b698fd2fce23f8a8ce1648f1e00f0a00f469928fe1a3"
         }
       ],
       "trustLevel": "assets",
       "compatibility": "compatible",
-      "contentHash": "sha256:0bb34af9227f829182cc285f3a6ed10907c3d5677d46c23d072916d049b5839d"
+      "contentHash": "sha256:a3098b01302b6390c0b1d998f0f164e85714b3368cef563950de9ff8f2545d9f"
     },
     {
-      "id": "paperclipai:optional:content:content-machine",
+      "id": "soma-adp:optional:content:content-machine",
       "key": "paperclipai/optional/content/content-machine",
       "kind": "optional",
       "category": "content",

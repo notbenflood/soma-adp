@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Issue } from "@paperclipai/shared";
+import type { Issue } from "@soma-adp/shared";
 import { activityApi } from "@/api/activity";
 import { issuesApi, type TaskReviewCapability, type TaskReviewCommand, type TaskReviewSnapshot } from "@/api/issues";
 import { Button } from "@/components/ui/button";

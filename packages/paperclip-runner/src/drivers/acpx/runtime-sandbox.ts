@@ -381,7 +381,7 @@ export async function prepareAcpxRuntimeSandbox(input: {
     const launchEnvironment = {
       ...createSanitizedAcpxSpawnInput(input.environment, input.agent).env,
       ...homes,
-      PAPERCLIP_ACPX_PROFILE: input.agent,
+      SOMA_ADP_ACPX_PROFILE: input.agent,
       PAPERCLIP_RUNNER_HOME_MODE: "preconfigured",
       ...(input.agent === "claude" ? { ACPX_CLAUDE_INCLUDE_USER_SETTINGS: "1" } : {}),
     };
@@ -524,18 +524,18 @@ export async function prepareAcpxRuntimeSandbox(input: {
     XDG_CONFIG_HOME: configDirectory,
     XDG_DATA_HOME: dataDirectory,
     XDG_CACHE_HOME: cacheDirectory,
-    PAPERCLIP_ACPX_PROFILE: input.agent,
-    PAPERCLIP_ACPX_ISOLATED_CONTEXT: "1",
+    SOMA_ADP_ACPX_PROFILE: input.agent,
+    SOMA_ADP_ACPX_ISOLATED_CONTEXT: "1",
     ...(input.agent === "grok" ? { GROK_HOME: agentHomeDirectory, NO_BROWSER: "1", GROK_DISABLE_AUTOUPDATER: "1" } : {}),
     ...(input.agent === "pi"
       ? {
           PI_CODING_AGENT_DIR: agentHomeDirectory,
           PI_SKIP_VERSION_CHECK: "1",
           PI_TELEMETRY: "0",
-          PAPERCLIP_PI_READ_ONLY: policy.readOnly ? "1" : "0",
-          PAPERCLIP_PI_READ_ROOTS: JSON.stringify(policy.readRoots),
-          PAPERCLIP_PI_PROTECTED_ROOTS: JSON.stringify(protectedPaths),
-          PAPERCLIP_PI_SYSTEM_INSTRUCTIONS: policy.systemInstructions,
+          SOMA_ADP_PI_READ_ONLY: policy.readOnly ? "1" : "0",
+          SOMA_ADP_PI_READ_ROOTS: JSON.stringify(policy.readRoots),
+          SOMA_ADP_PI_PROTECTED_ROOTS: JSON.stringify(protectedPaths),
+          SOMA_ADP_PI_SYSTEM_INSTRUCTIONS: policy.systemInstructions,
         }
       : {}),
     ...(input.agent === "cursor"
@@ -545,7 +545,7 @@ export async function prepareAcpxRuntimeSandbox(input: {
           AGENT_CLI_CREDENTIAL_STORE: "memory",
           NO_OPEN_BROWSER: "1",
           NODE_DISABLE_COMPILE_CACHE: "1",
-          PAPERCLIP_CURSOR_INSTRUCTIONS: cursorInstructionBinding(policy.systemInstructions).payload,
+          SOMA_ADP_CURSOR_INSTRUCTIONS: cursorInstructionBinding(policy.systemInstructions).payload,
         }
       : {}),
     ...(input.agent === "copilot"
@@ -757,7 +757,7 @@ function isPersistableEnvironmentName(name: string): boolean {
       name,
     ) ||
     /^(?:HOME|XDG_CONFIG_HOME|XDG_DATA_HOME|XDG_CACHE_HOME)$/.test(name) ||
-    /^(?:PAPERCLIP_ACPX_PROFILE|PAPERCLIP_ACPX_ISOLATED_CONTEXT)$/.test(name) ||
+    /^(?:SOMA_ADP_ACPX_PROFILE|SOMA_ADP_ACPX_ISOLATED_CONTEXT)$/.test(name) ||
     /^(?:PI_CODING_AGENT_DIR|PI_SKIP_VERSION_CHECK|PI_TELEMETRY)$/.test(name) ||
     /^(?:CURSOR_CONFIG_DIR|CURSOR_DATA_DIR|AGENT_CLI_CREDENTIAL_STORE|NO_OPEN_BROWSER|NODE_DISABLE_COMPILE_CACHE)$/.test(name) ||
     /^(?:COPILOT_HOME|COPILOT_CACHE_HOME|COPILOT_AUTO_UPDATE|COPILOT_ALLOW_ALL|COPILOT_DISABLE_TERMINAL_TITLE|NO_COLOR)$/.test(name) ||

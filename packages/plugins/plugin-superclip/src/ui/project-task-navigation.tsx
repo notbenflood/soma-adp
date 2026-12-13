@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useHostLocation, useHostNavigation, useTaskNavigation, type NavigationMenuItem } from "@paperclipai/plugin-sdk/ui";
+import { useHostLocation, useHostNavigation, useTaskNavigation, type NavigationMenuItem } from "@soma-adp/plugin-sdk/ui";
 import { sortProjectTasks, taskSignals, taskDot, type Task } from "./tree.js";
 
 import { ProjectDragArea, SortableProjectBlock } from "./project-drag.js";

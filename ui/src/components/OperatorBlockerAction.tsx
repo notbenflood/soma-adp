@@ -1,4 +1,4 @@
-import type { Issue } from "@paperclipai/shared";
+import type { Issue } from "@soma-adp/shared";
 import { cn } from "@/lib/utils";
 
 export function OperatorBlockerAction({

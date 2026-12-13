@@ -9,7 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
-import { activityLog, authUsers, companies, companyMemberships, createDb, issues, startEmbeddedPostgresTestDatabase } from "@paperclipai/db";
+import { activityLog, authUsers, companies, companyMemberships, createDb, issues, startEmbeddedPostgresTestDatabase } from "@soma-adp/db";
 import { DotHarnessDriver } from "../../packages/paperclip-runner/src/drivers/dot/dot-harness-driver.js";
 import { HarnessDriverBackend } from "../../packages/paperclip-runner/src/backends/harness-driver-backend.js";
 import { publicMcpIngressRoutes } from "../src/routes/public-mcp.js";
@@ -30,8 +30,8 @@ async function close(server: Server) {
 
 const scratch = await mkdtemp(join(tmpdir(), "paperclip-dot-demo-"));
 // This process has its own ephemeral encryption key, never the instance key.
-process.env.PAPERCLIP_SECRETS_MASTER_KEY_FILE = join(scratch, "master.key");
-delete process.env.PAPERCLIP_SECRETS_MASTER_KEY;
+process.env.SOMA_ADP_SECRETS_MASTER_KEY_FILE = join(scratch, "master.key");
+delete process.env.SOMA_ADP_SECRETS_MASTER_KEY;
 delete process.env.PAPERCLIP_CLOUD_API_ORIGIN;
 let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | undefined;
 const app = express(); app.use(express.json({ limit: "256kb" }));

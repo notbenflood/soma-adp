@@ -1,17 +1,17 @@
 import { execFile } from "node:child_process";
-import { summarizeStartupReuse } from "@paperclipai/adapter-utils/startup-reuse";
+import { summarizeStartupReuse } from "@soma-adp/adapter-utils/startup-reuse";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { heartbeatRuns, type Db } from "@paperclipai/db";
-import type { EnvironmentLease } from "@paperclipai/shared";
-import type { AdapterSandboxExecutionTarget } from "@paperclipai/adapter-utils/execution-target";
-import type { CommandManagedRuntimeRunner } from "@paperclipai/adapter-utils/command-managed-runtime";
-import * as restoreMerge from "@paperclipai/adapter-utils/workspace-restore-merge";
-import * as workspaceSeedCache from "@paperclipai/adapter-utils/workspace-seed-cache";
-import * as gitWorkspaceSync from "@paperclipai/adapter-utils/git-workspace-sync";
-import { runLocalGit } from "@paperclipai/adapter-utils/git-workspace-sync";
+import { heartbeatRuns, type Db } from "@soma-adp/db";
+import type { EnvironmentLease } from "@soma-adp/shared";
+import type { AdapterSandboxExecutionTarget } from "@soma-adp/adapter-utils/execution-target";
+import type { CommandManagedRuntimeRunner } from "@soma-adp/adapter-utils/command-managed-runtime";
+import * as restoreMerge from "@soma-adp/adapter-utils/workspace-restore-merge";
+import * as workspaceSeedCache from "@soma-adp/adapter-utils/workspace-seed-cache";
+import * as gitWorkspaceSync from "@soma-adp/adapter-utils/git-workspace-sync";
+import { runLocalGit } from "@soma-adp/adapter-utils/git-workspace-sync";
 import { prepareNativeWorkspaceSync, nativeWorkspaceSyncInternals } from "../services/native-runtime/native-workspace-sync.js";
 
 const runner: CommandManagedRuntimeRunner = {
@@ -37,15 +37,15 @@ async function git(cwd: string, ...args: string[]) {
 }
 
 describe("native warm workspace Git history", () => {
-  const oldHome = process.env.PAPERCLIP_HOME;
-  const oldInstance = process.env.PAPERCLIP_INSTANCE_ID;
+  const oldHome = process.env.SOMA_ADP_HOME;
+  const oldInstance = process.env.SOMA_ADP_INSTANCE_ID;
   const roots: string[] = [];
   afterEach(async () => {
     vi.restoreAllMocks();
-    if (oldHome === undefined) delete process.env.PAPERCLIP_HOME;
-    else process.env.PAPERCLIP_HOME = oldHome;
-    if (oldInstance === undefined) delete process.env.PAPERCLIP_INSTANCE_ID;
-    else process.env.PAPERCLIP_INSTANCE_ID = oldInstance;
+    if (oldHome === undefined) delete process.env.SOMA_ADP_HOME;
+    else process.env.SOMA_ADP_HOME = oldHome;
+    if (oldInstance === undefined) delete process.env.SOMA_ADP_INSTANCE_ID;
+    else process.env.SOMA_ADP_INSTANCE_ID = oldInstance;
     await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
   });
 
@@ -57,8 +57,8 @@ describe("native warm workspace Git history", () => {
       const packClone = vi.spyOn(gitWorkspaceSync, "withShallowGitWorkspaceClone");
       const root = await mkdtemp(path.join(os.tmpdir(), "paperclip-warm-history-"));
       roots.push(root);
-      process.env.PAPERCLIP_HOME = path.join(root, "home");
-      process.env.PAPERCLIP_INSTANCE_ID = "test";
+      process.env.SOMA_ADP_HOME = path.join(root, "home");
+      process.env.SOMA_ADP_INSTANCE_ID = "test";
       const host = path.join(root, "host");
       const remote = path.join(root, "remote");
       async function initRepo(dir: string) {
@@ -127,7 +127,7 @@ describe("native warm workspace Git history", () => {
         await git(remote, "-c", "user.name=Test", "-c", "user.email=test@paperclip.dev", "commit", "--allow-empty", "-m", "remote only");
       }
       if (change === "remote_commit_corrupt_seed" || change === "remote_commit_missing_seed") {
-        const cache = path.join(process.env.PAPERCLIP_HOME!, "instances", "test", "native-workspace-sync", "generations", "company", "workspace");
+        const cache = path.join(process.env.SOMA_ADP_HOME!, "instances", "test", "native-workspace-sync", "generations", "company", "workspace");
         const [generation] = (await readdir(cache)).filter(name => /^[a-f0-9]{64}$/.test(name));
         expect(generation).toBeDefined();
         const archive = path.join(cache, generation!, "workspace.tar");
@@ -135,7 +135,7 @@ describe("native warm workspace Git history", () => {
         if (change === "remote_commit_corrupt_seed") await writeFile(archive, "invalid cached archive");
       }
       if (cacheRefused) {
-        await rm(path.join(process.env.PAPERCLIP_HOME!, "instances", "test", "native-workspace-sync", "generations", "company", "workspace"), { recursive: true, force: true });
+        await rm(path.join(process.env.SOMA_ADP_HOME!, "instances", "test", "native-workspace-sync", "generations", "company", "workspace"), { recursive: true, force: true });
         vi.spyOn(workspaceSeedCache, "publishWorkspaceSeedGeneration").mockResolvedValue(false);
       }
       const hostRepo = change === "plain_nested_commit" ? path.join(host, nestedPath) : host;
@@ -159,7 +159,7 @@ describe("native warm workspace Git history", () => {
           return result;
         },
       };
-      const reuseEvents: import("@paperclipai/adapter-utils").AdapterRuntimeEvent[] = [];
+      const reuseEvents: import("@soma-adp/adapter-utils").AdapterRuntimeEvent[] = [];
       const second = (await prepareNativeWorkspaceSync({ ...input, runId: "second", onEvent: async event => { reuseEvents.push(event); }, target: {
         ...target, runner: secondRunner, sandboxLeaseAcquisition: { outcome: "resumed", providerLeaseId: "sandbox" },
       } }))!;

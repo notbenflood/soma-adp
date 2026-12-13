@@ -1,5 +1,5 @@
-import type { IssueAttachment } from "@paperclipai/shared";
-import { isMarkdownAttachmentContent } from "@paperclipai/shared";
+import type { IssueAttachment } from "@soma-adp/shared";
+import { isMarkdownAttachmentContent } from "@soma-adp/shared";
 import { isImageLikeOutput, isVideoLikeOutput } from "./issue-output";
 import { isHtmlPreview } from "./html-preview";
 

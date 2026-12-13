@@ -18,7 +18,7 @@ import {
   inArray,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   chatActions,
@@ -27,7 +27,7 @@ import {
   chatPublications,
   heartbeatRuns,
   issueComments,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 
 import {
   authorizeNativeChatReviewPresentation,

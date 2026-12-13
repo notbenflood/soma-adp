@@ -176,9 +176,9 @@ function createRegisteredRepairFixture(
   fs.mkdirSync(configDir, { recursive: true });
   fs.mkdirSync(path.dirname(sourceConfigPath), { recursive: true });
   fs.writeFileSync(sourceConfigPath, "{}\n");
-  fs.writeFileSync(path.join(path.dirname(sourceConfigPath), ".env"), "PAPERCLIP_INSTANCE_ID=repair-source\n");
+  fs.writeFileSync(path.join(path.dirname(sourceConfigPath), ".env"), "SOMA_ADP_INSTANCE_ID=repair-source\n");
   fs.writeFileSync(path.join(configDir, "config.json"), "{}\n");
-  fs.writeFileSync(path.join(configDir, ".env"), `PAPERCLIP_INSTANCE_ID=${targetInstanceId}\n`);
+  fs.writeFileSync(path.join(configDir, ".env"), `SOMA_ADP_INSTANCE_ID=${targetInstanceId}\n`);
   if (options.withCli !== false) {
     fs.mkdirSync(path.dirname(cliRunner), { recursive: true });
     fs.mkdirSync(path.dirname(cliEntry), { recursive: true });
@@ -399,7 +399,7 @@ describe("execution workspace runtime control conflict and failure reconciliatio
         fs.writeFileSync(attackerConfig, "{}\n");
         fs.writeFileSync(
           path.join(attackerDir, ".env"),
-          `PAPERCLIP_INSTANCE_ID=${variant === "foreign_instance" ? "foreign-source" : "repair-source"}\n`,
+          `SOMA_ADP_INSTANCE_ID=${variant === "foreign_instance" ? "foreign-source" : "repair-source"}\n`,
         );
         const diagnosticPath = variant === "instance_mismatch"
           ? fixture.sourceConfigPath
@@ -531,7 +531,7 @@ describe("execution workspace runtime control conflict and failure reconciliatio
         workspaceCwd: fixture.workspaceCwd,
         executionWorkspaceId,
         companyId: "company-1",
-        env: { PAPERCLIP_WORKSPACE_HANDOFF_SECRET: "test-root-secret" },
+        env: { SOMA_ADP_WORKSPACE_HANDOFF_SECRET: "test-root-secret" },
       })?.instanceId).toBe(recordedInstanceId);
       mockEnsurePersistedExecutionWorkspaceAvailable.mockResolvedValue({ cwd: fixture.workspaceCwd });
       mockStartRuntimeServices.mockResolvedValue([{

@@ -1,7 +1,7 @@
 import { useOptionalToastActions } from "../context/ToastContext";
 import { clearLocalInboxArchive } from "../lib/inboxArchiveCache";
 import { useState, type FormEvent, type ReactNode } from "react";
-import type { Issue } from "@paperclipai/shared";
+import type { Issue } from "@soma-adp/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, Copy, Eye, FileText, GitFork, Link2, MoreVertical, Pencil } from "lucide-react";
 import { issuesApi } from "../api/issues";

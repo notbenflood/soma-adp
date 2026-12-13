@@ -14,7 +14,7 @@ import {
   heartbeatRuns,
   issueCreateIdempotencyKeys,
   issues,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,

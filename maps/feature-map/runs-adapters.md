@@ -91,7 +91,7 @@ resuming setup. Custom commands, arguments, variants, and inherited permissions
 must give Legacy remediation when native is selected. A live task with the
 selected account is separate proof from these setup and persistence controls.
 Repeat with Pi on macOS or GNU/Linux x64 after explicit operator setup of the
-pinned runtime (`paperclipai runtime setup pi`). Linux ARM64 retains Legacy.
+pinned runtime (`soma-adp runtime setup pi`). Linux ARM64 retains Legacy.
 Resume an inactive model-free draft, connect an account, choose a `provider/model`,
 and finish setup with the generic native flag off. Verify Pi branding and native
 ACPX Pi execution by completing a simple assigned task. Preserve saved native

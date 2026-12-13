@@ -1,4 +1,4 @@
-import type { PromptInjectionModelOutcome, PromptInjectionDetectorMetadata } from "@paperclipai/shared";
+import type { PromptInjectionModelOutcome, PromptInjectionDetectorMetadata } from "@soma-adp/shared";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { redactEventPayload, redactSensitiveText, REDACTED_EVENT_VALUE } from "../redaction.js";
 
@@ -21,7 +21,7 @@ const PROMPT_INJECTION_PATTERNS: Array<{ code: string; re: RegExp }> = [
 ];
 
 type ToolActionSigningSecretEnv = Partial<
-  Record<"PAPERCLIP_TOOL_ACTION_SIGNING_SECRET" | "PAPERCLIP_AGENT_JWT_SECRET" | "BETTER_AUTH_SECRET", string | undefined>
+  Record<"SOMA_ADP_TOOL_ACTION_SIGNING_SECRET" | "SOMA_ADP_AGENT_JWT_SECRET" | "BETTER_AUTH_SECRET", string | undefined>
 >;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -49,8 +49,8 @@ function scanPromptInjection(value: unknown): string[] {
 export class ToolActionSigningSecretMissingError extends Error {
   constructor() {
     super(
-      "PAPERCLIP_TOOL_ACTION_SIGNING_SECRET is not configured; signed tool action approvals cannot be issued. " +
-        "Set PAPERCLIP_TOOL_ACTION_SIGNING_SECRET in this instance's environment (worktrees inherit it from .paperclip/.env).",
+      "SOMA_ADP_TOOL_ACTION_SIGNING_SECRET is not configured; signed tool action approvals cannot be issued. " +
+        "Set SOMA_ADP_TOOL_ACTION_SIGNING_SECRET in this instance's environment (worktrees inherit it from .paperclip/.env).",
     );
     this.name = "ToolActionSigningSecretMissingError";
   }
@@ -62,7 +62,7 @@ export class ToolActionSigningSecretMissingError extends Error {
 export const TOOL_ACTION_REQUEST_SIGNING_GRACE_MS = 2 * 60 * 1000;
 
 export function resolveToolActionSigningSecret(env: ToolActionSigningSecretEnv = process.env as ToolActionSigningSecretEnv) {
-  const secret = env.PAPERCLIP_TOOL_ACTION_SIGNING_SECRET?.trim();
+  const secret = env.SOMA_ADP_TOOL_ACTION_SIGNING_SECRET?.trim();
   if (!secret) {
     throw new ToolActionSigningSecretMissingError();
   }

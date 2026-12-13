@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AskUserQuestionsInteraction, IssueComment, IssueThreadInteraction } from "@paperclipai/shared";
+import type { AskUserQuestionsInteraction, IssueComment, IssueThreadInteraction } from "@soma-adp/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/queryKeys";
 import { TaskChatThread } from "@/components/TaskChatThread";

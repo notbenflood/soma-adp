@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ensureCodexSkillsInjected, listCodexSkills } from "@paperclipai/adapter-codex-local/server";
-import { listClaudeSkills } from "@paperclipai/adapter-claude-local/server";
-import { resolveLegacyPaperclipDesiredSkillNames } from "@paperclipai/adapter-utils/server-utils";
+import { ensureCodexSkillsInjected, listCodexSkills } from "@soma-adp/adapter-codex-local/server";
+import { listClaudeSkills } from "@soma-adp/adapter-claude-local/server";
+import { resolveLegacyPaperclipDesiredSkillNames } from "@soma-adp/adapter-utils/server-utils";
 import { prepareClaudePromptBundle } from "../../../packages/adapters/claude-local/src/server/prompt-cache.js";
 import { stageCodexHomeForSync } from "../../../packages/adapters/codex-local/src/server/codex-home.js";
 
@@ -38,7 +38,7 @@ describe("optional feedback skills are not defaults", () => {
 
     const root = await mkdtemp(join(tmpdir(), "paperclip-selected-skills-"));
     cleanup.push(root);
-    vi.stubEnv("PAPERCLIP_HOME", root);
+    vi.stubEnv("SOMA_ADP_HOME", root);
     const desired = resolveLegacyPaperclipDesiredSkillNames(
       { paperclipSkillSync: { desiredSkills: [] } }, entries,
     );

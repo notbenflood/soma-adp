@@ -1,4 +1,4 @@
-import type { ExecutionContinuationEnvelope } from "@paperclipai/shared";
+import type { ExecutionContinuationEnvelope } from "@soma-adp/shared";
 import { spawn, type ChildProcess } from "node:child_process";
 import type { Writable } from "node:stream";
 import { createHash, randomUUID } from "node:crypto";
@@ -156,7 +156,8 @@ const REDACTED_LOG_VALUE = "***REDACTED***";
 // Paperclip per run (identity, wake, workspace, API access). Adapter/user
 // config env must never override them.
 export function isPaperclipRuntimeEnvKey(key: string): boolean {
-  return key.startsWith("PAPERCLIP_");
+  const normalized = key.toUpperCase();
+  return normalized.startsWith("SOMA_ADP_") || normalized.startsWith("PAPERCLIP_");
 }
 
 // PAPERCLIP_API_KEY is never accepted from adapter/user config env: the
@@ -166,10 +167,11 @@ export function isPaperclipRuntimeEnvKey(key: string): boolean {
 // Other PAPERCLIP_*-named config keys are allowed as long as Paperclip has
 // not assigned the same key for the run (runtime vars always win).
 export function isForbiddenConfigEnvKey(key: string): boolean {
-  return key === "PAPERCLIP_API_KEY" || key === "PAPERCLIP_WAKE_PAYLOAD_JSON" ||
-    AGENT_IDENTITY_ENV_KEYS.includes(key.toUpperCase());
+  const normalized = key.toUpperCase();
+  return normalized === "PAPERCLIP_API_KEY" || normalized === "PAPERCLIP_WAKE_PAYLOAD_JSON" ||
+    AGENT_IDENTITY_ENV_KEYS.includes(normalized);
 }
-const PAPERCLIP_SKILL_ROOT_RELATIVE_CANDIDATES = [
+const SOMA_ADP_SKILL_ROOT_RELATIVE_CANDIDATES = [
   "../../skills",
   "../../../../../skills",
 ];
@@ -191,18 +193,18 @@ export function resolvePaperclipInstanceRootForAdapter(
   } = {},
 ): string {
   const env = input.env ?? process.env;
-  const homeRaw = input.homeDir?.trim() || env.PAPERCLIP_HOME?.trim();
+  const homeRaw = input.homeDir?.trim() || env.SOMA_ADP_HOME?.trim();
   const homeDir = path.resolve(
     homeRaw
       ? expandHomePrefix(homeRaw)
-      : path.resolve(os.homedir(), ".paperclip"),
+      : path.resolve(os.homedir(), ".soma-adp"),
   );
   const instanceId =
     input.instanceId?.trim() ||
-    env.PAPERCLIP_INSTANCE_ID?.trim() ||
+    env.SOMA_ADP_INSTANCE_ID?.trim() ||
     DEFAULT_PAPERCLIP_INSTANCE_ID;
   if (!PATH_SEGMENT_RE.test(instanceId))
-    throw new Error(`Invalid PAPERCLIP_INSTANCE_ID '${instanceId}'.`);
+    throw new Error(`Invalid SOMA_ADP_INSTANCE_ID '${instanceId}'.`);
   return path.resolve(homeDir, "instances", instanceId);
 }
 
@@ -1625,7 +1627,7 @@ function markdownFencedText(value: string): string {
   return `${fence}text\n${value}\n${fence}`;
 }
 
-const PAPERCLIP_EXTERNAL_CHAT_PROVIDERS =
+const SOMA_ADP_EXTERNAL_CHAT_PROVIDERS =
   new Set<PaperclipExternalChatProvider>([
     "slack",
     "github",
@@ -1640,7 +1642,7 @@ function normalizePaperclipExternalChatProvider(
   value: unknown,
 ): PaperclipExternalChatProvider | null {
   const provider = asString(value, "").trim().toLowerCase();
-  return PAPERCLIP_EXTERNAL_CHAT_PROVIDERS.has(
+  return SOMA_ADP_EXTERNAL_CHAT_PROVIDERS.has(
     provider as PaperclipExternalChatProvider,
   )
     ? (provider as PaperclipExternalChatProvider)
@@ -1941,7 +1943,7 @@ export function isPaperclipRecoveryWakePayload(value: unknown): boolean {
   );
 }
 
-const PAPERCLIP_EXTERNAL_CHAT_WAKE_REASONS = new Set([
+const SOMA_ADP_EXTERNAL_CHAT_WAKE_REASONS = new Set([
   "External chat message received",
   "issue_assigned",
   "issue_commented",
@@ -1957,7 +1959,7 @@ function hasNormalizedPaperclipExternalChatContext(
     (!normalized.checkedOutByHarness &&
       !normalized.externalChatExecutionBound) ||
     !normalized.issue?.id ||
-    !PAPERCLIP_EXTERNAL_CHAT_WAKE_REASONS.has(normalized.reason ?? "")
+    !SOMA_ADP_EXTERNAL_CHAT_WAKE_REASONS.has(normalized.reason ?? "")
   ) {
     return false;
   }
@@ -3243,7 +3245,7 @@ export function buildInvocationEnvForLogs(
 
   const resolvedCommand = options.resolvedCommand?.trim();
   if (resolvedCommand) {
-    merged[options.resolvedCommandEnvKey ?? "PAPERCLIP_RESOLVED_COMMAND"] =
+    merged[options.resolvedCommandEnvKey ?? "SOMA_ADP_RESOLVED_COMMAND"] =
       redactCommandTextForLogs(resolvedCommand);
   }
 
@@ -3282,10 +3284,10 @@ export function buildPaperclipEnv(agent: {
     ...buildAgentIdentityEnv(identity),
   };
   const runtimeHost = resolveHostForUrl(
-    process.env.PAPERCLIP_LISTEN_HOST ?? process.env.HOST ?? "localhost",
+    process.env.SOMA_ADP_LISTEN_HOST ?? process.env.HOST ?? "localhost",
   );
   const runtimePort =
-    process.env.PAPERCLIP_LISTEN_PORT ?? process.env.PORT ?? "3100";
+    process.env.SOMA_ADP_LISTEN_PORT ?? process.env.PORT ?? "3100";
   // An explicit PAPERCLIP_API_URL override must win over the URL derived from
   // authPublicBaseUrl: the derived URL can be unreachable from inside the
   // runtime container (e.g. when the public base URL is VPN/tailnet-only).
@@ -3314,7 +3316,7 @@ export function applyPaperclipWorkspaceEnv(
   const mappings = [
     ["PAPERCLIP_WORKSPACE_CWD", input.workspaceCwd],
     ["PAPERCLIP_WORKSPACE_SOURCE", input.workspaceSource],
-    ["PAPERCLIP_WORKSPACE_STRATEGY", input.workspaceStrategy],
+    ["SOMA_ADP_WORKSPACE_STRATEGY", input.workspaceStrategy],
     ["PAPERCLIP_WORKSPACE_ID", input.workspaceId],
     ["PAPERCLIP_WORKSPACE_REPO_URL", input.workspaceRepoUrl],
     ["PAPERCLIP_WORKSPACE_REPO_REF", input.workspaceRepoRef],
@@ -3566,16 +3568,16 @@ export function sanitizeInheritedPaperclipEnv(
   baseEnv: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...baseEnv };
-  delete env.PAPERCLIPAI_CMD;
   for (const key of Object.keys(env)) {
-    if (AGENT_IDENTITY_ENV_KEYS.includes(key.toUpperCase())) {
+    const normalized = key.toUpperCase();
+    if (normalized === "PAPERCLIPAI_CMD" || AGENT_IDENTITY_ENV_KEYS.includes(normalized)) {
       delete env[key];
       continue;
     }
-    if (!key.startsWith("PAPERCLIP_")) continue;
-    if (key === "PAPERCLIP_RUNTIME_API_URL") continue;
-    if (key === "PAPERCLIP_LISTEN_HOST") continue;
-    if (key === "PAPERCLIP_LISTEN_PORT") continue;
+    if (!isPaperclipRuntimeEnvKey(normalized)) continue;
+    if (normalized === "PAPERCLIP_RUNTIME_API_URL") continue;
+    if (normalized === "SOMA_ADP_LISTEN_HOST") continue;
+    if (normalized === "SOMA_ADP_LISTEN_PORT") continue;
     delete env[key];
   }
   return env;
@@ -3804,15 +3806,15 @@ export async function resolvePaperclipSkillsDir(
   moduleDir: string,
   additionalCandidates: string[] = [],
 ): Promise<string | null> {
-  const canonicalRoot = process.env.PAPERCLIP_SKILLS_ROOT;
+  const canonicalRoot = process.env.SOMA_ADP_SKILLS_ROOT;
   if (canonicalRoot !== undefined) {
     if (!canonicalRoot.trim() || !path.isAbsolute(canonicalRoot)) {
-      throw new Error("PAPERCLIP_SKILLS_ROOT must be an absolute directory path");
+      throw new Error("SOMA_ADP_SKILLS_ROOT must be an absolute directory path");
     }
     return fs.realpath(canonicalRoot);
   }
   const candidates = [
-    ...PAPERCLIP_SKILL_ROOT_RELATIVE_CANDIDATES.map((relativePath) =>
+    ...SOMA_ADP_SKILL_ROOT_RELATIVE_CANDIDATES.map((relativePath) =>
       path.resolve(moduleDir, relativePath),
     ),
     ...additionalCandidates.map((candidate) => path.resolve(candidate)),
@@ -3842,10 +3844,10 @@ export async function listPaperclipSkillEntries(
   try {
     const entries = await fs.readdir(root, { withFileTypes: true });
     const dirs = entries.filter((entry) => entry.isDirectory());
-    const renamedBundle = dirs.some((entry) => entry.name === "soma-adp") && process.env.PAPERCLIP_SKILLS_ROOT === undefined;
+    const renamedBundle = dirs.some((entry) => entry.name === "soma-adp") && process.env.SOMA_ADP_SKILLS_ROOT === undefined;
     return dirs.filter((entry) => !renamedBundle || entry.name !== "paperclip").map((entry) => ({
       key: renamedBundle && entry.name === "soma-adp"
-        ? PAPERCLIP_OPERATIONAL_SKILL_KEY
+        ? SOMA_ADP_OPERATIONAL_SKILL_KEY
         : `paperclipai/paperclip/${entry.name}`,
       runtimeName: entry.name,
       source: path.join(root, entry.name),
@@ -4294,7 +4296,7 @@ export function resolvePaperclipDesiredSkillNames(
  * through their protocol and must continue to use the configurable-only
  * resolver above.
  */
-export const PAPERCLIP_OPERATIONAL_SKILL_KEY =
+export const SOMA_ADP_OPERATIONAL_SKILL_KEY =
   "paperclipai/paperclip/paperclip";
 
 /**
@@ -4312,7 +4314,7 @@ export function normalizePaperclipOperationalSkillPreference(
   const preference = readPaperclipSkillSyncPreference(config);
   const desiredSkillEntries = preference.desiredSkillEntries.filter(
     (entry) =>
-      entry.key.trim().toLowerCase() !== PAPERCLIP_OPERATIONAL_SKILL_KEY,
+      entry.key.trim().toLowerCase() !== SOMA_ADP_OPERATIONAL_SKILL_KEY,
   );
   return desiredSkillEntries.length === preference.desiredSkillEntries.length
     ? config
@@ -4356,7 +4358,7 @@ export function resolveLegacyPaperclipDesiredSkillNames(
   );
   const operationalEntry = availableEntries.find(
     (entry) =>
-      entry.key.trim().toLowerCase() === PAPERCLIP_OPERATIONAL_SKILL_KEY,
+      entry.key.trim().toLowerCase() === SOMA_ADP_OPERATIONAL_SKILL_KEY,
   );
   if (!operationalEntry) return desiredSkills;
 
@@ -4782,7 +4784,7 @@ export async function runChildProcess(
     // Strip Claude Code nesting-guard env vars so spawned `claude` processes
     // don't refuse to start with "cannot be launched inside another session".
     // These vars leak in when the Paperclip server itself is started from
-    // within a Claude Code session (e.g. `npx paperclipai run` in a terminal
+    // within a Claude Code session (e.g. `npx soma-adp run` in a terminal
     // owned by Claude Code) or when cron inherits a contaminated shell env.
     const CLAUDE_CODE_NESTING_VARS = [
       "CLAUDECODE",

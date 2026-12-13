@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pencil, Square } from "lucide-react";
-import { PROJECT_COLORS, PROJECT_FULL_SQUARE, PROJECT_ICON_NAMES, PROJECT_SHARP_SQUARE } from "@paperclipai/shared";
+import { PROJECT_COLORS, PROJECT_FULL_SQUARE, PROJECT_ICON_NAMES, PROJECT_SHARP_SQUARE } from "@soma-adp/shared";
 import { PROJECT_ICONS, PROJECT_ICON_LABELS, PROJECT_IMAGES, getProjectImage, isFullProjectSquare, projectImageAppearance, type ProjectShape } from "@/lib/project-icons";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";

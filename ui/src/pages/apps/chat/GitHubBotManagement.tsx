@@ -10,7 +10,7 @@ import {
 import type {
   GitHubChatConfiguration,
   GitHubTaskReview,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   githubChatApi,
   type GitHubConfigurationRecord,

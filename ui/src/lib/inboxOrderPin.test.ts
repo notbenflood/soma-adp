@@ -1,4 +1,4 @@
-import type { Approval, Issue, JoinRequest } from "@paperclipai/shared";
+import type { Approval, Issue, JoinRequest } from "@soma-adp/shared";
 import { describe, expect, it } from "vitest";
 import {
   getInboxWorkItemKey,

@@ -1,5 +1,5 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
-import { agents, type Db } from "@paperclipai/db";
+import { agents, type Db } from "@soma-adp/db";
 
 export async function readEligibleInvestigationManager(db: Db, companyId: string, agentId: string) {
   const chiefExecutives = db.select({ id: agents.id }).from(agents).where(and(

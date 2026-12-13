@@ -8,7 +8,7 @@ describe("configured shared skill discovery", () => {
   let root: string;
   beforeEach(async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-skill-discovery-"));
-    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", root);
+    vi.stubEnv("SOMA_ADP_SKILLS_ROOT", root);
   });
   afterEach(async () => {
     vi.unstubAllEnvs();
@@ -42,15 +42,15 @@ describe("configured shared skill discovery", () => {
   });
 
   it("retains legacy discovery only when no root was configured", async () => {
-    delete process.env.PAPERCLIP_SKILLS_ROOT;
+    delete process.env.SOMA_ADP_SKILLS_ROOT;
     expect(configuredSkillRoot()).toBeNull();
     expect(await discoverConfiguredBundledSkillDirectories("company-a")).toBeNull();
   });
 
   it("rejects invalid configuration rather than silently ignoring it", () => {
-    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", "relative/path");
+    vi.stubEnv("SOMA_ADP_SKILLS_ROOT", "relative/path");
     expect(configuredSkillRoot).toThrow("absolute directory");
-    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", " ");
+    vi.stubEnv("SOMA_ADP_SKILLS_ROOT", " ");
     expect(configuredSkillRoot).toThrow("absolute directory");
   });
 

@@ -1,5 +1,5 @@
 import { and, eq, or, sql } from "drizzle-orm";
-import { agentWakeupRequests, heartbeatRuns, issueThreadInteractions, type Db } from "@paperclipai/db";
+import { agentWakeupRequests, heartbeatRuns, issueThreadInteractions, type Db } from "@soma-adp/db";
 import { issueThreadInteractionAttentionAgentAllowed } from "./issue-thread-interaction-resolution.js";
 
 /** An addressed card grants a response turn under its exact, recorded wake. */

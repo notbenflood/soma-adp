@@ -92,7 +92,7 @@ test("resolves both repositories immutably and bounds total matrix concurrency",
     /repos\/paperclipai\/paperclip-evals\/commits\/\$EVALS_SHA/u,
   );
   assert.match(authorize, /COMMITPERCLIP_KEY/u);
-  assert.match(authorize, /GH_REPO: paperclipai\/paperclip-evals/u);
+  assert.match(authorize, /GH_REPO: soma-adp\/paperclip-evals/u);
   assert.match(
     authorize,
     /GH_TOKEN: \$\{\{ steps\.evals_token\.outputs\.value \}\}/u,
@@ -110,7 +110,7 @@ test("resolves both repositories immutably and bounds total matrix concurrency",
   assert.match(catalog, /max_parallel_per_shard/u);
   const privateCheckouts = [
     ...workflow.matchAll(
-      /repository: paperclipai\/paperclip-evals[\s\S]*?persist-credentials: false/gmu,
+      /repository: soma-adp\/paperclip-evals[\s\S]*?persist-credentials: false/gmu,
     ),
   ];
   assert.equal(privateCheckouts.length, 3);
@@ -123,7 +123,7 @@ test("resolves both repositories immutably and bounds total matrix concurrency",
   for (const tokenStep of privateTokenSteps) {
     assert.match(
       tokenStep.groups.body,
-      /^ {10}GH_REPO: paperclipai\/paperclip-evals$/mu,
+      /^ {10}GH_REPO: soma-adp\/paperclip-evals$/mu,
       "every private-eval token must be minted from the eval repository installation",
     );
   }

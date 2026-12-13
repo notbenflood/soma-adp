@@ -1,6 +1,6 @@
 import { readRunCancellation } from "./run-cancellation.js";
 import { isAiAuthenticationRepairable } from "./ai-auth-failure.js";
-import type { HeartbeatRunStatus, IssueStatus, RunLivenessState } from "@paperclipai/shared";
+import type { HeartbeatRunStatus, IssueStatus, RunLivenessState } from "@soma-adp/shared";
 
 export type RunLivenessActionability =
   | "runnable"

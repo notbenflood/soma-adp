@@ -8,7 +8,7 @@ The agent receives authorized requests on a bound task, clarifies the request, w
 
 Select this template from Paperclip's team catalog, review the proposed agent, and choose its runtime before installation. Then select the agent in the Speko connection setup. Speko setup selects an existing agent and does not recommend installing this template. Every assigned agent automatically receives the connection’s voice guidance; this template is only for companies that separately want a dedicated receptionist. Existing task assignments are preserved.
 
-For a filesystem import, run `paperclipai company import --from packages/teams-catalog/catalog/optional/communications/speko-company-phone-agent/TEAM.md` from the repository root and review the import before applying it.
+For a filesystem import, run `soma-adp company import --from packages/teams-catalog/catalog/optional/communications/speko-company-phone-agent/TEAM.md` from the repository root and review the import before applying it.
 
 ## Agent
 

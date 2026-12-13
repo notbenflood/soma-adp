@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { activityLog, companyMemberships, heartbeatRuns, issues } from "@paperclipai/db";
+import { activityLog, companyMemberships, heartbeatRuns, issues } from "@soma-adp/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startRunnerApiTestServer } from "../../__tests__/helpers/runner-api-server.js";
 import { PaperclipRunnerToolAuthority } from "./paperclip-runner-tool-authority.js";
@@ -13,20 +13,20 @@ import { companySkillService } from "../company-skills.js";
 describe("runner update_skill through the real skill API", () => {
   let server: Awaited<ReturnType<typeof startRunnerApiTestServer>>;
   let home: string;
-  const previousSecret = process.env.PAPERCLIP_AGENT_JWT_SECRET;
-  const previousHome = process.env.PAPERCLIP_HOME;
+  const previousSecret = process.env.SOMA_ADP_AGENT_JWT_SECRET;
+  const previousHome = process.env.SOMA_ADP_HOME;
   beforeAll(async () => {
-    process.env.PAPERCLIP_AGENT_JWT_SECRET = randomUUID();
+    process.env.SOMA_ADP_AGENT_JWT_SECRET = randomUUID();
     home = await mkdtemp(join(tmpdir(), "paperclip-update-skill-"));
-    process.env.PAPERCLIP_HOME = home;
+    process.env.SOMA_ADP_HOME = home;
     server = await startRunnerApiTestServer();
   }, 60_000);
   afterAll(async () => {
     await server?.close();
-    if (previousSecret === undefined) delete process.env.PAPERCLIP_AGENT_JWT_SECRET;
-    else process.env.PAPERCLIP_AGENT_JWT_SECRET = previousSecret;
-    if (previousHome === undefined) delete process.env.PAPERCLIP_HOME;
-    else process.env.PAPERCLIP_HOME = previousHome;
+    if (previousSecret === undefined) delete process.env.SOMA_ADP_AGENT_JWT_SECRET;
+    else process.env.SOMA_ADP_AGENT_JWT_SECRET = previousSecret;
+    if (previousHome === undefined) delete process.env.SOMA_ADP_HOME;
+    else process.env.SOMA_ADP_HOME = previousHome;
     if (home) await rm(home, { recursive: true, force: true });
   });
 

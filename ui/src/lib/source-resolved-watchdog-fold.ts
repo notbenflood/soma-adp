@@ -1,4 +1,4 @@
-import type { HeartbeatRun } from "@paperclipai/shared";
+import type { HeartbeatRun } from "@soma-adp/shared";
 
 export type SourceResolvedFoldCleanupOutcome =
   | "terminated"

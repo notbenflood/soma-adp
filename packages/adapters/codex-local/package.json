@@ -1,14 +1,14 @@
 {
-  "name": "@paperclipai/adapter-codex-local",
+  "name": "@soma-adp/adapter-codex-local",
   "version": "0.3.1",
   "license": "MIT",
-  "homepage": "https://github.com/paperclipai/paperclip",
+  "homepage": "https://github.com/notbenflood/soma-adp",
   "bugs": {
-    "url": "https://github.com/paperclipai/paperclip/issues"
+    "url": "https://github.com/notbenflood/soma-adp/issues"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/paperclipai/paperclip",
+    "url": "https://github.com/notbenflood/soma-adp",
     "directory": "packages/adapters/codex-local"
   },
   "type": "module",
@@ -53,8 +53,8 @@
   },
   "dependencies": {
     "@agentclientprotocol/codex-acp": "^1.6.2",
-    "@paperclipai/adapter-utils": "workspace:*",
-    "@paperclipai/shared": "workspace:*",
+    "@soma-adp/adapter-utils": "workspace:*",
+    "@soma-adp/shared": "workspace:*",
     "picocolors": "^1.1.1"
   },
   "devDependencies": {

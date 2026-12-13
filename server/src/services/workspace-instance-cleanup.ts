@@ -28,6 +28,26 @@ export function deriveWorktreeInstanceId(workspacePath: string): string {
   return `${prefix}-${pathHash}`;
 }
 
+function parseWorktreeInstanceBindings(contents: string) {
+  const env = parseEnvContents(contents);
+  const pointerKeys = ["SOMA_ADP_HOME", "PAPERCLIP_HOME", "SOMA_ADP_INSTANCE_ID", "PAPERCLIP_INSTANCE_ID"];
+  // Dotenv retains only the last assignment. Compare the saved assignments
+  // before using an instance pointer to identify or remove stored data.
+  for (const line of contents.split(/\r\n|\r|\n/)) {
+    const assignment = parseEnvContents(line);
+    if (pointerKeys.some((key) => Object.hasOwn(assignment, key) && assignment[key]?.trim() !== env[key]?.trim())) {
+      return null;
+    }
+  }
+  const currentHome = env.SOMA_ADP_HOME?.trim();
+  const savedHome = env.PAPERCLIP_HOME?.trim();
+  const currentId = env.SOMA_ADP_INSTANCE_ID?.trim();
+  const savedId = env.PAPERCLIP_INSTANCE_ID?.trim();
+  if ((currentHome && savedHome && currentHome !== savedHome) ||
+      (currentId && savedId && currentId !== savedId)) return null;
+  return { configuredHome: currentHome || savedHome, instanceId: currentId || savedId };
+}
+
 /**
  * The instance id a seeded worktree actually runs as, read from the pointer the
  * guest process itself loads.
@@ -44,7 +64,7 @@ export function readWorktreeInstanceId(workspacePath: string): string | null {
   } catch {
     return null;
   }
-  const instanceId = parseEnvContents(contents).PAPERCLIP_INSTANCE_ID?.trim();
+  const instanceId = parseWorktreeInstanceBindings(contents)?.instanceId;
   if (!instanceId || !INSTANCE_ID_RE.test(instanceId)) return null;
   return instanceId;
 }
@@ -199,16 +219,22 @@ export async function readWorktreeInstancePointer(workspacePath: string): Promis
 function resolveConfiguredInstanceRoot(pointer: WorktreeInstancePointer, expectedInstanceId?: string):
   | { instanceRoot: string; instanceId: string }
   | { warning: string; instanceRoot: string | null; refusalReason: string | null } {
-  const env = parseEnvContents(pointer.envContents);
-  const configuredHome = env.PAPERCLIP_HOME?.trim();
-  const instanceId = env.PAPERCLIP_INSTANCE_ID?.trim();
+  const bindings = parseWorktreeInstanceBindings(pointer.envContents);
+  if (!bindings) {
+    return {
+      warning: `Refusing worktree instance cleanup from ${pointer.envPath}: conflicting saved instance pointers.`,
+      instanceRoot: null,
+      refusalReason: "conflicting_instance_pointers",
+    };
+  }
+  const { configuredHome, instanceId } = bindings;
   if (!configuredHome || !instanceId) {
     return { warning: "", instanceRoot: null, refusalReason: null };
   }
   if (!INSTANCE_ID_RE.test(instanceId)) {
     return {
       instanceRoot: null,
-      warning: `Refusing worktree instance cleanup from ${pointer.envPath}: PAPERCLIP_INSTANCE_ID is not a safe path segment.`,
+      warning: `Refusing worktree instance cleanup from ${pointer.envPath}: SOMA_ADP_INSTANCE_ID is not a safe path segment.`,
       refusalReason: "unsafe_instance_id",
     };
   }
@@ -217,7 +243,7 @@ function resolveConfiguredInstanceRoot(pointer: WorktreeInstancePointer, expecte
   if (!path.isAbsolute(expandedHome)) {
     return {
       instanceRoot: null,
-      warning: `Refusing worktree instance cleanup from ${pointer.envPath}: PAPERCLIP_HOME is not absolute.`,
+      warning: `Refusing worktree instance cleanup from ${pointer.envPath}: SOMA_ADP_HOME is not absolute.`,
       refusalReason: "non_absolute_home",
     };
   }
@@ -225,7 +251,7 @@ function resolveConfiguredInstanceRoot(pointer: WorktreeInstancePointer, expecte
   if (expectedInstanceId && instanceId !== expectedInstanceId) {
     return {
       instanceRoot,
-      warning: `Refusing worktree instance cleanup from ${pointer.envPath}: PAPERCLIP_INSTANCE_ID "${instanceId}" does not match the expected workspace instance "${expectedInstanceId}".`,
+      warning: `Refusing worktree instance cleanup from ${pointer.envPath}: SOMA_ADP_INSTANCE_ID "${instanceId}" does not match the expected workspace instance "${expectedInstanceId}".`,
       refusalReason: "instance_id_mismatch",
     };
   }
@@ -236,7 +262,7 @@ function resolveManagedInstancesDir(worktreesDir?: string): string {
   const managedWorktreesDir = path.resolve(
     expandHomePrefix(
       worktreesDir?.trim()
-      || process.env.PAPERCLIP_WORKTREES_DIR?.trim()
+      || process.env.SOMA_ADP_WORKTREES_DIR?.trim()
       || path.join(os.homedir(), ".paperclip-worktrees"),
     ),
   );

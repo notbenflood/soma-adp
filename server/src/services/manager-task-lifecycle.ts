@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { activityLog, documentRevisions, heartbeatRuns, issueDocuments, issues, type Db } from "@paperclipai/db";
+import { activityLog, documentRevisions, heartbeatRuns, issueDocuments, issues, type Db } from "@soma-adp/db";
 import { z } from "zod";
-import { taskCheckReportsSchema } from "@paperclipai/shared";
+import { taskCheckReportsSchema } from "@soma-adp/shared";
 import { parseObject } from "../adapters/utils.js";
 import { conflict, forbidden, unprocessable } from "../errors.js";
 import type { ReviewScope } from "./manager-task-scope.js";

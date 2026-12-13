@@ -224,7 +224,7 @@ export function captureRunFailure(event: RunFailureEvent): void {
         ...(event.taskId ? { taskPath: `/api/issues/${encodeURIComponent(event.taskId)}` } : {}),
       };
       try {
-        const base = new URL(process.env.PAPERCLIP_PUBLIC_URL ?? "");
+        const base = new URL(process.env.SOMA_ADP_PUBLIC_URL ?? "");
         if ((base.protocol === "https:" || base.protocol === "http:") &&
             !base.username && !base.password && !base.search && !base.hash && base.pathname === "/") {
           contexts.paperclip.runUrl = new URL(runPath, base).href;

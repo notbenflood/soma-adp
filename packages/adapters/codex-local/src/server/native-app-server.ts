@@ -1,10 +1,10 @@
 import type { Writable } from "node:stream";
-import type { AdapterManagedSubscriptionRefresh } from "@paperclipai/adapter-utils";
+import type { AdapterManagedSubscriptionRefresh } from "@soma-adp/adapter-utils";
 import {
   asString,
   parseObject,
   type LocalProcessProtocol,
-} from "@paperclipai/adapter-utils/server-utils";
+} from "@soma-adp/adapter-utils/server-utils";
 import type { NativeCodexSettings } from "./native-settings.js";
 
 type RpcId = number | string;

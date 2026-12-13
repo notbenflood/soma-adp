@@ -1,5 +1,5 @@
 import { NativeSelect } from "@/components/ui/select";
-import type { PluginSelectProps } from "@paperclipai/plugin-sdk/ui";
+import type { PluginSelectProps } from "@soma-adp/plugin-sdk/ui";
 import { useTaskNavigation } from "./task-navigation";
 /**
  * Plugin bridge initialization.

@@ -74,8 +74,8 @@ function verifyAssertion(compactJws: string, overrides: Partial<NodeJS.ProcessEn
 describe("verifyCloudRuntimeIdentityAssertion", () => {
   it("preserves distinct self-hosted public and authentication origins", () => {
     const selfHostedEnv = {
-      PAPERCLIP_PUBLIC_URL: "https://app.example.test",
-      PAPERCLIP_AUTH_PUBLIC_BASE_URL: "https://auth.example.test",
+      SOMA_ADP_PUBLIC_URL: "https://app.example.test",
+      SOMA_ADP_AUTH_PUBLIC_BASE_URL: "https://auth.example.test",
       PAPERCLIP_API_URL: "https://api.example.test",
     } as NodeJS.ProcessEnv;
 

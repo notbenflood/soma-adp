@@ -443,7 +443,7 @@ describe("buildBrowserSentryInitOptions", () => {
   it("keeps the loaded bundle's release when the server version changes", async () => {
     const commit = "0123456789abcdef0123456789abcdef01234567";
     vi.stubGlobal("__PAPERCLIP_BUILD_COMMIT__", commit);
-    vi.stubEnv("PAPERCLIP_BUILD_COMMIT", "abcdef0123456789abcdef0123456789abcdef01");
+    vi.stubEnv("SOMA_ADP_BUILD_COMMIT", "abcdef0123456789abcdef0123456789abcdef01");
     try {
       const { buildBrowserSentryInitOptions } = await importFreshSentry();
       expect(buildBrowserSentryInitOptions(DSN).release).toBe(commit);

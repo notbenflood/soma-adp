@@ -18,7 +18,7 @@ import {
 // waits intact, but let the existing file worker pool overlap them with the
 // rest of the transport suite instead of extending its serial critical path.
 const defaultCapabilityRunnerdBinary = () =>
-  process.env.PAPERCLIP_ATTACH_TRANSITION_RUNNER ?? qualifiedCapabilityRunnerdBinary();
+  process.env.SOMA_ADP_ATTACH_TRANSITION_RUNNER ?? qualifiedCapabilityRunnerdBinary();
 const fakeCodex = resolve(import.meta.dirname, "../../runner/target/debug/fake-codex-app-server");
 function fakeCodexArgs(stateDirectory: string, ...args: string[]): string[] {
   return ["--state-file", join(stateDirectory, "fake-codex-state.json"), ...args];

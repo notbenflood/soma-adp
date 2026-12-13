@@ -1,5 +1,5 @@
-import type { IssueRecoveryAction } from "@paperclipai/shared";
-import { isNativeWorkspaceExportRepairCause } from "@paperclipai/shared";
+import type { IssueRecoveryAction } from "@soma-adp/shared";
+import { isNativeWorkspaceExportRepairCause } from "@soma-adp/shared";
 import { asObject, cn } from "../lib/utils";
 
 /** Infrastructure repair belongs to the harness/operator, never a task form. */

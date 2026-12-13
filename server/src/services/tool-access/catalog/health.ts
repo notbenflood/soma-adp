@@ -6,9 +6,9 @@ import type { ActorInfo } from "../types.js";
 import { nativeProviderCatalogFor } from "../../native-provider-catalogs.js";
 import { retainMcpConnectionFailure } from "../../mcp-connection-failure.js";
 import { and, asc, eq, isNull, lte, ne, or, sql } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
-import { connectionGrants, toolApplications, toolConnections, toolRuntimeSlots } from "@paperclipai/db";
-import type { ToolConnectionHealthCheckResult, ToolConnectionHealthStatus } from "@paperclipai/shared";
+import type { Db } from "@soma-adp/db";
+import { connectionGrants, toolApplications, toolConnections, toolRuntimeSlots } from "@soma-adp/db";
+import type { ToolConnectionHealthCheckResult, ToolConnectionHealthStatus } from "@soma-adp/shared";
 import { HttpError, unprocessable } from "../../../errors.js";
 
 import type { ToolAccessAudit } from "../audit.js";

@@ -138,7 +138,7 @@ function registerModuleMocks() {
   vi.doMock("../services/skill-sources.js", () => ({ skillSourceService: () => mockSkillSourceService }));
   vi.doMock("../routes/authz.js", async () => vi.importActual("../routes/authz.js"));
 
-  vi.doMock("@paperclipai/shared/telemetry", () => ({
+  vi.doMock("@soma-adp/shared/telemetry", () => ({
     trackSkillImported: mockTrackSkillImported,
     trackErrorHandlerCrash: vi.fn(),
   }));
@@ -233,7 +233,7 @@ function assignedAgentActor() {
 
 function createCatalogSkill() {
   return {
-    id: "paperclipai:bundled:software-development:review",
+    id: "soma-adp:bundled:software-development:review",
     key: "paperclipai/bundled/software-development/review",
     kind: "bundled",
     category: "software-development",
@@ -439,7 +439,7 @@ describe("company skill mutation permissions", () => {
         fileInventory: [{ path: "SKILL.md", kind: "skill" }],
         metadata: {
           sourceKind: "catalog",
-          catalogId: "paperclipai:bundled:software-development:review",
+          catalogId: "soma-adp:bundled:software-development:review",
           originHash: "sha256:abc",
         },
         createdAt: new Date("2026-05-26T00:00:00.000Z"),
@@ -617,7 +617,7 @@ describe("company skill mutation permissions", () => {
     mockCatalogService.listCatalogSkillsOrEmpty.mockReturnValue([]);
     mockCatalogService.getCatalogSkillOrThrow.mockReturnValue(createCatalogSkill());
     mockCatalogService.readCatalogSkillFile.mockResolvedValue({
-      catalogSkillId: "paperclipai:bundled:software-development:review",
+      catalogSkillId: "soma-adp:bundled:software-development:review",
       path: "SKILL.md",
       kind: "skill",
       content: "# Review",
@@ -740,7 +740,7 @@ describe("company skill mutation permissions", () => {
       .expect(201);
     await request(app)
       .post("/api/companies/company-1/skills/install-catalog")
-      .send({ catalogSkillId: "paperclipai:bundled:software-development:review" })
+      .send({ catalogSkillId: "soma-adp:bundled:software-development:review" })
       .expect(201);
     await request(app)
       .patch("/api/companies/company-1/skills/skill-1")
@@ -1048,7 +1048,7 @@ describe("company skill mutation permissions", () => {
   });
 
   it("keeps upstream catalog entries out of local SSD libraries", async () => {
-    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", "/skills");
+    vi.stubEnv("SOMA_ADP_SKILLS_ROOT", "/skills");
     try {
       const app = await createApp(boardActor());
       expect((await request(app).get("/api/skills/catalog")).body).toEqual([]);
@@ -1125,13 +1125,13 @@ describe("company skill mutation permissions", () => {
     const res = await request(await createApp(boardActor()))
       .post("/api/companies/company-1/skills/install-catalog")
       .send({
-        catalogSkillId: "paperclipai:bundled:software-development:review",
+        catalogSkillId: "soma-adp:bundled:software-development:review",
         slug: "review",
       });
 
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(mockCompanySkillService.installFromCatalog).toHaveBeenCalledWith("company-1", {
-      catalogSkillId: "paperclipai:bundled:software-development:review",
+      catalogSkillId: "soma-adp:bundled:software-development:review",
       slug: "review",
     });
     expect(mockLogActivity).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
@@ -1140,7 +1140,7 @@ describe("company skill mutation permissions", () => {
       entityType: "company_skill",
       entityId: "skill-1",
       details: expect.objectContaining({
-        catalogId: "paperclipai:bundled:software-development:review",
+        catalogId: "soma-adp:bundled:software-development:review",
         catalogKey: "paperclipai/bundled/software-development/review",
         originHash: "sha256:abc",
       }),
@@ -1431,7 +1431,7 @@ describe("company skill mutation permissions", () => {
 
     const res = await request(await createApp(assignedAgentActor()))
       .post("/api/companies/company-2/skills/install-catalog")
-      .send({ catalogSkillId: "paperclipai:bundled:software-development:review" });
+      .send({ catalogSkillId: "soma-adp:bundled:software-development:review" });
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
     expect(mockCompanySkillService.installFromCatalog).not.toHaveBeenCalled();

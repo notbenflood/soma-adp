@@ -2,7 +2,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Download, ScrollText, ShieldAlert, SlidersHorizontal } from "lucide-react";
-import type { Agent, CaseWorkflowTransition } from "@paperclipai/shared";
+import type { Agent, CaseWorkflowTransition } from "@soma-adp/shared";
 import { Link, useCaseHref } from "@/lib/router";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";

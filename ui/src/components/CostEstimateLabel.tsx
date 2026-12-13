@@ -1,4 +1,4 @@
-import type { CostByAgent } from "@paperclipai/shared";
+import type { CostByAgent } from "@soma-adp/shared";
 import { Badge } from "./ui/badge";
 
 /** Use this group's ledger counts, never the page-wide estimate count. */

@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, sql, type SQL } from "drizzle-orm";
-import { activityLog, cases, type Db } from "@paperclipai/db";
+import { activityLog, cases, type Db } from "@soma-adp/db";
 import type { AuthorizationActor } from "./authorization.js";
 import { caseReadSqlCondition, filterCasesForActor } from "./case-access.js";
 

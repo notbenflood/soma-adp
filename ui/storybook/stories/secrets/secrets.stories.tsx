@@ -7,7 +7,7 @@ import type {
   EnvBinding,
   UserSecretCoverageSummary,
   UserSecretDefinition,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { Secrets } from "@/pages/Secrets";
 import { SecretBindingPicker, type SecretBindingValue } from "@/components/SecretBindingPicker";
 import { EnvironmentVariablesEditor } from "@/components/environment-variables-editor";
@@ -28,7 +28,7 @@ const storybookUserSecretDefinitions: UserSecretDefinition[] = [
     description: "Used when the responsible user's own repos must be reached.",
     status: "active",
     provider: "local_encrypted",
-    managedMode: "paperclip_managed",
+    managedMode: "soma_managed",
     providerConfigId: null,
     providerMetadata: null,
     usageGuidance: "Create a fine-grained PAT with repo read access.",
@@ -48,7 +48,7 @@ const storybookUserSecretDefinitions: UserSecretDefinition[] = [
     description: "Each member bills agent experiments to their own account.",
     status: "active",
     provider: "local_encrypted",
-    managedMode: "paperclip_managed",
+    managedMode: "soma_managed",
     providerConfigId: null,
     providerMetadata: null,
     usageGuidance: "Create a project-scoped OpenAI key.",

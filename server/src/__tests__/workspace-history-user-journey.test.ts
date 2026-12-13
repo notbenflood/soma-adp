@@ -9,7 +9,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { agents, authUsers, companies, companyMemberships, createDb, executionWorkspaces, issues,
-  projects, projectWorkspaces, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@paperclipai/db";
+  projects, projectWorkspaces, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS } from "@soma-adp/db";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { drainHeartbeatRunsToQuiescence } from "./helpers/drain-heartbeat-runs.js";
 import { heartbeatService } from "../services/heartbeat.js";
@@ -27,9 +27,9 @@ describe.skipIf(!support.supported)("workspace history real process journey", ()
   const exec = promisify(execFileCallback);
   beforeAll(async () => {
     root = await mkdtemp(path.join(tmpdir(), "paperclip-workspace-history-journey-"));
-    vi.stubEnv("PAPERCLIP_HOME", path.join(root, "home"));
-    vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", "enforce");
-    vi.stubEnv("PAPERCLIP_MULTI_PROJECT_WORKSPACE_SYNC", "false");
+    vi.stubEnv("SOMA_ADP_HOME", path.join(root, "home"));
+    vi.stubEnv("SOMA_ADP_ISSUE_PRIVACY_MODE", "enforce");
+    vi.stubEnv("SOMA_ADP_MULTI_PROJECT_WORKSPACE_SYNC", "false");
     database = await startEmbeddedPostgresTestDatabase("workspace-history-journey");
     db = createDb(database.connectionString);
     await instanceSettingsService(db).updateExperimental({ enableIsolatedWorkspaces: true });
@@ -134,7 +134,7 @@ describe.skipIf(!support.supported)("workspace history real process journey", ()
     expect(secondContent.status).toBe(200);
     expect(JSON.stringify(secondContent.body)).toContain(second.id);
     console.info("workspace-history-journey timings", JSON.stringify(measurements));
-    const evidencePath = process.env.PAPERCLIP_JOURNEY_EVIDENCE_PATH;
+    const evidencePath = process.env.SOMA_ADP_JOURNEY_EVIDENCE_PATH;
     if (evidencePath) await writeFile(evidencePath, JSON.stringify({
       result: "passed", processAdapter: "real", workspaceReused: true, privateTaskDenied: true, measurements,
     }, null, 2));

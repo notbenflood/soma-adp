@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AdapterExecutionContext } from "@paperclipai/adapter-utils";
-import { createPromptContextFixture } from "@paperclipai/adapter-utils/test-fixtures/prompt-context";
+import type { AdapterExecutionContext } from "@soma-adp/adapter-utils";
+import { createPromptContextFixture } from "@soma-adp/adapter-utils/test-fixtures/prompt-context";
 
 // Bundles the remote-lane mock state and every mocked execution-target
 // function behind one hoisted object, so the `vi.mock` factory below (which
@@ -49,7 +49,7 @@ const {
   prepareRuntimeMock,
 } = mocks;
 
-vi.mock("@paperclipai/adapter-utils/execution-target", () => ({
+vi.mock("@soma-adp/adapter-utils/execution-target", () => ({
   adapterExecutionTargetIsRemote: () => mocks.state.isRemote,
   adapterExecutionTargetRemoteCwd: (_target: unknown, cwd: string) =>
     mocks.state.isRemote ? "/remote/workspace" : cwd,
@@ -459,9 +459,9 @@ describe("grok_local execute", () => {
 
     beforeEach(async () => {
       previousApiKey = process.env.XAI_API_KEY;
-      previousPaperclipHome = process.env.PAPERCLIP_HOME;
+      previousPaperclipHome = process.env.SOMA_ADP_HOME;
       previousGrokHome = process.env.GROK_HOME;
-      process.env.PAPERCLIP_HOME = await makeTempRoot();
+      process.env.SOMA_ADP_HOME = await makeTempRoot();
       delete process.env.XAI_API_KEY;
       delete process.env.GROK_HOME;
     });
@@ -469,8 +469,8 @@ describe("grok_local execute", () => {
     afterEach(() => {
       if (previousApiKey === undefined) delete process.env.XAI_API_KEY;
       else process.env.XAI_API_KEY = previousApiKey;
-      if (previousPaperclipHome === undefined) delete process.env.PAPERCLIP_HOME;
-      else process.env.PAPERCLIP_HOME = previousPaperclipHome;
+      if (previousPaperclipHome === undefined) delete process.env.SOMA_ADP_HOME;
+      else process.env.SOMA_ADP_HOME = previousPaperclipHome;
       if (previousGrokHome === undefined) delete process.env.GROK_HOME;
       else process.env.GROK_HOME = previousGrokHome;
     });
@@ -699,11 +699,11 @@ describe("grok_local execute", () => {
 
     beforeEach(async () => {
       previousApiKey = process.env.XAI_API_KEY;
-      previousPaperclipHome = process.env.PAPERCLIP_HOME;
+      previousPaperclipHome = process.env.SOMA_ADP_HOME;
       // Point the managed Grok home at a private tmp root, so staging never
       // touches a real developer or CI-host `~/.paperclip` tree.
       paperclipHomeRoot = await makeTempRoot();
-      process.env.PAPERCLIP_HOME = paperclipHomeRoot;
+      process.env.SOMA_ADP_HOME = paperclipHomeRoot;
       sandboxAuthFixture.bytes = null;
       sandboxAuthFixture.error = null;
     });
@@ -711,8 +711,8 @@ describe("grok_local execute", () => {
     afterEach(() => {
       if (previousApiKey === undefined) delete process.env.XAI_API_KEY;
       else process.env.XAI_API_KEY = previousApiKey;
-      if (previousPaperclipHome === undefined) delete process.env.PAPERCLIP_HOME;
-      else process.env.PAPERCLIP_HOME = previousPaperclipHome;
+      if (previousPaperclipHome === undefined) delete process.env.SOMA_ADP_HOME;
+      else process.env.SOMA_ADP_HOME = previousPaperclipHome;
     });
 
     async function seedHostGrokAuth(contents: string): Promise<string> {

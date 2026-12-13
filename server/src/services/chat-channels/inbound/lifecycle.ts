@@ -35,7 +35,7 @@ import {
   teamsConversationId,
 } from "../../chat-control-chronology.js";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   chatConversations,
@@ -44,10 +44,10 @@ import {
   chatEndpoints,
   chatExternalPrincipals,
   chatMessageLinks,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import type {
   ChatProvider,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 import { normalizeTelegramRichMessage } from "../../chat-telegram-rich-intake.js";
 

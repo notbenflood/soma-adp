@@ -52,12 +52,12 @@ describe("parseExecutionPolicyBootstrapEnv", () => {
     const parsed = parseExecutionPolicyBootstrapEnv(
       env({
         PAPERCLIP_EXECUTION_MODE: "kubernetes",
-        PAPERCLIP_K8S_BACKEND: "job",
-        PAPERCLIP_K8S_IN_CLUSTER: "true",
-        PAPERCLIP_K8S_RUNTIME_CLASS_NAME: "gvisor",
-        PAPERCLIP_K8S_EGRESS_MODE: "cilium",
-        PAPERCLIP_K8S_EGRESS_ALLOW_FQDNS: "api.anthropic.com, api.openai.com",
-        PAPERCLIP_K8S_EGRESS_ALLOW_CIDRS: "10.0.0.0/8",
+        SOMA_ADP_K8S_BACKEND: "job",
+        SOMA_ADP_K8S_IN_CLUSTER: "true",
+        SOMA_ADP_K8S_RUNTIME_CLASS_NAME: "gvisor",
+        SOMA_ADP_K8S_EGRESS_MODE: "cilium",
+        SOMA_ADP_K8S_EGRESS_ALLOW_FQDNS: "api.anthropic.com, api.openai.com",
+        SOMA_ADP_K8S_EGRESS_ALLOW_CIDRS: "10.0.0.0/8",
       }),
     );
     expect(parsed).not.toBeNull();
@@ -91,7 +91,7 @@ describe("parseExecutionPolicyBootstrapEnv", () => {
     const parsed = parseExecutionPolicyBootstrapEnv(
       env({
         PAPERCLIP_EXECUTION_MODE: "kubernetes",
-        PAPERCLIP_ADAPTERS: JSON.stringify([
+        SOMA_ADP_ADAPTERS: JSON.stringify([
           { adapterType: "opencode_local", runtimeImage: "img", envKeys: ["ANTHROPIC_API_KEY"], allowFqdns: [], probeCommand: ["opencode", "--version"], defaultEnv: { ANTHROPIC_BASE_URL: "http://bifrost:8080" } },
         ]),
       }),
@@ -100,37 +100,37 @@ describe("parseExecutionPolicyBootstrapEnv", () => {
     expect(parsed?.kubernetesConfig.adapters?.[0].adapterType).toBe("opencode_local");
   });
 
-  it("leaves adapters undefined when PAPERCLIP_ADAPTERS is absent", () => {
+  it("leaves adapters undefined when SOMA_ADP_ADAPTERS is absent", () => {
     const parsed = parseExecutionPolicyBootstrapEnv(env({ PAPERCLIP_EXECUTION_MODE: "kubernetes" }));
     expect(parsed?.kubernetesConfig.adapters).toBeUndefined();
   });
 
-  it("reads PAPERCLIP_K8S_RPC_TIMEOUT_MS into kubernetesConfig.timeoutMs", () => {
+  it("reads SOMA_ADP_K8S_RPC_TIMEOUT_MS into kubernetesConfig.timeoutMs", () => {
     const parsed = parseExecutionPolicyBootstrapEnv(
       env({
         PAPERCLIP_EXECUTION_MODE: "kubernetes",
-        PAPERCLIP_K8S_RPC_TIMEOUT_MS: "600000",
+        SOMA_ADP_K8S_RPC_TIMEOUT_MS: "600000",
       }),
     );
     expect(parsed?.kubernetesConfig.timeoutMs).toBe(600000);
   });
 
-  it("omits timeoutMs when PAPERCLIP_K8S_RPC_TIMEOUT_MS is absent", () => {
+  it("omits timeoutMs when SOMA_ADP_K8S_RPC_TIMEOUT_MS is absent", () => {
     const parsed = parseExecutionPolicyBootstrapEnv(env({ PAPERCLIP_EXECUTION_MODE: "kubernetes" }));
     expect(parsed?.kubernetesConfig.timeoutMs).toBeUndefined();
   });
 
-  it("throws when PAPERCLIP_K8S_RPC_TIMEOUT_MS is not a positive integer", () => {
+  it("throws when SOMA_ADP_K8S_RPC_TIMEOUT_MS is not a positive integer", () => {
     expect(() =>
       parseExecutionPolicyBootstrapEnv(
-        env({ PAPERCLIP_EXECUTION_MODE: "kubernetes", PAPERCLIP_K8S_RPC_TIMEOUT_MS: "0" }),
+        env({ PAPERCLIP_EXECUTION_MODE: "kubernetes", SOMA_ADP_K8S_RPC_TIMEOUT_MS: "0" }),
       ),
-    ).toThrow(/PAPERCLIP_K8S_RPC_TIMEOUT_MS/);
+    ).toThrow(/SOMA_ADP_K8S_RPC_TIMEOUT_MS/);
     expect(() =>
       parseExecutionPolicyBootstrapEnv(
-        env({ PAPERCLIP_EXECUTION_MODE: "kubernetes", PAPERCLIP_K8S_RPC_TIMEOUT_MS: "abc" }),
+        env({ PAPERCLIP_EXECUTION_MODE: "kubernetes", SOMA_ADP_K8S_RPC_TIMEOUT_MS: "abc" }),
       ),
-    ).toThrow(/PAPERCLIP_K8S_RPC_TIMEOUT_MS/);
+    ).toThrow(/SOMA_ADP_K8S_RPC_TIMEOUT_MS/);
   });
 });
 

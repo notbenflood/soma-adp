@@ -4,7 +4,7 @@ import { createUuid } from "../lib/uuid";
 import { useCompany } from "./CompanyContext";
 import { useLocation, useNavigate } from "../lib/router";
 import { NEW_TASK_PATH, isNewTaskRoute } from "../lib/mobile-launch";
-import type { Project, IssueWorkMode } from "@paperclipai/shared";
+import type { Project, IssueWorkMode } from "@soma-adp/shared";
 
 export interface NewIssueDefaults {
   status?: string;

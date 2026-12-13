@@ -1,4 +1,4 @@
-import type { Issue, IssueThreadInteraction } from "@paperclipai/shared";
+import type { Issue, IssueThreadInteraction } from "@soma-adp/shared";
 
 /** A pending historical question alone never means execution needs the viewer. */
 export function taskNeedsViewerDecision(issue: Issue | undefined, interactions: IssueThreadInteraction[], viewerId: string | null): boolean {

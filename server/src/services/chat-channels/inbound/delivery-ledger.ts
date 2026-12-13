@@ -9,7 +9,7 @@ import {
 import {
   chatActions,
   chatDeliveries,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 
 import {
   type ChatProviderLifecycleEffect,

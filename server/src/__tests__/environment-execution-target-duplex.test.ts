@@ -20,9 +20,9 @@ vi.mock("../services/plugin-environment-driver.js", async (importActual) => ({
   resolvePluginSandboxProviderDriverById: mockResolvePluginSandboxProviderDriverById,
 }));
 
-import type { EffectiveExecutionCapabilities } from "@paperclipai/adapter-utils/execution-target";
-import { createSshCommandManagedRuntimeRunner } from "@paperclipai/adapter-utils/ssh";
-import type { Environment, EnvironmentLease } from "@paperclipai/shared";
+import type { EffectiveExecutionCapabilities } from "@soma-adp/adapter-utils/execution-target";
+import { createSshCommandManagedRuntimeRunner } from "@soma-adp/adapter-utils/ssh";
+import type { Environment, EnvironmentLease } from "@soma-adp/shared";
 import { resolveEnvironmentExecutionTarget } from "../services/environment-execution-target.js";
 import {
   buildSandboxCapabilityNarrowing,

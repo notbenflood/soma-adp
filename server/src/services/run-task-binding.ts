@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { heartbeatRuns } from "@paperclipai/db";
+import { heartbeatRuns } from "@soma-adp/db";
 
 type RunTaskBinding = {
   nativeIssueId?: string | null;

@@ -3,7 +3,7 @@ import os from "node:os";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { agents, applyPendingMigrations, authUsers, closeRegisteredClients, companies, companySecrets, createDb, dotAgentBindings,
   dotRunnerAssignments, grokBotDispatches, grokBotRoutines, heartbeatRuns, issues, mcpOauthClients, mcpOauthGrants, nativeRunFinalizations,
-  type Db } from "@paperclipai/db";
+  type Db } from "@soma-adp/db";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
@@ -33,7 +33,7 @@ import { isNewTerminalRunFailure, reportRunFailure, waitForPendingRunFailureRepo
 import { controllerLeaseLossCancellation } from "../run-cancellation.js";
 import { REDACTED_EVENT_VALUE } from "../../redaction.js";
 
-const testDatabaseUrl = process.env.PAPERCLIP_TEST_DATABASE_URL;
+const testDatabaseUrl = process.env.SOMA_ADP_TEST_DATABASE_URL;
 const embeddedPostgresSupport = testDatabaseUrl ? { supported: true } : await getEmbeddedPostgresTestSupport();
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : describe.skip;
 
@@ -63,7 +63,7 @@ describeEmbeddedPostgres("reportRunFailure", () => {
       ["PATH", "HOME", "USER", "USERNAME", "LOGNAME", "USERPROFILE", "TMPDIR", "TEMP", "TMP"]
         .flatMap((key) => inheritedEnv[key] === undefined ? [] : [[key, inheritedEnv[key]]]),
     );
-    process.env.PAPERCLIP_SENTRY_RUN_FAILURES = "unexpected";
+    process.env.SOMA_ADP_SENTRY_RUN_FAILURES = "unexpected";
   });
 
   afterEach(async () => {
@@ -128,8 +128,8 @@ describeEmbeddedPostgres("reportRunFailure", () => {
   }
 
   it.each([undefined, "", "off", "true", "invalid"])("does no reporting work without an explicit valid mode: %s", async mode => {
-    vi.stubEnv("PAPERCLIP_SENTRY_RUN_FAILURES", mode);
-    if (mode === undefined) delete process.env.PAPERCLIP_SENTRY_RUN_FAILURES;
+    vi.stubEnv("SOMA_ADP_SENTRY_RUN_FAILURES", mode);
+    if (mode === undefined) delete process.env.SOMA_ADP_SENTRY_RUN_FAILURES;
     const select = vi.fn();
     await reportRunFailure({ select } as unknown as Db, buildRun());
     expect(select).not.toHaveBeenCalled();
@@ -137,7 +137,7 @@ describeEmbeddedPostgres("reportRunFailure", () => {
   });
 
   it.each(["quota", "git", "secret", "selection", "workspace", "hermes"])("reports known %s failures in all mode", async kind => {
-    vi.stubEnv("PAPERCLIP_SENTRY_RUN_FAILURES", "all");
+    vi.stubEnv("SOMA_ADP_SENTRY_RUN_FAILURES", "all");
     await seedCompanyAndAgent(kind === "hermes" ? { adapterType: "hermes_gateway" } : {});
     const fixtures = {
       quota: providerQuotaRun,
@@ -167,7 +167,7 @@ describeEmbeddedPostgres("reportRunFailure", () => {
   });
 
   it.each(["succeeded", "queued", "running", "interrupted", "cancelled"])("all mode excludes %s runs and expected operator stops", async status => {
-    vi.stubEnv("PAPERCLIP_SENTRY_RUN_FAILURES", "all");
+    vi.stubEnv("SOMA_ADP_SENTRY_RUN_FAILURES", "all");
     const select = vi.fn();
     await reportRunFailure({ select } as unknown as Db, buildRun({ status, startedAt: new Date(), resultJson: {
       cancellation: { source: "operator", expected: true, initiator: { type: "user" }, reason: "Stopped", recordedAt: new Date().toISOString() },
@@ -425,7 +425,7 @@ describeEmbeddedPostgres("reportRunFailure", () => {
   it("reports a Codex ACP model capacity failure during setup or in all mode", async () => {
     await seedCompanyAndAgent({ adapterType: "codex_local" });
     await reportRunFailure(db, codexModelCapacityRun(), { phase: "setup" });
-    vi.stubEnv("PAPERCLIP_SENTRY_RUN_FAILURES", "all");
+    vi.stubEnv("SOMA_ADP_SENTRY_RUN_FAILURES", "all");
     await reportRunFailure(db, codexModelCapacityRun(), { phase: "execute" });
     expect(mockCaptureRunFailure).toHaveBeenCalledTimes(2);
   });
@@ -452,7 +452,7 @@ describeEmbeddedPostgres("reportRunFailure", () => {
   });
 
   it("reports a retried restart interruption of legacy setup in all mode", async () => {
-    vi.stubEnv("PAPERCLIP_SENTRY_RUN_FAILURES", "all");
+    vi.stubEnv("SOMA_ADP_SENTRY_RUN_FAILURES", "all");
     await seedCompanyAndAgent({ adapterType: "paperclip_runner" });
     await reportRunFailure(db, restartInterruptedSetupRun());
     expect(mockCaptureRunFailure).toHaveBeenCalledOnce();
@@ -522,7 +522,7 @@ describeEmbeddedPostgres("reportRunFailure", () => {
   });
 
   it("reports a rejected Grok wake in all mode", async () => {
-    vi.stubEnv("PAPERCLIP_SENTRY_RUN_FAILURES", "all");
+    vi.stubEnv("SOMA_ADP_SENTRY_RUN_FAILURES", "all");
     const run = await expiredGrokOffer({ wakes: [{ status: "rejected", httpStatus: 400 }] });
     await reportRunFailure(db, run);
     expect(mockCaptureRunFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
@@ -1190,8 +1190,8 @@ describeEmbeddedPostgres("reportRunFailure", () => {
   });
 
   it("preserves a short error message with known public host settings", async () => {
-    vi.stubEnv("PAPERCLIP_DB_BACKUP_ENABLED", "false");
-    vi.stubEnv("PAPERCLIP_DB_BACKUP_RETENTION_DAYS", "1");
+    vi.stubEnv("SOMA_ADP_DB_BACKUP_ENABLED", "false");
+    vi.stubEnv("SOMA_ADP_DB_BACKUP_RETENTION_DAYS", "1");
     vi.stubEnv("GITHUB_RUN_ATTEMPT", "1");
     await seedCompanyAndAgent();
     const shortError = "the provider process exited with code 1";

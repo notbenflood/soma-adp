@@ -1,12 +1,12 @@
 import { readWorkspaceBaseRefDiagnostic } from "./workspace-base-ref-diagnostics.js";
 import { getEnvironmentAcquisitionDiagnostic } from "./environment-acquisition-diagnostics.js";
-import type { heartbeatRuns } from "@paperclipai/db";
+import type { heartbeatRuns } from "@soma-adp/db";
 import { readControllerLeaseLoss, readControllerLeaseLossCause, readRunCancellation } from "./run-cancellation.js";
 import { readProcessLossDiagnostic } from "./process-loss-diagnostics.js";
-import { WORKSPACE_RESTORE_FAILURE_CODES } from "@paperclipai/shared";
-import { redactDiagnosticText } from "@paperclipai/adapter-utils/command-redaction";
-import { sanitizeWorkspaceRestoreDiagnostic } from "@paperclipai/adapter-utils/workspace-restore-diagnostics";
-import { ACP_TOOL_KINDS } from "@paperclipai/adapter-utils/acpx-engine/constants";
+import { WORKSPACE_RESTORE_FAILURE_CODES } from "@soma-adp/shared";
+import { redactDiagnosticText } from "@soma-adp/adapter-utils/command-redaction";
+import { sanitizeWorkspaceRestoreDiagnostic } from "@soma-adp/adapter-utils/workspace-restore-diagnostics";
+import { ACP_TOOL_KINDS } from "@soma-adp/adapter-utils/acpx-engine/constants";
 import { redactCurrentUserText } from "../log-redaction.js";
 import { redactSensitiveText, REDACTED_EVENT_VALUE } from "../redaction.js";
 import { readNativeModelRejectionDiagnostic, readNativeTurnFailureDiagnostic } from "./native-runtime/native-provider-failure.js";
@@ -159,15 +159,15 @@ const PUBLIC_BOOLEAN_ENV_KEYS = new Set([
   "OPENCODE_ALLOW_ALL_MODELS", "CLAUDE_CODE_USE_BEDROCK", "GOOGLE_GENAI_USE_GCA",
   "CI", "NO_COLOR", "FORCE_COLOR",
   "VITEST", "MALLOCNANOZONE", "CODEX_CI", "CODEX_SHELL", "CODEX_SAGE_BACKFILL_TRACKER_TAB_REUSE",
-  "DEV", "PROD", "SSR", "PAPERCLIP_REQUIRE_SENTRY_TEST_SDK",
-  "PAPERCLIP_DB_BACKUP_ENABLED", "PAPERCLIP_WORKSPACE_COMPACTION_ENABLED", "PAPERCLIP_AUTH_DISABLE_SIGN_UP", "PAPERCLIP_ENABLE_COMPANY_DELETION",
-  "PAPERCLIP_STORAGE_S3_FORCE_PATH_STYLE", "PAPERCLIP_SECRETS_STRICT_MODE",
-  "SERVE_UI", "PAPERCLIP_UI_DEV_MIDDLEWARE", "HEARTBEAT_SCHEDULER_ENABLED", "PAPERCLIP_ANNOUNCEMENTS_ENABLED",
+  "DEV", "PROD", "SSR", "SOMA_ADP_REQUIRE_SENTRY_TEST_SDK",
+  "SOMA_ADP_DB_BACKUP_ENABLED", "SOMA_ADP_WORKSPACE_COMPACTION_ENABLED", "SOMA_ADP_AUTH_DISABLE_SIGN_UP", "SOMA_ADP_ENABLE_COMPANY_DELETION",
+  "SOMA_ADP_STORAGE_S3_FORCE_PATH_STYLE", "SOMA_ADP_SECRETS_STRICT_MODE",
+  "SERVE_UI", "SOMA_ADP_UI_DEV_MIDDLEWARE", "HEARTBEAT_SCHEDULER_ENABLED", "SOMA_ADP_ANNOUNCEMENTS_ENABLED",
   "GITHUB_ACTIONS", "GITHUB_REF_PROTECTED", "RUNNER_DEBUG", "ACTIONS_RUNNER_DEBUG", "ACTIONS_STEP_DEBUG",
 ]);
 const PUBLIC_NUMBER_ENV_KEYS = new Set([
-  "PORT", "PAPERCLIP_DB_BACKUP_INTERVAL_MINUTES", "PAPERCLIP_DB_BACKUP_RETENTION_DAYS",
-  "PAPERCLIP_WORKSPACE_REAPER_COOLDOWN_DAYS", "PAPERCLIP_WORKSPACE_COMPACTION_DELAY_HOURS",
+  "PORT", "SOMA_ADP_DB_BACKUP_INTERVAL_MINUTES", "SOMA_ADP_DB_BACKUP_RETENTION_DAYS",
+  "SOMA_ADP_WORKSPACE_REAPER_COOLDOWN_DAYS", "SOMA_ADP_WORKSPACE_COMPACTION_DELAY_HOURS",
   "HEARTBEAT_SCHEDULER_INTERVAL_MS",
   "GITHUB_RUN_ATTEMPT", "GITHUB_RUN_NUMBER", "GITHUB_RUN_ID", "GITHUB_RETENTION_DAYS",
 ]);
@@ -189,7 +189,7 @@ export function collectRunFailureSecretValues(
       (PUBLIC_NUMBER_ENV_KEYS.has(key.toUpperCase()) && /^\d+$/.test(value)) ||
       (key === "BASE_URL" && value === "/") ||
       (key === "MODE" && /^(?:test|development|production)$/.test(value)) ||
-      (key === "PAPERCLIP_SENTRY_RUN_FAILURES" && /^(?:off|unexpected|all)$/.test(value))
+      (key === "SOMA_ADP_SENTRY_RUN_FAILURES" && /^(?:off|unexpected|all)$/.test(value))
     )) ||
       (PUBLIC_BOOLEAN_ENV_KEYS.has(key.toUpperCase()) && /^(?:0|1|true|false)$/i.test(value));
     if (declared.has(key) || !publicSetting) values.push(value);

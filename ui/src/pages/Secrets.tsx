@@ -51,8 +51,8 @@ import type {
   SecretStatus,
   UserSecretCoverageSummary,
   UserSecretDefinition,
-} from "@paperclipai/shared";
-import { hidesCompanySection } from "@paperclipai/shared";
+} from "@soma-adp/shared";
+import { hidesCompanySection } from "@soma-adp/shared";
 import { useCompany } from "../context/CompanyContext";
 import { useHiddenSettings } from "../hooks/useHiddenSettings";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
@@ -346,11 +346,11 @@ function normalizeUserSecretKeyForPreview(input: string) {
 
 
 function modeLabel(managedMode: SecretManagedMode) {
-  return managedMode === "paperclip_managed" ? "Soma ADP-managed" : "Linked external";
+  return managedMode === "soma_managed" ? "Soma ADP-managed" : "Linked external";
 }
 
 function modeDescription(managedMode: SecretManagedMode, canWriteExternalValue = false) {
-  if (managedMode === "paperclip_managed") {
+  if (managedMode === "soma_managed") {
     return "Soma ADP owns create and rotation writes for this provider secret.";
   }
   return canWriteExternalValue
@@ -1099,7 +1099,7 @@ export function Secrets() {
         name: createForm.name.trim(),
         provider: createForm.provider,
         providerConfigId: createForm.providerConfigId || null,
-        managedMode: createMode === "external" ? "external_reference" : "paperclip_managed",
+        managedMode: createMode === "external" ? "external_reference" : "soma_managed",
         description: createForm.description.trim() || null,
       };
       if (createForm.key.trim()) input.key = createForm.key.trim();

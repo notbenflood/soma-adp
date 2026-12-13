@@ -23,7 +23,7 @@ import {
   issueThreadInteractions,
   issues,
   type Db,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   normalizePrpResultSignals,
   type PrpStructuredRunResult,

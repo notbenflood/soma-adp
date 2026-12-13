@@ -52,7 +52,7 @@ import type {
   PaperclipQuestionSet,
 } from "../../contracts/harness-driver.js";
 import {
-  PAPERCLIP_QUESTION_SET_SCHEMA,
+  SOMA_ADP_QUESTION_SET_SCHEMA,
   PAPERCLIP_RUNTIME_REQUEST_SCHEMA_V2,
   harnessRuntimeInputExpiredOutcome,
   harnessRuntimeRequestOutcome,
@@ -2644,7 +2644,7 @@ export function normalizeOpenCodeQuestionSet(
     },
   );
   return parsePaperclipQuestionSet({
-    schema: PAPERCLIP_QUESTION_SET_SCHEMA,
+    schema: SOMA_ADP_QUESTION_SET_SCHEMA,
     title: text(metadata.title, "OpenCode needs your input").slice(0, 1_000),
     ...(text(metadata.description)
       ? { description: text(metadata.description).slice(0, 4_000) }

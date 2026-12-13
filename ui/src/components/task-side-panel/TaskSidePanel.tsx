@@ -15,7 +15,7 @@ import {
   ISSUE_CONTINUATION_SUMMARY_DOCUMENT_KEY,
   type Issue,
   type IssueDocument,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   Activity,
   ArrowLeft,

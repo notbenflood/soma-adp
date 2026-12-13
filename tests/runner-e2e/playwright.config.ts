@@ -14,15 +14,15 @@ function required(name: string) {
 const port = Number(required("PAPERCLIP_RUNNER_E2E_PORT"));
 const temporaryRoot = required("PAPERCLIP_RUNNER_E2E_TEMP_ROOT");
 const privateDir = required("PAPERCLIP_RUNNER_E2E_PRIVATE_DIR");
-const paperclipHome = required("PAPERCLIP_HOME");
-const configPath = required("PAPERCLIP_CONFIG");
+const paperclipHome = required("SOMA_ADP_HOME");
+const configPath = required("SOMA_ADP_CONFIG");
 const baseURL = `http://127.0.0.1:${port}`;
-const playwrightChannel = process.env.PAPERCLIP_PLAYWRIGHT_CHANNEL?.trim();
+const playwrightChannel = process.env.SOMA_ADP_PLAYWRIGHT_CHANNEL?.trim();
 const chromiumExecutable =
   process.env.PAPERCLIP_RUNNER_E2E_CHROMIUM_EXECUTABLE?.trim();
 if (playwrightChannel && chromiumExecutable) {
   throw new Error(
-    "PAPERCLIP_PLAYWRIGHT_CHANNEL and PAPERCLIP_RUNNER_E2E_CHROMIUM_EXECUTABLE are mutually exclusive",
+    "SOMA_ADP_PLAYWRIGHT_CHANNEL and PAPERCLIP_RUNNER_E2E_CHROMIUM_EXECUTABLE are mutually exclusive",
   );
 }
 if (chromiumExecutable && !path.isAbsolute(chromiumExecutable)) {
@@ -30,10 +30,10 @@ if (chromiumExecutable && !path.isAbsolute(chromiumExecutable)) {
     "PAPERCLIP_RUNNER_E2E_CHROMIUM_EXECUTABLE must be an absolute path",
   );
 }
-required("PAPERCLIP_INSTANCE_ID");
-required("PAPERCLIP_AGENT_JWT_SECRET");
-required("PAPERCLIP_DECISION_SIGNING_SECRET");
-required("PAPERCLIP_TOOL_ACTION_SIGNING_SECRET");
+required("SOMA_ADP_INSTANCE_ID");
+required("SOMA_ADP_AGENT_JWT_SECRET");
+required("SOMA_ADP_DECISION_SIGNING_SECRET");
+required("SOMA_ADP_TOOL_ACTION_SIGNING_SECRET");
 required("BETTER_AUTH_SECRET");
 if (
   !paperclipHome.startsWith(`${temporaryRoot}${path.sep}`) ||

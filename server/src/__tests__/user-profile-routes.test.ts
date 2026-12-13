@@ -12,7 +12,7 @@ import {
   createDb,
   issueComments,
   issues,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,

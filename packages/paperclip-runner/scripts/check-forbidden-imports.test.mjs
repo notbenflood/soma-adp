@@ -121,7 +121,7 @@ async function fixtureBoundary(t, { manifest = {}, files = {} } = {}) {
   return checkForbiddenImports({ packageRoot: root, scanRoots: ["src"], cargoRoots: [] });
 }
 
-const kernel = "@paperclipai/paperclip-eval-kernel";
+const kernel = "@soma-adp/eval-kernel";
 const harness = "src/eval/workflow-harness.ts";
 const reviewedManifest = {
   exports: { "./evals": "./dist/evals.js" },
@@ -132,13 +132,13 @@ test("only exact declared public subpaths are admitted", async (t) => {
   const violations = await fixtureBoundary(t, {
     manifest: reviewedManifest,
     files: { "src/consumer.ts": [
-      'import "@paperclipai/paperclip-runner/evals";',
-      'import "@paperclipai/paperclip-runner/evals/private";',
-      'import "@paperclipai/paperclip-runner/undeclared";',
+      'import "@soma-adp/runner/evals";',
+      'import "@soma-adp/runner/evals/private";',
+      'import "@soma-adp/runner/undeclared";',
     ].join("\n") },
   });
   assert.deepEqual(violations.map(({ specifier }) => specifier), [
-    "@paperclipai/paperclip-runner/evals/private", "@paperclipai/paperclip-runner/undeclared",
+    "@soma-adp/runner/evals/private", "@soma-adp/runner/undeclared",
   ]);
 });
 

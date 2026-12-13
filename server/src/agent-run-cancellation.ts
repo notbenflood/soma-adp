@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
-import { caseHandoffs, heartbeatRuns, type Db } from "@paperclipai/db";
+import { caseHandoffs, heartbeatRuns, type Db } from "@soma-adp/db";
 import { forbidden } from "./errors.js";
 
 /** Pre-upgrade transfers that never applied cannot revoke the current owner's writes. */

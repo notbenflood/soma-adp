@@ -17,8 +17,8 @@ the same dark theme. Static site styles live in
 colors and typography come from the Runner Lab token layer.
 Missing recordings show a notice in the same viewer; missing viewer builds
 fail generation. Build with
-`pnpm --filter @paperclipai/paperclip-runner build:issue-thread` and provide
-`--viewer-root` or `PAPERCLIP_EVAL_VIEWER_ROOT` to the canonical Python renderer.
+`pnpm --filter @soma-adp/runner build:issue-thread` and provide
+`--viewer-root` or `SOMA_ADP_EVAL_VIEWER_ROOT` to the canonical Python renderer.
 
 The Actions artifact contains full evidence. S3 uses the same viewer with a
 closed public DTO: only isolated mock-run conversation text, scrubbed private
@@ -250,10 +250,10 @@ The paid jobs read only the credential selected for each roster:
 - short-lived GitHub OIDC workload identity for AWS AgentCore.
 
 Claude Managed also requires the four nonsecret
-`PAPERCLIP_CLAUDE_MANAGED_*` profile variables. AgentCore requires the
-nonsecret `PAPERCLIP_AWS_AGENTCORE_*` profile variables, including
-`PAPERCLIP_AWS_AGENTCORE_EXECUTION_ROLE_ARN` and the immutable
-`PAPERCLIP_AWS_AGENTCORE_QUALIFICATION_REVISION`; the eval fails closed when
+`SOMA_ADP_CLAUDE_MANAGED_*` profile variables. AgentCore requires the
+nonsecret `SOMA_ADP_AWS_AGENTCORE_*` profile variables, including
+`SOMA_ADP_AWS_AGENTCORE_EXECUTION_ROLE_ARN` and the immutable
+`SOMA_ADP_AWS_AGENTCORE_QUALIFICATION_REVISION`; the eval fails closed when
 that deployed revision differs from the pinned roster config. The currently
 qualified context-aware harness revision is
 `aws-agentcore-harness-context-v2`. The workflow
@@ -337,14 +337,14 @@ additive writes and reads for that prefix.
 These tests make no provider or AWS calls:
 
 ```sh
-pnpm --filter @paperclipai/paperclip-runner test:runner-protocol-eval-publish
+pnpm --filter @soma-adp/runner test:runner-protocol-eval-publish
 ```
 
 To inspect the catalog without executing it, point the command at a local
 evals checkout:
 
 ```sh
-pnpm --filter @paperclipai/paperclip-runner \
+pnpm --filter @soma-adp/runner \
   report:runner-protocol-eval:catalog -- \
   --evals-root /path/to/paperclip-evals \
   --campaign-id gha-1-1 \

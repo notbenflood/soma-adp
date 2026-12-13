@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { agents, environmentLeases, issues, projects, type Db } from "@paperclipai/db";
+import { agents, environmentLeases, issues, projects, type Db } from "@soma-adp/db";
 import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { HttpError } from "../errors.js";
 import { isExecutionForcedToKubernetes } from "./execution-allowlist.js";

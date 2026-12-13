@@ -1,7 +1,7 @@
 import type { Attachment } from "chat";
 import { createHash } from "node:crypto";
-import type { chatDeliveries } from "@paperclipai/db";
-import type { ChatProvider } from "@paperclipai/shared";
+import type { chatDeliveries } from "@soma-adp/db";
+import type { ChatProvider } from "@soma-adp/shared";
 import { normalizeTelegramRichMessage } from "../../chat-telegram-rich-intake.js";
 import { MAX_INBOUND_TEXT, type LifecycleActor } from "../message-lifecycle.js";
 

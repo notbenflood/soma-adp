@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { Check, Circle, Loader2 } from "lucide-react";
-import { AGENT_ROLES, AGENT_ROLE_LABELS, type CreateGrokInvitation, type DotPairing, type GrokConnection } from "@paperclipai/shared";
+import { AGENT_ROLES, AGENT_ROLE_LABELS, type CreateGrokInvitation, type DotPairing, type GrokConnection } from "@soma-adp/shared";
 import { AdapterMark } from "../AdapterMark";
 import { AgentSetupPrompt } from "../AgentSetupPrompt";
 import { Button, buttonVariants } from "../ui/button";

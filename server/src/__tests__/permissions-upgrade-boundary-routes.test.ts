@@ -18,17 +18,17 @@ import {
   issues,
   issueWorkProducts,
   principalPermissionGrants,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
 } from "./helpers/embedded-postgres.js";
 
 vi.hoisted(() => {
-  process.env.PAPERCLIP_HOME = "/tmp/paperclip-test-home";
-  process.env.PAPERCLIP_INSTANCE_ID = "vitest";
-  process.env.PAPERCLIP_LOG_DIR = "/tmp/paperclip-test-home/logs";
-  process.env.PAPERCLIP_IN_WORKTREE = "false";
+  process.env.SOMA_ADP_HOME = "/tmp/paperclip-test-home";
+  process.env.SOMA_ADP_INSTANCE_ID = "vitest";
+  process.env.SOMA_ADP_LOG_DIR = "/tmp/paperclip-test-home/logs";
+  process.env.SOMA_ADP_IN_WORKTREE = "false";
 });
 
 vi.mock("../services/issue-assignment-wakeup.js", () => ({
@@ -54,8 +54,8 @@ function agentActor(companyId: string, agentId: string): Express.Request["actor"
 }
 
 async function createApp(db: Db, actor: Express.Request["actor"]) {
-  process.env.PAPERCLIP_LOG_DIR = "/tmp/paperclip-test-home/logs";
-  process.env.PAPERCLIP_IN_WORKTREE = "false";
+  process.env.SOMA_ADP_LOG_DIR = "/tmp/paperclip-test-home/logs";
+  process.env.SOMA_ADP_IN_WORKTREE = "false";
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {

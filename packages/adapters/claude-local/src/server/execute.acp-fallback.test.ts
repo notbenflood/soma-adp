@@ -47,9 +47,9 @@ vi.mock("./acp.js", () => ({
       : { engine: "acp", explicit: false },
 }));
 
-vi.mock("@paperclipai/adapter-utils/execution-target", async () => {
-  const actual = await vi.importActual<typeof import("@paperclipai/adapter-utils/execution-target")>(
-    "@paperclipai/adapter-utils/execution-target",
+vi.mock("@soma-adp/adapter-utils/execution-target", async () => {
+  const actual = await vi.importActual<typeof import("@soma-adp/adapter-utils/execution-target")>(
+    "@soma-adp/adapter-utils/execution-target",
   );
   return {
     ...actual,

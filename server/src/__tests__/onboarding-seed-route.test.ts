@@ -9,7 +9,7 @@ import {
   goals,
   issues,
   projects,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { onboardingSeedRoutes } from "../routes/onboarding-seed.js";
 import { logActivity } from "../services/activity-log.js";
 import {
@@ -127,8 +127,8 @@ describeEmbeddedPostgres("POST /api/companies/:companyId/onboarding-seed", () =>
   });
 
   it("uses the qualified Claude default for an unsupported seed adapter override", async () => {
-    const previous = process.env.PAPERCLIP_ONBOARDING_SEED_ADAPTER_TYPE;
-    process.env.PAPERCLIP_ONBOARDING_SEED_ADAPTER_TYPE = "paperclip_runner";
+    const previous = process.env.SOMA_ADP_ONBOARDING_SEED_ADAPTER_TYPE;
+    process.env.SOMA_ADP_ONBOARDING_SEED_ADAPTER_TYPE = "paperclip_runner";
     try {
       const { companyId, app } = await seedCompany();
 
@@ -140,16 +140,16 @@ describeEmbeddedPostgres("POST /api/companies/:companyId/onboarding-seed", () =>
       expect(companyAgents[0]).toMatchObject({ adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "claude", model: "claude-opus-5-5" } });
     } finally {
       if (previous === undefined) {
-        delete process.env.PAPERCLIP_ONBOARDING_SEED_ADAPTER_TYPE;
+        delete process.env.SOMA_ADP_ONBOARDING_SEED_ADAPTER_TYPE;
       } else {
-        process.env.PAPERCLIP_ONBOARDING_SEED_ADAPTER_TYPE = previous;
+        process.env.SOMA_ADP_ONBOARDING_SEED_ADAPTER_TYPE = previous;
       }
     }
   });
 
   it("uses the creation default for server-seeded Codex", async () => {
-    const previous = process.env.PAPERCLIP_ONBOARDING_SEED_ADAPTER_TYPE;
-    process.env.PAPERCLIP_ONBOARDING_SEED_ADAPTER_TYPE = "codex_local";
+    const previous = process.env.SOMA_ADP_ONBOARDING_SEED_ADAPTER_TYPE;
+    process.env.SOMA_ADP_ONBOARDING_SEED_ADAPTER_TYPE = "codex_local";
     try {
       const { companyId, app } = await seedCompany();
       const response = await post(app, companyId, SEED);
@@ -161,8 +161,8 @@ describeEmbeddedPostgres("POST /api/companies/:companyId/onboarding-seed", () =>
       const [replayed] = await ctx.db.select().from(agents).where(eq(agents.companyId, companyId));
       expect(replayed?.adapterConfig).toEqual(agent?.adapterConfig);
     } finally {
-      if (previous === undefined) delete process.env.PAPERCLIP_ONBOARDING_SEED_ADAPTER_TYPE;
-      else process.env.PAPERCLIP_ONBOARDING_SEED_ADAPTER_TYPE = previous;
+      if (previous === undefined) delete process.env.SOMA_ADP_ONBOARDING_SEED_ADAPTER_TYPE;
+      else process.env.SOMA_ADP_ONBOARDING_SEED_ADAPTER_TYPE = previous;
     }
   });
 

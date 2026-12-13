@@ -1,5 +1,5 @@
 import { issueStatusLabel } from "../lib/issue-status";
-import type { DashboardRunActivityDay, HeartbeatRun } from "@paperclipai/shared";
+import type { DashboardRunActivityDay, HeartbeatRun } from "@soma-adp/shared";
 
 /* ---- Utilities ---- */
 

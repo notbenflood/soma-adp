@@ -2,7 +2,7 @@ import { connectorToolDefinitionsForSkills } from "../connector-runtime.js";
 import * as cloudIdentity from "../cloud-runtime-identity.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { LOW_TRUST_REVIEW_PRESET, upsertIssueDocumentSchema } from "@paperclipai/shared";
+import { LOW_TRUST_REVIEW_PRESET, upsertIssueDocumentSchema } from "@soma-adp/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   activityLog,
@@ -20,7 +20,7 @@ import {
   principalPermissionGrants,
   issueThreadInteractions,
   issues,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { consumeBoardApprovedAgentMutation } from "../board-approved-agent-mutation.js";
 import { initializeRunIdentity, reserveSteeredIdentity, reconcileSteeredIdentity } from "../run-identity.js";
@@ -483,8 +483,8 @@ describe("PaperclipRunnerToolAuthority", () => {
     const boardApprovalInteractionId = randomUUID();
     const previousEnabled = process.env.PAPERCLIP_RUNNER_API_TOOLS_ENABLED;
     const previousCompanies = process.env.PAPERCLIP_RUNNER_API_TOOLS_COMPANY_IDS;
-    const previousSecret = process.env.PAPERCLIP_AGENT_JWT_SECRET;
-    process.env.PAPERCLIP_AGENT_JWT_SECRET = "hire-agent-test-secret";
+    const previousSecret = process.env.SOMA_ADP_AGENT_JWT_SECRET;
+    process.env.SOMA_ADP_AGENT_JWT_SECRET = "hire-agent-test-secret";
     process.env.PAPERCLIP_RUNNER_API_TOOLS_ENABLED = "true";
     process.env.PAPERCLIP_RUNNER_API_TOOLS_COMPANY_IDS = companyId;
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -542,13 +542,13 @@ describe("PaperclipRunnerToolAuthority", () => {
       else process.env.PAPERCLIP_RUNNER_API_TOOLS_ENABLED = previousEnabled;
       if (previousCompanies === undefined) delete process.env.PAPERCLIP_RUNNER_API_TOOLS_COMPANY_IDS;
       else process.env.PAPERCLIP_RUNNER_API_TOOLS_COMPANY_IDS = previousCompanies;
-      if (previousSecret === undefined) delete process.env.PAPERCLIP_AGENT_JWT_SECRET;
-      else process.env.PAPERCLIP_AGENT_JWT_SECRET = previousSecret;
+      if (previousSecret === undefined) delete process.env.SOMA_ADP_AGENT_JWT_SECRET;
+      else process.env.SOMA_ADP_AGENT_JWT_SECRET = previousSecret;
     }
   });
 
   it("dispatches cross-task Markdown documents that pass route validation and persist revisions", async () => {
-    vi.stubEnv("PAPERCLIP_AGENT_JWT_SECRET", "document-test-secret");
+    vi.stubEnv("SOMA_ADP_AGENT_JWT_SECRET", "document-test-secret");
     const taskId = randomUUID();
     await db.insert(issues).values({ id: taskId, companyId, title: "Cross-task document target", status: "todo" });
     const service = documentService(db);

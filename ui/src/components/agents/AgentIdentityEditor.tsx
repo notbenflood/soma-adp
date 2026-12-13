@@ -6,7 +6,7 @@ import {
   resolveAgentAppearance,
   type Agent,
   type AgentPaletteId,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { agentsApi } from "@/api/agents";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentWorkflowRoleSelect } from "@/components/agents/AgentWorkflowRoleSelect";

@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
-import { agents, issueThreadInteractions, issues, type Db } from "@paperclipai/db";
+import { agents, issueThreadInteractions, issues, type Db } from "@soma-adp/db";
 import { accessService, approvalService, issueApprovalService } from "../services/index.js";
 import { assertBoard, assertCompanyAccess, getAccessibleResource } from "./authz.js";
 import { redactEventPayload } from "../redaction.js";

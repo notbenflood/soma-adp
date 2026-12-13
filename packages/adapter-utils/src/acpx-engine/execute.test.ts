@@ -5,21 +5,21 @@ import path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRuntimeStore, type AcpRuntimeOptions, type AcpSessionRecord, type AcpSessionStore } from "acpx/runtime";
-import type { AdapterExecutionContext, AdapterRuntimeMcpAccess } from "@paperclipai/adapter-utils";
+import type { AdapterExecutionContext, AdapterRuntimeMcpAccess } from "@soma-adp/adapter-utils";
 import {
   DEFAULT_REMOTE_SANDBOX_ADAPTER_TIMEOUT_SEC,
   prepareAdapterExecutionTargetRuntime,
   startAdapterExecutionTargetPaperclipBridge,
   startAdapterExecutionTargetProcessSessionBridge,
-} from "@paperclipai/adapter-utils/execution-target";
+} from "@soma-adp/adapter-utils/execution-target";
 
 // Wrap the staging seam + both sandbox bridges in call-recording spies that
 // still delegate to the real implementations (a runner-backed sandbox test
 // exercises them end-to-end against a local runner). This lets the staging
 // tests assert the exact `runtimeRootDir`/`workspaceLocalDir`/`assets` the
 // engine threads without changing any real behavior for the other tests.
-vi.mock("@paperclipai/adapter-utils/execution-target", async (importActual) => {
-  const actual = await importActual<typeof import("@paperclipai/adapter-utils/execution-target")>();
+vi.mock("@soma-adp/adapter-utils/execution-target", async (importActual) => {
+  const actual = await importActual<typeof import("@soma-adp/adapter-utils/execution-target")>();
   return {
     ...actual,
     prepareAdapterExecutionTargetRuntime: vi.fn(actual.prepareAdapterExecutionTargetRuntime),
@@ -646,7 +646,7 @@ describe("shared ACPX engine runtime behavior", () => {
 
   it("changes the ACPX Codex configuration home while resuming the same conversation after export changes", async () => {
     const root = await makeTempRoot();
-    vi.stubEnv("PAPERCLIP_HOME", path.join(root, "paperclip"));
+    vi.stubEnv("SOMA_ADP_HOME", path.join(root, "paperclip"));
     vi.stubEnv("CODEX_HOME", path.join(root, "source"));
     try {
       const config = { agent: "codex", agentCommand: "node ./fake-acp.js", cwd: root, stateDir: path.join(root, "state"), paperclipRuntimeSkills: [], paperclipSkillSync: { desiredSkills: [] } };
@@ -685,7 +685,7 @@ describe("shared ACPX engine runtime behavior", () => {
 
   it.each([true, false])("delivers configured service tokens to Codex shells while isolating host and provider credentials (identity: %s)", async (withIdentity) => {
     const root = await makeTempRoot();
-    vi.stubEnv("PAPERCLIP_HOME", root);
+    vi.stubEnv("SOMA_ADP_HOME", root);
     vi.stubEnv("HOST_SERVICE_TOKEN", "host-token-canary");
     vi.stubEnv("DATABASE_URL", "postgres://host/private");
     try {
@@ -860,9 +860,9 @@ describe("shared ACPX engine runtime behavior", () => {
     expect(prompt).toContain("## Soma Wake Payload");
     expect(prompt).toContain("TEST-1");
     expect(prompt).toContain("Paperclip API access note:");
-    expect(prompt).toContain('PAPERCLIP_API_BASE="${PAPERCLIP_API_URL%/}"; PAPERCLIP_API_BASE="${PAPERCLIP_API_BASE%/api}"');
-    expect(prompt).toContain("$PAPERCLIP_API_BASE/api/agents/me");
-    expect(prompt).toContain("$PAPERCLIP_API_BASE/api/issues/$PAPERCLIP_TASK_ID");
+    expect(prompt).toContain('SOMA_ADP_API_BASE="${PAPERCLIP_API_URL%/}"; SOMA_ADP_API_BASE="${SOMA_ADP_API_BASE%/api}"');
+    expect(prompt).toContain("$SOMA_ADP_API_BASE/api/agents/me");
+    expect(prompt).toContain("$SOMA_ADP_API_BASE/api/issues/$PAPERCLIP_TASK_ID");
     expect(prompt).toContain("X-Paperclip-Run-Id");
     expect(prompt).not.toContain("$PAPERCLIP_API_URL/api/");
     expect(prompt).not.toContain("/api/issues/{id}");
@@ -1124,7 +1124,7 @@ describe("shared ACPX engine runtime behavior", () => {
     const prompt = String(meta[0]?.prompt ?? "");
     expect(prompt).toContain("Paperclip API access note:");
     expect(prompt).toContain("Use a real issue id from the current context before making issue write requests.");
-    expect(prompt).not.toContain("$PAPERCLIP_API_BASE/api/issues/$PAPERCLIP_TASK_ID");
+    expect(prompt).not.toContain("$SOMA_ADP_API_BASE/api/issues/$PAPERCLIP_TASK_ID");
   });
 
   it("emits ACP text deltas as stdout transcript records", async () => {
@@ -1919,12 +1919,12 @@ describe("shared ACPX engine runtime behavior", () => {
     await fs.writeFile(managedAuth, "{\"stale\":true}", "utf8");
 
     const previousCodexHome = process.env.CODEX_HOME;
-    const previousPaperclipHome = process.env.PAPERCLIP_HOME;
-    const previousPaperclipInstanceId = process.env.PAPERCLIP_INSTANCE_ID;
+    const previousPaperclipHome = process.env.SOMA_ADP_HOME;
+    const previousPaperclipInstanceId = process.env.SOMA_ADP_INSTANCE_ID;
     try {
       process.env.CODEX_HOME = sourceCodexHome;
-      process.env.PAPERCLIP_HOME = paperclipHome;
-      process.env.PAPERCLIP_INSTANCE_ID = paperclipInstanceId;
+      process.env.SOMA_ADP_HOME = paperclipHome;
+      process.env.SOMA_ADP_INSTANCE_ID = paperclipInstanceId;
       await runExecutor({
         agent: "codex",
         stateDir: path.join(root, "state"),
@@ -1934,10 +1934,10 @@ describe("shared ACPX engine runtime behavior", () => {
     } finally {
       if (previousCodexHome === undefined) delete process.env.CODEX_HOME;
       else process.env.CODEX_HOME = previousCodexHome;
-      if (previousPaperclipHome === undefined) delete process.env.PAPERCLIP_HOME;
-      else process.env.PAPERCLIP_HOME = previousPaperclipHome;
-      if (previousPaperclipInstanceId === undefined) delete process.env.PAPERCLIP_INSTANCE_ID;
-      else process.env.PAPERCLIP_INSTANCE_ID = previousPaperclipInstanceId;
+      if (previousPaperclipHome === undefined) delete process.env.SOMA_ADP_HOME;
+      else process.env.SOMA_ADP_HOME = previousPaperclipHome;
+      if (previousPaperclipInstanceId === undefined) delete process.env.SOMA_ADP_INSTANCE_ID;
+      else process.env.SOMA_ADP_INSTANCE_ID = previousPaperclipInstanceId;
     }
 
     const authStat = await fs.lstat(managedAuth);
@@ -1967,8 +1967,8 @@ describe("shared ACPX engine runtime behavior", () => {
       }
 
       vi.stubEnv("CODEX_HOME", sourceCodexHome);
-      vi.stubEnv("PAPERCLIP_HOME", paperclipHome);
-      vi.stubEnv("PAPERCLIP_INSTANCE_ID", "test-instance");
+      vi.stubEnv("SOMA_ADP_HOME", paperclipHome);
+      vi.stubEnv("SOMA_ADP_INSTANCE_ID", "test-instance");
       vi.stubEnv("OPENAI_API_KEY", "");
       vi.stubEnv("CODEX_API_KEY", "");
       try {
@@ -1997,11 +1997,11 @@ describe("shared ACPX engine runtime behavior", () => {
   it("sets GROK_HOME for a Grok run from the company Grok home, and leaves CODEX_HOME unchanged for a Codex run", async () => {
     const root = await makeTempRoot();
     const paperclipHome = path.join(root, "paperclip-home");
-    const previousPaperclipHome = process.env.PAPERCLIP_HOME;
-    const previousPaperclipInstanceId = process.env.PAPERCLIP_INSTANCE_ID;
+    const previousPaperclipHome = process.env.SOMA_ADP_HOME;
+    const previousPaperclipInstanceId = process.env.SOMA_ADP_INSTANCE_ID;
     try {
-      process.env.PAPERCLIP_HOME = paperclipHome;
-      process.env.PAPERCLIP_INSTANCE_ID = "default";
+      process.env.SOMA_ADP_HOME = paperclipHome;
+      process.env.SOMA_ADP_INSTANCE_ID = "default";
 
       const grokRun = await runExecutor({
         agent: "grok",
@@ -2034,10 +2034,10 @@ describe("shared ACPX engine runtime behavior", () => {
       expect(codexEnv.CODEX_HOME).toBe(codexHome);
       expect(codexEnv.GROK_HOME).toBeUndefined();
     } finally {
-      if (previousPaperclipHome === undefined) delete process.env.PAPERCLIP_HOME;
-      else process.env.PAPERCLIP_HOME = previousPaperclipHome;
-      if (previousPaperclipInstanceId === undefined) delete process.env.PAPERCLIP_INSTANCE_ID;
-      else process.env.PAPERCLIP_INSTANCE_ID = previousPaperclipInstanceId;
+      if (previousPaperclipHome === undefined) delete process.env.SOMA_ADP_HOME;
+      else process.env.SOMA_ADP_HOME = previousPaperclipHome;
+      if (previousPaperclipInstanceId === undefined) delete process.env.SOMA_ADP_INSTANCE_ID;
+      else process.env.SOMA_ADP_INSTANCE_ID = previousPaperclipInstanceId;
     }
   });
 
@@ -2190,8 +2190,8 @@ describe("shared ACPX engine runtime behavior", () => {
     const config = { agentCommand: "node ./fake-acp.js", stateDir: path.join(root, "state") };
     async function withScratch(dir: string, userTemp: string) {
       return runExecutor({ ...config, env: {
-        PAPERCLIP_RUN_SCRATCH_DIR: dir, PAPERCLIP_TASK_SCRATCH_DIR: dir,
-        PAPERCLIP_SCRATCH_DIR: dir, PAPERCLIP_TMPDIR: dir, TEMP: dir, TMP: dir, TMPDIR: userTemp,
+        SOMA_ADP_RUN_SCRATCH_DIR: dir, PAPERCLIP_TASK_SCRATCH_DIR: dir,
+        SOMA_ADP_SCRATCH_DIR: dir, SOMA_ADP_TMPDIR: dir, TEMP: dir, TMP: dir, TMPDIR: userTemp,
       } }, { context: { taskId: "issue-1", paperclipScratch: { type: "heartbeat_run", dir, tempKeysApplied: ["TEMP", "TMP"] } } });
     }
     const first = await withScratch(path.join(root, "run-1"), "/custom/tmp-1");
@@ -2635,9 +2635,9 @@ describe("shared ACPX engine runtime behavior", () => {
     let sessionPayload: Record<string, unknown> | null = null;
     const runner = createLocalSandboxRunner(
       (input: { args?: string[]; env?: Record<string, string> }) => {
-        if (input.env?.PAPERCLIP_SANDBOX_EXEC_CHANNEL === "bridge") {
+        if (input.env?.SOMA_ADP_SANDBOX_EXEC_CHANNEL === "bridge") {
           const script = input.args?.[1] ?? "";
-          const match = script.match(/PAPERCLIP_PROCESS_SESSION_COMMAND_B64='([^']+)'/);
+          const match = script.match(/SOMA_ADP_PROCESS_SESSION_COMMAND_B64='([^']+)'/);
           if (match) {
             sessionPayload = JSON.parse(Buffer.from(match[1]!, "base64").toString("utf8")) as Record<string, unknown>;
           }
@@ -4133,10 +4133,10 @@ describe("ACPX engine remote sandbox staging seam (PR 1: workspace + cwd)", () =
     let launchPayload: Record<string, unknown> | null = null;
     let bridgeExecEnv: Record<string, string> | undefined;
     (executionTarget as { runner: unknown }).runner = createLocalSandboxRunner((input) => {
-      if (input.env?.PAPERCLIP_SANDBOX_EXEC_CHANNEL === "bridge") {
+      if (input.env?.SOMA_ADP_SANDBOX_EXEC_CHANNEL === "bridge") {
         bridgeExecEnv = input.env;
         const script = input.args?.[1] ?? "";
-        const match = script.match(/PAPERCLIP_PROCESS_SESSION_COMMAND_B64='([^']+)'/);
+        const match = script.match(/SOMA_ADP_PROCESS_SESSION_COMMAND_B64='([^']+)'/);
         if (match) {
           launchPayload = JSON.parse(Buffer.from(match[1]!, "base64").toString("utf8")) as Record<
             string,
@@ -4169,7 +4169,7 @@ describe("ACPX engine remote sandbox staging seam (PR 1: workspace + cwd)", () =
     expect(String(payloadEnv.PAPERCLIP_API_URL ?? "")).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     expect(payloadEnv.PAPERCLIP_API_KEY).toBeTruthy();
     expect(payloadEnv.PAPERCLIP_API_KEY).not.toBe("real-run-jwt");
-    expect(bridgeExecEnv?.PAPERCLIP_SANDBOX_EXEC_CHANNEL).toBe("bridge");
+    expect(bridgeExecEnv?.SOMA_ADP_SANDBOX_EXEC_CHANNEL).toBe("bridge");
     expect(bridgeExecEnv?.PAPERCLIP_API_KEY).toBeUndefined();
   });
 
@@ -4184,9 +4184,9 @@ describe("ACPX engine remote sandbox staging seam (PR 1: workspace + cwd)", () =
     // Decode the process-session LAUNCH payload — the in-sandbox process env is carried there.
     let launchPayload: Record<string, unknown> | null = null;
     (executionTarget as { runner: unknown }).runner = createLocalSandboxRunner((input) => {
-      if (input.env?.PAPERCLIP_SANDBOX_EXEC_CHANNEL === "bridge") {
+      if (input.env?.SOMA_ADP_SANDBOX_EXEC_CHANNEL === "bridge") {
         const script = input.args?.[1] ?? "";
-        const match = script.match(/PAPERCLIP_PROCESS_SESSION_COMMAND_B64='([^']+)'/);
+        const match = script.match(/SOMA_ADP_PROCESS_SESSION_COMMAND_B64='([^']+)'/);
         if (match) {
           launchPayload = JSON.parse(Buffer.from(match[1]!, "base64").toString("utf8")) as Record<
             string,

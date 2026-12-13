@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
-import type { TaskAcceptanceCriterion, TaskCheckReport } from "@paperclipai/shared";
+import type { TaskAcceptanceCriterion, TaskCheckReport } from "@soma-adp/shared";
 import type { Actor, Fixture, Task, Turn } from "./fixture.js";
 
 export const APPROVED_OUTCOME = "Export exactly one stable CSV row.";

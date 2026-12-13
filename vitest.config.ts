@@ -2,7 +2,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    ...(process.env.PAPERCLIP_CI_PROFILE === "true"
+    ...(process.env.SOMA_ADP_CI_PROFILE === "true"
       ? { reporters: [...configDefaults.reporters, "./scripts/ci-profile/vitest-reporter.mjs"] }
       : {}),
     projects: [

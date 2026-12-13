@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { join, isAbsolute } from "node:path";
-import type { CommandManagedDuplexChannel } from "@paperclipai/adapter-utils/command-managed-runtime";
-import { buildSshSpawnTarget, type SshRemoteExecutionSpec } from "@paperclipai/adapter-utils/ssh";
+import type { CommandManagedDuplexChannel } from "@soma-adp/adapter-utils/command-managed-runtime";
+import { buildSshSpawnTarget, type SshRemoteExecutionSpec } from "@soma-adp/adapter-utils/ssh";
 import { HttpError } from "../errors.js";
 import type { BrowserHost, BrowserTransport } from "./playwright-browser-runtime.js";
 
@@ -29,7 +29,7 @@ function unavailable() {
 }
 
 export function browserRelayCommand() {
-  const root = process.env.PAPERCLIP_PLAYWRIGHT_REMOTE_TOOL_ROOT?.trim();
+  const root = process.env.SOMA_ADP_PLAYWRIGHT_REMOTE_TOOL_ROOT?.trim();
   if (!root || !isAbsolute(root)) throw unavailable();
   return ["node", join(root, "relay.cjs")] as const;
 }

@@ -1,14 +1,18 @@
 export function sanitizeRuntimeServiceBaseEnv(baseEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...baseEnv };
   for (const key of Object.keys(env)) {
-    if (key.startsWith("PAPERCLIP_")) {
+    const normalized = key.toUpperCase();
+    if (
+      normalized.startsWith("SOMA_ADP_") ||
+      normalized.startsWith("PAPERCLIP_") ||
+      normalized === "BETTER_AUTH_URL" ||
+      normalized === "BETTER_AUTH_BASE_URL" ||
+      normalized === "DATABASE_URL" ||
+      normalized === "NPM_CONFIG_TAILSCALE_AUTH" ||
+      normalized === "NPM_CONFIG_AUTHENTICATED_PRIVATE"
+    ) {
       delete env[key];
     }
   }
-  delete env.BETTER_AUTH_URL;
-  delete env.BETTER_AUTH_BASE_URL;
-  delete env.DATABASE_URL;
-  delete env.npm_config_tailscale_auth;
-  delete env.npm_config_authenticated_private;
   return env;
 }

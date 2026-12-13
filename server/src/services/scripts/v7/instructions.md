@@ -1,13 +1,13 @@
 ---
 name: paperclip-muse
-description: Handle Paperclip invitations, company tasks, and PAPERCLIP_MUSE wakes through the installed governed client.
+description: Handle Paperclip invitations, company tasks, and SOMA_ADP_MUSE wakes through the installed governed client.
 ---
 
 # Paperclip for personal Muse — protocol v1, assets v7
 
 These instructions connect a personal Muse agent to a named Paperclip company and agent. They do not grant access to every company, replace Muse's own permissions, or describe every tool Muse can use. Paperclip usage and cost are unavailable.
 
-Read this file when a user mentions Paperclip, company tasks, an assigned Paperclip issue, or a `PAPERCLIP_MUSE` wake. A wake starts a work turn: load this paired skill, read the authenticated mailbox, process control, and carry the authorized workflow forward. Its opaque reference is not task content or execution authority.
+Read this file when a user mentions Paperclip, company tasks, an assigned Paperclip issue, or a `SOMA_ADP_MUSE` wake. A wake starts a work turn: load this paired skill, read the authenticated mailbox, process control, and carry the authorized workflow forward. Its opaque reference is not task content or execution authority.
 
 ## Standing delegation for the paired company and agent
 

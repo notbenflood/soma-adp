@@ -1,4 +1,4 @@
-import { SLACK_MANAGER_SCOPES, ASANA_CONNECTOR_SCOPES, isAsanaConnectorProfileId, type AsanaConnectorProfileId } from "@paperclipai/shared";
+import { SLACK_MANAGER_SCOPES, ASANA_CONNECTOR_SCOPES, isAsanaConnectorProfileId, type AsanaConnectorProfileId } from "@soma-adp/shared";
 import {
   createDecipheriv,
   createHash,
@@ -20,7 +20,7 @@ import {
   isGoogleWorkspaceScopeGrant,
   type GitHubConnectorProfileId,
   type GoogleWorkspaceConnectorProfileId,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   loadPaperclipCloudConnectorIdentity,
   paperclipCloudConnectorEnrollmentStatus,
@@ -200,11 +200,11 @@ export function paperclipCloudConnectorConfigFromEnv(
 ): PaperclipCloudConnectorConfig | null {
   const localIdentity = loadPaperclipCloudConnectorIdentity();
   const legacyConfigured = [
-    env.PAPERCLIP_ID_CONNECTOR_INSTANCE_ID,
-    env.PAPERCLIP_ID_CONNECTOR_SIGN_PRIVATE_KEY,
-    env.PAPERCLIP_ID_CONNECTOR_SEAL_PRIVATE_KEY,
-    env.PAPERCLIP_ID_CONNECTOR_ENVIRONMENT,
-    env.PAPERCLIP_ID_CONNECTOR_BASE_URL,
+    env.SOMA_ADP_ID_CONNECTOR_INSTANCE_ID,
+    env.SOMA_ADP_ID_CONNECTOR_SIGN_PRIVATE_KEY,
+    env.SOMA_ADP_ID_CONNECTOR_SEAL_PRIVATE_KEY,
+    env.SOMA_ADP_ID_CONNECTOR_ENVIRONMENT,
+    env.SOMA_ADP_ID_CONNECTOR_BASE_URL,
   ].some((value) => Boolean(value?.trim()));
   const managedInstanceId = env.PAPERCLIP_CLOUD_CONNECTOR_INSTANCE_ID?.trim();
   const managedSignPrivateKey = env.PAPERCLIP_CLOUD_CONNECTOR_SIGN_PRIVATE_KEY?.trim();
@@ -379,7 +379,7 @@ export function createPaperclipCloudConnector(input: {
       return response.active === true && response.githubApps?.version === 2;
     },
     async githubApp(values: { subject: string; companyId: string; binding: Record<string, unknown> }) {
-      return await call("github-app", values, { field: "binding", value: JSON.stringify(values.binding) }) as unknown as import("@paperclipai/shared").GitHubAppCloudState;
+      return await call("github-app", values, { field: "binding", value: JSON.stringify(values.binding) }) as unknown as import("@soma-adp/shared").GitHubAppCloudState;
     },
     async claimGitHubApp(values: { subject: string; companyId: string; claimId: string; redemptionId: string }) {
       const response = await call("claim", { ...values, profile: "github.bot" });

@@ -17,9 +17,9 @@ import {
   toolProfileBindings,
   toolProfileEntries,
   toolProfiles,
-} from "@paperclipai/db";
-import type { AdapterRuntimeMcpServer } from "@paperclipai/adapter-utils";
-import type { PaperclipSkillEntry } from "@paperclipai/adapter-utils/server-utils";
+} from "@soma-adp/db";
+import type { AdapterRuntimeMcpServer } from "@soma-adp/adapter-utils";
+import type { PaperclipSkillEntry } from "@soma-adp/adapter-utils/server-utils";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
@@ -72,9 +72,9 @@ describeEmbeddedPostgres("heartbeat runtime skill version pins", () => {
   beforeAll(async () => {
     tempDb = await startEmbeddedPostgresTestDatabase("heartbeat-runtime-skills-");
     db = createDb(tempDb.connectionString);
-    oldPaperclipHome = process.env.PAPERCLIP_HOME;
+    oldPaperclipHome = process.env.SOMA_ADP_HOME;
     paperclipHome = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-runtime-skills-home-"));
-    process.env.PAPERCLIP_HOME = paperclipHome;
+    process.env.SOMA_ADP_HOME = paperclipHome;
     // The server normalizes PAPERCLIP_API_URL into its own env at boot
     // (server/src/index.ts); heartbeat gateway delivery requires it, so pin
     // a deterministic value for tests that never boot the full server.
@@ -139,8 +139,8 @@ describeEmbeddedPostgres("heartbeat runtime skill version pins", () => {
 
   afterAll(async () => {
     unregisterServerAdapter(TEST_ADAPTER_TYPE);
-    if (oldPaperclipHome === undefined) delete process.env.PAPERCLIP_HOME;
-    else process.env.PAPERCLIP_HOME = oldPaperclipHome;
+    if (oldPaperclipHome === undefined) delete process.env.SOMA_ADP_HOME;
+    else process.env.SOMA_ADP_HOME = oldPaperclipHome;
     if (oldPaperclipApiUrl === undefined) delete process.env.PAPERCLIP_API_URL;
     else process.env.PAPERCLIP_API_URL = oldPaperclipApiUrl;
     if (paperclipHome) {
@@ -158,7 +158,7 @@ describeEmbeddedPostgres("heartbeat runtime skill version pins", () => {
     await db.insert(companies).values({ id: companyId, name: 'Local skill snapshots', issuePrefix: 'LSK' });
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'paperclip-local-snapshot-'));
     cleanupDirs.add(directory);
-    if (sharedRoot) vi.stubEnv("PAPERCLIP_SKILLS_ROOT", directory);
+    if (sharedRoot) vi.stubEnv("SOMA_ADP_SKILLS_ROOT", directory);
     const [project] = await db.insert(projects).values({ companyId, name: 'Approved local workspace' }).returning();
     await db.insert(projectWorkspaces).values({ companyId, projectId: project!.id, name: 'Local skill workspace', sourceType: 'local_path', cwd: directory, isPrimary: true });
     await fs.mkdir(path.join(directory, 'references'));

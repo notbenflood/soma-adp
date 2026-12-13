@@ -92,13 +92,13 @@ describe("company import Cloud floor", () => {
     vi.clearAllMocks();
     delete process.env.PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN;
     delete process.env.PAPERCLIP_MANAGED_CONFIG;
-    delete process.env.PAPERCLIP_HIDDEN_SETTINGS;
+    delete process.env.SOMA_ADP_HIDDEN_SETTINGS;
   });
 
   afterEach(() => {
     delete process.env.PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN;
     delete process.env.PAPERCLIP_MANAGED_CONFIG;
-    delete process.env.PAPERCLIP_HIDDEN_SETTINGS;
+    delete process.env.SOMA_ADP_HIDDEN_SETTINGS;
   });
 
   it("returns 403 cloud_managed on every import route on a cloud-managed instance", async () => {
@@ -143,7 +143,7 @@ describe("company import Cloud floor", () => {
   });
 
   it("floors every import route with settings_operator_managed when company.import is hidden", async () => {
-    process.env.PAPERCLIP_HIDDEN_SETTINGS = "company.import";
+    process.env.SOMA_ADP_HIDDEN_SETTINGS = "company.import";
     const app = await createApp(boardAdmin);
 
     for (const route of IMPORT_ROUTES) {
@@ -157,7 +157,7 @@ describe("company import Cloud floor", () => {
   });
 
   it("keeps import open when only other company pages are hidden", async () => {
-    process.env.PAPERCLIP_HIDDEN_SETTINGS = "company.secrets,company.members";
+    process.env.SOMA_ADP_HIDDEN_SETTINGS = "company.secrets,company.members";
     const app = await createApp(boardAdmin);
 
     const res = await request(app).get("/api/companies/import/jobs/unknown-job");

@@ -3,7 +3,7 @@ import { NEW_TASK_PATH, newTaskDraftKey } from "@/lib/mobile-launch";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Decorator } from "@storybook/react-vite";
-import type { Agent, Issue, ResourceMemberships } from "@paperclipai/shared";
+import type { Agent, Issue, ResourceMemberships } from "@soma-adp/shared";
 import { Layout } from "@/components/Layout";
 import { Layout as ClassicLayout } from "@/components/Layout";
 import { SidebarAgents } from "@/components/SidebarAgents";

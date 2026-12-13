@@ -27,7 +27,7 @@ import {
   issues,
   labels,
   projects,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
@@ -70,7 +70,7 @@ describeEmbeddedPostgres("cases routes", () => {
 
   let db!: ReturnType<typeof createDb>;
   let tempDb: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | null = null;
-  const previousAgentJwtSecret = process.env.PAPERCLIP_AGENT_JWT_SECRET;
+  const previousAgentJwtSecret = process.env.SOMA_ADP_AGENT_JWT_SECRET;
   const liveEventUnsubscribers: Array<() => void> = [];
 
   const storage: StorageService = {
@@ -95,7 +95,7 @@ describeEmbeddedPostgres("cases routes", () => {
   };
 
   beforeAll(async () => {
-    process.env.PAPERCLIP_AGENT_JWT_SECRET = "cases-routes-test-secret";
+    process.env.SOMA_ADP_AGENT_JWT_SECRET = "cases-routes-test-secret";
     tempDb = await startEmbeddedPostgresTestDatabase("paperclip-cases-routes-");
     db = createDb(tempDb.connectionString);
   }, 20_000);
@@ -127,9 +127,9 @@ describeEmbeddedPostgres("cases routes", () => {
   afterAll(async () => {
     await tempDb?.cleanup();
     if (previousAgentJwtSecret === undefined) {
-      delete process.env.PAPERCLIP_AGENT_JWT_SECRET;
+      delete process.env.SOMA_ADP_AGENT_JWT_SECRET;
     } else {
-      process.env.PAPERCLIP_AGENT_JWT_SECRET = previousAgentJwtSecret;
+      process.env.SOMA_ADP_AGENT_JWT_SECRET = previousAgentJwtSecret;
     }
   });
 

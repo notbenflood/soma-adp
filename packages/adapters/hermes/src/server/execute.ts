@@ -25,7 +25,7 @@ import type {
   AdapterExecutionContext,
   AdapterExecutionResult,
   UsageSummary,
-} from "@paperclipai/adapter-utils";
+} from "@soma-adp/adapter-utils";
 
 import {
   runChildProcess,
@@ -34,7 +34,7 @@ import {
   ensureAbsoluteDirectory,
   joinPromptSections,
   selectPaperclipPromptSections,
-} from "@paperclipai/adapter-utils/server-utils";
+} from "@soma-adp/adapter-utils/server-utils";
 
 import {
   HERMES_CLI,

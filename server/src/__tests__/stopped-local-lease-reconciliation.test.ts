@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agents, companies, createDb, environmentLeases, environments, executionWorkspaces, heartbeatRuns, issues,
-  projects, projectWorkspaces, workspaceOperations } from "@paperclipai/db";
+  projects, projectWorkspaces, workspaceOperations } from "@soma-adp/db";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { reconcileStoppedLocalLeases } from "../services/stopped-local-lease-reconciliation.js";
 

@@ -1,9 +1,9 @@
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import {
   aiRuntimeConnectionBindingSchema,
   type AiConnectionBinding,
   type AiConnectionUsage,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { aiConnectionService } from "./ai-connections.js";
 
 /**

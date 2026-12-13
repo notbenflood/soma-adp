@@ -5,7 +5,7 @@ import {hasNormalizedReviewRecoveryLineage} from "../services/recovery/review-pa
 import {randomUUID} from "node:crypto";
 import {afterAll,beforeAll,expect,it} from "vitest";
 import {eq, sql} from "drizzle-orm";
-import {authUsers,companyMemberships,companies,agents,issues,heartbeatRuns,issueThreadInteractions,issueRecoveryActions,approvals,issueApprovals,activityLog,caseHandoffs,cases,createDb} from "@paperclipai/db";
+import {authUsers,companyMemberships,companies,agents,issues,heartbeatRuns,issueThreadInteractions,issueRecoveryActions,approvals,issueApprovals,activityLog,caseHandoffs,cases,createDb} from "@soma-adp/db";
 import {reconcileTaskStatus,reconciledTaskStatus,isTaskGoalComplete,assertNoUnfinishedDescendants,assertTaskCompletionAllowed} from "../services/task-status-reconciliation.js";
 import {issueThreadInteractionService} from "../services/issue-thread-interactions.js";
 import {issueService} from "../services/issues.js";

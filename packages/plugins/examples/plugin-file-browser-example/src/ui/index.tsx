@@ -4,8 +4,8 @@ import type {
   PluginDetailTabProps,
   PluginCommentAnnotationProps,
   PluginCommentContextMenuItemProps,
-} from "@paperclipai/plugin-sdk/ui";
-import { FileTree, PluginSelect, usePluginAction, usePluginData } from "@paperclipai/plugin-sdk/ui";
+} from "@soma-adp/plugin-sdk/ui";
+import { FileTree, PluginSelect, usePluginAction, usePluginData } from "@soma-adp/plugin-sdk/ui";
 import { useCallback, useMemo, useState, useEffect, useRef, type MouseEvent, type RefObject } from "react";
 import { EditorView } from "@codemirror/view";
 import { basicSetup } from "codemirror";

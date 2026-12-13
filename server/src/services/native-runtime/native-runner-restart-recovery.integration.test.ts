@@ -23,7 +23,7 @@ import {
   issues,
   nativeRunFinalizations,
   nativeRunResults,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
@@ -163,8 +163,8 @@ describeEmbeddedPostgres("native runner restart recovery with real processes", (
     runtimeRoot = await mkdtemp(resolve(tmpdir(), "native-restart-runtime-"));
     isolatedHome = createIsolatedTestHome();
     paperclipHome = isolatedHome.home;
-    originalPaperclipHome = process.env.PAPERCLIP_HOME;
-    process.env.PAPERCLIP_HOME = paperclipHome;
+    originalPaperclipHome = process.env.SOMA_ADP_HOME;
+    process.env.SOMA_ADP_HOME = paperclipHome;
     const controllerStartedAt = await readProcessStartedAt(process.pid);
     successor = {
       bootId: randomUUID(),
@@ -210,8 +210,8 @@ describeEmbeddedPostgres("native runner restart recovery with real processes", (
     await temporary.cleanup();
     await rm(runtimeRoot, { recursive: true, force: true });
     isolatedHome.cleanup();
-    if (originalPaperclipHome === undefined) delete process.env.PAPERCLIP_HOME;
-    else process.env.PAPERCLIP_HOME = originalPaperclipHome;
+    if (originalPaperclipHome === undefined) delete process.env.SOMA_ADP_HOME;
+    else process.env.SOMA_ADP_HOME = originalPaperclipHome;
   });
 
   async function seedRun(
@@ -303,11 +303,11 @@ describeEmbeddedPostgres("native runner restart recovery with real processes", (
     };
   }
 
-  it.skipIf(!process.env.PAPERCLIP_TEST_RUNNER_CONTAINER).each(["warm", "hard", "legacy", "changed"])("preserves remote warm continuity across completed turns: %s", async (scenario) => {
+  it.skipIf(!process.env.SOMA_ADP_TEST_RUNNER_CONTAINER).each(["warm", "hard", "legacy", "changed"])("preserves remote warm continuity across completed turns: %s", async (scenario) => {
     const hardRestart = scenario !== "warm";
-    const container = process.env.PAPERCLIP_TEST_RUNNER_CONTAINER!;
-    const tunnel = await createRunnerTestTlsTunnel({ port: Number(process.env.PAPERCLIP_TEST_RUNNER_PORT),
-      key: process.env.PAPERCLIP_TEST_RUNNER_TLS_KEY!, cert: process.env.NODE_EXTRA_CA_CERTS! });
+    const container = process.env.SOMA_ADP_TEST_RUNNER_CONTAINER!;
+    const tunnel = await createRunnerTestTlsTunnel({ port: Number(process.env.SOMA_ADP_TEST_RUNNER_PORT),
+      key: process.env.SOMA_ADP_TEST_RUNNER_TLS_KEY!, cert: process.env.NODE_EXTRA_CA_CERTS! });
     const runner = dockerCommandRunner(container);
     const fixture = await seedRun(`REMOTE-WARM-CONTINUITY-${scenario}`);
     const boundContract = async (runId: string) => {
@@ -361,8 +361,8 @@ describeEmbeddedPostgres("native runner restart recovery with real processes", (
     const options = {
       db: fixture.db, runnerInstanceId: fixture.native.runnerInstanceId,
       useRunnerd: true, runnerIngressAuthorized: true,
-      runnerRemoteBinaryPath: process.env.PAPERCLIP_TEST_LINUX_RUNNER_BINARY!,
-      runnerRemoteCodexPath: process.env.PAPERCLIP_TEST_FAKE_CODEX_WRAPPER!,
+      runnerRemoteBinaryPath: process.env.SOMA_ADP_TEST_LINUX_RUNNER_BINARY!,
+      runnerRemoteCodexPath: process.env.SOMA_ADP_TEST_FAKE_CODEX_WRAPPER!,
       runnerEnvironment: { PATH: "/usr/local/bin:/usr/bin:/bin", PAPERCLIP_CONFIGURED_ENV_KEYS: '["CONTINUITY_TEST_CONFIG"]', CONTINUITY_TEST_CONFIG: "first" },
       onLog: async (_stream: "stdout" | "stderr", text: string) => { logs.push(text); },
     };

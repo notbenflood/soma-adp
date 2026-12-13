@@ -163,6 +163,6 @@ directory under `/tmp`. This keeps state out of the checkout and works when the
 controller's `TMPDIR` is inaccessible. The Direct Codex Linux workspace sandbox
 mounts the same directory across launches and uses `flock` to coordinate uploads
 across those launches. For a sandbox with a different writable
-scratch location, set `PAPERCLIP_HELPER_STATE_DIR` to a private directory outside
+scratch location, set `SOMA_ADP_HELPER_STATE_DIR` to a private directory outside
 the checkout and keep using it for retries. The helper still checks for an
 unresolved matching upload recorded by an older version in the workspace.

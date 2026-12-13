@@ -49,8 +49,8 @@ describe("grok device-login credential promotion", () => {
 
   function envFor(instanceHome: string): NodeJS.ProcessEnv {
     return {
-      PAPERCLIP_HOME: instanceHome,
-      PAPERCLIP_INSTANCE_ID: "default",
+      SOMA_ADP_HOME: instanceHome,
+      SOMA_ADP_INSTANCE_ID: "default",
     };
   }
 

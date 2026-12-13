@@ -48,7 +48,7 @@ import type {
   Agent,
   ExternalObjectLivenessState,
   ExternalObjectStatusCategory,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 function MarkdownAgentMention({ agentId, children, style }: {
   agentId: string;

@@ -23,11 +23,11 @@ SMOKE_PORT="${SMOKE_PORT:-19091}"
 SMOKE_TIMEOUT_SEC="${SMOKE_TIMEOUT_SEC:-45}"
 
 AUTH_HEADERS=()
-if [[ -n "${PAPERCLIP_AUTH_HEADER:-}" ]]; then
-  AUTH_HEADERS+=(-H "Authorization: ${PAPERCLIP_AUTH_HEADER}")
+if [[ -n "${SOMA_ADP_AUTH_HEADER:-}" ]]; then
+  AUTH_HEADERS+=(-H "Authorization: ${SOMA_ADP_AUTH_HEADER}")
 fi
-if [[ -n "${PAPERCLIP_COOKIE:-}" ]]; then
-  AUTH_HEADERS+=(-H "Cookie: ${PAPERCLIP_COOKIE}")
+if [[ -n "${SOMA_ADP_COOKIE:-}" ]]; then
+  AUTH_HEADERS+=(-H "Cookie: ${SOMA_ADP_COOKIE}")
 fi
 
 STARTED_CONTAINER=0
@@ -50,8 +50,8 @@ fail_board_auth_required() {
 [openclaw-smoke] ERROR: ${operation} requires board/operator auth.
 
 Provide one of:
-  PAPERCLIP_AUTH_HEADER=\"Bearer <board-token>\"
-  PAPERCLIP_COOKIE=\"<board-session-cookie>\"
+  SOMA_ADP_AUTH_HEADER=\"Bearer <board-token>\"
+  SOMA_ADP_COOKIE=\"<board-session-cookie>\"
 
 Current auth context appears insufficient (HTTP ${RESPONSE_CODE}).
 EOF

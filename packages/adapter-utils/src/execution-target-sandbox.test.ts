@@ -634,7 +634,7 @@ describe("sandbox adapter execution targets", () => {
         if (strings.some((text) => Buffer.byteLength(text) >= 131_072)) {
           return { exitCode: 127, stdout: "", stderr: "argument list too long: env\n", timedOut: false, signal: null, pid: null, startedAt: null };
         }
-        if (input.env?.PAPERCLIP_PROCESS_SESSION_DIR || input.args?.[1]?.includes("nohup node")) {
+        if (input.env?.SOMA_ADP_PROCESS_SESSION_DIR || input.args?.[1]?.includes("nohup node")) {
           const sessionRoot = path.join(runtimeRootDir, "process-sessions");
           const entries = await readdir(sessionRoot, { withFileTypes: true });
           const sessionDir = path.join(sessionRoot, entries.find((entry) => entry.isDirectory())!.name);
@@ -727,7 +727,7 @@ describe("sandbox adapter execution targets", () => {
       target: {
         kind: "remote", transport: "sandbox", providerKey: "local-test", remoteCwd: rootDir,
         runner: { execute: async (input) => {
-          if (input.env?.PAPERCLIP_PROCESS_SESSION_DIR || input.args?.[1]?.includes("nohup node")) {
+          if (input.env?.SOMA_ADP_PROCESS_SESSION_DIR || input.args?.[1]?.includes("nohup node")) {
             const sessionRoot = path.join(rootDir, "process-sessions");
             const entries = await readdir(sessionRoot, { withFileTypes: true });
             const payloadPath = path.join(sessionRoot, entries.find((entry) => entry.isDirectory())!.name, "command.b64");
@@ -2557,7 +2557,7 @@ describe("sandbox adapter execution targets", () => {
     expect(runner.execute).toHaveBeenCalledWith(expect.objectContaining({
       command: "sh",
       cwd: "/workspace",
-      env: { PAPERCLIP_SANDBOX_EXEC_CHANNEL: "bridge" },
+      env: { SOMA_ADP_SANDBOX_EXEC_CHANNEL: "bridge" },
       timeoutMs: 50,
     }));
   });
@@ -3058,13 +3058,13 @@ describe("sandbox adapter execution targets", () => {
 
     // Simulate a deployment where a public base URL is configured: server boot
     // exports the public origin via PAPERCLIP_RUNTIME_API_URL / PAPERCLIP_API_URL
-    // and the local listen host/port via PAPERCLIP_LISTEN_HOST / PAPERCLIP_LISTEN_PORT.
+    // and the local listen host/port via SOMA_ADP_LISTEN_HOST / SOMA_ADP_LISTEN_PORT.
     // The wildcard listen host must map to the loopback address of the same
     // family (0.0.0.0 -> 127.0.0.1), where the test API server is bound.
     vi.stubEnv("PAPERCLIP_RUNTIME_API_URL", "https://public.example.invalid");
     vi.stubEnv("PAPERCLIP_API_URL", "https://public.example.invalid");
-    vi.stubEnv("PAPERCLIP_LISTEN_HOST", "0.0.0.0");
-    vi.stubEnv("PAPERCLIP_LISTEN_PORT", String(address.port));
+    vi.stubEnv("SOMA_ADP_LISTEN_HOST", "0.0.0.0");
+    vi.stubEnv("SOMA_ADP_LISTEN_PORT", String(address.port));
 
     const target: AdapterSandboxExecutionTarget = queueSandboxTarget(remoteCwd);
 
@@ -3123,8 +3123,8 @@ describe("sandbox adapter execution targets", () => {
     // the caller passes an explicit hostApiUrl.
     vi.stubEnv("PAPERCLIP_RUNTIME_API_URL", "https://public.example.invalid");
     vi.stubEnv("PAPERCLIP_API_URL", "https://public.example.invalid");
-    vi.stubEnv("PAPERCLIP_LISTEN_HOST", "203.0.113.1");
-    vi.stubEnv("PAPERCLIP_LISTEN_PORT", "9");
+    vi.stubEnv("SOMA_ADP_LISTEN_HOST", "203.0.113.1");
+    vi.stubEnv("SOMA_ADP_LISTEN_PORT", "9");
 
     const target: AdapterSandboxExecutionTarget = queueSandboxTarget(remoteCwd);
 
@@ -3213,8 +3213,8 @@ describe("sandbox adapter execution targets", () => {
     }): Promise<CommandManagedDuplexChannel> => {
       control.openCount += 1;
       const joined = openInput.command.join(" ");
-      const nonce = /PAPERCLIP_BRIDGE_NONCE='([^']*)'/.exec(joined)?.[1] ?? "";
-      const port = /PAPERCLIP_BRIDGE_PORT='([^']*)'/.exec(joined)?.[1] ?? "";
+      const nonce = /SOMA_ADP_BRIDGE_NONCE='([^']*)'/.exec(joined)?.[1] ?? "";
+      const port = /SOMA_ADP_BRIDGE_PORT='([^']*)'/.exec(joined)?.[1] ?? "";
       let dataListener: ((chunk: Uint8Array) => void) | null = null;
       let exitListener: ((exit: { exitCode: number | null }) => void) | null = null;
       const channel: CommandManagedDuplexChannel = {
@@ -3313,9 +3313,9 @@ describe("sandbox adapter execution targets", () => {
     }): Promise<CommandManagedDuplexChannel> => {
       control.openCount += 1;
       const joined = openInput.command.join(" ");
-      const nonce = /PAPERCLIP_BRIDGE_NONCE='([^']*)'/.exec(joined)?.[1] ?? "";
-      const port = /PAPERCLIP_BRIDGE_PORT='([^']*)'/.exec(joined)?.[1] ?? "";
-      const bridgeToken = /PAPERCLIP_BRIDGE_TOKEN='([^']*)'/.exec(joined)?.[1] ?? "";
+      const nonce = /SOMA_ADP_BRIDGE_NONCE='([^']*)'/.exec(joined)?.[1] ?? "";
+      const port = /SOMA_ADP_BRIDGE_PORT='([^']*)'/.exec(joined)?.[1] ?? "";
+      const bridgeToken = /SOMA_ADP_BRIDGE_TOKEN='([^']*)'/.exec(joined)?.[1] ?? "";
       const [hostSide, sandboxSide] = duplexPair();
       const dataListeners: Array<(chunk: Uint8Array) => void> = [];
       const exitListeners: Array<(exit: { exitCode: number | null }) => void> = [];
@@ -4363,8 +4363,8 @@ describe("sandbox adapter execution targets", () => {
     const { recorder, spans, counters, events } = createRecordingDuplexRecorder();
     const target: AdapterSandboxExecutionTarget = duplexSandboxTarget(remoteCwd, runner);
 
-    const previousDebug = process.env.PAPERCLIP_BRIDGE_DEBUG;
-    process.env.PAPERCLIP_BRIDGE_DEBUG = "1";
+    const previousDebug = process.env.SOMA_ADP_BRIDGE_DEBUG;
+    process.env.SOMA_ADP_BRIDGE_DEBUG = "1";
     let bridge: Awaited<ReturnType<typeof startAdapterExecutionTargetPaperclipBridge>> = null;
     try {
       bridge = await startAdapterExecutionTargetPaperclipBridge({
@@ -4413,8 +4413,8 @@ describe("sandbox adapter execution targets", () => {
       // recording API server saw only the real token, never the bridge token.
       expect(api.requests[0]?.auth).toBe(`Bearer ${AGENT_TOKEN_SENTINEL}`);
     } finally {
-      if (previousDebug === undefined) delete process.env.PAPERCLIP_BRIDGE_DEBUG;
-      else process.env.PAPERCLIP_BRIDGE_DEBUG = previousDebug;
+      if (previousDebug === undefined) delete process.env.SOMA_ADP_BRIDGE_DEBUG;
+      else process.env.SOMA_ADP_BRIDGE_DEBUG = previousDebug;
       sessionRef.current?.close();
       await bridge?.stop();
       await api.close();
@@ -4651,7 +4651,7 @@ describe("sandbox adapter execution targets", () => {
     // in the code. The preface scan then starts only on the bytes the gate
     // retained after that accepted line.
     const { runner, control } = makeHttp2SelectionRunner((ctx) => {
-      ctx.emitRaw("sh -c exec env PAPERCLIP_BRIDGE_NONCE=... node gateway.mjs\n");
+      ctx.emitRaw("sh -c exec env SOMA_ADP_BRIDGE_NONCE=... node gateway.mjs\n");
       ctx.emitRaw('{"version":2,"type":"ready"}\n');
       ctx.emitRaw("x".repeat(50_000)); // an arbitrarily long prologue, no fixed length
       ctx.emitReady();
@@ -4949,7 +4949,7 @@ describe("sandbox adapter execution targets", () => {
       command: readonly string[];
     }): Promise<CommandManagedDuplexChannel> => {
       const joined = openInput.command.join(" ");
-      const nonce = /PAPERCLIP_BRIDGE_NONCE='([^']*)'/.exec(joined)?.[1] ?? "";
+      const nonce = /SOMA_ADP_BRIDGE_NONCE='([^']*)'/.exec(joined)?.[1] ?? "";
       let dataListener: ((chunk: Uint8Array) => void) | null = null;
       const channel: CommandManagedDuplexChannel = {
         write: (data: Uint8Array) => {
@@ -5648,7 +5648,7 @@ describe("sandbox adapter execution targets", () => {
     const { mode } = await runReadinessReplay((ctx) => {
       ctx.emitRaw(
         "daytona@212487a7f3c9:~$ exec 2>'/tmp/paperclip-duplex-x.log'; stty raw -echo; " +
-          "exec 'bash' '-c' 'exec env PAPERCLIP_BRIDGE_NONCE=" + ctx.nonce + " node gateway.mjs'\r\n",
+          "exec 'bash' '-c' 'exec env SOMA_ADP_BRIDGE_NONCE=" + ctx.nonce + " node gateway.mjs'\r\n",
       );
       ctx.emitRaw('{"version":2,"type":"ready","nonce":"' + ctx.nonce + '"}\n');
       ctx.connectHttp2();

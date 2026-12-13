@@ -1,4 +1,4 @@
-import { parseFrontmatterMarkdown, skillFrontmatterSchema } from "@paperclipai/shared";
+import { parseFrontmatterMarkdown, skillFrontmatterSchema } from "@soma-adp/shared";
 import { z } from "zod";
 
 /** Replace the complete primary file of an existing skill, never a partial patch. */

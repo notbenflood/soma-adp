@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createDb } from "@paperclipai/db";
+import { createDb } from "@soma-adp/db";
 import {
   CAPABILITY_HIGH_RISK_SEMANTIC_VECTORS,
   CAPABILITY_SEMANTIC_CONFORMANCE_IDS,
@@ -19,10 +19,10 @@ import {
 
 vi.hoisted(() => {
   const home = `${process.env.TMPDIR ?? "/tmp"}/paperclip-semantic-conformance-home`;
-  process.env.PAPERCLIP_HOME = home;
-  process.env.PAPERCLIP_INSTANCE_ID = "semantic-conformance";
-  process.env.PAPERCLIP_LOG_DIR = `${home}/logs`;
-  process.env.PAPERCLIP_IN_WORKTREE = "false";
+  process.env.SOMA_ADP_HOME = home;
+  process.env.SOMA_ADP_INSTANCE_ID = "semantic-conformance";
+  process.env.SOMA_ADP_LOG_DIR = `${home}/logs`;
+  process.env.SOMA_ADP_IN_WORKTREE = "false";
 });
 
 const embeddedSupport = await getEmbeddedPostgresTestSupport();

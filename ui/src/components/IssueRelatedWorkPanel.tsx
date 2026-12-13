@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { IssueRelatedWorkItem, IssueRelatedWorkSummary, IssueRelationIssueSummary } from "@paperclipai/shared";
+import type { IssueRelatedWorkItem, IssueRelatedWorkSummary, IssueRelationIssueSummary } from "@soma-adp/shared";
 import { ApiError } from "@/api/client";
 import { issuesApi, type TaskDependencyContext } from "@/api/issues";
 import { queryKeys } from "@/lib/queryKeys";

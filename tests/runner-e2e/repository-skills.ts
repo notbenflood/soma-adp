@@ -124,7 +124,7 @@ export async function runRepositorySkillsFlow(input: {
     const temporaryRoot = await realpath(process.env.PAPERCLIP_RUNNER_E2E_TEMP_ROOT!);
     for (const root of roots) expect((await realpath(root)).startsWith(`${temporaryRoot}${path.sep}`)).toBe(true);
     bundles = (await Promise.all(roots.map(root => realpath(root)))).map(inspectRepositoryBundle);
-    const instanceRoot = await realpath(path.dirname(process.env.PAPERCLIP_CONFIG!));
+    const instanceRoot = await realpath(path.dirname(process.env.SOMA_ADP_CONFIG!));
     const sessionId = runs[0]!.nativeSessionId as string;
     // Read the active run's persisted, digest-validated execution context. These
     // immutable assets are normal provider inputs, not a fixture or library copy.

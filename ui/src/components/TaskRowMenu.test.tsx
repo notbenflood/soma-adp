@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { Issue } from "@paperclipai/shared";
+import type { Issue } from "@soma-adp/shared";
 import { afterEach, expect, it, vi } from "vitest";
 import { TaskRowMenu } from "./TaskRowMenu";
 import { issuesApi } from "../api/issues";

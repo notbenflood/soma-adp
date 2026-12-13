@@ -16,7 +16,7 @@ import {
   sql,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   agentWakeupRequests,
@@ -28,13 +28,13 @@ import {
   chatExternalPrincipals,
   heartbeatRuns,
   issues,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import type {
   SafeChatPublicationPayload,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   isUuidLike,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 
 import { logger } from "../../../middleware/logger.js";
 

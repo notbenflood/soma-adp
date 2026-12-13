@@ -72,7 +72,7 @@ describe("ACPX installation integrity", () => {
     "retains Claude executable admission for a published bundle on %s %s", async (os, cpu) => {
       const parent = await realpath(await mkdtemp(join(tmpdir(), "paperclip-claude-npm-admission-")));
       temporaryDirectories.push(parent);
-      const root = join(parent, "node_modules/@paperclipai/server");
+      const root = join(parent, "node_modules/@soma-adp/server");
       const bridge = join(root, "node_modules/@agentclientprotocol/claude-agent-acp");
       const runtime = join(bridge, "node_modules/@anthropic-ai/claude-agent-sdk");
       const name = `@anthropic-ai/claude-agent-sdk-${os}-${cpu}`;
@@ -83,7 +83,7 @@ describe("ACPX installation integrity", () => {
       await Promise.all([mkdir(runtime, { recursive: true }), mkdir(platformRoot, { recursive: true })]);
       const command = 'process.stdout.write("unexecuted fixture");';
       const reset = () => Promise.all([
-        writeFile(join(root, "package.json"), JSON.stringify({ name: "@paperclipai/server", optionalDependencies })),
+        writeFile(join(root, "package.json"), JSON.stringify({ name: "@soma-adp/server", optionalDependencies })),
         writeFile(join(runtime, "package.json"), JSON.stringify(runtimeMetadata)),
         writeFile(join(platformRoot, "package.json"), JSON.stringify(platformMetadata)),
       ]);
@@ -98,7 +98,7 @@ describe("ACPX installation integrity", () => {
       expect(resolver(name, join(runtime, "package.json"))).toBe(join(platformRoot, "package.json"));
       expect(() => resolver(name)).toThrow("outside the selected provider root");
       for (const [file, metadata] of [
-        [join(root, "package.json"), { name: "@paperclipai/server", optionalDependencies: { [name]: "latest" } }],
+        [join(root, "package.json"), { name: "@soma-adp/server", optionalDependencies: { [name]: "latest" } }],
         [join(runtime, "package.json"), { ...runtimeMetadata, version: "0.3.285" }],
         [join(runtime, "package.json"), { ...runtimeMetadata, optionalDependencies: {} }],
         [join(platformRoot, "package.json"), { ...platformMetadata, name: "unqualified-provider" }],
@@ -142,12 +142,12 @@ describe("ACPX installation integrity", () => {
   it.each([false, true])("admits only the declared qualified Codex platform in its npm-hoisted slot (published platform declaration: %s)", async (publishedDeclaration) => {
     const parent = await realpath(await mkdtemp(join(tmpdir(), "paperclip-codex-npm-hoist-")));
     temporaryDirectories.push(parent);
-    const root = join(parent, "node_modules/@paperclipai/server");
+    const root = join(parent, "node_modules/@soma-adp/server");
     const runtime = join(root, "node_modules/@openai/codex/package.json");
     const platformRoot = join(parent, "node_modules/@openai/codex-linux-x64");
     const platform = join(platformRoot, "package.json");
     const alias = "npm:@openai/codex@0.160.0-linux-x64";
-    const selected = { name: "@paperclipai/server", optionalDependencies: { "@openai/codex-linux-x64": alias } };
+    const selected = { name: "@soma-adp/server", optionalDependencies: { "@openai/codex-linux-x64": alias } };
     const runtimeMetadata = { name: "@openai/codex", version: "0.160.0", ...(!publishedDeclaration && { optionalDependencies: selected.optionalDependencies }) };
     const platformMetadata = { name: "@openai/codex", version: "0.160.0-linux-x64", os: ["linux"], cpu: ["x64"] };
     await mkdir(dirname(runtime), { recursive: true });
@@ -188,7 +188,7 @@ describe("ACPX installation integrity", () => {
   it.each([false, true])("retains Codex executable version and byte admission for the hoisted platform (stale bundled alias: %s)", async (staleBundledAlias) => {
     const parent = await realpath(await mkdtemp(join(tmpdir(), "paperclip-codex-npm-admission-")));
     temporaryDirectories.push(parent);
-    const root = join(parent, "node_modules/@paperclipai/server");
+    const root = join(parent, "node_modules/@soma-adp/server");
     const bridge = join(root, "node_modules/@agentclientprotocol/codex-acp");
     const runtime = join(bridge, "node_modules/@openai/codex");
     const platformRoot = join(parent, "node_modules/@openai/codex-linux-x64");
@@ -197,7 +197,7 @@ describe("ACPX installation integrity", () => {
     await Promise.all([mkdir(runtime, { recursive: true }), mkdir(dirname(native), { recursive: true })]);
     const command = 'process.stdout.write("unexecuted fixture");';
     await Promise.all([
-      writeFile(join(root, "package.json"), JSON.stringify({ name: "@paperclipai/server", optionalDependencies })),
+      writeFile(join(root, "package.json"), JSON.stringify({ name: "@soma-adp/server", optionalDependencies })),
       writeFile(join(bridge, "package.json"), JSON.stringify({ name: "@agentclientprotocol/codex-acp", version: "1.6.2", bin: "server.js" })),
       writeFile(join(bridge, "server.js"), command),
       writeFile(join(runtime, "package.json"), JSON.stringify({ name: "@openai/codex", version: "0.160.0" })),
@@ -1782,11 +1782,11 @@ describe("ACPX installation integrity", () => {
           `const module = await import(${JSON.stringify(moduleUrl)});`,
           `const credentials = await import(${JSON.stringify(credentialModuleUrl)});`,
           `const profile = ${JSON.stringify(fixture.profile)};`,
-          `const credential = await credentials.stageManagedCodexCredential({ agentHomeDirectory: ${JSON.stringify(credentialHome)}, environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"original"}' } });`,
+          `const credential = await credentials.stageManagedCodexCredential({ agentHomeDirectory: ${JSON.stringify(credentialHome)}, environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"original"}' } });`,
           `const paths = new Map(${JSON.stringify([...fixture.paths])});`,
           "const installation = await module.verifyQualifiedAcpxInstallation(profile, (name) => paths.get(name));",
           "const lease = await installation.openCommand();",
-          `const provider = lease.spawn([], { env: { ...process.env, PAPERCLIP_PROVIDER_PID_FILE: ${JSON.stringify(pidFile)} } }, { credentialFenceFds: credential.lifetimeFenceFds, activateCredentialFenceOwner: (pid) => credential.activateLifetimeOwner(pid) });`,
+          `const provider = lease.spawn([], { env: { ...process.env, SOMA_ADP_PROVIDER_PID_FILE: ${JSON.stringify(pidFile)} } }, { credentialFenceFds: credential.lifetimeFenceFds, activateCredentialFenceOwner: (pid) => credential.activateLifetimeOwner(pid) });`,
           "await module.awaitVerifiedAcpxProviderOwnership(provider);",
           'process.send?.({ type: "ready", guardianPid: provider.pid });',
           "process.stdin.resume();",
@@ -1817,7 +1817,7 @@ describe("ACPX installation integrity", () => {
             stageManagedCodexCredential({
               agentHomeDirectory: credentialHome,
               environment: {
-                PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+                SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
               },
             }),
           ).rejects.toThrow("already has an active lease");
@@ -1840,7 +1840,7 @@ describe("ACPX installation integrity", () => {
             contender = await stageManagedCodexCredential({
               agentHomeDirectory: credentialHome,
               environment: {
-                PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+                SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
               },
             });
             return true;
@@ -1881,11 +1881,11 @@ describe("ACPX installation integrity", () => {
           `const module = await import(${JSON.stringify(moduleUrl)});`,
           `const credentials = await import(${JSON.stringify(credentialModuleUrl)});`,
           `const profile = ${JSON.stringify(fixture.profile)};`,
-          `const credential = await credentials.stageManagedCodexCredential({ agentHomeDirectory: ${JSON.stringify(credentialHome)}, environment: { PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"original"}' } });`,
+          `const credential = await credentials.stageManagedCodexCredential({ agentHomeDirectory: ${JSON.stringify(credentialHome)}, environment: { SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"original"}' } });`,
           `const paths = new Map(${JSON.stringify([...fixture.paths])});`,
           "const installation = await module.verifyQualifiedAcpxInstallation(profile, (name) => paths.get(name));",
           "const lease = await installation.openCommand();",
-          `const provider = lease.spawn([], { env: { ...process.env, PAPERCLIP_PROVIDER_PID_FILE: ${JSON.stringify(pidFile)} } }, { credentialFenceFds: credential.lifetimeFenceFds, activateCredentialFenceOwner: (pid) => credential.activateLifetimeOwner(pid) });`,
+          `const provider = lease.spawn([], { env: { ...process.env, SOMA_ADP_PROVIDER_PID_FILE: ${JSON.stringify(pidFile)} } }, { credentialFenceFds: credential.lifetimeFenceFds, activateCredentialFenceOwner: (pid) => credential.activateLifetimeOwner(pid) });`,
           "await module.awaitVerifiedAcpxProviderOwnership(provider);",
           'process.send?.({ type: "ready", guardianPid: provider.pid });',
           "process.stdin.resume();",
@@ -1918,7 +1918,7 @@ describe("ACPX installation integrity", () => {
         const contender = await stageManagedCodexCredential({
           agentHomeDirectory: credentialHome,
           environment: {
-            PAPERCLIP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
+            SOMA_ADP_ACPX_CODEX_AUTH_JSON_SECRET: '{"owner":"contender"}',
           },
         });
         await contender.close();
@@ -1957,7 +1957,7 @@ describe("ACPX installation integrity", () => {
       );
       const guardian = (await installation.openCommand()).spawn(
         [],
-        { env: { ...process.env, PAPERCLIP_PROVIDER_PID_FILE: pidFile } },
+        { env: { ...process.env, SOMA_ADP_PROVIDER_PID_FILE: pidFile } },
         {
           credentialFenceFds: [fenceFds[0]!, fenceFds[1]!],
           activateCredentialFenceOwner: async () => undefined,
@@ -2013,7 +2013,7 @@ describe("ACPX installation integrity", () => {
       );
       const provider = (await installation.openCommand()).spawn(
         [],
-        { env: { ...process.env, PAPERCLIP_PROVIDER_PID_FILE: pidFile } },
+        { env: { ...process.env, SOMA_ADP_PROVIDER_PID_FILE: pidFile } },
         {
           credentialFenceFds: [fenceFds[0]!, fenceFds[1]!],
           activateCredentialFenceOwner: async () => undefined,
@@ -2057,7 +2057,7 @@ describe("ACPX installation integrity", () => {
       );
       const guardian = (await installation.openCommand()).spawn(
         [],
-        { env: { ...process.env, PAPERCLIP_PROVIDER_PID_FILE: pidFile } },
+        { env: { ...process.env, SOMA_ADP_PROVIDER_PID_FILE: pidFile } },
         {
           credentialFenceFds: [fenceFds[0]!, fenceFds[1]!],
           activateCredentialFenceOwner: async () => undefined,
@@ -2155,7 +2155,7 @@ async function persistentInstallationFixture() {
   const command = [
     "#!/usr/bin/env node",
     'const fs = require("node:fs");',
-    "fs.writeFileSync(process.env.PAPERCLIP_PROVIDER_PID_FILE, String(process.pid));",
+    "fs.writeFileSync(process.env.SOMA_ADP_PROVIDER_PID_FILE, String(process.pid));",
     "setInterval(() => undefined, 1_000);",
   ].join("\n");
   await writeFile(fixture.commandPath, command);

@@ -7,7 +7,7 @@ import {
   serializeDirectorySnapshot,
   captureDirectorySnapshot,
   disposeDirectorySnapshot,
-} from "@paperclipai/adapter-utils/workspace-restore-merge";
+} from "@soma-adp/adapter-utils/workspace-restore-merge";
 
 import {
   classifyNativeWorkspaceInbound,
@@ -22,16 +22,16 @@ import {
 const digest = "a".repeat(64);
 
 describe("native workspace sync durable metadata", () => {
-  const originalPaperclipHome = process.env.PAPERCLIP_HOME;
-  const originalPaperclipInstanceId = process.env.PAPERCLIP_INSTANCE_ID;
+  const originalPaperclipHome = process.env.SOMA_ADP_HOME;
+  const originalPaperclipInstanceId = process.env.SOMA_ADP_INSTANCE_ID;
   const cleanupDirs: string[] = [];
 
   afterEach(async () => {
-    if (originalPaperclipHome === undefined) delete process.env.PAPERCLIP_HOME;
-    else process.env.PAPERCLIP_HOME = originalPaperclipHome;
+    if (originalPaperclipHome === undefined) delete process.env.SOMA_ADP_HOME;
+    else process.env.SOMA_ADP_HOME = originalPaperclipHome;
     if (originalPaperclipInstanceId === undefined)
-      delete process.env.PAPERCLIP_INSTANCE_ID;
-    else process.env.PAPERCLIP_INSTANCE_ID = originalPaperclipInstanceId;
+      delete process.env.SOMA_ADP_INSTANCE_ID;
+    else process.env.SOMA_ADP_INSTANCE_ID = originalPaperclipInstanceId;
     await Promise.all(
       cleanupDirs
         .splice(0)
@@ -156,8 +156,8 @@ describe("native workspace sync durable metadata", () => {
   it.each(["corrupt", "symlink", "foreign"] as const)("persists compact v2 manifests and rejects %s recovery storage", async (tamper) => {
     const paperclipHome = await mkdtemp(path.join(os.tmpdir(), "paperclip-native-manifest-"));
     cleanupDirs.push(paperclipHome);
-    process.env.PAPERCLIP_HOME = paperclipHome;
-    process.env.PAPERCLIP_INSTANCE_ID = "manifest-test";
+    process.env.SOMA_ADP_HOME = paperclipHome;
+    process.env.SOMA_ADP_INSTANCE_ID = "manifest-test";
     const workspace = path.join(paperclipHome, "workspace");
     await mkdir(workspace);
     await writeFile(path.join(workspace, "private-filename-雪"), "baseline");
@@ -210,8 +210,8 @@ describe("native workspace sync durable metadata", () => {
       path.join(os.tmpdir(), "paperclip-native-workspace-sync-"),
     );
     cleanupDirs.push(paperclipHome);
-    process.env.PAPERCLIP_HOME = paperclipHome;
-    process.env.PAPERCLIP_INSTANCE_ID = "descriptor-test";
+    process.env.SOMA_ADP_HOME = paperclipHome;
+    process.env.SOMA_ADP_INSTANCE_ID = "descriptor-test";
     const baseline = {
       exclude: [".paperclip-runtime"],
       entries: new Map([
@@ -278,8 +278,8 @@ describe("native workspace sync durable metadata", () => {
       path.join(os.tmpdir(), "paperclip-native-workspace-sync-repair-"),
     );
     cleanupDirs.push(paperclipHome);
-    process.env.PAPERCLIP_HOME = paperclipHome;
-    process.env.PAPERCLIP_INSTANCE_ID = "descriptor-repair-test";
+    process.env.SOMA_ADP_HOME = paperclipHome;
+    process.env.SOMA_ADP_INSTANCE_ID = "descriptor-repair-test";
     const baseline = {
       exclude: [".paperclip-runtime"],
       entries: new Map([

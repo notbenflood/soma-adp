@@ -12,7 +12,7 @@ import {
   companySkillVersions,
   createDb,
   heartbeatRuns,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
@@ -55,11 +55,11 @@ describeEmbeddedPostgres("skill version snapshot retention", () => {
 
   beforeAll(async () => {
     tempDb = await startEmbeddedPostgresTestDatabase("paperclip-skill-version-retention-");
-    oldPaperclipHome = process.env.PAPERCLIP_HOME;
-    oldPaperclipInstanceId = process.env.PAPERCLIP_INSTANCE_ID;
+    oldPaperclipHome = process.env.SOMA_ADP_HOME;
+    oldPaperclipInstanceId = process.env.SOMA_ADP_INSTANCE_ID;
     paperclipHome = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-skill-version-retention-home-"));
-    process.env.PAPERCLIP_HOME = paperclipHome;
-    process.env.PAPERCLIP_INSTANCE_ID = "default";
+    process.env.SOMA_ADP_HOME = paperclipHome;
+    process.env.SOMA_ADP_INSTANCE_ID = "default";
     db = createDb(tempDb.connectionString);
   }, 20_000);
 
@@ -77,10 +77,10 @@ describeEmbeddedPostgres("skill version snapshot retention", () => {
   });
 
   afterAll(async () => {
-    if (oldPaperclipHome === undefined) delete process.env.PAPERCLIP_HOME;
-    else process.env.PAPERCLIP_HOME = oldPaperclipHome;
-    if (oldPaperclipInstanceId === undefined) delete process.env.PAPERCLIP_INSTANCE_ID;
-    else process.env.PAPERCLIP_INSTANCE_ID = oldPaperclipInstanceId;
+    if (oldPaperclipHome === undefined) delete process.env.SOMA_ADP_HOME;
+    else process.env.SOMA_ADP_HOME = oldPaperclipHome;
+    if (oldPaperclipInstanceId === undefined) delete process.env.SOMA_ADP_INSTANCE_ID;
+    else process.env.SOMA_ADP_INSTANCE_ID = oldPaperclipInstanceId;
     if (paperclipHome) await fs.rm(paperclipHome, { recursive: true, force: true });
     await tempDb?.cleanup();
   });

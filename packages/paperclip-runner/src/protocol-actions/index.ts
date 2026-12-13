@@ -62,7 +62,7 @@ import { upsertCaseAction } from "./upsert-case.js";
 import { writeDocumentAction } from "./write-document.js";
 import { deepFreezeProtocolAction } from "./freeze.js";
 
-export const PAPERCLIP_PROTOCOL_ACTIONS = deepFreezeProtocolAction([
+export const SOMA_ADP_PROTOCOL_ACTIONS = deepFreezeProtocolAction([
   getWorkspaceAction,
   listWorkspacesAction,
   selectWorkspaceAction,
@@ -133,5 +133,5 @@ export const PAPERCLIP_PROTOCOL_ACTIONS = deepFreezeProtocolAction([
 ] as const);
 
 export function paperclipProtocolAction(operationId: string) {
-  return PAPERCLIP_PROTOCOL_ACTIONS.find((action) => action.id === operationId);
+  return SOMA_ADP_PROTOCOL_ACTIONS.find((action) => action.id === operationId);
 }

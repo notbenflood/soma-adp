@@ -19,8 +19,8 @@ describe("resolveCommandContext", () => {
     delete process.env.PAPERCLIP_API_URL;
     delete process.env.PAPERCLIP_API_KEY;
     delete process.env.PAPERCLIP_COMPANY_ID;
-    delete process.env.PAPERCLIP_AUTH_STORE;
-    delete process.env.PAPERCLIP_SERVER_PORT;
+    delete process.env.SOMA_ADP_AUTH_STORE;
+    delete process.env.SOMA_ADP_SERVER_PORT;
   });
 
   afterEach(() => {
@@ -122,7 +122,7 @@ describe("resolveCommandContext", () => {
   it("prefers explicit and env tokens over profile env and stored board auth", () => {
     const contextPath = createTempPath("context.json");
     const authStorePath = createTempPath("auth.json");
-    process.env.PAPERCLIP_AUTH_STORE = authStorePath;
+    process.env.SOMA_ADP_AUTH_STORE = authStorePath;
     process.env.PROFILE_KEY = "profile-token";
     setStoredBoardCredential({
       apiBase: "http://localhost:3100",

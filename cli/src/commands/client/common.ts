@@ -66,7 +66,7 @@ export function resolveCommandContext(
 
   if (opts?.requireCompany && !companyId) {
     throw new Error(
-      "Company ID is required. Pass --company-id, set PAPERCLIP_COMPANY_ID, or set context profile companyId via `paperclipai context set`.",
+      "Company ID is required. Pass --company-id, set PAPERCLIP_COMPANY_ID, or set context profile companyId via `soma-adp context set`.",
     );
   }
 
@@ -261,8 +261,8 @@ function renderValue(value: unknown): string {
 }
 
 export function inferApiBaseFromConfig(configPath?: string): string {
-  const envHost = process.env.PAPERCLIP_SERVER_HOST?.trim() || "localhost";
-  let port = Number(process.env.PAPERCLIP_SERVER_PORT || "");
+  const envHost = process.env.SOMA_ADP_SERVER_HOST?.trim() || "localhost";
+  let port = Number(process.env.SOMA_ADP_SERVER_PORT || "");
 
   if (!Number.isFinite(port) || port <= 0) {
     try {

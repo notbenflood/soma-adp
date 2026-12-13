@@ -1,9 +1,9 @@
 import type { ActorInfo } from "./types.js";
 import { remoteEndpoint } from "./connection-methods.js";
 import { and, eq } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
-import { connectionGrants, toolConnections } from "@paperclipai/db";
-import type { VercelConnectCredentialReference, VercelConnectGrantReference } from "@paperclipai/shared";
+import type { Db } from "@soma-adp/db";
+import { connectionGrants, toolConnections } from "@soma-adp/db";
+import type { VercelConnectCredentialReference, VercelConnectGrantReference } from "@soma-adp/shared";
 import { conflict, HttpError, unprocessable } from "../../errors.js";
 import { deriveVercelConnectSubject, vercelGrantReference, vercelTokenRequest, VercelConnectClientError, type VercelConnectClient } from "../vercel-connect.js";
 

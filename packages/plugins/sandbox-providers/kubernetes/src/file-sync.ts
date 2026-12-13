@@ -57,7 +57,7 @@ import type {
   PluginPostUploadCommand,
   PluginSyncFileMapping,
   PluginSyncOperation,
-} from "@paperclipai/plugin-sdk";
+} from "@soma-adp/plugin-sdk";
 
 const execFileAsync = promisify(execFile);
 

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import { applyConnectorSkills, resolveConnectorAssignments } from "./connector-runtime.js";
 
 const resolvers = vi.hoisted(() => ({
@@ -72,7 +72,7 @@ describe("connector skill sources", () => {
   async function configuredRoot() {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "connector-skills-"));
     tempRoots.push(root);
-    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", root);
+    vi.stubEnv("SOMA_ADP_SKILLS_ROOT", root);
     return root;
   }
 

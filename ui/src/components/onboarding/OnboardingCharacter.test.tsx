@@ -2,13 +2,13 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { appearanceForPalette } from "@paperclipai/shared";
-import { CAP_V1_COLORS } from "@paperclipai/shared/cliplab/palette-tokens";
-import type { createCharacter as CreateCharacter } from "@paperclipai/shared/cliplab/runtime";
+import { appearanceForPalette } from "@soma-adp/shared";
+import { CAP_V1_COLORS } from "@soma-adp/shared/cliplab/palette-tokens";
+import type { createCharacter as CreateCharacter } from "@soma-adp/shared/cliplab/runtime";
 import { OnboardingCharacter } from "./OnboardingCharacter";
 
 const createCharacter = vi.hoisted(() => vi.fn<typeof CreateCharacter>());
-vi.mock("@paperclipai/shared/cliplab/runtime", () => ({ createCharacter }));
+vi.mock("@soma-adp/shared/cliplab/runtime", () => ({ createCharacter }));
 
 let root: Root;
 let host: HTMLDivElement;

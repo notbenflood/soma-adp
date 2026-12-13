@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { issueRelations, issues, type Db } from "@paperclipai/db";
+import { issueRelations, issues, type Db } from "@soma-adp/db";
 import { issueService } from "./issues.js";
 import { hasPendingTaskDecision } from "./task-status-reconciliation.js";
 

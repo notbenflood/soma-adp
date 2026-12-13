@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactElement, ReactNode } from "react";
-import type { SidebarIssue, Project } from "@paperclipai/shared";
+import type { SidebarIssue, Project } from "@soma-adp/shared";
 import { getSdkUiRuntimeValue } from "./runtime.js";
 
 /** Native navigation menu presentation; callbacks belong to the contributing view. */

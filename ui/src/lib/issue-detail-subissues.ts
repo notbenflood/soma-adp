@@ -1,4 +1,4 @@
-import type { Issue, IssueStatus } from "@paperclipai/shared";
+import type { Issue, IssueStatus } from "@soma-adp/shared";
 import { isTerminalTaskStatus } from "./issue-status";
 import { workflowSort } from "./workflow-sort";
 

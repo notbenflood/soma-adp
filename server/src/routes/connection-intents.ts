@@ -1,10 +1,10 @@
 import { connectionIntentDeliveryService } from "../services/connection-intent-delivery.js";
 import { Router, type Request } from "express";
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 import {
   completeConnectionIntentSchema,
   declineConnectionIntentSchema,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { forbidden, notFound, unauthorized } from "../errors.js";
 import { verifyRuntimeToolsToken } from "../runtime-tools-token.js";
 import { connectionIntentService } from "../services/connection-intents.js";

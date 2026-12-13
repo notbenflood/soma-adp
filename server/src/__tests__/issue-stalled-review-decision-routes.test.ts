@@ -21,7 +21,7 @@ import {
   issues,
   projects,
   workspaceOperations,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { heartbeatService } from "../services/heartbeat.js";
 import { recoveryService } from "../services/recovery/service.js";
 import { errorHandler } from "../middleware/index.js";

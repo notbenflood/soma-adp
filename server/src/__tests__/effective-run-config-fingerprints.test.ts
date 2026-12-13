@@ -310,8 +310,8 @@ describe("configured Paperclip environment freshness", () => {
 
   it("detects additions, changes, and removals without recording values", () => {
     const absent = fingerprint({});
-    const first = fingerprint({ PAPERCLIP_PAGE_BUCKET: "first-bucket" });
-    const changed = fingerprint({ PAPERCLIP_PAGE_BUCKET: "second-bucket" });
+    const first = fingerprint({ SOMA_ADP_PAGE_BUCKET: "first-bucket" });
+    const changed = fingerprint({ SOMA_ADP_PAGE_BUCKET: "second-bucket" });
     expect(first.fingerprint).not.toBe(absent.fingerprint);
     expect(changed.fingerprint).not.toBe(first.fingerprint);
     expect(fingerprint({}).fingerprint).toBe(absent.fingerprint);

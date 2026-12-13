@@ -40,7 +40,7 @@ export async function requestSandboxAbsenceProof(binding: SandboxAbsenceBinding,
 } = {}): Promise<{ proof: SandboxAbsenceProof; receipt: string } | null> {
   const env = options.env ?? process.env;
   const context = getCloudStackContext(env);
-  const secret = env.PAPERCLIP_AUTH_SECRET ?? env.BETTER_AUTH_SECRET;
+  const secret = env.SOMA_ADP_AUTH_SECRET ?? env.BETTER_AUTH_SECRET;
   const parsed = bindingSchema.safeParse(binding);
   if (!context?.stackId || !context.primaryHost || !context.cloudOrigin || !secret?.trim() || !parsed.success) return null;
   try {

@@ -34,14 +34,18 @@ function readInstanceId(configPath: string, label: "source" | "target"): string 
     throw new Error(`Registered ${label} Paperclip config is missing its adjacent .env instance pointer.`);
   }
   const contents = readFileSync(envPath, "utf8");
-  for (const rawLine of contents.split(/\r?\n/)) {
+  const bindings = new Set<string>();
+  for (const rawLine of contents.split(/\r\n|\r|\n/)) {
     const match = rawLine.match(
-      /^\s*(?:export\s+)?PAPERCLIP_INSTANCE_ID\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s#]+))/,
+      /^\s*(?:export\s+)?(?:SOMA_ADP|PAPERCLIP)_INSTANCE_ID\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s#]+))/,
     );
     const value = (match?.[1] ?? match?.[2] ?? match?.[3] ?? "").trim();
-    if (value) return value;
+    if (value) bindings.add(value);
   }
-  throw new Error(`Registered ${label} Paperclip config has no PAPERCLIP_INSTANCE_ID binding.`);
+  if (bindings.size > 1) throw new Error(`Registered ${label} workspace has conflicting instance bindings.`);
+  const [instanceId] = bindings;
+  if (instanceId) return instanceId;
+  throw new Error(`Registered ${label} Paperclip config has no SOMA_ADP_INSTANCE_ID binding.`);
 }
 
 function errorCode(error: unknown): string {

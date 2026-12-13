@@ -5,10 +5,10 @@ import {
   createRequest, definePlugin, isJsonRpcResponse, JsonRpcCallError, parseMessage,
   readEnvironmentSyncErrorDiagnostic, withEnvironmentSyncTransferStep, recordEnvironmentSyncError,
   PLUGIN_RPC_ERROR_CODES, serializeMessage, startWorkerRpcHost, type JsonRpcResponse,
-} from "@paperclipai/plugin-sdk";
+} from "@soma-adp/plugin-sdk";
 import {
   getWorkspaceRestoreDiagnostic, withWorkspaceRestoreDiagnostics, withWorkspaceRestoreStep,
-} from "@paperclipai/adapter-utils/workspace-restore-diagnostics";
+} from "@soma-adp/adapter-utils/workspace-restore-diagnostics";
 import { preserveEnvironmentSyncOutErrorDiagnostic } from "../services/environment-sync-out-error.js";
 
 async function roundTrip(method: string, error: unknown): Promise<{ error: JsonRpcCallError; wire: string }> {

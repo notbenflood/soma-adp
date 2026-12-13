@@ -1,4 +1,4 @@
-import type { IssueRecoveryAction, IssueScheduledRetry } from "@paperclipai/shared";
+import type { IssueRecoveryAction, IssueScheduledRetry } from "@soma-adp/shared";
 import { formatMonitorOffset } from "./issue-monitor";
 
 /**

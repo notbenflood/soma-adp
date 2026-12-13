@@ -5,7 +5,7 @@ import { errorHandler } from "../middleware/index.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { agents, companies, createDb, heartbeatRuns, issueComments, issueInboxArchives, issueTreeHolds, issueThreadInteractions, issues } from "@paperclipai/db";
+import { agents, companies, createDb, heartbeatRuns, issueComments, issueInboxArchives, issueTreeHolds, issueThreadInteractions, issues } from "@soma-adp/db";
 import { issueService } from "../services/issues.js";
 import { issueTreeControlService, stopIssueTreeForOperator } from "../services/issue-tree-control.js";
 import { startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";

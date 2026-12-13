@@ -1,6 +1,6 @@
 import express from "express";
 import request from "supertest";
-import { heartbeatRuns, issues } from "@paperclipai/db";
+import { heartbeatRuns, issues } from "@soma-adp/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const AGENT_ACTOR_ID = "11111111-1111-4111-8111-111111111111";

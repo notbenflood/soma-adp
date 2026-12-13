@@ -18,8 +18,8 @@ import {
   heartbeatRuns,
   issues,
   nativeRunFinalizations,
-} from "@paperclipai/db";
-import type { NativeExecutionInputV1 } from "@paperclipai/paperclip-runner";
+} from "@soma-adp/db";
+import type { NativeExecutionInputV1 } from "@soma-adp/runner";
 import { describe, expect, it, vi } from "vitest";
 import { nativeSha256 } from "./canonical.js";
 import {
@@ -34,15 +34,15 @@ import {
 
 // These are captured from the actual private runner in the package's fresh
 // controller/runner loss-window test, not hand-authored protocol receipts.
-// Generate with PAPERCLIP_ATTACH_TRANSITION_FIXTURE_DIRECTORY, then explicitly
-// supply that directory and a fresh migrated PAPERCLIP_TEST_DATABASE_URL here.
+// Generate with SOMA_ADP_ATTACH_TRANSITION_FIXTURE_DIRECTORY, then explicitly
+// supply that directory and a fresh migrated SOMA_ADP_TEST_DATABASE_URL here.
 // The post-admission backend is mocked: this qualifies classifier→server route
 // admission, not a second provider execution or end-to-end restart.
 const fixtureDirectory =
-  process.env.PAPERCLIP_WARM_TRANSITION_FIXTURE_DIRECTORY;
+  process.env.SOMA_ADP_WARM_TRANSITION_FIXTURE_DIRECTORY;
 const managedFixtureDirectory =
-  process.env.PAPERCLIP_WARM_TRANSITION_MANAGED_FIXTURE_DIRECTORY;
-const databaseUrl = process.env.PAPERCLIP_TEST_DATABASE_URL;
+  process.env.SOMA_ADP_WARM_TRANSITION_MANAGED_FIXTURE_DIRECTORY;
+const databaseUrl = process.env.SOMA_ADP_TEST_DATABASE_URL;
 const generated =
   fixtureDirectory && databaseUrl ? describe : describe.skip;
 

@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
-import { documents, heartbeatRuns, issueDocuments, issueThreadInteractions, type Db } from "@paperclipai/db";
-import { createAgentHireSchema, updateAgentSchema, type RequestConfirmationPayload, type RequestConfirmationResult } from "@paperclipai/shared";
+import { documents, heartbeatRuns, issueDocuments, issueThreadInteractions, type Db } from "@soma-adp/db";
+import { createAgentHireSchema, updateAgentSchema, type RequestConfirmationPayload, type RequestConfirmationResult } from "@soma-adp/shared";
 import { z } from "zod";
 import { forbidden } from "../errors.js";
 import { accessService } from "./access.js";

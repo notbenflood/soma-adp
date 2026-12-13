@@ -43,7 +43,7 @@ import {
   secretAccessEvents,
   userSecretDeclarations,
   userSecretDefinitions,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { buildPaperclipRuntimeMcpServers } from "../services/heartbeat.js";
 import { resolveNativeRuntimeMcpSnapshot } from "../services/native-runtime/runtime-context.js";
 import type { PluginToolDispatcher } from "../services/plugin-tool-dispatcher.js";
@@ -2011,7 +2011,7 @@ rl.on("line", (line) => {
       key: definitionKey,
       name: `Personal Test token ${randomUUID()}`,
       provider: "local_encrypted",
-      managedMode: "paperclip_managed",
+      managedMode: "soma_managed",
     }).returning();
     const personalSecret = await secretService(db).createCurrentUserSecretValue(company.id, userId, {
       definitionId: definition.id,

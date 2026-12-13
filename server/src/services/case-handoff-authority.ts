@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { agentApiKeyScopeSchema } from "@paperclipai/shared";
-import { agentApiKeys, agents, authSessions, boardApiKeys, dotAgentBindings, heartbeatRuns, mcpOauthGrants, museAgentBindings, type caseHandoffs, type issues, type Db } from "@paperclipai/db";
+import { agentApiKeyScopeSchema } from "@soma-adp/shared";
+import { agentApiKeys, agents, authSessions, boardApiKeys, dotAgentBindings, heartbeatRuns, mcpOauthGrants, museAgentBindings, type caseHandoffs, type issues, type Db } from "@soma-adp/db";
 import { forbidden } from "../errors.js";
 import { resolveDeploymentMode } from "../config-file.js";
 import { isCloudManagedInstance } from "./cloud-instance.js";

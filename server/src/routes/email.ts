@@ -6,8 +6,8 @@ import {
   emailEndpointSetupSchema,
   emailSendSchema,
   isUuidLike,
-} from "@paperclipai/shared";
-import type { Db } from "@paperclipai/db";
+} from "@soma-adp/shared";
+import type { Db } from "@soma-adp/db";
 import { validate } from "../middleware/validate.js";
 import { assertBoard, assertCompanyAccess, hasCompanyAccess } from "./authz.js";
 import { emailConnectionService } from "../services/email-connections.js";

@@ -52,11 +52,11 @@ Run the test with the container name, current host port, and Linux artifact path
 
 ```sh
 NODE_EXTRA_CA_CERTS=/tmp/continuity-test.crt \
-PAPERCLIP_TEST_RUNNER_TLS_KEY=/tmp/continuity-test.key \
-PAPERCLIP_TEST_RUNNER_CONTAINER=CONTAINER \
-PAPERCLIP_TEST_RUNNER_PORT=HOST_PORT \
-PAPERCLIP_TEST_LINUX_RUNNER_BINARY=/path/to/linux/paperclip-runnerd \
-PAPERCLIP_TEST_FAKE_CODEX_WRAPPER=/tmp/continuity-fake-codex \
+SOMA_ADP_TEST_RUNNER_TLS_KEY=/tmp/continuity-test.key \
+SOMA_ADP_TEST_RUNNER_CONTAINER=CONTAINER \
+SOMA_ADP_TEST_RUNNER_PORT=HOST_PORT \
+SOMA_ADP_TEST_LINUX_RUNNER_BINARY=/path/to/linux/paperclip-runnerd \
+SOMA_ADP_TEST_FAKE_CODEX_WRAPPER=/tmp/continuity-fake-codex \
 pnpm exec vitest run \
   server/src/services/native-runtime/native-runner-restart-recovery.integration.test.ts \
   -t 'preserves remote warm continuity' --maxWorkers=1

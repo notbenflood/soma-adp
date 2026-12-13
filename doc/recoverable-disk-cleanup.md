@@ -29,14 +29,14 @@ Controls:
 
 | Environment variable | Default | Effect |
 | --- | --- | --- |
-| `PAPERCLIP_SKILL_VERSION_RETENTION_ENABLED` | `true` | Set `false` to stop future sweeps; restoration stays available |
-| `PAPERCLIP_SKILL_VERSION_RETENTION_DRY_RUN` | `false` | Set `true` to report candidates without changing cache or access records |
+| `SOMA_ADP_SKILL_VERSION_RETENTION_ENABLED` | `true` | Set `false` to stop future sweeps; restoration stays available |
+| `SOMA_ADP_SKILL_VERSION_RETENTION_DRY_RUN` | `false` | Set `true` to report candidates without changing cache or access records |
 
 The internal `skillVersionRetentionService` supports company-scoped diagnosis,
 bounded continuations, cancellation between entries, and dry run. Explicit agent
 pins stay cached. Operators can also retain newest versions with
-`PAPERCLIP_SKILL_VERSION_RETENTION_KEEP` (default `0`), or change the one-hour
-window with `PAPERCLIP_SKILL_VERSION_RETENTION_GRACE_MINUTES` (default `60`). Each batch reports
+`SOMA_ADP_SKILL_VERSION_RETENTION_KEEP` (default `0`), or change the one-hour
+window with `SOMA_ADP_SKILL_VERSION_RETENTION_GRACE_MINUTES` (default `60`). Each batch reports
 candidate and reclaimed allocated bytes, eviction counts, and skip reasons in
 the server log. Compare volume usage before and after to verify physical savings;
 concurrent writes and filesystem allocation can affect the net change. A dry run
@@ -86,22 +86,22 @@ The rest of the session directory, including its control-plane state, is kept.
 
 | Environment variable | Default | Effect |
 | --- | --- | --- |
-| `PAPERCLIP_NATIVE_HARNESS_BACKUP_EXPIRATION_ENABLED` | `true` | Set `false` to stop expiring copies |
-| `PAPERCLIP_NATIVE_HARNESS_BACKUP_EXPIRATION_DRY_RUN` | `false` | Set `true` to report candidates without deleting copies or task sessions |
-| `PAPERCLIP_NATIVE_HARNESS_BACKUP_EXPIRATION_DAYS` | `7` | Days an issue must be closed before its sessions' copies expire (minimum `1`) |
+| `SOMA_ADP_NATIVE_HARNESS_BACKUP_EXPIRATION_ENABLED` | `true` | Set `false` to stop expiring copies |
+| `SOMA_ADP_NATIVE_HARNESS_BACKUP_EXPIRATION_DRY_RUN` | `false` | Set `true` to report candidates without deleting copies or task sessions |
+| `SOMA_ADP_NATIVE_HARNESS_BACKUP_EXPIRATION_DAYS` | `7` | Days an issue must be closed before its sessions' copies expire (minimum `1`) |
 
 Each batch that finds candidates logs them with candidate and reclaimed allocated
 bytes, cleared task sessions, and skip reasons.
 
 ## Git workspace restore points
 
-Git cache expiration (`PAPERCLIP_GIT_CACHE_EXPIRATION_ENABLED=true`) normally removes a
+Git cache expiration (`SOMA_ADP_GIT_CACHE_EXPIRATION_ENABLED=true`) normally removes a
 closed issue's worktree only when its remote can reproduce it exactly. With
-`PAPERCLIP_GIT_RESTORE_POINTS_ENABLED=true`, it can also remove a worktree that has
+`SOMA_ADP_GIT_RESTORE_POINTS_ENABLED=true`, it can also remove a worktree that has
 unpushed commits, uncommitted or untracked files, or history-only commits, once its issue
-tree has been closed for `PAPERCLIP_GIT_RESTORE_POINT_TERMINAL_DELAY_DAYS` (default `3`).
+tree has been closed for `SOMA_ADP_GIT_RESTORE_POINT_TERMINAL_DELAY_DAYS` (default `3`).
 It also removes the worktree of an issue tree that is still open once nothing has
-touched it for `PAPERCLIP_GIT_RESTORE_POINT_IDLE_DAYS` (default `7`, `0` turns this off):
+touched it for `SOMA_ADP_GIT_RESTORE_POINT_IDLE_DAYS` (default `7`, `0` turns this off):
 no issue in the tree or bound to the workspace was updated and no run for those issues or
 the workspace was created, started or finished in that time, and no run is still live. An
 interrupted removal is finished by later sweeps while the issue stays open. The workspace reaper sets a
@@ -141,7 +141,7 @@ re-clones the checkout, imports its bundle, checks out the saved commit and appl
 restore point. Submodules, special git state and ignored files other than `.env`
 still keep a worktree from expiring.
 Restore points are refused when the file storage is `s3` and the secrets master key
-does not come from `PAPERCLIP_SECRETS_MASTER_KEY`.
+does not come from `SOMA_ADP_SECRETS_MASTER_KEY`.
 
 Reopening the issue, or the next run that recreates the worktree, imports the bundle,
 re-adds the worktree at the saved commit, applies the restore point and verifies the
@@ -179,7 +179,7 @@ a failed deletion's retry. With nothing due, it schedules nothing, and open tree
 no recurring checks. At review it checks the source issue tree:
 
 - Tree still open: clear `delete_after` and wait for the next issue change.
-- Tree `done` or `cancelled`: expire `PAPERCLIP_GIT_RESTORE_POINT_RETENTION_DAYS`
+- Tree `done` or `cancelled`: expire `SOMA_ADP_GIT_RESTORE_POINT_RETENTION_DAYS`
   (default `90`, minimum `1`) after the tree's latest close, immediately if that time
   has passed. Expiry first moves the row to `expiring`, runs the expiry hook, and only
   then requests deletion. An `expiring` row's object is never deleted; after a restart

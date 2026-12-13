@@ -4,7 +4,7 @@ Use this reference when a board user, CEO, or manager asks you to find a skill, 
 
 ## What Exists
 
-- App-shipped catalog: a curated set of company skills in `@paperclipai/skills-catalog`, browseable and installable without leaving Soma ADP.
+- App-shipped catalog: a curated set of company skills in `@soma-adp/skills-catalog`, browseable and installable without leaving Soma ADP.
 - Company skill library: install, inspect, update, audit, reset, and read company skills for the whole company.
 - Agent skill assignment: add or remove company skills on an existing agent.
 - Hire/create composition: pass `desiredSkills` when creating or hiring an agent so the same assignment model applies immediately.
@@ -58,7 +58,7 @@ Agent attach and hire/create composition:
 - `POST /api/companies/:companyId/agents`
 
 If a board user, CEO, or manager is driving locally, prefer the
-`paperclipai skills` CLI documented in `doc/CLI.md` — it wraps every endpoint
+`soma-adp skills` CLI documented in `doc/CLI.md` — it wraps every endpoint
 above, accepts company skill or catalog refs by `id`/`key`/`slug`, and prints
 the same JSON these endpoints return when called with `--json`.
 
@@ -89,7 +89,7 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/skills/
   -H "Authorization: Bearer $PAPERCLIP_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "catalogSkillId": "paperclipai:bundled:software-development:github-pr-workflow"
+    "catalogSkillId": "soma-adp:bundled:software-development:github-pr-workflow"
   }'
 ```
 

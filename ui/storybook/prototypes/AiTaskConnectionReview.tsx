@@ -1,8 +1,8 @@
-import { PROVIDER_METADATA_FIXTURES as APP_DEFINITIONS } from "@paperclipai/shared/__fixtures__/connection-metadata";
+import { PROVIDER_METADATA_FIXTURES as APP_DEFINITIONS } from "@soma-adp/shared/__fixtures__/connection-metadata";
 import { AiReviewBoundary } from "./AiReviewFrame";
 import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import {  type ConnectionIntentInteraction } from "@paperclipai/shared";
+import {  type ConnectionIntentInteraction } from "@soma-adp/shared";
 import { ConnectionIntentInteractionBody } from "@/features/connections/ConnectionIntentInteractionBody";
 import { ConnectionSetupFlow, type ConnectionSetupFlowProps } from "@/features/connections/ConnectionSetupFlow";
 import { pendingConnectionIntentInteraction } from "@/fixtures/issueThreadInteractionFixtures";

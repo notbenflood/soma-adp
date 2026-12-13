@@ -7,7 +7,7 @@ import type {
   CatalogTeamImportOptions,
   CatalogTeamSourcePolicy,
   InstalledCatalogTeam,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import {
   addCommonClientOptions,
   apiPath,

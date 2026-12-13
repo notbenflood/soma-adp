@@ -11,17 +11,17 @@ import {
 } from "./bootstrap-npm-package.mjs";
 
 test("parseArgs recognizes the publish flag", () => {
-  assert.deepEqual(parseArgs(["@paperclipai/adapter-kimi-local", "--publish"]), {
+  assert.deepEqual(parseArgs(["@soma-adp/adapter-kimi-local", "--publish"]), {
     help: false,
-    packageName: "@paperclipai/adapter-kimi-local",
+    packageName: "@soma-adp/adapter-kimi-local",
     publish: true,
   });
 });
 
 test("parseArgs defaults to a dry run", () => {
-  assert.deepEqual(parseArgs(["@paperclipai/adapter-kimi-local"]), {
+  assert.deepEqual(parseArgs(["@soma-adp/adapter-kimi-local"]), {
     help: false,
-    packageName: "@paperclipai/adapter-kimi-local",
+    packageName: "@soma-adp/adapter-kimi-local",
     publish: false,
   });
 });
@@ -36,8 +36,8 @@ test("parseArgs rejects unknown options", () => {
 });
 
 test("validatePackageName accepts @paperclipai scoped names", () => {
-  validatePackageName("@paperclipai/adapter-kimi-local");
-  validatePackageName("@paperclipai/plugin-workspace-diff");
+  validatePackageName("@soma-adp/adapter-kimi-local");
+  validatePackageName("@soma-adp/plugin-workspace-diff");
 });
 
 test("validatePackageName rejects names outside the @paperclipai scope", () => {
@@ -47,10 +47,10 @@ test("validatePackageName rejects names outside the @paperclipai scope", () => {
 });
 
 test("buildPlaceholderFiles produces a publishable manifest at the placeholder version", () => {
-  const files = buildPlaceholderFiles("@paperclipai/adapter-kimi-local");
+  const files = buildPlaceholderFiles("@soma-adp/adapter-kimi-local");
   const manifest = JSON.parse(files["package.json"]);
 
-  assert.equal(manifest.name, "@paperclipai/adapter-kimi-local");
+  assert.equal(manifest.name, "@soma-adp/adapter-kimi-local");
   assert.equal(manifest.version, PLACEHOLDER_VERSION);
   assert.equal(manifest.publishConfig.access, "public");
   assert.deepEqual(manifest.files, ["index.js"]);
@@ -58,7 +58,7 @@ test("buildPlaceholderFiles produces a publishable manifest at the placeholder v
 });
 
 test("buildPlaceholderFiles entry point throws with a pointer to the repo", () => {
-  const files = buildPlaceholderFiles("@paperclipai/adapter-kimi-local");
+  const files = buildPlaceholderFiles("@soma-adp/adapter-kimi-local");
 
   assert.match(files["index.js"], /^throw new Error\(/);
   assert.match(files["index.js"], /placeholder/);
@@ -69,7 +69,7 @@ test("buildPlaceholderFiles entry point throws with a pointer to the repo", () =
 });
 
 test("buildPlaceholderFiles README explains the placeholder", () => {
-  const files = buildPlaceholderFiles("@paperclipai/adapter-kimi-local");
+  const files = buildPlaceholderFiles("@soma-adp/adapter-kimi-local");
   assert.match(files["README.md"], /placeholder publish/);
   assert.match(files["README.md"], /release-bootstrap CI gate/);
 });

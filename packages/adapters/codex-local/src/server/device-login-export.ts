@@ -1,7 +1,7 @@
 import { chmod, lstat, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { resolvePaperclipInstanceRootForAdapter } from "@paperclipai/adapter-utils/server-utils";
+import { resolvePaperclipInstanceRootForAdapter } from "@soma-adp/adapter-utils/server-utils";
 import { readSubscriptionAccountId, writeCodexAuthCacheEntry } from "./codex-auth-cache.js";
 import { copyBackCodexAuth } from "./codex-auth-copyback.js";
 import {
@@ -79,8 +79,8 @@ function toSafeRunSegment(value: string | null): string {
 export function resolveProofHomeRoot(env: NodeJS.ProcessEnv = process.env, companyId: string): string {
   const safeCompanyId = requireSafeSegment(companyId, "companyId");
   const instanceRoot = resolvePaperclipInstanceRootForAdapter({
-    homeDir: nonEmpty(env.PAPERCLIP_HOME) ?? undefined,
-    instanceId: nonEmpty(env.PAPERCLIP_INSTANCE_ID) ?? undefined,
+    homeDir: nonEmpty(env.SOMA_ADP_HOME) ?? undefined,
+    instanceId: nonEmpty(env.SOMA_ADP_INSTANCE_ID) ?? undefined,
     env,
   });
   return path.resolve(instanceRoot, "companies", safeCompanyId, PROOF_ROOT_DIR_NAME);

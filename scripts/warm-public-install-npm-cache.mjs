@@ -20,8 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { publicInstallClosure, publicRegistryDependencies } from './public-install-closure.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const cache = process.env.PAPERCLIP_PUBLIC_INSTALL_NPM_CACHE;
-assert.ok(cache, 'Set PAPERCLIP_PUBLIC_INSTALL_NPM_CACHE to the cache directory the verifier will use');
+const cache = process.env.SOMA_ADP_PUBLIC_INSTALL_NPM_CACHE;
+assert.ok(cache, 'Set SOMA_ADP_PUBLIC_INSTALL_NPM_CACHE to the cache directory the verifier will use');
 mkdirSync(cache, { recursive: true });
 const started = performance.now();
 const scratch = mkdtempSync(join(tmpdir(), 'paperclip-public-install-warm-'));

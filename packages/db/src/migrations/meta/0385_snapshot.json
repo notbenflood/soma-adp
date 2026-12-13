@@ -1,6 +1,6 @@
 {
-  "id": "c8165931-1f50-4f04-b7ab-1ac850e5fcc2",
-  "prevId": "945c31ed-f39f-4272-a91d-85de925f5361",
+  "id": "7a152b5a-4bf1-4063-8164-80178f7039eb",
+  "prevId": "a29ab88d-8d4f-42d3-922b-dbfacfde407b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3985,7 +3985,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'general'"
+          "default": "'worker'"
         },
         "title": {
           "name": "title",
@@ -4313,7 +4313,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "agents_canonical_role_check": {
+          "name": "agents_canonical_role_check",
+          "value": "\"agents\".\"role\" in ('ceo', 'manager', 'worker', 'advisor')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.ai_connection_defaults": {
@@ -15471,6 +15476,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "investigation_manager_agent_id": {
+          "name": "investigation_manager_agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "require_board_approval_for_new_agents": {
           "name": "require_board_approval_for_new_agents",
           "type": "boolean",
@@ -17222,7 +17233,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'paperclip_managed'"
+          "default": "'soma_managed'"
         },
         "external_ref": {
           "name": "external_ref",
@@ -35444,6 +35455,88 @@
       },
       "isRLSEnabled": false
     },
+    "public.issue_agent_role_pins": {
+      "name": "issue_agent_role_pins",
+      "schema": "",
+      "columns": {
+        "issue_id": {
+          "name": "issue_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "snapshot": {
+          "name": "snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "issue_agent_role_pins_issue_id_issues_id_fk": {
+          "name": "issue_agent_role_pins_issue_id_issues_id_fk",
+          "tableFrom": "issue_agent_role_pins",
+          "tableTo": "issues",
+          "columnsFrom": [
+            "issue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "issue_agent_role_pins_company_id_companies_id_fk": {
+          "name": "issue_agent_role_pins_company_id_companies_id_fk",
+          "tableFrom": "issue_agent_role_pins",
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "issue_agent_role_pins_agent_id_agents_id_fk": {
+          "name": "issue_agent_role_pins_agent_id_agents_id_fk",
+          "tableFrom": "issue_agent_role_pins",
+          "tableTo": "agents",
+          "columnsFrom": [
+            "agent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "issue_agent_role_pins_assignment_check": {
+          "name": "issue_agent_role_pins_assignment_check",
+          "value": "(\"issue_agent_role_pins\".\"agent_id\" is null) = (\"issue_agent_role_pins\".\"snapshot\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.issue_approvals": {
       "name": "issue_approvals",
       "schema": "",
@@ -36731,6 +36824,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "parent_archive_id": {
+          "name": "parent_archive_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "archived_by_actor_type": {
           "name": "archived_by_actor_type",
           "type": "text",
@@ -36773,6 +36872,21 @@
         }
       },
       "indexes": {
+        "issue_inbox_archives_parent_archive_idx": {
+          "name": "issue_inbox_archives_parent_archive_idx",
+          "columns": [
+            {
+              "expression": "parent_archive_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "issue_inbox_archives_company_issue_idx": {
           "name": "issue_inbox_archives_company_issue_idx",
           "columns": [
@@ -40453,6 +40567,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "task_introduction": {
+          "name": "task_introduction",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "description": {
           "name": "description",
@@ -59030,7 +59150,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'paperclip_managed'"
+          "default": "'soma_managed'"
         },
         "provider_config_id": {
           "name": "provider_config_id",

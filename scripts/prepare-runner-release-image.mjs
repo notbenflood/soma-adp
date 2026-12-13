@@ -120,7 +120,7 @@ if kind<2:
  if set(names)!=expected[kind]: raise RuntimeError('Unexpected release artifact entries')
 else:
  import re
- if 'manifest.json' not in names or any(not re.fullmatch(r'(manifest.json|paperclipai-[a-z0-9.-]+\\.tgz)',n) for n in names): raise RuntimeError('Unexpected public package entries')
+ if 'manifest.json' not in names or any(not re.fullmatch(r'(manifest.json|soma-adp-[a-z0-9.-]+\\.tgz)',n) for n in names): raise RuntimeError('Unexpected public package entries')
 if sum(e.file_size for e in entries)>4*1024**3 or any(stat.S_ISLNK(e.external_attr>>16) for e in entries): raise RuntimeError('Unsafe artifact extraction')
 z.extractall(dest)
 `, archive, dir, String(index)], { stdio: 'pipe' });
@@ -137,8 +137,8 @@ z.extractall(dest)
   verifyReleaseProviderPack(pack, source, 'linux-x64', { profiles, distributions });
   const packages = JSON.parse(await readFile(join(dirs[2], 'manifest.json'), 'utf8'));
   if (packages.schema !== 'paperclip.runner.public-packages/v1' || packages.sourceRevision !== source) throw Error('Wrong public-package source');
-  const server = packages.archives?.filter(a => a.name === '@paperclipai/server');
-  if (server?.length !== 1 || !/^paperclipai-server-[a-z0-9.-]+\.tgz$/.test(server[0].file)
+  const server = packages.archives?.filter(a => a.name === '@soma-adp/server');
+  if (server?.length !== 1 || !/^soma-adp-server-[a-z0-9.-]+\.tgz$/.test(server[0].file)
     || !/^[a-f0-9]{64}$/.test(server[0].sha256)) throw Error('Invalid server archive');
   const serverArchive = join(dirs[2], server[0].file);
   if (await digestFile(serverArchive) !== server[0].sha256) throw Error('Server archive digest mismatch');

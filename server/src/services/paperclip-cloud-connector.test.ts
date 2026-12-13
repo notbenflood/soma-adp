@@ -7,7 +7,7 @@ import {
   randomBytes,
   type KeyObject,
 } from "node:crypto";
-import { SLACK_MANAGER_SCOPES } from "@paperclipai/shared";
+import { SLACK_MANAGER_SCOPES } from "@soma-adp/shared";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 
@@ -650,11 +650,11 @@ describe("Paperclip Cloud connector", () => {
     const legacyError = (() => {
       try {
         paperclipCloudConnectorConfigFromEnv({
-          PAPERCLIP_ID_CONNECTOR_INSTANCE_ID: instanceId,
-          PAPERCLIP_ID_CONNECTOR_SIGN_PRIVATE_KEY: "key",
-          PAPERCLIP_ID_CONNECTOR_SEAL_PRIVATE_KEY: "key",
-          PAPERCLIP_ID_CONNECTOR_ENVIRONMENT: "development",
-          PAPERCLIP_ID_CONNECTOR_BASE_URL: "https://id.paperclip.app",
+          SOMA_ADP_ID_CONNECTOR_INSTANCE_ID: instanceId,
+          SOMA_ADP_ID_CONNECTOR_SIGN_PRIVATE_KEY: "key",
+          SOMA_ADP_ID_CONNECTOR_SEAL_PRIVATE_KEY: "key",
+          SOMA_ADP_ID_CONNECTOR_ENVIRONMENT: "development",
+          SOMA_ADP_ID_CONNECTOR_BASE_URL: "https://id.paperclip.app",
         });
         return null;
       } catch (error) {

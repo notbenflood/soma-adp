@@ -10,7 +10,7 @@ import {
   secretAccessEvents,
   toolApplications,
   toolConnections,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import { eq } from "drizzle-orm";
 import {
   getEmbeddedPostgresTestSupport,
@@ -238,7 +238,7 @@ describeEmbeddedPostgres("tool OAuth legacy backfill", () => {
       provider: "aws_secrets_manager",
       providerConfigId: awsVault.id,
       status: "active",
-      managedMode: "paperclip_managed",
+      managedMode: "soma_managed",
       externalRef,
       latestVersion: 1,
       createdByUserId: "test",

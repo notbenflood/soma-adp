@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
-import { agents, companyMemberships, companySkillPolicies, heartbeatRuns, issueAgentRolePins, issues, principalPermissionGrants, type Db } from "@paperclipai/db";
+import { agents, companyMemberships, companySkillPolicies, heartbeatRuns, issueAgentRolePins, issues, principalPermissionGrants, type Db } from "@soma-adp/db";
 import {
   AGENT_ROLES, PERMISSION_KEYS, isAgentRole, isUuidLike, skillPolicyDocumentSchema,
   lowTrustReviewPresetPolicySchema, trustAuthorizationPolicySchema, trustPresetSchema,
   type AgentRoleBaseline, type AgentRoleConflict, type AgentRoleGrant, type AgentRoleSummary,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { agentRoleCanDelegate, normalizeAgentPermissions } from "../lib/agent-permissions.js";
 import { resolveCoreTrustPreset } from "./trust-preset-resolver.js";
 

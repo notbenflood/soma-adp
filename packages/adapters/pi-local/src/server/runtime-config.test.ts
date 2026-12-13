@@ -122,9 +122,9 @@ describe("preparePiRuntimeConfig", () => {
 
   it("expands {env:VAR} placeholders from process.env when absent from the run env", async () => {
     const providers = {
-      tensorix: { baseUrl: "http://gw/anthropic", apiKey: "{env:PAPERCLIP_PI_TEST_KEY}", api: "anthropic-messages", models: [] },
+      tensorix: { baseUrl: "http://gw/anthropic", apiKey: "{env:SOMA_ADP_PI_TEST_KEY}", api: "anthropic-messages", models: [] },
     };
-    process.env.PAPERCLIP_PI_TEST_KEY = "sk-from-process-env";
+    process.env.SOMA_ADP_PI_TEST_KEY = "sk-from-process-env";
     try {
       const prepared = await preparePiRuntimeConfig({
         env: { PAPERCLIP_PI_PROVIDERS: JSON.stringify(providers) },
@@ -137,7 +137,7 @@ describe("preparePiRuntimeConfig", () => {
       expect(modelsJson.providers.tensorix.apiKey).toBe("sk-from-process-env");
       await prepared.cleanup();
     } finally {
-      delete process.env.PAPERCLIP_PI_TEST_KEY;
+      delete process.env.SOMA_ADP_PI_TEST_KEY;
     }
   });
 

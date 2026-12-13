@@ -78,7 +78,7 @@ test('cache restores are exact and only a frozen canonical master push can publi
   for (const restore of [installed, builds]) assert.doesNotMatch(restore, /restore-keys:/);
   for (const step of action.split('    - name: Save ').slice(1)) {
     assert.match(step, /inputs\.save-cache == 'true'/);
-    assert.match(step, /github\.repository == 'paperclipai\/paperclip'/);
+    assert.match(step, /github\.repository == 'soma-adp\/paperclip'/);
     assert.match(step, /github\.event_name == 'push'/);
     assert.match(step, /github\.ref == 'refs\/heads\/master'/);
     assert.match(step, /steps\.install\.outputs\.frozen == 'true'/);

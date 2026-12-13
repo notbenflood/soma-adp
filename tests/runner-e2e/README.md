@@ -11,7 +11,7 @@ Repeated tasks or runs cannot count as fresh attempts. Each journey requires
 its independent durable-state, output, rendered-conversation, and delivery checks.
 An agent's success prose cannot satisfy these checks.
 
-Set `PAPERCLIP_DEPENDABLE_QUALIFICATION_MANIFEST` to a private JSON file matching
+Set `SOMA_ADP_DEPENDABLE_QUALIFICATION_MANIFEST` to a private JSON file matching
 `DependableQualification` when generating the ordinary Product E2E report. It
 writes `dependable-qualification.json` beside the existing report and makes an
 incomplete checkpoint fail that report command. The checkpoint reads the entire
@@ -334,7 +334,7 @@ The browser creates and assigns the task; fixtures use public APIs. The
 `accept-while-running` case additionally holds the committed card’s creation
 response in the test server until browser acceptance, to exercise real overlap.
 
-The launcher always sets `PAPERCLIP_ANNOUNCEMENTS_ENABLED=false` for its isolated
+The launcher always sets `SOMA_ADP_ANNOUNCEMENTS_ENABLED=false` for its isolated
 instances so announcement panels do not obscure screenshot evidence. No shell
 or workflow configuration is needed, including for Daytona cells.
 
@@ -523,8 +523,8 @@ Shell variables take precedence over the local file. The recognized names are:
 - `DAYTONA_API_KEY`
 - `CURSOR_AUTH_TOKEN` (extended Cursor candidate)
 - `COPILOT_GITHUB_TOKEN` (extended Copilot candidate)
-- `PAPERCLIP_E2E_DAYTONA_IMAGE` (Daytona only)
-- `PAPERCLIP_E2E_DAYTONA_NODE_SHA256` and `PAPERCLIP_E2E_DAYTONA_RUNNERD_SHA256` (native Cursor/Pi/Copilot Daytona fixtures; exact `sha256:...` executable digests from that image)
+- `SOMA_ADP_E2E_DAYTONA_IMAGE` (Daytona only)
+- `SOMA_ADP_E2E_DAYTONA_NODE_SHA256` and `SOMA_ADP_E2E_DAYTONA_RUNNERD_SHA256` (native Cursor/Pi/Copilot Daytona fixtures; exact `sha256:...` executable digests from that image)
 
 The image must be an immutable `image@sha256:...` reference. The launcher
 reports missing variable names but never prints values. It passes raw provider
@@ -550,7 +550,7 @@ runner binaries:
 ```bash
 pnpm install
 pnpm exec playwright install chromium
-pnpm --filter @paperclipai/paperclip-runner build:runner-binaries
+pnpm --filter @soma-adp/runner build:runner-binaries
 ```
 
 List cells without loading credentials or starting Paperclip:
@@ -832,7 +832,7 @@ GitHub discovery is simulated, scoped to a fixture-only credential; repository
 permissions and mutations remain real. Run it with:
 
 ```bash
-pnpm --filter @paperclipai/ui build
+pnpm --filter @soma-adp/ui build
 pnpm test:e2e tests/e2e/agent-chat.spec.ts
 # Against a dedicated authenticated test instance configured per that suite:
 pnpm test:e2e:multiuser-authenticated --grep 'agent chats'
@@ -857,7 +857,7 @@ AND semantics. `--id` is exclusive with dimension selectors and `--all`.
 selector, an empty selection, or a run with no explicit selector exits before
 Paperclip starts. `--max-parallel <n>` controls the number of isolated
 profile/environment/case harnesses that can overlap (default 1, also configurable
-with `PAPERCLIP_E2E_MAX_PARALLEL`). `--max-automatic-retries <0|1>` controls the
+with `SOMA_ADP_E2E_MAX_PARALLEL`). `--max-automatic-retries <0|1>` controls the
 launcher retry budget (default 1). Set it to 0 for a single-attempt comparison;
 it suppresses both transient-infrastructure and provider-variance retries while
 preserving the original failure classification. Headed/UI/debug runs are forced
@@ -925,7 +925,7 @@ stored separately as image provenance. CI reads that provenance back from a
 reused image when it builds the controller-side provider pack, preserving the
 exact manifest match required to avoid restaging the pack into Daytona.
 
-Resolve the manifest digest and set `PAPERCLIP_E2E_DAYTONA_IMAGE` to
+Resolve the manifest digest and set `SOMA_ADP_E2E_DAYTONA_IMAGE` to
 `ghcr.io/paperclipai/paperclip-daytona-runner@sha256:...`. The repository
 workflow signs that digest with Cosign/OIDC and verifies that it is publicly
 pullable, includes the provider pack, and advertises `dial_ws_loopback`,
@@ -960,15 +960,15 @@ match. Docker must be running; the temporary container below is never started.
 ```sh
 (
   set -eu
-  : "${PAPERCLIP_E2E_DAYTONA_IMAGE:?Set the verified immutable image digest}"
-  case "$PAPERCLIP_E2E_DAYTONA_IMAGE" in
+  : "${SOMA_ADP_E2E_DAYTONA_IMAGE:?Set the verified immutable image digest}"
+  case "$SOMA_ADP_E2E_DAYTONA_IMAGE" in
     *@sha256:*) ;;
     *) echo "Use an immutable image digest" >&2; exit 1 ;;
   esac
-  docker pull --platform linux/amd64 "$PAPERCLIP_E2E_DAYTONA_IMAGE"
+  docker pull --platform linux/amd64 "$SOMA_ADP_E2E_DAYTONA_IMAGE"
   pack_dir="$(mktemp -d "${TMPDIR:-/tmp}/paperclip-e2e-provider-pack.XXXXXX")"
   container_id="$(docker create --platform linux/amd64 --network none \
-    --entrypoint /bin/true "$PAPERCLIP_E2E_DAYTONA_IMAGE")"
+    --entrypoint /bin/true "$SOMA_ADP_E2E_DAYTONA_IMAGE")"
   trap 'docker rm "$container_id" >/dev/null' EXIT
   docker cp "$container_id:/opt/paperclip-runner/provider-pack/." "$pack_dir/"
   test -f "$pack_dir/provider-pack.json"
@@ -1527,7 +1527,7 @@ bundles remain immutable; judge them before publishing.
 Use separate campaigns for each skill revision and three repetitions per
 case/provider (144 executions per revision), keeping source environment,
 provider/default model, credentials mode, case facts, and judge configuration
-matched. Set distinct `PAPERCLIP_E2E_CAMPAIGN_ID` values such as
+matched. Set distinct `SOMA_ADP_E2E_CAMPAIGN_ID` values such as
 `first-task-skill-a-r1` through `r3`, and repeat for skill B. Review actual model
 identities and instruction hashes before comparing; dirty working trees are
 explicitly marked. Do not pool results with mismatched configurations or treat
@@ -1626,7 +1626,7 @@ Browser-only regressions exercise delayed rendering without provider calls:
 ```sh
 pnpm test:e2e:runner:browser-support
 # To use an installed Chrome instead of Playwright's Chromium:
-PAPERCLIP_PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e:runner:browser-support
+SOMA_ADP_PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e:runner:browser-support
 ```
 
 ### Native provider continuity
@@ -2325,7 +2325,7 @@ matching public package versions. Build/install provenance and the complete
 installed dependency/assets inventory remain separate required evidence; the
 entrypoint checks alone do not prove that closure.
 
-Run the explicit `paperclipai runtime setup pi` for that installation first.
+Run the explicit `soma-adp runtime setup pi` for that installation first.
 This lane rejects candidate flags, local/remote daemon overrides, provider asset
 or pack overrides, and Node injection. It launches the installed JavaScript CLI
 without a TypeScript loader, rechecks its pins on controller restart, and records
@@ -2533,7 +2533,7 @@ native binary overrides are removed from the server environment. Qualification
 admission is rejected, so this path requires production admission. Use the
 existing browser/API cases and encrypted company-secret fixture path.
 
-Install the public `@paperclipai/plugin-daytona` package separately for a Daytona
+Install the public `@soma-adp/plugin-daytona` package separately for a Daytona
 smoke. Set `PAPERCLIP_RUNNER_E2E_INSTALLED_DAYTONA_PLUGIN` to its absolute installed
 package directory when it has its own dependency root. The fixture checks its
 compiled entries and release version before provisioning. The version must match
@@ -2618,7 +2618,7 @@ before creating the task through the browser. No fixture copies the repository
 into an agent workspace.
 
 Set `GITHUB_TOKEN` with read access to that repository, `OPENAI_API_KEY`, and,
-for Daytona, `DAYTONA_API_KEY` and the immutable `PAPERCLIP_E2E_DAYTONA_IMAGE`.
+for Daytona, `DAYTONA_API_KEY` and the immutable `SOMA_ADP_E2E_DAYTONA_IMAGE`.
 On macOS, also set `PAPERCLIP_RUNNER_REMOTE_BINARY_PATH` to the verified Linux
 runner from that pinned image, as described above.
 Credentials follow the existing encrypted company-secret and redaction paths.

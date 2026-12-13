@@ -1,4 +1,4 @@
-import { applyPendingMigrations } from "@paperclipai/db";
+import { applyPendingMigrations } from "@soma-adp/db";
 import { resolveExternalTestDatabaseUrl } from "./helpers/external-test-database.js";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -9,13 +9,13 @@ import { agentRoutes } from "../routes/agents.js";
 import { companySkillService } from "../services/company-skills.js";
 import { companySkillRoutes } from "../routes/company-skills.js";
 import { MAX_ATTACHMENT_BYTES } from "../attachment-types.js";
-import { mcpAttachmentUploads, mcpFileTickets, principalPermissionGrants, heartbeatRuns } from "@paperclipai/db";
+import { mcpAttachmentUploads, mcpFileTickets, principalPermissionGrants, heartbeatRuns } from "@soma-adp/db";
 import { createHmac, createHash, randomBytes, randomUUID } from "node:crypto";
 import express, { type Request } from "express";
 import request from "supertest";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { activityLog, mcpEventAdmissions, mcpEventDeliveries, mcpEventSubscriptions, createDb, authUsers, companies, companyLogos, assets, companyMemberships, mcpOauthTokens, mcpOauthRequests, mcpOauthGrants, mcpOauthClients, mcpOauthDeviceRequests, mcpOauthMetadataAdmissions, mcpMutationReceipts, agents, issues, issueComments, instanceUserRoles } from "@paperclipai/db";
+import { activityLog, mcpEventAdmissions, mcpEventDeliveries, mcpEventSubscriptions, createDb, authUsers, companies, companyLogos, assets, companyMemberships, mcpOauthTokens, mcpOauthRequests, mcpOauthGrants, mcpOauthClients, mcpOauthDeviceRequests, mcpOauthMetadataAdmissions, mcpMutationReceipts, agents, issues, issueComments, instanceUserRoles } from "@soma-adp/db";
 import { instanceSettingsService } from "../services/instance-settings.js";
 import { createPublicMcpOAuth, publicMcpConfig, hashMcpSecret, DEVICE_GRANT, McpOAuthError } from "../services/public-mcp/oauth.js";
 import { McpApiError, createMcpApiDispatch, createPublicMcpExecutor, publicMcpCapabilities } from "../services/public-mcp/capabilities.js";
@@ -39,7 +39,7 @@ import { DotHarnessDriver } from "../../../packages/paperclip-runner/src/drivers
 import { HarnessDriverBackend } from "../../../packages/paperclip-runner/src/backends/harness-driver-backend.js";
 import { eventFetch, signingKey, type EventFetch } from "../services/public-mcp/event-webhooks.js";
 
-const externalUrl = resolveExternalTestDatabaseUrl("PAPERCLIP_PUBLIC_MCP_TEST_DATABASE_URL");
+const externalUrl = resolveExternalTestDatabaseUrl("SOMA_ADP_PUBLIC_MCP_TEST_DATABASE_URL");
 const support = externalUrl ? { supported: true, reason: undefined } : await getEmbeddedPostgresTestSupport();
 if (!support.supported) console.warn(`Public MCP database checks unavailable: ${support.reason}`);
 const config = { origin: "https://paperclip.example", resource: "https://paperclip.example/mcp/paperclip" };
@@ -50,10 +50,10 @@ const challenge = createHash("sha256").update(verifier).digest("base64url");
 describe("public MCP configuration", () => {
   it("uses the configured origin independently of the retired environment gate", () => {
     expect(publicMcpConfig({})).toBeNull();
-    expect(() => publicMcpConfig({ PAPERCLIP_PUBLIC_URL: "http://example.com" })).toThrow();
-    expect(publicMcpConfig({ PAPERCLIP_PUBLIC_URL: "http://localhost:3100" })?.resource).toBe("http://localhost:3100/mcp/paperclip");
+    expect(() => publicMcpConfig({ SOMA_ADP_PUBLIC_URL: "http://example.com" })).toThrow();
+    expect(publicMcpConfig({ SOMA_ADP_PUBLIC_URL: "http://localhost:3100" })?.resource).toBe("http://localhost:3100/mcp/paperclip");
     expect(publicMcpConfig({}, "https://paperclip.example")?.origin).toBe("https://paperclip.example");
-    expect(publicMcpConfig({ PAPERCLIP_PUBLIC_MCP_ENABLED: "true" })).toBeNull();
+    expect(publicMcpConfig({ SOMA_ADP_PUBLIC_MCP_ENABLED: "true" })).toBeNull();
     expect(publicMcpCapabilities.map((c) => c.name)).not.toContain("paperclip_create_skill");
     expect(publicMcpCapabilities.map((c) => c.name)).not.toEqual(expect.arrayContaining(["run_tool", "call_api"]));
   });
@@ -64,7 +64,7 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
   let db: ReturnType<typeof createDb>;
   let oauth: ReturnType<typeof createPublicMcpOAuth>;
   beforeAll(async () => {
-    vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY", randomBytes(32).toString("base64"));
+    vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", randomBytes(32).toString("base64"));
     if (externalUrl) await applyPendingMigrations(externalUrl);
     else temp = await startEmbeddedPostgresTestDatabase("paperclip-public-mcp-");
     db = createDb(externalUrl ?? temp.connectionString);
@@ -864,11 +864,11 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
 
   it("version-checks agent instructions and skill files through the real domain services", async () => {
     const f = await expandedFixture(true);
-    const previousHome = process.env.PAPERCLIP_HOME;
+    const previousHome = process.env.SOMA_ADP_HOME;
     const managedHome = await realpath(await mkdtemp(join(tmpdir(), "paperclip-mcp-managed-home-")));
-    process.env.PAPERCLIP_HOME = managedHome;
-    const previousSkillRoot = process.env.PAPERCLIP_SKILLS_ROOT;
-    process.env.PAPERCLIP_SKILLS_ROOT = join(managedHome, "visible-skills");
+    process.env.SOMA_ADP_HOME = managedHome;
+    const previousSkillRoot = process.env.SOMA_ADP_SKILLS_ROOT;
+    process.env.SOMA_ADP_SKILLS_ROOT = join(managedHome, "visible-skills");
     try {
       const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Writer", adapterType: "codex_local", adapterConfig: { instructionsBundleMode: "managed" } }).returning();
       const input = { agentId: agent!.id, requestId: randomUUID(), file: { path: "AGENTS.md", content: "First instructions", baseRevisionId: null } };
@@ -894,10 +894,10 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
       expect(await f.call("paperclip_write_skill_file", { ...write, requestId: randomUUID() })).toMatchObject({ outcome: "rejected", status: 409 });
       expect(await f.call("paperclip_update_skill", { skillId: skill.id, requestId: randomUUID(), changes: { tagline: "Check sources" } })).toHaveProperty("skill.tagline", "Check sources");
     } finally {
-      if (previousHome === undefined) delete process.env.PAPERCLIP_HOME;
-      else process.env.PAPERCLIP_HOME = previousHome;
-      if (previousSkillRoot === undefined) delete process.env.PAPERCLIP_SKILLS_ROOT;
-      else process.env.PAPERCLIP_SKILLS_ROOT = previousSkillRoot;
+      if (previousHome === undefined) delete process.env.SOMA_ADP_HOME;
+      else process.env.SOMA_ADP_HOME = previousHome;
+      if (previousSkillRoot === undefined) delete process.env.SOMA_ADP_SKILLS_ROOT;
+      else process.env.SOMA_ADP_SKILLS_ROOT = previousSkillRoot;
       await rm(managedHome, { recursive: true, force: true });
       await f.cleanup();
     }

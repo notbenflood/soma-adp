@@ -46,9 +46,9 @@ const {
   })),
 }));
 
-vi.mock("@paperclipai/adapter-utils/server-utils", async () => {
-  const actual = await vi.importActual<typeof import("@paperclipai/adapter-utils/server-utils")>(
-    "@paperclipai/adapter-utils/server-utils",
+vi.mock("@soma-adp/adapter-utils/server-utils", async () => {
+  const actual = await vi.importActual<typeof import("@soma-adp/adapter-utils/server-utils")>(
+    "@soma-adp/adapter-utils/server-utils",
   );
   return {
     ...actual,
@@ -58,9 +58,9 @@ vi.mock("@paperclipai/adapter-utils/server-utils", async () => {
   };
 });
 
-vi.mock("@paperclipai/adapter-utils/ssh", async () => {
-  const actual = await vi.importActual<typeof import("@paperclipai/adapter-utils/ssh")>(
-    "@paperclipai/adapter-utils/ssh",
+vi.mock("@soma-adp/adapter-utils/ssh", async () => {
+  const actual = await vi.importActual<typeof import("@soma-adp/adapter-utils/ssh")>(
+    "@soma-adp/adapter-utils/ssh",
   );
   return {
     ...actual,
@@ -71,9 +71,9 @@ vi.mock("@paperclipai/adapter-utils/ssh", async () => {
   };
 });
 
-vi.mock("@paperclipai/adapter-utils/execution-target", async () => {
-  const actual = await vi.importActual<typeof import("@paperclipai/adapter-utils/execution-target")>(
-    "@paperclipai/adapter-utils/execution-target",
+vi.mock("@soma-adp/adapter-utils/execution-target", async () => {
+  const actual = await vi.importActual<typeof import("@soma-adp/adapter-utils/execution-target")>(
+    "@soma-adp/adapter-utils/execution-target",
   );
   return {
     ...actual,

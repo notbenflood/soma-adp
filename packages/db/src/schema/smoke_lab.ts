@@ -4,7 +4,7 @@ import type {
   SmokeRunStepPath,
   SmokeRunStepStatus,
   SmokeRunTrigger,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { companies } from "./companies.js";
 
 export const smokeRuns = pgTable(

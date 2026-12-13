@@ -1,5 +1,5 @@
 import { and, desc, eq, or, isNotNull, sql } from "drizzle-orm";
-import { heartbeatRuns, issueComments, issueThreadInteractions, type Db } from "@paperclipai/db";
+import { heartbeatRuns, issueComments, issueThreadInteractions, type Db } from "@soma-adp/db";
 
 /** Ordinary questions cannot carry approval or credential authority. */
 export function ordinaryQuestionCondition() {

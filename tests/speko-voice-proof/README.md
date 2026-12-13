@@ -29,7 +29,7 @@ polling, that its media runtime supports interruptions, or that audio plays.
    private secret store. Never paste it into a command argument, fixture, trace,
    screenshot, or issue. The API key stays in the provisioning process only.
 2. Run `npm run init`. State defaults to
-   `~/.paperclip/speko-proof/state.json` (mode 0600, parent directory 0700).
+   `~/.soma-adp/speko-proof/state.json` (mode 0600, parent directory 0700).
    `SPEKO_PROOF_STATE` can select a separate private path. Initialization refuses
    to overwrite an existing run. The signing secret is generated locally.
 3. Run `npm run serve`; it listens only on `127.0.0.1:3198` (override with

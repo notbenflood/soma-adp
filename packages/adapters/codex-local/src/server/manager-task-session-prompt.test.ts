@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { runAdapterExecutionTargetProcess } from "@paperclipai/adapter-utils/execution-target";
+import type { runAdapterExecutionTargetProcess } from "@soma-adp/adapter-utils/execution-target";
 
 const { launch } = vi.hoisted(() => ({
   launch: vi.fn<typeof runAdapterExecutionTargetProcess>().mockImplementation(async () => ({
@@ -11,8 +11,8 @@ const { launch } = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("@paperclipai/adapter-utils/execution-target", async importOriginal => ({
-  ...await importOriginal<typeof import("@paperclipai/adapter-utils/execution-target")>(),
+vi.mock("@soma-adp/adapter-utils/execution-target", async importOriginal => ({
+  ...await importOriginal<typeof import("@soma-adp/adapter-utils/execution-target")>(),
   ensureAdapterExecutionTargetCommandResolvable: vi.fn(),
   resolveAdapterExecutionTargetCommandForLogs: vi.fn(async () => "/fixture/codex"),
   runAdapterExecutionTargetProcess: launch,

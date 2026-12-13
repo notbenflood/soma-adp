@@ -92,7 +92,7 @@ describe("client context store", () => {
             apiBase: "http://localhost:3101",
             companyId: "company-legacy",
             persona: "board",
-            apiKeyEnvVarName: "PAPERCLIP_BOARD_TOKEN",
+            apiKeyEnvVarName: "SOMA_ADP_BOARD_TOKEN",
           },
         },
       }),
@@ -105,7 +105,7 @@ describe("client context store", () => {
       apiBase: "http://localhost:3101",
       companyId: "company-legacy",
       persona: "board",
-      apiKeyEnvVarName: "PAPERCLIP_BOARD_TOKEN",
+      apiKeyEnvVarName: "SOMA_ADP_BOARD_TOKEN",
     });
   });
 

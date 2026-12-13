@@ -98,8 +98,8 @@ jobs:
         if: always()
         run: |
           {
-            systemctl --user --no-pager status paperclipai.service || true
-            journalctl --user -u paperclipai.service --no-pager || true
+            systemctl --user --no-pager status soma-adp.service || true
+            journalctl --user -u soma-adp.service --no-pager || true
           } > "$RUNNER_TEMP/paperclipai-service.log" 2>&1
 
       - name: Upload service diagnostics
@@ -169,10 +169,10 @@ jobs:
 
       - name: Run release smoke Playwright suite
         env:
-          PAPERCLIP_RELEASE_SMOKE_BASE_URL: ${{ env.SMOKE_BASE_URL }}
-          PAPERCLIP_RELEASE_SMOKE_EMAIL: ${{ env.SMOKE_ADMIN_EMAIL }}
-          PAPERCLIP_RELEASE_SMOKE_PASSWORD: ${{ env.SMOKE_ADMIN_PASSWORD }}
-          PAPERCLIP_PLAYWRIGHT_CHANNEL: "chrome"
+          SOMA_ADP_RELEASE_SMOKE_BASE_URL: ${{ env.SMOKE_BASE_URL }}
+          SOMA_ADP_RELEASE_SMOKE_EMAIL: ${{ env.SMOKE_ADMIN_EMAIL }}
+          SOMA_ADP_RELEASE_SMOKE_PASSWORD: ${{ env.SMOKE_ADMIN_PASSWORD }}
+          SOMA_ADP_PLAYWRIGHT_CHANNEL: "chrome"
         run: pnpm run test:release-smoke
 
       - name: Capture Docker logs

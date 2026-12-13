@@ -4,11 +4,11 @@ import { constants, promises as fs } from "node:fs";
 import path from "node:path";
 import { and, eq, sql } from "drizzle-orm";
 import { companySkillVersions, companySkillRepositorySnapshots, heartbeatRuns,
-  nativeRunFinalizations, environmentLeases, withDedicatedDbConnection, type Db } from "@paperclipai/db";
+  nativeRunFinalizations, environmentLeases, withDedicatedDbConnection, type Db } from "@soma-adp/db";
 import { resolvePaperclipInstanceRoot } from "../home-paths.js";
 import { assertSkillSnapshotPath } from "./skill-snapshot.js";
 import { repositorySkillFrontmatter } from "./skill-repository-package.js";
-import type { CompanySkillVersionFileInventoryEntry } from "@paperclipai/shared";
+import type { CompanySkillVersionFileInventoryEntry } from "@soma-adp/shared";
 import { parseNativeExecutionInput } from "../vendor/paperclip-runner/index.js";
 
 export const SKILL_VERSION_CACHE_IDLE_MS = 60 * 60 * 1000;

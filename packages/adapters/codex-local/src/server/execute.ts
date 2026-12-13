@@ -1,8 +1,8 @@
-import { asStringArray } from "@paperclipai/adapter-utils/server-utils";
-import { applyObservabilityEnvironment } from "@paperclipai/adapter-utils/agent-observability";
-import { prepareCodexObservabilityProfile, selectedCodexProfile, replaceCodexProfileArgs, disableCodexObservabilityArgs } from "@paperclipai/adapter-utils/codex-observability-profile";
-import { createProviderStoppedBoundary } from "@paperclipai/adapter-utils/provider-stopped-boundary";
-import { createUsageCheckpointLog } from "@paperclipai/adapter-utils/usage-checkpoint";
+import { asStringArray } from "@soma-adp/adapter-utils/server-utils";
+import { applyObservabilityEnvironment } from "@soma-adp/adapter-utils/agent-observability";
+import { prepareCodexObservabilityProfile, selectedCodexProfile, replaceCodexProfileArgs, disableCodexObservabilityArgs } from "@soma-adp/adapter-utils/codex-observability-profile";
+import { createProviderStoppedBoundary } from "@soma-adp/adapter-utils/provider-stopped-boundary";
+import { createUsageCheckpointLog } from "@soma-adp/adapter-utils/usage-checkpoint";
 import { createHash } from "node:crypto";
 import { codexHistoryFailureMessage, codexHistoryFailureMetadata, importCodexCheckpointRollout, withCodexHistory } from "./codex-history.js";
 import { nativeCodexProtocol } from "./native-app-server.js";
@@ -10,7 +10,7 @@ import { codexExecConfigArgs, prepareNativeCodexSettings } from "./native-settin
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { inferOpenAiCompatibleBiller, resolveManagedOpenAiBilling, type AdapterExecutionContext, type AdapterExecutionResult } from "@paperclipai/adapter-utils";
+import { inferOpenAiCompatibleBiller, resolveManagedOpenAiBilling, type AdapterExecutionContext, type AdapterExecutionResult } from "@soma-adp/adapter-utils";
 import { buildCodexAuthInboundProvision } from "./codex-auth-merge-scripts.js";
 import { copyBackCodexAuth } from "./codex-auth-copyback.js";
 import {
@@ -39,7 +39,7 @@ import {
   runAdapterExecutionTargetProcess,
   runAdapterExecutionTargetShellCommand,
   startAdapterExecutionTargetPaperclipBridge,
-} from "@paperclipai/adapter-utils/execution-target";
+} from "@soma-adp/adapter-utils/execution-target";
 import {
   asString,
   asNumber,
@@ -58,14 +58,14 @@ import {
   selectPaperclipPromptSections,
   joinPromptSections,
   resolvePaperclipInstanceRootForAdapter,
-} from "@paperclipai/adapter-utils/server-utils";
+} from "@soma-adp/adapter-utils/server-utils";
 import {
   parseLocalProcessFilesystemScope,
   parseLocalProcessSandboxExtraPaths,
   parseLocalProcessNetworkAllowlist,
   parseLocalProcessNetworkScope,
   type LocalProcessSandboxOptions,
-} from "@paperclipai/adapter-utils/local-process-sandbox";
+} from "@soma-adp/adapter-utils/local-process-sandbox";
 import {
   parseCodexJsonl, createCodexJsonlParser,
   classifyCodexAuthRefreshFailure,
@@ -115,7 +115,7 @@ import {
   resolveCodexExecutionEngine,
   resolveCodexExecutionEngineForRun,
 } from "./acp.js";
-import { codexShellEnvironmentKeys } from "@paperclipai/adapter-utils/codex-shell-environment";
+import { codexShellEnvironmentKeys } from "@soma-adp/adapter-utils/codex-shell-environment";
 
 const __moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const executeCodexAcp = createCodexAcpExecutor();
@@ -624,11 +624,11 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
   const sessionId = forceFresh || fallbackModeUsesFreshSession(readCodexTransientFallbackMode(ctx.context)) || prior.codexHistoryScope !== scopeId
     ? null : priorId || null;
   const configuredHome = asString(process.env.CODEX_HOME, "");
-  const command = process.env.PAPERCLIP_CODEX_APP_SERVER_COMMAND?.trim() || "";
+  const command = process.env.SOMA_ADP_CODEX_APP_SERVER_COMMAND?.trim() || "";
   const nativeHostConfigured = path.isAbsolute(configuredHome) &&
     path.parse(path.resolve(configuredHome)).root !== path.resolve(configuredHome) && path.isAbsolute(command);
   const configuredCommand = asString(ctx.config.command, "codex");
-  const installedCommand = path.join(process.env.PAPERCLIP_HOME ?? "", "runtime", "node_modules", ".bin", "codex");
+  const installedCommand = path.join(process.env.SOMA_ADP_HOME ?? "", "runtime", "node_modules", ".bin", "codex");
   const standardCommand = configuredCommand === "codex" || configuredCommand === command ||
     (path.isAbsolute(installedCommand) && configuredCommand === installedCommand);
   const nativeDefault = nativeHostConfigured && nativeEligible && standardCommand;
@@ -925,7 +925,7 @@ async function executeCli(
     cwd,
     onLog,
   });
-  // Merge custom model providers (PAPERCLIP_CODEX_PROVIDERS) into the managed
+  // Merge custom model providers (SOMA_ADP_CODEX_PROVIDERS) into the managed
   // CODEX_HOME's config.toml BEFORE the home is shipped to a remote execution
   // target, so both local and sandboxed Codex processes pick up the routing.
   // A caller-owned home stays untouched. A generated skill home receives the
@@ -1210,9 +1210,9 @@ async function executeCli(
     const uid = process.getuid?.();
     const linuxWorkspaceSandbox = filesystemScope === "workspace"
       && !executionTargetIsRemote && process.platform === "linux";
-    const uploadStateDir = linuxWorkspaceSandbox && uid !== undefined && !env.PAPERCLIP_HELPER_STATE_DIR
+    const uploadStateDir = linuxWorkspaceSandbox && uid !== undefined && !env.SOMA_ADP_HELPER_STATE_DIR
       ? `/tmp/soma-adp-artifact-helper-${uid}` : null;
-    if (linuxWorkspaceSandbox) env.PAPERCLIP_HELPER_KERNEL_LOCK = "1";
+    if (linuxWorkspaceSandbox) env.SOMA_ADP_HELPER_KERNEL_LOCK = "1";
     if (uploadStateDir) {
       await fs.mkdir(uploadStateDir, { recursive: true, mode: 0o700 });
       const state = await fs.lstat(uploadStateDir);
@@ -1947,7 +1947,7 @@ async function executeCli(
         );
       });
     }
-    // Restore the managed config.toml so PAPERCLIP_CODEX_PROVIDERS changes
+    // Restore the managed config.toml so SOMA_ADP_CODEX_PROVIDERS changes
     // (or removal) between runs never leave stale provider routing behind. This
     // finally starts the moment prepareCodexRuntimeConfig returns, so a throw
     // anywhere in the remaining setup (skill injection, remote runtime

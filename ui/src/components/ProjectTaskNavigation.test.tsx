@@ -2,7 +2,7 @@
 import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { TaskNavigationModel } from "@paperclipai/plugin-sdk/ui";
+import type { TaskNavigationModel } from "@soma-adp/plugin-sdk/ui";
 import { ProjectTaskNavigation } from "../../../packages/plugins/plugin-superclip/src/ui/project-task-navigation";
 const state = vi.hoisted(() => ({
   model: null as unknown as TaskNavigationModel,
@@ -16,7 +16,7 @@ vi.mock("../../../packages/plugins/plugin-superclip/src/ui/project-drag", () => 
   },
   SortableProjectBlock: ({ row }: { row: ReactNode }) => row,
 }));
-vi.mock("@paperclipai/plugin-sdk/ui", () => ({
+vi.mock("@soma-adp/plugin-sdk/ui", () => ({
   useTaskNavigation: () => state.model,
   useHostLocation: () => ({ pathname: "/PAP/issues/task-1" }),
   useHostNavigation: () => ({ linkProps: (path: string) => ({ href: `/PAP${path}`, onClick: (event: MouseEvent) => { event.preventDefault(); state.navigate(path); } }), navigate: state.navigate, resolveHref: (path: string) => `/PAP${path}` }),
@@ -240,7 +240,7 @@ it("never renders the projectless sidebar bucket",async()=>{
 });
 
 it("composes view menu choices in the plugin and persists selection without mutations", async () => {
-  let entries: import("@paperclipai/plugin-sdk/ui").NavigationMenuItem[] = [];
+  let entries: import("@soma-adp/plugin-sdk/ui").NavigationMenuItem[] = [];
   state.model.navigationMenu = options => { entries = options.items; return <button>{options.label}</button>; };
   await render();
   expect(entries.map(item => item.id)).toEqual(["sort", "expand", "collapse", "visibility", "archived"]);

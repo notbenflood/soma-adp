@@ -454,10 +454,10 @@ export async function openQualifiedAcpxRuntime(
               // Advertise the requested exact ID without rewriting user settings.
               ANTHROPIC_MODEL: options.profile.reportedModelId,
               ANTHROPIC_CUSTOM_MODEL_OPTION: options.profile.reportedModelId,
-            } : { PAPERCLIP_ACPX_ISOLATED_CONTEXT: "1" }),
+            } : { SOMA_ADP_ACPX_ISOLATED_CONTEXT: "1" }),
             // This URL comes from the runner-owned authenticated tool bridge,
             // never provider-supplied permission-request metadata.
-            PAPERCLIP_ACPX_TASK_TOOL_BRIDGE_URL: options.mcpServers.find(
+            SOMA_ADP_ACPX_TASK_TOOL_BRIDGE_URL: options.mcpServers.find(
               (server): server is Extract<typeof server, { url: string }> => "url" in server && server.runnerOwned && server.name === "paperclip",
             )?.url ?? "",
           }

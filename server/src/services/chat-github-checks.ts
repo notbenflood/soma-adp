@@ -14,8 +14,8 @@ import {
   companies,
   heartbeatRuns,
   type Db,
-} from "@paperclipai/db";
-import type { GitHubReviewEventContext } from "@paperclipai/shared";
+} from "@soma-adp/db";
+import type { GitHubReviewEventContext } from "@soma-adp/shared";
 import { runtimePublicOrigin } from "./cloud-runtime-identity.js";
 import {
   githubBotRepositoryToken,

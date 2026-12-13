@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { activityLog, agentWakeupRequests, heartbeatRuns, issues, type Db } from "@paperclipai/db";
-import { isUuidLike } from "@paperclipai/shared";
+import { activityLog, agentWakeupRequests, heartbeatRuns, issues, type Db } from "@soma-adp/db";
+import { isUuidLike } from "@soma-adp/shared";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { parseObject } from "../adapters/utils.js";

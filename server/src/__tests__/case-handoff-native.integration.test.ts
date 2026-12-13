@@ -8,7 +8,7 @@ import { join } from "node:path";
 import express from "express";
 import { and, eq, ne } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { agents, agentTaskSessions, agentWakeupRequests, authUsers, caseDocuments, caseEvents, caseHandoffs, cases, companies, companyMemberships, createDb, documents, heartbeatRuns, issueDocuments, issues } from "@paperclipai/db";
+import { agents, agentTaskSessions, agentWakeupRequests, authUsers, caseDocuments, caseEvents, caseHandoffs, cases, companies, companyMemberships, createDb, documents, heartbeatRuns, issueDocuments, issues } from "@soma-adp/db";
 import { actorMiddleware } from "../middleware/auth.js";
 import { errorHandler } from "../middleware/error-handler.js";
 import { caseRoutes } from "../routes/cases.js";
@@ -38,12 +38,12 @@ suite("case handoff through the assembled native runner", () => {
   let restoreCodex: (() => void) | undefined;
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), "case-native-integration-"));
-    for (const key of ["PAPERCLIP_AGENT_JWT_SECRET", "PAPERCLIP_API_URL", "PAPERCLIP_HOME", "PAPERCLIP_INSTANCE_ID", "PAPERCLIP_RUNNER_STATE_DIR"]) restore.set(key, process.env[key]);
-    process.env.PAPERCLIP_AGENT_JWT_SECRET = "case-native-integration-secret";
-    process.env.PAPERCLIP_HOME = join(root, "paperclip-home");
-    process.env.PAPERCLIP_INSTANCE_ID = "case-native-integration";
+    for (const key of ["SOMA_ADP_AGENT_JWT_SECRET", "PAPERCLIP_API_URL", "SOMA_ADP_HOME", "SOMA_ADP_INSTANCE_ID", "PAPERCLIP_RUNNER_STATE_DIR"]) restore.set(key, process.env[key]);
+    process.env.SOMA_ADP_AGENT_JWT_SECRET = "case-native-integration-secret";
+    process.env.SOMA_ADP_HOME = join(root, "paperclip-home");
+    process.env.SOMA_ADP_INSTANCE_ID = "case-native-integration";
     process.env.PAPERCLIP_RUNNER_STATE_DIR = join(root, "runner-state");
-    await mkdir(process.env.PAPERCLIP_HOME, { recursive: true });
+    await mkdir(process.env.SOMA_ADP_HOME, { recursive: true });
     temporary = await startEmbeddedPostgresTestDatabase("case-native-integration-db-");
     db = createDb(temporary.connectionString);
     await instanceSettingsService(db).updateExperimental({ enableCases: true });

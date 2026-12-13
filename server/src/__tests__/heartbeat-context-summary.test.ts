@@ -5,7 +5,7 @@ import {
   summarizeHeartbeatRunContextSnapshot,
   summarizeHeartbeatRunListResultJson,
 } from "../services/heartbeat.js";
-import { renderPaperclipWakePrompt } from "@paperclipai/adapter-utils/server-utils";
+import { renderPaperclipWakePrompt } from "@soma-adp/adapter-utils/server-utils";
 
 describe("buildPaperclipTaskMarkdown", () => {
   it("keeps routine fresh and resumed Ask prompts free of unrelated workflow instructions", () => {

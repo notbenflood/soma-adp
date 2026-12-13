@@ -5,7 +5,7 @@ import type {
   WorkspaceFileListMode,
   WorkspaceFileListResponse,
   WorkspaceFileSelector,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { api, type RequestOptions } from "./client";
 
 export interface FileResourceQuery {

@@ -1,4 +1,4 @@
-import type { IssueDocument } from "@paperclipai/shared";
+import type { IssueDocument } from "@soma-adp/shared";
 import { Lightbulb, Maximize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTaskChatShimmer } from "./TaskChatShimmer";

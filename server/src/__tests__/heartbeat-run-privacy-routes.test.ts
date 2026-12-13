@@ -19,7 +19,7 @@ import {
   toolApplications,
   toolConnections,
   workspaceOperations,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
@@ -36,12 +36,12 @@ const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : 
 describeEmbeddedPostgres("company-scoped heartbeat run routes", { concurrent: false }, () => {
   let db!: ReturnType<typeof createDb>;
   let tempDb: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | null = null;
-  const previousPrivacyMode = process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
+  const previousPrivacyMode = process.env.SOMA_ADP_ISSUE_PRIVACY_MODE;
 
   beforeAll(async () => {
     tempDb = await startEmbeddedPostgresTestDatabase("paperclip-run-privacy-routes-");
     db = createDb(tempDb.connectionString);
-    process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = "enforce";
+    process.env.SOMA_ADP_ISSUE_PRIVACY_MODE = "enforce";
   }, 120_000);
 
   afterEach(async () => {
@@ -60,8 +60,8 @@ describeEmbeddedPostgres("company-scoped heartbeat run routes", { concurrent: fa
   });
 
   afterAll(async () => {
-    if (previousPrivacyMode === undefined) delete process.env.PAPERCLIP_ISSUE_PRIVACY_MODE;
-    else process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = previousPrivacyMode;
+    if (previousPrivacyMode === undefined) delete process.env.SOMA_ADP_ISSUE_PRIVACY_MODE;
+    else process.env.SOMA_ADP_ISSUE_PRIVACY_MODE = previousPrivacyMode;
     await tempDb?.cleanup();
   });
 
@@ -458,14 +458,14 @@ describeEmbeddedPostgres("company-scoped heartbeat run routes", { concurrent: fa
 
   it("ignores the retired privacy setting for same-company run reads", async () => {
     const fixture = await seedFixture();
-    process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = "enforce";
+    process.env.SOMA_ADP_ISSUE_PRIVACY_MODE = "enforce";
     try {
       const response = await request(createApp(fixture.companyId, fixture.otherAgentId))
         .get(`/api/heartbeat-runs/${fixture.privateRunId}`);
       expect(response.status).toBe(200);
       expect(response.body.resultJson.summary).toBe("Read the confidential email");
     } finally {
-      process.env.PAPERCLIP_ISSUE_PRIVACY_MODE = "enforce";
+      process.env.SOMA_ADP_ISSUE_PRIVACY_MODE = "enforce";
     }
   });
   it.each(["member", "foreign agent"])("checks concurrent duplicate issue runs once for the %s", async (viewer) => {

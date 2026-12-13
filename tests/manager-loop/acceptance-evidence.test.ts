@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { TaskCheckReport } from "@paperclipai/shared";
+import type { TaskCheckReport } from "@soma-adp/shared";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { startFixture, type Actor, type Fixture } from "./fixture.js";
 import {

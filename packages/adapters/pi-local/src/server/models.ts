@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import type { AdapterModel } from "@paperclipai/adapter-utils";
-import { asString, runChildProcess } from "@paperclipai/adapter-utils/server-utils";
+import type { AdapterModel } from "@soma-adp/adapter-utils";
+import { asString, runChildProcess } from "@soma-adp/adapter-utils/server-utils";
 
 const MODELS_CACHE_TTL_MS = 60_000;
 
@@ -65,9 +65,9 @@ function sortModels(models: AdapterModel[]): AdapterModel[] {
 
 function resolvePiCommand(input: unknown): string {
   const envOverride =
-    typeof process.env.PAPERCLIP_PI_COMMAND === "string" &&
-    process.env.PAPERCLIP_PI_COMMAND.trim().length > 0
-      ? process.env.PAPERCLIP_PI_COMMAND.trim()
+    typeof process.env.SOMA_ADP_PI_COMMAND === "string" &&
+    process.env.SOMA_ADP_PI_COMMAND.trim().length > 0
+      ? process.env.SOMA_ADP_PI_COMMAND.trim()
       : "pi";
   return asString(input, envOverride);
 }

@@ -534,7 +534,7 @@ urllib.request.build_opener = lambda *args: Opener()
             self.assertNotIn("DISABLE", output)
             self.assertNotIn("Receiver unavailable", output)
             if expected == "wake":
-                self.assertIn("WAKE:PAPERCLIP_MUSE:", output)
+                self.assertIn("WAKE:SOMA_ADP_MUSE:", output)
                 self.assertIn("binding " + BINDING, output)
             else:
                 self.assertNotIn("WAKE:", output)

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { LOW_TRUST_REVIEW_PRESET, DEFAULT_TRUST_PRESET } from "@paperclipai/shared";
+import { LOW_TRUST_REVIEW_PRESET, DEFAULT_TRUST_PRESET } from "@soma-adp/shared";
 import { and, desc, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { agents, approvals, authUsers, companies, companyMemberships, createDb, completionContracts, nativeRunResults, workAssessments, statusDecisions, issueApprovals, documents, documentRevisions, externalAgentHolds, heartbeatRuns, instanceUserRoles, issueAccessGrants, issues, issueDocuments, issueThreadInteractions, principalPermissionGrants, projectAccessMembers, projects } from "@paperclipai/db";
+import { agents, approvals, authUsers, companies, companyMemberships, createDb, completionContracts, nativeRunResults, workAssessments, statusDecisions, issueApprovals, documents, documentRevisions, externalAgentHolds, heartbeatRuns, instanceUserRoles, issueAccessGrants, issues, issueDocuments, issueThreadInteractions, principalPermissionGrants, projectAccessMembers, projects } from "@soma-adp/db";
 import { startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { approvalReadSqlCondition, authorizationService, canActorReadIssuePrivacy, issueReadSqlCondition, projectReadSqlCondition, type AuthorizationActor } from "../authorization.js";
 import { claimQueuedNativeReviewRun } from "./native-review-dispatch.js";
@@ -320,7 +320,7 @@ describe("Muse native visibility intersection", () => {
   });
 
   it.each(["enforce", "shadow", "off"])("filters direct and paginated reads before data leaves the DB in %s mode", async mode => {
-    vi.stubEnv("PAPERCLIP_ISSUE_PRIVACY_MODE", mode);
+    vi.stubEnv("SOMA_ADP_ISSUE_PRIVACY_MODE", mode);
     const f = await fixture();
     await db.insert(instanceUserRoles).values({ userId: f.authorizer, role: "instance_admin" });
     expect(await canActorReadIssuePrivacy(db, f.actor, f.issue)).toBe(true);
@@ -362,7 +362,7 @@ describe("Muse native visibility intersection", () => {
   });
 
   it.each(["create_task", "reassign_task"])("enforces current authorizer scope and permanent ownership for native %s", async tool => {
-    vi.stubEnv("PAPERCLIP_RESPONSIBLE_USER_AUTHZ_MODE", "shadow");
+    vi.stubEnv("SOMA_ADP_RESPONSIBLE_USER_AUTHZ_MODE", "shadow");
     const f = await fixture(), runId = randomUUID();
     const [project] = await db.insert(projects).values({ companyId: f.companyId, name: "Assignment scope" }).returning();
     const [protectedAgent] = await db.insert(agents).values({ companyId: f.companyId, name: "Protected target", status: "active", role: "worker",
@@ -418,7 +418,7 @@ describe("Muse native visibility intersection", () => {
   });
 
   it.each(["enforce", "shadow"])("denies native document writes for a viewer authorizer in responsible-user %s mode", async mode => {
-    vi.stubEnv("PAPERCLIP_RESPONSIBLE_USER_AUTHZ_MODE", mode);
+    vi.stubEnv("SOMA_ADP_RESPONSIBLE_USER_AUTHZ_MODE", mode);
     const f = await fixture(), runId = randomUUID();
     await db.update(companyMemberships).set({ membershipRole: "viewer" }).where(and(eq(companyMemberships.companyId, f.companyId), eq(companyMemberships.principalId, f.authorizer)));
     await db.insert(issueAccessGrants).values({ issueId: f.issue.id, subjectType: "user", subjectId: f.authorizer, source: "explicit" });

@@ -290,7 +290,7 @@ the Apps enrollment action instead of running the OpenSSL commands manually;
 it generates the keys and writes them to the ignored instance secret directory
 with owner-only permissions.
 
-`PAPERCLIP_ID_CONNECTOR_*` values are not aliases for this protocol. Paperclip
+`SOMA_ADP_ID_CONNECTOR_*` values are not aliases for this protocol. Paperclip
 ID used different endpoints, signing metadata, envelope purposes, and Google
 client credentials. An instance with only those legacy values fails with
 `CONNECTOR_MIGRATION_REQUIRED`. Enroll it with Paperclip Cloud and reconnect

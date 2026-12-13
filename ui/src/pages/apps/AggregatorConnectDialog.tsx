@@ -1,10 +1,10 @@
 import { NativeSelect } from "@/components/ui/select";
 import { useState } from "react";
-import { aggregatorManagementUrl } from "@paperclipai/shared/aggregator-apps";
+import { aggregatorManagementUrl } from "@soma-adp/shared/aggregator-apps";
 import { Label } from "@/components/ui/label";
 import { ExternalLink } from "lucide-react";
-import type { AggregatorAppCatalogEntry, AggregatorAppRoute } from "@paperclipai/shared/aggregator-app-catalog";
-import { isToolConnectionAttentionHealth, type ToolConnection } from "@paperclipai/shared";
+import type { AggregatorAppCatalogEntry, AggregatorAppRoute } from "@soma-adp/shared/aggregator-app-catalog";
+import { isToolConnectionAttentionHealth, type ToolConnection } from "@soma-adp/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AppLogo } from "./AppLogo";

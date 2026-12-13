@@ -15,8 +15,8 @@ import {
   folders,
   projects,
   projectWorkspaces,
-} from "@paperclipai/db";
-import { parseFrontmatterMarkdown } from "@paperclipai/shared";
+} from "@soma-adp/db";
+import { parseFrontmatterMarkdown } from "@soma-adp/shared";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
@@ -54,11 +54,11 @@ describeEmbeddedPostgres("companySkillService.list", () => {
 
   beforeAll(async () => {
     tempDb = await startEmbeddedPostgresTestDatabase("paperclip-company-skills-service-");
-    oldPaperclipHome = process.env.PAPERCLIP_HOME;
-    oldPaperclipInstanceId = process.env.PAPERCLIP_INSTANCE_ID;
+    oldPaperclipHome = process.env.SOMA_ADP_HOME;
+    oldPaperclipInstanceId = process.env.SOMA_ADP_INSTANCE_ID;
     paperclipHome = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-company-skills-home-"));
-    process.env.PAPERCLIP_HOME = paperclipHome;
-    process.env.PAPERCLIP_INSTANCE_ID = "default";
+    process.env.SOMA_ADP_HOME = paperclipHome;
+    process.env.SOMA_ADP_INSTANCE_ID = "default";
     db = createDb(tempDb.connectionString);
     svc = companySkillService(db);
   }, 20_000);
@@ -79,10 +79,10 @@ describeEmbeddedPostgres("companySkillService.list", () => {
   });
 
   afterAll(async () => {
-    if (oldPaperclipHome === undefined) delete process.env.PAPERCLIP_HOME;
-    else process.env.PAPERCLIP_HOME = oldPaperclipHome;
-    if (oldPaperclipInstanceId === undefined) delete process.env.PAPERCLIP_INSTANCE_ID;
-    else process.env.PAPERCLIP_INSTANCE_ID = oldPaperclipInstanceId;
+    if (oldPaperclipHome === undefined) delete process.env.SOMA_ADP_HOME;
+    else process.env.SOMA_ADP_HOME = oldPaperclipHome;
+    if (oldPaperclipInstanceId === undefined) delete process.env.SOMA_ADP_INSTANCE_ID;
+    else process.env.SOMA_ADP_INSTANCE_ID = oldPaperclipInstanceId;
     if (paperclipHome) {
       await fs.rm(paperclipHome, { recursive: true, force: true });
     }
@@ -624,8 +624,8 @@ describeEmbeddedPostgres("companySkillService.list", () => {
       trustLevel: "markdown_only", compatibility: "compatible", metadata: { sourceKind: "paperclip_bundled" },
       fileInventory: [{ path: "SKILL.md", kind: "skill" }],
     });
-    const oldRoot = process.env.PAPERCLIP_SKILLS_ROOT;
-    process.env.PAPERCLIP_SKILLS_ROOT = sharedRoot;
+    const oldRoot = process.env.SOMA_ADP_SKILLS_ROOT;
+    process.env.SOMA_ADP_SKILLS_ROOT = sharedRoot;
     try {
       const listed = await svc.list(companyId);
       expect(listed.map((skill) => skill.slug).sort()).toEqual(["first-task", "paperclip", "paperclip-board"]);
@@ -640,8 +640,8 @@ describeEmbeddedPostgres("companySkillService.list", () => {
       expect(runtimeEntries.filter((entry) => entry.key !== "paperclipai/paperclip/first-task").every((entry) => entry.sourceStatus === "available")).toBe(true);
       expect(runtimeEntries.find((entry) => entry.key === "paperclipai/paperclip/first-task")?.sourceStatus).toBe("missing");
     } finally {
-      if (oldRoot === undefined) delete process.env.PAPERCLIP_SKILLS_ROOT;
-      else process.env.PAPERCLIP_SKILLS_ROOT = oldRoot;
+      if (oldRoot === undefined) delete process.env.SOMA_ADP_SKILLS_ROOT;
+      else process.env.SOMA_ADP_SKILLS_ROOT = oldRoot;
     }
   });
 

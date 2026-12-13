@@ -1,5 +1,5 @@
-import { PERMISSION_KEYS } from "@paperclipai/shared";
-import type { HumanCompanyMembershipRole } from "@paperclipai/shared";
+import { PERMISSION_KEYS } from "@soma-adp/shared";
+import type { HumanCompanyMembershipRole } from "@soma-adp/shared";
 import { agentRoleCanDelegate, isTaskAssignmentGrant, newStandardAgentGrantScope, standardAgentGrantKeys } from "../lib/agent-permissions.js";
 import { grantsForHumanRole } from "./company-member-roles.js";
 

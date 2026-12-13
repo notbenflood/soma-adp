@@ -1,5 +1,5 @@
-import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@paperclipai/shared/__fixtures__/connection-metadata";
-import {  aiConnectionRouterAppDefinition, appSupportsCatalogSetup } from "@paperclipai/shared";
+import { SAVED_PROVIDER_METADATA_FIXTURES as CONNECTABLE_APP_DEFINITIONS } from "@soma-adp/shared/__fixtures__/connection-metadata";
+import {  aiConnectionRouterAppDefinition, appSupportsCatalogSetup } from "@soma-adp/shared";
 import { describe, expect, it } from "vitest";
 import {
   appSourceConnectHref,

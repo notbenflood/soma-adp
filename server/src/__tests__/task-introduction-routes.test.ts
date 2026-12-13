@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { activityLog, heartbeatRuns, issues } from "@paperclipai/db";
+import { activityLog, heartbeatRuns, issues } from "@soma-adp/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createLocalAgentJwt } from "../agent-auth-jwt.js";
 import { startRunnerApiTestServer } from "./helpers/runner-api-server.js";
@@ -9,7 +9,7 @@ describe("task introduction", () => {
   let server: Awaited<ReturnType<typeof startRunnerApiTestServer>>;
 
   beforeAll(async () => {
-    vi.stubEnv("PAPERCLIP_AGENT_JWT_SECRET", randomUUID());
+    vi.stubEnv("SOMA_ADP_AGENT_JWT_SECRET", randomUUID());
     server = await startRunnerApiTestServer();
   }, 60_000);
 

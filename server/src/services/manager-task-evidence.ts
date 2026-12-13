@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { activityLog, documentRevisions, issueDocuments, issues, type Db } from "@paperclipai/db";
+import { activityLog, documentRevisions, issueDocuments, issues, type Db } from "@soma-adp/db";
 import {
   taskCheckReportSchema,
   taskCheckReportsSchema,
@@ -7,7 +7,7 @@ import {
   type TaskCheckReport,
   type TaskCheckRequirement,
   type TaskCheckReview,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { z } from "zod";
 import type { IssuedTaskAssignment } from "./task-record-context.js";
 

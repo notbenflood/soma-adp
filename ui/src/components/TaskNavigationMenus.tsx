@@ -5,7 +5,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { useReducedMotion } from "motion/react";
 import { useSidebar } from "@/context/SidebarContext";
-import type { TaskNavigationModel } from "@paperclipai/plugin-sdk/ui";
+import type { TaskNavigationModel } from "@soma-adp/plugin-sdk/ui";
 import { SidebarSection, SidebarSectionHeader } from "./SidebarSection";
 import { SidebarNavItem } from "./SidebarNavItem";
 import { ProjectGlyph } from "./ProjectTile";
@@ -15,7 +15,7 @@ import { useSidebarSectionOpen } from "@/hooks/useSidebarSectionOpen";
 import { Search, CircleCheck, ListChecks, CircleDot, ClipboardCheck, Repeat, Package, Layers, Target, GitBranch, LayoutGrid, MessagesSquare, History, ChevronRight, Circle, Check, Ban, Diamond, Play, Pause, Clock, TriangleAlert, LoaderCircle } from "lucide-react";
 import { applyTaskTreeControl } from "@/lib/task-tree-actions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ISSUE_STATUSES, type SidebarIssue, type Project } from "@paperclipai/shared";
+import { ISSUE_STATUSES, type SidebarIssue, type Project } from "@soma-adp/shared";
 import { MoreVertical, Pencil, Plus } from "lucide-react";
 import { issuesApi } from "@/api/issues";
 import { projectsApi } from "@/api/projects";
@@ -270,8 +270,8 @@ export function NativeProjectNavigationMenu({ project, canManage }: { project: P
 }
 
 /** Render contributed view actions with the native portal and keyboard behavior. */
-export function NativeNavigationMenu({ label, items }: { label: string; items: import("@paperclipai/plugin-sdk/ui").NavigationMenuItem[] }) {
-  function render(entries: import("@paperclipai/plugin-sdk/ui").NavigationMenuItem[]): ReactNode {
+export function NativeNavigationMenu({ label, items }: { label: string; items: import("@soma-adp/plugin-sdk/ui").NavigationMenuItem[] }) {
+  function render(entries: import("@soma-adp/plugin-sdk/ui").NavigationMenuItem[]): ReactNode {
     return entries.map(item => item.kind === "separator" ? <DropdownMenuSeparator key={item.id} />
       : item.kind === "submenu" ? <DropdownMenuSub key={item.id}><DropdownMenuSubTrigger>{item.label}</DropdownMenuSubTrigger><DropdownMenuSubContent>{render(item.items)}</DropdownMenuSubContent></DropdownMenuSub>
       : <DropdownMenuItem key={item.id} disabled={item.disabled} onSelect={item.onSelect}>{item.label}</DropdownMenuItem>);

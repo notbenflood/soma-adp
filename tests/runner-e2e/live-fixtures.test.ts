@@ -15,8 +15,8 @@ describe("live runner fixtures", () => {
     const home = path.join(root, "paperclip-home");
     await mkdir(home);
     vi.stubEnv("PAPERCLIP_RUNNER_E2E_TEMP_ROOT", root);
-    vi.stubEnv("PAPERCLIP_HOME", home);
-    vi.stubEnv("PAPERCLIP_INSTANCE_ID", "runner-e2e-case-fixture-test");
+    vi.stubEnv("SOMA_ADP_HOME", home);
+    vi.stubEnv("SOMA_ADP_INSTANCE_ID", "runner-e2e-case-fixture-test");
     const execution = runnerMatrix.find(row => row.id === `case-handoffs.runner-codex-subscription.local.${taskId}`)!;
     const companyId = "11111111-2222-4333-8444-555555555555";
     let companyBody: any;

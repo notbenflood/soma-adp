@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { PaperclipPluginManifestV1 } from "@paperclipai/plugin-sdk";
+import type { PaperclipPluginManifestV1 } from "@soma-adp/plugin-sdk";
 import { DEFAULT_AGENT_INSTRUCTION_FILES, DEFAULT_AGENT_INSTRUCTIONS } from "./templates.js";
 
 export const PLUGIN_ID = "paperclipai.plugin-llm-wiki";
@@ -9,7 +9,7 @@ export const WIKI_MAINTAINER_SKILL_KEY = "wiki-maintainer";
 export const WIKI_INGEST_SKILL_KEY = "wiki-ingest";
 export const WIKI_QUERY_SKILL_KEY = "wiki-query";
 export const WIKI_LINT_SKILL_KEY = "wiki-lint";
-export const PAPERCLIP_DISTILL_SKILL_KEY = "paperclip-distill";
+export const SOMA_ADP_DISTILL_SKILL_KEY = "paperclip-distill";
 export const INDEX_REFRESH_SKILL_KEY = "index-refresh";
 export const WIKI_PROJECT_KEY = "llm-wiki";
 export const CURSOR_WINDOW_ROUTINE_KEY = "cursor-window-processing";
@@ -30,7 +30,7 @@ export const WIKI_MANAGED_SKILL_KEYS = [
   WIKI_INGEST_SKILL_KEY,
   WIKI_QUERY_SKILL_KEY,
   WIKI_LINT_SKILL_KEY,
-  PAPERCLIP_DISTILL_SKILL_KEY,
+  SOMA_ADP_DISTILL_SKILL_KEY,
   INDEX_REFRESH_SKILL_KEY,
 ] as const;
 
@@ -219,11 +219,11 @@ const manifest: PaperclipPluginManifestV1 = {
       markdown: skillMarkdown(WIKI_LINT_SKILL_KEY)
     },
     {
-      skillKey: PAPERCLIP_DISTILL_SKILL_KEY,
+      skillKey: SOMA_ADP_DISTILL_SKILL_KEY,
       displayName: "Paperclip Distill",
-      slug: PAPERCLIP_DISTILL_SKILL_KEY,
+      slug: SOMA_ADP_DISTILL_SKILL_KEY,
       description: "Turn Paperclip cursor-window, distill, or backfill source bundles into wiki-insightful project knowledge.",
-      markdown: skillMarkdown(PAPERCLIP_DISTILL_SKILL_KEY)
+      markdown: skillMarkdown(SOMA_ADP_DISTILL_SKILL_KEY)
     },
     {
       skillKey: INDEX_REFRESH_SKILL_KEY,

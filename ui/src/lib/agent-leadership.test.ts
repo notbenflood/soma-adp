@@ -1,4 +1,4 @@
-import type { Agent } from "@paperclipai/shared";
+import type { Agent } from "@soma-adp/shared";
 import { describe, expect, it } from "vitest";
 import { companyLeadership, matchesLeadershipTier } from "./agent-leadership";
 const agent = (id: string, reportsTo: string | null, extra: Partial<Agent> = {}) => ({ id, reportsTo, companyId: "company", role: "general", status: "idle", ...extra }) as Agent;

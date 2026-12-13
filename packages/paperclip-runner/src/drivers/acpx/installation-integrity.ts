@@ -48,7 +48,7 @@ const PROVIDER_GUARDIAN_HANDSHAKE_TIMEOUT_MS = 5_000;
 // surviving provider to hold the entire cleanup result indefinitely.
 const NATIVE_SNAPSHOT_EXIT_TIMEOUT_MS = 10_000;
 const VERIFIED_PROVIDER_RUNTIME_TARGET_ENV =
-  "PAPERCLIP_ACPX_VERIFIED_PROVIDER_RUNTIME_TARGET";
+  "SOMA_ADP_ACPX_VERIFIED_PROVIDER_RUNTIME_TARGET";
 
 const QUALIFIED_CLAUDE_LINUX_X64_RUNTIME = Object.freeze({
   runtimePackageName: "@anthropic-ai/claude-agent-sdk",
@@ -382,7 +382,7 @@ function hasPublishedProviderPlatformDeclaration(
   const selected = readResolverPackageJson(authority.manifest);
   const runtime = readResolverPackageJson(runtimeManifest);
   const declarations = selected.optionalDependencies as Record<string, unknown> | undefined;
-  return selected.name === "@paperclipai/server"
+  return selected.name === "@soma-adp/server"
     && runtime.name === qualified.runtimePackageName
     && runtime.version === qualified.runtimePackageVersion
     && runtime.optionalDependencies === undefined
@@ -406,7 +406,7 @@ function isDeclaredHoistedProviderPlatform(root: string, manifest: string, issue
     const selected = readResolverPackageJson(manifest);
     const runtime = readResolverPackageJson(issuer);
     const optional = (value: Record<string, unknown>) => value.optionalDependencies as Record<string, unknown> | undefined;
-    if (selected.name !== "@paperclipai/server" || runtime.name !== qualified.runtimePackageName
+    if (selected.name !== "@soma-adp/server" || runtime.name !== qualified.runtimePackageName
       || runtime.version !== qualified.runtimePackageVersion
       || optional(selected)?.[packageName] !== qualified.dependencyDeclaration
       || (runtime.optionalDependencies !== undefined && optional(runtime)?.[packageName] !== qualified.dependencyDeclaration)) return false;
@@ -525,7 +525,7 @@ export async function verifyNativeAcpxInstallation(
           if (args.length !== 0) throw new Error("Native ACPX distribution accepts only its fixed profile arguments");
           return lease.spawn([], { ...options, env: {
             ...(options.env ?? process.env),
-            PAPERCLIP_ACPX_NATIVE_GUARDED: lifetime === undefined ? "0" : "1",
+            SOMA_ADP_ACPX_NATIVE_GUARDED: lifetime === undefined ? "0" : "1",
           } }, lifetime);
         },
         close: () => lease.close(),

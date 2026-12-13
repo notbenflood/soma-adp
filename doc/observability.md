@@ -10,7 +10,7 @@ Paperclip ships with **opt-in** OpenTelemetry auto-instrumentation for the
 server process. When activated it produces **traces only** — no metrics and no
 logs are exported by this integration.
 
-`@opentelemetry/api` is a normal dependency of `@paperclipai/server`. Every
+`@opentelemetry/api` is a normal dependency of `@soma-adp/server`. Every
 install includes it. It stays a no-op interface until an SDK registers a
 provider, so it exports no telemetry by itself.
 
@@ -171,7 +171,7 @@ returns a value:
    `dist/build-info.json`. The stamp wins so the reported version tracks the
    true built commit and cannot go stale across rebuilds. The build script
    reads the commit from `git rev-parse --short HEAD` first. A Docker image
-   build excludes `.git`, so the build script reads the `PAPERCLIP_BUILD_COMMIT`
+   build excludes `.git`, so the build script reads the `SOMA_ADP_BUILD_COMMIT`
    environment variable instead. Pass the built commit in that variable so the
    image stamp records the true commit.
 2. **A runtime `git rev-parse --short HEAD`.** This covers `tsx src/index.ts`
@@ -828,7 +828,7 @@ below.
 ### Run failure context
 
 Run failure reporting requires a separate operator choice in addition to the
-backend Sentry DSN and the audited SDK. Set `PAPERCLIP_SENTRY_RUN_FAILURES` to:
+backend Sentry DSN and the audited SDK. Set `SOMA_ADP_SENTRY_RUN_FAILURES` to:
 
 | Value | Reports |
 | --- | --- |
@@ -846,7 +846,7 @@ it on one staging instance without enabling it on other deployments. Restart the
 server after changing deployment environment variables.
 
 **Upgrade:** A backend DSN alone previously enabled run failure reports. Set
-`PAPERCLIP_SENTRY_RUN_FAILURES=unexpected` to preserve that reporting policy.
+`SOMA_ADP_SENTRY_RUN_FAILURES=unexpected` to preserve that reporting policy.
 Use `all` to investigate every failed run in a selected deployment.
 
 Terminal run failures carry the company, agent, run and optional task IDs,
@@ -862,7 +862,7 @@ not inherit a previous run's identity or fingerprint.
 
 The versioned `paperclip` context supplies company and agent IDs and relative
 API paths for the saved run, events, log, and optional task. A valid HTTP(S)
-origin in `PAPERCLIP_PUBLIC_URL` also supplies absolute run, events, and log URLs.
+origin in `SOMA_ADP_PUBLIC_URL` also supplies absolute run, events, and log URLs.
 Values with credentials, query parameters, fragments, or a path are omitted.
 The event never includes an API key or an access token. These references grant
 no access. A bot must authenticate to the correct instance and pass its existing
@@ -875,7 +875,7 @@ available. The `paperclip` context contains the same navigation links as
 This enrichment applies to run failures, adapter Stop timeouts, and server errors
 with authenticated run context. It resolves the saved company, agent, and task
 instead of copying request URLs, queries, or bodies. Taskless runs receive only a
-run link. Missing or unsafe `PAPERCLIP_PUBLIC_URL` values omit these links.
+run link. Missing or unsafe `SOMA_ADP_PUBLIC_URL` values omit these links.
 The optional indexed metadata lookup has a one-second reporting deadline and a
 limit of eight unfinished reads. A failed or slow lookup preserves the original
 event without navigation links.
@@ -1411,7 +1411,7 @@ The server sets `release` to the full source commit from its build metadata.
 An explicit `SENTRY_RELEASE` overrides that default. If neither is available,
 the server leaves the release unset.
 
-The browser also sets `release`, using the full `PAPERCLIP_BUILD_COMMIT`
+The browser also sets `release`, using the full `SOMA_ADP_BUILD_COMMIT`
 supplied when its bundle is built, or the checkout commit for source and npm
 builds. The server reads its packaged build stamp when no deployment marker
 is present. Docker passes the same commit to both
@@ -1928,7 +1928,7 @@ Read-only listings validate caches without downloading or repairing them. A
 publication lock left by an abruptly terminated process is reported for operator
 cleanup; remove it only after confirming its recorded PID is no longer running.
 
-Run `pnpm --filter @paperclipai/server exec tsx ../scripts/benchmark-skill-preparation.ts` for an isolated embedded
+Run `pnpm --filter @soma-adp/server exec tsx ../scripts/benchmark-skill-preparation.ts` for an isolated embedded
 PostgreSQL benchmark with 114 mixed skills and at least 400 remote files. It
 reports one cold sample and ten warm samples (one in a new process), refresh and
 fetch counts, rebuilds, missing entries, and content checks. Upstream responses are

@@ -1,4 +1,4 @@
-import { companyMemberships, connectionGrants, heartbeatRuns, issues, projects, toolConnections, type Db } from "@paperclipai/db";
+import { companyMemberships, connectionGrants, heartbeatRuns, issues, projects, toolConnections, type Db } from "@soma-adp/db";
 import { and, eq, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { readConfigFile } from "../../../config-file.js";

@@ -11,22 +11,22 @@ const AMBIENT_PAPERCLIP_CREDENTIAL_KEYS = [
   "PAPERCLIP_API_KEY",
   "PAPERCLIP_AGENT_API_KEY",
   "PAPERCLIP_TASK_BRIDGE_TOKEN",
-  "PAPERCLIP_SETUP_TOKEN",
-  "PAPERCLIP_SECRETS_MASTER_KEY",
-  "PAPERCLIP_SECRETS_MASTER_KEY_FILE",
+  "SOMA_ADP_SETUP_TOKEN",
+  "SOMA_ADP_SECRETS_MASTER_KEY",
+  "SOMA_ADP_SECRETS_MASTER_KEY_FILE",
 ] as const;
 const GENERATED_SERVER_SECRET_KEYS = [
-  "PAPERCLIP_AGENT_JWT_SECRET",
-  "PAPERCLIP_DECISION_SIGNING_SECRET",
-  "PAPERCLIP_TOOL_ACTION_SIGNING_SECRET",
+  "SOMA_ADP_AGENT_JWT_SECRET",
+  "SOMA_ADP_DECISION_SIGNING_SECRET",
+  "SOMA_ADP_TOOL_ACTION_SIGNING_SECRET",
   "BETTER_AUTH_SECRET",
 ] as const;
 const AMBIENT_EXTERNAL_STATE_KEYS = [
-  "PAPERCLIP_STORAGE_S3_BUCKET",
-  "PAPERCLIP_STORAGE_S3_REGION",
-  "PAPERCLIP_STORAGE_S3_ENDPOINT",
-  "PAPERCLIP_STORAGE_S3_PREFIX",
-  "PAPERCLIP_STORAGE_S3_FORCE_PATH_STYLE",
+  "SOMA_ADP_STORAGE_S3_BUCKET",
+  "SOMA_ADP_STORAGE_S3_REGION",
+  "SOMA_ADP_STORAGE_S3_ENDPOINT",
+  "SOMA_ADP_STORAGE_S3_PREFIX",
+  "SOMA_ADP_STORAGE_S3_FORCE_PATH_STYLE",
 ] as const;
 const PROVIDER_SECRET_KEY = /^(?:OPENAI|ANTHROPIC|OPENROUTER|DAYTONA|XAI|GROK|CURSOR|COPILOT|GITHUB|GH)(?:_|$)/;
 
@@ -111,7 +111,7 @@ export function buildRunnerE2EProcessEnvironment(
   if (installed) assertInstalledCliSelection(source, executions);
   const result = { ...source };
   // Announcements are unrelated to the scenarios and obscure screenshot evidence.
-  result.PAPERCLIP_ANNOUNCEMENTS_ENABLED = "false";
+  result.SOMA_ADP_ANNOUNCEMENTS_ENABLED = "false";
   delete result.OPENCODE_ALLOW_ALL_MODELS;
   // Discard ambient admission. Only explicit candidate cells authorize the
   // exact model in their isolated server; credentials still use company secrets.
@@ -196,8 +196,8 @@ export function assertIsolatedServerEnvironment(
     configPath: string;
   },
 ) {
-  const home = env.PAPERCLIP_HOME;
-  const config = env.PAPERCLIP_CONFIG;
+  const home = env.SOMA_ADP_HOME;
+  const config = env.SOMA_ADP_CONFIG;
   if (home !== expected.paperclipHome || config !== expected.configPath) {
     throw new Error(
       "Paperclip server environment does not use the allocated home/config paths",

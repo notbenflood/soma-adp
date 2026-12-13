@@ -7,7 +7,7 @@ import { join } from "node:path";
 import express from "express";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { companies, companyMemberships, createDb, connectionGrants, toolCatalogEntries, toolConnections, toolOauthStates } from "@paperclipai/db";
+import { companies, companyMemberships, createDb, connectionGrants, toolCatalogEntries, toolConnections, toolOauthStates } from "@soma-adp/db";
 import { eq } from "drizzle-orm";
 import { toolAccessService } from "../services/tool-access.js";
 import { toolAccessRoutes } from "../routes/tool-access.js";
@@ -21,8 +21,8 @@ describe("tool OAuth over local HTTP", () => {
 
   beforeAll(async () => {
     keyDir = await mkdtemp(join(tmpdir(), "tool-oauth-protocol-"));
-    vi.stubEnv("PAPERCLIP_SECRETS_MASTER_KEY_FILE", join(keyDir, "key"));
-    vi.stubEnv("PAPERCLIP_PUBLIC_URL", "http://127.0.0.1:3100");
+    vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY_FILE", join(keyDir, "key"));
+    vi.stubEnv("SOMA_ADP_PUBLIC_URL", "http://127.0.0.1:3100");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_CLIENT_ID", "");
     vi.stubEnv("PAPERCLIP_TOOL_OAUTH_CLIENT_SECRET", "");
     fixture = await startEmbeddedPostgresTestDatabase("tool-oauth-protocol-");

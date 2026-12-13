@@ -12,7 +12,7 @@ import type {
   SecretProviderDescriptor,
   UserSecretCoverageSummary,
   UserSecretDefinition,
-} from "@paperclipai/shared";
+} from "@soma-adp/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProviderVaultsTab, Secrets } from "./Secrets";
 import { ApiError } from "../api/client";
@@ -274,7 +274,7 @@ function makeCompanySecret(overrides: Partial<CompanySecret> = {}): CompanySecre
     name: "OPENAI_API_KEY",
     provider: "local_encrypted",
     status: "active",
-    managedMode: "paperclip_managed",
+    managedMode: "soma_managed",
     externalRef: null,
     providerConfigId: null,
     providerMetadata: null,
@@ -301,7 +301,7 @@ function makeUserSecretDefinition(overrides: Partial<UserSecretDefinition> = {})
     description: "Used when the responsible user's own repos must be reached.",
     status: "active",
     provider: "local_encrypted",
-    managedMode: "paperclip_managed",
+    managedMode: "soma_managed",
     providerConfigId: null,
     providerMetadata: null,
     usageGuidance: "Create a fine-grained PAT with repo read access.",

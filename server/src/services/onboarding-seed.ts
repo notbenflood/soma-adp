@@ -1,13 +1,13 @@
 import { and, eq, ne, sql } from "drizzle-orm";
-import type { Db } from "@paperclipai/db";
-import { agents, companyOnboardingSeeds, goals, issues, projects } from "@paperclipai/db";
-import type { ApplyOnboardingSeed } from "@paperclipai/shared";
-import { writePaperclipSkillSyncPreference } from "@paperclipai/adapter-utils/server-utils";
+import type { Db } from "@soma-adp/db";
+import { agents, companyOnboardingSeeds, goals, issues, projects } from "@soma-adp/db";
+import type { ApplyOnboardingSeed } from "@soma-adp/shared";
+import { writePaperclipSkillSyncPreference } from "@soma-adp/adapter-utils/server-utils";
 import { findActiveServerAdapter } from "../adapters/registry.js";
 import { agentService } from "./agents.js";
 import { createAgentLifecycle, scheduleAgentLifecycle } from "./agent-lifecycle.js";
-import { withDedicatedDbConnection } from "@paperclipai/db";
-import { PAPERCLIP_CORE_SKILL_KEYS, localPaperclipCoreSkillKeys } from "./company-skills.js";
+import { withDedicatedDbConnection } from "@soma-adp/db";
+import { SOMA_ADP_CORE_SKILL_KEYS, localPaperclipCoreSkillKeys } from "./company-skills.js";
 import { goalService } from "./goals.js";
 import { projectService } from "./projects.js";
 import { issueService } from "./issues.js";
@@ -36,8 +36,8 @@ const SEEDED_AGENT_ROLE = "ceo";
 const FALLBACK_SEEDED_AGENT_ADAPTER_TYPE = "claude_local";
 
 function seededAgentAdapterType() {
-  const configured = process.env.PAPERCLIP_ONBOARDING_SEED_ADAPTER_TYPE?.trim()
-    || process.env.PAPERCLIP_TEAMS_CATALOG_DEFAULT_ADAPTER_TYPE?.trim()
+  const configured = process.env.SOMA_ADP_ONBOARDING_SEED_ADAPTER_TYPE?.trim()
+    || process.env.SOMA_ADP_TEAMS_CATALOG_DEFAULT_ADAPTER_TYPE?.trim()
     || FALLBACK_SEEDED_AGENT_ADAPTER_TYPE;
   // Server-seeded onboarding deliberately stays on a direct adapter. Native
   // runner rollout is an explicit post-onboarding configuration choice.
@@ -59,7 +59,7 @@ function seededAgentAdapterConfig(adapterType: string): Record<string, unknown> 
   if (!adapter?.listSkills && !adapter?.syncSkills) return {};
   return writePaperclipSkillSyncPreference(
     {},
-    (localPaperclipCoreSkillKeys() ?? PAPERCLIP_CORE_SKILL_KEYS).map((key) => ({ key, versionId: null })),
+    (localPaperclipCoreSkillKeys() ?? SOMA_ADP_CORE_SKILL_KEYS).map((key) => ({ key, versionId: null })),
   );
 }
 

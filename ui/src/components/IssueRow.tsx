@@ -1,6 +1,6 @@
-import { requiresExecutionReconciliation } from "@paperclipai/shared";
+import { requiresExecutionReconciliation } from "@soma-adp/shared";
 import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import type { ExternalObjectSummary, Issue, IssueRecoveryAction } from "@paperclipai/shared";
+import type { ExternalObjectSummary, Issue, IssueRecoveryAction } from "@soma-adp/shared";
 import { Link, useActiveCompanyPrefix } from "@/lib/router";
 import { applyCompanyPrefix } from "../lib/company-routes";
 import { TaskRowMenu } from "./TaskRowMenu";

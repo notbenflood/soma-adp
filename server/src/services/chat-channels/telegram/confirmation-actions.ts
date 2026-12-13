@@ -11,7 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 
-import type { Db } from "@paperclipai/db";
+import type { Db } from "@soma-adp/db";
 
 import {
   chatActions,
@@ -21,7 +21,7 @@ import {
   chatPublications,
   issueThreadInteractions,
   issues,
-} from "@paperclipai/db";
+} from "@soma-adp/db";
 
 import {
   type ChatSdkCallbackEvent,

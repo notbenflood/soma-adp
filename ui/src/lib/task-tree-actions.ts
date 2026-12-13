@@ -1,4 +1,4 @@
-import type { IssueTreeControlMode } from "@paperclipai/shared";
+import type { IssueTreeControlMode } from "@soma-adp/shared";
 import { issuesApi } from "@/api/issues";
 import { waitForStoppedRuns } from "./wait-for-stopped-runs";
 

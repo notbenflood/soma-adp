@@ -18,8 +18,8 @@ import {
   issueComments,
   issueThreadInteractions,
   issues,
-} from "@paperclipai/db";
-import { ONBOARDING_FIRST_TASK_ORIGIN_KIND } from "@paperclipai/shared";
+} from "@soma-adp/db";
+import { ONBOARDING_FIRST_TASK_ORIGIN_KIND } from "@soma-adp/shared";
 import {
   getEmbeddedPostgresTestSupport,
   startEmbeddedPostgresTestDatabase,
@@ -176,7 +176,7 @@ describeEmbeddedPostgres("issue create onboarding first-task routes", () => {
   });
 
   it("keeps a first task ordinary when the SSD skill library is configured", async () => {
-    vi.stubEnv("PAPERCLIP_SKILLS_ROOT", "/skills");
+    vi.stubEnv("SOMA_ADP_SKILLS_ROOT", "/skills");
     try {
       const companyId = await seedCompany();
       const description = "A regular first task.";
