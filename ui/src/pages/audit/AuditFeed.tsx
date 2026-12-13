@@ -349,6 +349,10 @@ export function AuditFeed({
     setEntityIdDraft(next);
     onEntityIdChange?.(next);
   };
+  const commitEntityId = () => {
+    const next = entityIdDraft.trim();
+    if (next !== entityId) setEntityId(next);
+  };
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
   const [exporting, setExporting] = useState(false);
@@ -657,11 +661,11 @@ export function AuditFeed({
               setEntityIdDraft(event.target.value);
               if (!event.target.value) setEntityId("");
             }}
-            onBlur={() => setEntityId(entityIdDraft.trim())}
+            onBlur={commitEntityId}
             onKeyDown={event => {
               if (event.key === "Enter") {
                 event.preventDefault();
-                setEntityId(entityIdDraft.trim());
+                commitEntityId();
               }
             }}
             className="w-full font-mono md:w-44"
@@ -728,7 +732,9 @@ export function AuditFeed({
       {compact ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {modeToggle}
-          <Sheet>
+          <Sheet onOpenChange={(open) => {
+            if (!open && !lockedEntity && entityType === "case") commitEntityId();
+          }}>
             <SheetTrigger asChild>
               <Button
                 type="button"

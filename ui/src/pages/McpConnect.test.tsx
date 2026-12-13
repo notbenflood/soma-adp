@@ -251,7 +251,7 @@ it.each([false, true])("explains Dot agent consent and requires an operator in b
   const connect = () => Array.from(page.container.querySelectorAll("button")).find(button => button.textContent === "Connect Dot agent")!;
   try {
     await vi.waitFor(() => expect(page.container.textContent).toContain("Connect Dot as a Soma agent"));
-    expect(page.container.textContent).not.toContain("Read all of your Soma data");
+    expect(page.container.textContent).not.toContain("Read data you can access in the selected organization.");
     expect(page.checkbox()).toBeNull();
     expect(connect().disabled).toBe(true);
     route.canWrite = true;
@@ -290,8 +290,8 @@ it.each([
   try {
     await vi.waitFor(() => expect(page.checkbox()?.getAttribute("aria-checked")).toBe("true"));
     expect(page.container.querySelectorAll('[role="checkbox"]')).toHaveLength(1);
-    expect(page.container.textContent).toContain("Write all of your Soma data");
-    expect(page.container.textContent).not.toContain("Allow configuring");
+    expect(page.container.textContent).toContain("Read data you can access in the selected organization.");
+    expect(page.container.textContent).toContain("Edit work and configure agents, projects, and skills in the selected organization");
     if (optOut) flushSync(() => page.checkbox().click());
     flushSync(() => page.connect().click());
     await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith(
@@ -311,6 +311,10 @@ it.each([
     await vi.waitFor(() => expect(page.checkbox()?.getAttribute("aria-checked")).toBe(String(enabled)));
     expect(page.container.querySelectorAll('[role="checkbox"]')).toHaveLength(1);
     expect(page.checkbox().disabled).toBe(!canWrite);
+    if (!requestedWrite) {
+      expect(page.container.textContent).toContain("Configure agents, projects, and skills in the selected organization");
+      expect(page.container.textContent).not.toContain("Edit work");
+    }
     flushSync(() => page.connect().click());
     await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ allowWrites: false, allowConfiguration: enabled })));
   } finally { page.cleanup(); }

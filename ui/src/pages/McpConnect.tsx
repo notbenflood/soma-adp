@@ -76,6 +76,9 @@ function McpConnectRequest({ id, device = false, agentPairingOnly = false, onEdi
   const canApproveWrites = Boolean(!data?.agentConnection && company?.canWrite && writeEnabled);
   const allowWrites = Boolean(data?.requestedWrite && canApproveWrites);
   const allowConfiguration = Boolean(data?.requestedConfigure && canApproveWrites);
+  const changeScopeLabel = data?.requestedWrite
+    ? data.requestedConfigure ? "Edit work and configure agents, projects, and skills" : "Create and edit work"
+    : "Configure agents, projects, and skills";
   const consent = useMutation({
     mutationFn: (decision: "approve" | "deny") => api.post<{ redirectUrl?: string; status?: "approved" | "denied" }>(device ? "/mcp/device/consent" : `/mcp/requests/${encodeURIComponent(id)}/consent`, { decision, companyId: selectedCompanyId || undefined, allowWrites: decision === "approve" && allowWrites, allowConfiguration: decision === "approve" && allowConfiguration, ...(device ? { userCode: id } : {}) }),
     onSuccess: ({ redirectUrl, status }) => { if (device && status) setDeviceResult(status); else if (redirectUrl) window.location.assign(redirectUrl); },
@@ -131,12 +134,12 @@ function McpConnectRequest({ id, device = false, agentPairingOnly = false, onEdi
             </label>)}
             {!data.companies.length && <p className="text-sm text-muted-foreground">This account has no available organizations. Ask an organization owner to add you, then reconnect from your assistant.</p>}
           </fieldset>}
-          <p className="text-sm">{data.agentConnection ? "Connect Dot as a Soma agent. Pair it with an agent after connecting; assigned work uses that agent’s permissions." : "Read all of your Soma data"}</p>
+          <p className="text-sm">{data.agentConnection ? "Connect Dot as a Soma agent. Pair it with an agent after connecting; assigned work uses that agent’s permissions." : "Read data you can access in the selected organization."}</p>
           {(data.requestedWrite || data.requestedConfigure) && !data.agentConnection && <label htmlFor="mcp-allow-writes" className="flex items-start gap-3 text-sm leading-6">
             <span className="flex h-6 shrink-0 items-center">
               <Checkbox id="mcp-allow-writes" checked={canApproveWrites} disabled={!company?.canWrite || consent.isPending} onCheckedChange={(checked) => setWriteEnabled(checked === true)} />
             </span>
-            <span>Write all of your Soma data</span>
+            <span>{changeScopeLabel} in the selected organization</span>
           </label>}
           {company && !company.canWrite && <p className="text-sm text-muted-foreground">Your role in this organization is read-only.</p>}
           {consent.error && <p className="text-sm text-destructive">{consent.error.message}</p>}

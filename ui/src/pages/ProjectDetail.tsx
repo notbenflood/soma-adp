@@ -645,9 +645,9 @@ export function ProjectDetail() {
         </div>
       ) : null}
       {project.managedByPlugin ? (
-        <div className="inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 text-(length:--text-micro) font-medium text-muted-foreground">
-          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: project.color ?? "var(--project-seed)" }} />
-          Managed by {project.managedByPlugin.pluginDisplayName}
+        <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 text-(length:--text-micro) font-medium text-muted-foreground">
+          <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: project.color ?? "var(--project-seed)" }} />
+          <span className="min-w-0 wrap-anywhere">Managed by {project.managedByPlugin.pluginDisplayName}</span>
         </div>
       ) : null}
     </>

@@ -295,17 +295,23 @@ describe("AuditFeed", () => {
     expect(container.textContent).toContain("No actions match these filters");
   });
 
-  it("applies a human case identifier from the Case search field", async () => {
+  it.each([false, true])("applies a Case identifier by Enter or by closing the mobile filters (mobile=%s)", async (compact) => {
     const onEntityIdChange = vi.fn();
-    await render({ entityType: "case", entityId: "", onEntityIdChange });
-    const input = container.querySelector<HTMLInputElement>('input[aria-label="Case ID or identifier"]');
+    await render({ compact, entityType: "case", entityId: "", onEntityIdChange });
+    if (compact) await clickButton("Filters");
+    const surface = compact ? document.querySelector('[role="dialog"]') : container;
+    const input = surface?.querySelector<HTMLInputElement>('input[aria-label="Case ID or identifier"]');
     expect(input).toBeTruthy();
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "CAS-C1");
       input!.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
-      input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      if (compact) {
+        Array.from(surface?.querySelectorAll("button") ?? []).find(button => button.textContent === "Done")?.click();
+      } else {
+        input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      }
     });
     expect(onEntityIdChange).toHaveBeenCalledWith("CAS-C1");
   });
