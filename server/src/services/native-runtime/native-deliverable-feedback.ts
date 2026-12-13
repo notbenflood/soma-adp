@@ -164,7 +164,7 @@ export function explicitlyRequestsTaskDocumentOutput(objective: string): boolean
  * revision to its originating run preserves completed work across continuations
  * without accepting stale, foreign-task, or provider-invented document refs.
  */
-export async function publishedTaskDocuments(db: Db, binding: { companyId: string; issueId: string }) {
+async function publishedTaskDocuments(db: Db, binding: { companyId: string; issueId: string }) {
   const saved = await db.select({ id: documents.id, revisionId: documents.latestRevisionId,
     key: issueDocuments.key, resultJson: heartbeatRuns.resultJson })
     .from(issueDocuments)

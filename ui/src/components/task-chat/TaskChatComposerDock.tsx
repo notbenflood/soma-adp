@@ -18,7 +18,7 @@ export function TaskChatComposerDock({ children, mobile, concealed = false }: Ta
       "sticky flex max-w-(--tc-shell-max-w) flex-col gap-2",
       concealed && "invisible",
       mobile
-        ? "mobile-nav-composer bottom-(--tc-composer-bottom) z-20 -mx-2 w-auto px-1 pb-1"
+        ? "bottom-0 z-20 -mx-2 w-auto shrink-0 px-1 pb-(--tc-composer-hidden-nav-offset)"
         : "bottom-0 z-10 mx-auto w-full px-1 pb-1 md:px-4 md:pb-2",
       "md:px-0 md:pb-0",
       mobile &&

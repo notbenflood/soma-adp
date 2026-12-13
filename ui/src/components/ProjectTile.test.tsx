@@ -40,6 +40,21 @@ describe("ProjectTile", () => {
     expect(markup).not.toContain("<svg");
   });
 
+  it("fills the entire sharp square with its image and keeps both corner radii at zero", () => {
+    const icon = "image:ocean-blue:sharp-square";
+    expect(updateProjectSchema.parse({ icon })).toEqual({ icon });
+    expect(updateProjectSchema.parse({ icon: "sharp-square" })).toEqual({ icon: "sharp-square" });
+    const markup = renderToStaticMarkup(<ProjectTile icon={icon} />);
+    const tile = markup.match(/<span[^>]*>/)?.[0];
+    const image = markup.match(/<img[^>]*>/)?.[0];
+    expect(tile).toContain("rounded-none");
+    expect(tile).not.toContain("rounded-lg");
+    expect(image).toContain('src="/project-images/ocean-blue.jpg"');
+    expect(image).toContain("rounded-none");
+    expect(image).toContain("size-full");
+    expect(markup).not.toContain("<svg");
+  });
+
   it("fills an existing icon mask with a gradient image", () => {
     const icon = "image:ocean-blue:rocket";
     expect(updateProjectSchema.parse({ icon })).toEqual({ icon });

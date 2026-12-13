@@ -80,7 +80,8 @@ export interface TaskChatComposerTakeover {
   label: string;
   pendingCount: number;
   content: ReactNode;
-  /** Hides the takeover without resolving it; the pending indicator can reopen it. */
+  /** Folds the panel while leaving the request pending and its draft intact. */
+  onCollapse?: () => void;
   onDismiss: () => void;
   onSkip: () => Promise<void> | void;
   onShowNext?: () => void;
@@ -425,6 +426,7 @@ export function TaskChatComposer({
     };
   }, [draftKey]);
   const [takeoverBusy, setTakeoverBusy] = useState(false);
+  const [takeoverQuestionBusy, setTakeoverQuestionBusy] = useState(false);
   const [takeoverError, setTakeoverError] = useState<string | null>(null);
   const [takeoverHeaderClaimed, setTakeoverHeaderClaimed] = useState(false);
   const [takeoverHeaderSlot, setTakeoverHeaderSlot] =
@@ -869,13 +871,14 @@ export function TaskChatComposer({
   const uploadPending = attachments.some((item) => item.status === "uploading");
   const uploadFailed = attachments.some((item) => item.status === "error");
   const takeoverVisible = Boolean(takeover && !pause);
+  const mobileQuestionOpen = mobile && takeoverVisible && Boolean(takeover?.onCollapse);
   const previousTakeoverVisibleRef = useRef(takeoverVisible);
   useEffect(() => {
-    if (previousTakeoverVisibleRef.current && !takeoverVisible && !queuedEdit) {
+    if (previousTakeoverVisibleRef.current && !takeoverVisible && !queuedEdit && !mobile) {
       requestAnimationFrame(() => editorRef.current?.focus());
     }
     previousTakeoverVisibleRef.current = takeoverVisible;
-  }, [queuedEdit, takeoverVisible]);
+  }, [mobile, queuedEdit, takeoverVisible]);
 
   const canResetPausedConversation = conversationMode && !queuedEdit && body.trim() === "/new" && attachments.length === 0;
 
@@ -1191,12 +1194,13 @@ export function TaskChatComposer({
       {takeoverVisible && takeover ? (
         <TaskChatComposerPanel
           mobile={mobile}
+          className={mobileQuestionOpen ? "flex max-h-(--tc-mobile-question-max-h) min-h-0 flex-col overflow-hidden p-3" : undefined}
           aria-label={takeover.label}
           data-testid="task-chat-composer-takeover"
         >
           <div
             className={cn(
-              "flex min-w-0 items-center gap-2",
+              "flex min-w-0 shrink-0 items-center gap-2",
               takeover.hideLabel && takeover.pendingCount === 1
                 ? "absolute right-0 top-0 z-10"
                 : "mb-3",
@@ -1222,13 +1226,21 @@ export function TaskChatComposer({
                 </Button>
               ) : null}
               <div ref={setTakeoverControlsSlot} className="flex shrink-0 items-center" data-testid="task-chat-composer-takeover-controls-slot" />
+              {takeover.onCollapse ? (
+                <Button type="button" size={mobile ? "icon-sm" : "icon-xs"} variant="ghost" className="text-muted-foreground hover:text-foreground"
+                  aria-label="Collapse question" title="Collapse question" aria-expanded={true}
+                  disabled={takeoverQuestionBusy} onClick={takeover.onCollapse}>
+                  <ChevronDown aria-hidden />
+                </Button>
+              ) : null}
               <Button type="button" size="icon-xs" variant="ghost" className="text-muted-foreground hover:text-foreground"
                 aria-label={`Dismiss ${takeover.label}`} disabled={takeoverBusy} onClick={takeover.onDismiss}>
                 <X aria-hidden />
               </Button>
             </div>
           </div>
-          <div className={takeover.hideLabel && takeover.pendingCount === 1 ? "pr-8" : "pr-1"}
+          <div className={cn(takeover.hideLabel && takeover.pendingCount === 1 ? "pr-8" : "pr-1",
+            mobileQuestionOpen && "min-h-0 overflow-y-auto overscroll-contain")}
             data-testid="task-chat-composer-takeover-body">
             <TaskChatComposerTakeoverActionsContext.Provider
               value={{
@@ -1237,6 +1249,7 @@ export function TaskChatComposer({
                 headerSlot: takeoverHeaderSlot,
                 controlsSlot: takeoverControlsSlot,
                 setHeaderClaimed: setTakeoverHeaderClaimed,
+                setQuestionBusy: setTakeoverQuestionBusy,
               }}
             >
               {takeover.content}
@@ -1263,6 +1276,7 @@ export function TaskChatComposer({
         "paperclip-task-chat-composer rounded-(--radius-task-composer) border border-border bg-card p-(--sz-18px) shadow-(--shadow-task-composer) dark:border-0 dark:bg-muted dark:shadow-none",
         mobile && "p-3",
       )}
+        hidden={mobileQuestionOpen}
         onKeyDownCapture={(e) => {
         // Capture mode shortcuts on the wrapper so they work while the rich
         // editor is focused and win over Lexical/browser bindings. Match the
@@ -1369,7 +1383,7 @@ export function TaskChatComposer({
               className={cn(disabled && "opacity-60")}
               contentClassName={
                 mobile
-                  ? "max-h-(--sz-28dvh) min-h-(--sz-48px) overflow-y-auto px-1 py-1 text-base scrollbar-auto-hide"
+                  ? "max-h-(--tc-mobile-editor-max-h) min-h-(--sz-48px) overflow-y-auto px-1 py-1 text-base scrollbar-auto-hide"
                   : "max-h-(--sz-28dvh) min-h-(--sz-48px) overflow-y-auto px-1 py-1 text-sm scrollbar-auto-hide"
               }
             />

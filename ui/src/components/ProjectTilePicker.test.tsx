@@ -29,6 +29,10 @@ it("keeps a stable grid for all, one and no results, resets filtered scroll and 
   expect(select).toHaveBeenCalledWith({ icon: "comet" }); expect(document.querySelector('[data-slot="popover-content"]')).not.toBeNull();
   await search("no-matching-icon"); expect(grid.textContent).toContain("No icons match");
   await search(""); expect(grid.querySelectorAll("button").length).toBeGreaterThan(10);
+  const firstShape = grid.querySelector<HTMLButtonElement>("button")!;
+  expect(firstShape.getAttribute("aria-label")).toBe("Sharp square");
+  await act(async () => firstShape.click());
+  expect(select).toHaveBeenLastCalledWith({ icon: "sharp-square" });
   const swatches = popup.querySelector(".grid-cols-5")!;
   const neutral = swatches.querySelector<HTMLButtonElement>('[aria-label="Reset to neutral gray"]')!;
   expect(swatches.querySelector("svg")).toBeNull();
@@ -37,4 +41,25 @@ it("keeps a stable grid for all, one and no results, resets filtered scroll and 
   expect(neutral.getAttribute("aria-pressed")).toBe("true");
   await act(async () => neutral.click());
   expect(select).toHaveBeenCalledWith({ color: null }); expect(document.querySelector('[data-slot="popover-content"]')).not.toBeNull();
+});
+
+it("keeps the sharp square when changing a project's background image", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  const select = vi.fn();
+  const render = (icon: string) => act(async () => root.render(<ProjectTilePicker color={null} icon={icon} onSelect={select} />));
+  await render("image:ocean-blue");
+  await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
+  const sharp = document.querySelector<HTMLButtonElement>('button[aria-label="Sharp square"]')!;
+  await act(async () => sharp.click());
+  expect(select).toHaveBeenLastCalledWith({ icon: "image:ocean-blue:sharp-square" });
+  await render("image:ocean-blue:sharp-square");
+  expect(sharp.getAttribute("aria-pressed")).toBe("true");
+  const gold = document.querySelector<HTMLButtonElement>('button[aria-label="Gold"]')!;
+  await act(async () => gold.click());
+  expect(select).toHaveBeenLastCalledWith({ icon: "image:gold:sharp-square" });
+  const rounded = document.querySelector<HTMLButtonElement>('button[aria-label="Full square"]')!;
+  await act(async () => rounded.click());
+  expect(select).toHaveBeenLastCalledWith({ icon: "image:ocean-blue" });
 });

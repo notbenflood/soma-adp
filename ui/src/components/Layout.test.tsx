@@ -173,7 +173,7 @@ vi.mock("./DevRestartBanner", () => ({
 }));
 
 vi.mock("./SidebarAccountMenu", () => ({
-  SidebarAccountMenu: () => <div>Account menu</div>,
+  SidebarAccountMenu: ({ mobileActions }: { mobileActions?: React.ReactNode }) => <div>Account menu{mobileActions}</div>,
 }));
 
 vi.mock("../plugins/slots", async () => {
@@ -1248,16 +1248,52 @@ describe("Layout", () => {
     }
   });
 
-  it("keeps Search and New task available in contextual mobile drawers", async () => {
-    currentPathname = "/PAP/company/settings/secrets";
+  it("fits a saved mobile task thread to the keyboard viewport and follows its offset", async () => {
+    mockSidebarState.isMobile = true;
+    currentPathname = "/PAP/issues/PAP-42";
+    const original = Object.getOwnPropertyDescriptor(window, "visualViewport");
+    const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 });
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
+    const { root, rootEl } = await renderLayoutRoot();
+    try {
+      expect(rootEl.hasAttribute("data-mobile-chat-viewport")).toBe(true);
+      expect(rootEl.style.height).toBe("800px");
+      expect(rootEl.classList.contains("fixed")).toBe(true);
+      viewport.height = 420;
+      await act(async () => { viewport.dispatchEvent(new Event("resize")); });
+      viewport.offsetTop = 28;
+      await act(async () => { viewport.dispatchEvent(new Event("scroll")); });
+      expect(rootEl.style.height).toBe("420px");
+      expect(rootEl.style.top).toBe("28px");
+      viewport.height = 800;
+      viewport.offsetTop = 0;
+      await act(async () => { viewport.dispatchEvent(new Event("resize")); });
+      expect(rootEl.style.height).toBe("800px");
+      expect(rootEl.style.top).toBe("0px");
+    } finally {
+      await act(async () => root.unmount());
+      if (original) Object.defineProperty(window, "visualViewport", original);
+      else Reflect.deleteProperty(window, "visualViewport");
+    }
+  });
+
+  it.each(["/PAP/dashboard", "/PAP/company/settings/secrets"])("places mobile drawer actions in the footer on %s", async (pathname) => {
+    currentPathname = pathname;
     mockSidebarState.isMobile = true;
     mockSidebarState.sidebarOpen = true;
     const { root, rootEl } = await renderLayoutRoot();
     const drawer = rootEl.querySelector('[role="dialog"]')!;
-    expect(drawer.querySelector('[aria-label="Search"]')).not.toBeNull();
-    const create = drawer.querySelector<HTMLButtonElement>('[aria-label="New task"]')!;
+    const footer = drawer.querySelector('[data-slot="mobile-sidebar-footer"]')!;
+    const create = footer.querySelector<HTMLButtonElement>('[aria-label="New task"]')!;
+    const search = footer.querySelector<HTMLButtonElement>('[aria-label="Search"]')!;
+    expect(drawer.querySelectorAll('[aria-label="New task"]')).toHaveLength(1);
+    expect(drawer.querySelectorAll('[aria-label="Search"]')).toHaveLength(1);
     await act(async () => create.click());
     expect(mockOpenNewIssue).toHaveBeenCalledOnce();
+    expect(mockSetSidebarOpen).toHaveBeenLastCalledWith(false);
+    await act(async () => search.click());
+    expect(mockNavigate).toHaveBeenLastCalledWith("/search");
+    expect(mockSetSidebarOpen).toHaveBeenLastCalledWith(false);
     await act(async () => root.unmount());
   });
 

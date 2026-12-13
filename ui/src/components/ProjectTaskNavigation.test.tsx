@@ -172,11 +172,16 @@ it("uses scoped native-style controls and SVG icons without overriding host butt
   expect(host.querySelector('[aria-label="Sort tasks"]')).toBeNull();
 });
 
-it("omits decorative project tiles and keeps accordion chevrons after row actions", async () => {
+it("places the accordion chevron after the project name in the row link", async () => {
   state.model.projects = [{id: "project", name: "Configured project", icon: "rocket", companyId: "company"} as never];
   await render();
-  expect(host.querySelector('[data-project-icon="rocket"]')).not.toBeNull();
-  expect(host.querySelector('[role="treeitem"] > button[aria-label="Expand Configured project"]')).toBeNull();
+  const row = host.querySelector('[role="treeitem"]')!;
+  expect(row.querySelector('[data-project-icon="rocket"]')).not.toBeNull();
+  const label = row.querySelector(".pct-project-label")!;
+  const chevron = label.nextElementSibling!;
+  expect(chevron.querySelector('[data-native-icon="chevron"]')).not.toBeNull();
+  expect(chevron.getAttribute("aria-hidden")).toBe("true");
+  expect(row.querySelector('button[aria-label="Expand Configured project"]')).toBeNull();
   expect(host.textContent).toContain("Projects");
   expect(host.textContent).not.toContain("Projects and tasks");
 });

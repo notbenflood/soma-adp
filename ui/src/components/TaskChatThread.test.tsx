@@ -370,13 +370,13 @@ it.each([true, false])("defers hidden content until history is ready and keeps i
   sidebarState.isMobile = mobile;
   const props = {
     issueId: "coordinated-issue",
-    comments: [],
+    comments: createLongThreadComments().slice(0, 1),
     onAdd: async () => {},
   };
   render(<TaskChatThread {...props} initialHistoryPending />);
   expect(container.querySelector('[data-testid="mock-editor"]')).toBeNull();
   expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
-  expect(Boolean(container.querySelector('.task-chat-history-pending'))).toBe(mobile);
+  expect(container.querySelector('[data-testid="task-chat-scroller"]')).toBeNull();
   expect(container.querySelector('[data-testid="task-chat-composer-dock"]')?.hasAttribute("inert")).toBe(true);
   render(<TaskChatThread {...props} initialHistoryPending={false} />);
   const composer = container.querySelector('[data-testid="mock-editor"]');
@@ -385,7 +385,7 @@ it.each([true, false])("defers hidden content until history is ready and keeps i
     await new Promise((resolve) => requestAnimationFrame(resolve));
   });
   expect(container.querySelector('[aria-busy="false"]')).not.toBeNull();
-  expect(container.querySelector('.task-chat-history-pending')).toBeNull();
+  expect(container.querySelector('[data-testid="task-chat-scroller"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="task-chat-composer-dock"]')?.hasAttribute("inert")).toBe(false);
   expect(container.querySelector('[data-testid="mock-editor"]')).toBe(composer);
   render(<TaskChatThread {...props} initialHistoryPending />);
@@ -393,7 +393,7 @@ it.each([true, false])("defers hidden content until history is ready and keeps i
     container.querySelector('[data-testid="task-chat-history-loading"]'),
   ).toBeNull();
   expect(container.querySelector('[data-testid="mock-editor"]')).toBe(composer);
-  expect(container.querySelector('.task-chat-history-pending')).toBeNull();
+  expect(container.querySelector('[data-testid="task-chat-scroller"]')).not.toBeNull();
 });
 
 it("defers initial history for a saved conversation with its own draft key", () => {
@@ -3396,6 +3396,43 @@ describe.each([true, false])("Unanswered question history (conversationMode=%s)"
     await act(async () => button!.click());
   };
 
+  it("collapses a mobile question and reopens its draft without resolving it", async () => {
+    sidebarState.isMobile = true;
+    const onDismiss = vi.fn();
+    const onSubmit = vi.fn();
+    render(<TaskChatThread {...props} issueId="collapse-question-issue" comments={[]}
+      interactions={[old]} onDismissInteraction={onDismiss} onSubmitInteractionAnswers={onSubmit} />);
+    const editor = () => container.querySelector('[data-testid="task-chat-composer-input"]');
+    expect(editor()?.closest("[hidden]")).not.toBeNull();
+    await click("Yes");
+    await act(async () => takeover()!.querySelector<HTMLButtonElement>('[aria-label="Collapse question"]')!.click());
+    expect(takeover()).toBeNull();
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(editor()?.closest("[hidden]")).toBeNull();
+    expect(pendingIndicator()?.textContent).toContain("Which color?");
+    await act(async () => pendingIndicator()!.click());
+    expect(takeover()?.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain("Yes");
+  });
+
+  it("holds an in-flight question open and shows a failed submit before enabling collapse", async () => {
+    sidebarState.isMobile = true;
+    let rejectSubmit!: (error: Error) => void;
+    const onSubmit = vi.fn(() => new Promise<void>((_, reject) => { rejectSubmit = reject; }));
+    render(<TaskChatThread {...props} issueId="busy-question-issue" comments={[]}
+      interactions={[old]} onSubmitInteractionAnswers={onSubmit} />);
+    await click("Yes");
+    await click("Submit answers");
+    expect(onSubmit).toHaveBeenCalledOnce();
+    const collapse = takeover()!.querySelector<HTMLButtonElement>('[aria-label="Collapse question"]')!;
+    expect(collapse.disabled).toBe(true);
+    await act(async () => collapse.click());
+    expect(takeover()).not.toBeNull();
+    await act(async () => rejectSubmit(new Error("The answer could not be sent.")));
+    expect(takeover()?.textContent).toContain("The answer could not be sent.");
+    expect(collapse.disabled).toBe(false);
+  });
+
   it("leaves a compact, reopenable question on reload after moving on", async () => {
     render(<TaskChatThread {...props} comments={movedOn} interactions={[old]} />);
     expect(takeover()).toBeNull();
@@ -4384,8 +4421,8 @@ describe("TaskChatThread Paperclip Runner queue", () => {
   });
 });
 
-describe("TaskChatThread mobile composer dock (PAP-495)", () => {
-  it("pins the composer to the nav-aware bottom offset so its action row clears the auto-hiding bottom nav", () => {
+describe("TaskChatThread mobile composer dock", () => {
+  it("keeps the composer at the bottom of the visible chat pane with safe-area padding", () => {
     sidebarState.isMobile = true;
 
     renderThread({
@@ -4399,11 +4436,8 @@ describe("TaskChatThread mobile composer dock (PAP-495)", () => {
       ?.closest("div.sticky") as HTMLElement | null;
 
     expect(dock).not.toBeNull();
-    // Bottom offset comes from --tc-composer-bottom (Layout raises it to the nav
-    // height while the nav is on screen) — NOT the raw safe-area dock, which is
-    // what let the nav occlude the action row before PAP-495.
-    expect(dock?.className).toContain("bottom-(--tc-composer-bottom)");
-    expect(dock?.className).not.toContain("bottom-(--sz-calc-8)");
+    expect(dock?.className).toContain("bottom-0");
+    expect(dock?.className).toContain("pb-(--tc-composer-hidden-nav-offset)");
   });
 });
 

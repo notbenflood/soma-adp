@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pencil, Square } from "lucide-react";
-import { PROJECT_COLORS, PROJECT_FULL_SQUARE, PROJECT_ICON_NAMES, type ProjectIconName } from "@paperclipai/shared";
-import { PROJECT_ICONS, PROJECT_ICON_LABELS, PROJECT_IMAGES, getProjectImage, projectImageAppearance } from "@/lib/project-icons";
+import { PROJECT_COLORS, PROJECT_FULL_SQUARE, PROJECT_ICON_NAMES, PROJECT_SHARP_SQUARE } from "@paperclipai/shared";
+import { PROJECT_ICONS, PROJECT_ICON_LABELS, PROJECT_IMAGES, getProjectImage, isFullProjectSquare, projectImageAppearance, type ProjectShape } from "@/lib/project-icons";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { ProjectGlyph } from "./ProjectTile";
 
-type ProjectShape = ProjectIconName | typeof PROJECT_FULL_SQUARE;
-
 const DEFAULT_PROJECT_ICON = "folder";
+const FULL_SHAPES = [
+  { name: PROJECT_SHARP_SQUARE, label: "Sharp square" },
+  { name: PROJECT_FULL_SQUARE, label: "Full square" },
+] as const;
 const COLOR_OPTIONS = [...PROJECT_COLORS, null];
 const SHAPE_BUTTON = "flex size-8 items-center justify-center rounded hover:bg-accent transition-colors disabled:opacity-60";
 const SWATCH_BUTTON = "size-6 rounded-md cursor-pointer transition-(--tp-transform-box-shadow) duration-150 hover:scale-110 disabled:opacity-60";
@@ -38,15 +40,15 @@ export function ProjectTilePicker({
   }, [search]);
 
   const gradient = getProjectImage(icon);
-  const savedIcon = icon === PROJECT_FULL_SQUARE
+  const savedIcon = isFullProjectSquare(icon)
     ? icon
     : PROJECT_ICON_NAMES.find((name) => name === icon) ?? DEFAULT_PROJECT_ICON;
-  const shape = gradient ? gradient.mask ?? PROJECT_FULL_SQUARE : savedIcon;
-  const showSquare = "full square".includes(search.toLowerCase());
+  const shape = gradient?.shape ?? savedIcon;
+  const fullShapes = FULL_SHAPES.filter(({ label }) => label.toLowerCase().includes(search.toLowerCase()));
 
   function selectShape(next: ProjectShape) {
     const appearance = gradient
-      ? projectImageAppearance(gradient.name, next === PROJECT_FULL_SQUARE ? null : next)
+      ? projectImageAppearance(gradient.name, next)
       : next;
     onSelect({ icon: appearance });
   }
@@ -80,19 +82,22 @@ export function ProjectTilePicker({
           autoFocus
         />
         <div ref={iconGrid} className="grid h-40 content-start grid-cols-7 gap-1 overflow-y-auto">
-          {showSquare && (
+          {fullShapes.map(({ name, label }) => (
             <button
+              key={name}
               type="button"
               disabled={saving}
-              onClick={() => selectShape(PROJECT_FULL_SQUARE)}
-              className={cn(SHAPE_BUTTON, shape === PROJECT_FULL_SQUARE && "bg-accent ring-1 ring-primary")}
-              aria-label="Full square"
-              aria-pressed={shape === PROJECT_FULL_SQUARE}
-              title="Full square"
+              onClick={() => selectShape(name)}
+              className={cn(SHAPE_BUTTON, shape === name && "bg-accent ring-1 ring-primary")}
+              aria-label={label}
+              aria-pressed={shape === name}
+              title={label}
             >
-              <Square className="size-4" aria-hidden="true" />
+              {name === PROJECT_SHARP_SQUARE
+                ? <span className="size-3.5 border-2 border-current" aria-hidden="true" />
+                : <Square className="size-4" aria-hidden="true" />}
             </button>
-          )}
+          ))}
           {filteredIcons.map(([name, Icon]) => {
             const label = PROJECT_ICON_LABELS[name] ?? name;
             return (
@@ -110,7 +115,7 @@ export function ProjectTilePicker({
               </button>
             );
           })}
-          {filteredIcons.length === 0 && !showSquare && (
+          {filteredIcons.length === 0 && fullShapes.length === 0 && (
             <p className="col-span-7 py-2 text-center text-xs text-muted-foreground">No icons match</p>
           )}
         </div>
@@ -142,7 +147,7 @@ export function ProjectTilePicker({
                   key={name}
                   type="button"
                   disabled={saving}
-                  onClick={() => onSelect({ icon: projectImageAppearance(name, shape === PROJECT_FULL_SQUARE ? null : shape) })}
+                  onClick={() => onSelect({ icon: projectImageAppearance(name, shape) })}
                   className={cn(SWATCH_BUTTON, selected ? "ring-2 ring-foreground ring-offset-1 ring-offset-background" : "hover:ring-2 hover:ring-foreground/30")}
                   aria-label={label}
                   aria-pressed={selected}

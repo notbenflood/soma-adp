@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { agents, companies, createDb, documentRevisions, executionWorkspaces, executionWorkspaceRepositories, heartbeatRuns, issues, issueThreadInteractions, issueTreeHolds, issueDocuments } from "@paperclipai/db";
+import { agents, closeRegisteredClients, companies, createDb, documentRevisions, executionWorkspaces, executionWorkspaceRepositories, heartbeatRuns, issues, issueThreadInteractions, issueTreeHolds, issueDocuments } from "@paperclipai/db";
 import { startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import type { PrpStructuredRunResult } from "../../vendor/paperclip-runner/index.js";
 import { documentService } from "../documents.js";
@@ -15,10 +15,21 @@ const done: PrpStructuredRunResult = {
 };
 
 describe("native final-response feedback", () => {
-  let temporary: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
+  let temporary: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>> | undefined;
   let db: ReturnType<typeof createDb>;
-  beforeAll(async () => { temporary = await startEmbeddedPostgresTestDatabase("native-final-response-"); db = createDb(temporary.connectionString); });
-  afterAll(async () => { await temporary?.cleanup(); });
+  const externalTestDatabaseUrl = process.env.PAPERCLIP_TEST_DATABASE_URL?.trim();
+  beforeAll(async () => {
+    if (externalTestDatabaseUrl) {
+      db = createDb(externalTestDatabaseUrl);
+      return;
+    }
+    temporary = await startEmbeddedPostgresTestDatabase("native-final-response-");
+    db = createDb(temporary.connectionString);
+  });
+  afterAll(async () => {
+    if (externalTestDatabaseUrl) await closeRegisteredClients(externalTestDatabaseUrl);
+    await temporary?.cleanup();
+  });
   async function fixture() {
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Feedback", issuePrefix: `FB${companyId.slice(0, 8).toUpperCase()}` });
@@ -127,7 +138,7 @@ describe("native final-response feedback", () => {
     await authority.execute({ tool: "write_document", callId: "briefing", arguments: {
       idempotencyKey: "briefing", key: "briefing", title: "Briefing", body: "The retrieved page titles and verification code.", baseRevisionId: null,
     } });
-    await expect(nativeCompletionFeedback(db, value.runId, done)).resolves.toContain("Saved document");
+    await expect(nativeCompletionFeedback(db, value.runId, done)).resolves.toContain("Completion report accepted");
   });
   it("accepts a still-published document from an earlier run after a response continuation", async () => {
     const value = await fixture(), continuationRunId = randomUUID();
@@ -138,7 +149,7 @@ describe("native final-response feedback", () => {
       nativeIssueId: value.issueId, status: "running", runtimeMode: "native", resultJson: {},
       contextSnapshot: { issueId: value.issueId, executionContinuation: { objective } } });
     await db.update(issues).set({ executionRunId: continuationRunId }).where(eq(issues.id, value.issueId));
-    await expect(nativeCompletionFeedback(db, continuationRunId, done)).resolves.toContain(value.saved.documentHref);
+    await expect(nativeCompletionFeedback(db, continuationRunId, done)).resolves.toContain("Completion report accepted");
     // A changed revision without a trusted publication receipt cannot reuse the old proof.
     await documentService(db).upsertIssueDocument({ format: "markdown", issueId: value.issueId, key: "output", title: "Updated", body: "Replacement revision",
       baseRevisionId: value.saved.document.latestRevisionId, createdByAgentId: value.agentId, createdByRunId: null });
@@ -189,28 +200,13 @@ describe("native final-response feedback", () => {
     } } } } }).where(eq(heartbeatRuns.id, value.runId));
     await expect(nativeCompletionFeedback(db, value.runId, done)).rejects.toThrow("write_document");
   });
-  it("returns a concrete final-answer link without treating the document title as instructions", async () => {
+  it.each(["in_progress", "done"])("accepts a saved document without asking for a routine self-link (%s)", async (status) => {
     const value = await fixture();
+    await db.update(issues).set({ status }).where(eq(issues.id, value.issueId));
     const feedback = await nativeCompletionFeedback(db, value.runId, done);
-    expect(feedback).toContain(`[Saved document](${value.saved.documentHref})`);
-    expect(feedback).toContain("in your final response");
-    expect(feedback).toContain("Follow the user's explicitly requested final-response format");
-    expect(feedback).toContain("When compatible with the requested response format");
-    expect(feedback).not.toContain("publish secrets");
-  });
-  it("does not link stale saved revisions", async () => {
-    const value = await fixture();
-    await documentService(db).upsertIssueDocument({ format: "markdown", issueId: value.issueId, key: "output", title: "Updated", body: "New version",
-      baseRevisionId: value.saved.document.latestRevisionId, createdByAgentId: value.agentId, createdByRunId: null });
-    expect(await nativeCompletionFeedback(db, value.runId, done)).not.toContain("#document-");
-  });
-  it("does not turn foreign receipts or supplied URLs into current task links", async () => {
-    const current = await fixture(), foreign = await fixture();
-    await db.update(heartbeatRuns).set({ resultJson: { semanticToolReceipts: { fake: { operationId: "write_document", result: {
-      disposition: "applied", document: foreign.saved.document, documentHref: "https://foreign.example/secret",
-    } } } } }).where(eq(heartbeatRuns.id, current.runId));
-    const feedback = await nativeCompletionFeedback(db, current.runId, done);
-    expect(feedback).not.toContain("#document-"); expect(feedback).not.toContain("foreign.example");
+    expect(feedback).toContain(status === "done" ? "Report accepted; task is already done" : "Completion report accepted");
+    expect(feedback).not.toContain("#document-");
+    expect(value.saved.documentHref).toContain("#document-output");
   });
   it("requires a real response wait when an unfinished objective omits remaining work", async () => {
     const value = await fixture();

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ExecutionContinuationEnvelope, AskUserQuestionsInteraction } from "@paperclipai/shared";
 
 import { formatDurableQuestionResponseSummary } from "../question-response-delivery.js";
+import { loadSharedCommunicationPolicy } from "../shared-communication-policy.js";
 import { nativeCompletionSource, buildNativeCompletionContract } from "./completion-contracts.js";
 import { renderPaperclipWakePrompt } from "@paperclipai/adapter-utils/server-utils";
 import { buildNativeExecutionInput } from "./native-execution-input.js";
@@ -605,8 +606,9 @@ describe("native completion references", () => {
     { retained: false, sameThread: true, changed: false, sendsPolicy: true },
     { retained: true, sameThread: true, changed: true, sendsPolicy: true },
     { retained: true, sameThread: false, changed: false, sendsPolicy: true },
-  ])("includes follow-up policy only when needed ($retained, $sameThread, $changed)", ({ retained, sameThread, changed, sendsPolicy }) => {
-    const policy = "## Shared communication policy\n\nUse clear language.";
+  ])("includes follow-up policy only when needed ($retained, $sameThread, $changed)", async ({ retained, sameThread, changed, sendsPolicy }) => {
+    const policy = "## Soma personality\n\nUse clear language.";
+    const currentPolicy = changed ? await loadSharedCommunicationPolicy() : policy;
     const prior = buildNativeExecutionInput({ ...args, runId: "prior", normalizedSessionId: "session-a", sharedCommunicationGuidance: policy });
     const message = { id: "comment", body: "Proceed with the result.", authorType: "user", authorId: "board" };
     const current = buildNativeExecutionInput({
@@ -615,17 +617,17 @@ describe("native completion references", () => {
       normalizedSessionId: sameThread ? "session-a" : "session-b",
       resumedSession: true,
       previousTurn: { runId: "prior", task: prior.task, nativeExecutionInput: prior, policyMayBeRetained: retained },
-      sharedCommunicationGuidance: changed ? `${policy}\nKeep it short.` : policy,
+      sharedCommunicationGuidance: currentPolicy,
       wakePayload: {
         reason: "issue_commented",
         executionContinuation: { version: 1, resumeDelta: { baseRunId: "prior", messages: [message] } },
       },
     });
-    expect(current.task.prompt).toContain(policy);
+    expect(current.task.prompt).toContain(currentPolicy);
     const continuation = JSON.parse((current as { continuationPrompt: string }).continuationPrompt);
     expect(continuation.messages[0].body).toBe(message.body);
     expect(Boolean(continuation.sharedCommunicationGuidance)).toBe(sendsPolicy);
-    if (changed) expect(continuation.sharedCommunicationGuidance).toContain("Keep it short.");
+    if (changed) expect(continuation.sharedCommunicationGuidance).toContain("call the app **Soma**");
   });
   it("binds only source identities and revisions attested by the task renderer", () => {
     const input = buildNativeExecutionInput({ ...args, turnContext: {

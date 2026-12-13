@@ -13,6 +13,7 @@ interface TaskChatComposerTakeoverActions {
   headerSlot: HTMLElement | null;
   controlsSlot: HTMLElement | null;
   setHeaderClaimed: (claimed: boolean) => void;
+  setQuestionBusy?: (busy: boolean) => void;
 }
 
 export const TaskChatComposerTakeoverActionsContext =

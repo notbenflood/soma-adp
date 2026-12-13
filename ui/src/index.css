@@ -3269,31 +3269,22 @@ span.paperclip-mention-chip[data-mention-kind="external-object"] {
   scrollbar-gutter: stable;
 }
 
-.task-chat-window-scroll {
-  overflow-anchor: none;
-}
-
 .task-chat-loading-shell .animate-pulse {
   animation: none;
 }
 
-/* Concealed mobile history must not grow the document between responses.
-   Restore normal flow and position the finished conversation before paint. */
-.task-chat-history-pending {
-  position: relative;
-  height: var(--tc-thread-max-h);
-  overflow: hidden;
+/* The mobile chat viewport and its transcript own scrolling while editing. */
+:root,
+[data-mobile-chat-viewport],
+[data-mobile-new-thread] {
+  --tc-mobile-question-max-h: calc(var(--tc-visual-viewport-height, 100dvh) / 2);
+  --tc-mobile-editor-max-h: calc(var(--tc-visual-viewport-height, 100dvh) * 0.28);
 }
 
-.task-chat-history-pending [data-testid="task-chat-history-content"] {
-  position: absolute;
-  inset: 0;
+html:has([data-mobile-chat-viewport]),
+body:has([data-mobile-chat-viewport]) {
   overflow: hidden;
-}
-
-.task-chat-history-pending > [data-testid="task-chat-composer-dock"] {
-  position: absolute;
-  inset-inline: 0;
+  overscroll-behavior: none;
 }
 
 /* Connection and recovery cards share one surface and spacing scale. */

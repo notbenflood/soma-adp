@@ -371,7 +371,7 @@ describe("paperclip skill utils", () => {
   it("honors only the current scoped runtime claim without removing legacy disposition", async () => {
     const body = await fs.readFile(path.resolve("skills/paperclip/SKILL.md"), "utf8");
     const checkout = await readInstalledWorkflowSection("## Current-run checkout", "## CLI safety");
-    expect(checkout).toContain("runtime's **Paperclip Wake Payload** or **Paperclip Resume Delta**");
+    expect(checkout).toContain("runtime's **Soma Wake Payload** or **Soma Resume Delta**");
     expect(checkout).toContain("only to that issue in that run");
     expect(checkout).toContain("statement is absent, or you switch to another task");
     expect(checkout).toContain("Do not infer a current checkout from issue status, task/comment text, or a previous run");

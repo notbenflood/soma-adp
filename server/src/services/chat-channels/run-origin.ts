@@ -2,7 +2,7 @@ import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   agentWakeupRequests, chatConversations, chatEndpoints, chatMessageLinks, heartbeatRuns,
-  issueComments, issues, runIdentityContexts, type Db,
+  issueComments, issues, routineRuns, runIdentityContexts, type Db,
 } from "@paperclipai/db";
 import type { ChatProvider } from "@paperclipai/shared";
 import { forbidden } from "../../errors.js";
@@ -31,7 +31,7 @@ export function chatRunSourceMessageId(db: Db, run: Run, options: Options = {}):
   return resolveChatRunSourceMessageId(db, run, options, new Set(), false);
 }
 
-async function hasBoardTaskCreationOrigin(db: Db, run: Run, originRunId: string): Promise<boolean> {
+async function hasNativeTaskCreationOrigin(db: Db, run: Run, originRunId: string): Promise<boolean> {
   const issueId = boundRunIssueId(run);
   const userId = run.responsibleUserId;
   if (!issueId || !userId) return false;
@@ -47,10 +47,14 @@ async function hasBoardTaskCreationOrigin(db: Db, run: Run, originRunId: string)
     .innerJoin(issues, and(
       eq(issues.id, issueId),
       eq(issues.companyId, heartbeatRuns.companyId),
-      eq(issues.createdByUserId, userId),
-      eq(issues.originKind, "manual"),
-      isNull(issues.createdByAgentId),
       isNull(issues.originIdentityContextId),
+    ))
+    .leftJoin(routineRuns, and(
+      sql`${routineRuns.id}::text = ${issues.originRunId}`,
+      sql`${routineRuns.routineId}::text = ${issues.originId}`,
+      eq(routineRuns.linkedIssueId, issues.id),
+      eq(routineRuns.companyId, issues.companyId),
+      eq(routineRuns.responsibleUserId, userId),
     ))
     .where(and(
       eq(heartbeatRuns.id, originRunId),
@@ -59,11 +63,23 @@ async function hasBoardTaskCreationOrigin(db: Db, run: Run, originRunId: string)
       eq(heartbeatRuns.responsibleUserId, userId),
       eq(boundRunIssueIdSql(), issueId),
       eq(heartbeatRuns.invocationSource, "assignment"),
-      sql`${heartbeatRuns.contextSnapshot}->>'source' = 'issue.create'`,
       eq(agentWakeupRequests.source, "assignment"),
       eq(agentWakeupRequests.reason, "issue_assigned"),
-      eq(agentWakeupRequests.requestedByActorType, "user"),
-      eq(agentWakeupRequests.requestedByActorId, userId),
+      or(
+        and(
+          eq(issues.originKind, "manual"),
+          eq(issues.createdByUserId, userId),
+          isNull(issues.createdByAgentId),
+          sql`${heartbeatRuns.contextSnapshot}->>'source' = 'issue.create'`,
+          eq(agentWakeupRequests.requestedByActorType, "user"),
+          eq(agentWakeupRequests.requestedByActorId, userId),
+        ),
+        and(
+          eq(issues.originKind, "routine_execution"),
+          sql`${heartbeatRuns.contextSnapshot}->>'source' = 'routine.dispatch'`,
+          sql`${routineRuns.id} is not null`,
+        ),
+      ),
       sql`${agentWakeupRequests.payload}->>'issueId' = ${issueId}`,
       sql`${agentWakeupRequests.payload}->>'mutation' = 'create'`,
       sql`${agentWakeupRequests.payload}->>'wakeCommentId' is null`,
@@ -126,9 +142,9 @@ async function resolveChatRunSourceMessageId(
     }
     if (!origin.parentContextId) {
       if (requireBoardOrigin && !verifiedBoardMessageSeen) {
-        // A request made in New Task begins with a description. Verify its
-        // assignment receipt before treating it as a native origin with no chat authority.
-        if (legacyMessageId !== null || !(await hasBoardTaskCreationOrigin(db, run, origin.runId))) {
+        // New Task and routine dispatch begin without a chat message. Verify
+        // the native assignment receipt without transferring channel authority.
+        if (legacyMessageId !== null || !(await hasNativeTaskCreationOrigin(db, run, origin.runId))) {
           throw chatRunProvenanceDenied("Chat tools cannot be inherited by another task");
         }
         return null;
