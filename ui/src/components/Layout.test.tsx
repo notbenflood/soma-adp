@@ -1287,6 +1287,7 @@ describe("Layout", () => {
     const create = footer.querySelector<HTMLButtonElement>('[aria-label="New task"]')!;
     const search = footer.querySelector<HTMLButtonElement>('[aria-label="Search"]')!;
     expect(drawer.querySelectorAll('[aria-label="New task"]')).toHaveLength(1);
+    expect(create.querySelector(".lucide-plus")).not.toBeNull();
     expect(drawer.querySelectorAll('[aria-label="Search"]')).toHaveLength(1);
     await act(async () => create.click());
     expect(mockOpenNewIssue).toHaveBeenCalledOnce();

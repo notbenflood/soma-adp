@@ -1,5 +1,5 @@
 import { MobileSidebar } from "./MobileSidebar";
-import { Search, SquarePen } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { Button } from "./ui/button";
 import { isNewTaskRoute } from "@/lib/mobile-launch";
 import { useVisualViewport } from "@/hooks/useMobileEntityPickerViewportStyle";
@@ -633,7 +633,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                         openNewIssue();
                       }}
                     >
-                      <SquarePen className="size-5" aria-hidden="true" />
+                      <Plus className="size-5" aria-hidden="true" />
                     </Button>
                     <Button
                       type="button"

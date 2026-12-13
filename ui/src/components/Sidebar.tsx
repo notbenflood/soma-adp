@@ -6,7 +6,7 @@ import {
   LayoutDashboard,
   History,
   Search,
-  SquarePen,
+  Plus,
   Boxes,
   Repeat,
   Layers,
@@ -118,7 +118,7 @@ export function Sidebar({ children, showCompanyMenu = true }: { children?: React
                   "flex items-center gap-2.5 mx-2 rounded-lg px-2 py-1.5 pointer-coarse:py-1 text-(length:--text-compact) font-medium text-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                 )}
               >
-                <SquarePen className="h-4 w-4 shrink-0" />
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className={rail ? SIDEBAR_RAIL_HIDDEN_LABEL : "truncate"}>New Task</span>
               </button>
             );

@@ -238,7 +238,8 @@ describe("Sidebar", () => {
     });
     const root = await renderSidebar();
 
-    expect(container.textContent).toContain("New Task");
+    const create = [...container.querySelectorAll("button")].find(button => button.textContent?.trim() === "New Task");
+    expect(create?.querySelector(".lucide-plus")).toBeTruthy();
     expect(container.textContent).not.toContain("New Issue");
 
     const navLabels = [...container.querySelectorAll("nav a")].map((a) => a.textContent?.trim());
