@@ -12,7 +12,7 @@ import { ProjectGlyph } from "./ProjectTile";
 import { isFullProjectSquare } from "@/lib/project-icons";
 import { Collapsible } from "./ui/collapsible";
 import { useSidebarSectionOpen } from "@/hooks/useSidebarSectionOpen";
-import { Search, CircleCheck, ListChecks, CircleDot, ClipboardCheck, Repeat, Package, Layers, Target, GitBranch, LayoutGrid, MessagesSquare, History, SquarePen, ChevronRight, Circle, Check, Ban, Diamond, Play, Pause, Clock, TriangleAlert, LoaderCircle } from "lucide-react";
+import { Search, CircleCheck, ListChecks, CircleDot, ClipboardCheck, Repeat, Package, Layers, Target, GitBranch, LayoutGrid, MessagesSquare, History, ChevronRight, Circle, Check, Ban, Diamond, Play, Pause, Clock, TriangleAlert, LoaderCircle } from "lucide-react";
 import { applyTaskTreeControl } from "@/lib/task-tree-actions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ISSUE_STATUSES, type SidebarIssue, type Project } from "@paperclipai/shared";
@@ -258,7 +258,7 @@ export function NativeProjectNavigationMenu({ project, canManage }: { project: P
   const current = project.companyId === selectedCompanyId;
   return <><DropdownMenu><DropdownMenuTrigger itemActions asChild><Button aria-label={`Actions for ${project.name}`} tabIndex={-1} size="icon" variant="ghost" className={headerControlClass}><MoreVertical className="h-3.5 w-3.5" /></Button></DropdownMenuTrigger><DropdownMenuContent>
     <DropdownMenuItem onSelect={() => navigation.navigate(`/projects/${project.id}/configuration`)}><Pencil />Edit project</DropdownMenuItem>
-    {canManage && current ? <><DropdownMenuItem onSelect={() => openNewIssue({ projectId: project.id })}><SquarePen />New task</DropdownMenuItem><DropdownMenuItem onSelect={() => { setError(null); setName(project.name); setRename(true); }}>Rename project…</DropdownMenuItem><DropdownMenuItem disabled={pending} onSelect={async () => {
+    {canManage && current ? <><DropdownMenuItem onSelect={() => openNewIssue({ projectId: project.id })}><Plus aria-hidden="true" />New task</DropdownMenuItem><DropdownMenuItem onSelect={() => { setError(null); setName(project.name); setRename(true); }}>Rename project…</DropdownMenuItem><DropdownMenuItem disabled={pending} onSelect={async () => {
       if (!current) return; setPending(true); setError(null);
       try { await projectsApi.update(project.id, { archivedAt: project.archivedAt ? null : new Date().toISOString() }, project.companyId); await client.invalidateQueries({ queryKey: queryKeys.projects.list(project.companyId) }); }
       catch (failure) { setError(failure instanceof Error ? failure.message : "Project archive failed"); }
@@ -284,7 +284,7 @@ const navigationIcons = { Tasks: CircleCheck, Audit: History, Approvals: Clipboa
 export function NativeTaskNavigationLinks({ model }: { model: Pick<TaskNavigationModel, "companyId" | "workItems" | "createTask" | "canManage"> }) {
   const { isMobile } = useSidebar();
   const [open, setOpen] = useSidebarSectionOpen("work", model.companyId);
-  return <div data-slot="task-navigation-links" className="flex flex-col gap-0.5"><button className="flex items-center gap-2.5 mx-2 rounded-lg px-2 py-1.5 text-(length:--text-compact) font-medium text-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" disabled={!model.canManage} onClick={() => model.createTask()}><SquarePen className="h-4 w-4" />New task</button>
+  return <div data-slot="task-navigation-links" className="flex flex-col gap-0.5"><button className="flex items-center gap-2.5 mx-2 rounded-lg px-2 py-1.5 text-(length:--text-compact) font-medium text-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" disabled={!model.canManage} onClick={() => model.createTask()}><Plus className="h-4 w-4" aria-hidden="true" />New task</button>
     <SidebarNavItem to="/search" label="Search" icon={Search} />
     {!isMobile ? <SidebarNavItem to="/issues" label={GLOBAL_TASK_SURFACE_LABEL} icon={CircleCheck} /> : null}
     {!isMobile ? (
@@ -393,5 +393,5 @@ export function NativeProjectSortableRow({ project, row }: {
 
 export function NativeProjectNewTaskButton({ project, create, disabled }: { project: Project; create(): void; disabled: boolean }) {
  const {selectedCompanyId}=useCompany();
- return <Button type="button" variant="ghost" size="icon-xs" className={headerControlClass} disabled={disabled || project.companyId !== selectedCompanyId} aria-label={`New task in ${project.name}`} title={`New task in ${project.name}`} onClick={event=>{event.stopPropagation();if(project.companyId===selectedCompanyId)create();}}><SquarePen className="h-3.5 w-3.5" /></Button>;
+ return <Button type="button" variant="ghost" size="icon-xs" className={headerControlClass} disabled={disabled || project.companyId !== selectedCompanyId} aria-label={`New task in ${project.name}`} title={`New task in ${project.name}`} onClick={event=>{event.stopPropagation();if(project.companyId===selectedCompanyId)create();}}><Plus className="h-3.5 w-3.5" aria-hidden="true" /></Button>;
 }

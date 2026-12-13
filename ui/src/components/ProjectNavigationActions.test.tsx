@@ -20,7 +20,9 @@ it("opens project settings, offers Archive/Restore, and guards the project task 
  expect(state.navigate).toHaveBeenCalledWith("/projects/project/configuration");
  toggle.mockClear();
  await act(async()=>(host.querySelector('[aria-label="New task in Project"]') as HTMLElement).click());expect(state.create).toHaveBeenCalledWith({projectId:"project"});expect(toggle).not.toHaveBeenCalled();
- expect(host.querySelector('[aria-label="New task in Project"] .lucide-square-pen')).not.toBeNull();
+ expect(host.querySelector('[aria-label="New task in Project"] .lucide-plus')).not.toBeNull();
+ const newTaskMenuItem = [...host.querySelectorAll("button")].find(button => button.textContent === "New task");
+ expect(newTaskMenuItem?.querySelector(".lucide-plus")).toBeTruthy();
  state.company="other";await render(project);expect((host.querySelector('[aria-label="New task in Project"]') as HTMLButtonElement).disabled).toBe(true);
  state.company="company";await render({...project,archivedAt:new Date()});expect(host.textContent).toContain("Restore project");
  await act(async()=>root.unmount());host.remove();client.clear();
