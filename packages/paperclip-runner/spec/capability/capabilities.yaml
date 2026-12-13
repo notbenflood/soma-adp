@@ -122,11 +122,11 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:paperclip-api-reference:1",
+      "id": "skill:skills/soma-adp/references/api-reference.md:soma-adp-api-reference:1",
       "sourceKind": "skill_heading",
       "sourceAnchor": "skills/soma-adp/references/api-reference.md:1",
-      "title": "Paperclip API Reference",
-      "expectedSemantics": "Skill guidance headed “Paperclip API Reference”.",
+      "title": "Soma ADP API Reference",
+      "expectedSemantics": "Skill guidance headed “Soma ADP API Reference”.",
       "primaryDisposition": "optional_agent_tool",
       "requiredGrants": [],
       "assertionClasses": [
@@ -587,11 +587,11 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:paperclip-wakes-agent-55-when-the-blocker-resolves-for-issue-30-link-any-child-results-it-needs-as-dependencies:501",
+      "id": "skill:skills/soma-adp/references/api-reference.md:soma-adp-wakes-agent-55-when-the-blocker-resolves-for-issue-30-link-any-child-results-it-needs-as-dependencies:501",
       "sourceKind": "skill_heading",
       "sourceAnchor": "skills/soma-adp/references/api-reference.md:501",
-      "title": "^ Paperclip wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.",
-      "expectedSemantics": "Skill guidance headed “^ Paperclip wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.”.",
+      "title": "^ Soma ADP wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.",
+      "expectedSemantics": "Skill guidance headed “^ Soma ADP wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.”.",
       "primaryDisposition": "control_plane_owned",
       "requiredGrants": [],
       "assertionClasses": [
@@ -1757,11 +1757,11 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/routines.md:paperclip-routines:1",
+      "id": "skill:skills/soma-adp/references/routines.md:soma-adp-routines:1",
       "sourceKind": "skill_heading",
       "sourceAnchor": "skills/soma-adp/references/routines.md:1",
-      "title": "Paperclip Routines",
-      "expectedSemantics": "Skill guidance headed “Paperclip Routines”.",
+      "title": "Soma ADP Routines",
+      "expectedSemantics": "Skill guidance headed “Soma ADP Routines”.",
       "primaryDisposition": "optional_agent_tool",
       "requiredGrants": [],
       "assertionClasses": [
@@ -2027,11 +2027,11 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/workflows.md:paperclip-workflow-playbooks:1",
+      "id": "skill:skills/soma-adp/references/workflows.md:soma-adp-workflow-playbooks:1",
       "sourceKind": "skill_heading",
       "sourceAnchor": "skills/soma-adp/references/workflows.md:1",
-      "title": "Paperclip Workflow Playbooks",
-      "expectedSemantics": "Skill guidance headed “Paperclip Workflow Playbooks”.",
+      "title": "Soma ADP Workflow Playbooks",
+      "expectedSemantics": "Skill guidance headed “Soma ADP Workflow Playbooks”.",
       "primaryDisposition": "optional_agent_tool",
       "requiredGrants": [],
       "assertionClasses": [

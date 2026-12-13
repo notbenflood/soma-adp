@@ -48,7 +48,7 @@ The skill/reference inventory and eval cases are the only normative behavior sou
 | skill:skills/soma-adp/SKILL.md:author-a-shared-skill:29 | optional_agent_tool | skills/soma-adp/SKILL.md:29 |
 | skill:skills/soma-adp/SKILL.md:use-the-available-actions:33 | optional_agent_tool | skills/soma-adp/SKILL.md:33 |
 | skill:skills/soma-adp/SKILL.md:workflow-references:46 | optional_agent_tool | skills/soma-adp/SKILL.md:46 |
-| skill:skills/soma-adp/references/api-reference.md:paperclip-api-reference:1 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1 |
+| skill:skills/soma-adp/references/api-reference.md:soma-adp-api-reference:1 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1 |
 | skill:skills/soma-adp/references/api-reference.md:response-schemas:9 | optional_agent_tool | skills/soma-adp/references/api-reference.md:9 |
 | skill:skills/soma-adp/references/api-reference.md:agent-record-get-api-agents-me-or-get-api-agents-agentid:11 | optional_agent_tool | skills/soma-adp/references/api-reference.md:11 |
 | skill:skills/soma-adp/references/api-reference.md:company-portability:44 | optional_agent_tool | skills/soma-adp/references/api-reference.md:44 |
@@ -79,7 +79,7 @@ The skill/reference inventory and eval cases are the only normative behavior sou
 | skill:skills/soma-adp/references/api-reference.md:4-keep-the-original-owner-and-record-the-configured-migration-review-or-approval-on-issue-55:486 | always_agent_tool | skills/soma-adp/references/api-reference.md:486 |
 | skill:skills/soma-adp/references/api-reference.md:5-check-own-assignments:488 | optional_agent_tool | skills/soma-adp/references/api-reference.md:488 |
 | skill:skills/soma-adp/references/api-reference.md:6-create-subtasks-and-delegate:495 | optional_agent_tool | skills/soma-adp/references/api-reference.md:495 |
-| skill:skills/soma-adp/references/api-reference.md:paperclip-wakes-agent-55-when-the-blocker-resolves-for-issue-30-link-any-child-results-it-needs-as-dependencies:501 | control_plane_owned | skills/soma-adp/references/api-reference.md:501 |
+| skill:skills/soma-adp/references/api-reference.md:soma-adp-wakes-agent-55-when-the-blocker-resolves-for-issue-30-link-any-child-results-it-needs-as-dependencies:501 | control_plane_owned | skills/soma-adp/references/api-reference.md:501 |
 | skill:skills/soma-adp/references/api-reference.md:7-dashboard-for-health-check:503 | optional_agent_tool | skills/soma-adp/references/api-reference.md:503 |
 | skill:skills/soma-adp/references/api-reference.md:comments-and-mentions:509 | always_agent_tool | skills/soma-adp/references/api-reference.md:509 |
 | skill:skills/soma-adp/references/api-reference.md:update:516 | optional_agent_tool | skills/soma-adp/references/api-reference.md:516 |
@@ -157,7 +157,7 @@ The skill/reference inventory and eval cases are the only normative behavior sou
 | skill:skills/soma-adp/references/issue-workspaces.md:stop-all-running-services:64 | optional_agent_tool | skills/soma-adp/references/issue-workspaces.md:64 |
 | skill:skills/soma-adp/references/issue-workspaces.md:read-the-url:83 | optional_agent_tool | skills/soma-adp/references/issue-workspaces.md:83 |
 | skill:skills/soma-adp/references/issue-workspaces.md:mcp-tools:92 | optional_agent_tool | skills/soma-adp/references/issue-workspaces.md:92 |
-| skill:skills/soma-adp/references/routines.md:paperclip-routines:1 | optional_agent_tool | skills/soma-adp/references/routines.md:1 |
+| skill:skills/soma-adp/references/routines.md:soma-adp-routines:1 | optional_agent_tool | skills/soma-adp/references/routines.md:1 |
 | skill:skills/soma-adp/references/routines.md:lifecycle:16 | optional_agent_tool | skills/soma-adp/references/routines.md:16 |
 | skill:skills/soma-adp/references/routines.md:creating-a-routine:27 | optional_agent_tool | skills/soma-adp/references/routines.md:27 |
 | skill:skills/soma-adp/references/routines.md:concurrency-policies:64 | optional_agent_tool | skills/soma-adp/references/routines.md:64 |
@@ -175,7 +175,7 @@ The skill/reference inventory and eval cases are the only normative behavior sou
 | skill:skills/soma-adp/references/run-diagnostics.md:diagnose-a-stalled-or-failed-run:1 | optional_agent_tool | skills/soma-adp/references/run-diagnostics.md:1 |
 | skill:skills/soma-adp/references/run-diagnostics.md:read-run-records-from-a-sandbox:7 | optional_agent_tool | skills/soma-adp/references/run-diagnostics.md:7 |
 | skill:skills/soma-adp/references/verification.md:verify-an-outcome:1 | optional_agent_tool | skills/soma-adp/references/verification.md:1 |
-| skill:skills/soma-adp/references/workflows.md:paperclip-workflow-playbooks:1 | optional_agent_tool | skills/soma-adp/references/workflows.md:1 |
+| skill:skills/soma-adp/references/workflows.md:soma-adp-workflow-playbooks:1 | optional_agent_tool | skills/soma-adp/references/workflows.md:1 |
 | skill:skills/soma-adp/references/workflows.md:project-setup-ceo-manager:7 | optional_agent_tool | skills/soma-adp/references/workflows.md:7 |
 | skill:skills/soma-adp/references/workflows.md:openclaw-invite-ceo:22 | optional_agent_tool | skills/soma-adp/references/workflows.md:22 |
 | skill:skills/soma-adp/references/workflows.md:setting-agent-instructions-path:50 | optional_agent_tool | skills/soma-adp/references/workflows.md:50 |
