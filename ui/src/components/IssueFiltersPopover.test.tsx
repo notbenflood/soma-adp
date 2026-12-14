@@ -162,7 +162,7 @@ describe("IssueFiltersPopover", () => {
     expect(container.querySelector('[data-filter-section="Creator"]')).toBeNull();
     expect(container.querySelector('input[placeholder="Search creators..."]')).toBeNull();
     const quick = (text: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === text)!;
-    act(() => quick("Inbox").click()); expect(onChange).toHaveBeenLastCalledWith({statuses: ["backlog"]});
+    act(() => quick("Inbox").click()); expect(onChange).toHaveBeenLastCalledWith({statuses: ["inbox"]});
     act(() => quick("Blocked").click()); expect(onChange).toHaveBeenLastCalledWith({statuses: ["blocked"]});
     expect(Array.from(container.querySelectorAll('button')).some(button => button.textContent === "Complete")).toBe(false);
     act(() => root.unmount());
@@ -180,7 +180,7 @@ describe("IssueFiltersPopover", () => {
     const root = createRoot(container);
     const onChange = vi.fn();
     act(() => root.render(<IssueFiltersPopover presentation="refreshed" enableArchiveFilter
-      state={{ ...defaultIssueFilterState, statuses: ["todo"] }} onChange={onChange} activeFilterCount={1} />));
+      state={{ ...defaultIssueFilterState, statuses: ["up_next"] }} onChange={onChange} activeFilterCount={1} />));
     const statuses = container.querySelector('[data-filter-options="statuses"]')!;
     const archived = statuses.querySelector<HTMLInputElement>('input[aria-label="Archived"]')!;
     expect(statuses.querySelector('svg.lucide-archive')).not.toBeNull();
@@ -195,7 +195,7 @@ describe("IssueFiltersPopover", () => {
   it("includes archived chats from Status without changing selected statuses in either layout", () => {
     const root = createRoot(container);
     const onChange = vi.fn();
-    const state = { ...defaultIssueFilterState, statuses: ["todo"] };
+    const state = { ...defaultIssueFilterState, statuses: ["up_next"] };
     const checkbox = () => Array.from(container.querySelectorAll<HTMLLabelElement>('[data-filter-section="Status"] label'))
       .find(label => label.textContent === "Archived")?.querySelector<HTMLInputElement>('input')!;
     act(() => root.render(<IssueFiltersPopover enableArchiveFilter state={state} onChange={onChange} activeFilterCount={1} />));
@@ -209,7 +209,7 @@ describe("IssueFiltersPopover", () => {
     expect(checkbox().checked).toBe(true);
     act(() => checkbox().click());
     expect(onChange).toHaveBeenLastCalledWith({ archiveState: "active" });
-    expect(state.statuses).toEqual(["todo"]);
+    expect(state.statuses).toEqual(["up_next"]);
     act(() => root.render(<IssueFiltersPopover enableArchiveFilter state={{...state, archiveState: "all"}} onChange={onChange} activeFilterCount={2} />));
     const clear = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(button => button.textContent === "Clear")!;
     act(() => clear.click());

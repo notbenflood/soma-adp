@@ -135,14 +135,14 @@ function reviewPolicyDeniedDecision(
     status: 403,
     code: "review_policy_denied",
     message: requesterKnown
-      ? "Review policy `not_creator` requires someone other than the writer who moved the issue into `in_review` to approve or reject it."
+      ? "Review policy `not_creator` requires someone other than the writer who moved the issue into `ready_for_review` to approve or reject it."
       : "Review policy `not_creator` requires a different writer, but the review requester could not be determined.",
     details: {
       policy: "not_creator",
       allowedActor: "writer_other_than_review_requester",
       remediation: requesterKnown
         ? "Have another writer with issue write access submit the verdict, or change reviewPolicy to `anyone`."
-        : "Change reviewPolicy to `anyone`, or move the issue out of and back into `in_review` to record a requester before another writer submits the verdict.",
+        : "Change reviewPolicy to `anyone`, or move the issue out of and back into `ready_for_review` to record a requester before another writer submits the verdict.",
     },
   };
 }

@@ -89,7 +89,7 @@ describeEmbeddedPostgres("decision queue routes", () => {
       companyId,
       identifier: "DQC-1",
       title: "Review the rollout",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: agentId,
     });
     await db.insert(issueThreadInteractions).values({
@@ -314,7 +314,7 @@ describeEmbeddedPostgres("decision queue routes", () => {
           companyId,
           title: "Issue",
           identifier: "DQC-1",
-          status: "in_review",
+          status: "ready_for_review",
           href: null,
         } : null,
         project: null,

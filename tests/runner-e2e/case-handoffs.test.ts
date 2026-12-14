@@ -26,7 +26,7 @@ function valid(): CaseHandoffObservation {
   const agents = { triage: "triage", implementation: "implementation", verification: "verification" };
   const targets = [agents.triage, agents.implementation, agents.verification, agents.implementation];
   const phases = ["triage", "implementation", "verification", "revision"];
-  const issue = { id: "task", status: "done", assigneeAgentId: agents.implementation };
+  const issue = { id: "task", status: "complete", assigneeAgentId: agents.implementation };
   const caseRecord = { id: "case", workIssueId: "task", phase: "done", handoffVersion: 5, pendingHandoff: null, workflowId: "workflow-a" };
   return { nonce: "nonce", companyId: "company", taskId: "task", caseId: "case", agents, workflowIds: { a: "workflow-a", b: "workflow-b" }, issue, caseRecord,
     tasks: [issue], cases: [caseRecord], pendingInteractions: 0,

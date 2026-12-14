@@ -105,7 +105,7 @@ describeEmbeddedPostgres("issue create deduplication routes", () => {
     const [parent] = await db.insert(issues).values({
       companyId,
       title: "Parent issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     }).returning();
     return parent;
@@ -250,7 +250,7 @@ describeEmbeddedPostgres("issue create deduplication routes", () => {
       companyId,
       parentId: parent.id,
       title: "Expired retry target",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
     await db.insert(issueCreateIdempotencyKeys).values({
@@ -357,13 +357,13 @@ describeEmbeddedPostgres("issue create deduplication routes", () => {
     const first = await svc.create(companyId, {
       parentId: parent.id,
       title: "System-generated follow-up",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
     const second = await svc.create(companyId, {
       parentId: parent.id,
       title: "System-generated follow-up",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -382,7 +382,7 @@ describeEmbeddedPostgres("issue create deduplication routes", () => {
         companyId,
         parentId: parent.id,
         title: "Retry old work",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         createdAt: new Date(Date.now() - 49 * 60 * 60 * 1000),
       },
@@ -391,7 +391,7 @@ describeEmbeddedPostgres("issue create deduplication routes", () => {
         companyId,
         parentId: parent.id,
         title: "Retry closed work",
-        status: "done",
+        status: "complete",
         priority: "medium",
       },
     ]);

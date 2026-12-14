@@ -56,7 +56,7 @@ export async function rebindContinuationContract(
     if (
       !task ||
       task.assigneeAgentId !== binding.agentId ||
-      !["in_progress", "in_review"].includes(task.status) ||
+      !["in_progress", "ready_for_review"].includes(task.status) ||
       (task.executionRunId && task.executionRunId !== binding.runId) ||
       (task.checkoutRunId && task.checkoutRunId !== binding.runId) ||
       !run ||

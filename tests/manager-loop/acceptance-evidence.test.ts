@@ -92,7 +92,7 @@ it.each([
   await startAssignment(fixture, child);
   const review = await readReview(child.id);
   expect(review).toMatchObject({
-    status: "in_review",
+    status: "ready_for_review",
     requiredChecks: [{ checkIndex: 1, description: ACCEPTANCE_CHECK, kind: legacy ? null : "test" }],
     acceptance: { reason: expect.any(String), checks: [{ state }] },
   });
@@ -108,7 +108,7 @@ it.each([
       observation: "The header looks correct.",
     }], reviewer)).status).toBe(409);
   }
-  expect(await fixture.issue(child.id)).toMatchObject({ status: "in_review", statusVersion: review.statusVersion });
+  expect(await fixture.issue(child.id)).toMatchObject({ status: "ready_for_review", statusVersion: review.statusVersion });
   expect(await fixture.events(companyId, child.id, "issue.result_accepted")).toEqual([]);
 });
 
@@ -142,7 +142,7 @@ it("allows deliberate Manager inspection of a legacy subjective check and suppor
       expect(review.allowedActions).toContain("accept");
       ok(await accept(child.id, review, undefined, reviewer));
     }
-    expect((await fixture.issue(child.id)).status).toBe("done");
+    expect((await fixture.issue(child.id)).status).toBe("complete");
   }
 });
 
@@ -153,7 +153,7 @@ it("uses the exact typed criterion authored on a direct assignment and accepts c
   const root = await fixture.task(companyId, manager.id, "Inspect export metadata");
   const criterion = { description: "Run the header linter on the export.", kind: "execution" } as const;
   const child = ok(await fixture.request("POST", `/issues/${root.id}/children`, {
-    body: { title: "Lint the fixture", status: "backlog", assigneeAgentId: worker.id, acceptanceCriteria: [criterion] },
+    body: { title: "Lint the fixture", status: "inbox", assigneeAgentId: worker.id, acceptanceCriteria: [criterion] },
   }));
   const assignment = await readReview(child.id);
   expect(assignment.requiredChecks).toEqual([{ checkIndex: 1, ...criterion }]);

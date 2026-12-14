@@ -17,12 +17,12 @@ function recording(provider = false): any[] {
     nativePhase: provider ? "running" : "committed", resultJson: { finalizationPhase: provider ? null : "committed", semanticToolReceipts: provider ? {} : {
       question: { operationId: "request_human_input", result: { disposition: "applied", interaction: structuredClone(card) } },
     } } };
-  const initial = { phase: "initial", issue: { id: "task", companyId: "company", assigneeAgentId: "agent", status: provider ? "in_progress" : "in_review" },
+  const initial = { phase: "initial", issue: { id: "task", companyId: "company", assigneeAgentId: "agent", status: provider ? "in_progress" : "ready_for_review" },
     lifecycle: { executionRunId: provider ? "first" : null, scheduledRetry: null, activeRecoveryAction: null, monitorNextCheckAt: null },
     runs: [run], interactions: [card], documents: [], children: [], attachments: [], comments: [],
     questionPresentation: { interactionId: "card", promptVisible: true, contextVisible: true } };
   const final = structuredClone(initial) as Row;
-  final.phase = "final"; final.issue.status = "done"; final.lifecycle.executionRunId = null;
+  final.phase = "final"; final.issue.status = "complete"; final.lifecycle.executionRunId = null;
   final.interactions[0] = { ...final.interactions[0], status: "answered", resolvedByUserId: "local-board",
     result: { answers: [{ questionId: "reference", optionIds: [], otherText: scenario.answer }] } };
   if (provider) { final.runs[0].status = "succeeded"; final.runs[0].nativePhase = "committed"; final.runs[0].resultJson.finalizationPhase = "committed"; }

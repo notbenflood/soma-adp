@@ -185,10 +185,10 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
     // reconciliation returns inactive agent work to Up Next; dependency gates
     // remain first-class and still prevent execution independently of status.
     expect(result).toMatchObject({ ok: true, status: 200, data: {
-      status: "todo", billingCode: "REST-PARITY", blockedByIssueIds: [fixture.issueId],
+      status: "up_next", billingCode: "REST-PARITY", blockedByIssueIds: [fixture.issueId],
     } });
     expect((await fixture.snapshot()).issues.find(row => row.id === fixture.blockerId))
-      .toMatchObject({ status: "todo", billingCode: "REST-PARITY" });
+      .toMatchObject({ status: "up_next", billingCode: "REST-PARITY" });
   });
 
   it("manages owned routines and triggers with durable replay, attribution and owner denials", async () => {

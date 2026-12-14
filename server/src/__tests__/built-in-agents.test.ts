@@ -1569,7 +1569,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       id: proposalIssueId,
       companyId,
       title: "Review Reflection Coach proposal",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       identifier: `${issuePrefix(companyId)}-42`,
       issueNumber: 42,
@@ -1654,7 +1654,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       id: proposalIssueId,
       companyId,
       title: "Review Reflection Coach proposal",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       identifier: `${issuePrefix(companyId)}-43`,
       issueNumber: 43,
@@ -1711,7 +1711,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       id: proposalIssueId,
       assigneeAgentId: coach.id,
       assigneeUserId: null,
-      status: "todo",
+      status: "up_next",
     });
     expect(await readTargetInstructions()).toBe(originalInstructions);
 

@@ -40,7 +40,7 @@ describePostgres("already available connection requests", () => {
     await db.insert(companies).values({ id: companyId, name: "Connections", issuePrefix: "CON", defaultResponsibleUserId: "connection-owner" });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "connection-owner", status: "active", membershipRole: "member" });
     await db.insert(agents).values({ id: agentId, companyId, name: "Assignee", role: "worker", adapterType: "claude_local", status: "idle", runtimeConfig: { heartbeat: { wakeOnDemand: true } } });
-    const [task] = await db.insert(issues).values({ id: issueId, companyId, title: "Use Sentry", status: "in_review", assigneeAgentId: owner === "agent" ? agentId : null, assigneeUserId: owner === "human" ? "connection-owner" : null, responsibleUserId: "connection-owner" }).returning();
+    const [task] = await db.insert(issues).values({ id: issueId, companyId, title: "Use Sentry", status: "ready_for_review", assigneeAgentId: owner === "agent" ? agentId : null, assigneeUserId: owner === "human" ? "connection-owner" : null, responsibleUserId: "connection-owner" }).returning();
     const [intent] = await db.insert(issueThreadInteractions).values({ companyId, issueId, kind: "connection_intent", status: "pending", addresseeUserId: "connection-owner",
       requestedResolverPolicy: "human_only", effectiveResolverPolicy: "human_only", payload: { version: 1, serviceSlug: "sentry", serviceName: "Sentry", requestingAgentId: agentId, requestingAgentName: "Assignee", phase: "requested" } }).returning();
     const [app] = await db.insert(toolApplications).values({ companyId, applicationKey: "sentry", name: "Sentry", type: "mcp_http", status: "active", metadata: { sourceTemplateKey: "sentry" } }).returning();
@@ -65,12 +65,12 @@ describePostgres("already available connection requests", () => {
     expect((await db.select().from(issueThreadInteractions))[0].status).toBe("pending");
   });
 
-  it.each(["ready", "revoked", "question", "approval"] as const)("checks retired connection cards while a continuation is todo: %s", async state => {
+  it.each(["ready", "revoked", "question", "approval"] as const)("checks retired connection cards while a continuation is up_next: %s", async state => {
     const f = await seed();
     const run = await retry(f);
     await satisfiedConnectionIntentService(db).sweepPending();
     expect((await db.select().from(issueThreadInteractions))[0].status).toBe("expired");
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, f.issueId));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, f.issueId));
     if (state === "revoked") await db.update(connectionGrants).set({ status: "revoked" }).where(eq(connectionGrants.id, f.grant.id));
     if (state === "question") await db.insert(issueThreadInteractions).values({ companyId: f.companyId, issueId: f.issueId,
       kind: "ask_user_questions", status: "pending", addresseeUserId: "connection-owner", payload: { version: 1, questions: [] } });
@@ -422,7 +422,7 @@ describePostgres("already available connection requests", () => {
         : { accessRequest: { connectionId: f.connection.id, connectionName: "Sentry", tools: [{ catalogEntryId: f.tool.id, toolName: f.tool.toolName, versionHash: "v1", permission: "allowed" }] } };
       await db.update(issueThreadInteractions).set({ payload: { ...f.intent.payload, ...extra } as typeof f.intent.payload });
     }
-    if (reason === "closed") await db.update(issues).set({ status: "done" });
+    if (reason === "closed") await db.update(issues).set({ status: "complete" });
     if (reason === "other_company") {
       const [other] = await db.insert(companies).values({ name: "Other", issuePrefix: "OTH" }).returning();
       await db.update(issueThreadInteractions).set({ companyId: other!.id });

@@ -98,7 +98,7 @@ function mockVerifiedSeedResult() {
       disabledTimerHeartbeats: 0,
       resetRunningAgents: 0,
       quarantinedInProgressIssues: 0,
-      quarantinedTodoIssues: 0,
+      quarantinedUpNextIssues: 0,
       quarantinedReviewIssues: 0,
       stoppedProjectWorkspaceRuntimes: 0,
       stoppedExecutionWorkspaceRuntimes: 0,
@@ -173,7 +173,7 @@ async function seedValidWorktreeSource(
   // insert builders include defaults for newly added columns absent there.
   await db.$client`
     insert into issues (id, company_id, title, status, priority, issue_number, identifier)
-    values (${issueId}, ${companyId}, 'Representative seed issue', 'backlog', 'medium', 1, 'SEED-1')
+    values (${issueId}, ${companyId}, 'Representative seed issue', 'inbox', 'medium', 1, 'SEED-1')
   `;
   await db.$client.end({ timeout: 5 });
   return { companyId, issueId };
@@ -687,7 +687,7 @@ describe("worktree helpers", () => {
           disabledTimerHeartbeats: 1,
           resetRunningAgents: 1,
           quarantinedInProgressIssues: 1,
-          quarantinedTodoIssues: 1,
+          quarantinedUpNextIssues: 1,
           quarantinedReviewIssues: 1,
           stoppedProjectWorkspaceRuntimes: 0,
           stoppedExecutionWorkspaceRuntimes: 0,
@@ -1268,8 +1268,8 @@ describe("worktree helpers", () => {
         {
           id: todoIssueId,
           companyId,
-          title: "Copied assigned todo issue",
-          status: "todo",
+          title: "Copied assigned up_next issue",
+          status: "up_next",
           priority: "medium",
           assigneeAgentId: agentId,
           issueNumber: 2,
@@ -1279,7 +1279,7 @@ describe("worktree helpers", () => {
           id: reviewIssueId,
           companyId,
           title: "Copied assigned review issue",
-          status: "in_review",
+          status: "ready_for_review",
           priority: "medium",
           assigneeAgentId: idleAgentId,
           issueNumber: 3,
@@ -1289,7 +1289,7 @@ describe("worktree helpers", () => {
           id: userIssueId,
           companyId,
           title: "Copied user issue",
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           assigneeUserId: "user-1",
           issueNumber: 4,
@@ -1301,7 +1301,7 @@ describe("worktree helpers", () => {
         disabledTimerHeartbeats: 1,
         resetRunningAgents: 1,
         quarantinedInProgressIssues: 1,
-        quarantinedTodoIssues: 1,
+        quarantinedUpNextIssues: 1,
         quarantinedReviewIssues: 1,
         stoppedProjectWorkspaceRuntimes: 1,
         stoppedExecutionWorkspaceRuntimes: 1,
@@ -1322,15 +1322,15 @@ describe("worktree helpers", () => {
       expect(inProgressIssue?.executionLockedAt).toBeNull();
 
       const [todoIssue] = await db.select().from(issues).where(eq(issues.id, todoIssueId));
-      expect(todoIssue?.status).toBe("todo");
+      expect(todoIssue?.status).toBe("up_next");
       expect(todoIssue?.assigneeAgentId).toBe(agentId);
 
       const [reviewIssue] = await db.select().from(issues).where(eq(issues.id, reviewIssueId));
-      expect(reviewIssue?.status).toBe("in_review");
+      expect(reviewIssue?.status).toBe("ready_for_review");
       expect(reviewIssue?.assigneeAgentId).toBe(idleAgentId);
 
       const [userIssue] = await db.select().from(issues).where(eq(issues.id, userIssueId));
-      expect(userIssue?.status).toBe("todo");
+      expect(userIssue?.status).toBe("up_next");
       expect(userIssue?.assigneeUserId).toBe("user-1");
 
       const comments = await db.select().from(issueComments).where(eq(issueComments.issueId, inProgressIssueId));

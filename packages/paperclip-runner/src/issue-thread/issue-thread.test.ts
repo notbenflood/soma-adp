@@ -224,7 +224,7 @@ describe("Capability live projection", () => {
           identifier: "MCK-31",
           title: "Wire the runner spike to the mock control plane",
           description: null,
-          status: "todo",
+          status: "up_next",
           priority: "high",
           workMode: "standard",
           parentId: null,

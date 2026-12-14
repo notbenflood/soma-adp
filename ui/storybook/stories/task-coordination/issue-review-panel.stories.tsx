@@ -34,7 +34,7 @@ const stalledReviewRow: AttentionItem = {
     companyId: "company-1",
     title: "Ship the onboarding redesign",
     identifier: "PAP-4242",
-    status: "in_review",
+    status: "ready_for_review",
     href: "/PAP/issues/PAP-4242",
     metadata: { reviewAttentionState: "stalled" },
   },

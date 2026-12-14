@@ -126,7 +126,7 @@ describe("issue continuation summaries", () => {
       "",
       "## Next Action",
       "",
-      "- Re-check run `25145432006`, then move the issue to `in_review` if the final step is green.",
+      "- Re-check run `25145432006`, then move the issue to `ready_for_review` if the final step is green.",
     ].join("\n");
 
     expect(continuationSummaryParksExecutor(body)).toBe(false);

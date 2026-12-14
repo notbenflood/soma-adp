@@ -60,7 +60,7 @@ Options:
   --project-id <uuid>       Override inferred project id.
   --goal-id <uuid>          Override inferred goal id.
   --run-key <string>        Stable key used in smoke titles and mocked artifact paths.
-  --keep                    Leave smoke issues in their verified blocked/in_review posture.
+  --keep                    Leave smoke issues in their verified blocked/ready_for_review posture.
 `);
 }
 
@@ -156,7 +156,7 @@ async function main() {
       ...commonIssueFields,
       ...(sourceIssue ? { parentId: sourceIssue.id } : {}),
       title: `${titlePrefix} Terminal-Bench loop skill smoke`,
-      status: "todo",
+      status: "up_next",
       description: [
         "Deterministic smoke for the /terminal-bench-loop skill.",
         "",
@@ -173,7 +173,7 @@ async function main() {
       ...commonIssueFields,
       parentId: loop.id,
       title: `${titlePrefix} Iteration 1: terminal-bench/fix-git`,
-      status: "todo",
+      status: "up_next",
       description: [
         "Smoke iteration child created by the deterministic terminal-bench-loop skill smoke.",
         "",
@@ -272,7 +272,7 @@ async function main() {
 
   await api("PATCH", `/api/issues/${iteration.id}`, {
     body: {
-      status: "in_review",
+      status: "ready_for_review",
       comment: [
         "Smoke waiting path opened.",
         "",
@@ -308,8 +308,8 @@ async function main() {
     "Expected loop issue to be blocked by the iteration child",
   );
   assert(
-    verifiedIteration.status === "in_review",
-    `Expected iteration issue to be in_review, got ${verifiedIteration.status}`,
+    verifiedIteration.status === "ready_for_review",
+    `Expected iteration issue to be ready_for_review, got ${verifiedIteration.status}`,
   );
   assert(verifiedRunDoc.body.includes(`${artifactRoot}/results.jsonl`), "Expected run doc to include mocked results path");
   assert(verifiedRunDoc.body.includes("SOMA_ADP_HARBOR_RUNNER_CONFIG"), "Expected run doc to record dispatch config");

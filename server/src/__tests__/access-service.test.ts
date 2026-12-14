@@ -160,7 +160,7 @@ describeEmbeddedPostgres("access service", () => {
       .values({
         companyId: company.id,
         title: "Historical assigned issue",
-        status: "done",
+        status: "complete",
         assigneeUserId: member.principalId,
       })
       .returning()

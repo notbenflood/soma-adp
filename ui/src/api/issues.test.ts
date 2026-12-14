@@ -216,7 +216,7 @@ describe("issuesApi.list", () => {
     await issuesApi.resolveRecoveryAction("issue-1", {
       actionId: "00000000-0000-0000-0000-0000000000aa",
       outcome: "restored",
-      sourceIssueStatus: "done",
+      sourceIssueStatus: "complete",
     });
 
     expect(mockApi.post).toHaveBeenCalledWith(
@@ -224,7 +224,7 @@ describe("issuesApi.list", () => {
       {
         actionId: "00000000-0000-0000-0000-0000000000aa",
         outcome: "restored",
-        sourceIssueStatus: "done",
+        sourceIssueStatus: "complete",
       },
     );
   });

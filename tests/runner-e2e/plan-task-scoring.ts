@@ -32,9 +32,9 @@ export function gradePlanTask(input: {
   const pending = o.interactions.some(i => ["pending", "open"].includes(i.status)) || o.wakes.some(w => w.truncated ||
     w.events?.some((event: PlanRow) => event.kind === "wake_request" && !["completed", "skipped", "failed", "cancelled"].includes(event.status) &&
       !(event.status === "coalesced" && o.runs.some(r => r.id === event.runId && r.status === "succeeded"))));
-  check("tasks-completed", Boolean(parent) && o.issues.every(i => i.status === "done" && !i.scheduledRetry && !i.activeRecoveryAction) && !pending &&
+  check("tasks-completed", Boolean(parent) && o.issues.every(i => i.status === "complete" && !i.scheduledRetry && !i.activeRecoveryAction) && !pending &&
     o.issues.every(i => o.wakes.filter(w => w.issueId === i.id && Array.isArray(w.events) && !w.truncated).length === 1),
-    "Every requested task must be done with no waiting decision, retry, recovery or pending wake; an adverse review is a completed deliverable.");
+    "Every requested task must be complete with no waiting decision, retry, recovery or pending wake; an adverse review is a completed deliverable.");
   check("bounded-native-runs", o.runs.length > 0 && o.runs.length <= input.maxRuns && o.runs.every(r => r.status === "succeeded" && r.runtimeMode === "native" &&
     r.runnerInstanceId && r.nativeSessionId && !r.retryOfRunId && time(r.finishedAt) >= time(r.startedAt)),
     `Observed ${o.runs.length} total run records; all must be successful native executions with identity and finite ordered timestamps, without retries.`);

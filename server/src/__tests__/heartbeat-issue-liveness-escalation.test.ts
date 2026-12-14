@@ -204,7 +204,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
         id: blockerIssueId,
         companyId,
         title: "Missing unblock owner",
-        status: opts.blockerStatus ?? "todo",
+        status: opts.blockerStatus ?? "up_next",
         priority: "medium",
         assigneeAgentId: opts.blockerAssigneeAgentId === "coder"
           ? coderId
@@ -315,7 +315,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
         companyId,
         projectId: workspaceState === "none" ? null : projectId,
         title: "Synthetic completed blocker",
-        status: "done",
+        status: "complete",
         priority: "medium",
         executionWorkspaceId: workspaceState === "none" ? null : executionWorkspaceId,
         issueNumber: 2,
@@ -381,7 +381,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
       id: issueId,
       companyId,
       title: "External build follow-up",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       assigneeAgentId: agentId,
       responsibleUserId: "responsible-user",
@@ -445,7 +445,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
     const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
     expect(issue.assigneeAgentId).toBe(agentId);
     if (disposition === "monitor") {
-      expect(issue).toMatchObject({ status: "in_review", monitorNextCheckAt: expect.any(Date) });
+      expect(issue).toMatchObject({ status: "ready_for_review", monitorNextCheckAt: expect.any(Date) });
       const attention = await issueService(db).listReviewAttention(companyId, [issue]);
       expect(attention.get(issueId)).toMatchObject({
         state: "covered", paths: expect.arrayContaining([expect.objectContaining({ kind: "monitor" })]),
@@ -463,7 +463,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
       const issueId = randomUUID();
       await db.insert(companies).values({ id: companyId, name: "Review Co", issuePrefix: `R${companyId.slice(0, 6)}` });
       await db.insert(agents).values({ id: agentId, companyId, name: "Reviewer", role: "worker", adapterType: "codex_local" });
-      await db.insert(issues).values({ id: issueId, companyId, title: "Async review", status: "in_review", assigneeAgentId: agentId });
+      await db.insert(issues).values({ id: issueId, companyId, title: "Async review", status: "ready_for_review", assigneeAgentId: agentId });
       const runAgentId = change === "legacy_owner_mismatch" ? randomUUID() : agentId;
       if (runAgentId !== agentId) {
         await db.insert(agents).values({ id: runAgentId, companyId, name: "Former reviewer", role: "worker", adapterType: "codex_local" });
@@ -476,7 +476,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
       if (change === "monitor") {
         await issueService(db).update(issueId, { monitorNextCheckAt: new Date(Date.now() + 60_000), monitorNotes: "Check build" });
       } else if (change === "completed") {
-        await issueService(db).update(issueId, { status: "done" });
+        await issueService(db).update(issueId, { status: "complete" });
       } else if (change === "newer_run") {
         await db.insert(heartbeatRuns).values({ companyId, agentId, issueId, status: "succeeded", contextSnapshot: { issueId } });
       }
@@ -487,7 +487,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
       expect(await db.select().from(issueRecoveryActions)).toHaveLength(0);
       expect(await db.select().from(issueComments)).toHaveLength(0);
       const current = await db.select().from(issues).where(eq(issues.id, issueId)).then((rows) => rows[0]);
-      expect(current.status).toBe(change === "completed" ? "done" : "in_review");
+      expect(current.status).toBe(change === "completed" ? "complete" : "ready_for_review");
       if (change === "monitor") expect(current.monitorNextCheckAt).not.toBeNull();
     },
   );
@@ -498,7 +498,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
     const issueId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Review Co", issuePrefix: `R${companyId.slice(0, 6)}` });
     await db.insert(agents).values({ id: agentId, companyId, name: "Reviewer", role: "worker", adapterType: "codex_local" });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Failed review repair", status: "in_review", assigneeAgentId: agentId });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Failed review repair", status: "ready_for_review", assigneeAgentId: agentId });
     const [run] = await db.insert(heartbeatRuns).values({
       companyId, agentId, issueId, status: "failed",
       contextSnapshot: { issueId, wakeReason: "issue_review_path_lost", reviewPathRecoveryAttempt: 1 },
@@ -525,7 +525,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user",
       status: "active", membershipRole: "member" });
     await db.insert(agents).values({ id: agentId, companyId, name: "Reviewer", role: "worker", adapterType: "codex_local", runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } } });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Repair finalized before restart", status: "in_review", assigneeAgentId: agentId, responsibleUserId: "responsible-user" });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Repair finalized before restart", status: "ready_for_review", assigneeAgentId: agentId, responsibleUserId: "responsible-user" });
     await db.insert(agentWakeupRequests).values({
       id: wakeId, companyId, agentId, source: "automation", status: "completed",
       reason: "issue_review_path_lost", payload: { issueId, reviewPathRecoveryAttempt: 1 },
@@ -570,7 +570,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
           await db.execute(sql`alter table issue_comments drop constraint review_repair_notice_test`);
         }
         expect(await db.select().from(issueRecoveryActions)).toHaveLength(0);
-        expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0].status).toBe("in_review");
+        expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0].status).toBe("ready_for_review");
       }
       const recovery = heartbeatService(singleConnectionDb);
       const result = await recovery.reconcileStrandedAssignedIssues();
@@ -579,14 +579,14 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
         expect(await db.select().from(issueRecoveryActions)).toHaveLength(0);
         expect(await db.select().from(issueComments)).toHaveLength(0);
         const current = (await db.select().from(issues).where(eq(issues.id, issueId)))[0];
-        expect(current).toMatchObject({ status: "in_review", monitorNextCheckAt: dueAt });
+        expect(current).toMatchObject({ status: "ready_for_review", monitorNextCheckAt: dueAt });
         // A claim left by a crashed dispatcher can be reclaimed after its lease.
         if (gap === "claimed_monitor") {
           await db.update(issues).set({ monitorWakeRequestedAt: new Date(Date.now() - 6 * 60_000) }).where(eq(issues.id, issueId));
         }
         const execute = mockAdapterExecute.getMockImplementation()!;
         mockAdapterExecute.mockImplementationOnce(async () => {
-          await issueService(db).update(issueId, { status: "done" });
+          await issueService(db).update(issueId, { status: "complete" });
           return execute();
         });
         const dispatcher = heartbeatService(db, { runtimeEnv: {} });
@@ -595,7 +595,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
         const wakes = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.reason, "issue_monitor_due"));
         expect(wakes).toHaveLength(1);
         expect(mockAdapterExecute).toHaveBeenCalledOnce();
-        expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]).toMatchObject({ status: "done", monitorNextCheckAt: null });
+        expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]).toMatchObject({ status: "complete", monitorNextCheckAt: null });
         return;
       }
       expect(result).toMatchObject({ escalated: 1, issueIds: [issueId] });
@@ -765,7 +765,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
     ))).toHaveLength(0);
 
     mockAdapterExecute.mockImplementationOnce(async () => {
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, blockedIssueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, blockedIssueId));
       return { exitCode: 0, signal: null, timedOut: false, errorMessage: null,
         summary: "Finished the dependency-ready task.", provider: "test", model: "test-model" };
     });
@@ -785,7 +785,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
       payload: { issueId: blockedIssueId }, contextSnapshot: { issueId: blockedIssueId },
     });
     await wake();
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, blockerIssueId));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, blockerIssueId));
     await db.update(issueRecoveryActions).set({ evidence: {} }).where(eq(issueRecoveryActions.id, action.id));
     await wake();
     await wake();
@@ -793,7 +793,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
     expect(waits).toHaveLength(2);
     expect(waits.find((row) => row.reason === "issue_dependencies_blocked")?.coalescedCount).toBe(1);
     expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.companyId, companyId))).toHaveLength(0);
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, blockerIssueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, blockerIssueId));
     expect((await heartbeatService(db).reconcileResolvedDependencyWakes()).healed).toBe(1);
   });
 
@@ -932,7 +932,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
       id: secondBlockerIssueId,
       companyId,
       title: "Second completed blocker",
-      status: "done",
+      status: "complete",
       priority: "medium",
       issueNumber: 3,
       identifier: "R-MULTI-3",
@@ -990,7 +990,7 @@ describeEmbeddedPostgres("heartbeat resolved dependency wake reconciliation", ()
       id: secondBlockerIssueId,
       companyId,
       title: "Earlier completed blocker",
-      status: "done",
+      status: "complete",
       priority: "medium",
       issueNumber: 3,
       identifier: "R-MULTI-3",

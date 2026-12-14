@@ -25,17 +25,17 @@ describeEmbeddedPostgres("issue list parentIssueId query alias", () => {
     const blockedChildId = randomUUID();
 
     await ctx.db.insert(issues).values([
-      { id: parentId, companyId, title: "Parent", status: "todo", priority: "medium" },
-      { id: otherParentId, companyId, title: "Other parent", status: "todo", priority: "medium" },
+      { id: parentId, companyId, title: "Parent", status: "up_next", priority: "medium" },
+      { id: otherParentId, companyId, title: "Other parent", status: "up_next", priority: "medium" },
     ]);
     await ctx.db.insert(issues).values([
-      { id: childId, companyId, title: "Child", status: "todo", priority: "medium", parentId },
+      { id: childId, companyId, title: "Child", status: "up_next", priority: "medium", parentId },
       { id: blockedChildId, companyId, title: "Blocked child", status: "blocked", priority: "medium", parentId },
       {
         id: randomUUID(),
         companyId,
         title: "Other child",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         parentId: otherParentId,
       },

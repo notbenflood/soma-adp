@@ -8,11 +8,11 @@ describe("activity formatting", () => {
     ["agent-approver", { id: "agent-approver", name: "Approver Bot" } as Agent],
   ]);
 
-  it("labels a Slack settlement as idle while retaining actual review wording", () => {
-    const details = { status: "in_review", externalConversationState: "waiting" };
-    expect(formatActivityVerb("issue.updated", details)).toBe("changed status to idle on");
-    expect(formatIssueActivityAction("issue.updated", details)).toBe("changed the status to idle");
-    expect(formatActivityVerb("issue.updated", { status: "in_review" })).toBe("changed status to in review on");
+  it("uses the saved task status labels even when a Slack conversation is waiting", () => {
+    const details = { status: "ready_for_review", externalConversationState: "waiting", _previous: { status: "up_next" } };
+    expect(formatActivityVerb("issue.updated", details)).toBe("changed status from Up Next to Ready for Review on");
+    expect(formatIssueActivityAction("issue.updated", details)).toBe("changed the status from Up Next to Ready for Review");
+    expect(formatActivityVerb("issue.updated", { status: "complete" })).toBe("changed status to Complete on");
   });
 
   it("uses readable verbs for task read-state changes", () => {

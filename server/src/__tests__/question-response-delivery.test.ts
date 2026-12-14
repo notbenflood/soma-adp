@@ -460,7 +460,7 @@ describeEmbeddedPostgres("question response delivery", () => {
       companyId: seeded.companyId,
       goalId,
       title: "Unrelated issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
     await db.insert(issueComments).values({

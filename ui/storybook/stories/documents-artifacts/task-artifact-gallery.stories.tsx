@@ -19,7 +19,7 @@ import trail from "../../fixtures/artifact-media/paper-trail.mp4?url";
 import manilaImage from "../../fixtures/artifact-media/manila-ledger.png?url";
 import nightImage from "../../fixtures/artifact-media/night-pills.png?url";
 
-const issue = createIssue({ id: "artifact-gallery-story", identifier: "DEMO-101", title: "Explore Paperclip Ships styles", status: "done" });
+const issue = createIssue({ id: "artifact-gallery-story", identifier: "DEMO-101", title: "Explore Paperclip Ships styles", status: "complete" });
 const date = new Date("2026-09-22T18:03:00Z");
 const media = [["Paper Trail", trail], ["Big Type", type], ["Ticket Board", tickets], ["Night Pills", night], ["Manila Ledger", manila]];
 function product(title: string, index: number, overrides: Partial<IssueWorkProduct> = {}): IssueWorkProduct {

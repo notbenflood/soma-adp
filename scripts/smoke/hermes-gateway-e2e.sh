@@ -814,7 +814,7 @@ create_smoke_issue() {
     --arg title "$title" \
     --arg description "$description" \
     --arg assignee "$AGENT_ID" \
-    '{title:$title,description:$description,status:"todo",priority:"high",assigneeAgentId:$assignee}')"
+    '{title:$title,description:$description,status:"up_next",priority:"high",assigneeAgentId:$assignee}')"
   api_request "POST" "/companies/${COMPANY_ID}/issues" "$payload"
   assert_status "201"
   SMOKE_ISSUE_ID="$(jq -r '.id // empty' <<<"$RESPONSE_BODY")"
@@ -885,7 +885,7 @@ wait_for_issue_terminal() {
   started="$(date +%s)"
   while true; do
     status="$(get_issue_status "$issue_id")"
-    if [[ "$status" == "done" || "$status" == "blocked" || "$status" == "cancelled" ]]; then
+    if [[ "$status" == "complete" || "$status" == "blocked" || "$status" == "cancelled" ]]; then
       echo "$status"
       return
     fi
@@ -921,12 +921,12 @@ assert_paperclip_wake_success() {
   marker_found="$(issue_comments_contain "$SMOKE_ISSUE_ID" "$marker")"
   log "smoke issue status=${issue_status} marker_found=${marker_found}"
 
-  if [[ "$run_status" != "succeeded" || "$issue_status" != "done" || "$marker_found" != "true" ]]; then
+  if [[ "$run_status" != "succeeded" || "$issue_status" != "complete" || "$marker_found" != "true" ]]; then
     capture_diagnostics
   fi
   if [[ "$STRICT_CASES" == "1" ]]; then
     [[ "$run_status" == "succeeded" ]] || fail "Paperclip Hermes gateway run did not succeed"
-    [[ "$issue_status" == "done" ]] || fail "smoke issue did not reach done"
+    [[ "$issue_status" == "complete" ]] || fail "smoke issue did not reach Complete"
     [[ "$marker_found" == "true" ]] || fail "smoke marker was not found in issue comments"
   fi
 }

@@ -46,7 +46,7 @@ describeEmbeddedPostgres("native task monitors", () => {
   it("notifies committed monitor changes for another owned task without replay or authorization wakeups", async () => {
     const value = await fixture(), targetId = randomUUID();
     await db.insert(issues).values({ id: targetId, companyId: value.companyId,
-      title: "Another owned monitor", status: "in_review", assigneeAgentId: value.agentId });
+      title: "Another owned monitor", status: "ready_for_review", assigneeAgentId: value.agentId });
     const events: string[] = [];
     const unsubscribe = subscribeDatabaseWork(db, DELIVERY_QUEUES.issueMonitors, event => { events.push(event); });
     const original = { taskId: targetId, idempotencyKey: "notify-first", monitor: value.monitor };
@@ -66,7 +66,7 @@ describeEmbeddedPostgres("native task monitors", () => {
       // Ownership is permanent once set, so "no longer owned" is represented by a
       // task that was never assigned to this agent, not by clearing targetId's owner.
       const [foreignTarget] = await db.insert(issues).values({ companyId: value.companyId,
-        title: "Never owned monitor", status: "in_review" }).returning();
+        title: "Never owned monitor", status: "ready_for_review" }).returning();
       await expect(value.call({ taskId: foreignTarget.id, idempotencyKey: "notify-forbidden", monitor: value.monitor })).rejects.toThrow();
       expect(events).toEqual([]);
     } finally { unsubscribe(); }
@@ -189,14 +189,14 @@ describeEmbeddedPostgres("native task monitors", () => {
 
   it("allows another owned task but rejects foreign ownership and company scope", async () => {
     const value = await fixture(), other = await fixture(), targetId = randomUUID();
-    await db.insert(issues).values({ id: targetId, companyId: value.companyId, title: "Another owned check", status: "in_review", assigneeAgentId: value.agentId });
+    await db.insert(issues).values({ id: targetId, companyId: value.companyId, title: "Another owned check", status: "ready_for_review", assigneeAgentId: value.agentId });
     expect(await value.call({ taskId: targetId, idempotencyKey: "other", monitor: value.monitor })).toMatchObject({ taskId: targetId });
     await expect(value.call({ taskId: other.issueId, idempotencyKey: "foreign", monitor: value.monitor })).rejects.toThrow("Task not found");
     const otherAgent = randomUUID();
     await db.insert(agents).values({ id: otherAgent, companyId: value.companyId, name: "Other", adapterType: "paperclip_runner" });
     // Ownership is permanent once set; represent foreign ownership with a separate
     // task assigned to the other agent from creation, not a reassignment of targetId.
-    const [foreignTarget] = await db.insert(issues).values({ companyId: value.companyId, title: "Foreign owned check", status: "in_review", assigneeAgentId: otherAgent }).returning();
+    const [foreignTarget] = await db.insert(issues).values({ companyId: value.companyId, title: "Foreign owned check", status: "ready_for_review", assigneeAgentId: otherAgent }).returning();
     await expect(value.call({ taskId: foreignTarget.id, idempotencyKey: "other", monitor: value.monitor })).rejects.toThrow();
   });
 
@@ -211,7 +211,7 @@ describeEmbeddedPostgres("native task monitors", () => {
     ]) await expect(value.call({ idempotencyKey: randomUUID(), monitor })).rejects.toThrow();
     await db.update(issues).set({ monitorAttemptCount: 1 }).where(eq(issues.id, value.issueId));
     await expect(value.call({ idempotencyKey: "exhausted", monitor: { ...value.monitor, maxAttempts: 1 } })).rejects.toThrow();
-    for (const status of ["blocked", "backlog", "done", "cancelled"] as const) {
+    for (const status of ["blocked", "inbox", "complete", "cancelled"] as const) {
       await db.update(issues).set({ status }).where(eq(issues.id, value.issueId));
       await expect(value.call({ idempotencyKey: randomUUID(), monitor: value.monitor })).rejects.toThrow();
     }

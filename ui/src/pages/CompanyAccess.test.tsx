@@ -206,7 +206,7 @@ describe("CompanyAccess", () => {
         id: "issue-1",
         identifier: "PAP-1",
         title: "Assigned to removed user",
-        status: "todo",
+        status: "up_next",
       },
     ]);
     mockUsePluginSlots.mockReturnValue({

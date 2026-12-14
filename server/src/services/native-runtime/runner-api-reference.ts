@@ -119,7 +119,7 @@ export const runnerApiReference: Record<string, { section: string; description?:
     "examples": [
       {
         "body": {
-          "status": "in_review",
+          "status": "ready_for_review",
           "comment": "Waiting for your answer in the saved responsibility question card."
         }
       },

@@ -73,8 +73,8 @@ needed and leaves a persisted execution path.
 
 ## Stranded-issue reconciliation
 
-`reconcileStrandedAssignedIssues()` scans agent-owned issues in `todo`,
-`in_progress`, and relevant `in_review` states. Before creating work, it checks
+`reconcileStrandedAssignedIssues()` scans agent-owned issues in `up_next`,
+`in_progress`, and relevant `ready_for_review` states. Before creating work, it checks
 for reasons not to wake the agent, including:
 
 - an active or queued execution path already exists;

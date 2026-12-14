@@ -156,7 +156,7 @@ export function scheduledIssueMonitorWait(
   agentId: string,
 ): string | null {
   if (issue.assigneeAgentId !== agentId || issue.assigneeUserId ||
-      !["in_progress", "in_review"].includes(issue.status) || !issue.monitorNextCheckAt) return null;
+      !["in_progress", "ready_for_review"].includes(issue.status) || !issue.monitorNextCheckAt) return null;
   const monitor = normalizeIssueExecutionPolicy(issue.executionPolicy)?.monitor;
   if (!monitor || monitor.serviceName === PROVIDER_QUOTA_MONITOR_SERVICE_NAME ||
       Date.parse(monitor.nextCheckAt) !== issue.monitorNextCheckAt.getTime()) return null;

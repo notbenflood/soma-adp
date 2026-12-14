@@ -8,7 +8,7 @@ import { TaskDetailTasksPanel } from "./TaskDetailTasksPanel";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("@/lib/router", () => ({ Link: ({ to, children, ...props }: { to: string; children: React.ReactNode }) => <a href={to} {...props}>{children}</a> }));
 vi.mock("@/components/IssueRow", () => ({ IssueRow: ({ issue }: { issue: Issue }) => <span data-task-id={issue.id}>{issue.title}</span> }));
-const task = (id: string, overrides: Partial<Issue> = {}) => ({ id, title: id, status: "todo", projectId: null, ...overrides }) as Issue;
+const task = (id: string, overrides: Partial<Issue> = {}) => ({ id, title: id, status: "up_next", projectId: null, ...overrides }) as Issue;
 const project = { id: "project-1", name: "Board UI", urlKey: "board-ui" } as Project;
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -47,7 +47,7 @@ describe("TaskDetailTasksPanel", () => {
   });
 
   it("sorts unfinished before completed work, deduplicates within groups, and folds independently", () => {
-    const done = task("done", { status: "done", projectId: project.id });
+    const done = task("done", { status: "complete", projectId: project.id });
     const unfinished = task("unfinished", { projectId: project.id });
     render({ subtasks: [task("child")], createdTasks: [done, unfinished, done], projects: [project] });
     const group = container.querySelector('section[aria-label="Board UI"]')!;

@@ -333,11 +333,11 @@ describe("PaperclipRunnerToolAuthority", () => {
     const hiddenChildIds = Array.from({ length: 101 }, () => randomUUID());
     await db.insert(companies).values({ id: otherCompanyId, name: "Other company", issuePrefix: "OTHER" });
     await db.insert(issues).values([
-      { id: completedChildId, companyId, parentId: issueId, title: "Existing completed draft", status: "done", assigneeAgentId: agentId },
+      { id: completedChildId, companyId, parentId: issueId, title: "Existing completed draft", status: "complete", assigneeAgentId: agentId },
       { id: activeChildId, companyId, parentId: issueId, title: "Existing active review", status: "in_progress", assigneeAgentId: agentId },
-      { id: unrelatedId, companyId, title: "Unrelated task", status: "todo" },
+      { id: unrelatedId, companyId, title: "Unrelated task", status: "up_next" },
       // Even inconsistent imported data cannot expose another company's task.
-      { id: foreignChildId, companyId: otherCompanyId, parentId: issueId, title: "Foreign child", status: "todo" },
+      { id: foreignChildId, companyId: otherCompanyId, parentId: issueId, title: "Foreign child", status: "up_next" },
       // Hidden rows must neither enter context nor consume the visible child limit.
       ...hiddenChildIds.map((id) => ({ id, companyId, parentId: issueId, title: "Hidden child",
         hiddenAt: new Date(), createdAt: new Date(Date.now() + 1000) })),
@@ -347,7 +347,7 @@ describe("PaperclipRunnerToolAuthority", () => {
       const context = await authority.execute({ tool: "get_task_context", callId: "context-existing-children", arguments: {} });
       expect(context).toMatchObject({
         childTasks: expect.arrayContaining([
-          expect.objectContaining({ id: completedChildId, status: "done", parentId: issueId }),
+          expect.objectContaining({ id: completedChildId, status: "complete", parentId: issueId }),
           expect.objectContaining({ id: activeChildId, status: "in_progress", assigneeAgentId: agentId }),
         ]),
         childTasksTruncated: false,
@@ -550,7 +550,7 @@ describe("PaperclipRunnerToolAuthority", () => {
   it("dispatches cross-task Markdown documents that pass route validation and persist revisions", async () => {
     vi.stubEnv("SOMA_ADP_AGENT_JWT_SECRET", "document-test-secret");
     const taskId = randomUUID();
-    await db.insert(issues).values({ id: taskId, companyId, title: "Cross-task document target", status: "todo" });
+    await db.insert(issues).values({ id: taskId, companyId, title: "Cross-task document target", status: "up_next" });
     const service = documentService(db);
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, request) => {
       expect(String(url)).toBe(`http://runner-test.invalid/api/issues/${taskId}/documents/notes`);
@@ -671,7 +671,7 @@ describe("PaperclipRunnerToolAuthority", () => {
       id: binding.issueId,
       companyId: binding.companyId,
       title: "Question on reviewed task",
-      status: "in_review",
+      status: "ready_for_review",
       workMode: "standard",
       reviewPolicy: "human_only",
       assigneeAgentId: binding.agentId,
@@ -766,7 +766,7 @@ describe("PaperclipRunnerToolAuthority", () => {
       .from(issues)
       .where(eq(issues.id, binding.issueId));
     expect(task).toMatchObject({
-      status: "in_review",
+      status: "ready_for_review",
       reviewPolicy: "human_only",
       assigneeAgentId: binding.agentId,
       executionRunId: binding.runId,
@@ -798,7 +798,7 @@ describe("PaperclipRunnerToolAuthority", () => {
       issueNumber: 1,
       identifier: "FAC-1",
       title: "Must not cross the approval boundary",
-      status: "todo",
+      status: "up_next",
     });
     await db.insert(approvals).values({
       id: approvalId,
@@ -1208,7 +1208,7 @@ describe("PaperclipRunnerToolAuthority", () => {
       disposition: "applied",
       task: {
         parentId: issueId,
-        status: "todo",
+        status: "up_next",
         assigneeActorId: agentId,
       },
     });
@@ -1259,7 +1259,7 @@ describe("PaperclipRunnerToolAuthority", () => {
     });
 
     await issueService(db).update(prerequisiteId, {
-      status: "done",
+      status: "complete",
       actorAgentId: agentId,
     });
     await expect(
@@ -1274,7 +1274,7 @@ describe("PaperclipRunnerToolAuthority", () => {
       }),
     ).resolves.toMatchObject({
       disposition: "applied",
-      task: { parentId: issueId, status: "todo", assigneeActorId: agentId },
+      task: { parentId: issueId, status: "up_next", assigneeActorId: agentId },
       scheduledWakeIds: [expect.any(String)],
     });
     expect(wakes).toHaveLength(2);
@@ -1365,7 +1365,7 @@ describe("PaperclipRunnerToolAuthority", () => {
       issueNumber: 1,
       identifier: "FGN-1",
       title: "Foreign blocker",
-      status: "todo",
+      status: "up_next",
     });
     await expect(
       retryAuthority.execute({

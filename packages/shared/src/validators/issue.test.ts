@@ -17,12 +17,17 @@ import { createAgentSchema } from "./agent.js";
 
 describe("issue validators", () => {
   it("retains an optional nonnegative integer version for prepared-task promotion", () => {
-    expect(updateIssueSchema.parse({ status: "todo", expectedStatusVersion: 0 }).expectedStatusVersion).toBe(0);
+    expect(updateIssueSchema.parse({ status: "up_next", expectedStatusVersion: 0 }).expectedStatusVersion).toBe(0);
     expect(updateIssueSchema.parse({}).expectedStatusVersion).toBeUndefined();
     for (const version of [-1, 0.5, null, "0"]) {
-      expect(updateIssueSchema.safeParse({ status: "todo", expectedStatusVersion: version }).success).toBe(false);
+      expect(updateIssueSchema.safeParse({ status: "up_next", expectedStatusVersion: version }).success).toBe(false);
     }
   });
+  it.each(["backlog", "todo", "in_review", "done"])("rejects the retired task status %s on create and update", status => {
+    expect(createIssueSchema.safeParse({ title: "Task", status }).success).toBe(false);
+    expect(updateIssueSchema.safeParse({ status }).success).toBe(false);
+  });
+
   it("preserves the exact expected execution policy snapshot without defaults", () => {
     const snapshot = { mode: "normal", stages: [], monitor: { nextCheckAt: "2026-10-10T12:00:00Z" } };
     expect(updateIssueSchema.parse({ expectedExecutionPolicy: snapshot }).expectedExecutionPolicy).toEqual(snapshot);
@@ -217,7 +222,7 @@ describe("issue validators", () => {
     expect(
       createIssueSchema.safeParse({
         title: "Invalid descriptor status",
-        status: "todo",
+        status: "up_next",
         unblockDescriptor: { owner: "board", action: "Review" },
       }).success,
     ).toBe(false);
@@ -300,11 +305,11 @@ describe("issue validators", () => {
     expect(
       resolveIssueRecoveryActionSchema.parse({
         outcome: "false_positive",
-        sourceIssueStatus: "in_review",
+        sourceIssueStatus: "ready_for_review",
       }),
     ).toMatchObject({
       outcome: "false_positive",
-      sourceIssueStatus: "in_review",
+      sourceIssueStatus: "ready_for_review",
     });
 
     expect(
@@ -321,26 +326,26 @@ describe("issue validators", () => {
     ).toBe(false);
   });
 
-  it("allows restored recovery resolutions to return the source issue to todo", () => {
+  it("allows restored recovery resolutions to return the source issue to up_next", () => {
     expect(
       resolveIssueRecoveryActionSchema.parse({
         outcome: "restored",
-        sourceIssueStatus: "todo",
+        sourceIssueStatus: "up_next",
       }),
     ).toMatchObject({
       outcome: "restored",
-      sourceIssueStatus: "todo",
+      sourceIssueStatus: "up_next",
     });
 
     expect(
       resolveIssueRecoveryActionSchema.safeParse({
         outcome: "false_positive",
-        sourceIssueStatus: "todo",
+        sourceIssueStatus: "up_next",
       }).success,
     ).toBe(false);
   });
 
-  it.each(["backlog", "in_progress", "blocked", "cancelled"])("requires workspace evidence to record a repair at unchanged %s status", sourceIssueStatus => {
+  it.each(["inbox", "in_progress", "blocked", "cancelled"])("requires workspace evidence to record a repair at unchanged %s status", sourceIssueStatus => {
     const input = { outcome: "restored", sourceIssueStatus };
     expect(resolveIssueRecoveryActionSchema.safeParse(input).success).toBe(false);
     expect(resolveIssueRecoveryActionSchema.safeParse({ ...input, executionReconciliation: {
@@ -358,11 +363,11 @@ describe("issue validators", () => {
     expect(
       resolveIssueRecoveryActionSchema.parse({
         outcome: "cancelled",
-        sourceIssueStatus: "in_review",
+        sourceIssueStatus: "ready_for_review",
       }),
     ).toMatchObject({
       outcome: "cancelled",
-      sourceIssueStatus: "in_review",
+      sourceIssueStatus: "ready_for_review",
     });
 
     expect(
@@ -510,23 +515,23 @@ describe("issue validators", () => {
     expect(parsed.requestDepth).toBe(MAX_ISSUE_REQUEST_DEPTH);
   });
 
-  it("defaults omitted create status to todo when an assignee is present", () => {
+  it("defaults omitted create status to up_next when an assignee is present", () => {
     expect(
       createIssueSchema.parse({
         title: "Assigned work",
         assigneeAgentId: "22222222-2222-4222-8222-222222222222",
       }).status,
-    ).toBe("todo");
+    ).toBe("up_next");
     expect(createIssueSchema.parse({ title: "Unassigned work" }).status).toBe(
-      "backlog",
+      "inbox",
     );
     expect(
       createIssueSchema.parse({
         title: "Deliberately parked",
         assigneeAgentId: "22222222-2222-4222-8222-222222222222",
-        status: "backlog",
+        status: "inbox",
       }).status,
-    ).toBe("backlog");
+    ).toBe("inbox");
   });
 
   it("defaults issue work mode to standard and accepts ask, planning, and skill_test", () => {
@@ -599,7 +604,7 @@ describe("issue validators", () => {
         id: "22222222-2222-4222-8222-222222222222",
         identifier: "PAP-2",
         title: "Unassigned leaf",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: null,
         assigneeUserId: null,

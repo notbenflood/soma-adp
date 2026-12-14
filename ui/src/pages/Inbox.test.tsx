@@ -214,7 +214,7 @@ function createIssue(overrides: Partial<Issue> = {}): Issue {
     parentId: null,
     title: "Inbox item",
     description: null,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     reviewPolicy: null,
     assigneeAgentId: null,
@@ -451,11 +451,11 @@ describe("Inbox toolbar", () => {
     routerMock.location.pathname = "/inbox/mine";
     apiMocks.experimentalSettings.mockResolvedValue({ enableIsolatedWorkspaces: false });
     apiMocks.issuesList.mockResolvedValue([
-      createIssue({ id: "root", identifier: "PAP-1", title: "Shared view root", status: "todo" }),
-      createIssue({ id: "child", identifier: "PAP-2", title: "Shared view child", parentId: "root", status: "todo" }),
-      createIssue({ id: "done", identifier: "PAP-3", title: "Shared view done", status: "done" }),
+      createIssue({ id: "root", identifier: "PAP-1", title: "Shared view root", status: "up_next" }),
+      createIssue({ id: "child", identifier: "PAP-2", title: "Shared view child", parentId: "root", status: "up_next" }),
+      createIssue({ id: "complete", identifier: "PAP-3", title: "Shared view done", status: "complete" }),
     ]);
-    saveSharedTaskView("company-1", { filters: { statuses: ["todo"], showChildTasks: false }, groupBy: "status" });
+    saveSharedTaskView("company-1", { filters: { statuses: ["up_next"], showChildTasks: false }, groupBy: "status" });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const root = createRoot(container);
     try {
@@ -472,7 +472,7 @@ describe("Inbox toolbar", () => {
       expect(priority).toBeDefined();
       await act(async () => priority!.click());
       expect(loadSharedTaskView("company-1").groupBy).toBe("priority");
-      expect(loadSharedTaskView("company-1").filters?.statuses).toEqual(["todo"]);
+      expect(loadSharedTaskView("company-1").filters?.statuses).toEqual(["up_next"]);
 
       await act(async () => saveSharedTaskView("company-1", { filters: { showChildTasks: true } }));
       await vi.waitFor(() => expect(container.textContent).toContain("Shared view child"));

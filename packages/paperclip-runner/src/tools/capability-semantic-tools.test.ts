@@ -65,7 +65,7 @@ async function runtimeFor(options: {
         identifier: "MCK-1",
         title: "Tool boundary fixture",
         description: "Protected task details",
-        status: "todo",
+        status: "up_next",
         priority: "high",
         workMode: options.workMode ?? "standard",
         parentId: null,
@@ -297,7 +297,7 @@ describe("Capability exposure and authorization", () => {
     })).toMatchObject({ ok: true });
 
     expect(adapter.snapshot()).toMatchObject({
-      tasks: [{ status: "in_review" }],
+      tasks: [{ status: "ready_for_review" }],
       documents: [{ key: "plan", revisions: [{ body: "# Semantic plan" }] }],
       interactions: [{ kind: "confirmation", status: "pending" }],
       artifacts: [{ filename: "report.json" }],
@@ -327,7 +327,7 @@ describe("Capability exposure and authorization", () => {
       error: { code: "operation_unsupported", reason: "mock_operation_rejected" },
     });
     expect(adapter.snapshot()).toMatchObject({
-      tasks: [{ status: "in_review" }],
+      tasks: [{ status: "ready_for_review" }],
       interactions: [{ status: "pending" }],
       comments: [],
     });

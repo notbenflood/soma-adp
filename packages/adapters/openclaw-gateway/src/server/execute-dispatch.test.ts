@@ -139,7 +139,7 @@ describe("openclaw_gateway execute dispatch boundary", () => {
     expect(prompt).toContain("X-Paperclip-Run-Id");
     expect(prompt).not.toContain("Execution contract:");
     expect(prompt).not.toContain("Create child issues");
-    expect(prompt).not.toContain('"status":"done"');
+    expect(prompt).not.toContain('"status":"complete"');
     expect(prompt).not.toContain("GET /api/issues/{issueId}/comments");
   });
 

@@ -41,7 +41,7 @@ it("keeps a pinned Worker checkpoint and Manager verdict after profile role chan
       action: "accept", requestId: randomUUID(), expectedStatusVersion: review.statusVersion,
       submissionActivityId: review.submission.activityId,
     },
-  }))).toMatchObject({ status: "done" });
+  }))).toMatchObject({ status: "complete" });
 });
 
 it.each([
@@ -76,7 +76,7 @@ it.each([
 
   const firstReview = ok(await fixture.request("GET", reviewPath));
   expect(firstReview).toMatchObject({
-    status: "in_review",
+    status: "ready_for_review",
     submission: { activityId: expect.any(String), assignmentRevisionId, plan, evidenceRevisionIds: first?.evidenceRevisionIds, agentId: engineer.id },
   });
   const firstManagerTurn = checkpointTurn(fixture, manager.id, "review", child.id, firstReview.submission.activityId);
@@ -110,7 +110,7 @@ it.each([
   const start = ok(await fixture.request("POST", reviewPath, {
     actor: managerActor, body: { action: "start", requestId: randomUUID(), ...firstReceipt },
   }));
-  expect(start).toMatchObject({ status: "in_review", statusVersion: firstReview.statusVersion });
+  expect(start).toMatchObject({ status: "ready_for_review", statusVersion: firstReview.statusVersion });
   expect((await fixture.issue(root.id)).status).toBe(parentStatusBeforeReview);
 
   const correctionRequest = {
@@ -133,7 +133,7 @@ it.each([
 
   const secondReview = ok(await fixture.request("GET", reviewPath));
   expect(secondReview).toMatchObject({
-    status: "in_review",
+    status: "ready_for_review",
     submission: { assignmentRevisionId, plan, runId: correctedTurn.runId, evidenceRevisionIds: replacement?.evidenceRevisionIds },
   });
   expect(secondReview.submission.activityId).not.toEqual(firstReceipt.submissionActivityId);
@@ -157,7 +157,7 @@ it.each([
   };
   const verdictActor = fixture.actorFor(secondManagerTurn);
   const verdict = ok(await fixture.request("POST", reviewPath, { actor: verdictActor, body: verdictBody }));
-  expect(verdict).toMatchObject({ status: "done", submissionActivityId: secondReview.submission.activityId });
+  expect(verdict).toMatchObject({ status: "complete", submissionActivityId: secondReview.submission.activityId });
   expect(ok(await fixture.request("POST", reviewPath, { actor: verdictActor, body: verdictBody }))).toEqual(verdict);
   await fixture.drain();
 
@@ -167,7 +167,7 @@ it.each([
   }]);
   expect(fixture.turns.filter(turn => turn.agent.id === manager.id)).toHaveLength(managerTurnsBefore + 2);
   expect(fixture.turns.filter(turn => turn.agent.id === engineer.id)).toHaveLength(2);
-  expect(await fixture.issue(child.id)).toMatchObject({ assigneeAgentId: engineer.id, parentId: root.id, status: "done" });
+  expect(await fixture.issue(child.id)).toMatchObject({ assigneeAgentId: engineer.id, parentId: root.id, status: "complete" });
 });
 
 it("delivers one review while a sibling is active and fences concurrent and stale submissions", async () => {
@@ -182,7 +182,7 @@ it("delivers one review while a sibling is active and fences concurrent and stal
     sourceActor = fixture.actorFor(turn);
     const evidence = await writeEvidence(fixture, child.id, sourceActor, "first");
     submission = {
-      status: "in_review",
+      status: "ready_for_review",
       submission: { expectedStatusVersion: (await fixture.issue(child.id)).statusVersion, assignmentRevisionId,
         evidenceRevisionIds: evidence.evidenceRevisionIds, artifactRevisionId: evidence.artifact, checks: evidence.checks },
     };
@@ -217,7 +217,7 @@ it("delivers one review while a sibling is active and fences concurrent and stal
   expect(await fixture.events(companyId, child.id, "issue.result_ready")).toHaveLength(1);
   expect(await fixture.events(companyId, child.id, "issue.result_accepted")).toEqual([]);
   expect(fixture.turns.filter(turn => turn.agent.id === manager.id)).toHaveLength(managerTurnsBefore + 1);
-  expect(await fixture.issue(child.id)).toMatchObject({ status: "in_review", parentId: root.id });
+  expect(await fixture.issue(child.id)).toMatchObject({ status: "ready_for_review", parentId: root.id });
 });
 
 it.each(["question", "approval"] as const)("keeps progress and a pending %s out of the parent checkpoint channel", async gate => {
@@ -309,6 +309,6 @@ it("preserves the existing dependency rule across workspace finalization", async
 
   await fixture.db.insert(workspaceOperations).values({ ...operation, phase: "workspace_finalize", status: "succeeded" });
   expect(await readiness()).toMatchObject({ isDependencyReady: true, pendingFinalizeBlockerIssueIds: [] });
-  expect((await fixture.issue(child.id)).status).toBe("in_review");
-  expect(ok(await accept())).toMatchObject({ status: "done", submissionActivityId: review.submission.activityId });
+  expect((await fixture.issue(child.id)).status).toBe("ready_for_review");
+  expect(ok(await accept())).toMatchObject({ status: "complete", submissionActivityId: review.submission.activityId });
 });

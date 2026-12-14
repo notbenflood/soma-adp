@@ -224,7 +224,7 @@ export function classifyIssueReviewPaths(
   input: IssueGraphLivenessInput,
   issue: IssueLivenessIssueInput,
 ): IssueReviewPathFact[] {
-  if (issue.status !== "in_review") return [];
+  if (issue.status !== "ready_for_review") return [];
   const nowMs = readDateMs(input.now ?? new Date()) ?? Date.now();
   const agentsById = new Map(input.agents.map((agent) => [agent.id, agent]));
   const paths: IssueReviewPathFact[] = [];
@@ -385,7 +385,7 @@ function ownerCandidatesForRecoveryIssue(
   const candidates: IssueLivenessOwnerCandidate[] = [];
   const seen = new Set<string>();
 
-  if (options.includeStalledAssignee && issue.status !== "cancelled" && issue.status !== "done") {
+  if (options.includeStalledAssignee && issue.status !== "cancelled" && issue.status !== "complete") {
     addOwnerCandidate(
       candidates,
       seen,
@@ -508,7 +508,7 @@ export function classifyIssueGraphLiveness(input: IssueGraphLivenessInput): Issu
       blocked &&
       blocker.companyId === relation.companyId &&
       blocked.companyId === relation.companyId &&
-      blocker.status !== "done" && !blocker.resultAvailable &&
+      blocker.status !== "complete" && !blocker.resultAvailable &&
       blocker.status !== "cancelled" &&
       blocked.status === "blocked"
     ) {
@@ -540,7 +540,7 @@ export function classifyIssueGraphLiveness(input: IssueGraphLivenessInput): Issu
     reviewIssue: IssueLivenessIssueInput,
     dependencyPath: IssueLivenessIssueInput[],
   ): IssueLivenessFinding | null {
-    if (reviewIssue.status !== "in_review") return null;
+    if (reviewIssue.status !== "ready_for_review") return null;
     if (classifyIssueReviewPaths(input, reviewIssue).length > 0) return null;
 
     const ownerCandidates = ownerCandidatesForRecoveryIssue(reviewIssue, input.agents, agentsById, {
@@ -600,7 +600,7 @@ export function classifyIssueGraphLiveness(input: IssueGraphLivenessInput): Issu
       recommendedOwnerCandidateAgentIds: ownerCandidates.map((candidate) => candidate.agentId),
       recommendedOwnerCandidates: ownerCandidates,
       recommendedAction:
-        `Review ${issueLabel(reviewIssue)} and make the next action explicit: add a reviewer/interaction, return it to active work with a change request, mark it done if accepted, or open a bounded recovery issue.`,
+        `Review ${issueLabel(reviewIssue)} and make the next action explicit: add a reviewer/interaction, return it to active work with a change request, mark it Complete if accepted, or open a bounded recovery issue.`,
       blockerIssueId: reviewIssue.id,
     });
   }
@@ -631,21 +631,21 @@ export function classifyIssueGraphLiveness(input: IssueGraphLivenessInput): Issu
 
     if (hasExplicitWaitingPath(blocker)) return null;
 
-    if (blocker.status === "in_review") {
+    if (blocker.status === "ready_for_review") {
       return reviewFinding(source, blocker, dependencyPath);
     }
 
-    if (blocker.status === "backlog" && blocker.assigneeAgentId) {
+    if (blocker.status === "inbox" && blocker.assigneeAgentId) {
       return finding({
         issue: source,
         state: "blocked_by_assigned_backlog_issue",
-        reason: `${issueLabel(source)} is blocked by assigned backlog issue ${issueLabel(blocker)} with no wake, active run, human owner, interaction, approval, monitor, or recovery issue owning the next action.`,
+        reason: `${issueLabel(source)} is blocked by assigned inbox issue ${issueLabel(blocker)} with no wake, active run, human owner, interaction, approval, monitor, or recovery issue owning the next action.`,
         dependencyPath,
         recoveryIssue: blocker,
         recommendedOwnerCandidateAgentIds: ownerCandidates.map((candidate) => candidate.agentId),
         recommendedOwnerCandidates: ownerCandidates,
         recommendedAction:
-          `Review ${issueLabel(blocker)} and either move it to todo so the assignee wakes, assign a human owner or interaction if it is intentionally parked, or remove it from ${issueLabel(source)}'s blockers if it is no longer required.`,
+          `Review ${issueLabel(blocker)} and either move it to up_next so the assignee wakes, assign a human owner or interaction if it is intentionally parked, or remove it from ${issueLabel(source)}'s blockers if it is no longer required.`,
         blockerIssueId: blocker.id,
       });
     }
@@ -704,7 +704,7 @@ export function classifyIssueGraphLiveness(input: IssueGraphLivenessInput): Issu
     for (const relation of relations) {
       if (relation.companyId !== current.companyId || relation.companyId !== source.companyId) continue;
       const blocker = issuesById.get(relation.blockerIssueId);
-      if (!blocker || blocker.companyId !== source.companyId || blocker.status === "done" || blocker.resultAvailable) continue;
+      if (!blocker || blocker.companyId !== source.companyId || blocker.status === "complete" || blocker.resultAvailable) continue;
       const path = [...dependencyPath, blocker];
 
       if (blocker.status === "blocked") {
@@ -724,10 +724,10 @@ export function classifyIssueGraphLiveness(input: IssueGraphLivenessInput): Issu
     const hasUnresolvedBlockerEdge = (blockersByBlockedIssueId.get(issue.id) ?? []).some((relation) => {
       if (relation.companyId !== issue.companyId) return false;
       const blocker = issuesById.get(relation.blockerIssueId);
-      return Boolean(blocker && blocker.companyId === issue.companyId && blocker.status !== "done" && !blocker.resultAvailable);
+      return Boolean(blocker && blocker.companyId === issue.companyId && blocker.status !== "complete" && !blocker.resultAvailable);
     });
     const shouldInspectBlockedChain = issue.status === "blocked" || (
-      issue.status !== "done" &&
+      issue.status !== "complete" &&
       issue.status !== "cancelled" &&
       Boolean(issue.assigneeAgentId) &&
       hasUnresolvedBlockerEdge
@@ -740,7 +740,7 @@ export function classifyIssueGraphLiveness(input: IssueGraphLivenessInput): Issu
       if (chainFinding) findings.push(chainFinding);
     }
 
-    if (issue.status === "in_review" && !chainFinding && !unresolvedBlockers.has(issue.id)) {
+    if (issue.status === "ready_for_review" && !chainFinding && !unresolvedBlockers.has(issue.id)) {
       const review = reviewFinding(issue, issue, [issue]);
       if (review) findings.push(review);
     }

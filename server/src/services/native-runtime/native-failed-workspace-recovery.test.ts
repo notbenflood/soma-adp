@@ -230,7 +230,7 @@ const support = externalUrl ? { supported: true } : await getEmbeddedPostgresTes
   it("records verified file repair without retrying the native run or changing its task", async () => {
     const f = await seed();
     // Ownership is permanent once set; mark the task done without clearing its original owner.
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, f.issueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, f.issueId));
     await preserveNativeFailedWorkspace(db, f.run);
     const lease = await readLease(f.lease.id);
     await settleStopOnlyCleanup(db, lease, { attemptId: String(lease.metadata?.pendingCleanupAttemptId),
@@ -243,7 +243,7 @@ const support = externalUrl ? { supported: true } : await getEmbeddedPostgresTes
       agentId: null, sourceRunId: f.runId, decision, workspaceRepairOnly: true });
     await markExecutionReconciliation(db, action!, decision, "board-operator", undefined, { workspaceRepairOnly: true });
     expect(await getExecutionBlocker(db, f.companyId, f.issueId)).toBeNull();
-    expect(await db.select().from(issues).where(eq(issues.id, f.issueId))).toMatchObject([{ status: "done", assigneeAgentId: f.agentId }]);
+    expect(await db.select().from(issues).where(eq(issues.id, f.issueId))).toMatchObject([{ status: "complete", assigneeAgentId: f.agentId }]);
     expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.companyId, f.companyId))).toHaveLength(1);
     expect(await actions(f.issueId)).toMatchObject([{ evidence: { continuationDelivery: "not_requested" } }]);
   });

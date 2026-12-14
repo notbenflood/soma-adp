@@ -2350,7 +2350,7 @@ export async function createOperationIssue(ctx: PluginContext, input: OperationI
     projectId: managedProject.projectId ?? undefined,
     title,
     description: operationPromptWithSpaceContext(operationContext),
-    status: "todo",
+    status: "up_next",
     priority: input.operationType === "query" ? "medium" : "low",
     assigneeAgentId: assignableAgentId,
     billingCode: operationBillingCode(wikiId, space),
@@ -3007,7 +3007,7 @@ function hasRiskSignal(value: string): boolean {
 
 function hasDurableSignal(bundle: PaperclipSourceBundle, issues: Issue[]): boolean {
   if (bundle.sourceRefs.some((ref) => ref.kind === "document" || ref.kind === "comment")) return true;
-  if (issues.some((issue) => issue.status !== "todo" || issueDescription(issue).length > 0)) return true;
+  if (issues.some((issue) => issue.status !== "up_next" || issueDescription(issue).length > 0)) return true;
   return /\b(decision|approved|implemented|completed|blocked|risk|artifact|plan|handoff|merged|fixed)\b/i.test(bundle.markdown);
 }
 
@@ -3021,12 +3021,12 @@ function standupPageContents(input: {
 }): string {
   const currentAsOf = input.bundle.sourceWindowEnd ?? new Date().toISOString();
   const title = input.project?.name ?? input.rootIssue?.title ?? "Paperclip Project";
-  const activeIssues = input.issues.filter((issue) => !["done", "cancelled"].includes(issue.status));
+  const activeIssues = input.issues.filter((issue) => !["complete", "cancelled"].includes(issue.status));
   const recentlyChanged = [...input.issues]
     .sort((a, b) => (isoString(b.updatedAt) ?? "").localeCompare(isoString(a.updatedAt) ?? ""))
     .slice(0, 6);
-  const completedIssues = recentlyChanged.filter((issue) => issue.status === "done");
-  const advancedIssues = recentlyChanged.filter((issue) => issue.status !== "done" && issue.status !== "cancelled");
+  const completedIssues = recentlyChanged.filter((issue) => issue.status === "complete");
+  const advancedIssues = recentlyChanged.filter((issue) => issue.status !== "complete" && issue.status !== "cancelled");
   const decisionIssues = input.issues.filter((issue) => hasDecisionSignal(`${issue.title}\n${issueDescription(issue)}`)).slice(0, 6);
   const riskIssues = input.issues.filter((issue) => issue.status === "blocked" || hasRiskSignal(`${issue.title}\n${issueDescription(issue)}`)).slice(0, 6);
   const nextActionIssues = activeIssues.slice(0, 6);
@@ -3093,7 +3093,7 @@ function projectPageContents(input: {
   const currentAsOf = input.bundle.sourceWindowEnd ?? new Date().toISOString();
   const title = input.project?.name ?? input.rootIssue?.title ?? "Paperclip Project";
   const description = input.project?.description?.trim() || input.rootIssue?.description?.trim() || "";
-  const activeIssues = input.issues.filter((issue) => !["done", "cancelled"].includes(issue.status));
+  const activeIssues = input.issues.filter((issue) => !["complete", "cancelled"].includes(issue.status));
   const recentIssues = [...input.issues]
     .sort((a, b) => (isoString(b.updatedAt) ?? "").localeCompare(isoString(a.updatedAt) ?? ""))
     .slice(0, 8);
@@ -3955,7 +3955,7 @@ export async function startWikiQuerySession(ctx: PluginContext, input: QuerySess
         );
         void ctx.issues.update(
           operation.issue.id,
-          { status: event.eventType === "done" ? "done" : "blocked", originRunId: event.runId },
+          { status: event.eventType === "done" ? "complete" : "blocked", originRunId: event.runId },
           input.companyId,
         );
       }
@@ -4028,7 +4028,7 @@ export async function fileQueryAnswerAsPage(ctx: PluginContext, input: FileQuery
     affectedPages: [affectedPage],
     metadata: { querySessionId: input.querySessionId ?? null },
   });
-  await ctx.issues.update(operation.issue.id, { status: "done" }, input.companyId);
+  await ctx.issues.update(operation.issue.id, { status: "complete" }, input.companyId);
   await ctx.issues.createComment(
     operation.issue.id,
     `Filed query answer as \`${path}\`.`,

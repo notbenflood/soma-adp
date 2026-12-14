@@ -1114,7 +1114,7 @@ describe("TaskChatComposer", () => {
     renderComposer({
       onAdd: onAdd,
       workMode: "standard",
-      issueStatus: "done",
+      issueStatus: "complete",
       currentAssigneeValue: "agent:a1",
     });
 

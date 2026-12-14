@@ -13,7 +13,7 @@ function recording() {
     skillRequestText: `${scenario.prompt}\nUse /${scenario.skillKey}`,
   };
   const final: ContextIntegrityCheckpoint = {
-    ...initial, phase: "final", issue: { ...initial.issue, status: "done" },
+    ...initial, phase: "final", issue: { ...initial.issue, status: "complete" },
     documents: [{ key: "report", body: `Requested ${scenario.marker}`, latestRevisionId: "revision", latestRevisionNumber: 1 }],
     comments: [{ authorAgentId: "agent", body: "Saved [report](/DOC/issues/DOC-1#document-report)." }],
     runs: [{ id: "run", status: "succeeded" }],

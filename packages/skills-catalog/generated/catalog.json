@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "packageName": "@soma-adp/skills-catalog",
   "packageVersion": "0.3.1",
-  "generatedAt": "2026-12-13T21:50:07.971Z",
+  "generatedAt": "2026-12-14T00:25:52.776Z",
   "skills": [
     {
       "id": "soma-adp:bundled:docs:doc-maintenance",
@@ -67,11 +67,11 @@
         {
           "path": "SKILL.md",
           "kind": "skill",
-          "sizeBytes": 4042,
-          "sha256": "df5bdc8bf5e017b7ba5f70a4b5323fad51d0c323278f386580f26cf43ad09160"
+          "sizeBytes": 4095,
+          "sha256": "a7d4eaf638ec008450a26c48204ec3ba12153c9bf7d64cedc2f6fd4f37f21033"
         }
       ],
-      "contentHash": "sha256:88dc13560371fb364963782cb4f6eeb4090fcde92ee3774479428ed6b90e11c1"
+      "contentHash": "sha256:c90249bc5f3dfa4169e5ab0b078400be782b662be759e3c1401b0c85b4a5eee6"
     },
     {
       "id": "soma-adp:bundled:paperclip-operations:reflection-coach",
@@ -102,11 +102,11 @@
         {
           "path": "SKILL.md",
           "kind": "skill",
-          "sizeBytes": 12028,
-          "sha256": "083d5fa8dc43c3ce7747e89c1afb6f6f42d0603a31808bffc5f8e56735f2d865"
+          "sizeBytes": 12046,
+          "sha256": "ee93e0c1fe5073a00db8b5d944d757e8e0e357d0946e4d1b970c2e002f2af4bd"
         }
       ],
-      "contentHash": "sha256:f2592d81f616628a3eba92636616424f2eed82ec22bb504240a58f6be115e407"
+      "contentHash": "sha256:025860987411313811ba89c05f76fdc657e9f1615579da3f4d29bd680c28bbdf"
     },
     {
       "id": "soma-adp:bundled:paperclip-operations:status-card-query",
@@ -137,11 +137,11 @@
         {
           "path": "SKILL.md",
           "kind": "skill",
-          "sizeBytes": 6362,
-          "sha256": "8afac463aae5e0db6d4bae7a9280b6f1e7b1b8bedff25b816aba37d6bcaf4a4e"
+          "sizeBytes": 6369,
+          "sha256": "6ef61989e3677e661e123edf40c7bc87c269eb67e93f7c47870066346d1de46a"
         }
       ],
-      "contentHash": "sha256:3295d5ff01db5f79fb5c606244b140551bdeb4feafeb73a8b05c878507fd9679"
+      "contentHash": "sha256:0ff53a96cf5d9454b199ba756095575f3ba957f64d9a17215af8053c3163cbd5"
     },
     {
       "id": "soma-adp:bundled:paperclip-operations:summarize-status",
@@ -172,11 +172,11 @@
         {
           "path": "SKILL.md",
           "kind": "skill",
-          "sizeBytes": 8877,
-          "sha256": "4cb3d177f5d16e3cc2052d2f80e7fb245ab95e79c1e947abdc84cd4ee3d8c61e"
+          "sizeBytes": 8884,
+          "sha256": "a0a3bd0c86bf7051ed8274e9171eb46416bd42f980d876f0e178f9dedfff1571"
         }
       ],
-      "contentHash": "sha256:3e49ee2b8d83d1371fb0f59197bb96c46b64f722540405f46d4a5a756fbe1b89"
+      "contentHash": "sha256:530a833257dfabf0c9650bb4bf8005b5fa47f1340d14b87bbb590804ade87aa7"
     },
     {
       "id": "soma-adp:bundled:paperclip-operations:task-planning",
@@ -409,11 +409,11 @@
         {
           "path": "SKILL.md",
           "kind": "skill",
-          "sizeBytes": 3970,
-          "sha256": "f498ec4ebb1779dea37adeb1db8a8b22316282798e35ee02e2fc5ff627d7e261"
+          "sizeBytes": 3981,
+          "sha256": "228cc2f67c7a2a10cd2daf3713f071aa2e9a8dc7b01ee0e515702d39e476d035"
         }
       ],
-      "contentHash": "sha256:90f278c89aa0711be150c1cd2456ca25620d02f36995b113ca9837d756a37f6c"
+      "contentHash": "sha256:d1a386a99fed97642f183b260c32e5dfe6f2456072920d38c2cf46407bab2e78"
     },
     {
       "id": "soma-adp:optional:browser:agent-browser",
@@ -479,11 +479,11 @@
         {
           "path": "SKILL.md",
           "kind": "skill",
-          "sizeBytes": 6945,
-          "sha256": "d745cca96350518fabae14f5c407d779e1df2c5d091b5b4a5c55bb888b569e5f"
+          "sizeBytes": 6959,
+          "sha256": "f59c51c310609b86af47c51a482055a62cdc6e20aa83364c7bf5d8484e89bece"
         }
       ],
-      "contentHash": "sha256:efe8ea89b552df95222609867c9c75f1b40e16f457d34e7e4a124f54daa33efa"
+      "contentHash": "sha256:7a26e9f97aaaca8135716eb474a5f31c870a4d11cd045c7c8b336739ed346f8e"
     },
     {
       "id": "soma-adp:optional:content:simplified-english",
@@ -628,8 +628,8 @@
         {
           "path": "SKILL.md",
           "kind": "skill",
-          "sizeBytes": 12409,
-          "sha256": "5278d288a0cbfe10fdda4ef3d99cf61e6ed068f4b6c1282406b0e001c9f45253"
+          "sizeBytes": 12427,
+          "sha256": "a597cb5f457a6ce9484679dfe0be3c91900f418ec73953a83c64b04bf8b3c4cc"
         },
         {
           "path": "examples/notion-mcp-research-gate.md",
@@ -638,7 +638,7 @@
           "sha256": "944b13ac67c06c65643eb236e856f1479106749861535648d29334f84cf1b50b"
         }
       ],
-      "contentHash": "sha256:84f2a28d7d004393719684f2b435e5ee01ddc58591e0dfeb73d72c7605db7f49"
+      "contentHash": "sha256:fbff33c1d410172187c7399afd788bb32074827fa9ed121d1405ad70e322d1dd"
     }
   ]
 }

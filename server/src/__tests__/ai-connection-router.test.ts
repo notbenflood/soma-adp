@@ -331,7 +331,7 @@ describe("durable, authorized connection routing", () => {
     await instanceSettingsService(db).updateExperimental({ enableAiConnectionRouters: true, enableWorktreeRunExecution: true });
     const pool = await makePool({ members: [members[1]!] });
     const [agent] = await db.insert(agents).values({ companyId, name: "Quota fixture", adapterType: "claude_local", adapterConfig: { cwd: home, engine: "cli" }, runtimeConfig: { aiConnection: { mode: "router", connectionId: pool.id }, heartbeat: { enabled: false } } }).returning();
-    const [issue] = await db.insert(issues).values({ companyId, title: "Quota fixture", status: "todo", assigneeAgentId: agent!.id, responsibleUserId: "alice", createdByUserId: "alice" }).returning();
+    const [issue] = await db.insert(issues).values({ companyId, title: "Quota fixture", status: "up_next", assigneeAgentId: agent!.id, responsibleUserId: "alice", createdByUserId: "alice" }).returning();
     const pinned = await resolve(pool.id, issue!.id, { agentId: agent!.id, adapterType: "claude_local" });
     await service().save(pluginKey, { companyId, id: pool.id, expectedRevision: pool.revision, config: { name: pool.name, enabled: true, mode: "usage_aware", thresholdPercent: 90, members: [members[1]!] } }, "alice");
     const execute = vi.fn(); registerServerAdapter({ ...getServerAdapter("claude_local"), execute });
@@ -368,7 +368,7 @@ describe("durable, authorized connection routing", () => {
     await instanceSettingsService(db).updateExperimental({ enableAiConnectionRouters: true, enableWorktreeRunExecution: true });
     const pool = await makePool({ members: [members[1]!] });
     const [agent] = await db.insert(agents).values({ companyId, name: "Unexpected router failure", adapterType: "claude_local", adapterConfig: { cwd: home, engine: "cli" }, runtimeConfig: { aiConnection: { mode: "router", connectionId: pool.id }, heartbeat: { enabled: false } } }).returning();
-    const [issue] = await db.insert(issues).values({ companyId, title: "Router failure fixture", status: "todo", assigneeAgentId: agent!.id, responsibleUserId: "alice", createdByUserId: "alice" }).returning();
+    const [issue] = await db.insert(issues).values({ companyId, title: "Router failure fixture", status: "up_next", assigneeAgentId: agent!.id, responsibleUserId: "alice", createdByUserId: "alice" }).returning();
     const execute = vi.fn(); registerServerAdapter({ ...getServerAdapter("claude_local"), execute });
     proposal.mockRejectedValueOnce(new Error("Synthetic unexpected router policy failure"));
     const heartbeat = heartbeatService(db, { pluginWorkerManager: worker, runtimeEnv: {} });
@@ -469,7 +469,7 @@ describe("durable, authorized connection routing", () => {
     const heartbeat = heartbeatService(db, { pluginWorkerManager: worker, runtimeEnv: {},
       beforeNativeRuntimeSelection: beforeNative,
       nativeSessionBackendFactory: () => { throw new Error("Unexpected provider start"); } });
-    const [issue] = await db.insert(issues).values({ companyId, title: "Healthy routed task", status: "todo",
+    const [issue] = await db.insert(issues).values({ companyId, title: "Healthy routed task", status: "up_next",
       assigneeAgentId: agent.id, responsibleUserId: "alice", createdByUserId: "alice" }).returning();
     try {
       const run = await heartbeat.wakeup(agent.id, { source: "assignment", reason: "issue_assigned", triggerDetail: "system",

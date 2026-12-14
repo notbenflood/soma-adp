@@ -421,7 +421,7 @@ test("task toasts follow personal involvement in multiplayer", async ({ browser,
     const session = await sessionJsonRequest<{ user: { id: string } }>(page, `${BASE}/api/auth/get-session`);
     const viewerId = session.json!.user.id;
     const task = await sessionJsonRequest<{ id: string; identifier: string }>(other.page, `${BASE}/api/companies/${company.id}/issues`, {
-      method: "POST", data: { title: "Another person's task", status: "backlog" },
+      method: "POST", data: { title: "Another person's task", status: "inbox" },
     });
     expect(task.ok).toBe(true);
     const id = task.json!.id;

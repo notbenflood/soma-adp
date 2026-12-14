@@ -97,7 +97,7 @@ export function severityStyle(severity: AttentionSeverity): SeverityStyle {
 //   • blocking — failed run, agent error, blocked dependency, recovery, budget
 //       → task status `blocked`    (red, CircleMinus)
 //   • review   — approval, confirmation, review, join request, everything else
-//       → task status `in_review`  (violet, CircleDot)
+//       → task status `ready_for_review`  (violet, CircleDot)
 //
 // Colour and glyph therefore resolve through <StatusGlyph> and the
 // `--status-task-icon-*` tokens, so the decision queue and the task list stay
@@ -112,9 +112,9 @@ export function severityStyle(severity: AttentionSeverity): SeverityStyle {
 export type AttentionKind = "blocking" | "review";
 
 /** The task status each decision kind renders as. */
-export const ATTENTION_KIND_STATUS: Record<AttentionKind, "blocked" | "in_review"> = {
+export const ATTENTION_KIND_STATUS: Record<AttentionKind, "blocked" | "ready_for_review"> = {
   blocking: "blocked",
-  review: "in_review",
+  review: "ready_for_review",
 };
 
 /** Does this row report something stuck, or something waiting on a verdict? */
@@ -139,7 +139,7 @@ export function attentionKind(item: AttentionItem): AttentionKind {
 }
 
 /** Task status a row borrows its glyph and colour from — feeds <StatusGlyph>. */
-export function attentionStatus(item: AttentionItem): "blocked" | "in_review" {
+export function attentionStatus(item: AttentionItem): "blocked" | "ready_for_review" {
   return ATTENTION_KIND_STATUS[attentionKind(item)];
 }
 

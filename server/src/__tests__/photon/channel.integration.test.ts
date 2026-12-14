@@ -504,7 +504,7 @@ describe("iMessage Photon channel control plane", () => {
     await t.deliver(photonEvent(4, group, "Fresh group request"));
     expect(await t.service.listConversations(t.endpoint.id)).toHaveLength(2);
     const conversation = (await t.service.listConversations(t.endpoint.id)).find((row) => !row.isDirectMessage)!;
-    await issueService(db).update(conversation.issueId, { status: "done", actorUserId: t.userId });
+    await issueService(db).update(conversation.issueId, { status: "complete", actorUserId: t.userId });
     await t.deliver(photonEvent(5, group, "A group follow-up after completion"));
     const conversations = await t.service.listConversations(t.endpoint.id);
     expect(conversations).toHaveLength(2);
@@ -879,7 +879,7 @@ describe("iMessage Photon channel control plane", () => {
     const t = await setup(shared);
     const original = await t.start();
     await t.qualify();
-    await issueService(db).update(original.issueId, { status: "done", actorUserId: t.userId });
+    await issueService(db).update(original.issueId, { status: "complete", actorUserId: t.userId });
     // Recover rows that the previous implementation marked completed without
     // an explicit control. A restart must not require an SDK chat cache.
     await db.update(chatConversations).set({ state: "completed" }).where(eq(chatConversations.id, original.id));
@@ -897,7 +897,7 @@ describe("iMessage Photon channel control plane", () => {
       await t.deliver(followUp);
       await t.deliver(followUp);
       expect(await service.listConversations(t.endpoint.id)).toMatchObject([{ id: original.id, issueId: original.issueId, state: "active" }]);
-      expect((await db.select().from(issues).where(eq(issues.id, original.issueId)))[0].status).toBe("todo");
+      expect((await db.select().from(issues).where(eq(issues.id, original.issueId)))[0].status).toBe("up_next");
       expect(t.wakeup).toHaveBeenCalledTimes(2);
       expect(visibleComments).toHaveLength(1);
       expect(await visibleComments[0]).toMatchObject([{ issueId: original.issueId, body: "Continue our conversation", metadata: { sourceChannel: "imessage-photon" } }]);
@@ -905,7 +905,7 @@ describe("iMessage Photon channel control plane", () => {
     } finally {
       unsubscribe();
     }
-    await issueService(db).update(original.issueId, { status: "done", actorUserId: t.userId });
+    await issueService(db).update(original.issueId, { status: "complete", actorUserId: t.userId });
     await t.deliver(photonEvent(4, t.f.chat, "/status"));
     await service.processPendingPublications();
     expect(t.f.client.messages.sendText.mock.calls.some((call) => call[1].includes(original.issueIdentifier!))).toBe(true);

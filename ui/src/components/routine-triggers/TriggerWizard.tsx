@@ -509,7 +509,7 @@ export function RoutineTriggerWizard({
               className="flex items-start gap-3 rounded-md bg-muted/40 p-4"
             >
               {checkResult === "received" ? (
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-(--status-task-done)" />
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-(--status-task-complete)" />
               ) : checkResult === "rejected" ? (
                 <AlertCircle className="h-5 w-5 shrink-0 text-destructive" />
               ) : (

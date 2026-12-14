@@ -139,7 +139,7 @@ describeEmbeddedPostgres("resolveRunReferencedProjects", () => {
       projectId: input.anchorProjectId,
       title: `Referencing ${mentionMarkup}`,
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
   };

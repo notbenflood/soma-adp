@@ -20,7 +20,7 @@ describe("deletion with retained case handoffs", () => {
     await db.insert(companies).values({ id: companyId, name: "Case deletion", issuePrefix: `D${companyId.slice(0, 6)}` });
     await db.insert(agents).values([sourceId, targetId].map(id => ({ id, companyId,
       name: "Retained worker", status: "terminated", lifecycleState: "terminated" as const })));
-    const [issue] = await db.insert(issues).values({ companyId, title: "Workflow task", status: "todo",
+    const [issue] = await db.insert(issues).values({ companyId, title: "Workflow task", status: "up_next",
       assigneeAgentId: targetId }).returning();
     const [record] = await db.insert(cases).values({ companyId, caseNumber: 1, identifier: `D${companyId}-C1`,
       caseType: "deletion", title: "Workflow record", workIssueId: issue!.id }).returning();

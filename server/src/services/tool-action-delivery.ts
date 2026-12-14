@@ -62,7 +62,7 @@ export function toolActionDeliveryService(
             eq(issues.companyId, source.companyId),
           ),
         );
-      if (!issue || ["done", "cancelled"].includes(issue.status)) {
+      if (!issue || ["complete", "cancelled"].includes(issue.status)) {
         await tx
           .update(toolActionDeliveries)
           .set({ deliveredAt: new Date() })

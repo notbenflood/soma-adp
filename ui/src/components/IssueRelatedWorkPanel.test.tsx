@@ -18,7 +18,7 @@ describe("IssueRelatedWorkPanel", () => {
                 id: "issue-2",
                 identifier: "PAP-22",
                 title: "Downstream task",
-                status: "todo",
+                status: "up_next",
                 priority: "medium",
                 assigneeAgentId: null,
                 assigneeUserId: null,

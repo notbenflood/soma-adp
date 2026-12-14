@@ -683,8 +683,8 @@ export function shouldAutoCheckoutIssueForWake(input: {
 
   const issueStatus = readNonEmptyString(input.issueStatus);
   if (
-    issueStatus !== "todo" &&
-    issueStatus !== "backlog" &&
+    issueStatus !== "up_next" &&
+    issueStatus !== "inbox" &&
     issueStatus !== "blocked" &&
     issueStatus !== "in_progress"
   ) {
@@ -704,7 +704,7 @@ export function resolvedInteractionCheckoutExpectedStatuses() {
   // A resolved interaction authorizes a new provider turn. Review describes
   // the idle handoff state; once this turn acquires execution it must become
   // in_progress in the same guarded checkout update.
-  return ["in_progress", "in_review"] as const;
+  return ["in_progress", "ready_for_review"] as const;
 }
 
 function isCheckoutConflictError(error: unknown): boolean {
@@ -1121,7 +1121,7 @@ export function heartbeatService(
   // already re-reads through `loadStrandedEscalationRows`.
   function buildStrandedRecoveryNoticeForKind(
     noticeKind: ReleaseRecoveryBlockedNoticeKind,
-    input: { issueStatus: "todo" | "in_progress"; runRow: typeof heartbeatRuns.$inferSelect },
+    input: { issueStatus: "up_next" | "in_progress"; runRow: typeof heartbeatRuns.$inferSelect },
   ): {
     notice: StrandedRecoveryNoticeSeed;
     recoveryCause:
@@ -1207,7 +1207,7 @@ export function heartbeatService(
         const rows = await loadStrandedEscalationRows(input);
         if (!rows) return;
         const { notice, recoveryCause } = buildStrandedRecoveryNoticeForKind(input.noticeKind, {
-          issueStatus: input.issue.status === "todo" ? "todo" : "in_progress",
+          issueStatus: input.issue.status === "up_next" ? "up_next" : "in_progress",
           runRow: rows.runRow,
         });
         await recovery.escalateStrandedAssignedIssue({
@@ -1506,7 +1506,7 @@ export function heartbeatService(
           entityType: "issue",
           entityId: effect.issueId,
           details: {
-            status: "todo",
+            status: "up_next",
             reopened: true,
             reopenedFrom: effect.reopenedFrom,
             source: "deferred_comment_wake",
@@ -2138,7 +2138,7 @@ export function heartbeatService(
           await issuesSvc.checkout(
             issueId,
             agent.id,
-            typeof context.workspaceReconstructionActionId === "string" ? ["todo"] : ["todo", "backlog", "blocked"],
+            typeof context.workspaceReconstructionActionId === "string" ? ["up_next"] : ["up_next", "inbox", "blocked"],
             run.id,
           );
           context[PAPERCLIP_HARNESS_CHECKOUT_KEY] = true;
@@ -2150,7 +2150,7 @@ export function heartbeatService(
       }
       if (
         issueId &&
-        ((["in_progress", "in_review"].includes(issueContext?.status ?? "") &&
+        ((["in_progress", "ready_for_review"].includes(issueContext?.status ?? "") &&
           CHAT_PROVIDERS.some(
             (provider) =>
               context.source === `chat:${provider}` ||
@@ -2159,7 +2159,7 @@ export function heartbeatService(
           (context.source === "issue.interaction.respond" &&
             context.externalChatContinuation === true &&
             context.interactionKind === "ask_user_questions" &&
-            ["in_progress", "in_review"].includes(issueContext?.status ?? "")))
+            ["in_progress", "ready_for_review"].includes(issueContext?.status ?? "")))
       ) {
         const attested = await attestReviewedExternalChatRun({
           db,

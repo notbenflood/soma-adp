@@ -186,7 +186,7 @@ describeEmbeddedPostgres("native review execution reconciliation admission", () 
     });
     await db.insert(heartbeatRuns).values({ id: sourceRunId, companyId, agentId: workerId, status: "succeeded", runtimeMode: "native", nativeIssueId: issueId });
     await db.insert(issues).values({
-      id: issueId, companyId, title: "Review task", status: "in_review", statusVersion: 1,
+      id: issueId, companyId, title: "Review task", status: "ready_for_review", statusVersion: 1,
       lastStatusDecisionId: decisionId, assigneeAgentId: workerId, executionRunId: runId, checkoutRunId: runId,
     });
     const contractId = randomUUID();
@@ -198,7 +198,7 @@ describeEmbeddedPostgres("native review execution reconciliation admission", () 
     await db.insert(workAssessments).values({ id: assessmentId, companyId, issueId, runId: sourceRunId, contractId, resultId, triggerKind: "test", triggerActorCompanyId: companyId, priorIssueStatus: "in_progress", priorStatusVersion: 0, policyVersion: "test", assessmentJson: {}, inputDigest: randomUUID() });
     await db.insert(statusDecisions).values({
       id: decisionId, companyId, issueId, runId: sourceRunId, assessmentId: assessmentId, decisionVersion: 1,
-      policyVersion: "test", fromStatus: "in_progress", toStatus: "in_review", reasonCode: "completion_review",
+      policyVersion: "test", fromStatus: "in_progress", toStatus: "ready_for_review", reasonCode: "completion_review",
       decisionJson: { projectedStatusVersion: 1 }, decisionDigest: randomUUID(), applicationState: "applied",
     });
     await db.insert(issueThreadInteractions).values({

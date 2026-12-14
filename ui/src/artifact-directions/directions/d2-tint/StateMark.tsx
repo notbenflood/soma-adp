@@ -8,7 +8,7 @@ import type { LabArtifact } from "../../kit";
  * back to the page (`--tint-well`) with foreground text; the status hue lives
  * only in an 8px marker, and the marker's SHAPE carries the state too —
  *
- *   needs_review       open ring   "waiting on you"      --status-task-icon-in_review
+ *   needs_review       open ring   "waiting on you"      --status-task-icon-ready_for_review
  *   changes_requested  solid dot   "sent back"           --status-task-icon-blocked
  *
  * So a kind is a solid shape on the left and a state is a ring on the right:
@@ -23,7 +23,7 @@ import type { LabArtifact } from "../../kit";
  */
 
 const STATES = {
-  needs_review: { label: "Review", marker: "border-2 border-(--status-task-icon-in_review)" },
+  needs_review: { label: "Review", marker: "border-2 border-(--status-task-icon-ready_for_review)" },
   changes_requested: { label: "Changes requested", marker: "bg-(--status-task-icon-blocked)" },
 } as const;
 

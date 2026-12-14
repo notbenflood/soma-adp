@@ -27,7 +27,7 @@ function buildFold(overrides: Partial<SourceResolvedWatchdogFold> = {}): SourceR
   return {
     sourceIssueId: "00000000-0000-0000-0000-000093220000",
     sourceIssueIdentifier: "PAP-9322",
-    sourceIssueStatus: "done",
+    sourceIssueStatus: "complete",
     sameRunEvidenceKind: "activity",
     sameRunEvidenceId: "f49d4f8b-c2ee-4b3d-9d24-32deadbeef01",
     sameRunEvidenceAt: "2026-05-12T18:14:33.000Z",
@@ -88,7 +88,7 @@ export const FoldCalloutWithEvaluationIssue: Story = {
   render: () => (
     <StoryFrame
       title="Fold callout with legacy evaluation issue"
-      description="When a stale_active_run_evaluation issue existed, the fold closes it `done` and surfaces the deep-link for forensic continuity."
+      description="When a stale_active_run_evaluation issue existed, the fold closes it `complete` and surfaces the deep-link for forensic continuity."
     >
       <SourceResolvedFoldCallout
         fold={buildFold({

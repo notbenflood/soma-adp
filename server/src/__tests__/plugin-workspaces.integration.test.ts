@@ -198,7 +198,7 @@ const support = await getEmbeddedPostgresTestSupport();
         workspace = await preparePluginWorkspace(db, f.workers, f.input);
       await db
         .update(issues)
-        .set({ status: "done", completedAt: new Date() })
+        .set({ status: "complete", completedAt: new Date() })
         .where(eq(issues.id, f.issueId));
       await db
         .update(heartbeatRuns)
@@ -373,7 +373,7 @@ const support = await getEmbeddedPostgresTestSupport();
       const workspace = await preparePluginWorkspace(db, f.workers, f.input);
       await db
         .update(issues)
-        .set({ status: "done" })
+        .set({ status: "complete" })
         .where(eq(issues.id, f.issueId));
       const readiness = await executionWorkspaceService(db, {
         pluginWorkerManager: f.workers,
@@ -482,7 +482,7 @@ const support = await getEmbeddedPostgresTestSupport();
       const workspace = await preparePluginWorkspace(db, f.workers, f.input);
       await db
         .update(issues)
-        .set({ status: "done" })
+        .set({ status: "complete" })
         .where(eq(issues.id, f.issueId));
       const svc = executionWorkspaceService(db, {
         pluginWorkerManager: f.workers,
@@ -587,7 +587,7 @@ const support = await getEmbeddedPostgresTestSupport();
       for (const f of [first, second])
         await db
           .update(issues)
-          .set({ status: "done", completedAt: new Date() })
+          .set({ status: "complete", completedAt: new Date() })
           .where(eq(issues.id, f.issueId));
       const workers = {
         getWorker: (id: string) =>
@@ -620,7 +620,7 @@ const support = await getEmbeddedPostgresTestSupport();
         .where(eq(executionWorkspaces.id, workspace!.id));
       await db
         .update(issues)
-        .set({ status: "done", completedAt: new Date() })
+        .set({ status: "complete", completedAt: new Date() })
         .where(eq(issues.id, f.issueId));
       await db
         .update(heartbeatRuns)
@@ -732,7 +732,7 @@ const support = await getEmbeddedPostgresTestSupport();
         .where(eq(heartbeatRuns.id, f.runId));
       await db
         .update(issues)
-        .set({ status: "done", completedAt: new Date() })
+        .set({ status: "complete", completedAt: new Date() })
         .where(eq(issues.id, f.issueId));
       const svc = executionWorkspaceService(db, {
         pluginWorkerManager: f.workers,
@@ -923,7 +923,7 @@ const support = await getEmbeddedPostgresTestSupport();
         await preparePluginWorkspace(db, workers, f.input);
         await db
           .update(issues)
-          .set({ status: "done", completedAt: new Date() })
+          .set({ status: "complete", completedAt: new Date() })
           .where(eq(issues.id, f.issueId));
         await db
           .update(heartbeatRuns)

@@ -33,7 +33,7 @@ describe("isolated finalization crash admission", () => {
     ["terminal run", (v: ReturnType<typeof fixture>) => { v.run.status = "succeeded"; }],
     ["legacy run", (v: ReturnType<typeof fixture>) => { v.run.runtimeMode = "legacy"; }],
     ["stopped task", (v: ReturnType<typeof fixture>) => { v.issue.status = "cancelled"; }],
-    ["completed task", (v: ReturnType<typeof fixture>) => { v.issue.status = "done"; }],
+    ["completed task", (v: ReturnType<typeof fixture>) => { v.issue.status = "complete"; }],
     ["blocked task", (v: ReturnType<typeof fixture>) => { v.issue.status = "blocked"; }],
   ] as const)("refuses an unexercised boundary: %s", async (_name, change) => {
     const value = fixture(); change(value);

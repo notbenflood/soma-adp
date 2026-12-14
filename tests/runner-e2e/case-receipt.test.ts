@@ -10,7 +10,7 @@ function valid(): CaseReceiptObservation {
   const agents = { triage: "triage", implementation: "builder", verification: "verifier" };
   const targets = [agents.triage, agents.implementation, agents.verification, agents.implementation];
   const phases = ["triage", "implementation", "verification", "revision"];
-  const issue = { id: "task", companyId: "company", status: "done", assigneeAgentId: agents.implementation };
+  const issue = { id: "task", companyId: "company", status: "complete", assigneeAgentId: agents.implementation };
   const caseRecord = { id: "case", companyId: "company", workIssueId: "task", status: "done", phase: "done", handoffVersion: 5, completedAt: at(4600),
     pendingHandoff: null, fields: { nonce: "fixture", items: [{ quantity: 2, unitPrice: 3 }], currency: "USD", inputsValidated: true } };
   const runs = targets.map((agentId, index) => ({ id: `run-${index}`, agentId, companyId: "company", nativeIssueId: "task",
@@ -95,7 +95,7 @@ describe("receipt smoke fixture", () => {
     ["returning builder never reads persisted review", o => { o.builderReadReview = false; }],
     ["changed input data", o => { o.caseRecord.fields.items[0].quantity = 3; }],
     ["missing persisted triage validation", o => { delete o.caseRecord.fields.inputsValidated; }],
-    ["a new task per phase", o => { o.tasks.push({ id: "extra", status: "todo" }); }],
+    ["a new task per phase", o => { o.tasks.push({ id: "extra", status: "up_next" }); }],
     ["primary task replaced", o => { o.caseRecord.workIssueId = "replacement"; }],
     ["a passive case starts work", o => { o.cases[1]!.workIssueId = "task"; }],
     ["an extra workflow case", o => { o.cases.push({ id: "extra-case", workIssueId: "other-task" }); }],

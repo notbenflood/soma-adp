@@ -276,7 +276,7 @@ export function createHeartbeatScheduling(
           eq(issues.originKind, RECOVERY_ORIGIN_KINDS.strandedIssueRecovery),
           eq(issues.originId, claimed.id),
           visibleIssueCondition(),
-          notInArray(issues.status, ["done", "cancelled"]),
+          notInArray(issues.status, ["complete", "cancelled"]),
         ),
       )
       .orderBy(desc(issues.createdAt))
@@ -298,7 +298,7 @@ export function createHeartbeatScheduling(
     activitySource: "manual" | "scheduled";
   }) {
     const reviewPathLost =
-      input.claimed.status === "in_review" &&
+      input.claimed.status === "ready_for_review" &&
       (await issuesSvc
         .listReviewAttention(input.claimed.companyId, [input.claimed])
         .then(
@@ -334,7 +334,7 @@ export function createHeartbeatScheduling(
             recoveryPolicy: input.recoveryPolicy,
             nextAttemptCount: input.nextAttemptCount,
           }),
-          status: "todo",
+          status: "up_next",
           priority: "high",
           parentId: input.claimed.id,
           projectId: input.claimed.projectId,
@@ -633,7 +633,7 @@ export function createHeartbeatScheduling(
       recoveryPolicy: monitor?.recoveryPolicy ?? null,
     };
     const executionState =
-      claimed.status === "in_review"
+      claimed.status === "ready_for_review"
         ? parseIssueExecutionState(claimed.executionState)
         : null;
     const currentParticipant =
@@ -913,7 +913,7 @@ export function createHeartbeatScheduling(
     if (!issue.assigneeAgentId || issue.assigneeUserId) {
       throw conflict("Issue monitor requires an agent assignee");
     }
-    if (!["in_progress", "in_review"].includes(issue.status)) {
+    if (!["in_progress", "ready_for_review"].includes(issue.status)) {
       throw conflict(
         "Issue monitor can only run while the issue is in progress or in review",
       );
@@ -934,7 +934,7 @@ export function createHeartbeatScheduling(
             sql`${issues.monitorNextCheckAt} is not null`,
             isNull(issues.assigneeUserId),
             sql`${issues.assigneeAgentId} is not null`,
-            inArray(issues.status, ["in_progress", "in_review"]),
+            inArray(issues.status, ["in_progress", "ready_for_review"]),
             or(
               isNull(issues.monitorWakeRequestedAt),
               lt(issues.monitorWakeRequestedAt, staleClaimThreshold),
@@ -977,7 +977,7 @@ export function createHeartbeatScheduling(
           lte(issues.monitorNextCheckAt, now),
           isNull(issues.assigneeUserId),
           sql`${issues.assigneeAgentId} is not null`,
-          inArray(issues.status, ["in_progress", "in_review"]),
+          inArray(issues.status, ["in_progress", "ready_for_review"]),
           or(
             isNull(issues.monitorWakeRequestedAt),
             lt(issues.monitorWakeRequestedAt, staleClaimThreshold),
@@ -1006,7 +1006,7 @@ export function createHeartbeatScheduling(
               lte(issues.monitorNextCheckAt, now),
               isNull(issues.assigneeUserId),
               sql`${issues.assigneeAgentId} is not null`,
-              inArray(issues.status, ["in_progress", "in_review"]),
+              inArray(issues.status, ["in_progress", "ready_for_review"]),
               or(
                 isNull(issues.monitorWakeRequestedAt),
                 lt(issues.monitorWakeRequestedAt, staleClaimThreshold),
@@ -1224,7 +1224,7 @@ export function createHeartbeatScheduling(
               and(
                 eq(issues.companyId, agent.companyId),
                 eq(issues.assigneeAgentId, agent.id),
-                inArray(issues.status, ["todo", "in_progress"]),
+                inArray(issues.status, ["up_next", "in_progress"]),
                 gte(issues.createdAt, cutoff),
               ),
             )

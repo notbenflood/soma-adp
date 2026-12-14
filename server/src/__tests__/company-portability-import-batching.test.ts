@@ -186,7 +186,7 @@ function buildSyntheticBundle(options: SyntheticBundleOptions): {
     }
 
     tasks[slug] = {
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       comments,
       documents: taskDocuments,
@@ -216,7 +216,7 @@ function buildTouchedIssuesBundle(issueCount: number): {
     const slug = `task-${String(i).padStart(4, "0")}`;
     files[`tasks/${slug}/TASK.md`] = ['---', `name: "Task ${i}"`, "kind: task", '---', '', `Body for task ${i}.`, ''].join("\n");
     tasks[slug] = {
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       comments: [{ body: `A human note on task ${i}.`, authorType: "user" }],
       documents: [],
@@ -361,7 +361,7 @@ describeEmbeddedPostgres("company import batches inserts", () => {
     // after the import is not archived and shows up in their inbox.
     const fresh = await issuesSvc.create(companyId, {
       title: "Freshly created work",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       createdByUserId: importingUserId,
     });
@@ -437,7 +437,7 @@ describeEmbeddedPostgres("company import batches inserts", () => {
         // parents-first row ordering (not manifest order) must satisfy the
         // parent foreign key.
         "a-child": {
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           parent: "z-parent",
           createdAt: "2026-01-05T00:00:00.000Z",
@@ -449,14 +449,14 @@ describeEmbeddedPostgres("company import batches inserts", () => {
           }],
         },
         "m-grandchild": {
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           parent: "a-child",
           createdAt: "2026-01-06T00:00:00.000Z",
           updatedAt: "2026-01-07T00:00:00.000Z",
         },
         "z-parent": {
-          status: "done",
+          status: "complete",
           priority: "medium",
           createdAt: "2026-01-01T00:00:00.000Z",
           updatedAt: "2026-03-01T00:00:00.000Z",
@@ -526,7 +526,7 @@ describeEmbeddedPostgres("company import batches inserts", () => {
       schemaVersion: 6,
       tasks: {
         "legacy-task": {
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           comments: [{
             body: "Predates the import.",

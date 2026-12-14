@@ -51,7 +51,7 @@ const fixtureIssues: Issue[] = [
     id: "issue-decision-1",
     identifier: "PAP-401",
     title: "Approve plan: rewrite onboarding flow",
-    status: "in_review",
+    status: "ready_for_review",
     blockedInboxAttention: attention({
       reason: "pending_board_decision",
       state: "awaiting_decision",

@@ -161,12 +161,12 @@ const activityRuns: HeartbeatRun[] = [
 const activityIssues = [
   { priority: "high", status: "in_progress", createdAt: daysAgo(13) },
   { priority: "critical", status: "blocked", createdAt: daysAgo(11) },
-  { priority: "medium", status: "todo", createdAt: daysAgo(9) },
-  { priority: "medium", status: "in_review", createdAt: daysAgo(9, 16) },
-  { priority: "low", status: "done", createdAt: daysAgo(6) },
-  { priority: "high", status: "todo", createdAt: daysAgo(4) },
+  { priority: "medium", status: "up_next", createdAt: daysAgo(9) },
+  { priority: "medium", status: "ready_for_review", createdAt: daysAgo(9, 16) },
+  { priority: "low", status: "complete", createdAt: daysAgo(6) },
+  { priority: "high", status: "up_next", createdAt: daysAgo(4) },
   { priority: "critical", status: "in_progress", createdAt: daysAgo(2) },
-  { priority: "medium", status: "done", createdAt: daysAgo(1) },
+  { priority: "medium", status: "complete", createdAt: daysAgo(1) },
 ];
 
 const kanbanIssues: Issue[] = [
@@ -176,7 +176,7 @@ const kanbanIssues: Issue[] = [
     identifier: "PAP-1701",
     issueNumber: 1701,
     title: "Sketch company analytics dashboard",
-    status: "backlog",
+    status: "inbox",
     priority: "low",
     assigneeAgentId: "agent-cto",
   }),

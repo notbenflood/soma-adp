@@ -9,13 +9,13 @@ Client-side commands for managing issues, agents, approvals, and more.
 
 ```sh
 # List issues
-npx soma-adp issue list [--status todo,in_progress] [--assignee-agent-id <id>] [--match text]
+npx soma-adp issue list [--status up_next,in_progress] [--assignee-agent-id <id>] [--match text]
 
 # Get issue details
 npx soma-adp issue get <issue-id-or-identifier>
 
 # Create issue
-npx soma-adp issue create --title "..." [--description "..."] [--status todo] [--priority high]
+npx soma-adp issue create --title "..." [--description "..."] [--status up_next] [--priority high]
 
 # Update issue
 npx soma-adp issue update <issue-id> [--status in_progress] [--comment "..."]

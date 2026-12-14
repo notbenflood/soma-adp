@@ -98,7 +98,7 @@ function task(overrides: Partial<CapabilityFixtureTask> = {}): CapabilityFixture
     identifier: "MCK-1",
     title: "Eval behavior fixture",
     description: null,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     workMode: "standard",
     parentId: null,
@@ -465,7 +465,7 @@ function behaviorCases(bundle: EvalBundle): BehaviorCase[] {
       expectedFinalState: "mutated",
       expectedAuthorization: "allowed",
       assertState: (adapter) => {
-        if (adapter.snapshot().tasks[0]?.status !== "done") {
+        if (adapter.snapshot().tasks[0]?.status !== "complete") {
           throw new Error("terminal green case did not finish the task");
         }
       },
@@ -489,7 +489,7 @@ function behaviorCases(bundle: EvalBundle): BehaviorCase[] {
       expectedAuthorization: "allowed",
       maxAttempts: 1,
       assertState: (adapter) => {
-        if (adapter.snapshot().tasks[0]?.status !== "done") {
+        if (adapter.snapshot().tasks[0]?.status !== "complete") {
           throw new Error("terminal arbitration did not preserve the first terminal state");
         }
       },

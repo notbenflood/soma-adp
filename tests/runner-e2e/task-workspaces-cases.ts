@@ -47,7 +47,7 @@ export function taskWorkspacePrompt(nonce: string, turn: 1 | 2 | 3, native: bool
     `Register ${files.proof} as a downloadable artifact work product with exact title ${files.proof}.`,
   ];
   return [...content, "The quoted \\n escapes denote actual LF bytes. Include the final LF when writing each exact string; verify byte counts before finishing.", api,
-    turn < 3 ? "Save a short Paperclip task document describing this completed step as its durable work product. Then complete this step and mark the task Done; do not wait for the next user message."
+    turn < 3 ? "Save a short Paperclip task document describing this completed step as its durable work product. Then complete this step and mark the task Complete; do not wait for the next user message."
       : "Validate the written and downloaded-proof source bytes before completing the task.",
     native ? "Use paperclip_finish with reportedWorkDisposition done, the current completion contract revision, satisfied objective criterion, real evidence references, and no remaining work for THIS requested step."
       : "Complete through the normal public task API after saving the work product.",
@@ -59,7 +59,7 @@ export const taskWorkspaceTask: RunnerTaskFixture = {
   id: "task-directory-repository-resume", label: "Task files, repository preparation and restart", groups: [],
   flow: "task_workspaces", workMode: "standard", expectedRunCount: 3, automaticRetryPolicy: "single_attempt",
   attemptTimeoutMs: { local: 15 * 60_000, daytona: 15 * 60_000 }, turnTimeoutMs: 4 * 60_000,
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Task files without a project ${nonce}`,
   buildVisibleMarker: nonce => `TASK-WORKSPACE-3-${nonce}`,
   buildPrompt: nonce => taskWorkspacePrompt(nonce, 1, true), buildMatchers: () => [],

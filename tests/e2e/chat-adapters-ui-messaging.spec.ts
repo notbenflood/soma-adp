@@ -221,7 +221,7 @@ test.describe("Board send delivery refresh", () => {
       const target = await seedCompanyAndAgent(request);
       const issue = await json<{ id: string; identifier: string }>(
         await request.post(`/api/companies/${target.companyId}/issues`, {
-          data: { title: "Organization-bound task link", status: "backlog" },
+          data: { title: "Organization-bound task link", status: "inbox" },
         }),
         "create linked task in another organization",
       );
@@ -330,7 +330,7 @@ test.describe("Board send delivery refresh", () => {
     const seed = await seedCompanyAndAgent(request);
     const issue = await json<{ id: string; identifier: string }>(
       await request.post(`/api/companies/${seed.companyId}/issues`, {
-        data: { title: "Connected banner layout", status: "backlog" },
+        data: { title: "Connected banner layout", status: "inbox" },
       }),
       "create connected banner task",
     );
@@ -400,7 +400,7 @@ test.describe("Board send delivery refresh", () => {
     const seed = await seedCompanyAndAgent(request);
     const issue = await json<{ id: string; identifier: string }>(
       await request.post(`/api/companies/${seed.companyId}/issues`, {
-        data: { title: "Upload channel files", status: "backlog" },
+        data: { title: "Upload channel files", status: "inbox" },
       }),
       "create upload task",
     );
@@ -549,7 +549,7 @@ test.describe("Board send delivery refresh", () => {
     const seed = await seedCompanyAndAgent(request);
     const issue = await json<{ id: string; identifier: string }>(
       await request.post(`/api/companies/${seed.companyId}/issues`, {
-        data: { title: "Rejected channel selection", status: "backlog" },
+        data: { title: "Rejected channel selection", status: "inbox" },
       }),
       "create rejected-send task",
     );
@@ -708,7 +708,7 @@ test.describe("Board send delivery refresh", () => {
       const seed = await seedCompanyAndAgent(request);
       const issue = await json<{ id: string; identifier: string }>(
         await request.post(`/api/companies/${seed.companyId}/issues`, {
-          data: { title: "Teams consent receipt", status: "backlog" },
+          data: { title: "Teams consent receipt", status: "inbox" },
         }),
         "create consent receipt task",
       );
@@ -1003,7 +1003,7 @@ test.describe("Board send delivery refresh", () => {
       const seed = await seedCompanyAndAgent(request);
       const issue = await json<{ id: string; identifier: string }>(
         await request.post(`/api/companies/${seed.companyId}/issues`, {
-          data: { title: "Board delivery refresh", status: "backlog" },
+          data: { title: "Board delivery refresh", status: "inbox" },
         }),
         "create board-send task",
       );
@@ -1288,7 +1288,7 @@ test.describe("Failed chat task and exact run retry", () => {
     seed = await seedCompanyAndAgent(request);
     issue = await json<typeof issue>(
       await request.post(`/api/companies/${seed.companyId}/issues`, {
-        data: { title: "Exact chat retry destination", status: "backlog" },
+        data: { title: "Exact chat retry destination", status: "inbox" },
       }),
       "create exact-retry task",
     );
@@ -1380,7 +1380,7 @@ test.describe("Failed chat task and exact run retry", () => {
                 issueId: issue.id,
                 identifier: issue.identifier,
                 title: issue.title,
-                status: "backlog",
+                status: "inbox",
                 priority: "medium",
               },
             ]);

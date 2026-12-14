@@ -15,7 +15,7 @@ function issue(id: string, title = id): Issue {
   return {
     id,
     title,
-    status: "todo",
+    status: "up_next",
   } as Issue;
 }
 

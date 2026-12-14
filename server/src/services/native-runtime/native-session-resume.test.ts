@@ -2520,7 +2520,7 @@ describe("buildNativeExecutionInput wake projection", () => {
             id: "child-147",
             identifier: "DOT-147",
             title: "Build utility",
-            status: "done",
+            status: "complete",
             summary: "Created three files and passed 7/7 tests.",
           },
         ],
@@ -2560,7 +2560,7 @@ describe("buildNativeExecutionInput wake projection", () => {
     // Full bootstrap stays available if provider recovery fails after admission.
     expect(input.task.prompt).toContain("## Soma Wake Payload");
     expect(input.task.prompt).toContain("reason: issue_children_completed");
-    expect(input.task.prompt).toContain("DOT-147 Build utility (done)");
+    expect(input.task.prompt).toContain("DOT-147 Build utility (complete)");
     expect(input.task.prompt).toContain(
       "Created three files and passed 7/7 tests.",
     );

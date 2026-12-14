@@ -84,38 +84,32 @@ interface IssueExecutionDecision {
 
 ### Happy Path: Review + Approval
 
-```
-┌──────────┐    executor     ┌───────────┐   reviewer    ┌───────────┐   approver    ┌──────┐
-│  todo     │───completes───▶│ in_review  │───approves───▶│ in_review │───approves───▶│ done │
-│ (Coder)  │    work         │ (QA)      │               │ (CTO)     │               │      │
-└──────────┘                 └───────────┘               └───────────┘               └──────┘
+```text
+Up Next → Ready for Review (reviewer) → Ready for Review (approver) → Complete
 ```
 
 1. **Issue created** with `executionPolicy` specifying a review stage (e.g., QA) and an approval stage (e.g., CTO).
 2. **Executor works** on the issue in `in_progress` status.
 3. **Executor transitions to `done`** — the runtime intercepts this:
-   - Status changes to `in_review` (not `done`)
+   - Status changes to `ready_for_review` (not `complete`)
    - Issue is reassigned to the first reviewer
    - `executionState` enters `pending` on the review stage
-4. **Reviewer reviews** and transitions to `done` with a comment:
+4. **Reviewer reviews** and transitions to `complete` with a comment:
    - A decision record is created: `{ outcome: "approved" }`
-   - Issue stays `in_review`, reassigned to the approver
+   - Issue stays `ready_for_review`, reassigned to the approver
    - `executionState` advances to the approval stage
 5. **Approver approves** and transitions to `done` with a comment:
    - A decision record is created: `{ outcome: "approved" }`
    - `executionState.status` becomes `completed`
-   - Issue reaches actual `done` status
+   - Issue reaches actual `complete` status
 
 ### Changes Requested Flow
 
-```
-┌───────────┐   reviewer requests   ┌─────────────┐   executor    ┌───────────┐
-│ in_review  │───changes────────────▶│ in_progress  │───resubmits──▶│ in_review │
-│ (QA)      │                       │ (Coder)      │               │ (QA)      │
-└───────────┘                       └──────────────┘               └───────────┘
+```text
+Ready for Review → In Progress (changes requested) → Ready for Review (resubmitted)
 ```
 
-1. **Reviewer requests changes** by transitioning to any status other than `done` (typically `in_progress`), with a comment explaining what needs to change.
+1. **Reviewer requests changes** by transitioning to any status other than `complete` (typically `in_progress`), with a comment explaining what needs to change.
 2. Runtime automatically:
    - Sets status to `in_progress`
    - Reassigns to the original executor (stored in `returnAssignee`)
@@ -181,10 +175,10 @@ This prevents silent completions where an agent finishes work but leaves no trac
 
 ```bash
 PATCH /api/issues/{issueId}
-{ "status": "done", "comment": "Reviewer decision: approve - implementation and tests look good." }
+{ "status": "complete", "comment": "Reviewer decision: approve - implementation and tests look good." }
 ```
 
-To request changes, send the target non-`done` status and the explanation together:
+To request changes, send the target non-`complete` status and the explanation together:
 
 ```bash
 PATCH /api/issues/{issueId}
@@ -236,12 +230,12 @@ If the policy is removed (`null`) while a review is in progress, the execution s
 
 ### Advancing a stage (reviewer/approver approves)
 
-The active reviewer or approver transitions the issue to `done` with a comment:
+The active reviewer or approver transitions the issue to `complete` with a comment:
 
 ```bash
 PATCH /api/issues/{issueId}
 {
-  "status": "done",
+  "status": "complete",
   "comment": "Reviewed — implementation looks correct, tests pass."
 }
 ```
@@ -250,7 +244,7 @@ The runtime determines whether this completes the workflow or advances to the ne
 
 ### Requesting changes
 
-The active reviewer transitions to any non-`done` status with a comment:
+The active reviewer transitions to any non-`complete` status with a comment:
 
 ```bash
 PATCH /api/issues/{issueId}

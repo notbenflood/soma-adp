@@ -47,7 +47,7 @@ describePostgres("case REST mutation fencing", () => {
       { id: agentId, companyId, name: "Case author", role: "ceo", status: "active", adapterType: "process" },
     ]);
     const [source] = await db.insert(issues).values({ companyId, title: "Workflow source", assigneeAgentId: agentId, status: "in_progress" }).returning();
-    const [reference] = await db.insert(issues).values({ companyId, title: "Unchanged reference task", status: "todo" }).returning();
+    const [reference] = await db.insert(issues).values({ companyId, title: "Unchanged reference task", status: "up_next" }).returning();
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, issueId: source!.id,
       runtimeMode, nativeIssueId: runtimeMode === "native" ? source!.id : null, status: "running",
       contextSnapshot: { issueId: source!.id, executionPolicy: {} } });

@@ -423,7 +423,7 @@ describeEmbeddedPostgres("routine routes end-to-end", () => {
       expect(issue).toMatchObject({ companyId, assigneeAgentId: agentId, title: "Webhook deploy", description: "Handle deploy" });
       const history = await request(board).get(`/api/routines/${routineId}/runs`);
       expect(history.body[0].triggerPayload).toMatchObject({ event: "deploy", detail: { text: "café" } });
-      await db.update(issues).set({ status: "done", executionRunId: null }).where(eq(issues.id, issue.id));
+      await db.update(issues).set({ status: "complete", executionRunId: null }).where(eq(issues.id, issue.id));
       if (signingMode === "hmac_sha256") {
         expect((await delivery()).status).toBe(409);
       } else {
@@ -431,7 +431,7 @@ describeEmbeddedPostgres("routine routes end-to-end", () => {
         const retry = await delivery().set("Idempotency-Key", "delivery-2");
         expect(retry.status).toBe(202);
         expect(retry.body.id).toBe(first.body.id);
-        await db.update(issues).set({ status: "done", executionRunId: null }).where(eq(issues.id, first.body.linkedIssueId));
+        await db.update(issues).set({ status: "complete", executionRunId: null }).where(eq(issues.id, first.body.linkedIssueId));
       }
       if (signingMode !== "none") {
         const rotated = await request(board).post(`/api/routine-triggers/${trigger.id}/rotate-secret`).send({});

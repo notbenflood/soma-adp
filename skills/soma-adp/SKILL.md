@@ -23,7 +23,8 @@ description: Use Soma ADP to work on assigned tasks, delegate, ask for input, sa
 ## Deliver and finish
 
 - Save requested documents on the task and read them back before reporting completion. Use the current revision for an edit. When delivering a file to chat, bind the uploaded file to the response using the [artifact workflow](references/artifacts.md).
-- Report verified results and any real remaining work. For ordinary API-backed tasks, record completion through the issue update with the result comment. Chat and native semantic runs use their own completion path. A comment alone does not complete ordinary task work.
+- Submit verified manual task results as **Ready for Review**. Managed Workers use the [issued assignment and exact evidence revisions](references/api-reference.md#managed-worker-result) in their submission. Verify that Soma recorded the result before reporting the handoff. Chat, routines, and native semantic runs follow their own completion path.
+- Use Soma's task labels in replies: Inbox, Up Next, In Progress, Blocked, Ready for Review, Complete, Cancelled, and Failed. Archived describes visibility and does not certify acceptance.
 - Returning to a conversation can mean replying to a follow-up without changing its task status. Resume implementation when the user's message asks for work. Keep routine child recovery inside Soma ADP and surface only decisions the requester needs to make.
 
 ## Author a shared skill

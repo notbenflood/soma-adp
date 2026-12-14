@@ -568,7 +568,7 @@ describeEmbeddedPostgres("externalObjectService", () => {
       identifier: `PAP-${companyId.replace(/-/g, "").slice(0, 12).toUpperCase()}`,
       title: "External refs",
       description: "Track https://github.com/acme/app/pull/42?token=secret#discussion twice https://github.com/acme/app/pull/42.",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
     return { companyId, issueId };

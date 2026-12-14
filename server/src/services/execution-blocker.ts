@@ -137,9 +137,9 @@ export async function getExecutionBlocker(db: Db, companyId: string, issueId: st
   )) : [];
   const cancellation = run ? readRunCancellation(run.resultJson) : null;
   const eligibleContinuation = Boolean(!restoreHold && run && conversation?.assigneeAgentId === run.agentId &&
-    !["done", "cancelled"].includes(conversation.status) && canContinueCancelledRun(run));
+    !["complete", "cancelled"].includes(conversation.status) && canContinueCancelledRun(run));
   const canRetry = Boolean(!restoreHold && run && conversation?.assigneeAgentId === run.agentId &&
-    !["done", "cancelled"].includes(conversation.status) && await canRetryStoppedRun(db, run));
+    !["complete", "cancelled"].includes(conversation.status) && await canRetryStoppedRun(db, run));
   const runError = run && canRetry && isPreDispatchReviewWait(run)
     ? "Waiting for review; this continuation never started."
     : cancellation?.reason ?? (run?.status === "cancelled"

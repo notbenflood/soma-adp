@@ -11,7 +11,7 @@ export function agentChatDraft(
     conversationAgentId: agent.id,
     conversationUserId: "draft",
     conversationState: "waiting",
-    status: "in_review",
+    status: "ready_for_review",
     workMode,
     priority: "medium",
     reviewPolicy: null,

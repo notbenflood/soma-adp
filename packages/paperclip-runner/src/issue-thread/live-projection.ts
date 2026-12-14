@@ -518,7 +518,7 @@ function derivedRecordItems(
       id: `item-disposition-${pair.callId}`,
       at: pair.at,
       operationId,
-      status: task?.status ?? "in_review",
+      status: task?.status ?? "ready_for_review",
       // The one input value the contract renders, carried under its own key by
       // the evidence redactor rather than read out of raw arguments.
       body: readString(readRecord(pair.input).dispositionSummary),
@@ -549,7 +549,7 @@ function composerModel(
   connection: CapabilityThreadConnection,
   mode: CapabilityThreadMode,
   pendingInteractionId: string | null,
-  terminal: boolean,
+  terminalStatus: "complete" | "cancelled" | "failed" | null,
   providerName: string,
 ): CapabilityComposerModel {
   if (mode === "replay") {
@@ -581,10 +581,10 @@ function composerModel(
       pendingInteractionId,
     };
   }
-  if (terminal) {
+  if (terminalStatus !== null) {
     return {
       state: "ready",
-      helper: "This task is done. You can still continue the conversation.",
+      helper: `This task is ${terminalStatus}. You can still continue the conversation.`,
       reason: null,
       pendingInteractionId: null,
     };
@@ -916,7 +916,8 @@ export function projectCapabilityIssueThread(
 
   const pendingInteraction =
     state?.interactions.find((interaction) => interaction.status === "pending") ?? null;
-  const terminal = task?.status === "done" || task?.status === "cancelled";
+  const status = task?.status ?? "in_progress";
+  const terminalStatus = status === "complete" || status === "cancelled" || status === "failed" ? status : null;
 
   return {
     schema: CAPABILITY_ISSUE_THREAD_VIEW_SCHEMA,
@@ -933,7 +934,7 @@ export function projectCapabilityIssueThread(
     issue: {
       identifier: task?.identifier ?? "MCK-1",
       title: task?.title ?? "Mock task",
-      status: task?.status ?? "in_progress",
+      status,
       priority: task?.priority ?? "medium",
       assignee:
         state?.actors.find((actor) => actor.id === task?.assigneeActorId)?.name ?? null,
@@ -947,7 +948,7 @@ export function projectCapabilityIssueThread(
       connection,
       mode,
       pendingInteraction?.id ?? null,
-      terminal,
+      terminalStatus,
       agentLabel.replace(/^Real /, ""),
     ),
     evidence: evidenceModel(snapshot, state, calls, input),

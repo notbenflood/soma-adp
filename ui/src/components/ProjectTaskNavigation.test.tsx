@@ -41,7 +41,7 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
-const task = (id: string, parentId: string | null = null) => ({ id, identifier: id, companyId: "company", projectId: "project", parentId, title: id, status: "todo", priority: "medium", assigneeAgentId: null, assigneeUserId: null, updatedAt: new Date(0), hiddenAt: null } as const);
+const task = (id: string, parentId: string | null = null) => ({ id, identifier: id, companyId: "company", projectId: "project", parentId, title: id, status: "up_next", priority: "medium", assigneeAgentId: null, assigneeUserId: null, updatedAt: new Date(0), hiddenAt: null } as const);
 async function render() { await act(async () => root.render(<ProjectTaskNavigation />)); }
 it("replaces recents/org with project navigation and uses the native project launcher", async () => {
   await render();
@@ -52,7 +52,7 @@ it("replaces recents/org with project navigation and uses the native project lau
 });
 it("omits project and section counts while loading and after loading", async () => {
   state.model.projects = [{ id: "project", name: "Project", companyId: "company" } as never];
-  state.model.tasks = [{ ...task("done"), status: "done" }, task("active")];
+  state.model.tasks = [{ ...task("complete"), status: "complete" }, task("active")];
   state.model.complete = false;
   await render();
   expect(host.textContent).toContain("Loading task tree");
@@ -86,16 +86,19 @@ it("updates project visibility after archival without showing a stale-indicators
   expect(state.model.refresh).toHaveBeenCalledOnce();
   expect(host.querySelector('[role="status"]')).toBeNull();
 });
-it("shows unarchived tasks in every status and presents legacy Done as Ready for Review", async () => {
+it.each([
+  ["inbox", "Inbox"], ["up_next", "Up Next"], ["in_progress", "In Progress"],
+  ["blocked", "Blocked"], ["ready_for_review", "Ready for Review"], ["complete", "Complete"],
+  ["cancelled", "Cancelled"], ["failed", "Failed"],
+] as const)("shows %s tasks as %s and leaves archives out of the active sidebar", async (status, label) => {
   state.model.projects = [{ id: "project", name: "Project", companyId: "company" } as never];
-  const statuses = ["backlog", "todo", "in_progress", "blocked", "in_review", "done", "cancelled"] as const;
-  state.model.tasks = [...statuses.map(status => ({ ...task(status), status })), { ...task("archived"), archivedAt: new Date() }];
+  state.model.tasks = [{ ...task(status), status }, { ...task("archived"), archivedAt: new Date() }];
   localStorage.setItem("paperclip.projectTaskTree:v1:viewer:company", JSON.stringify({ expanded: ["project:project"] }));
   await render();
-  const links = Array.from(host.querySelectorAll('a[href^="/PAP/issues/"]'), link => link.textContent);
-  expect(links.sort()).toEqual([...statuses].sort());
-  expect(host.querySelector('a[href="/PAP/issues/done"]')?.getAttribute("title")).toContain("Ready for Review");
-  expect(host.querySelector('a[href="/PAP/issues/done"] [data-task-status]')?.getAttribute("data-task-status")).toBe("in_review");
+  const link = host.querySelector(`a[href="/PAP/issues/${status}"]`);
+  expect(link?.getAttribute("title")).toContain(`\n${label} ·`);
+  expect(link?.querySelector("[data-task-status]")?.getAttribute("data-task-status")).toBe(status);
+  expect(host.querySelector('a[href="/PAP/issues/archived"]')).toBeNull();
 });
 it("bounds mounted task rows for 10,000 visible tasks", async () => {
   state.model.projects = [{ id: "project", name: "Project", companyId: "company" } as never];

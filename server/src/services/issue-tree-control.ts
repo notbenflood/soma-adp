@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray, or, sql, type SQLWrapper } from "drizzle-orm";
 import type { Db } from "@soma-adp/db";
 import {
   agentWakeupRequests,
   heartbeatRuns,
   issueComments,
+  issueInboxArchives,
   issueTreeHoldMembers,
   issueTreeHolds,
   issues,
@@ -24,6 +25,37 @@ import {
 import { conflict, notFound, unprocessable } from "../errors.js";
 import type { IssuePostCommitAction } from "./issues.js";
 import { notifyTerminalWorkspaceWork } from "./terminal-workspace-work.js";
+
+/** A responsible operator's routine archive stops that task tree until restored. */
+export function archivedRoutineTaskTreeCondition(
+  companyId: string,
+  issueId: string | SQLWrapper,
+  userId?: string,
+) {
+  return sql<boolean>`exists (
+    with recursive ancestors(id, parent_id, origin_kind, responsible_user_id) as (
+      select task.id, task.parent_id, task.origin_kind, task.responsible_user_id
+      from ${issues} task where task.id = ${issueId} and task.company_id = ${companyId}
+      union
+      select parent.id, parent.parent_id, parent.origin_kind, parent.responsible_user_id
+      from ${issues} parent join ancestors child on parent.id = child.parent_id
+      where parent.company_id = ${companyId}
+    )
+    select 1 from ancestors root join ${issueInboxArchives} archive
+      on archive.issue_id = root.id and archive.user_id = root.responsible_user_id
+    where root.parent_id is null and root.origin_kind = 'routine_execution'
+      and archive.company_id = ${companyId} and archive.archived_by_actor_type = 'user'
+      and archive.parent_archive_id is null
+      ${userId ? sql`and archive.user_id = ${userId}` : sql``}
+  )`;
+}
+
+export async function isRoutineTaskTreeArchived(db: Pick<Db, "execute">, companyId: string, issueId: string, userId?: string) {
+  const [row] = await db.execute<{ archived: boolean }>(
+    sql`select ${archivedRoutineTaskTreeCondition(companyId, issueId, userId)} as archived`,
+  );
+  return row?.archived === true;
+}
 
 type IssueRow = typeof issues.$inferSelect;
 type HoldRow = typeof issueTreeHolds.$inferSelect;
@@ -70,7 +102,7 @@ type RestoreTreeStatusResult = TreeStatusUpdateResult & {
   restoreHold: IssueTreeHold | null;
 };
 
-const TERMINAL_ISSUE_STATUSES = new Set<IssueStatus>(["done", "cancelled"]);
+const TERMINAL_ISSUE_STATUSES = new Set<IssueStatus>(["complete", "cancelled"]);
 const ACTIVE_RUN_STATUSES = ["queued", "running"] as const;
 const DEFAULT_RELEASE_POLICY: IssueTreeHoldReleasePolicy = { strategy: "manual" };
 const MAX_PAUSE_HOLD_ANCESTOR_DEPTH = 100;
@@ -232,7 +264,7 @@ function normalizeReleasePolicy(
 }
 
 function coerceIssueStatus(status: string): IssueStatus {
-  return ISSUE_STATUSES.includes(status as IssueStatus) ? (status as IssueStatus) : "backlog";
+  return ISSUE_STATUSES.includes(status as IssueStatus) ? (status as IssueStatus) : "inbox";
 }
 
 function isTerminalIssue(status: string): status is IssueStatus {
@@ -405,7 +437,7 @@ function buildWarnings(input: {
 }
 
 function restoreStatusFromCancelSnapshot(status: IssueStatus): IssueStatus | null {
-  if (status === "in_progress") return "todo";
+  if (status === "in_progress") return "up_next";
   if (isTerminalIssue(status)) return null;
   return status;
 }
@@ -916,7 +948,7 @@ export function issueTreeControlService(db: Db) {
           and(
             eq(issues.companyId, companyId),
             inArray(issues.id, issueIds),
-            notInArray(issues.status, ["done", "cancelled"]),
+            notInArray(issues.status, ["complete", "cancelled"]),
           ),
         );
 

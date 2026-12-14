@@ -21,8 +21,8 @@ function emptyRunDay(date: string): DashboardRunActivityDay {
 }
 
 const runSegmentColors = {
-  succeeded: "var(--status-task-icon-done)",
-  recovered: "var(--status-task-todo)",
+  succeeded: "var(--status-task-icon-complete)",
+  recovered: "var(--status-task-up_next)",
   failed: "var(--status-task-icon-blocked)",
   other: "var(--hex-737373)",
 } as const;
@@ -222,19 +222,19 @@ export function PriorityChart({ issues }: { issues: { priority: string; createdA
 // DECISION-SHEET.md B5: chart status colors re-pointed at the canonical
 // --status-task-* system (DESIGN.md principle 5 — an operator learns one
 // status vocabulary; badge, row, chart, and log agree). Previously an
-// independent palette (todo blue, in_progress violet, etc.). `backlog`
+// independent palette (up_next blue, in_progress violet, etc.). `inbox`
 // deliberately keeps --project-none (pre-B5, per user ruling); the
 // non-red priority series and warning success-rate tints retain their own hues.
 // Progress, done, and blocked use the icon hues so bars and legends match
 // the task icons in each theme.
 const statusColors: Record<string, string> = {
-  todo: "var(--status-task-todo)",
+  up_next: "var(--status-task-up_next)",
   in_progress: "var(--status-task-icon-in_progress)",
-  in_review: "var(--status-task-in_review)",
-  done: "var(--status-task-icon-done)",
+  ready_for_review: "var(--status-task-ready_for_review)",
+  complete: "var(--status-task-icon-complete)",
   blocked: "var(--status-task-icon-blocked)",
   cancelled: "var(--status-task-cancelled)",
-  backlog: "var(--project-none)",
+  inbox: "var(--project-none)",
 };
 
 export function IssueStatusChart({ issues }: { issues: { status: string; createdAt: Date }[] }) {
@@ -250,7 +250,7 @@ export function IssueStatusChart({ issues }: { issues: { status: string; created
     allStatuses.add(issue.status);
   }
 
-  const statusOrder = ["todo", "in_progress", "in_review", "done", "blocked", "cancelled", "backlog"].filter(s => allStatuses.has(s));
+  const statusOrder = ["up_next", "in_progress", "ready_for_review", "complete", "blocked", "cancelled", "inbox"].filter(s => allStatuses.has(s));
   const maxValue = Math.max(...Array.from(grouped.values()).map(v => Object.values(v).reduce((a, b) => a + b, 0)), 1);
   const hasData = allStatuses.size > 0;
 
@@ -301,7 +301,7 @@ export function SuccessRateChart(props: RunChartProps) {
           // rather than dragging it down as failures.
           const effectiveSucceeded = entry.succeeded + entry.recovered;
           const rate = entry.total > 0 ? effectiveSucceeded / entry.total : 0;
-          const color = entry.total === 0 ? undefined : rate >= 0.8 ? "var(--status-task-icon-done)" : rate >= 0.5 ? "var(--hex-eab308)" : "var(--status-task-icon-blocked)";
+          const color = entry.total === 0 ? undefined : rate >= 0.8 ? "var(--status-task-icon-complete)" : rate >= 0.5 ? "var(--hex-eab308)" : "var(--status-task-icon-blocked)";
           return (
             <div key={day} className="flex-1 h-full flex flex-col justify-end" title={`${day}: ${entry.total > 0 ? Math.round(rate * 100) : 0}% (${effectiveSucceeded}/${entry.total})`}>
               {entry.total > 0 ? (

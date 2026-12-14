@@ -30,7 +30,7 @@ function createIssue(overrides: Partial<Issue> = {}): Issue {
     parentId: null,
     title: "Quicklook title",
     description: "Quicklook description",
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     reviewPolicy: null,
     assigneeAgentId: null,
@@ -232,7 +232,7 @@ describe("IssueLinkQuicklook", () => {
   it("states identity, then title, then summary", () => {
     const card = openCard(
       renderQuicklook({
-        status: "in_review",
+        status: "ready_for_review",
         // The card reads only `name` off the project; the rest of `Project` is
         // irrelevant here, so this stands in for a full record.
         project: { id: "project-1", name: "Paperclip App" } as unknown as Issue["project"],
@@ -251,7 +251,7 @@ describe("IssueLinkQuicklook", () => {
   // Status is the glyph, with no word of its own — so it must survive as the
   // glyph's accessible name rather than as shape and colour alone.
   it("carries the status on the glyph instead of spending a line on it", () => {
-    const card = openCard(renderQuicklook({ status: "in_review" }));
+    const card = openCard(renderQuicklook({ status: "ready_for_review" }));
 
     const glyph = card?.querySelector('[role="img"]');
     expect(glyph?.getAttribute("aria-label")).toBe("Ready for Review");
@@ -261,7 +261,7 @@ describe("IssueLinkQuicklook", () => {
     const withoutGlyph = card?.cloneNode(true) as HTMLElement;
     withoutGlyph.querySelector('[role="img"]')?.remove();
     expect(withoutGlyph.textContent).not.toContain("Ready for Review");
-    expect(withoutGlyph.textContent).not.toContain("in_review");
+    expect(withoutGlyph.textContent).not.toContain("ready_for_review");
   });
 
   it("shows no separator or project when the task has no project", () => {

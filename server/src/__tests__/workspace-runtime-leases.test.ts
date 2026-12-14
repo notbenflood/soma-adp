@@ -283,7 +283,7 @@ describeEmbeddedPostgres("execution workspace runtime leases", () => {
       owner: ownerFor({ agentId: lane.agentId, issueId: teardownIssueId }),
     })).rejects.toMatchObject({ status: 409 });
 
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, canaryIssueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, canaryIssueId));
 
     const reclaimed = await leases.claim({
       companyId: lane.companyId,

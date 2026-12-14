@@ -7,7 +7,7 @@ function valid(): TaskWorkspaceObservation {
   const nonce = "fixture", cwd = "/isolated/task", pin = "a".repeat(40), head = "b".repeat(40);
   return { nonce, native: true, daytona: true, initial: { workspaceId: "workspace", cwd, repositories: 0 },
     checkpoints: [1, 2, 3].map(turn => ({ turn,
-      issue: { id: "issue", projectId: null, executionWorkspaceId: "workspace", status: "done" },
+      issue: { id: "issue", projectId: null, executionWorkspaceId: "workspace", status: "complete" },
       workspace: { id: "workspace", projectId: null, cwd }, confinedTaskRoot: true,
       note: `task-files-turn-${turn}-${nonce}\n`,
       repositories: [{ id: "repo", state: turn === 1 ? "pending" : "ready", relativePath: `.paperclip-repositories/task-repo-${"a".repeat(24)}`,

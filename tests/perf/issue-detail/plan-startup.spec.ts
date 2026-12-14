@@ -9,7 +9,7 @@ for (const hasPlan of [false, true]) {
       const companyResponse = await request.post("/api/companies", { data: { name: `Plan startup ${Date.now()}` } });
       expect(companyResponse.ok()).toBe(true);
       const company = await companyResponse.json();
-      const issueResponse = await request.post(`/api/companies/${company.id}/issues`, { data: { title: "Read a saved conversation", status: "backlog" } });
+      const issueResponse = await request.post(`/api/companies/${company.id}/issues`, { data: { title: "Read a saved conversation", status: "inbox" } });
       expect(issueResponse.ok()).toBe(true);
       const issue = await issueResponse.json();
       const commentResponse = await request.post(`/api/issues/${issue.id}/comments`, { data: { body: "This saved reply must be readable without a redundant plan request." } });
@@ -45,7 +45,7 @@ test("profiling records every gate when switching back to a fully cached task", 
   const company = await companyResponse.json();
   const tasks = [];
   for (const title of ["First cached task", "Second cached task"]) {
-    const response = await request.post(`/api/companies/${company.id}/issues`, { data: { title, status: "backlog" } });
+    const response = await request.post(`/api/companies/${company.id}/issues`, { data: { title, status: "inbox" } });
     expect(response.ok()).toBe(true);
     tasks.push(await response.json());
   }

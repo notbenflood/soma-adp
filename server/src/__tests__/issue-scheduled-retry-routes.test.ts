@@ -104,7 +104,7 @@ describeEmbeddedPostgres("issue scheduled retry routes", () => {
   async function seedIssueWithRetry(input: {
     agentStatus?: "active" | "paused";
     retryStatus?: "scheduled_retry" | "queued" | "running";
-    issueStatus?: "in_progress" | "todo" | "done" | "cancelled";
+    issueStatus?: "in_progress" | "up_next" | "complete" | "cancelled";
   } = {}) {
     const companyId = randomUUID();
     const agentId = randomUUID();
@@ -440,7 +440,7 @@ describeEmbeddedPostgres("issue scheduled retry routes", () => {
       id: issueId,
       companyId,
       title: "No retry",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       issueNumber: 1,
       identifier: "NONE-1",

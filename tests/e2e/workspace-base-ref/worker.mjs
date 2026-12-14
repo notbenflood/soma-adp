@@ -19,5 +19,5 @@ if (process.argv.includes("--expect-setup")) {
   assert.match(process.cwd(), /\.agent-worktrees/);
 }
 assert.equal(git("rev-parse", "HEAD"), git("rev-parse", "origin/master"));
-await api(`/issues/${run.contextSnapshot.issueId}`, "PATCH", { status: "done", comment: `Branch repair verified: the agent started in an isolated worktree at master (${git("rev-parse", "HEAD")}).` });
+await api(`/issues/${run.contextSnapshot.issueId}`, "PATCH", { status: "complete", comment: `Branch repair verified: the agent started in an isolated worktree at master (${git("rev-parse", "HEAD")}).` });
 console.log("Branch repair verified in the real Git worktree.");

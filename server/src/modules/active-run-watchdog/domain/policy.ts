@@ -72,7 +72,7 @@ export function evaluateSuppression(signals: SuppressionSignals): SuppressionRes
 }
 
 export function isTerminalIssueStatus(status: string | null | undefined): boolean {
-  return status === "done" || status === "cancelled";
+  return status === "complete" || status === "cancelled";
 }
 
 export type ShouldFoldTerminalSourceInput = {

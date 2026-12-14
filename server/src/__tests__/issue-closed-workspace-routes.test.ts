@@ -173,7 +173,7 @@ function makeIssue() {
   return {
     id: issueId,
     companyId: "company-1",
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     assigneeAgentId: agentId,
     assigneeUserId: null,
@@ -278,7 +278,7 @@ describe("closed isolated workspace issue routes", () => {
   });
 
   it("reopens the closed isolated workspace and accepts a comment update", async () => {
-    mockIssueService.update.mockResolvedValue({ ...makeIssue(), status: "todo" });
+    mockIssueService.update.mockResolvedValue({ ...makeIssue(), status: "up_next" });
 
     const res = await request(createApp())
       .patch(`/api/issues/${issueId}`)
@@ -296,7 +296,7 @@ describe("closed isolated workspace issue routes", () => {
       .post(`/api/issues/${issueId}/checkout`)
       .send({
         agentId,
-        expectedStatuses: ["todo", "backlog", "blocked"],
+        expectedStatuses: ["up_next", "inbox", "blocked"],
       });
 
     expect(mockExecutionWorkspaceService.reopenClosedIsolatedExecutionWorkspaceForIssue).toHaveBeenCalledTimes(1);
@@ -330,7 +330,7 @@ describe("closed isolated workspace issue routes", () => {
       .post(`/api/issues/${issueId}/checkout`)
       .send({
         agentId,
-        expectedStatuses: ["todo", "backlog", "blocked"],
+        expectedStatuses: ["up_next", "inbox", "blocked"],
       });
 
     expect(res.status).toBe(409);
@@ -365,7 +365,7 @@ describe("closed isolated workspace issue routes", () => {
     }), async () => {
       const res = await request(createApp())
         .post(`/api/issues/${issueId}/checkout`)
-        .send({ agentId: nextWorkspaceId, expectedStatuses: ["todo"] })
+        .send({ agentId: nextWorkspaceId, expectedStatuses: ["up_next"] })
         .expect(409);
       expect(res.body.details).toMatchObject({ code: "task_owner_permanent" });
     });
@@ -390,7 +390,7 @@ describe("closed isolated workspace issue routes", () => {
       .post(`/api/issues/${issueId}/checkout`)
       .send({
         agentId,
-        expectedStatuses: ["todo", "backlog", "blocked"],
+        expectedStatuses: ["up_next", "inbox", "blocked"],
       });
 
     expect(res.status).toBe(401);
@@ -404,7 +404,7 @@ describe("closed isolated workspace issue routes", () => {
     // The workspace reopens, but the issue update then returns null. The issue
     // stays terminal, so the guard must clear the reopen-pending flag. Otherwise
     // the terminal reaper and the archive route skip the rebuilt worktree forever.
-    mockIssueService.getById.mockResolvedValue({ ...makeIssue(), status: "done" });
+    mockIssueService.getById.mockResolvedValue({ ...makeIssue(), status: "complete" });
     mockIssueService.update.mockResolvedValue(null);
 
     const res = await request(createApp())
@@ -426,14 +426,14 @@ describe("closed isolated workspace issue routes", () => {
   });
 
   it("clears the reopen-pending flag when the checkout throws after a reopen", async () => {
-    mockIssueService.getById.mockResolvedValue({ ...makeIssue(), status: "done" });
+    mockIssueService.getById.mockResolvedValue({ ...makeIssue(), status: "complete" });
     mockIssueService.checkout.mockRejectedValue(new Error("checkout failed"));
 
     const res = await request(createApp())
       .post(`/api/issues/${issueId}/checkout`)
       .send({
         agentId,
-        expectedStatuses: ["todo", "backlog", "blocked"],
+        expectedStatuses: ["up_next", "inbox", "blocked"],
       });
 
     expect(res.status).toBe(500);
@@ -453,14 +453,14 @@ describe("closed isolated workspace issue routes", () => {
   it("does not clear the reopen-pending flag when the checkout resumes the issue", async () => {
     // The checkout moves the issue out of the terminal state, so the reaper clears
     // the flag on its next cycle. The route must not clear it here.
-    mockIssueService.getById.mockResolvedValue({ ...makeIssue(), status: "done" });
+    mockIssueService.getById.mockResolvedValue({ ...makeIssue(), status: "complete" });
     mockIssueService.checkout.mockResolvedValue({ ...makeIssue(), status: "in_progress" });
 
     const res = await request(createApp())
       .post(`/api/issues/${issueId}/checkout`)
       .send({
         agentId,
-        expectedStatuses: ["todo", "backlog", "blocked"],
+        expectedStatuses: ["up_next", "inbox", "blocked"],
       });
 
     expect(res.status).toBe(200);
@@ -473,7 +473,7 @@ describe("closed isolated workspace issue routes", () => {
     // issue terminal, this request must not clear the flag that the other request
     // owns. Otherwise the reaper or the archive route can destroy the rebuilt
     // worktree while the other request still uses it.
-    mockIssueService.getById.mockResolvedValue({ ...makeIssue(), status: "done" });
+    mockIssueService.getById.mockResolvedValue({ ...makeIssue(), status: "complete" });
     mockExecutionWorkspaceService.reopenClosedIsolatedExecutionWorkspaceForIssue.mockResolvedValue({
       ok: true,
       reopened: false,
@@ -486,7 +486,7 @@ describe("closed isolated workspace issue routes", () => {
       .post(`/api/issues/${issueId}/checkout`)
       .send({
         agentId,
-        expectedStatuses: ["todo", "backlog", "blocked"],
+        expectedStatuses: ["up_next", "inbox", "blocked"],
       });
 
     expect(res.status).toBe(200);
@@ -497,7 +497,7 @@ describe("closed isolated workspace issue routes", () => {
     // The workspace reopens, but the comment update returns null, so the issue
     // stays terminal and the guard must clear the flag. A transient failure of the
     // first clear must not strand the flag; the guard retries until it succeeds.
-    mockIssueService.getById.mockResolvedValue({ ...makeIssue(), status: "done" });
+    mockIssueService.getById.mockResolvedValue({ ...makeIssue(), status: "complete" });
     mockIssueService.update.mockResolvedValue(null);
     mockExecutionWorkspaceService.clearReopenPendingConsumptionForUnconsumedReopen
       .mockRejectedValueOnce(new Error("transient database error"))

@@ -110,7 +110,7 @@ export const apiResponseReadingTask: RunnerTaskFixture = {
   id: "saved-text-pages", label: "Read saved large API evidence", groups: [],
   workMode: "standard", flow: "single_turn", expectedRunCount: 1,
   attemptTimeoutMs: { local: 10 * 60_000, daytona: 10 * 60_000 },
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Read large API evidence ${nonce}`,
   // Delivered files render as an attachment card, which can replace the finish summary.
   buildVisibleMarker: () => "api-response-proof.txt",
@@ -126,7 +126,7 @@ export const apiResponseReadingTask: RunnerTaskFixture = {
   buildMatchers: (nonce, execution) => [
     { kind: "file_exact", path: "api-response-proof.txt", expected: `${responseEvidenceCode(nonce)}\n` },
     { kind: "message_contains", expected: "api-response-proof.txt" },
-    { kind: "issue_status", expected: "done" },
+    { kind: "issue_status", expected: "complete" },
     { kind: "run_status", expected: "succeeded" },
     { kind: "runtime_mode", expected: execution.profile.expectedRuntimeMode },
     { kind: "environment", expected: execution.environment.id },

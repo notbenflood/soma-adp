@@ -161,7 +161,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "PBC-2",
       title: "Running child",
-      status: "todo",
+      status: "up_next",
       parentId,
       assigneeAgentId: agentId,
     });
@@ -180,14 +180,14 @@ describeEmbeddedPostgres("issue blocker attention", () => {
     });
   });
 
-  it("classifies an assigned backlog blocker leaf without a waiting path as attention-needed", async () => {
+  it("classifies an assigned inbox blocker leaf without a waiting path as attention-needed", async () => {
     const { companyId, agentId } = await createCompany("PBB");
     const parentId = await insertIssue({ companyId, identifier: "PBB-1", title: "Parent", status: "blocked" });
     const blockerId = await insertIssue({
       companyId,
       identifier: "PBB-2",
       title: "Parked assigned blocker",
-      status: "backlog",
+      status: "inbox",
       assigneeAgentId: agentId,
     });
     await block({ companyId, blockerIssueId: blockerId, blockedIssueId: parentId });
@@ -205,14 +205,14 @@ describeEmbeddedPostgres("issue blocker attention", () => {
     });
   });
 
-  it("treats a human-owned backlog blocker as a covered waiting path", async () => {
+  it("treats a human-owned inbox blocker as a covered waiting path", async () => {
     const { companyId } = await createCompany("PBU");
     const parentId = await insertIssue({ companyId, identifier: "PBU-1", title: "Parent", status: "blocked" });
     const blockerId = await insertIssue({
       companyId,
       identifier: "PBU-2",
       title: "Human-owned parked blocker",
-      status: "backlog",
+      status: "inbox",
       assigneeUserId: "board-user-1",
     });
     await block({ companyId, blockerIssueId: blockerId, blockedIssueId: parentId });
@@ -236,7 +236,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "PBM-2",
       title: "Running child",
-      status: "todo",
+      status: "up_next",
       parentId,
       assigneeAgentId: agentId,
     });
@@ -244,7 +244,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "PBM-3",
       title: "Idle blocker",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     await block({ companyId, blockerIssueId: activeChildId, blockedIssueId: parentId });
@@ -270,14 +270,14 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "PBD-2",
       title: "Running dependency one",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     const activeBlockerTwoId = await insertIssue({
       companyId,
       identifier: "PBD-3",
       title: "Running dependency two",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     await insertIssue({
@@ -314,7 +314,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "PBR-3",
       title: "Running leaf",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     await block({ companyId, blockerIssueId: blockerId, blockedIssueId: parentId });
@@ -341,7 +341,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "PBS-2",
       title: "Same-company blocker",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     await block({ companyId, blockerIssueId: blockerId, blockedIssueId: parentId });
@@ -384,14 +384,14 @@ describeEmbeddedPostgres("issue blocker attention", () => {
     });
   });
 
-  it("flags a chain whose leaf is in_review without an action path as stalled", async () => {
+  it("flags a chain whose leaf is ready_for_review without an action path as stalled", async () => {
     const { companyId, agentId } = await createCompany("PBV");
     const parentId = await insertIssue({ companyId, identifier: "PBV-1", title: "Parent", status: "blocked" });
     const reviewLeafId = await insertIssue({
       companyId,
       identifier: "PBV-2",
       title: "Stalled review leaf",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: agentId,
     });
     await block({ companyId, blockerIssueId: reviewLeafId, blockedIssueId: parentId });
@@ -410,14 +410,14 @@ describeEmbeddedPostgres("issue blocker attention", () => {
     });
   });
 
-  it("does not flag an in_review leaf as stalled when an active run is still progressing it", async () => {
+  it("does not flag an ready_for_review leaf as stalled when an active run is still progressing it", async () => {
     const { companyId, agentId } = await createCompany("PBW");
     const parentId = await insertIssue({ companyId, identifier: "PBW-1", title: "Parent", status: "blocked" });
     const reviewLeafId = await insertIssue({
       companyId,
       identifier: "PBW-2",
       title: "Active review leaf",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: agentId,
     });
     await block({ companyId, blockerIssueId: reviewLeafId, blockedIssueId: parentId });
@@ -431,7 +431,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
     });
   });
 
-  it("flags a deep chain whose leaf is stalled in_review through multiple layers", async () => {
+  it("flags a deep chain whose leaf is stalled ready_for_review through multiple layers", async () => {
     const { companyId, agentId } = await createCompany("PBZ");
     const rootId = await insertIssue({ companyId, identifier: "PBZ-1", title: "Root", status: "blocked" });
     const midId = await insertIssue({ companyId, identifier: "PBZ-2", title: "Mid blocker", status: "blocked" });
@@ -439,7 +439,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "PBZ-3",
       title: "Stalled leaf",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: agentId,
     });
     await block({ companyId, blockerIssueId: midId, blockedIssueId: rootId });
@@ -468,14 +468,14 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "PBI-3",
       title: "Stalled intermediate review",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: agentId,
     });
     const leafId = await insertIssue({
       companyId,
       identifier: "PBI-4",
       title: "Downstream leaf",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     await block({ companyId, blockerIssueId: directId, blockedIssueId: rootId });
@@ -503,7 +503,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "PBQ-2",
       title: "Stalled review leaf",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: agentId,
     });
     const cancelledLeafId = await insertIssue({
@@ -549,7 +549,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "PBL-3",
       title: "Liveness escalation",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
       originKind: "harness_liveness_escalation",
       originId: incidentKey,
@@ -563,7 +563,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
     await block({ companyId, blockerIssueId: cancelledLeafId, blockedIssueId: parentId });
     await block({ companyId, blockerIssueId: escalationId, blockedIssueId: parentId });
 
-    const parent = (await svc.list(companyId, { status: "blocked,todo" })).find((issue) => issue.id === parentId);
+    const parent = (await svc.list(companyId, { status: "blocked,up_next" })).find((issue) => issue.id === parentId);
 
     expect(parent?.blockerAttention).toMatchObject({
       state: "covered",
@@ -650,7 +650,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "BIA-2",
       title: "Unassigned leaf",
-      status: "todo",
+      status: "up_next",
     });
     await block({ companyId, blockerIssueId: blockerId, blockedIssueId: parentId });
 
@@ -674,13 +674,13 @@ describeEmbeddedPostgres("issue blocker attention", () => {
     await expect(svc.count(companyId, { attention: "blocked" })).resolves.toBe(1);
   });
 
-  it("surfaces cancelled-blocker attention on an assigned todo source", async () => {
+  it("surfaces cancelled-blocker attention on an assigned up_next source", async () => {
     const { companyId, agentId } = await createCompany("BICX");
     const sourceId = await insertIssue({
       companyId,
       identifier: "BICX-1",
       title: "Dispatch-suppressed source",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     const blockerId = await insertIssue({
@@ -751,7 +751,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "BIB-2",
       title: "Running leaf",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     await block({ companyId, blockerIssueId: blockerId, blockedIssueId: parentId });
@@ -760,14 +760,14 @@ describeEmbeddedPostgres("issue blocker attention", () => {
     expect(await svc.list(companyId, { attention: "blocked" })).toEqual([]);
   });
 
-  it("classifies assigned backlog and invalid review leaves for blocked inbox attention", async () => {
+  it("classifies assigned inbox and invalid review leaves for blocked inbox attention", async () => {
     const { companyId, agentId, pausedAgentId } = await createCompany("BIC");
     const backlogParentId = await insertIssue({ companyId, identifier: "BIC-1", title: "Blocked by parked work", status: "blocked" });
     const backlogLeafId = await insertIssue({
       companyId,
       identifier: "BIC-2",
       title: "Parked blocker",
-      status: "backlog",
+      status: "inbox",
       assigneeAgentId: agentId,
     });
     await block({ companyId, blockerIssueId: backlogLeafId, blockedIssueId: backlogParentId });
@@ -776,7 +776,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "BIC-3",
       title: "Invalid review",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: agentId,
       executionState: {
         status: "pending",
@@ -811,12 +811,12 @@ describeEmbeddedPostgres("issue blocker attention", () => {
   it("classifies recovery issues and missing successful-run dispositions", async () => {
     const { companyId, agentId } = await createCompany("BID");
     const sourceId = await insertIssue({ companyId, identifier: "BID-1", title: "Stopped source", status: "blocked" });
-    const leafId = await insertIssue({ companyId, identifier: "BID-2", title: "Stopped leaf", status: "todo" });
+    const leafId = await insertIssue({ companyId, identifier: "BID-2", title: "Stopped leaf", status: "up_next" });
     const recoveryId = await insertIssue({
       companyId,
       identifier: "BID-3",
       title: "Recovery issue",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
       originKind: "harness_liveness_escalation",
       originId: buildIssueGraphLivenessIncidentKey({
@@ -932,7 +932,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "BAN-2",
       title: "Unassigned leaf",
-      status: "todo",
+      status: "up_next",
     });
     await block({ companyId, blockerIssueId: unassignedLeafId, blockedIssueId: unassignedParentId });
 
@@ -947,7 +947,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "BAN-4",
       title: "Unassigned leaf for assigned parent",
-      status: "todo",
+      status: "up_next",
     });
     await block({ companyId, blockerIssueId: assignedLeafId, blockedIssueId: assignedParentId });
 
@@ -969,7 +969,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "BAU-2",
       title: "Unassigned leaf",
-      status: "todo",
+      status: "up_next",
     });
     await block({ companyId, blockerIssueId: unassignedLeafId, blockedIssueId: unassignedParentId });
 
@@ -984,7 +984,7 @@ describeEmbeddedPostgres("issue blocker attention", () => {
       companyId,
       identifier: "BAU-4",
       title: "Unassigned leaf for assigned parent",
-      status: "todo",
+      status: "up_next",
     });
     await block({ companyId, blockerIssueId: assignedLeafId, blockedIssueId: assignedParentId });
 

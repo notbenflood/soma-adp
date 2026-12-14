@@ -1,3 +1,4 @@
+import { issueStatusLabel } from "../lib/issue-status";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useMemo, useState, useRef, useCallback, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -97,10 +98,10 @@ const ACTION_TIER: Record<string, EventTier> = {
 };
 
 function getEventTier(event: ActivityEvent): EventTier {
-  // Special case: issue.updated with status → in_review is tier 1
+  // Special case: issue.updated with status → ready_for_review is tier 1
   if (event.action === "issue.updated" && event.details) {
     const details = event.details as Record<string, unknown>;
-    if (details.status === "in_review") return 1;
+    if (details.status === "ready_for_review") return 1;
   }
   return ACTION_TIER[event.action] ?? 3;
 }
@@ -114,9 +115,9 @@ type GroupMode = "flat" | "by-task";
 
 const FILTER_OPTIONS: Array<{ value: FilterValue; label: string }> = [
   { value: "all", label: "All" },
-  { value: "in-progress", label: "In Progress" },
-  { value: "for-review", label: "In Review" },
-  { value: "completed", label: "Done" },
+  { value: "in-progress", label: issueStatusLabel("in_progress") },
+  { value: "for-review", label: issueStatusLabel("ready_for_review") },
+  { value: "completed", label: issueStatusLabel("complete") },
 ];
 
 const FILTER_ACTIONS: Record<FilterValue, Set<string> | null> = {
@@ -129,8 +130,8 @@ const FILTER_ACTIONS: Record<FilterValue, Set<string> | null> = {
 const STATUS_FILTER_MAP: Record<FilterValue, Set<string> | null> = {
   all: null,
   "in-progress": new Set(["in_progress"]),
-  "for-review": new Set(["in_review"]),
-  completed: new Set(["done"]),
+  "for-review": new Set(["ready_for_review"]),
+  completed: new Set(["complete"]),
 };
 
 function matchesFilter(event: ActivityEvent, filter: FilterValue): boolean {

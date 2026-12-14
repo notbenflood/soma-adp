@@ -219,7 +219,7 @@ if (!support.supported) console.warn(`Skipping idle sleep Postgres tests: ${supp
 
   async function feedbackHistory(status: string, change: Partial<typeof feedbackExports.$inferInsert> = {}) {
     const f = await seed();
-    const [issue] = await db.insert(issues).values({ companyId: f.companyId, title: "Finished fixture", status: "done" }).returning();
+    const [issue] = await db.insert(issues).values({ companyId: f.companyId, title: "Finished fixture", status: "complete" }).returning();
     const [vote] = await db.insert(feedbackVotes).values({ companyId: f.companyId, issueId: issue.id,
       targetType: "issue", targetId: issue.id, authorUserId: "fixture-user", vote: "up" }).returning();
     await db.insert(feedbackExports).values({ companyId: f.companyId, feedbackVoteId: vote.id,
@@ -367,7 +367,7 @@ if (!support.supported) console.warn(`Skipping idle sleep Postgres tests: ${supp
     await db.update(heartbeatRuns).set({ finishedAt: new Date(now) }).where(eq(heartbeatRuns.id, seeded.runId));
     const issueId = randomUUID();
     const interactionId = randomUUID();
-    await db.insert(issues).values({ id: issueId, companyId: seeded.companyId, title: "Finished question", status: "done" });
+    await db.insert(issues).values({ id: issueId, companyId: seeded.companyId, title: "Finished question", status: "complete" });
     await db.insert(issueThreadInteractions).values({
       id: interactionId, companyId: seeded.companyId, issueId,
       kind: "ask_user_questions", status: "answered", payload: {},
@@ -498,7 +498,7 @@ if (!support.supported) console.warn(`Skipping idle sleep Postgres tests: ${supp
 
   it("still blocks other work after a question handoff finishes", async () => {
     const { issueId } = await seedQuestionDelivery();
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
     expect(await read()).toEqual(present);
   });
 
@@ -525,7 +525,7 @@ if (!support.supported) console.warn(`Skipping idle sleep Postgres tests: ${supp
   it("authorizes an empty database and completed history under a quiet owned hold", async () => {
     expect(await read()).toEqual(none);
     const { companyId } = await seed();
-    await db.insert(issues).values({ companyId, title: "Finished work", status: "done" });
+    await db.insert(issues).values({ companyId, title: "Finished work", status: "complete" });
     await db.insert(routines).values({ companyId, title: "Paused schedule", status: "paused" });
     await db.insert(environmentLeases).values({ companyId, status: "released" });
     expect(await read()).toEqual(none);
@@ -533,7 +533,7 @@ if (!support.supported) console.warn(`Skipping idle sleep Postgres tests: ${supp
 
   it("blocks a saved watchdog on a completed issue before its first review starts", async () => {
     const { companyId, agentId } = await seed();
-    const [issue] = await db.insert(issues).values({ companyId, title: "Finished work", status: "done" }).returning();
+    const [issue] = await db.insert(issues).values({ companyId, title: "Finished work", status: "complete" }).returning();
     expect(await read()).toEqual(none);
     const [watchdog] = await db.insert(issueWatchdogs).values({
       companyId, issueId: issue!.id, watchdogAgentId: agentId, status: "active",
@@ -868,7 +868,7 @@ if (!support.supported) console.warn(`Skipping idle sleep Postgres tests: ${supp
   }
 
   it.each(["local_fs", "git_worktree"].flatMap(providerType =>
-    ["active", "idle", "in_review", "archived"].map(status => ({ providerType, status }))))(
+    ["active", "idle", "ready_for_review", "archived"].map(status => ({ providerType, status }))))(
     "permits a passive local directory without removing retained data: %j", async ({ providerType, status }) => {
       const metadata = { config: {
         environmentId: randomUUID(), provisionCommand: null, runtimeProvisionCommand: null,
@@ -957,7 +957,7 @@ if (!support.supported) console.warn(`Skipping idle sleep Postgres tests: ${supp
     await seed();
     const otherId = randomUUID();
     await db.insert(companies).values({ id: otherId, name: "Other company", issuePrefix: "OTHER" });
-    await db.insert(issues).values({ companyId: otherId, title: "Pending work", status: "todo" });
+    await db.insert(issues).values({ companyId: otherId, title: "Pending work", status: "up_next" });
     expect(await read()).toEqual(present);
   });
 
@@ -981,7 +981,7 @@ if (!support.supported) console.warn(`Skipping idle sleep Postgres tests: ${supp
     expect(await scan()).toEqual(present);
     await db.execute(sql`UPDATE plugins SET status = 'disabled' WHERE plugin_key = 'demo.unknown'`);
     const { companyId } = await seed();
-    await db.insert(issues).values({ companyId, title: "Still pending", status: "todo" });
+    await db.insert(issues).values({ companyId, title: "Still pending", status: "up_next" });
     expect(await scan()).toEqual(present);
   });
 

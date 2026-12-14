@@ -137,14 +137,14 @@ async function loadWindowStats(
   from: Date | null,
 ): Promise<UserProfileWindowStats> {
   const involvement = userIssueInvolvementSql(companyId, userId);
-  const openStatuses = ["backlog", "todo", "in_progress", "in_review", "blocked"];
+  const openStatuses = ["inbox", "up_next", "in_progress", "ready_for_review", "blocked"];
   const fromIso = from?.toISOString();
 
   const [issueStats] = await db
     .select({
       touchedIssues: sql<number>`count(distinct case when ${involvement} ${fromIso ? sql`and ${issues.updatedAt} >= ${fromIso}` : sql``} then ${issues.id} end)::int`,
       createdIssues: sql<number>`count(distinct case when ${issues.createdByUserId} = ${userId} ${fromIso ? sql`and ${issues.createdAt} >= ${fromIso}` : sql``} then ${issues.id} end)::int`,
-      completedIssues: sql<number>`count(distinct case when ${involvement} and ${issues.status} = 'done' ${fromIso ? sql`and ${issues.completedAt} >= ${fromIso}` : sql``} then ${issues.id} end)::int`,
+      completedIssues: sql<number>`count(distinct case when ${involvement} and ${issues.status} = 'complete' ${fromIso ? sql`and ${issues.completedAt} >= ${fromIso}` : sql``} then ${issues.id} end)::int`,
       assignedOpenIssues: sql<number>`count(distinct case when ${issues.assigneeUserId} = ${userId} and ${issues.status} in (${sql.join(openStatuses.map((status) => sql`${status}`), sql`, `)}) then ${issues.id} end)::int`,
     })
     .from(issues)
@@ -254,7 +254,7 @@ async function loadDailyStats(db: Db, companyId: string, userId: string): Promis
       and(
         eq(issues.companyId, companyId),
         visibleIssueCondition(),
-        eq(issues.status, "done"),
+        eq(issues.status, "complete"),
         gte(issues.completedAt, firstDay),
         userIssueInvolvementSql(companyId, userId),
       ),

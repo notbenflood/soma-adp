@@ -11,8 +11,8 @@ import { agentStatusVar, taskStatusVar } from "../lib/status-colors";
  */
 describe("IssueStatusBadge", () => {
   it.each([
-    ["backlog", "Inbox"], ["todo", "Up Next"], ["in_progress", "In Progress"],
-    ["blocked", "Blocked"], ["in_review", "Ready for Review"], ["done", "Complete"], ["cancelled", "Cancelled"], ["failed", "Failed"],
+    ["inbox", "Inbox"], ["up_next", "Up Next"], ["in_progress", "In Progress"],
+    ["blocked", "Blocked"], ["ready_for_review", "Ready for Review"], ["complete", "Complete"], ["cancelled", "Cancelled"], ["failed", "Failed"],
   ])("labels persisted task status %s as %s", (status, label) => {
     expect(renderToStaticMarkup(<IssueStatusBadge status={status} />)).toContain(`>${label}<`);
   });
@@ -28,11 +28,11 @@ describe("IssueStatusBadge", () => {
 
   it("points in_progress at the blue liveness var and todo at the amber var", () => {
     expect(renderToStaticMarkup(<IssueStatusBadge status="in_progress" />)).toContain("var(--status-task-in_progress)");
-    expect(renderToStaticMarkup(<IssueStatusBadge status="todo" />)).toContain("var(--status-task-todo)");
+    expect(renderToStaticMarkup(<IssueStatusBadge status="up_next" />)).toContain("var(--status-task-up_next)");
   });
 
   it("uses the canonical task label and regular weight", () => {
-    const html = renderToStaticMarkup(<IssueStatusBadge status="in_review" />);
+    const html = renderToStaticMarkup(<IssueStatusBadge status="ready_for_review" />);
     expect(html).toContain("Ready for Review");
     expect(html).toContain("font-normal");
     expect(html).not.toContain("font-medium");
@@ -43,11 +43,11 @@ describe("IssueStatusBadge", () => {
   });
 
   it("falls back to the backlog (gray) var for unknown statuses", () => {
-    expect(renderToStaticMarkup(<IssueStatusBadge status="mystery" />)).toContain("var(--status-task-backlog)");
+    expect(renderToStaticMarkup(<IssueStatusBadge status="mystery" />)).toContain("var(--status-task-inbox)");
   });
 
   it("renders task chips without depending on the chat flag", () => {
-    const html = renderToStaticMarkup(<IssueStatusBadge status="todo" />);
+    const html = renderToStaticMarkup(<IssueStatusBadge status="up_next" />);
     expect(html).toContain("status-chip");
     expect(html).toContain('viewBox="0 0 24 24"');
     expect(html).toContain("Up Next");
@@ -71,7 +71,7 @@ describe("AgentStatusBadge", () => {
 
 describe("StatusBadge", () => {
   it("uses the graduated brand hues", () => {
-    expect(renderToStaticMarkup(<StatusBadge status="todo" />)).toContain("bg-amber-100");
+    expect(renderToStaticMarkup(<StatusBadge status="up_next" />)).toContain("bg-amber-100");
     expect(renderToStaticMarkup(<StatusBadge status="in_progress" />)).toContain("bg-blue-100");
   });
 });

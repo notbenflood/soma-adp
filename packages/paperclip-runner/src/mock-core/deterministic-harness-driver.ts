@@ -236,7 +236,7 @@ class DeterministicHarnessSession implements HarnessSession {
       callId,
       correlation,
       idempotencyKey: `finish_${this.#input.runId}`,
-      content: { disposition: "applied", status: "done" },
+      content: { disposition: "applied", status: "complete" },
       outcome: "succeeded",
       code: "applied",
       retryable: false,

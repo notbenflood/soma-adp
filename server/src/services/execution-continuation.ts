@@ -162,7 +162,7 @@ async function isHumanReplyOnClosedTask(
       eq(heartbeatRuns.agentId, agentId), eq(agentWakeupRequests.companyId, issue.companyId),
       eq(agentWakeupRequests.agentId, agentId), eq(agentWakeupRequests.requestedByActorType, "user"),
       sql`${agentWakeupRequests.payload}->>'issueId' = ${issue.id}`,
-      or(eq(agentWakeupRequests.reason, "issue_commented"), issue.status === "done" ? and(
+      or(eq(agentWakeupRequests.reason, "issue_commented"), issue.status === "complete" ? and(
         eq(agentWakeupRequests.reason, "issue_execution_promoted"),
         sql`${agentWakeupRequests.payload}->'_paperclipWakeContext'->>'wakeReason' = 'issue_commented'`,
       ) : undefined),
@@ -201,9 +201,9 @@ export async function buildExecutionContinuation(input: {
   if (
     !issue ||
     issue.assigneeAgentId !== input.agentId ||
-    ((issue.status === "cancelled" || issue.status === "done") &&
+    ((issue.status === "cancelled" || issue.status === "complete") &&
       !await isHumanReplyOnClosedTask(db, issue, input.agentId, input.runId, input.context) &&
-      !(issue.status === "done" && await isCompletedOnboardingHandoffWake(db, {
+      !(issue.status === "complete" && await isCompletedOnboardingHandoffWake(db, {
       companyId, issueId, agentId: input.agentId,
       reason: string(input.context.wakeReason), contextSnapshot: input.context,
     })))

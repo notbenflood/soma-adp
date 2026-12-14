@@ -16,7 +16,7 @@ test.beforeAll(async ({ request }) => {
   prefix = company.issuePrefix;
   const createIssue = async (title: string) => {
     const response = await request.post(`/api/companies/${company.id}/issues`, {
-      data: { title, status: "backlog", description: "A rich task with a long conversation.\n\n".repeat(15) },
+      data: { title, status: "inbox", description: "A rich task with a long conversation.\n\n".repeat(15) },
     });
     expect(response.ok(), await response.text()).toBeTruthy();
     return response.json();

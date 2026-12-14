@@ -15,7 +15,7 @@ function StoryFrame({ title, children }: { title: string; children: ReactNode })
     <main className="min-h-screen bg-background p-4 text-foreground sm:p-8">
       <div className="mx-auto max-w-5xl space-y-5">
         <div>
-          <div className="text-xs font-medium uppercase text-muted-foreground">Assigned-backlog UI safeguards</div>
+          <div className="text-xs font-medium uppercase text-muted-foreground">Assigned Inbox task safeguards</div>
           <h1 className="mt-1 text-2xl font-semibold">{title}</h1>
         </div>
         {children}
@@ -49,7 +49,7 @@ function CreationFormPanel() {
         <div className="flex items-center gap-1.5 border-t border-border pt-3 flex-wrap">
           <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-amber-100/40 px-2 py-1 text-xs dark:bg-amber-500/10">
             <CircleDot className="h-3 w-3 text-purple-500" />
-            Backlog
+            Inbox
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
             <CircleDot className="h-3 w-3 text-amber-500" />
@@ -66,7 +66,7 @@ function CreationFormPanel() {
         <div className="flex items-start gap-2 rounded-md border border-amber-300/70 bg-amber-50/90 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
           <Flag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
           <span className="leading-snug">
-            Assigning implies executable intent — leave status as <span className="font-medium">Backlog</span> only to deliberately park this. The assignee will not be woken until status moves to <span className="font-medium">Todo</span> or <span className="font-medium">In Progress</span>.
+            Assigning implies executable intent — leave status as <span className="font-medium">Inbox</span> only to deliberately park this. The assignee will not be woken until status moves to <span className="font-medium">Up Next</span> or <span className="font-medium">In Progress</span>.
           </span>
         </div>
       </div>
@@ -76,14 +76,14 @@ function CreationFormPanel() {
         <div className="flex w-full items-start gap-2 rounded px-2 py-1.5 hover:bg-accent/50">
           <CircleDot className="h-3 w-3 mt-0.5 shrink-0 text-purple-500" />
           <span className="flex flex-col text-left leading-tight">
-            <span>Backlog</span>
+            <span>Inbox</span>
             <span className="text-[10px] text-muted-foreground">Parked — assignee will not be woken</span>
           </span>
         </div>
         <div className="flex w-full items-start gap-2 rounded bg-accent px-2 py-1.5">
           <CircleDot className="h-3 w-3 mt-0.5 shrink-0 text-blue-500" />
           <span className="flex flex-col text-left leading-tight">
-            <span>Todo</span>
+            <span>Up Next</span>
             <span className="text-[10px] text-muted-foreground">Executable — assignee will be woken</span>
           </span>
         </div>
@@ -97,7 +97,7 @@ function AssignedBacklogNoticePanel() {
     <div className="rounded-lg border border-border bg-card p-4">
       <div className="mb-3 text-sm font-medium text-muted-foreground">B. Issue panel banner — parked with assignee</div>
       <IssueAssignedBacklogNotice
-        issueStatus="backlog"
+        issueStatus="inbox"
         assigneeAgent={qaAgent}
         assigneeUserId={null}
         onResume={() => undefined}
@@ -111,7 +111,7 @@ function BlockedByParkedWorkPanel() {
     id: "blocker-parked",
     identifier: "PAP-3683",
     title: "Adapter restart fails after upgrade",
-    status: "backlog",
+    status: "inbox",
     priority: "critical",
     assigneeAgentId: codexAgent.id,
     assigneeUserId: null,
@@ -155,7 +155,7 @@ function ListRowsPanel() {
                 id: "blocker-parked-leaf",
                 identifier: "PAP-3683",
                 title: "Adapter restart fails after upgrade",
-                status: "backlog",
+                status: "inbox",
                 priority: "critical",
                 assigneeAgentId: codexAgent.id,
                 assigneeUserId: null,
@@ -191,7 +191,7 @@ function ListRowsPanel() {
 
 function AllStates() {
   return (
-    <StoryFrame title="Assigned-backlog liveness UI">
+    <StoryFrame title="Liveness for assigned Inbox tasks">
       <section className="grid gap-4 lg:grid-cols-[1fr_1fr]">
         <CreationFormPanel />
         <AssignedBacklogNoticePanel />
@@ -206,7 +206,7 @@ function AllStates() {
 
 const meta = {
   id: "paperclip-assigned-backlog-safeguards",
-  title: "Tasks and conversations/Task creation and lifecycle/Paperclip/Assigned Backlog Safeguards",
+  title: "Tasks and conversations/Task creation and lifecycle/Paperclip/Assigned Inbox Task Safeguards",
   component: AllStates,
   parameters: { layout: "fullscreen",
     paperclip: {

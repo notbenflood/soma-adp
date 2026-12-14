@@ -399,7 +399,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
   async function seedTerminalWorkspace(options: {
     mergedPr?: boolean;
     activeRun?: boolean;
-    childStatus?: "done" | "todo";
+    childStatus?: "complete" | "up_next";
   } = {}) {
     const companyId = randomUUID();
     const projectId = randomUUID();
@@ -450,7 +450,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
       projectId,
       identifier,
       title: "Delivered source issue",
-      status: "done",
+      status: "complete",
       priority: "medium",
       executionWorkspaceId,
     });
@@ -524,7 +524,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
   }
 
   it("skips nonterminal trees, cooldowns, and active runs without a Git scan", async () => {
-    await seedTerminalWorkspace({ childStatus: "todo" });
+    await seedTerminalWorkspace({ childStatus: "up_next" });
     const recent = await seedTerminalWorkspace({ mergedPr: true });
     const running = await seedTerminalWorkspace({ activeRun: true });
     await db.update(issues).set({ completedAt: new Date("2020-01-01") }).where(eq(issues.id, running.sourceIssueId));
@@ -540,13 +540,13 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
   });
 
   it("derives cooldown deadlines from the full company-scoped terminal tree", async () => {
-    const seed = await seedTerminalWorkspace({ childStatus: "done" });
+    const seed = await seedTerminalWorkspace({ childStatus: "complete" });
     const [child] = await db.select().from(issues).where(eq(issues.parentId, seed.sourceIssueId));
     const sourceDone = new Date("2026-01-01T00:00:00Z"), childCancelled = new Date("2026-01-02T00:00:00Z");
     await db.update(issues).set({ completedAt: sourceDone }).where(eq(issues.id, seed.sourceIssueId));
     await db.update(issues).set({ status: "cancelled", cancelledAt: childCancelled }).where(eq(issues.id, child!.id));
     const unrelated = await seedTerminalWorkspace();
-    await db.update(issues).set({ parentId: seed.sourceIssueId, status: "todo" }).where(eq(issues.id, unrelated.sourceIssueId));
+    await db.update(issues).set({ parentId: seed.sourceIssueId, status: "up_next" }).where(eq(issues.id, unrelated.sourceIssueId));
     const service = executionWorkspaceService(db, {
       workspaceReaperCooldownDays: 7, now: () => new Date("2026-01-03T00:00:00Z"),
     });
@@ -557,10 +557,10 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
       expect(await service.nextTerminalWorkspaceSweepAt()).toBe(childCancelled.getTime() + 7 * 86_400_000);
       expect(select).not.toHaveBeenCalled();
     } finally { select.mockRestore(); }
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, child!.id));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, child!.id));
     await service.sweepTerminalWorkspaces();
     expect(await service.nextTerminalWorkspaceSweepAt()).toBeNull();
-    await db.update(issues).set({ status: "done", completedAt: null, updatedAt: sourceDone }).where(eq(issues.id, child!.id));
+    await db.update(issues).set({ status: "complete", completedAt: null, updatedAt: sourceDone }).where(eq(issues.id, child!.id));
     await service.sweepTerminalWorkspaces();
     expect(await service.nextTerminalWorkspaceSweepAt()).toBe(sourceDone.getTime() + 7 * 86_400_000);
   });
@@ -667,7 +667,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
 
   it("retries unread rows from a failed full page before it can park recovery", async () => {
     const seed = await seedTerminalWorkspace({ mergedPr: true });
-    await seedTerminalWorkspace({ childStatus: "todo" });
+    await seedTerminalWorkspace({ childStatus: "up_next" });
     await db.update(executionWorkspaces).set({ updatedAt: new Date("2019-01-01") })
       .where(eq(executionWorkspaces.id, seed.executionWorkspaceId));
     const service = executionWorkspaceService(db, {
@@ -705,7 +705,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
         expect(events).toEqual(["intent"]);
         expect(databaseWorkPending(db, DELIVERY_QUEUES.terminalWorkspaces)).toBe(true);
         const [outside] = await db.select().from(issues).where(eq(issues.id, seed.sourceIssueId));
-        expect(outside?.status).toBe("done");
+        expect(outside?.status).toBe("complete");
       });
       expect(events).toEqual(["intent", "settled"]);
       expect(databaseWorkPending(db, DELIVERY_QUEUES.terminalWorkspaces)).toBe(false);
@@ -907,7 +907,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
       projectId,
       identifier: `${issuePrefix}-1`,
       title: "Delivered by ancestry",
-      status: "done",
+      status: "complete",
       priority: "medium",
       executionWorkspaceId,
     });
@@ -1220,7 +1220,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
     // behind the cursor.
     await db
       .update(issues)
-      .set({ status: "done" })
+      .set({ status: "complete" })
       .where(eq(issues.id, eligible.sourceIssueId));
 
     // Drive continuous churn. Each sweep, advance the clock and add a newer
@@ -1375,7 +1375,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
       companyId: seeded.companyId,
       projectId: seeded.projectId,
       title: `Investigate ${seeded.identifier} follow-up`,
-      status: "done",
+      status: "complete",
       priority: "medium",
     });
     await db.insert(issueReferenceMentions).values({
@@ -2248,7 +2248,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
       projectId: seeded.projectId,
       parentId: seeded.sourceIssueId,
       title: "Delivered descendant",
-      status: "done",
+      status: "complete",
       priority: "medium",
       executionWorkspaceId: seeded.executionWorkspaceId,
     });
@@ -2276,9 +2276,9 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
   });
 
   it("reaps only fully-terminal delivered workspaces without active checkout runs", async () => {
-    const eligible = await seedTerminalWorkspace({ mergedPr: true, childStatus: "done" });
+    const eligible = await seedTerminalWorkspace({ mergedPr: true, childStatus: "complete" });
     const activeRun = await seedTerminalWorkspace({ mergedPr: true, activeRun: true });
-    const openDescendant = await seedTerminalWorkspace({ mergedPr: true, childStatus: "todo" });
+    const openDescendant = await seedTerminalWorkspace({ mergedPr: true, childStatus: "up_next" });
     const undelivered = await seedTerminalWorkspace();
 
     const result = await svc.sweepTerminalWorkspaces();
@@ -2305,7 +2305,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
     expect((await db.select().from(executionWorkspaces).where(eq(executionWorkspaces.id, eligible.executionWorkspaceId)))[0]?.status).toBe("archived");
 
     await issueService(db).update(eligible.sourceIssueId, {
-      status: "todo",
+      status: "up_next",
       actorUserId: "local-board",
     });
     const reopenedWorkspace = await db
@@ -2373,7 +2373,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
       companyId,
       projectId,
       title: "Still working",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       executionWorkspaceId,
     });
@@ -2869,7 +2869,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
     });
   }, 20_000);
 
-  it("quarantine_restore rescues dirty live-branch work, resolves recovery, and returns the source issue to todo", async () => {
+  it("quarantine_restore rescues dirty live-branch work, resolves recovery, and returns the source issue to up_next", async () => {
     const repoRoot = await createTempRepo();
     tempDirs.add(repoRoot);
     const worktreePath = path.join(path.dirname(repoRoot), `paperclip-quarantine-restore-${randomUUID()}`);
@@ -2955,7 +2955,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
     });
     expect(result.restoredSourceIssue).toMatchObject({
       id: issueId,
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     expect(result.sourceIssueStatusChanged).toBe(true);
@@ -2973,7 +2973,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
 
     const [sourceIssue] = await db.select().from(issues).where(eq(issues.id, issueId));
     expect(sourceIssue).toMatchObject({
-      status: "todo",
+      status: "up_next",
       checkoutRunId: null,
       executionRunId: null,
     });
@@ -3213,14 +3213,14 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
 
     expect(result.restoredSourceIssue).toMatchObject({
       id: issueId,
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: coderAgentId,
     });
     expect(result.sourceIssueStatusChanged).toBe(true);
 
     const [sourceIssue] = await db.select().from(issues).where(eq(issues.id, issueId));
     expect(sourceIssue).toMatchObject({
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: coderAgentId,
       assigneeUserId: null,
       checkoutRunId: null,
@@ -4727,7 +4727,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
         companyId,
         projectId,
         title: `Linked issue ${index + 1}`,
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         identifier: `PAP-${index + 1}`,
         executionWorkspaceId: workspaceAId,
@@ -4739,7 +4739,7 @@ describeEmbeddedPostgres("executionWorkspaceService.getCloseReadiness", () => {
       companyId,
       projectId,
       title: "Hidden linked issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       executionWorkspaceId: workspaceAId,
       hiddenAt: new Date("2026-06-03T11:00:00.000Z"),

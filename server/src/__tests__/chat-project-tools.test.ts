@@ -74,7 +74,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const token = createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!;
     const response = await fetch(`${server.apiUrl}/api/issues/${f.issueId}`, {
       method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "in_review", comment: "The plan is ready for our next discussion." }),
+      body: JSON.stringify({ status: "ready_for_review", comment: "The plan is ready for our next discussion." }),
     });
     const result = await response.json();
     expect(response.status, JSON.stringify(result)).toBe(200);
@@ -92,7 +92,7 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(again.task.id).toBe(first.task.id);
     expect(first.task.parentId).toBeNull();
     const [task] = await server.db.select().from(issues).where(eq(issues.id, first.task.id));
-    expect(task).toMatchObject({ projectId: f.projectId, assigneeAgentId: f.agentId, status: "todo" });
+    expect(task).toMatchObject({ projectId: f.projectId, assigneeAgentId: f.agentId, status: "up_next" });
     expect((await documentService(server.db).getIssueDocumentByKey(task.id, "plan"))?.body).toBe(input.initialPlan);
     expect((await documentService(server.db).getIssueDocumentByKey(f.issueId, "plan"))?.body).toBe("Full discussion plan");
     await expect(call(f, "create_task", { ...input, title: "Different" })).rejects.toThrow(/idempotency/);
@@ -106,7 +106,7 @@ const support = await getEmbeddedPostgresTestSupport();
     await expect(svc.importIssues(f.companyId, [{
       id: randomUUID(), ref: "imported", title: "Imported child", parentId: f.issueId,
       projectId: null, projectWorkspaceId: null, description: null, assigneeAgentId: null,
-      status: "todo", priority: "medium", billingCode: null, assigneeAdapterOverrides: null,
+      status: "up_next", priority: "medium", billingCode: null, assigneeAdapterOverrides: null,
       executionWorkspaceSettings: null, labelIds: [], monitorNotes: null, monitorScheduledBy: null,
     }])).rejects.toThrow(/cannot have new subtasks/);
     const ordinary = await svc.create(f.companyId, { title: "Ordinary" });
@@ -144,7 +144,7 @@ const support = await getEmbeddedPostgresTestSupport();
     for (const path of [`/api/issues/${task.id}/children`, `/api/companies/${f.companyId}/issues`]) {
       const response = await fetch(`${server.apiUrl}${path}`, {
         method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ title: `Self decomposition ${path}`, parentId: task.id, assigneeAgentId: f.agentId, status: "todo" }),
+        body: JSON.stringify({ title: `Self decomposition ${path}`, parentId: task.id, assigneeAgentId: f.agentId, status: "up_next" }),
       });
       const child = await response.json();
       expect(response.status, JSON.stringify(child)).toBe(201);
@@ -161,7 +161,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const token = createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!;
     const response = await fetch(`${server.apiUrl}/api/companies/${f.companyId}/issues`, {
       method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ title: "Retain containment", projectId: f.projectId, assigneeAgentId: f.agentId, executionPolicy: { authorizationPolicy: { trustPreset: "standard" } }, status: "todo" }),
+      body: JSON.stringify({ title: "Retain containment", projectId: f.projectId, assigneeAgentId: f.agentId, executionPolicy: { authorizationPolicy: { trustPreset: "standard" } }, status: "up_next" }),
     });
     const task = await response.json();
     expect(response.status, JSON.stringify(task)).toBe(201);
@@ -178,7 +178,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const create = async (path: string, fields: Record<string, unknown>) => {
       const response = await fetch(`${server.apiUrl}${path}`, {
         method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ title: `Boundary test ${randomUUID()}`, status: "todo", assigneeAgentId: f.agentId, ...fields }),
+        body: JSON.stringify({ title: `Boundary test ${randomUUID()}`, status: "up_next", assigneeAgentId: f.agentId, ...fields }),
       });
       return { status: response.status, body: await response.json() };
     };
@@ -219,13 +219,13 @@ const support = await getEmbeddedPostgresTestSupport();
     for (const path of [`/api/companies/${f.companyId}/issues`, `/api/issues/${f.issueId}/children`]) {
       const response = await fetch(`${server.apiUrl}${path}`, {
         method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ title: `Root subtask ${randomUUID()}`, parentId: f.issueId, assigneeAgentId: f.agentId, status: "todo" }),
+        body: JSON.stringify({ title: `Root subtask ${randomUUID()}`, parentId: f.issueId, assigneeAgentId: f.agentId, status: "up_next" }),
       });
       const child = await response.json();
       expect(response.status, JSON.stringify(child)).toBe(201);
       expect(child.executionPolicy.authorizationPolicy.trustBoundary).toMatchObject(boundary);
     }
-    await expect(call(f, "create_task", { title: "Native root subtask", idempotencyKey: "root-child", status: "todo" })).resolves.toMatchObject({ task: { parentId: f.issueId, assigneeActorId: f.agentId } });
+    await expect(call(f, "create_task", { title: "Native root subtask", idempotencyKey: "root-child", status: "up_next" })).resolves.toMatchObject({ task: { parentId: f.issueId, assigneeActorId: f.agentId } });
 
     const [outside] = await server.db.insert(projects).values({ companyId: f.companyId, name: "Unrelated project" }).returning();
     const before = await server.db.select({ id: issues.id }).from(issues).where(eq(issues.companyId, f.companyId));
@@ -233,7 +233,7 @@ const support = await getEmbeddedPostgresTestSupport();
       const response = await fetch(`${server.apiUrl}${path}`, {
         method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ title: "Root cannot escape into another project", parentId: f.issueId,
-          projectId: outside.id, assigneeAgentId: f.agentId, status: "todo" }),
+          projectId: outside.id, assigneeAgentId: f.agentId, status: "up_next" }),
       });
       const denied = await response.json();
       const hiddenProject = path.startsWith("/api/companies/");
@@ -241,7 +241,7 @@ const support = await getEmbeddedPostgresTestSupport();
       expect(denied.error).toMatch(hiddenProject ? /^Project not found$/ : /outside.*boundary/i);
     }
     await expect(call(f, "create_task", { title: "Native root cannot escape", projectId: outside.id,
-      idempotencyKey: "root-outside", status: "todo" })).rejects.toThrow(/outside.*boundary/);
+      idempotencyKey: "root-outside", status: "up_next" })).rejects.toThrow(/outside.*boundary/);
     expect(await server.db.select({ id: issues.id }).from(issues).where(eq(issues.companyId, f.companyId))).toEqual(before);
 
     await server.db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: { trustBoundary: { mode: "low_trust_review", issueIds: [f.issueId] } } } }).where(eq(agents.id, f.agentId));
@@ -268,7 +268,7 @@ const support = await getEmbeddedPostgresTestSupport();
         const response = await fetch(`${server.apiUrl}${path}`, {
           method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify({ title: `Workspace scope ${randomUUID()}`, parentId: f.issueId,
-            assigneeAgentId: f.agentId, status: "todo", ...selection }),
+            assigneeAgentId: f.agentId, status: "up_next", ...selection }),
         });
         return { status: response.status, body: await response.json() };
       };
@@ -282,7 +282,7 @@ const support = await getEmbeddedPostgresTestSupport();
       expect(await server.db.select({ id: issues.id }).from(issues).where(eq(issues.companyId, f.companyId))).toEqual(before);
 
       await server.db.update(issues).set({ executionWorkspaceId: executionWorkspace.id }).where(eq(issues.id, f.issueId));
-      await expect(call(f, "create_task", { title: "Inherited source cannot escape", idempotencyKey: "inherited-source-denied", status: "todo" })).rejects.toThrow(/outside.*boundary/i);
+      await expect(call(f, "create_task", { title: "Inherited source cannot escape", idempotencyKey: "inherited-source-denied", status: "up_next" })).rejects.toThrow(/outside.*boundary/i);
       await server.db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: {
         trustBoundary: { ...boundary, projectIds: [f.projectId] },
       } } }).where(eq(agents.id, f.agentId));
@@ -320,7 +320,7 @@ const support = await getEmbeddedPostgresTestSupport();
       const key = randomUUID();
       const title = `Existing private work ${randomUUID()}`;
       const existing = await issueService(server.db).create(f.companyId, { projectId: outside.id, parentId,
-        title, description: "Private contents", assigneeAgentId: f.agentId, status: "todo", idempotencyKey: key });
+        title, description: "Private contents", assigneeAgentId: f.agentId, status: "up_next", idempotencyKey: key });
       for (const allowed of [false, true]) {
         await server.db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: {
           trustBoundary: { mode: "low_trust_review", projectIds: [f.projectId, ...(allowed ? [outside.id] : [])] },
@@ -328,7 +328,7 @@ const support = await getEmbeddedPostgresTestSupport();
         for (const collision of [{ idempotencyKey: key, title: "Different proposed task" }, { title }]) {
           const response = await fetch(`${server.apiUrl}/api/companies/${f.companyId}/issues`, {
             method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ projectId: f.projectId, parentId, assigneeAgentId: f.agentId, status: "todo", ...collision }),
+            body: JSON.stringify({ projectId: f.projectId, parentId, assigneeAgentId: f.agentId, status: "up_next", ...collision }),
           });
           const body = await response.json();
           if (parentId === null && !("idempotencyKey" in collision)) {

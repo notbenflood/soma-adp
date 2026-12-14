@@ -256,7 +256,7 @@ function makeIssue(overrides: Record<string, unknown> = {}) {
   return {
     id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     companyId: "company-1",
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     projectId: null,
     goalId: null,
@@ -306,7 +306,7 @@ describe("issue update comment wakeups", () => {
     const app = await createApp();
     const res = method === "post"
       ? await request(app).post(`/api/issues/${existing.id}/comments`).send({ body: "go", reopen: true, interrupt: true })
-      : await request(app).patch(`/api/issues/${existing.id}`).send({ comment: "go", status: "todo" });
+      : await request(app).patch(`/api/issues/${existing.id}`).send({ comment: "go", status: "up_next" });
     expect(res.status).toBe(409);
     expect(res.body.error).toBe("Task is paused. Resume it before sending a message.");
     expect(res.body.details.rootIssueId).toBe("parent-1");
@@ -316,7 +316,7 @@ describe("issue update comment wakeups", () => {
     expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
   });
 
-  it.each(["done", "cancelled"])(
+  it.each(["complete", "cancelled"])(
     "rejects %s owner changes without waking completed work",
     async (status) => {
       const existing = makeIssue({ status, assigneeAgentId: PREVIOUS_AGENT_ID, assigneeUserId: null });
@@ -333,13 +333,13 @@ describe("issue update comment wakeups", () => {
   );
 
   it("wakes the same owner on explicit reopen", async () => {
-    const existing = makeIssue({ status: "done", assigneeAgentId: PREVIOUS_AGENT_ID, assigneeUserId: null });
+    const existing = makeIssue({ status: "complete", assigneeAgentId: PREVIOUS_AGENT_ID, assigneeUserId: null });
     mockIssueService.getById.mockResolvedValue(existing);
-    mockIssueService.update.mockResolvedValue({ ...existing, status: "todo" });
+    mockIssueService.update.mockResolvedValue({ ...existing, status: "up_next" });
 
     const res = await request(await createApp())
       .patch(`/api/issues/${existing.id}`)
-      .send({ status: "todo" });
+      .send({ status: "up_next" });
 
     expect(res.status).toBe(200);
     expect(res.body.assigneeAgentId).toBe(PREVIOUS_AGENT_ID);
@@ -540,7 +540,7 @@ describe("issue update comment wakeups", () => {
   });
 
   it("rejects legacy goal wake deferral without dispatching work", async () => {
-    const existing = makeIssue({ assigneeAgentId: null, assigneeUserId: null, status: "todo" });
+    const existing = makeIssue({ assigneeAgentId: null, assigneeUserId: null, status: "up_next" });
     mockIssueService.getById.mockResolvedValue(existing);
     const res = await request(await createApp()).patch(`/api/issues/${existing.id}`).send({
       deferWakeForGoal: true,
@@ -552,7 +552,7 @@ describe("issue update comment wakeups", () => {
   });
 
   it("does not allow goal wake deferral to suppress an unrelated status change", async () => {
-    const existing = makeIssue({ assigneeAgentId: ASSIGNEE_AGENT_ID, status: "todo" });
+    const existing = makeIssue({ assigneeAgentId: ASSIGNEE_AGENT_ID, status: "up_next" });
     mockIssueService.getById.mockResolvedValue(existing);
     const res = await request(await createApp()).patch(`/api/issues/${existing.id}`).send({
       status: "in_progress", deferWakeForGoal: true,
@@ -658,8 +658,8 @@ describe("issue update comment wakeups", () => {
   });
 
   it("retains the Slack session key when reopening strips the read-only conversation projection", async () => {
-    const existing = makeIssue({ externalConversationState: "active", status: "done", assigneeAgentId: ASSIGNEE_AGENT_ID });
-    const updated = makeIssue({ status: "todo", assigneeAgentId: ASSIGNEE_AGENT_ID });
+    const existing = makeIssue({ externalConversationState: "active", status: "complete", assigneeAgentId: ASSIGNEE_AGENT_ID });
+    const updated = makeIssue({ status: "up_next", assigneeAgentId: ASSIGNEE_AGENT_ID });
     mockIssueService.getById.mockResolvedValue(existing);
     mockIssueService.update.mockResolvedValue(updated);
     mockIssueService.addComment.mockResolvedValue({ id: "comment-reopen-slack", issueId: existing.id, companyId: existing.companyId, body: "Continue from Paperclip" });
@@ -671,7 +671,7 @@ describe("issue update comment wakeups", () => {
     }));
   });
 
-  it.each(["post", "patch"] as const)("saves a %s comment without promoting a workspace-held task to Todo", async method => {
+  it.each(["post", "patch"] as const)("saves a %s comment without promoting a workspace-held task to Up Next", async method => {
     const existing = makeIssue({ status: "blocked", assigneeAgentId: ASSIGNEE_AGENT_ID, assigneeUserId: null });
     mockIssueService.getById.mockResolvedValue(existing);
     mockIssueService.update.mockResolvedValue(existing);
@@ -683,7 +683,7 @@ describe("issue update comment wakeups", () => {
       : await request(app).patch(`/api/issues/${existing.id}`).send({ comment: "Continue after recovery." });
     expect(res.status).toBe(method === "post" ? 201 : 200);
     expect(mockIssueService.addComment).toHaveBeenCalledOnce();
-    expect(mockIssueService.update.mock.calls.every(([, patch]) => patch.status !== "todo")).toBe(true);
+    expect(mockIssueService.update.mock.calls.every(([, patch]) => patch.status !== "up_next")).toBe(true);
     expect(mockExecutionBlocker).toHaveBeenCalled();
   });
 
@@ -694,13 +694,13 @@ describe("issue update comment wakeups", () => {
     const existing = makeIssue({
       assigneeAgentId: ["human_owned", "unassigned"].includes(scenario) ? null : ASSIGNEE_AGENT_ID,
       assigneeUserId: scenario === "human_owned" ? "local-board" : null,
-      status: scenario === "blocked_parent" ? "blocked" : ["done_parent", "done_comment"].includes(scenario) ? "done" : "in_progress",
+      status: scenario === "blocked_parent" ? "blocked" : ["done_parent", "done_comment"].includes(scenario) ? "complete" : "in_progress",
       executionRunId: selfComment ? SOURCE_RUN_ID : null,
     });
     const child = makeIssue({
       id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", identifier: "PAP-1000", parentId: existing.id,
       assigneeAgentId: MENTIONED_AGENT_ID, assigneeUserId: null,
-      status: scenario === "done_parent" ? "done" : "in_progress",
+      status: scenario === "done_parent" ? "complete" : "in_progress",
       executionRunId: "55555555-5555-4555-8555-555555555555",
     });
     const body = ["blocked_parent", "done_parent"].includes(scenario)
@@ -712,7 +712,7 @@ describe("issue update comment wakeups", () => {
     };
     mockIssueService.getById.mockImplementation(async (id) => id === child.id ? child : existing);
     mockIssueService.getByIdentifier.mockResolvedValue(child);
-    mockIssueService.update.mockResolvedValue(scenario === "closing_comment" ? { ...existing, status: "done" } : existing);
+    mockIssueService.update.mockResolvedValue(scenario === "closing_comment" ? { ...existing, status: "complete" } : existing);
     mockIssueService.addComment.mockResolvedValue(originalComment);
     mockIssueService.findMentionedAgents.mockResolvedValue([MENTIONED_AGENT_ID]);
     mockIssueService.getRelationSummaries.mockResolvedValue({ blockedBy: [child], blocks: [] });
@@ -730,7 +730,7 @@ describe("issue update comment wakeups", () => {
       const { conflict } = await import("../errors.js");
       mockAssertTaskCompletionAllowed.mockRejectedValueOnce(conflict("Complete or stop queued work before marking this task Done"));
     }
-    const res = await req.send(method === "post" ? { body } : { comment: body, ...(scenario === "closing_comment" ? { status: "done" } : {}) });
+    const res = await req.send(method === "post" ? { body } : { comment: body, ...(scenario === "closing_comment" ? { status: "complete" } : {}) });
     if (scenario === "closing_comment") {
       expect(res.status).toBe(409);
       expect(mockAssertTaskCompletionAllowed).toHaveBeenCalledWith(expect.anything(), existing.companyId, existing.id);
@@ -797,7 +797,7 @@ describe("issue update comment wakeups", () => {
     const existing = makeIssue({
       assigneeAgentId: ASSIGNEE_AGENT_ID,
       assigneeUserId: null,
-      status: "in_review",
+      status: "ready_for_review",
     });
     mockIssueService.getById.mockResolvedValue(existing);
     mockIssueService.addComment.mockResolvedValue({

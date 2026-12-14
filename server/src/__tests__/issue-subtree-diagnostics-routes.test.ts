@@ -121,7 +121,7 @@ async function seedIssue(
     projectId: input.projectId ?? null,
     parentId: input.parentId ?? null,
     title: input.title,
-    status: input.status ?? "todo",
+    status: input.status ?? "up_next",
     priority: "medium",
     assigneeAgentId: input.assigneeAgentId ?? null,
     responsibleUserId: "board-user",
@@ -293,7 +293,7 @@ describeEmbeddedPostgres("issue subtree diagnostics route", () => {
       companyId: company.id,
       projectId: project.id,
       title: "Quiet root",
-      status: "todo",
+      status: "up_next",
     });
 
     const res = await request(createApp(db, boardActor(company)))
@@ -321,7 +321,7 @@ describeEmbeddedPostgres("issue subtree diagnostics route", () => {
       companyId: company.id,
       projectId: project.id,
       title: "Wide root",
-      status: "todo",
+      status: "up_next",
     });
     const childRows = [];
     for (let index = 0; index < 100; index += 1) {
@@ -330,7 +330,7 @@ describeEmbeddedPostgres("issue subtree diagnostics route", () => {
         projectId: project.id,
         parentId: root.id,
         title: `Child ${String(index).padStart(3, "0")}`,
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         responsibleUserId: "board-user",
       });
@@ -360,7 +360,7 @@ describeEmbeddedPostgres("issue subtree diagnostics route", () => {
       companyId: company.id,
       projectId: targetProject.id,
       title: "Mention-visible root",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: ownerAgent.id,
     });
     const hiddenChild = await seedIssue(db, {

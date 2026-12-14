@@ -37,7 +37,7 @@ describe("IssueAssignedBacklogNotice", () => {
     act(() => {
       root.render(
         <IssueAssignedBacklogNotice
-          issueStatus="todo"
+          issueStatus="up_next"
           assigneeAgent={baseAgent}
           assigneeUserId={null}
         />,
@@ -50,7 +50,7 @@ describe("IssueAssignedBacklogNotice", () => {
     act(() => {
       root.render(
         <IssueAssignedBacklogNotice
-          issueStatus="backlog"
+          issueStatus="inbox"
           assigneeAgent={null}
           assigneeUserId={null}
         />,
@@ -63,7 +63,7 @@ describe("IssueAssignedBacklogNotice", () => {
     act(() => {
       root.render(
         <IssueAssignedBacklogNotice
-          issueStatus="backlog"
+          issueStatus="inbox"
           assigneeAgent={baseAgent}
           assigneeUserId={null}
         />,
@@ -85,7 +85,7 @@ describe("IssueAssignedBacklogNotice", () => {
     act(() => {
       root.render(
         <IssueAssignedBacklogNotice
-          issueStatus="backlog"
+          issueStatus="inbox"
           assigneeAgent={null}
           assigneeUserId="user-1"
         />,
@@ -103,7 +103,7 @@ describe("IssueAssignedBacklogNotice", () => {
     act(() => {
       root.render(
         <IssueAssignedBacklogNotice
-          issueStatus="backlog"
+          issueStatus="inbox"
           assigneeAgent={baseAgent}
           assigneeUserId={null}
           onResume={onResume}
@@ -123,7 +123,7 @@ describe("IssueAssignedBacklogNotice", () => {
     act(() => {
       root.render(
         <IssueAssignedBacklogNotice
-          issueStatus="backlog"
+          issueStatus="inbox"
           assigneeAgent={baseAgent}
           assigneeUserId={null}
           onResume={() => undefined}

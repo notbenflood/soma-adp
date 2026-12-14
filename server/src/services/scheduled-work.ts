@@ -39,7 +39,7 @@ export function registerScheduledWork(
   const timers = register(DELIVERY_QUEUES.issueMonitors, options.tickTimers, now => sql`
     SELECT min(i.monitor_next_check_at) AS next_at
     FROM issues i JOIN companies c ON c.id = i.company_id
-    WHERE c.status = 'active' AND i.status IN ('in_progress', 'in_review')
+    WHERE c.status = 'active' AND i.status IN ('in_progress', 'ready_for_review')
       AND i.assignee_agent_id IS NOT NULL AND i.assignee_user_id IS NULL
       AND i.monitor_next_check_at > ${now.toISOString()}::timestamptz`);
   return { routines, timers };

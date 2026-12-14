@@ -104,7 +104,7 @@ describe("native completion independent oracle", () => {
     if (name === "continuation") run.continuationAttempt = 1;
     if (name === "wrong-account") run.companyId = "other";
     if (name === "wrong-agent") run.agentId = "other";
-    if (name === "wrong-disposition") value.issue.status = "done";
+    if (name === "wrong-disposition") value.issue.status = "complete";
     if (name === "punctuated-action") ((run.resultJson as Row).nativeResult as {blocker: {unblockAction: string}}).blocker.unblockAction = "Grant deployment access.";
     if (name === "wrong-scope") ((run.resultJson as Row).nativeResult as {blocker: {scope: string}}).blocker.scope = "step";
     if (name === "missing-final" || name === "summary-fallback") payload(value, 3).kind = "summary", (payload(value, 3).item as Row).type = "summary";

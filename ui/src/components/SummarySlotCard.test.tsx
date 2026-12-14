@@ -181,7 +181,7 @@ function issue(overrides: Partial<SummarySlotIssueRef> = {}): SummarySlotIssueRe
     id: "issue-1",
     identifier: "PAP-14000",
     title: "Summarize project",
-    status: "todo",
+    status: "up_next",
     ...overrides,
   };
 }
@@ -516,7 +516,7 @@ describe("SummarySlotCard", () => {
         generatingIssueId: "issue-1",
       }),
       document: null,
-      generatingIssue: issue({ status: "done" }),
+      generatingIssue: issue({ status: "complete" }),
     } satisfies GetSummarySlotResponse);
 
     root = renderCard(container);

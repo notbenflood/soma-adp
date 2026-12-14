@@ -118,7 +118,7 @@ describe("issue tree control routes", () => {
       const root = {
         id: rootId,
         companyId: "company-2",
-        status: "todo",
+        status: "up_next",
         assigneeAgentId: "agent-parent",
       };
       const issues = [
@@ -130,9 +130,9 @@ describe("issue tree control routes", () => {
           assigneeAgentId: "agent-child",
         },
         {
-          id: "backlog-task",
+          id: "inbox-task",
           companyId: "company-2",
-          status: "backlog",
+          status: "inbox",
           assigneeAgentId: "parked-agent",
         },
         {
@@ -144,7 +144,7 @@ describe("issue tree control routes", () => {
         {
           id: "done",
           companyId: "company-2",
-          status: "done",
+          status: "complete",
           assigneeAgentId: "agent-done",
         },
         {
@@ -156,7 +156,7 @@ describe("issue tree control routes", () => {
         {
           id: "foreign",
           companyId: "company-3",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: "agent-foreign",
         },
       ];
@@ -191,9 +191,9 @@ describe("issue tree control routes", () => {
       );
       if (wakeAgents) {
         const { params } = new PgDialect().sqlToQuery(mockReplayWhere.mock.calls[0]![0]);
-        expect(params).toEqual(expect.arrayContaining(["todo", "in_progress", "in_review"]));
+        expect(params).toEqual(expect.arrayContaining(["up_next", "in_progress", "ready_for_review"]));
         expect(params).not.toContain("blocked");
-        expect(params).not.toContain("backlog");
+        expect(params).not.toContain("inbox");
       }
       if (wakeAgents)
         expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith(
@@ -227,7 +227,7 @@ describe("issue tree control routes", () => {
       },
     }));
     mockIssueService.getById.mockResolvedValue({
-      id: rootId, companyId: "company-2", status: "todo", assigneeAgentId: "agent-parent",
+      id: rootId, companyId: "company-2", status: "up_next", assigneeAgentId: "agent-parent",
     });
     mockTreeControlService.releaseHold.mockResolvedValue({
       id: holdId, mode: "pause", status: "released", members: [{ issueId: rootId }],
@@ -258,7 +258,7 @@ describe("issue tree control routes", () => {
     mockIssueService.getById.mockImplementation(async (id) => ({
       id,
       companyId: "company-2",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: id,
     }));
     mockHeartbeatService.wakeup.mockRejectedValueOnce(
@@ -553,7 +553,7 @@ describe("issue tree control routes", () => {
       updatedIssues: [
         {
           id: "55555555-5555-4555-8555-555555555555",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: "22222222-2222-4222-8222-222222222222",
         },
       ],

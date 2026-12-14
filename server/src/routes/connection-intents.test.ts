@@ -46,7 +46,7 @@ describe("connection intent continuation wake contract", () => {
     },
   );
 
-  it.each(["backlog", "todo", "done", "blocked", "cancelled"])(
+  it.each(["inbox", "up_next", "complete", "blocked", "cancelled"])(
     "does not wake a parked or closed %s task",
     async (issueStatus) => {
       const wakeup = vi.fn().mockResolvedValue(undefined);

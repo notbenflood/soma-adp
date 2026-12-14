@@ -292,7 +292,7 @@ describe("document annotation routes", () => {
       id: issueId,
       companyId,
       title: "Document API",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId,
     });
     mockIssueThreadInteractionService.expireStaleRequestConfirmationsForIssueDocument.mockResolvedValueOnce([
@@ -339,7 +339,7 @@ describe("document annotation routes", () => {
       id: issueId,
       companyId,
       title: "Annotation API",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: "99999999-9999-4999-8999-999999999999",
     });
 
@@ -376,7 +376,7 @@ describe("document annotation routes", () => {
       id: issueId,
       companyId,
       title: "Annotation API",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: "99999999-9999-4999-8999-999999999999",
     });
 

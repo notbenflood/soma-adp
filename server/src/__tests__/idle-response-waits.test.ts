@@ -30,7 +30,7 @@ if (!support.supported) console.warn(`Skipping response-wait database tests: ${s
   const read = (schedules = true) => readIdleSleepSafety(db, owned, () => now, ownerId,
     async () => "none", undefined, undefined, schedules, schedules);
 
-  async function seed(status = "in_review") {
+  async function seed(status = "ready_for_review") {
     const companyId = randomUUID(); const agentId = randomUUID(); const runId = randomUUID(); const issueId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Response fixture", issuePrefix: `T${companyId.slice(0, 6).toUpperCase()}` });
     await db.insert(agents).values({ id: agentId, companyId, name: "Idle owner", role: "worker", status: "idle", adapterType: "process" });
@@ -51,7 +51,7 @@ if (!support.supported) console.warn(`Skipping response-wait database tests: ${s
     expect(await read(false)).toEqual(present);
     expect(await read()).toEqual(none);
     expect(await db.select().from(issueThreadInteractions)).toEqual([card]);
-    expect((await db.select().from(issues))[0]?.status).toBe("in_review");
+    expect((await db.select().from(issues))[0]?.status).toBe("ready_for_review");
   });
   it.each(["ask_user_questions", "request_confirmation", "request_checkbox_confirmation", "suggest_tasks"])(
     "permits a persisted %s wait after its producer finishes", async kind => {
@@ -101,7 +101,7 @@ if (!support.supported) console.warn(`Skipping response-wait database tests: ${s
     expect(await read()).toEqual(present);
   });
   it("does not borrow another company's interaction or ignore a foreign pending sibling", async () => {
-    const f = await seed(); const other = await seed("done");
+    const f = await seed(); const other = await seed("complete");
     await wait(f, { companyId: other.companyId, sourceRunId: other.runId });
     expect(await read()).toEqual(present);
     await wait(f); expect(await read()).toEqual(present);
@@ -159,7 +159,7 @@ if (!support.supported) console.warn(`Skipping response-wait database tests: ${s
     expect(await read()).toEqual(present);
   });
   it("rejects a foreign recovery source and an escalation whose source still runs", async () => {
-    const f = await seed("blocked"); const other = await seed("done");
+    const f = await seed("blocked"); const other = await seed("complete");
     const action = await boardHold(f, { companyId: other.companyId });
     expect(await read()).toEqual(present);
     await db.update(issueRecoveryActions).set({ companyId: f.companyId }).where(eq(issueRecoveryActions.id, action.id));

@@ -96,7 +96,7 @@ describeEmbeddedPostgres("heartbeat responsible-user invariant", () => {
     mockAdapterExecute.mockImplementation(async (...args: unknown[]) => {
       const context = (args[0] as { context?: Record<string, unknown> } | undefined)?.context;
       if (context?.wakeReason === "issue_disposition_repair" && typeof context.issueId === "string") {
-        await db.update(issues).set({ status: "done" }).where(eq(issues.id, context.issueId));
+        await db.update(issues).set({ status: "complete" }).where(eq(issues.id, context.issueId));
       }
       return baseExecute();
     });
@@ -197,7 +197,7 @@ describeEmbeddedPostgres("heartbeat responsible-user invariant", () => {
     });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: operatorId,
       membershipRole: "operator", status: "active" });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Interrupted queue", status: "todo",
+    await db.insert(issues).values({ id: issueId, companyId, title: "Interrupted queue", status: "up_next",
       assigneeAgentId: agentId, responsibleUserId: ownerUserId });
     await db.insert(issueComments).values({ id: commentId, companyId, issueId, authorUserId: ownerUserId, body: "Continue the task" });
     await db.insert(agentWakeupRequests).values({ id: queueId, companyId, agentId,
@@ -230,7 +230,7 @@ describeEmbeddedPostgres("heartbeat responsible-user invariant", () => {
     });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: operatorId,
       membershipRole: "operator", status: "active" });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Manual wake", status: "todo",
+    await db.insert(issues).values({ id: issueId, companyId, title: "Manual wake", status: "up_next",
       assigneeAgentId: agentId, responsibleUserId: ownerUserId });
     await db.insert(issueComments).values({ id: commentId, companyId, issueId, authorUserId: ownerUserId, body: "Pending work" });
     await db.insert(agentWakeupRequests).values({ id: queueId, companyId, agentId,
@@ -259,7 +259,7 @@ describeEmbeddedPostgres("heartbeat responsible-user invariant", () => {
     });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: operatorId,
       membershipRole: "operator", status: "active" });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Deferred manual wake", status: "todo",
+    await db.insert(issues).values({ id: issueId, companyId, title: "Deferred manual wake", status: "up_next",
       assigneeAgentId: agentId, responsibleUserId: ownerUserId });
     let finish!: () => void;
     const blocked = new Promise<void>(resolve => { finish = resolve; });
@@ -324,7 +324,7 @@ describeEmbeddedPostgres("heartbeat responsible-user invariant", () => {
   it("denies a manual wake of another user's private conversation", async () => {
     const { companyId, agentId, ownerUserId } = await seedCompany();
     const issueId = randomUUID();
-    await db.insert(issues).values({ id: issueId, companyId, title: "Private conversation", status: "todo",
+    await db.insert(issues).values({ id: issueId, companyId, title: "Private conversation", status: "up_next",
       assigneeAgentId: agentId, responsibleUserId: ownerUserId, conversationAgentId: agentId, conversationUserId: ownerUserId, conversationState: "active" });
     await expect(heartbeat.wakeup(agentId, { manualUserWake: true, source: "on_demand", triggerDetail: "manual",
       payload: { issueId }, requestedByActorType: "user", requestedByActorId: "another-user" })).rejects.toThrow("conversation owner");
@@ -353,14 +353,14 @@ describeEmbeddedPostgres("heartbeat responsible-user invariant", () => {
       id: issueId,
       companyId,
       title: "Issue-owned work",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
       responsibleUserId: issueResponsibleUserId,
     });
 
     const sourceRunIds: string[] = [];
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
       const wakeReason = "issue_blockers_resolved";
       const run = await heartbeat.wakeup(agentId, {
         source: "automation",
@@ -399,7 +399,7 @@ describeEmbeddedPostgres("heartbeat responsible-user invariant", () => {
         id: issueId,
         companyId,
         title: "Message-authored work",
-        status: "todo",
+        status: "up_next",
         assigneeAgentId: agentId,
         responsibleUserId: issueResponsibleUserId,
       });
@@ -474,7 +474,7 @@ describeEmbeddedPostgres("heartbeat responsible-user invariant", () => {
       id: issueId,
       companyId,
       title: "Creator is not credential owner",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
       createdByUserId: creatorUserId,
     });
@@ -518,7 +518,7 @@ describeEmbeddedPostgres("heartbeat responsible-user invariant", () => {
       id: issueId,
       companyId,
       title: "Creator-only issue",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
       createdByUserId: `creator-${randomUUID()}`,
     });

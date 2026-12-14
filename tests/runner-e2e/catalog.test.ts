@@ -199,7 +199,7 @@ describe("runner E2E catalog", () => {
       });
       expect(payload.adapterConfig).not.toHaveProperty("acpxPermissionMode");
       expect(payload.adapterConfig).not.toHaveProperty("codexPermissionMode");
-      expect(suite.tasks.map(task => task.id)).toEqual(expect.arrayContaining(["plan-handoff", "reassign-task", "create-backlog"]));
+      expect(suite.tasks.map(task => task.id)).toEqual(expect.arrayContaining(["plan-handoff", "reassign-task", "create-inbox"]));
     }
   });
 
@@ -300,7 +300,7 @@ describe("runner E2E catalog", () => {
       '"reviewInteractionId":"<returned interaction id>"',
     );
     expect(followups[1]).toContain(
-      '{"status":"done","comment":"PAPERCLIP_E2E_WARM_T3_nonce"}',
+      '{"status":"complete","comment":"SOMA_ADP_E2E_WARM_T3_nonce"}',
     );
     expect(followups[1]).not.toContain('"kind":"request_confirmation"');
     const cells = runnerMatrix.filter(
@@ -410,7 +410,7 @@ describe("runner E2E catalog", () => {
     });
     expect(localQuestion?.buildPrompt("nonce")).toContain("ask_user_questions");
     expect(localQuestion?.buildPrompt("nonce")).toContain(
-      "do not spell, quote, repeat, announce, or include PAPERCLIP_E2E_QUESTION_DONE_nonce",
+      "do not spell, quote, repeat, announce, or include SOMA_ADP_E2E_QUESTION_DONE_nonce",
     );
     expect(localQuestion?.buildPrompt("nonce")).toContain(
       "refer to it only as “the terminal marker.”",
@@ -422,7 +422,7 @@ describe("runner E2E catalog", () => {
       '"idempotencyKey":"question-nonce"',
     );
     expect(localQuestion?.buildPrompt("nonce")).toContain(
-      'PATCH $API_ORIGIN/api/issues/$PAPERCLIP_TASK_ID with exactly {"status":"in_review"}',
+      'PATCH $API_ORIGIN/api/issues/$PAPERCLIP_TASK_ID with exactly {"status":"ready_for_review"}',
     );
     expect(localQuestion?.buildPrompt("nonce")).toContain(
       "Do not include `reviewInteractionId`",
@@ -656,10 +656,10 @@ describe("runner E2E catalog", () => {
     expect(task!.buildPrompt("nonce")).toContain("request_confirmation");
     expect(task!.buildPrompt("nonce")).toContain("baseRevisionId");
     expect(task!.buildPrompt("nonce")).toContain(
-      "do not spell, quote, repeat, announce, or include PAPERCLIP_E2E_PLAN_DONE_nonce",
+      "do not spell, quote, repeat, announce, or include SOMA_ADP_E2E_PLAN_DONE_nonce",
     );
     expect(task!.buildPrompt("nonce")).toContain(
-      'summary:"PAPERCLIP_E2E_PLAN_DONE_nonce"',
+      'summary:"SOMA_ADP_E2E_PLAN_DONE_nonce"',
     );
     expect(task!.buildPrompt("nonce")).toContain("first call get_task_context");
     expect(task!.buildPrompt("nonce")).toContain(
@@ -678,7 +678,7 @@ describe("runner E2E catalog", () => {
       "Do not emit assistant text, end the response or heartbeat, or stop after write_document alone",
     );
     expect(task!.buildPrompt("nonce")).toContain(
-      "one atomic issue PATCH with status `done` and that exact comment",
+      "one atomic issue PATCH with status `complete` and that exact comment",
     );
     const revisionRequest = task!.buildRevisionRequest?.("nonce");
     expect(revisionRequest).toContain("baseRevisionId");
@@ -697,7 +697,7 @@ describe("runner E2E catalog", () => {
       "make exactly one public-API write containing the marker",
     );
     expect(prompt).toContain(
-      'PATCH /api/issues/$PAPERCLIP_TASK_ID with {"status":"done","comment":"E2E_ASK_12_nonce"}',
+      'PATCH /api/issues/$PAPERCLIP_TASK_ID with {"status":"complete","comment":"E2E_ASK_12_nonce"}',
     );
     expect(prompt).toContain("Do not POST to /comments");
     expect(prompt).toContain("do not PATCH the status separately");

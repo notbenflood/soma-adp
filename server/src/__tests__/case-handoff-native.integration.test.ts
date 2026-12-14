@@ -237,7 +237,7 @@ for await (const line of createInterface({input:process.stdin})) {
     expect(sourceSession!.sessionDisplayId).toBeTruthy();
     expect(() => process.kill(accepted.pid, 0)).toThrow();
     expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.companyId, companyId))).toHaveLength(1);
-    expect((await db.select().from(issues).where(eq(issues.id, initial.taskId)))[0]!.status).not.toBe("done");
+    expect((await db.select().from(issues).where(eq(issues.id, initial.taskId)))[0]!.status).not.toBe("complete");
     await caseHandoffDeliveryService(db, { heartbeat }).sweepPending();
     await wait(async () => existsSync(config.observed), "native successor did not read and save its admitted context");
     const observed = JSON.parse(await readFile(config.observed, "utf8"));
@@ -286,7 +286,7 @@ for await (const line of createInterface({input:process.stdin})) {
     expect(finished).toMatchObject({ status: "succeeded", sessionIdBefore: sourceSession!.sessionDisplayId,
       usageJson: { sessionReused: true, taskSessionReused: true, freshSession: false },
       resultJson: { nativeResult: { reportedWorkDisposition: "done" }, configFreshness: { session: { reset: false, storedFingerprintPresent: true } } } });
-    expect((await db.select().from(issues).where(eq(issues.id, initial.taskId)))[0]).toMatchObject({ status: "done" });
+    expect((await db.select().from(issues).where(eq(issues.id, initial.taskId)))[0]).toMatchObject({ status: "complete" });
     expect((await db.select().from(cases).where(eq(cases.id, initial.caseId)))[0]).toMatchObject({ status: "done", phase: "done", completedAt: expect.any(Date) });
     const ledger = await db.select().from(caseHandoffs).where(eq(caseHandoffs.caseId, initial.caseId));
     expect(ledger).toHaveLength(5);

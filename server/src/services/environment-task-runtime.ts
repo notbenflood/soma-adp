@@ -101,7 +101,7 @@ export async function executeEnvironmentTask(db: Db, workers: PluginWorkerManage
       eq(executionWorkspaces.id, workspaceBinding.executionWorkspaceId), eq(executionWorkspaces.companyId, input.companyId)));
     const saved = readWorkspaceProviderBinding(workspace?.metadata);
     if (!workspace || workspace.id !== lease.executionWorkspaceId || workspace.providerType !== "plugin" || workspace.providerRef !== workspaceBinding.workspaceRef ||
-        (launches && !["active", "idle", "in_review"].includes(workspace.status)) ||
+        (launches && !["active", "idle", "ready_for_review"].includes(workspace.status)) ||
         workspaceBinding.pluginId !== plugin.id || !saved || JSON.stringify(saved) !== JSON.stringify(workspaceBinding)) {
       throw new Error("Managed workspace execution binding changed");
     }

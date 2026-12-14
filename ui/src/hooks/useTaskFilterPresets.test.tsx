@@ -26,7 +26,7 @@ const chosen: FilterPresetCollection = {
     name: "Work",
     filters: {
       ...defaultIssueFilterState,
-      statuses: ["todo"],
+      statuses: ["up_next"],
       showChildTasks: true
     }
   }],
@@ -74,7 +74,7 @@ it("applies an explicit default on fresh mount over last-view filters and preser
     }
   });
   expect(change).toHaveBeenCalledWith(expect.objectContaining({
-    statuses: ["todo"],
+    statuses: ["up_next"],
     showChildTasks: true
   }));
   change.mockClear();
@@ -109,7 +109,7 @@ it("does not clobber manual choice while the default response is delayed", async
 });
 it("preserves explicit URL values including empty search and allows view-only routing", async () => {
   expect(hasExplicitTaskFilterUrl("?q=")).toBe(true);
-  expect(hasExplicitTaskFilterUrl("?status=todo")).toBe(true);
+  expect(hasExplicitTaskFilterUrl("?status=up_next")).toBe(true);
   expect(hasExplicitTaskFilterUrl("?view=mine")).toBe(false);
   vi.mocked(taskFilterPresetsApi.list).mockResolvedValue(chosen);
   await render({

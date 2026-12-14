@@ -31,8 +31,8 @@ export interface SmokeLabScenario {
 }
 
 const httpLifecycle = {
-  allowedRead: { name: "todo.list", parameters: {} },
-  askFirstWrite: { name: "todo.add", parameters: { title: "Smoke Lab approved write" } },
+  allowedRead: { name: "up_next.list", parameters: {} },
+  askFirstWrite: { name: "up_next.add", parameters: { title: "Smoke Lab approved write" } },
   deniedCall: { name: "email.send", parameters: { to: "smoke@example.test", subject: "Denied", body: "Denied smoke call" } },
   schemaChangeQuarantine: { name: "fixture.schemaFlip", parameters: { toolName: "kv.set" } },
 };

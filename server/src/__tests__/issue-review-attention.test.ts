@@ -88,7 +88,7 @@ describeEmbeddedPostgres("issue review attention", () => {
       companyId: input.companyId,
       identifier: input.identifier,
       title: input.identifier,
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       assigneeAgentId: input.assigneeUserId ? null : input.agentId,
       assigneeUserId: input.assigneeUserId ?? null,
@@ -103,7 +103,7 @@ describeEmbeddedPostgres("issue review attention", () => {
     const { companyId, agentId } = await seed();
     const issueId = await insertReview({ companyId, agentId, identifier: "RVA-1" });
 
-    let row = (await svc.list(companyId, { status: "in_review" })).find((issue) => issue.id === issueId);
+    let row = (await svc.list(companyId, { status: "ready_for_review" })).find((issue) => issue.id === issueId);
     expect(row?.reviewAttention).toMatchObject({
       state: "stalled",
       paths: [],
@@ -128,7 +128,7 @@ describeEmbeddedPostgres("issue review attention", () => {
       },
     });
 
-    row = (await svc.list(companyId, { status: "in_review" })).find((issue) => issue.id === issueId);
+    row = (await svc.list(companyId, { status: "ready_for_review" })).find((issue) => issue.id === issueId);
     expect(row?.reviewAttention).toMatchObject({
       state: "covered",
       paths: [expect.objectContaining({ kind: "queued_wake", responder: "Review Agent" })],
@@ -210,7 +210,7 @@ describeEmbeddedPostgres("issue review attention", () => {
       nextAction: "Restore review path",
     });
 
-    const rows = await svc.list(companyId, { status: "in_review" });
+    const rows = await svc.list(companyId, { status: "ready_for_review" });
     const byId = new Map(rows.map((row) => [row.id, row.reviewAttention]));
     const expectedKinds = new Map([
       [interactionIssueId, "interaction"],

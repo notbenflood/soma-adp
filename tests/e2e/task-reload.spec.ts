@@ -11,9 +11,9 @@ test("saved task content survives same-URL navigation and reload with a controll
   const title = "Task reload continuity";
   const comment = "Persisted context remains available after a full page load.";
   try {
-    // Unassigned backlog work exercises the actual UI without a provider call.
+    // Unassigned inbox work exercises the actual UI without a provider call.
     const issue = await json(await request.post(`/api/companies/${fixture.company.id}/issues`, {
-      data: { title, status: "backlog" },
+      data: { title, status: "inbox" },
     }));
     await json(await request.post(`/api/issues/${issue.id}/comments`, { data: { body: comment } }));
     const route = `/${fixture.company.issuePrefix}/issues/${issue.identifier}`;
@@ -49,7 +49,7 @@ test("an interrupted app bundle offers a retry that restores the saved task", as
   const comment = "This saved comment must survive a startup failure.";
   try {
     const issue = await json(await request.post(`/api/companies/${fixture.company.id}/issues`, {
-      data: { title, status: "backlog" },
+      data: { title, status: "inbox" },
     }));
     await json(await request.post(`/api/issues/${issue.id}/comments`, { data: { body: comment } }));
     const route = `/${fixture.company.issuePrefix}/issues/${issue.identifier}`;

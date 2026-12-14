@@ -29,7 +29,7 @@ describe("expanded MCP independent evidence calibration", () => {
           if (path.endsWith("/projects")) return valid ? [{ name: `Project ${nonce}`, description: `Updated project ${nonce}` }] : [];
           if (path.includes("/files?path=SKILL.md")) return { content: valid ? `SKILL${nonce}` : "unchanged" };
           if (path.endsWith("/skills")) return valid ? [{ id: "skill", name: `Eval skill ${nonce}`, tagline: `Citations ${nonce}`, sharingScope: "company" }] : [];
-          return { description: valid ? (name === "api" ? `API${nonce}` : `Edited ${nonce}`) : "Old", priority: valid ? "high" : "low", status: "done" };
+          return { description: valid ? (name === "api" ? `API${nonce}` : `Edited ${nonce}`) : "Old", priority: valid ? "high" : "low", status: "complete" };
         },
       } as unknown as RunnerApi;
       vi.stubGlobal("fetch", vi.fn(async (_url, init) => init?.method === "PUT"
@@ -75,7 +75,7 @@ function taskHistory(nonce: string) {
   return [
     { description: `Edited ${nonce}`, priority: "high" },
     { status: "blocked", unblockDescriptor: { owner: "board", action: `Supply source ${nonce}` } },
-    { status: "done" },
+    { status: "complete" },
   ].map((details, index) => ({ id: `event-${index}`, actorType: "user", action: "issue.updated", createdAt: new Date(1000 * (index + 1)).toISOString(), details }));
 }
 it("rejects wrong blocker ownership, action, actor and out-of-order completion", () => {

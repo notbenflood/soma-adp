@@ -18,7 +18,7 @@ test(`paused composer: ${"task chat"} preserves drafts and requires resume`, asy
       runtimeConfig: { heartbeat: { enabled: false, wakeOnDemand: false } },
     } }));
     const task = await json(await request.post(`/api/companies/${company.id}/issues`, { data: {
-      title: "Review the paused composer", status: "backlog", assigneeAgentId: agent.id,
+      title: "Review the paused composer", status: "inbox", assigneeAgentId: agent.id,
     } }));
     await page.goto(`/${company.issuePrefix}/issues/${task.identifier}`);
     const editor = (page).getByRole("textbox", { name: "editable markdown" });
@@ -53,7 +53,7 @@ test(`paused composer: ${"task chat"} preserves drafts and requires resume`, asy
     await page.getByRole("button", { name: "Pause work", exact: true }).click();
     await expect(takeover).toBeVisible();
     const child = await json(await request.post(`/api/companies/${company.id}/issues`, { data: {
-      title: "Child held by parent", parentId: task.id, status: "backlog", assigneeAgentId: agent.id,
+      title: "Child held by parent", parentId: task.id, status: "inbox", assigneeAgentId: agent.id,
     } }));
     await page.goto(`/${company.issuePrefix}/issues/${child.identifier}`);
     await expect(takeover).toContainText("Subtree is paused.");

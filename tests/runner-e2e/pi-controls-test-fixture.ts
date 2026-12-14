@@ -52,7 +52,7 @@ export function piControlFixture(target = "target.txt") {
     append("runtime_request.resolved", { requestId: "request", turnId: "turn", action: "decline" });
     append("tool.execution.completed", { ...tool, status: "failed", output: "Pi operation was denied or cancelled" });
     append("turn.completed", { status: "completed", error: null });
-    run.status = "succeeded"; issue.status = "done";
+    run.status = "succeeded"; issue.status = "complete";
     append("run.result.accepted", { result: { schema: "paperclip.run_result.v1", reportedWorkDisposition: "done", summary: finalMarker } }, {
       sourceKind: "control_plane", sourceInstanceId: "source:control", sourceSeq: 1, sourceEventId: "source:control:run:1",
     });

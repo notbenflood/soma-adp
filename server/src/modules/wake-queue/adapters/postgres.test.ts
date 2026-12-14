@@ -402,7 +402,7 @@ describeEmbeddedPostgres("wake-queue postgres adapter", () => {
     const leadId = await seedAgent({ companyId, name: "Lead" });
     const workerId = await seedAgent({ companyId, name: "Worker" });
     const foreignAgentId = await seedAgent({ companyId: otherCompanyId });
-    const issueId = await seedIssue({ companyId, identifier: "QA-1", assigneeAgentId: leadId, status: scenario === "parent_open" ? "in_progress" : "done" });
+    const issueId = await seedIssue({ companyId, identifier: "QA-1", assigneeAgentId: leadId, status: scenario === "parent_open" ? "in_progress" : "complete" });
     const otherIssueId = await seedIssue({ companyId, identifier: "QA-99" });
     const foreignIssueId = await seedIssue({ companyId: otherCompanyId, identifier: "QA-98" });
     const runId = await seedRun({ companyId, agentId: scenario === "source_other_agent" ? workerId : leadId,
@@ -413,10 +413,10 @@ describeEmbeddedPostgres("wake-queue postgres adapter", () => {
       companyId: scenario === "foreign_child" ? otherCompanyId : companyId,
       identifier: "QA-2", parentId: scenario === "unrelated_child" ? otherIssueId : issueId,
       assigneeAgentId: scenario === "foreign_child" ? foreignAgentId : scenario === "other_child_assignee" ? leadId : workerId,
-      status: scenario === "child_open" ? "in_progress" : scenario === "child_cancelled" ? "cancelled" : "done",
+      status: scenario === "child_open" ? "in_progress" : scenario === "child_cancelled" ? "cancelled" : "complete",
     });
     if (scenario === "ambiguous_children") {
-      await seedIssue({ companyId, identifier: "QA-3", parentId: issueId, assigneeAgentId: workerId, status: "done" });
+      await seedIssue({ companyId, identifier: "QA-3", parentId: issueId, assigneeAgentId: workerId, status: "complete" });
     }
     const body = scenario === "parent_reference" ? "QA-1 is done thanks to @Worker completing QA-2"
       : scenario === "mixed_issue_references" ? "@Worker completed QA-2; now investigate QA-99"
@@ -922,11 +922,11 @@ describeEmbeddedPostgres("wake-queue postgres adapter", () => {
       captured.reopened = await ports.transaction.reopenIssue({ companyId, issueId, runId });
       return { outcome: { kind: "released" as const }, postCommitEffects: [] };
     });
-    expect(captured.reopened?.status).toBe("todo");
+    expect(captured.reopened?.status).toBe("up_next");
     expect(captured.reopened?.executionState).toBeNull();
 
     const issueRow = (await db.select().from(issues).where(eq(issues.id, issueId)))[0];
-    expect(issueRow?.status).toBe("todo");
+    expect(issueRow?.status).toBe("up_next");
     expect(issueRow?.executionState).toBeNull();
   });
 

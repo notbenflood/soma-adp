@@ -94,7 +94,7 @@ describe("disposition recovery notice", () => {
 
 describe("disposition retry affordance gates", () => {
   it("allows the current exhausted action only", () => expect(dispositionRetryUnavailableReason(snapshot, context())).toBeNull());
-  it.each(["done", "cancelled", "backlog", "todo", "in_progress", "in_review"] as const)("does not reopen %s", status => {
+  it.each(["complete", "cancelled", "inbox", "up_next", "in_progress", "ready_for_review"] as const)("does not reopen %s", status => {
     const value = context(); value.issue.status = status;
     expect(dispositionRetryUnavailableReason(snapshot, value)).not.toBeNull();
   });

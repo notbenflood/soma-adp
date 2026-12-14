@@ -69,7 +69,7 @@ describe("durable inbound chat scheduler receipts", () => {
     });
     await db
       .update(issues)
-      .set({ status: "done" })
+      .set({ status: "complete" })
       .where(eq(issues.id, issueId));
     return {
       exitCode: 0,
@@ -636,7 +636,7 @@ describe("durable inbound chat scheduler receipts", () => {
     });
     await db
       .update(issues)
-      .set({ status: "done" })
+      .set({ status: "complete" })
       .where(eq(issues.id, f.issueId));
     await f.heartbeat.cancelRun(f.activeRunId, "Fixture predecessor finished", {
       suppressImmediateRecovery: true,
@@ -652,7 +652,7 @@ describe("durable inbound chat scheduler receipts", () => {
       .select()
       .from(issues)
       .where(eq(issues.id, f.issueId));
-    expect(issue).toMatchObject({ status: "done", executionRunId: null });
+    expect(issue).toMatchObject({ status: "complete", executionRunId: null });
     expect(
       await db
         .select()
@@ -696,7 +696,7 @@ describe("durable inbound chat scheduler receipts", () => {
       .select()
       .from(issues)
       .where(eq(issues.id, f.issueId));
-    expect(issue).toMatchObject({ status: "todo", executionRunId: null });
+    expect(issue).toMatchObject({ status: "up_next", executionRunId: null });
     expect(
       await db
         .select()
@@ -944,7 +944,7 @@ describe("durable inbound chat scheduler receipts", () => {
         .where(eq(issues.id, f.issueId));
       expect(issue).toMatchObject({
         status:
-          nextExecutionExpected ? "done" : preProvider ? "todo" : "blocked",
+          nextExecutionExpected ? "complete" : preProvider ? "up_next" : "blocked",
         executionRunId: null,
       });
       if (withDeferredInput) {

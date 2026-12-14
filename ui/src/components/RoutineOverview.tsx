@@ -61,7 +61,7 @@ export function summarizeRoutineSchedule(triggers: RoutineTrigger[]): RoutineSch
 }
 
 function normalizeIssueStatus(value: string): IssueStatus {
-  return ISSUE_STATUSES.includes(value as IssueStatus) ? value as IssueStatus : "todo";
+  return ISSUE_STATUSES.includes(value as IssueStatus) ? value as IssueStatus : "up_next";
 }
 
 function normalizeIssuePriority(value: string): IssuePriority {

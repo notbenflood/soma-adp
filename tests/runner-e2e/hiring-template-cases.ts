@@ -52,9 +52,9 @@ export const hiringTemplateTasks: readonly RunnerTaskFixture[] = [{
   id: "hire-coder-template-reuse", label: "Hire with production templates and reuse the coder",
   groups: ["chat"], flow: "agent_chat", workMode: "standard", expectedRunCount: 7, minimumExpectedRunCount: 5,
   attemptTimeoutMs: { local: 15 * 60_000, daytona: 15 * 60_000 },
-  expectedTerminalState: { issue: "in_review", run: "succeeded" },
+  expectedTerminalState: { issue: "ready_for_review", run: "succeeded" },
   buildTitle: nonce => `Production hiring templates ${nonce}`,
   buildPrompt: nonce => hiringTemplateScenario(nonce, "the selected project").initialPrompt,
   buildVisibleMarker: nonce => hiringTemplateScenario(nonce, "").marker,
-  buildMatchers: () => [{ kind: "issue_status", expected: "in_review" }],
+  buildMatchers: () => [{ kind: "issue_status", expected: "ready_for_review" }],
 }];

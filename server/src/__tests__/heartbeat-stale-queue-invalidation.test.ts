@@ -269,7 +269,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
   it.each(["preparing", "verifying", "resuming"] as const)("keeps assigned work queued through %s, including recovery with timers disabled", async lifecycleState => {
     const { companyId, agentId } = await seedCompanyAndAgent({ heartbeatConfig: { enabled: false } });
     await db.update(agents).set({ status: "paused", lifecycleState }).where(eq(agents.id, agentId));
-    const [issue] = await db.insert(issues).values({ companyId, title: "Work accepted during setup", status: "todo", assigneeAgentId: agentId }).returning();
+    const [issue] = await db.insert(issues).values({ companyId, title: "Work accepted during setup", status: "up_next", assigneeAgentId: agentId }).returning();
     const run = await heartbeat.wakeup(agentId, { source: "assignment", triggerDetail: "system", reason: "issue_assigned",
       requestedByActorType: "system", payload: { issueId: issue.id } });
     expect(run?.status).toBe("queued");
@@ -277,7 +277,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
     expect((await heartbeat.getRun(run!.id))?.status).toBe("queued");
     expect(countExecuteCallsForRun(run!.id)).toBe(0);
     expect((await heartbeat.reconcileStrandedAssignedIssues()).escalated).toBe(0);
-    expect((await db.select().from(issues).where(eq(issues.id, issue.id)))[0]).toMatchObject({ status: "todo", assigneeAgentId: agentId });
+    expect((await db.select().from(issues).where(eq(issues.id, issue.id)))[0]).toMatchObject({ status: "up_next", assigneeAgentId: agentId });
     await db.update(agents).set({ status: "idle", lifecycleState: "ready" }).where(eq(agents.id, agentId));
     const recovered = heartbeatService(db, { runtimeEnv: { ...process.env, SOMA_ADP_IN_WORKTREE: "false" } });
     await recovered.resumeQueuedRuns();
@@ -379,7 +379,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
     const firstIssueId = randomUUID();
     const secondIssueId = sameIssue ? firstIssueId : randomUUID();
     for (const id of new Set([firstIssueId, secondIssueId])) {
-      await db.insert(issues).values({ id, companyId, title: "Concurrent assignment", status: "todo", assigneeAgentId: agentId });
+      await db.insert(issues).values({ id, companyId, title: "Concurrent assignment", status: "up_next", assigneeAgentId: agentId });
     }
     async function queue(issueId: string, kind: string) {
       const commentId = kind === "assignment" ? null : randomUUID();
@@ -423,7 +423,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
     "waits for durable cleanup from another controller: %s", async (pending) => {
       const { companyId, agentId } = await seedCompanyAndAgent();
       const issueId = randomUUID(), previousId = randomUUID();
-      await db.insert(issues).values({ id: issueId, companyId, title: "Remote cleanup", status: "todo", assigneeAgentId: agentId });
+      await db.insert(issues).values({ id: issueId, companyId, title: "Remote cleanup", status: "up_next", assigneeAgentId: agentId });
       await db.insert(heartbeatRuns).values({ id: previousId, companyId, agentId,
         status: "succeeded", runtimeMode: "native", nativeIssueId: issueId,
         invocationSource: "assignment", contextSnapshot: { issueId }, finishedAt: new Date() });
@@ -443,7 +443,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
         leaseOwner: pending === "finalizer_lease" ? "another-controller" : null });
       const next = await seedQueuedRun({ companyId, agentId, issueId, wakeReason: "issue_assigned", invocationSource: "assignment" });
       mockAdapterExecute.mockImplementation(async () => {
-        await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+        await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
         return { exitCode: 0, signal: null, timedOut: false, errorMessage: null,
           summary: "Task completed", provider: "test", model: "test-model" };
       });
@@ -497,7 +497,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
     });
     expect(wakeup?.payload).toMatchObject({
       heartbeatSkip: {
-        reason: expect.stringContaining("No assigned todo or in_progress issue"),
+        reason: expect.stringContaining("No assigned up_next or in_progress issue"),
       },
     });
     expect(runRows).toHaveLength(0);
@@ -513,7 +513,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
         id: parkedIssueId,
         companyId,
         title: "Parked connection intent",
-        status: "backlog" as const,
+        status: "inbox" as const,
         priority: "medium" as const,
         assigneeAgentId: agentId,
       },
@@ -569,11 +569,11 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
   });
 
   it.each([
-    { runtimeMode: "native", status: "done" },
-    { runtimeMode: "legacy", status: "done" },
+    { runtimeMode: "native", status: "complete" },
+    { runtimeMode: "legacy", status: "complete" },
     { runtimeMode: "native", status: "cancelled" },
-    { runtimeMode: "native", status: "backlog" },
-    { runtimeMode: "native", status: "in_review" },
+    { runtimeMode: "native", status: "inbox" },
+    { runtimeMode: "native", status: "ready_for_review" },
     { runtimeMode: "native", status: "blocked" },
   ] as const)("skips stale $runtimeMode productive recovery after status=$status commits under the enqueue lock", async ({ runtimeMode, status }) => {
     const { companyId, agentId } = await seedCompanyAndAgent();
@@ -678,7 +678,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
       },
     });
 
-    await db.update(issues).set({ status: "backlog" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "inbox" }).where(eq(issues.id, issueId));
     await heartbeat.resumeQueuedRuns();
 
     const [run, wakeup, issue] = await Promise.all([
@@ -695,7 +695,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
     ]);
     expect(run).toMatchObject({ status: "cancelled", errorCode: "issue_not_in_progress" });
     expect(wakeup).toMatchObject({ status: "skipped", error: expect.stringContaining("no longer in_progress") });
-    expect(issue?.status).toBe("backlog");
+    expect(issue?.status).toBe("inbox");
     expect(countExecuteCallsForRun(runId)).toBe(0);
   });
 
@@ -731,7 +731,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
       RETURNS trigger AS $trigger$
       BEGIN
         IF NEW.id = '${runId}'::uuid AND NEW.status = 'running' THEN
-          UPDATE issues SET status = 'backlog' WHERE id = '${issueId}'::uuid;
+          UPDATE issues SET status = 'inbox' WHERE id = '${issueId}'::uuid;
         END IF;
         RETURN NEW;
       END;
@@ -771,7 +771,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
     ]);
     expect(run).toMatchObject({ status: "cancelled", errorCode: "issue_not_in_progress" });
     expect(wakeup).toMatchObject({ status: "skipped", error: expect.stringContaining("no longer in_progress") });
-    expect(issue?.status).toBe("backlog");
+    expect(issue?.status).toBe("inbox");
     expect(countExecuteCallsForRun(runId)).toBe(0);
   });
 
@@ -834,7 +834,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
         expect(guardedIssueId).toBe(issueId);
         await db
           .update(issues)
-          .set({ status: "backlog", updatedAt: new Date() })
+          .set({ status: "inbox", updatedAt: new Date() })
           .where(eq(issues.id, issueId));
       });
       beforeContinuationDispatchCheck = finalDispatchCheck;
@@ -871,7 +871,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
       expect(run).toMatchObject({ status: "cancelled", errorCode: expectedErrorCode });
       expect(wakeup).toMatchObject({ status: "skipped", error: expect.stringContaining(expectedError) });
       expect(issue).toMatchObject(parkAfterCheckout
-        ? { status: "backlog", assigneeAgentId: agentId }
+        ? { status: "inbox", assigneeAgentId: agentId }
         : { status: "in_progress", assigneeAgentId: replacementAgentId });
       expect(finalDispatchCheck).toHaveBeenCalledTimes(parkAfterCheckout ? 1 : 0);
       expect(countExecuteCallsForRun(runId)).toBe(0);
@@ -915,7 +915,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
         db
           .update(issues)
           .set({
-            status: "backlog",
+            status: "inbox",
             checkoutRunId: null,
             executionRunId: null,
             executionAgentNameKey: null,
@@ -950,7 +950,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
       .from(issues)
       .where(eq(issues.id, issueId))
       .then((rows) => rows[0] ?? null);
-    expect(issue?.status).toBe("backlog");
+    expect(issue?.status).toBe("inbox");
     expect(ordering).toEqual(["validated", "parked"]);
     expect(countExecuteCallsForRun(runId)).toBe(0);
   });
@@ -1033,7 +1033,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
     expect(agent?.lastHeartbeatAt?.getTime()).toBeGreaterThanOrEqual(now.getTime());
   });
 
-  it("allows generic timer wakes when the agent has assigned todo work", async () => {
+  it("allows generic timer wakes when the agent has assigned up_next work", async () => {
     const { companyId, agentId } = await seedCompanyAndAgent({
       heartbeatConfig: {
         enabled: true,
@@ -1044,7 +1044,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
       id: randomUUID(),
       companyId,
       title: "Assigned work",
-      status: "todo",
+      status: "up_next",
       priority: "high",
       assigneeAgentId: agentId,
     });
@@ -1234,14 +1234,14 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
   ])("only an explicit follow-up drives an already-due coalesced retry: %j", async ({ due, explicit }) => {
     const { companyId, agentId } = await seedCompanyAndAgent({ heartbeatConfig: { enabled: false } });
     const issueId = randomUUID(), runId = randomUUID(), wakeId = randomUUID(), commentId = randomUUID();
-    await db.insert(issues).values({ id: issueId, companyId, title: "Parent follow-up", status: "todo", assigneeAgentId: agentId });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Parent follow-up", status: "up_next", assigneeAgentId: agentId });
     await db.insert(issueComments).values({ id: commentId, companyId, issueId, authorAgentId: agentId, body: "Continue the existing review" });
     await db.insert(agentWakeupRequests).values({ id: wakeId, companyId, agentId, source: "automation", status: "queued", runId, payload: { issueId } });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, issueId, status: "scheduled_retry", invocationSource: "automation", wakeupRequestId: wakeId,
       scheduledRetryAt: new Date(Date.now() + (due ? -60_000 : 60_000)), scheduledRetryAttempt: 1, scheduledRetryReason: "transient_failure", contextSnapshot: { issueId, retryReason: "transient_failure" } });
     await db.update(issues).set({ executionRunId: runId }).where(eq(issues.id, issueId));
     mockAdapterExecute.mockImplementation(async () => {
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
       return { exitCode: 0, signal: null, timedOut: false, errorMessage: null, summary: "Review complete", provider: "test", model: "test-model" };
     });
     const returned = await heartbeat.wakeup(agentId, { source: "automation", triggerDetail: "system", reason: "issue_commented", payload: { issueId, commentId },
@@ -1846,7 +1846,7 @@ describeEmbeddedPostgres("heartbeat stale queued-run invalidation", () => {
         .then((rows) => rows[0] ?? null);
       expect(claimedIssue).toEqual({ status: "in_progress", executionRunId: checkedRunId });
     };
-    await db.insert(issues).values({ id: issueId, companyId, title: "Waiting for connection", status: "in_review", priority: "medium", assigneeAgentId: agentId });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Waiting for connection", status: "ready_for_review", priority: "medium", assigneeAgentId: agentId });
     await db.insert(issueComments).values({
       id: wakeCommentId,
       companyId,

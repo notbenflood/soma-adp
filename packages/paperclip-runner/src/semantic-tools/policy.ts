@@ -105,7 +105,7 @@ export function decideCapabilitySemanticAuthorization(
   if (
     phase === "invocation" &&
     !READ_OPERATIONS.has(descriptor.operationId) &&
-    ["done", "cancelled"].includes(context.task.status)
+    ["complete", "cancelled", "failed"].includes(context.task.status)
   ) {
     return deny("task_state_denied", "The active task is already terminal.");
   }

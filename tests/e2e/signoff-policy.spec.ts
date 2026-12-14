@@ -6,7 +6,7 @@ import { test, expect, request as pwRequest, type APIRequestContext } from "@pla
  * Validates the full signoff lifecycle through the API and UI:
  *   1. Create a company with executor + reviewer + approver agents
  *   2. Create an issue with a two-stage execution policy (review → approval)
- *   3. Executor marks done → issue routes to reviewer (in_review)
+ *   3. Executor marks done → issue routes to reviewer (ready_for_review)
  *   4. Reviewer approves → issue routes to approver
  *   5. Approver approves → execution completes, issue marked done
  *   6. Verify "changes requested" flow returns to executor
@@ -18,7 +18,7 @@ import { test, expect, request as pwRequest, type APIRequestContext } from "@pla
  *   - Agent-specific actions use API keys + heartbeat run IDs.
  *   - Reviewers/approvers invoke heartbeat runs (gets run IDs) then PATCH
  *     directly without checkout (checkout would force in_progress, breaking
- *     the in_review state the signoff policy requires).
+ *     the ready_for_review state the signoff policy requires).
  */
 
 const PORT = Number(process.env.SOMA_ADP_E2E_PORT ?? 3199);
@@ -594,12 +594,12 @@ test.describe("Signoff execution policy", () => {
     // Step 1: Executor marks done → should route to reviewer
     const step1Res = await agentCheckoutAndPatch(
       ctx.boardRequest, ctx.executor, issueId, ["in_progress"],
-      { status: "done", comment: "Implemented the feature, ready for review." },
+      { status: "complete", comment: "Implemented the feature, ready for review." },
     );
     expect(step1Res.ok()).toBe(true);
     const step1Issue = await step1Res.json();
 
-    expect(step1Issue.status).toBe("in_review");
+    expect(step1Issue.status).toBe("ready_for_review");
     expect(step1Issue.assigneeAgentId).toBe(ctx.reviewer.agentId);
     expect(step1Issue.executionState).toBeTruthy();
     expect(step1Issue.executionState.status).toBe("pending");
@@ -616,12 +616,12 @@ test.describe("Signoff execution policy", () => {
     // Step 3: Reviewer approves → should route to approver
     const step3Res = await agentPatch(
       ctx.boardRequest, ctx.reviewer, issueId,
-      { status: "done", comment: "QA signoff complete. Looks good." },
+      { status: "complete", comment: "QA signoff complete. Looks good." },
     );
     expect(step3Res.ok()).toBe(true);
     const step3Issue = await step3Res.json();
 
-    expect(step3Issue.status).toBe("in_review");
+    expect(step3Issue.status).toBe("ready_for_review");
     expect(step3Issue.assigneeAgentId).toBe(ctx.approver.agentId);
     expect(step3Issue.executionState.status).toBe("pending");
     expect(step3Issue.executionState.currentStageType).toBe("approval");
@@ -634,12 +634,12 @@ test.describe("Signoff execution policy", () => {
     // Step 5: Approver approves → should complete
     const step5Res = await agentPatch(
       ctx.boardRequest, ctx.approver, issueId,
-      { status: "done", comment: "Approved. Ship it." },
+      { status: "complete", comment: "Approved. Ship it." },
     );
     expect(step5Res.ok()).toBe(true);
     const step5Issue = await step5Res.json();
 
-    expect(step5Issue.status).toBe("done");
+    expect(step5Issue.status).toBe("complete");
     expect(step5Issue.executionState.status).toBe("completed");
     expect(step5Issue.executionState.completedStageIds).toHaveLength(2);
     expect(step5Issue.executionState.lastDecisionOutcome).toBe("approved");
@@ -652,10 +652,10 @@ test.describe("Signoff execution policy", () => {
     // Executor marks done → routes to reviewer
     const doneRes = await agentCheckoutAndPatch(
       ctx.boardRequest, ctx.executor, issueId, ["in_progress"],
-      { status: "done", comment: "Ready for review." },
+      { status: "complete", comment: "Ready for review." },
     );
     expect(doneRes.ok()).toBe(true);
-    expect((await doneRes.json()).status).toBe("in_review");
+    expect((await doneRes.json()).status).toBe("ready_for_review");
 
     // Reviewer requests changes → returns to executor
     const changesRes = await agentPatch(
@@ -673,12 +673,12 @@ test.describe("Signoff execution policy", () => {
     // Executor re-submits → goes back to reviewer (same stage)
     const resubmitRes = await agentCheckoutAndPatch(
       ctx.boardRequest, ctx.executor, issueId, ["in_progress"],
-      { status: "done", comment: "Fixed the edge cases." },
+      { status: "complete", comment: "Fixed the edge cases." },
     );
     expect(resubmitRes.ok()).toBe(true);
     const resubmitIssue = await resubmitRes.json();
 
-    expect(resubmitIssue.status).toBe("in_review");
+    expect(resubmitIssue.status).toBe("ready_for_review");
     expect(resubmitIssue.assigneeAgentId).toBe(ctx.reviewer.agentId);
     expect(resubmitIssue.executionState.status).toBe("pending");
     expect(resubmitIssue.executionState.currentStageType).toBe("review");
@@ -691,17 +691,17 @@ test.describe("Signoff execution policy", () => {
     // Executor marks done → routes to reviewer
     const doneRes = await agentCheckoutAndPatch(
       ctx.boardRequest, ctx.executor, issueId, ["in_progress"],
-      { status: "done", comment: "Done." },
+      { status: "complete", comment: "Done." },
     );
     expect(doneRes.ok()).toBe(true);
     const doneIssue = await doneRes.json();
-    expect(doneIssue.status).toBe("in_review");
+    expect(doneIssue.status).toBe("ready_for_review");
     expect(doneIssue.assigneeAgentId).toBe(ctx.reviewer.agentId);
 
     // Reviewer tries to approve without comment → should fail
     const noCommentRes = await agentPatch(
       ctx.boardRequest, ctx.reviewer, issueId,
-      { status: "done" },
+      { status: "complete" },
     );
     expect(noCommentRes.ok()).toBe(false);
     const errorBody = await noCommentRes.json();
@@ -715,21 +715,21 @@ test.describe("Signoff execution policy", () => {
     // Executor marks done → routes to reviewer
     const doneRes = await agentCheckoutAndPatch(
       ctx.boardRequest, ctx.executor, issueId, ["in_progress"],
-      { status: "done", comment: "Done." },
+      { status: "complete", comment: "Done." },
     );
     expect(doneRes.ok()).toBe(true);
 
-    // Verify issue is in_review with reviewer
+    // Verify issue is ready_for_review with reviewer
     const issueRes = await ctx.boardRequest.get(`${BASE_URL}/api/issues/${issueId}`);
     const inReviewIssue = await issueRes.json();
-    expect(inReviewIssue.status).toBe("in_review");
+    expect(inReviewIssue.status).toBe("ready_for_review");
     expect(inReviewIssue.assigneeAgentId).toBe(ctx.reviewer.agentId);
     expect(inReviewIssue.executionState.currentStageType).toBe("review");
 
     // Non-participant (approver at this stage) tries to advance → should be rejected
     const advanceRes = await agentPatch(
       ctx.boardRequest, ctx.approver, issueId,
-      { status: "done", comment: "I'm the approver, not the reviewer." },
+      { status: "complete", comment: "I'm the approver, not the reviewer." },
     );
     expect(advanceRes.ok()).toBe(false);
     expect(advanceRes.status()).toBeGreaterThanOrEqual(400);
@@ -743,19 +743,19 @@ test.describe("Signoff execution policy", () => {
     // Executor marks done → routes to reviewer
     const doneRes = await agentCheckoutAndPatch(
       ctx.boardRequest, ctx.executor, issue.id, ["in_progress"],
-      { status: "done", comment: "Ready for review." },
+      { status: "complete", comment: "Ready for review." },
     );
     expect(doneRes.ok()).toBe(true);
-    expect((await doneRes.json()).status).toBe("in_review");
+    expect((await doneRes.json()).status).toBe("ready_for_review");
 
     // Reviewer approves → should complete immediately (no approval stage)
     const approveRes = await agentPatch(
       ctx.boardRequest, ctx.reviewer, issue.id,
-      { status: "done", comment: "LGTM." },
+      { status: "complete", comment: "LGTM." },
     );
     expect(approveRes.ok()).toBe(true);
     const doneIssue = await approveRes.json();
-    expect(doneIssue.status).toBe("done");
+    expect(doneIssue.status).toBe("complete");
     expect(doneIssue.executionState.status).toBe("completed");
     expect(doneIssue.executionState.completedStageIds).toHaveLength(1);
   });

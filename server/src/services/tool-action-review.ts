@@ -99,7 +99,7 @@ export async function commitToolActionReview(
     }
     if (
       source.issueId &&
-      (!issue || issue.status === "done" || issue.status === "cancelled")
+      (!issue || issue.status === "complete" || issue.status === "cancelled")
     )
       throw conflict("This task is closed");
     const [invocation] = await tx

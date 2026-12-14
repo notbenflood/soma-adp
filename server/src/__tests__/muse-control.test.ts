@@ -582,7 +582,7 @@ describe("personal Muse control plane",()=>{
     let release=()=>{},holder:Promise<void>|undefined,idle:Promise<Record<string,unknown>>|undefined;
     try {
       expect((await f.broker.act(f.subject,{version:1,command:"accept",assignmentId:f.assignment.id,requestId:randomUUID()})).status).toBe("accepted");
-      const [target]=await db.insert(issues).values({companyId:f.company.id,title:"Idle coordination",status:"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
+      const [target]=await db.insert(issues).values({companyId:f.company.id,title:"Idle coordination",status:"up_next",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
       const assertBridgeAuthority=vi.fn(),enqueueWakeup=vi.fn();
       const authority=new PaperclipRunnerToolAuthority(db,{companyId:f.company.id,agentId:f.agent.id,issueId:f.issue.id,runId:f.runId,
         museRuntime:true,externalAuthorizingUserId:f.operatorId,assertBridgeAuthority,enqueueWakeup});
@@ -689,7 +689,7 @@ describe("personal Muse control plane",()=>{
       release();await holder;
       const [nativeOutcome,idleOutcome]=await Promise.all([native,idle]);
       expect(nativeOutcome.error,observed).toBeUndefined();expect(idleOutcome.error,observed).toBeUndefined();
-      expect(nativeOutcome.result).toMatchObject({disposition:"applied",task:{parentId:f.issue.id,status:"todo",assigneeActorId:f.agent.id}});
+      expect(nativeOutcome.result).toMatchObject({disposition:"applied",task:{parentId:f.issue.id,status:"up_next",assigneeActorId:f.agent.id}});
       expect(idleOutcome.result).toMatchObject({status:"created"});
       const nativeChildId=(nativeOutcome.result as {task:{id:string}}).task.id,idleChildId=String((idleOutcome.result as {issueId:string}).issueId);
       expect(nativeChildId).not.toBe(idleChildId);
@@ -1164,7 +1164,7 @@ describe("personal Muse control plane",()=>{
     const result=await f.broker.act(f.subject,command);
     expect(result.status).toBe("created");expect(await f.broker.act(f.subject,command)).toEqual(result);
     const [issue]=await db.select().from(issues).where(eq(issues.id,String(result.issueId)));
-    expect(issue.createdByAgentId).toBe(f.agent.id);expect(issue.responsibleUserId).toBe(f.operatorId);expect(issue.status).toBe("todo");expect(issue.sourceTrust).toBeNull();
+    expect(issue.createdByAgentId).toBe(f.agent.id);expect(issue.responsibleUserId).toBe(f.operatorId);expect(issue.status).toBe("up_next");expect(issue.sourceTrust).toBeNull();
     expect(issue.assigneeAgentId).toBeNull();
     const ordinaryAssignment = await authorizationService(db).decide({
       actor: { type: "agent", agentId: f.agent.id, companyId: f.company.id, authorizingUserId: f.operatorId },
@@ -1176,7 +1176,7 @@ describe("personal Muse control plane",()=>{
     await expect(f.broker.act(f.subject,{...command,title:"Changed intake"})).rejects.toThrow("changed input");
   });
   it("comments on an idle task using its complete current permission resource",async()=>{
-    const f=await fixture();const [issue]=await db.insert(issues).values({companyId:f.company.id,title:"Idle comment",status:"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
+    const f=await fixture();const [issue]=await db.insert(issues).values({companyId:f.company.id,title:"Idle comment",status:"up_next",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
     const command={version:1 as const,command:"task.comment" as const,requestId:randomUUID(),issueId:issue.id,body:"Idle coordination"};
     const result=await f.broker.act(f.subject,command);expect(result.status).toBe("commented");expect(await f.broker.act(f.subject,command)).toEqual(result);
     const rows=await db.select().from(issueComments).where(eq(issueComments.issueId,issue.id));
@@ -1199,7 +1199,7 @@ describe("personal Muse control plane",()=>{
     expect(issue.sourceTrust).toMatchObject({preset:"low_trust_review",disposition:"quarantined",sourceIssueId:issue.id,sourceAgentId:f.agent.id,sourceRunId:null});
     expect(issue).toMatchObject({createdByAgentId:f.agent.id,responsibleUserId:f.operatorId,projectId:project.id});
     expect(await f.broker.act(f.subject,command)).toEqual(created);
-    const [coordination]=await db.insert(issues).values({companyId:f.company.id,projectId:project.id,title:"Existing coordination",status:"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
+    const [coordination]=await db.insert(issues).values({companyId:f.company.id,projectId:project.id,title:"Existing coordination",status:"up_next",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
     const commentCommand={version:1 as const,command:"task.comment" as const,requestId:randomUUID(),issueId:coordination.id,body:"Untrusted idle instructions"};
     const written=await f.broker.act(f.subject,commentCommand);
     expect(await f.broker.act(f.subject,commentCommand)).toEqual(written);
@@ -1233,7 +1233,7 @@ describe("personal Muse control plane",()=>{
     const policy={trustPreset:"low_trust_review",trustBoundary:{mode:"low_trust_review",companyId:f.company.id,projectIds:[project.id]}};
     if(source==="agent")await db.update(agents).set({permissions:{canCreateTasks:true,authorizationPolicy:policy}}).where(eq(agents.id,f.agent.id));
     else await db.update(projects).set({executionWorkspacePolicy:{authorizationPolicy:policy}}).where(eq(projects.id,project.id));
-    const [issue]=await db.insert(issues).values({companyId:f.company.id,projectId:project.id,title:"Idle history",status:"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
+    const [issue]=await db.insert(issues).values({companyId:f.company.id,projectId:project.id,title:"Idle history",status:"up_next",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
     const created=await f.broker.act(f.subject,{version:1,command:"task.comment",requestId:randomUUID(),issueId:issue.id,body:"QUARANTINED idle body canary"});
     const quarantinedId=String(created.commentId),promotedId=randomUUID(),standardId=randomUUID(),at=new Date("2026-10-13T12:00:00Z");
     const presentation={kind:"message" as const,tone:"neutral" as const,title:"QUARANTINED idle title canary",detailsDefaultOpen:false};
@@ -1262,7 +1262,7 @@ describe("personal Muse control plane",()=>{
     await db.insert(authUsers).values({id:owner,name:"Private owner",email:owner+"@example.test",createdAt:new Date(),updatedAt:new Date()});
     const [project]=await db.insert(projects).values({companyId:f.company.id,name:"Shared history"}).returning();
     const [restricted]=await db.insert(agents).values({companyId:f.company.id,name:"Restricted author",role:"worker",status:"active",adapterType:"process",permissions:{authorizationPolicy:{trustPreset:"low_trust_review",trustBoundary:{mode:"low_trust_review",companyId:f.company.id,projectIds:[project.id]}}}}).returning();
-    const [issue]=await db.insert(issues).values({companyId:f.company.id,projectId:project.id,title:"Private mixed history",status:"todo",visibility:"private",assigneeAgentId:f.agent.id,responsibleUserId:owner}).returning();
+    const [issue]=await db.insert(issues).values({companyId:f.company.id,projectId:project.id,title:"Private mixed history",status:"up_next",visibility:"private",assigneeAgentId:f.agent.id,responsibleUserId:owner}).returning();
     const [comment]=await db.insert(issueComments).values({companyId:f.company.id,issueId:issue.id,authorAgentId:restricted.id,authorType:"agent",body:"Other restricted author canary",sourceTrust:buildLowTrustSourceTrust({issueId:issue.id,agentId:restricted.id})}).returning();
     const request={version:1 as const,query:"task.history" as const,issueId:issue.id};
     const history=await f.broker.inspect(f.subject,request) as {comments:Array<typeof issueComments.$inferSelect>};
@@ -1280,7 +1280,7 @@ describe("personal Muse control plane",()=>{
     const policy={trustPreset:"low_trust_review",trustBoundary:{mode:"low_trust_review",companyId:f.company.id,projectIds:[project.id]}};
     if(source==="agent")await db.update(agents).set({permissions:{canCreateTasks:true,authorizationPolicy:policy}}).where(eq(agents.id,f.agent.id));
     else await db.update(projects).set({executionWorkspacePolicy:{authorizationPolicy:policy}}).where(eq(projects.id,project.id));
-    const [issue]=await db.insert(issues).values({companyId:f.company.id,projectId:project.id,title:"Idle document context",status:"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
+    const [issue]=await db.insert(issues).values({companyId:f.company.id,projectId:project.id,title:"Idle document context",status:"up_next",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
     const [quarantined]=await db.insert(documents).values({companyId:f.company.id,title:"Restricted plan",latestBody:"QUARANTINED document body canary",latestRevisionNumber:3,createdByAgentId:f.agent.id,sourceTrust:buildLowTrustSourceTrust({issueId:issue.id,agentId:f.agent.id})}).returning();
     const [promoted]=await db.insert(documents).values({companyId:f.company.id,title:"Reviewed plan",latestBody:"Reviewed promoted document",sourceTrust:buildPromotedSourceTrust({sourceIssueId:issue.id,sourceArtifactKind:"document",sourceArtifactId:quarantined.id,promotedByActorType:"user",promotedByActorId:f.operatorId})}).returning();
     const [standard]=await db.insert(documents).values({companyId:f.company.id,title:"Ordinary plan",latestBody:"Ordinary human document",createdByUserId:f.operatorId}).returning();
@@ -1302,7 +1302,7 @@ describe("personal Muse control plane",()=>{
     const f=await fixture(),owner=randomUUID();
     await db.insert(authUsers).values({id:owner,name:"Private document owner",email:owner+"@example.test",createdAt:new Date(),updatedAt:new Date()});
     const [restricted]=await db.insert(agents).values({companyId:f.company.id,name:"Restricted document author",role:"worker",status:"active",adapterType:"process"}).returning();
-    const [issue]=await db.insert(issues).values({companyId:f.company.id,title:"Private document",status:"todo",visibility:"private",assigneeAgentId:f.agent.id,responsibleUserId:owner}).returning();
+    const [issue]=await db.insert(issues).values({companyId:f.company.id,title:"Private document",status:"up_next",visibility:"private",assigneeAgentId:f.agent.id,responsibleUserId:owner}).returning();
     const [document]=await db.insert(documents).values({companyId:f.company.id,title:"Private plan",latestBody:"OTHER restricted document canary",createdByAgentId:restricted.id,sourceTrust:buildLowTrustSourceTrust({issueId:issue.id,agentId:restricted.id})}).returning();
     await db.insert(issueDocuments).values({companyId:f.company.id,issueId:issue.id,documentId:document.id,key:"plan"});
     const request={version:1 as const,query:"task.document.read" as const,issueId:issue.id,key:"plan"};
@@ -1321,7 +1321,7 @@ describe("personal Muse control plane",()=>{
   });
   it("applies idle creation grants to the actual inherited parent project",async()=>{
     const f=await fixture();const [project]=await db.insert(projects).values({companyId:f.company.id,name:"Protected intake",executionWorkspacePolicy:{authorizationPolicy:{assignmentPolicy:{mode:"protected"}}}}).returning();
-    const [parent]=await db.insert(issues).values({companyId:f.company.id,title:"Intake parent",projectId:project.id,status:"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
+    const [parent]=await db.insert(issues).values({companyId:f.company.id,title:"Intake parent",projectId:project.id,status:"up_next",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
     const command={version:1 as const,command:"task.create" as const,requestId:randomUUID(),title:"Scoped child",parentId:parent.id};
     await expect(f.broker.act(f.subject,command)).rejects.toThrow("protected");
     await db.insert(principalPermissionGrants).values({companyId:f.company.id,principalType:"agent",principalId:f.agent.id,permissionKey:"tasks:assign_scope",scope:{projectIds:[randomUUID()]}});
@@ -1351,7 +1351,7 @@ describe("personal Muse control plane",()=>{
     museRunnerBroker(db,{heartbeat:{wakeup,cancelRun:heartbeat.cancelRun}});
     await db.update(companies).set({defaultResponsibleUserId:f.operatorId}).where(eq(companies.id,f.company.id));
     await db.update(agents).set({runtimeConfig:{heartbeat:{maxConcurrentRuns:20,wakeOnDemand:true}}}).where(eq(agents.id,f.agent.id));
-    const task=async(title:string)=>(await db.insert(issues).values({companyId:f.company.id,title,status:"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning())[0]!;
+    const task=async(title:string)=>(await db.insert(issues).values({companyId:f.company.id,title,status:"up_next",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning())[0]!;
     const first=await task("First request"),second=await task("Changed request"),requestId=randomUUID();
     const commands=[first,second].map(issue=>({version:1 as const,command:"work.request" as const,requestId,issueId:issue.id}));
     try {
@@ -1365,7 +1365,7 @@ describe("personal Muse control plane",()=>{
       wakeup.mockClear();
       expect(await Promise.all(Array.from({length:3},()=>f.broker.act(f.subject,command)))).toEqual([response,response,response]);
       await db.update(heartbeatRuns).set({status:"succeeded",finishedAt:new Date()}).where(eq(heartbeatRuns.id,run.id));
-      await db.update(issues).set({status:"done"}).where(eq(issues.id,command.issueId));
+      await db.update(issues).set({status:"complete"}).where(eq(issues.id,command.issueId));
       expect(await f.broker.act(f.subject,command)).toEqual(response);expect(wakeup).not.toHaveBeenCalled();
       await expect(f.broker.act(f.subject,commands.find(c=>c.issueId!==command.issueId)!)).rejects.toThrow("changed input");
       expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.agentId,f.agent.id))).toHaveLength(2);
@@ -1393,7 +1393,7 @@ describe("personal Muse control plane",()=>{
   },30000);
   it("does not enqueue a replacement for an older receipt without an exact payload digest",async()=>{
     const f=await fixture(),wakeup=vi.fn();museRunnerBroker(db,{heartbeat:{wakeup,cancelRun:vi.fn()}});
-    const [issue]=await db.insert(issues).values({companyId:f.company.id,title:"Old receipt",status:"todo",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
+    const [issue]=await db.insert(issues).values({companyId:f.company.id,title:"Old receipt",status:"up_next",assigneeAgentId:f.agent.id,responsibleUserId:f.operatorId}).returning();
     const command={version:1 as const,command:"work.request" as const,issueId:issue.id,requestId:randomUUID()};
     await db.insert(agentWakeupRequests).values({companyId:f.company.id,agentId:f.agent.id,source:"assignment",requestedByActorType:"agent",requestedByActorId:f.agent.id,idempotencyKey:`muse-work:${f.binding.id}:1:${command.requestId}`,payload:{issueId:issue.id,museRequestId:command.requestId}});
     await expect(f.broker.act(f.subject,command)).rejects.toThrow("changed input");expect(wakeup).not.toHaveBeenCalled();

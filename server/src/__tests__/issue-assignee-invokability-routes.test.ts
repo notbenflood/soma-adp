@@ -202,7 +202,7 @@ function makeIssue(overrides: Record<string, unknown> = {}) {
   return {
     id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     companyId: "company-1",
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     projectId: null,
     goalId: null,

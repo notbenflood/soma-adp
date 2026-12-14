@@ -276,7 +276,7 @@ export function IssueChatUxLab() {
           linkedRuns={issueChatUxLinkedRuns.slice(0, 1)}
           timelineEvents={issueChatUxLiveEvents}
           liveRuns={issueChatUxLiveRuns}
-          issueStatus="todo"
+          issueStatus="up_next"
           agentMap={issueChatUxAgentMap}
           currentUserId="user-1"
           onAdd={noop}
@@ -329,7 +329,7 @@ export function IssueChatUxLab() {
             timelineEvents={issueChatUxReviewEvents}
             feedbackVotes={issueChatUxFeedbackVotes}
             feedbackTermsUrl="/feedback-terms"
-            issueStatus="in_review"
+            issueStatus="ready_for_review"
             agentMap={issueChatUxAgentMap}
             currentUserId="user-1"
             onAdd={noop}
@@ -351,7 +351,7 @@ export function IssueChatUxLab() {
               comments={[]}
               linkedRuns={[]}
               timelineEvents={[]}
-              issueStatus="done"
+              issueStatus="complete"
               agentMap={issueChatUxAgentMap}
               currentUserId="user-1"
               onAdd={noop}

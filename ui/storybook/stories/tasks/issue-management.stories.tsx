@@ -328,7 +328,7 @@ function IssuePropertiesLongValuePane({ inline = false }: { inline?: boolean }) 
   );
 }
 
-const relationshipChildren: Issue[] = ["in_progress", "todo", "in_review", "done"].map((status, index) => ({
+const relationshipChildren: Issue[] = ["in_progress", "up_next", "ready_for_review", "complete"].map((status, index) => ({
   ...storybookIssues[0]!,
   id: `relationship-child-${index}`,
   identifier: `PAP-${18312 + index}`,
@@ -571,7 +571,7 @@ function GroupHeaderMatrix() {
 function OpenFiltersPopover() {
   const [state, setState] = useState<IssueFilterState>({
     ...defaultIssueFilterState,
-    statuses: ["in_progress", "blocked", "in_review"],
+    statuses: ["in_progress", "blocked", "ready_for_review"],
     priorities: ["critical", "high"],
     assignees: ["agent-codex", "agent-qa", "__unassigned"],
   });

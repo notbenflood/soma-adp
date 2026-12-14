@@ -10,7 +10,7 @@ vi.mock("@/api/voicePhone", () => ({voicePhoneApi: {incoming: mocks.incoming, de
 vi.mock("@/api/issues", () => ({issuesApi: {list: mocks.list}}));
 describe("incoming call task selection", () => {
   let container: HTMLDivElement, root: Root, client: QueryClient;
-  const tasks = [{id: "task", status: "todo", identifier: "PAP-42", title: "Ready task"}];
+  const tasks = [{id: "task", status: "up_next", identifier: "PAP-42", title: "Ready task"}];
   beforeEach(() => {
     vi.resetAllMocks(); container = document.createElement("div"); document.body.append(container);
     root = createRoot(container); client = new QueryClient({defaultOptions: {queries: {retry: false}}});

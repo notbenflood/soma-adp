@@ -67,7 +67,7 @@ describe.skipIf(!support.supported)("installed project workspace defaults", () =
     } else {
       issueId = randomUUID();
       await issueService(db).importIssues(f.companyId, [{ id: issueId, ref: "inherited", title: "Import inherited storage", projectId: f.input.projectId,
-        projectWorkspaceId: null, description: null, assigneeAgentId: f.input.agentId, status: "todo", priority: "medium", billingCode: null,
+        projectWorkspaceId: null, description: null, assigneeAgentId: f.input.agentId, status: "up_next", priority: "medium", billingCode: null,
         assigneeAdapterOverrides: null, executionWorkspaceSettings: null, labelIds: [], monitorNotes: null, monitorScheduledBy: null }]);
     }
     const [task] = await db.select().from(issues).where(eq(issues.id, issueId));

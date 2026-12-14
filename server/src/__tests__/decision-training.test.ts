@@ -80,7 +80,7 @@ describeEmbeddedPostgres("decision training", () => {
       projectId,
       identifier: "DEC-1",
       title: "Choose a rollout strategy",
-      status: "in_review",
+      status: "ready_for_review",
     });
     await db.insert(issueThreadInteractions).values({
       id: interactionId,

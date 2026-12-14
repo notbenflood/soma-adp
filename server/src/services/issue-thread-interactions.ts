@@ -517,7 +517,7 @@ async function assertRequestConfirmationResolutionAllowedUnderLock(
   }
 
   const isReviewVerdict =
-    issue.status === "in_review" &&
+    issue.status === "ready_for_review" &&
     isRequestConfirmationLikeKind(interaction.kind) &&
     (await isIssueReviewVerdictInteraction(tx, { issue, interaction }));
 
@@ -775,7 +775,7 @@ async function touchIssue(db: IssueTouchDb, issueId: string) {
 }
 
 function isTerminalIssueStatus(status: string) {
-  return status === "done" || status === "cancelled";
+  return status === "complete" || status === "cancelled";
 }
 
 function interactionNotFoundError() {
@@ -836,7 +836,7 @@ function shouldReturnAcceptedConfirmationToCreatorAgent(args: {
   if (!isRequestConfirmationLikeKind(args.current.kind)) return false;
   if (!args.current.createdByAgentId) return false;
   if (!args.actor.userId) return false;
-  return args.issue.status === "in_review" &&
+  return args.issue.status === "ready_for_review" &&
     args.issue.assigneeAgentId === args.current.createdByAgentId;
 }
 
@@ -2304,10 +2304,10 @@ export function issueThreadInteractionService(
           )).limit(1);
         // Each explicit reviewer must be able to answer independently. Completing
         // on the first answer would cancel the other pending decisions.
-        const completedIssue = otherPending.length > 0 || issueContext.status !== "in_review" ? null : await issueService(db).update(
+        const completedIssue = otherPending.length > 0 || issueContext.status !== "ready_for_review" ? null : await issueService(db).update(
           args.issue.id,
           {
-            status: "done",
+            status: "complete",
             actorAgentId: args.actor.agentId ?? null,
             actorUserId: args.actor.userId ?? null,
           },
@@ -2332,7 +2332,7 @@ export function issueThreadInteractionService(
         const returnedIssue = await issueService(db).update(
           args.issue.id,
           {
-            status: "todo",
+            status: "up_next",
             ...(acceptedPlanStartsExecution ? { workMode: "standard" } : {}),
             actorAgentId: args.actor.agentId ?? null,
             actorUserId: args.actor.userId ?? null,
@@ -2566,7 +2566,7 @@ export function issueThreadInteractionService(
           issueContext.id,
         )?.key === "plan";
       const shouldResumeReviewedIssue =
-        issueContext.status === "in_review" &&
+        issueContext.status === "ready_for_review" &&
         (lockedCurrent.continuationPolicy === "wake_assignee" ||
           rejectedPlanNeedsRevision);
       if (
@@ -2576,7 +2576,7 @@ export function issueThreadInteractionService(
         await issueService(db).update(
           args.issue.id,
           {
-            status: "todo",
+            status: "up_next",
             actorAgentId: args.actor.agentId ?? null,
             actorUserId: args.actor.userId ?? null,
           },
@@ -4078,7 +4078,7 @@ export function issueThreadInteractionService(
           ).createChild(parentIssueId, {
             title: task.title,
             description: task.description ?? null,
-            status: "todo",
+            status: "up_next",
             workMode: task.workMode ?? "standard",
             priority: task.priority ?? "medium",
             assigneeAgentId: task.assigneeAgentId ?? null,
@@ -4833,7 +4833,7 @@ export function issueThreadInteractionService(
             eq(issueThreadInteractions.status, "pending"),
             // Completed work retains ordinary historical questions for later
             // human answers. Cancellation and governed requests still expire.
-            issue.status === "done" ? sql`not ${historicalQuestionCondition()}` : undefined,
+            issue.status === "complete" ? sql`not ${historicalQuestionCondition()}` : undefined,
           ),
         );
       if (rows.length === 0) return [];
@@ -5067,7 +5067,7 @@ export function issueThreadInteractionService(
         if (!issueRow) throw interactionNotFoundError();
         let historicalAnswer = false;
         if (isTerminalIssueStatus(issueRow.status)) {
-          if (issueRow.status === "done" && actor.userId && !actor.agentId && !actor.runId && !actor.systemId) {
+          if (issueRow.status === "complete" && actor.userId && !actor.agentId && !actor.runId && !actor.systemId) {
             historicalAnswer = (await tx.select({ id: issueThreadInteractions.id }).from(issueThreadInteractions)
               .where(and(eq(issueThreadInteractions.id, interactionId),
                 eq(issueThreadInteractions.companyId, issue.companyId), eq(issueThreadInteractions.issueId, issue.id),
@@ -5163,7 +5163,7 @@ export function issueThreadInteractionService(
         if (!current) throw interactionNotFoundError();
         assertInteractionResolutionAllowed(current, actor);
         if (current.status !== "pending" || current.dismissedAt) return hydrateInteraction(current);
-        if (task.status === "in_review" && isRequestConfirmationLikeKind(current.kind)) {
+        if (task.status === "ready_for_review" && isRequestConfirmationLikeKind(current.kind)) {
           await assertRequestConfirmationResolutionAllowedUnderLock(tx as unknown as Db, task, current, actor);
         }
         const now = new Date();

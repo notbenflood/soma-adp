@@ -513,7 +513,7 @@ const child = await ctx.issues.create({
   parentId: missionIssueId,
   inheritExecutionWorkspaceFromIssueId: missionIssueId,
   title: "Implement feature slice",
-  status: "todo",
+  status: "up_next",
   assigneeAgentId: workerAgentId,
   billingCode: "mission:alpha",
   originKind: "plugin:paperclip.missions:feature",
@@ -1200,7 +1200,7 @@ ctx.actions.register("ask-agent", async (params) => {
     prompt,
     onEvent: (event) => {
       ctx.streams.emit(channel, {
-        type: event.eventType,       // "chunk" | "done" | "error"
+        type: event.eventType,       // "chunk" | "complete" | "error"
         text: event.message ?? "",
       });
     },
@@ -1218,7 +1218,7 @@ import { useState } from "react";
 import { usePluginAction, usePluginStream } from "@soma-adp/plugin-sdk/ui";
 
 interface AgentEvent {
-  type: "chunk" | "done" | "error";
+  type: "chunk" | "complete" | "error";
   text: string;
 }
 
@@ -1256,7 +1256,7 @@ await ctx.agents.sessions.sendMessage(session.sessionId, companyId, {
   prompt: "Help me triage this issue",
   onEvent: (event) => {
     if (event.eventType === "chunk") console.log(event.message);
-    if (event.eventType === "done") console.log("Stream complete");
+    if (event.eventType === "complete") console.log("Stream complete");
   },
 });
 

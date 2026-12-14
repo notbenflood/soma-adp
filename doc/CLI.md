@@ -458,9 +458,9 @@ Notes:
 ## Issue Commands
 
 ```sh
-npx soma-adp issue list --company-id <company-id> [--status todo,in_progress] [--assignee-agent-id <agent-id>] [--match text]
+npx soma-adp issue list --company-id <company-id> [--status up_next,in_progress] [--assignee-agent-id <agent-id>] [--match text]
 npx soma-adp issue get <issue-id-or-identifier>
-npx soma-adp issue create --company-id <company-id> --title "..." [--description "..."] [--status todo] [--priority high] [--parent-id <issue-id> | --standalone]
+npx soma-adp issue create --company-id <company-id> --title "..." [--description "..."] [--status up_next] [--priority high] [--parent-id <issue-id> | --standalone]
 npx soma-adp issue update <issue-id> [--status in_progress] [--comment "..."]
 npx soma-adp issue delete <issue-id> --yes
 npx soma-adp issue comment <issue-id> --body "..." [--attachment-id <id...>] [--reopen]
@@ -471,7 +471,7 @@ npx soma-adp issue runs <issue-id-or-identifier>
 npx soma-adp issue live-runs <issue-id-or-identifier>
 npx soma-adp issue active-run <issue-id-or-identifier>
 npx soma-adp issue heartbeat-context <issue-id>
-npx soma-adp issue checkout <issue-id> --agent-id <agent-id> [--expected-statuses todo,backlog,blocked]
+npx soma-adp issue checkout <issue-id> --agent-id <agent-id> [--expected-statuses up_next,inbox,blocked]
 npx soma-adp issue release <issue-id>
 npx soma-adp issue force-release <issue-id>
 ```
@@ -490,7 +490,7 @@ npx soma-adp issue unread <issue-id>
 npx soma-adp issue archive <issue-id>
 npx soma-adp issue unarchive <issue-id>
 npx soma-adp issue recovery-actions <issue-id>
-npx soma-adp issue recovery:resolve <issue-id> --outcome restored --source-issue-status todo
+npx soma-adp issue recovery:resolve <issue-id> --outcome restored --source-issue-status up_next
 ```
 
 ```sh
@@ -687,7 +687,7 @@ npx soma-adp agent prompt --profile my-agent "Prompt here"
 npx soma-adp board prompt --company-id <company-id> --agent <agent-name-or-id> "Prompt here"
 ```
 
-By default the command creates a `todo` issue assigned to the target agent and wakes the agent. Use `--issue <issue-id>` to add a comment to existing work, and `--no-wake` to skip the wakeup.
+By default the command creates a `up_next` issue assigned to the target agent and wakes the agent. Use `--issue <issue-id>` to add a comment to existing work, and `--no-wake` to skip the wakeup.
 
 ## Skills Commands
 

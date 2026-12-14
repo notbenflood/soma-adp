@@ -72,7 +72,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     now: Date;
     ageMs: number;
     withOutput?: boolean;
-    sourceStatus?: "in_progress" | "blocked" | "done" | "cancelled";
+    sourceStatus?: "in_progress" | "blocked" | "complete" | "cancelled";
     sourceOriginKind?: string;
     sameRunTerminalEvidence?: boolean;
   }) {
@@ -129,7 +129,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       issueNumber: 1,
       identifier: `${issuePrefix}-1`,
       originKind: opts.sourceOriginKind ?? "manual",
-      completedAt: sourceStatus === "done" ? terminalEvidenceAt : null,
+      completedAt: sourceStatus === "complete" ? terminalEvidenceAt : null,
       cancelledAt: sourceStatus === "cancelled" ? terminalEvidenceAt : null,
       updatedAt: startedAt,
       createdAt: startedAt,
@@ -297,7 +297,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       id: evaluationIssueIdInCompanyB,
       companyId: companyB.companyId,
       title: "Evaluation issue in the other company",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: companyB.managerId,
       issueNumber: 2,
@@ -332,7 +332,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     const seeded = await seedRunningRun({
       now,
       ageMs: ACTIVE_RUN_OUTPUT_CRITICAL_THRESHOLD_MS + 60_000,
-      sourceStatus: "done",
+      sourceStatus: "complete",
       sameRunTerminalEvidence: true,
     });
     const evaluationIssueId = randomUUID();
@@ -340,7 +340,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       id: evaluationIssueId,
       companyId: seeded.companyId,
       title: "Existing stale evaluation",
-      status: "todo",
+      status: "up_next",
       priority: "high",
       assigneeAgentId: seeded.managerId,
       issueNumber: 2,
@@ -386,7 +386,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       .from(issueRecoveryActions)
       .where(eq(issueRecoveryActions.sourceIssueId, seeded.issueId));
     expect(source?.executionRunId).toBe(seeded.runId);
-    expect(evaluation?.status).toBe("todo");
+    expect(evaluation?.status).toBe("up_next");
     expect(await db.select().from(issueComments).where(eq(issueComments.issueId, evaluationIssueId))).toHaveLength(0);
     expect(action).toMatchObject({ status: "active", outcome: null });
     const [agent] = await db.select().from(agents).where(eq(agents.id, seeded.coderId));
@@ -399,7 +399,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     const seeded = await seedRunningRun({
       now,
       ageMs: ACTIVE_RUN_OUTPUT_CRITICAL_THRESHOLD_MS + 60_000,
-      sourceStatus: "done",
+      sourceStatus: "complete",
       sameRunTerminalEvidence: true,
     });
     const { enqueueWakeup, recovery } = createRecovery();
@@ -415,7 +415,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     expect(run?.resultJson).toMatchObject({
       sourceResolvedWatchdogFold: {
         sourceIssueId: seeded.issueId,
-        sourceIssueStatus: "done",
+        sourceIssueStatus: "complete",
         evaluationIssueId: null,
         cleanup: { outcome: "no_process_metadata" },
       },
@@ -434,7 +434,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     const seeded = await seedRunningRun({
       now,
       ageMs: ACTIVE_RUN_OUTPUT_CRITICAL_THRESHOLD_MS + 60_000,
-      sourceStatus: "done",
+      sourceStatus: "complete",
     });
     const { enqueueWakeup, recovery } = createRecovery();
 
@@ -454,7 +454,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     async pending => {
       const now = new Date("2026-04-22T20:00:00.000Z");
       const seeded = await seedRunningRun({ now, ageMs: ACTIVE_RUN_OUTPUT_CRITICAL_THRESHOLD_MS + 60_000,
-        sourceStatus: "done", sameRunTerminalEvidence: true });
+        sourceStatus: "complete", sameRunTerminalEvidence: true });
       if (pending === "remote_lease") {
         await db.insert(environmentLeases).values({ companyId: seeded.companyId, heartbeatRunId: seeded.runId,
           issueId: seeded.issueId, status: "active", provider: "daytona", providerLeaseId: "sandbox-with-unsaved-files" });
@@ -474,7 +474,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       const [task] = await db.select().from(issues).where(eq(issues.id, seeded.issueId));
       const [agent] = await db.select().from(agents).where(eq(agents.id, seeded.coderId));
       expect(run.status).toBe("running");
-      expect(task).toMatchObject({ status: "done", executionRunId: seeded.runId });
+      expect(task).toMatchObject({ status: "complete", executionRunId: seeded.runId });
       expect(agent.status).toBe("running");
       expect(enqueueWakeup).not.toHaveBeenCalled();
       expect(await db.select().from(heartbeatRunWatchdogDecisions).where(eq(heartbeatRunWatchdogDecisions.runId, seeded.runId)))
@@ -485,7 +485,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
   it("folds stale bookkeeping after remote release and successful workspace finalization", async () => {
     const now = new Date("2026-04-22T20:00:00.000Z");
     const seeded = await seedRunningRun({ now, ageMs: ACTIVE_RUN_OUTPUT_CRITICAL_THRESHOLD_MS + 60_000,
-      sourceStatus: "done", sameRunTerminalEvidence: true });
+      sourceStatus: "complete", sameRunTerminalEvidence: true });
     await db.insert(environmentLeases).values({ companyId: seeded.companyId, heartbeatRunId: seeded.runId,
       issueId: seeded.issueId, status: "released", releasedAt: now, cleanupStatus: "success",
       provider: "daytona", providerLeaseId: "finished-sandbox" });
@@ -498,14 +498,14 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
   it("rechecks remote ownership when a lease appears after the initial fold check", async () => {
     const now = new Date("2026-04-22T20:00:00.000Z");
     const seeded = await seedRunningRun({ now, ageMs: ACTIVE_RUN_OUTPUT_CRITICAL_THRESHOLD_MS + 60_000,
-      sourceStatus: "done", sameRunTerminalEvidence: true });
+      sourceStatus: "complete", sameRunTerminalEvidence: true });
     const adapter = createPostgresWatchdogAdapter(db);
     const run = await adapter.findRunForCompany(seeded.companyId, seeded.runId);
     expect(await adapter.isRuntimeSettlementPending(seeded.companyId, seeded.runId)).toBe(false);
     await db.insert(environmentLeases).values({ companyId: seeded.companyId, heartbeatRunId: seeded.runId,
       issueId: seeded.issueId, status: "active", provider: "daytona", providerLeaseId: "late-owned-sandbox" });
     expect(await adapter.foldSourceResolvedRun(seeded.companyId, {
-      run: run!, sourceIssue: { id: seeded.issueId, identifier: `${seeded.issuePrefix}-1`, status: "done",
+      run: run!, sourceIssue: { id: seeded.issueId, identifier: `${seeded.issuePrefix}-1`, status: "complete",
         originKind: "manual", isRecoveryOriginKind: false },
       evidence: { kind: "activity", id: randomUUID(), action: "issue.updated", createdAt: now },
       existingEvaluation: null, silenceStartedAt: seeded.startedAt, silenceAgeMs: 16 * 60 * 1000,
@@ -523,7 +523,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     const seeded = await seedRunningRun({
       now,
       ageMs: ACTIVE_RUN_OUTPUT_CRITICAL_THRESHOLD_MS + 60_000,
-      sourceStatus: "done",
+      sourceStatus: "complete",
       sameRunTerminalEvidence: true,
     });
     const evaluationIssueId = randomUUID();
@@ -531,7 +531,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       id: evaluationIssueId,
       companyId: seeded.companyId,
       title: "Existing stale evaluation",
-      status: "todo",
+      status: "up_next",
       priority: "high",
       assigneeAgentId: seeded.managerId,
       issueNumber: 2,
@@ -568,7 +568,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       .resolves.toMatchObject({ scanned: 0, created: 0, folded: 0 });
     const [evaluation] = await db.select().from(issues).where(eq(issues.id, evaluationIssueId));
     const [action] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.sourceIssueId, seeded.issueId));
-    expect(evaluation?.status).toBe("done");
+    expect(evaluation?.status).toBe("complete");
     expect(action).toMatchObject({ status: "resolved", outcome: "false_positive" });
     expect(await db.select().from(heartbeatRunWatchdogDecisions).where(eq(
       heartbeatRunWatchdogDecisions.runId,
@@ -589,7 +589,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       id: evaluationIssueId,
       companyId: seeded.companyId,
       title: "Legacy silent-run evaluation",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: seeded.managerId,
       issueNumber: 2,
@@ -611,7 +611,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
     await expect(recovery.scanSilentActiveRuns({ now, companyId: seeded.companyId }))
       .resolves.toMatchObject({ created: 0, existing: 1, escalated: 0 });
     const [evaluation] = await db.select().from(issues).where(eq(issues.id, evaluationIssueId));
-    expect(evaluation).toMatchObject({ status: "todo", priority: "medium", assigneeAgentId: seeded.managerId });
+    expect(evaluation).toMatchObject({ status: "up_next", priority: "medium", assigneeAgentId: seeded.managerId });
     expect(evaluation?.updatedAt.toISOString()).toBe(evaluationUpdatedAt.toISOString());
     expect(await db.select().from(issueComments).where(eq(issueComments.issueId, evaluationIssueId))).toHaveLength(0);
     expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.companyId, seeded.companyId))).toHaveLength(0);
@@ -646,7 +646,7 @@ describeEmbeddedPostgres("active-run output watchdog", () => {
       id: evaluationIssueId,
       companyId: seeded.companyId,
       title: "Closed legacy evaluation",
-      status: "done",
+      status: "complete",
       priority: "medium",
       assigneeAgentId: seeded.managerId,
       issueNumber: 2,

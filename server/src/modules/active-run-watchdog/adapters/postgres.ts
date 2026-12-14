@@ -211,7 +211,7 @@ export function createPostgresWatchdogAdapter(db: Db): WatchdogRunReader & Watch
           eq(issues.originKind, STALE_ACTIVE_RUN_EVALUATION_ORIGIN_KIND),
           eq(issues.originId, runId),
           visibleIssueCondition(),
-          notInArray(issues.status, ["done", "cancelled"]),
+          notInArray(issues.status, ["complete", "cancelled"]),
         ),
       )
       .limit(1);
@@ -390,7 +390,7 @@ export function createPostgresWatchdogAdapter(db: Db): WatchdogRunReader & Watch
       if (input.existingEvaluation && !isTerminalIssueStatus(input.existingEvaluation.status)) {
         const updatedEvaluation = await issuesSvc.update(
           input.existingEvaluation.id,
-          { status: "done" },
+          { status: "complete" },
           tx,
           undefined,
           postCommitIssueActions,

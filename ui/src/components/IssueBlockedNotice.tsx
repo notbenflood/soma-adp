@@ -178,8 +178,8 @@ function WaitingChipLink({
 }
 
 function WaitingStepGlyph({ status }: { status: WaitingBlockerStatus }) {
-  if (status === "done") {
-    return <CheckCircle2 className="h-3.5 w-3.5 text-blue-500 dark:text-blue-400" aria-hidden />;
+  if (status !== "running" && status !== "queued") {
+    return <StatusGlyph status={status} size="sm" />;
   }
   if (status === "running") {
     return (
@@ -263,7 +263,7 @@ function WaitingOnLiveWorkNotice({
 }) {
   const steps = orderWaitingBlockers(chainBlockers, liveIds);
   const total = steps.length;
-  const doneCount = steps.filter((step) => step.status === "done").length;
+  const completeCount = steps.filter((step) => step.status === "complete").length;
   const runningCount = steps.filter((step) => step.status === "running").length;
 
   // "Now running" replaces "Ultimately waiting on": prefer live terminal
@@ -303,14 +303,14 @@ function WaitingOnLiveWorkNotice({
 
           <div className="space-y-1" data-testid="issue-blocked-notice-progress">
             <div className="text-xs font-medium text-blue-800 dark:text-blue-200">
-              {doneCount} of {total} done
+              {completeCount} of {total} complete
               {runningCount > 0 ? ` · ${runningCount} running` : null}
             </div>
             <div
               role="progressbar"
               aria-label="Blocker chain progress"
               aria-valuemin={0}
-              aria-valuenow={doneCount}
+              aria-valuenow={completeCount}
               aria-valuemax={total}
               className="flex h-2 w-full overflow-hidden rounded-full bg-blue-100 dark:bg-blue-500/20"
             >
@@ -319,14 +319,14 @@ function WaitingOnLiveWorkNotice({
                   key={blocker.id}
                   className={cn(
                     "h-full border-r border-blue-50/80 last:border-r-0 dark:border-blue-950/40",
-                    status === "done"
+                    status === "complete"
                       ? "bg-blue-500 dark:bg-blue-400"
                       : status === "running"
                         ? "animate-pulse bg-blue-400"
                         : "bg-blue-200 dark:bg-blue-500/30",
                   )}
                   style={{ width: `${100 / total}%` }}
-                  title={`${blocker.identifier ?? blocker.id.slice(0, 8)}: ${status}`}
+                  title={`${blocker.identifier ?? blocker.id.slice(0, 8)}: ${issueStatusLabel(status)}`}
                   aria-hidden
                 />
               ))}
@@ -427,7 +427,7 @@ export function IssueBlockedNotice({
   scheduledRetry?: IssueScheduledRetry | null;
   agentName?: string | null;
 }) {
-  if (issueStatus === "done" || issueStatus === "cancelled") return null;
+  if (issueStatus === "complete" || issueStatus === "cancelled") return null;
   // A live run on this issue means an agent is already handling it — the
   // missing-disposition complaint only applies when the issue is stuck.
   // `hasLiveContinuation` is the server's view; `liveIssueIds` catches runs
@@ -494,7 +494,7 @@ export function IssueBlockedNotice({
   const stalledLeafBlockers = (() => {
     const candidates: IssueRelationIssueSummary[] = [];
     for (const blocker of [...blockers, ...terminalBlockers]) {
-      if (blocker.status !== "in_review") continue;
+      if (blocker.status !== "ready_for_review") continue;
       if (candidates.some((existing) => existing.id === blocker.id)) continue;
       candidates.push(blocker);
     }
@@ -514,8 +514,8 @@ export function IssueBlockedNotice({
   // blocker edge is genuinely not done, a human comment does NOT reopen it —
   // the reopen gate keeps it blocked. `blockers` here is the *unresolved* set
   // (status ≠ done/cancelled), so a non-empty list on a `blocked` issue is
-  // exactly the case the human's message can't move to todo. Done-but-pending-
-  // finalize blockers are `done`, so they fall out of this set and into the
+  // exactly the case the human's message can't move to Up Next. Complete-but-pending-
+  // finalize blockers are `complete`, so they fall out of this set and into the
   // Rule B reopen path — we must not claim "a message won't reopen" for those.
   // Name the deepest unresolved leaf (prefer terminal leaves) with its status
   // so "I sent a message and nothing happened" can't recur silently.
@@ -527,7 +527,7 @@ export function IssueBlockedNotice({
     const collected: IssueRelationIssueSummary[] = [];
     for (const blocker of blockers) {
       const terminals = (blocker.terminalBlockers ?? []).filter(
-        (leaf) => leaf.status !== "done" && leaf.status !== "cancelled",
+        (leaf) => leaf.status !== "complete" && leaf.status !== "cancelled",
       );
       const leaves = terminals.length > 0 ? terminals : [blocker];
       for (const leaf of leaves) {
@@ -629,7 +629,7 @@ export function IssueBlockedNotice({
                 what happens next.
               </p>
               <ul className="list-disc space-y-1 pl-5 text-xs leading-5 text-amber-900 dark:text-amber-100">
-                <li>Mark it done or cancelled.</li>
+                <li>Mark it Complete or Cancelled.</li>
                 <li>Send it for review or ask for input.</li>
                 <li>Record what is blocking it and who owns that blocker.</li>
                 <li>Delegate follow-up work or queue a continuation.</li>

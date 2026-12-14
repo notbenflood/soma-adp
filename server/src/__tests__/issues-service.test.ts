@@ -604,32 +604,32 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     expect((await svc.getById(issueId))?.executionPolicy).toEqual(cancellation);
   });
 
-  it("promotes prepared backlog tasks only at the observed status version", async () => {
+  it("promotes prepared inbox tasks only at the observed status version", async () => {
     const companyId = randomUUID();
     await seedIssueCompany(db, companyId);
     const issueId = randomUUID();
-    await db.insert(issues).values({ id: issueId, companyId, title: "Prepared task", status: "backlog" });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Prepared task", status: "inbox" });
     const original = (await svc.getById(issueId))!;
     const results = await Promise.allSettled([
-      svc.update(issueId, { status: "todo", expectedStatusVersion: original.statusVersion }),
-      svc.update(issueId, { status: "todo", expectedStatusVersion: original.statusVersion }),
+      svc.update(issueId, { status: "up_next", expectedStatusVersion: original.statusVersion }),
+      svc.update(issueId, { status: "up_next", expectedStatusVersion: original.statusVersion }),
     ]);
     expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
     const rejected = results.find(result => result.status === "rejected");
     expect(rejected?.status === "rejected" && rejected.reason)
       .toMatchObject({ status: 409, details: { code: "issue_status_version_changed" } });
-    expect(await svc.getById(issueId)).toMatchObject({ status: "todo", statusVersion: original.statusVersion + 1 });
+    expect(await svc.getById(issueId)).toMatchObject({ status: "up_next", statusVersion: original.statusVersion + 1 });
   });
 
-  it("rejects guarded writes outside backlog promotion without changing the task", async () => {
+  it("rejects guarded writes outside inbox promotion without changing the task", async () => {
     const companyId = randomUUID();
     await seedIssueCompany(db, companyId);
     const issueId = randomUUID();
     await db.insert(issues).values({ id: issueId, companyId, title: "Active task", status: "in_progress" });
     const original = (await svc.getById(issueId))!;
-    await expect(svc.update(issueId, { status: "todo", expectedStatusVersion: original.statusVersion }))
+    await expect(svc.update(issueId, { status: "up_next", expectedStatusVersion: original.statusVersion }))
       .rejects.toMatchObject({ status: 409 });
-    await expect(svc.update(issueId, { status: "todo", expectedStatusVersion: original.statusVersion, title: "Replaced" }))
+    await expect(svc.update(issueId, { status: "up_next", expectedStatusVersion: original.statusVersion, title: "Replaced" }))
       .rejects.toMatchObject({ status: 422 });
     expect(await svc.getById(issueId)).toMatchObject({ title: "Active task", status: "in_progress", statusVersion: original.statusVersion });
   });
@@ -644,15 +644,15 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     await seedCodexCoder(db, companyId, agentId);
     await seedCodexCoder(db, companyId, otherAgentId);
     const issueId = randomUUID();
-    await db.insert(issues).values({ id: issueId, companyId, title: "Prepared task", status: "backlog", assigneeAgentId: agentId });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Prepared task", status: "inbox", assigneeAgentId: agentId });
     const original = (await svc.getById(issueId))!;
     await svc.update(issueId, { status: "cancelled" });
-    await svc.update(issueId, { status: "backlog" });
+    await svc.update(issueId, { status: "inbox" });
     const current = (await svc.getById(issueId))!;
     expect(current.statusVersion).toBeGreaterThan(original.statusVersion);
-    await expect(svc.update(issueId, { status: "todo", expectedStatusVersion: original.statusVersion }))
+    await expect(svc.update(issueId, { status: "up_next", expectedStatusVersion: original.statusVersion }))
       .rejects.toMatchObject({ status: 409, details: { code: "issue_status_version_changed" } });
-    expect((await svc.getById(issueId))!).toMatchObject({ status: "backlog", assigneeAgentId: agentId, statusVersion: current.statusVersion });
+    expect((await svc.getById(issueId))!).toMatchObject({ status: "inbox", assigneeAgentId: agentId, statusVersion: current.statusVersion });
   });
 
   it.each(["agent", "human"])(
@@ -671,17 +671,17 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId, principalType: "user", principalId: "original-owner", status: "active", membershipRole: "member",
       });
       const issueId = randomUUID();
-      await db.insert(issues).values({ id: issueId, companyId, title: "Prepared ownership", status: "backlog" });
+      await db.insert(issues).values({ id: issueId, companyId, title: "Prepared ownership", status: "inbox" });
       const original = (await svc.getById(issueId))!;
       await svc.update(issueId, kind === "agent"
         ? { assigneeAgentId: agentId }
         : { assigneeAgentId: null, assigneeUserId: "original-owner" });
       const current = (await svc.getById(issueId))!;
       expect(current.statusVersion).toBe(original.statusVersion + 1);
-      await expect(svc.update(issueId, { status: "todo", expectedStatusVersion: original.statusVersion }))
+      await expect(svc.update(issueId, { status: "up_next", expectedStatusVersion: original.statusVersion }))
         .rejects.toMatchObject({ status: 409, details: { code: "issue_status_version_changed" } });
       expect(await svc.getById(issueId)).toMatchObject({
-        status: "backlog", assigneeAgentId: current.assigneeAgentId,
+        status: "inbox", assigneeAgentId: current.assigneeAgentId,
         assigneeUserId: current.assigneeUserId, statusVersion: current.statusVersion,
       });
     },
@@ -693,12 +693,12 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     await seedIssueCompany(db, companyId);
     await seedCodexCoder(db, companyId, agentId);
     const issueId = randomUUID();
-    await db.insert(issues).values({ id: issueId, companyId, title: "Same owner", status: "backlog", assigneeAgentId: agentId });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Same owner", status: "inbox", assigneeAgentId: agentId });
     const original = (await svc.getById(issueId))!;
     await db.update(issues).set({ assigneeAgentId: agentId, assigneeUserId: null }).where(eq(issues.id, issueId));
     expect((await svc.getById(issueId))?.statusVersion).toBe(original.statusVersion);
-    await expect(svc.update(issueId, { status: "todo", expectedStatusVersion: original.statusVersion }))
-      .resolves.toMatchObject({ status: "todo", statusVersion: original.statusVersion + 1 });
+    await expect(svc.update(issueId, { status: "up_next", expectedStatusVersion: original.statusVersion }))
+      .resolves.toMatchObject({ status: "up_next", statusVersion: original.statusVersion + 1 });
   });
 
   afterEach(async () => {
@@ -741,7 +741,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       id: issueId,
       companyId,
       title: "Issue viewed without participation",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
     await svc.markRead(companyId, issueId, userId);
@@ -808,7 +808,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       { id: randomUUID(), details: { source: "source_revalidation", trigger: "issue_update" }, counts: true },
     ];
     await db.insert(issues).values(variants.map(({ id }) => ({
-      id, companyId, title: "Recovery audit", status: "done", updatedAt: old,
+      id, companyId, title: "Recovery audit", status: "complete", updatedAt: old,
     })));
     await db.insert(activityLog).values(variants.map(({ id, details }) => ({
       companyId, actorType: "user", actorId: userId, action: "issue.recovery_action_resolved",
@@ -861,7 +861,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     await expect(svc.create(companyId, {
       title: "Do not assign this",
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: terminatedAgentId,
     })).rejects.toMatchObject({
@@ -896,7 +896,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     const issue = await svc.create(companyId, {
       title: "Keep current assignment",
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -931,12 +931,12 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     const issue = await svc.create(companyId, {
       title: "Checkout must stay unassigned",
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: null,
     });
 
-    await expect(svc.checkout(issue.id, terminatedAgentId, ["todo"], randomUUID()))
+    await expect(svc.checkout(issue.id, terminatedAgentId, ["up_next"], randomUUID()))
       .rejects.toMatchObject({
         status: 409,
         details: {
@@ -953,7 +953,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       .then((rows) => rows[0] ?? null);
     expect(persisted).toMatchObject({
       assigneeAgentId: null,
-      status: "todo",
+      status: "up_next",
     });
   });
 
@@ -969,7 +969,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       companyId, principalType: "user", principalId: userId, status: "active", membershipRole: "member",
     });
     const issue = await svc.create(companyId, {
-      title: "Waiting for a connection", status: "in_review", priority: "medium",
+      title: "Waiting for a connection", status: "ready_for_review", priority: "medium",
     });
     const [application] = await db.insert(toolApplications).values({
       companyId, name: "Connection app", type: "mcp",
@@ -1008,7 +1008,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     const updated = await svc.update(issue.id, {
       assigneeAgentId: null, assigneeUserId: userId, actorUserId: "local-board",
     });
-    expect(updated).toMatchObject({ status: "in_review", assigneeAgentId: null, assigneeUserId: userId });
+    expect(updated).toMatchObject({ status: "ready_for_review", assigneeAgentId: null, assigneeUserId: userId });
     await expect(db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, interaction!.id)))
       .resolves.toEqual([expect.objectContaining({
         status: "expired",
@@ -1036,7 +1036,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     const issue = await svc.create(companyId, {
       title: "Close me with a pending card",
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
     const interactionId = randomUUID();
@@ -1094,7 +1094,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     const issue = await svc.create(companyId, {
       title: "Answer with a comment",
       description: null,
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
     });
     const interactionId = randomUUID();
@@ -1150,7 +1150,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     const issue = await svc.create(companyId, {
       title: "Concierge reply",
       description: null,
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
     });
     const interactionId = randomUUID();
@@ -1205,7 +1205,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     const issue = await svc.create(companyId, {
       title: "Do not restart after termination",
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId,
     });
@@ -1229,7 +1229,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       .then((rows) => rows[0] ?? null);
     expect(persisted).toMatchObject({
       assigneeAgentId,
-      status: "todo",
+      status: "up_next",
     });
   });
 
@@ -1310,7 +1310,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: assignedIssueId,
         companyId,
         title: "Assigned issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: agentId,
         createdByAgentId: otherAgentId,
@@ -1319,7 +1319,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: createdIssueId,
         companyId,
         title: "Created issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         createdByAgentId: agentId,
       },
@@ -1327,7 +1327,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: commentedIssueId,
         companyId,
         title: "Commented issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         createdByAgentId: otherAgentId,
       },
@@ -1335,7 +1335,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: activityIssueId,
         companyId,
         title: "Activity issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         createdByAgentId: otherAgentId,
       },
@@ -1343,7 +1343,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: excludedIssueId,
         companyId,
         title: "Excluded issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         createdByAgentId: otherAgentId,
         assigneeAgentId: otherAgentId,
@@ -1396,7 +1396,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: matchedIssueId,
         companyId,
         title: "Invoice reconciliation",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         createdByAgentId: agentId,
       },
@@ -1404,7 +1404,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: otherIssueId,
         companyId,
         title: "Weekly planning",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         createdByAgentId: agentId,
       },
@@ -1443,7 +1443,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: assignedIssueId,
         companyId,
         title: "Assigned issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId,
       },
@@ -1451,7 +1451,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: unassignedIssueId,
         companyId,
         title: "Unassigned issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: null,
       },
@@ -1502,7 +1502,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: assignedIssueId,
         companyId,
         title: "Assigned issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId,
       },
@@ -1510,7 +1510,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: otherIssueId,
         companyId,
         title: "Other issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: otherAgentId,
       },
@@ -1518,7 +1518,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: unassignedIssueId,
         companyId,
         title: "Unassigned issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: null,
       },
@@ -1536,7 +1536,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       id: randomUUID(),
       companyId,
       title: "Any issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -1564,14 +1564,14 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         issueNumber: 42,
         identifier: "PAP-42",
         title: "Completely unrelated",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
         id: titleMatchId,
         companyId,
         title: "Search ranking issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
@@ -1579,7 +1579,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         title: "Another item",
         description: "Contains the search keyword",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);
@@ -1606,14 +1606,14 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: withPlanId,
         companyId,
         title: "Issue with plan",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
         id: withoutPlanId,
         companyId,
         title: "Issue without plan",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);
@@ -1669,7 +1669,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: oldCriticalIssueId,
         companyId,
         title: "Old critical issue",
-        status: "todo",
+        status: "up_next",
         priority: "critical",
         updatedAt: new Date("2026-05-01T10:00:00.000Z"),
       },
@@ -1677,7 +1677,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: recentMediumIssueId,
         companyId,
         title: "Recent medium issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         updatedAt: new Date("2026-05-17T21:12:29.993Z"),
       },
@@ -1704,7 +1704,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: commentMatchId,
         companyId,
         title: "Comment match",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
@@ -1712,7 +1712,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         title: "Description match",
         description: "Contains pull/3303 in the description",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);
@@ -1746,7 +1746,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: rootId,
         companyId,
         title: "Root",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
@@ -1754,7 +1754,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         parentId: rootId,
         title: "Child",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
@@ -1762,14 +1762,14 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         parentId: childId,
         title: "Grandchild",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
         id: siblingId,
         companyId,
         title: "Sibling",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);
@@ -1793,7 +1793,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: rootId,
         companyId,
         title: "Root",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
@@ -1801,7 +1801,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         parentId: rootId,
         title: "Relevant parent",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
@@ -1809,14 +1809,14 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         parentId: childId,
         title: "Needle grandchild",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
         id: outsideMatchId,
         companyId,
         title: "Needle outside",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);
@@ -1843,7 +1843,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       issueNumber: 1064,
       identifier: "PC1A2-1064",
       title: "Feedback votes error",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       createdByUserId: "user-1",
     });
@@ -1903,7 +1903,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         projectId,
         title: "Linked issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         executionWorkspaceId: targetWorkspaceId,
       },
@@ -1912,7 +1912,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         projectId,
         title: "Other linked issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         executionWorkspaceId: otherWorkspaceId,
       },
@@ -1921,7 +1921,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         projectId,
         title: "Unlinked issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);
@@ -1973,7 +1973,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         projectId,
         projectWorkspaceId,
         title: "Execution linked issue",
-        status: "done",
+        status: "complete",
         priority: "medium",
         executionWorkspaceId,
       },
@@ -1983,7 +1983,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         projectId,
         projectWorkspaceId,
         title: "Project linked issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
@@ -1991,7 +1991,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         projectId,
         title: "Other issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);
@@ -2036,7 +2036,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: normalIssueId,
         companyId,
         title: "Normal issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: agentId,
       },
@@ -2044,7 +2044,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: pluginVisibleIssueId,
         companyId,
         title: "Plugin-visible issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: agentId,
         originKind: "plugin:paperclip.missions:feature",
@@ -2054,7 +2054,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         projectId,
         title: "Plugin operation issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: agentId,
         originKind: "plugin:paperclip.missions:operation",
@@ -2065,7 +2065,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         projectId,
         title: "Typed plugin operation issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: agentId,
         originKind: "plugin:paperclip.missions:operation:evaluation",
@@ -2076,7 +2076,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         projectId,
         title: "Legacy Content Machine operation issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: agentId,
         originKind: "plugin:paperclipai.content-machine:evaluation",
@@ -2093,7 +2093,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
 
     const inboxIssueIds = (await svc.list(companyId, {
       assigneeAgentId: agentId,
-      status: "todo,in_progress,blocked",
+      status: "up_next,in_progress,blocked",
       includeRoutineExecutions: true,
     })).map((issue) => issue.id);
     expect(inboxIssueIds).toContain(normalIssueId);
@@ -2135,7 +2135,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: normalIssueId,
         companyId,
         title: "Normal touched issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         createdByUserId: userId,
       },
@@ -2143,7 +2143,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: operationIssueId,
         companyId,
         title: "Plugin operation touched issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         createdByUserId: userId,
         originKind: "plugin:paperclip.missions:operation",
@@ -2164,8 +2164,8 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       },
     ]);
 
-    await expect(svc.countUnreadTouchedByUser(companyId, userId, "todo")).resolves.toBe(1);
-    await expect(svc.countUnreadTouchedByUser(companyId, userId, ["todo", "in_progress"])).resolves.toBe(1);
+    await expect(svc.countUnreadTouchedByUser(companyId, userId, "up_next")).resolves.toBe(1);
+    await expect(svc.countUnreadTouchedByUser(companyId, userId, ["up_next", "in_progress"])).resolves.toBe(1);
   });
 
   it("accepts array-form status filters in list and count", async () => {
@@ -2179,8 +2179,8 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       {
         id: todoIssueId,
         companyId,
-        title: "Todo issue",
-        status: "todo",
+        title: "Up Next issue",
+        status: "up_next",
         priority: "medium",
       },
       {
@@ -2194,17 +2194,17 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: doneIssueId,
         companyId,
         title: "Done issue",
-        status: "done",
+        status: "complete",
         priority: "medium",
       },
     ]);
 
-    const resultIds = (await svc.list(companyId, { status: ["todo", "in_progress"] }))
+    const resultIds = (await svc.list(companyId, { status: ["up_next", "in_progress"] }))
       .map((issue) => issue.id);
 
     expect(resultIds).toEqual(expect.arrayContaining([todoIssueId, inProgressIssueId]));
     expect(resultIds).not.toContain(doneIssueId);
-    await expect(svc.count(companyId, { status: ["todo", "in_progress"] })).resolves.toBe(2);
+    await expect(svc.count(companyId, { status: ["up_next", "in_progress"] })).resolves.toBe(2);
   });
 
   it("hides archived inbox issues until new external activity arrives", async () => {
@@ -2223,7 +2223,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: visibleIssueId,
         companyId,
         title: "Visible issue",
-        status: "done", // Archiving open work cancels it, which would clamp a backdated archive time.
+        status: "complete", // Archiving open work cancels it, which would clamp a backdated archive time.
         priority: "medium",
         createdByUserId: userId,
         createdAt: new Date("2026-03-26T10:00:00.000Z"),
@@ -2233,7 +2233,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: archivedIssueId,
         companyId,
         title: "Archived issue",
-        status: "done", // Archiving open work cancels it, which would clamp a backdated archive time.
+        status: "complete", // Archiving open work cancels it, which would clamp a backdated archive time.
         priority: "medium",
         createdByUserId: userId,
         createdAt: new Date("2026-03-26T11:00:00.000Z"),
@@ -2243,7 +2243,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: resurfacedIssueId,
         companyId,
         title: "Resurfaced issue",
-        status: "done", // Archiving open work cancels it, which would clamp a backdated archive time.
+        status: "complete", // Archiving open work cancels it, which would clamp a backdated archive time.
         priority: "medium",
         createdByUserId: userId,
         createdAt: new Date("2026-03-26T12:00:00.000Z"),
@@ -2325,7 +2325,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       id,
       companyId,
       title,
-      status: "done", // Archiving open work cancels it, which would clamp a backdated archive time.
+      status: "complete", // Archiving open work cancels it, which would clamp a backdated archive time.
       priority: "medium" as const,
       createdByUserId: userId,
       createdAt: new Date("2026-03-26T10:00:00.000Z"),
@@ -2425,9 +2425,9 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
     });
 
     await db.insert(activityLog).values([
-      [issueIds.inReview, "in_review"],
+      [issueIds.inReview, "ready_for_review"],
       [issueIds.blocked, "blocked"],
-      [issueIds.done, "done"],
+      [issueIds.done, "complete"],
     ].map(([issueId, status]) => ({
       companyId,
       actorType: "agent",
@@ -2479,7 +2479,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: olderIssueId,
         companyId,
         title: "Older issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         updatedAt: new Date("2026-03-26T10:00:00.000Z"),
       },
@@ -2487,7 +2487,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: commentIssueId,
         companyId,
         title: "Comment activity issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         updatedAt: new Date("2026-03-26T10:00:00.000Z"),
       },
@@ -2495,7 +2495,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: activityIssueId,
         companyId,
         title: "Logged activity issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         updatedAt: new Date("2026-03-26T10:00:00.000Z"),
       },
@@ -2561,7 +2561,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       id: issueId,
       companyId,
       title: "Paged comments issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -2614,7 +2614,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       id: issueId,
       companyId,
       title: "Paged comments issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -2665,7 +2665,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       id: issueId,
       companyId,
       title: "Malformed cursor issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -2701,7 +2701,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       id: issueId,
       companyId,
       title: "Comments issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -2748,7 +2748,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       id: issueId,
       companyId,
       title: "Comments issue with missing run log",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -2798,7 +2798,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: blockerId,
         companyId,
         title: "Blocker issue",
-        status: "todo",
+        status: "up_next",
         priority: "high",
       },
       {
@@ -2812,7 +2812,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: unblockedId,
         companyId,
         title: "Unblocked issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);
@@ -2835,7 +2835,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         id: blockerId,
         identifier: null,
         title: "Blocker issue",
-        status: "todo",
+        status: "up_next",
         priority: "high",
       }),
     ]);
@@ -2859,7 +2859,7 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
         companyId,
         title: "Large issue",
         description: longDescription,
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         executionPolicy: { stages: Array.from({ length: 20 }, (_, index) => ({ index, kind: "review", notes: "y".repeat(400) })) },
         executionState: { history: Array.from({ length: 20 }, (_, index) => ({ index, body: "z".repeat(400) })) },
@@ -2867,16 +2867,16 @@ describeEmbeddedPostgres("issueService.list participantAgentId", () => {
       },
       {
         id: exactPreviewId, companyId, title: "Exact preview issue",
-        description: "x".repeat(1200), status: "todo", priority: "medium",
+        description: "x".repeat(1200), status: "up_next", priority: "medium",
       },
       {
         id: nullDescriptionId, companyId, title: "Null description issue",
-        description: null, status: "todo", priority: "medium",
+        description: null, status: "up_next", priority: "medium",
       },
       {
         id: multibyteBoundaryId, companyId, title: "Multibyte boundary issue",
         description: `${"x".repeat(1199)}— still valid after truncation`,
-        status: "todo", priority: "medium",
+        status: "up_next", priority: "medium",
       },
     ]);
 
@@ -2981,7 +2981,7 @@ describeEmbeddedPostgres("issueService.findOpenAncestorCreatedByAgent", () => {
 
   it("ignores closed ancestors created by the agent", async () => {
     const { delegatorId, midId } = await seedChain();
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, midId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, midId));
 
     expect(await svc.findOpenAncestorCreatedByAgent(midId, delegatorId)).toBeNull();
   });
@@ -3363,7 +3363,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       projectId,
       assigneeAgentId,
       title: "Environment matrix: e2b / codex_local",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -3441,7 +3441,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       projectId,
       assigneeAgentId,
       title: "Environment matrix: e2b / codex_local",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -3531,7 +3531,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       projectId,
       assigneeAgentId: firstAgentId,
       title: "Environment matrix: ssh / codex_local",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -3602,7 +3602,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       projectId,
       assigneeAgentId: firstAgentId,
       title: "Operator overrides env then reassigns",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -3753,7 +3753,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       projectId,
       projectWorkspaceId,
       title: "Source issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       executionWorkspaceId,
       executionWorkspacePreference: "reuse_existing",
@@ -3844,7 +3844,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
 
     const { issue: child, parentBlockerAdded } = await svc.createChild(parentIssueId, {
       title: "Child helper",
-      status: "todo",
+      status: "up_next",
       description: "Implement the helper.",
       acceptanceCriteria: ["Uses the parent issue as parentId", "Reuses the parent execution workspace"],
       blockParentUntilDone: true,
@@ -3911,7 +3911,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
 
     const { issue: child } = await svc.createChild(parentIssueId, {
       title: "Accepted plan child",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       executionWorkspaceInheritanceMode: "strategy_only",
     });
@@ -3981,7 +3981,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
 
     const { issue: child } = await svc.createChild(parentIssueId, {
       title: "Implement the Paperclip ID connect broker",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       projectId: targetProjectId,
       executionWorkspaceInheritanceMode: "strategy_only",
@@ -4030,7 +4030,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
 
     const { issue: child } = await svc.createChild(parentIssueId, {
       title: "Child helper",
-      status: "todo",
+      status: "up_next",
       requestDepth: MAX_ISSUE_REQUEST_DEPTH + 100,
     });
 
@@ -4062,7 +4062,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
         companyId,
         parentId: parentIssueId,
         title: `Terminal child ${index + 1}`,
-        status: index % 2 === 0 ? "done" as const : "cancelled" as const,
+        status: index % 2 === 0 ? "complete" as const : "cancelled" as const,
         priority: "medium" as const,
       }),
     );
@@ -4073,7 +4073,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
         companyId,
         parentId: parentIssueId,
         title: `Active child ${index + 1}`,
-        status: "todo" as const,
+        status: "up_next" as const,
         priority: "medium" as const,
       }),
     );
@@ -4081,13 +4081,13 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
 
     const { issue: finalActiveChild } = await svc.createChild(parentIssueId, {
       title: "Final active child",
-      status: "todo",
+      status: "up_next",
     });
 
     expect(finalActiveChild.parentId).toBe(parentIssueId);
     await expect(svc.createChild(parentIssueId, {
       title: "Over active limit",
-      status: "todo",
+      status: "up_next",
     })).rejects.toThrow(
       `Parent issue already has the maximum ${MAX_CHILD_ISSUES_CREATED_BY_HELPER} active child issues for this helper`,
     );
@@ -4180,7 +4180,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
         projectId,
         identifier: "PAP-15043",
         title: "Predecessor",
-        status: "done",
+        status: "complete",
         priority: "medium",
         executionWorkspaceId,
       },
@@ -4230,14 +4230,14 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
         companyId,
         title: "Receipt issue",
         description: "old description",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
         id: blockerId,
         companyId,
         title: "Blocker",
-        status: "todo",
+        status: "up_next",
         priority: "high",
       },
     ]);
@@ -4287,7 +4287,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
         id: blockerId,
         companyId,
         title: "Blocker",
-        status: "todo",
+        status: "up_next",
         priority: "high",
       },
       {
@@ -4319,7 +4319,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
       id: blockerId,
       companyId,
       title: "Blocker",
-      status: "todo",
+      status: "up_next",
       priority: "high",
     });
 
@@ -4333,7 +4333,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
     expect(created.blockedBy.map((relation) => relation.id)).toEqual([blockerId]);
     expect(created.blockedBy[0]).toEqual(expect.objectContaining({
       title: "Blocker",
-      status: "todo",
+      status: "up_next",
       priority: "high",
     }));
     expect(created.blocks).toEqual([]);
@@ -4350,14 +4350,14 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
         id: parentId,
         companyId,
         title: "Parent",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
         id: blockerId,
         companyId,
         title: "Blocker",
-        status: "todo",
+        status: "up_next",
         priority: "high",
       },
     ]);
@@ -4383,13 +4383,13 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
       id: parentId,
       companyId,
       title: "Parent",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
     const { issue: child } = await svc.createChild(parentId, {
       title: "Parent-blocking child",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       blockParentUntilDone: true,
     });
@@ -4397,7 +4397,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
     expect(child.blocks.map((relation) => relation.id)).toEqual([parentId]);
     expect(child.blocks[0]).toEqual(expect.objectContaining({
       title: "Parent",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     }));
     expect(child.blockedBy).toEqual([]);
@@ -4415,7 +4415,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
       { id: issueA, companyId, identifier: "PAP-1", title: "Issue A", status: "blocked", priority: "medium" },
       { id: issueB, companyId, identifier: "PAP-2", title: "Issue B", status: "blocked", priority: "medium" },
       { id: issueC, companyId, identifier: "PAP-3", title: "Issue C", status: "blocked", priority: "medium" },
-      { id: issueD, companyId, identifier: "PAP-4", title: "Issue D", status: "todo", priority: "high" },
+      { id: issueD, companyId, identifier: "PAP-4", title: "Issue D", status: "up_next", priority: "high" },
     ]);
 
     await svc.update(issueC, { blockedByIssueIds: [issueD] });
@@ -4434,7 +4434,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
           id: issueD,
           identifier: "PAP-4",
           title: "Issue D",
-          status: "todo",
+          status: "up_next",
           priority: "high",
         }),
       ],
@@ -4448,8 +4448,8 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
     const issueA = randomUUID();
     const issueB = randomUUID();
     await db.insert(issues).values([
-      { id: issueA, companyId, title: "Issue A", status: "todo", priority: "medium" },
-      { id: issueB, companyId, title: "Issue B", status: "todo", priority: "medium" },
+      { id: issueA, companyId, title: "Issue A", status: "up_next", priority: "medium" },
+      { id: issueB, companyId, title: "Issue B", status: "up_next", priority: "medium" },
     ]);
 
     await svc.update(issueA, { blockedByIssueIds: [issueB] });
@@ -4469,8 +4469,8 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
     const blockerB = randomUUID();
     const blockedIssueId = randomUUID();
     await db.insert(issues).values([
-      { id: blockerA, companyId, title: "Blocker A", status: "done", priority: "medium", executionWorkspaceId: null },
-      { id: blockerB, companyId, title: "Blocker B", status: "todo", priority: "medium", executionWorkspaceId: null },
+      { id: blockerA, companyId, title: "Blocker A", status: "complete", priority: "medium", executionWorkspaceId: null },
+      { id: blockerB, companyId, title: "Blocker B", status: "up_next", priority: "medium", executionWorkspaceId: null },
       {
         id: blockedIssueId,
         companyId,
@@ -4485,7 +4485,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
 
     expect(await svc.listWakeableBlockedDependents(blockerA)).toEqual([]);
 
-    await svc.update(blockerB, { status: "done" });
+    await svc.update(blockerB, { status: "complete" });
 
     const wakeable = await svc.listWakeableBlockedDependents(blockerA);
     expect(wakeable).toEqual([
@@ -4676,8 +4676,8 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
     const blockerId = randomUUID();
     const blockedId = randomUUID();
     await db.insert(issues).values([
-      { id: blockerId, companyId, title: "Blocker", status: "todo", priority: "medium" },
-      { id: blockedId, companyId, title: "Blocked", status: "todo", priority: "medium" },
+      { id: blockerId, companyId, title: "Blocker", status: "up_next", priority: "medium" },
+      { id: blockedId, companyId, title: "Blocked", status: "up_next", priority: "medium" },
     ]);
     await svc.update(blockedId, { blockedByIssueIds: [blockerId] });
 
@@ -4690,7 +4690,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
       isDependencyReady: false,
     });
 
-    await svc.update(blockerId, { status: "done" });
+    await svc.update(blockerId, { status: "complete" });
 
     await expect(svc.getDependencyReadiness(blockedId)).resolves.toMatchObject({
       issueId: blockedId,
@@ -4735,7 +4735,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
     });
 
     await svc.update(recoveryIssueId, {
-      status: "done",
+      status: "complete",
     });
 
     await expect(svc.getRelationSummaries(sourceIssueId)).resolves.toMatchObject({
@@ -4752,12 +4752,12 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
     const blockerId = randomUUID();
     const blockedId = randomUUID();
     await db.insert(issues).values([
-      { id: blockerId, companyId, identifier: "PAP-1", title: "Blocker", status: "todo", priority: "medium" },
+      { id: blockerId, companyId, identifier: "PAP-1", title: "Blocker", status: "up_next", priority: "medium" },
       {
         id: blockedId,
         companyId,
         title: "Blocked",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId,
       },
@@ -4769,7 +4769,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
     ).rejects.toMatchObject({ status: 422 });
 
     await expect(
-      svc.checkout(blockedId, assigneeAgentId, ["todo", "blocked"], null),
+      svc.checkout(blockedId, assigneeAgentId, ["up_next", "blocked"], null),
     ).rejects.toMatchObject({
       status: 422,
       details: {
@@ -4785,10 +4785,10 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
     // Cancellation is not prerequisite completion. A superseded prerequisite
     // needs explicit supported cleanup; then it must stop gating revised work.
     await svc.update(blockerId, { status: "cancelled" });
-    await expect(svc.checkout(blockedId, assigneeAgentId, ["todo", "blocked"], null))
+    await expect(svc.checkout(blockedId, assigneeAgentId, ["up_next", "blocked"], null))
       .rejects.toMatchObject({ status: 422 });
     await svc.update(blockedId, { blockedByIssueIds: [] });
-    await expect(svc.checkout(blockedId, assigneeAgentId, ["todo", "blocked"], null))
+    await expect(svc.checkout(blockedId, assigneeAgentId, ["up_next", "blocked"], null))
       .resolves.toMatchObject({ id: blockedId, status: "in_progress" });
   });
 
@@ -4806,7 +4806,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
         id: parentId,
         companyId,
         title: "Parent issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId,
       },
@@ -4815,7 +4815,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
         companyId,
         parentId,
         title: "Child A",
-        status: "done",
+        status: "complete",
         priority: "medium",
         // Give the children distinct, ordered issue numbers. The service
         // sorts direct children by issueNumber, then createdAt. A batched
@@ -4845,7 +4845,7 @@ describeEmbeddedPostgres("issueService blockers and dependency wake readiness", 
       assigneeAgentId,
       childIssueIds: [childA, childB],
       childIssueSummaries: [
-        expect.objectContaining({ id: childA, title: "Child A", status: "done" }),
+        expect.objectContaining({ id: childA, title: "Child A", status: "complete" }),
         expect.objectContaining({ id: childB, title: "Child B", status: "cancelled" }),
       ],
       childIssueSummaryTruncated: false,
@@ -5020,7 +5020,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
 
     await expect(svc.create(companyId, {
       title: "Projectless isolated worktree",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       executionWorkspaceSettings: {
         mode: "isolated_workspace",
@@ -5044,7 +5044,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
 
     const issue = await svc.create(companyId, {
       title: "Ambiguous inherited worktree",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       executionWorkspaceSettings: {
         mode: "inherit",
@@ -5095,7 +5095,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       projectId,
       projectWorkspaceId,
       title: "Source issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       executionWorkspaceId,
       executionWorkspacePreference: "reuse_existing",
@@ -5142,7 +5142,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       id: issueId,
       companyId,
       title: "Projectless issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -5174,7 +5174,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
 
     const issue = await svc.create(companyId, {
       title: "Assign then isolate",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -5347,7 +5347,7 @@ describeEmbeddedPostgres("issueService.findMentionedProjectIds", () => {
       companyId,
       title: `Link [Title](${buildProjectMentionHref(titleProjectId)})`,
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -5386,7 +5386,7 @@ describeEmbeddedPostgres("issueService.findMentionedProjectIds", () => {
         `See [First](${buildProjectMentionHref(firstProjectId)}) and ` +
         `[Second](${buildProjectMentionHref(secondProjectId)})`,
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -5440,7 +5440,7 @@ describeEmbeddedPostgres("issueService.findMentionedProjectIds", () => {
         `Ours [Same](${buildProjectMentionHref(sameCompanyProjectId)}) and ` +
         `theirs [Foreign](${buildProjectMentionHref(foreignProjectId)})`,
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -5673,7 +5673,7 @@ describeEmbeddedPostgres("issueService.clearExecutionRunIfTerminal", () => {
 
     const [releaseResult, checkoutResult] = await Promise.allSettled([
       svc.release(issueId, agentId, releasingRunId),
-      svc.checkout(issueId, agentId, ["todo", "in_progress"], successorRunId),
+      svc.checkout(issueId, agentId, ["up_next", "in_progress"], successorRunId),
     ]);
 
     expect(checkoutResult.status).toBe("fulfilled");
@@ -5699,12 +5699,12 @@ describeEmbeddedPostgres("issueService.clearExecutionRunIfTerminal", () => {
     });
   });
 
-  it("checkout refuses to promote a 'done' issue when 'done' is not in expectedStatuses, even with a lingering executionRunId pointer", async () => {
+  it("checkout refuses to promote a 'complete' issue when 'complete' is not in expectedStatuses, even with a lingering executionRunId pointer", async () => {
     // Regression for PR #2482 checkout-adoption review finding: the original
     // patch's stale-executionRunId adoption SQL set `status: 'in_progress'`
     // unconditionally, bypassing the caller's expectedStatuses guard. With the
-    // guard restored, attempting to take over a 'done' issue with
-    // expectedStatuses=['todo'] must fail and leave the row untouched.
+    // guard restored, attempting to take over a 'complete' issue with
+    // expectedStatuses=['up_next'] must fail and leave the row untouched.
     const companyId = randomUUID();
     const agentId = randomUUID();
     const issueId = randomUUID();
@@ -5735,7 +5735,7 @@ describeEmbeddedPostgres("issueService.clearExecutionRunIfTerminal", () => {
       id: issueId,
       companyId,
       title: "Stale lock on done issue",
-      status: "done",
+      status: "complete",
       priority: "medium",
       assigneeAgentId: agentId,
       executionRunId: failedRunId,
@@ -5744,7 +5744,7 @@ describeEmbeddedPostgres("issueService.clearExecutionRunIfTerminal", () => {
       completedAt: new Date("2026-06-10T10:01:00.000Z"),
     });
 
-    await expect(svc.checkout(issueId, agentId, ["todo"], successorRunId))
+    await expect(svc.checkout(issueId, agentId, ["up_next"], successorRunId))
       .rejects.toMatchObject({ status: 409 });
 
     const row = await db
@@ -5757,7 +5757,7 @@ describeEmbeddedPostgres("issueService.clearExecutionRunIfTerminal", () => {
       .where(eq(issues.id, issueId))
       .then((rows) => rows[0]);
     expect(row).toMatchObject({
-      status: "done",
+      status: "complete",
       assigneeAgentId: agentId,
       checkoutRunId: null,
     });
@@ -5819,7 +5819,7 @@ describeEmbeddedPostgres("issueService.clearExecutionRunIfTerminal", () => {
       executionLockedAt: new Date("2026-06-10T10:00:00.000Z"),
     });
 
-    const result = await svc.checkout(issueId, agentId, ["todo", "in_progress"], successorRunId);
+    const result = await svc.checkout(issueId, agentId, ["up_next", "in_progress"], successorRunId);
     expect(result).toBeTruthy();
 
     const row = await db
@@ -6009,14 +6009,14 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
     const children = [
       {
         title: "Implement the claim table",
-        status: "todo" as const,
+        status: "up_next" as const,
         workMode: "standard" as const,
         priority: "medium" as const,
         assigneeAgentId,
       },
       {
         title: "Add decomposition route tests",
-        status: "todo" as const,
+        status: "up_next" as const,
         workMode: "standard" as const,
         priority: "medium" as const,
       },
@@ -6070,7 +6070,7 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
       children: [
         {
           title: "Implement the claim table",
-          status: "todo",
+          status: "up_next",
           workMode: "standard",
           priority: "medium",
         },
@@ -6083,13 +6083,13 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
       children: [
         {
           title: "Implement the claim table",
-          status: "todo",
+          status: "up_next",
           workMode: "standard",
           priority: "medium",
         },
         {
           title: "This duplicate should be rejected",
-          status: "todo",
+          status: "up_next",
           workMode: "standard",
           priority: "medium",
         },
@@ -6111,7 +6111,7 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
       children: [
         {
           title: "Implement the approved first slice",
-          status: "todo",
+          status: "up_next",
           workMode: "standard",
           priority: "medium",
         },
@@ -6129,13 +6129,13 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
     const children = [
       {
         title: "Persist exact-once decomposition claim",
-        status: "todo" as const,
+        status: "up_next" as const,
         workMode: "standard" as const,
         priority: "medium" as const,
       },
       {
         title: "Guard concurrent retry callers",
-        status: "todo" as const,
+        status: "up_next" as const,
         workMode: "standard" as const,
         priority: "medium" as const,
       },
@@ -6213,7 +6213,7 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
       children: [
         {
           title: "Decompose the first issue only",
-          status: "todo",
+          status: "up_next",
           workMode: "standard",
           priority: "medium",
         },
@@ -6226,7 +6226,7 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
       children: [
         {
           title: "This must not land on the second parent",
-          status: "todo",
+          status: "up_next",
           workMode: "standard",
           priority: "medium",
         },
@@ -6248,13 +6248,13 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
     const children = [
       {
         title: "Create the first child once",
-        status: "todo" as const,
+        status: "up_next" as const,
         workMode: "standard" as const,
         priority: "medium" as const,
       },
       {
         title: "Recreate only the missing tail child",
-        status: "todo" as const,
+        status: "up_next" as const,
         workMode: "standard" as const,
         priority: "medium" as const,
       },
@@ -6321,7 +6321,7 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
     const children = [
       {
         title: "Keep the original child",
-        status: "todo" as const,
+        status: "up_next" as const,
         workMode: "standard" as const,
         priority: "medium" as const,
         createdByAgentId: assigneeAgentId,
@@ -6329,7 +6329,7 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
       },
       {
         title: "Create only the missing child after reassignment",
-        status: "todo" as const,
+        status: "up_next" as const,
         workMode: "standard" as const,
         priority: "medium" as const,
         createdByAgentId: assigneeAgentId,
@@ -6426,13 +6426,13 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
     const children = [
       {
         title: "Keep the first created child",
-        status: "todo" as const,
+        status: "up_next" as const,
         workMode: "standard" as const,
         priority: "medium" as const,
       },
       {
         title: "Create the missing second child",
-        status: "todo" as const,
+        status: "up_next" as const,
         workMode: "standard" as const,
         priority: "medium" as const,
       },
@@ -6483,13 +6483,13 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
       children: [
         {
           title: "Surface decomposition status in operator UI",
-          status: "todo",
+          status: "up_next",
           workMode: "standard",
           priority: "medium",
         },
         {
           title: "Add regression coverage",
-          status: "todo",
+          status: "up_next",
           workMode: "standard",
           priority: "medium",
         },
@@ -6640,7 +6640,7 @@ describeEmbeddedPostgres("issueService.assertCheckoutOwner stale checkout adopti
     await expect(svc.update(seeded.issueId, {
       assigneeAgentId: null,
       assigneeUserId: "handoff-reviewer",
-      status: "in_review",
+      status: "ready_for_review",
       actorAgentId: seeded.actorAgentId,
       actorRunId: seeded.actorRunId,
     })).rejects.toMatchObject({ status: 409, details: { code: "task_owner_permanent" } });
@@ -6806,7 +6806,7 @@ describeEmbeddedPostgres("issueService.addComment createdByRunId", () => {
       id: issueId,
       companyId,
       title: "Test issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
   }, 20_000);

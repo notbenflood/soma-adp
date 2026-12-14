@@ -6,7 +6,7 @@ import type {
   PaperclipSemanticRunContext,
 } from "./types.js";
 
-const TERMINAL_TASK_STATES = new Set(["done", "cancelled", "canceled"]);
+const TERMINAL_TASK_STATES = new Set(["complete", "cancelled", "failed"]);
 
 export function decidePaperclipSemanticAuthorization(
   descriptor: PaperclipSemanticActionDescriptor,

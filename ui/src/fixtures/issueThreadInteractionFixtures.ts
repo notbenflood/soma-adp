@@ -1575,7 +1575,7 @@ export const issueThreadInteractionEvents: IssueTimelineEvent[] = [
     actorType: "user",
     actorId: issueThreadInteractionFixtureMeta.currentUserId,
     statusChange: {
-      from: "todo",
+      from: "up_next",
       to: "in_progress",
     },
   },

@@ -97,6 +97,29 @@ export function createPublicMcpEvents(db: Db, oauth: PublicMcpOAuth, api: ApiDis
     if (input.arguments.statuses) input.arguments.statuses = [...new Set(input.arguments.statuses)].sort();
   }
 
+  async function findMigratedStatusSubscription(
+    tx: Pick<Db, "select">,
+    principal: McpPrincipal,
+    input: z.infer<typeof unsubscribeSchema>,
+    url: string,
+  ) {
+    if (!input.arguments.statuses) return null;
+    // The status migration changes the filters, but delivery receipts still refer to the original ID.
+    const candidates = await tx.select().from(subscriptions).where(and(
+      eq(subscriptions.companyId, principal.grant.companyId),
+      eq(subscriptions.grantId, principal.grant.id),
+      eq(subscriptions.name, input.name),
+      eq(subscriptions.arguments, input.arguments),
+      isNull(subscriptions.stoppedAt),
+      gt(subscriptions.expiresAt, new Date(now())),
+    )).orderBy(asc(subscriptions.startsAt), asc(subscriptions.id));
+    for (const candidate of candidates) {
+      const destination = await decrypt(candidate);
+      if (destination.url === url) return { subscription: candidate, destination };
+    }
+    return null;
+  }
+
   async function subscribe(principal: McpPrincipal, raw: unknown, cloud?: CloudEventAuthority) {
     await oauth.assertEnabled();
     const requestedAt = new Date(now());
@@ -105,18 +128,22 @@ export function createPublicMcpEvents(db: Db, oauth: PublicMcpOAuth, api: ApiDis
     if (!input.delivery.secret) throw new McpEventError(-32602, "A webhook signing secret is required.");
     signingKey(input.delivery.secret);
     await authorize(principal, input.arguments);
-    const id = identity(principal, input);
+    const requestedId = identity(principal, input);
     const url = callbackUrl(input.delivery.url);
     const secret = input.delivery.secret;
     // Reserve capacity in a short transaction before either remote authority or
     // callback verification. Leases and attempt counts are shared across replicas.
     const reservation = await db.transaction(async tx => {
       await tx.execute(sql`select pg_advisory_xact_lock(736721043)`);
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${requestedId}, 0))`);
       await tx.delete(admissions).where(lte(admissions.expiresAt, new Date(now())));
       await tx.delete(subscriptions).where(or(lte(subscriptions.expiresAt, new Date(now())), isNotNull(subscriptions.stoppedAt)));
-      const [existing] = await tx.select().from(subscriptions).where(eq(subscriptions.id, id));
-      const previous = existing ? await decrypt(existing) : null;
+      const [exact] = await tx.select().from(subscriptions).where(eq(subscriptions.id, requestedId));
+      const migrated = exact ? null : await findMigratedStatusSubscription(tx, principal, input, url);
+      const existing = exact ?? migrated?.subscription;
+      const id = existing?.id ?? requestedId;
+      if (id !== requestedId) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`);
+      const previous = exact ? await decrypt(exact) : migrated?.destination ?? null;
       const [pending] = await tx.select().from(admissions).where(and(eq(admissions.subscriptionId, id), isNull(admissions.finishedAt)));
       if (pending) throw new McpEventError(-32602, "Subscription verification is in progress. Retry shortly.");
       // Dot refreshes reconnect a worker. Verify its callback before publishing
@@ -131,7 +158,7 @@ export function createPublicMcpEvents(db: Db, oauth: PublicMcpOAuth, api: ApiDis
           throw new McpEventError(-32602, "Subscription limit reached. Stop an existing monitor first.");
         }
       }
-      if (!verify && !cloudOrigin) return { existing, previous, verify, lease: null };
+      if (!verify && !cloudOrigin) return { id, existing, previous, verify, lease: null };
       const attempts = await tx.select().from(admissions);
       const companyAttempts = attempts.filter(r => r.companyId === principal.grant.companyId);
       const grantAttempts = companyAttempts.filter(r => r.grantId === principal.grant.id);
@@ -142,9 +169,9 @@ export function createPublicMcpEvents(db: Db, oauth: PublicMcpOAuth, api: ApiDis
       }
       const [lease] = await tx.insert(admissions).values({ subscriptionId: id, companyId: principal.grant.companyId, grantId: principal.grant.id,
         reservesSubscription: !existing, createdAt: new Date(now()), expiresAt: new Date(now() + 60_000) }).returning();
-      return { existing, previous, verify, lease: lease! };
+      return { id, existing, previous, verify, lease: lease! };
     });
-    const { existing, previous, verify, lease } = reservation;
+    const { id, existing, previous, verify, lease } = reservation;
     try {
       await authorizeCloud(principal, cloud);
       if (verify) await verifyCallback(fetcher, id, url, secret, now());
@@ -208,9 +235,21 @@ export function createPublicMcpEvents(db: Db, oauth: PublicMcpOAuth, api: ApiDis
   }
   async function unsubscribe(principal: McpPrincipal, raw: unknown) {
     const input = unsubscribeSchema.parse(raw); validate(input);
-    const id = identity(principal, input);
+    const requestedId = identity(principal, input);
     await db.transaction(async tx => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`);
+      if (input.arguments.statuses) await tx.execute(sql`select pg_advisory_xact_lock(736721043)`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${requestedId}, 0))`);
+      let id = requestedId;
+      if (input.arguments.statuses) {
+        const [exact] = await tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.id, requestedId));
+        if (!exact) {
+          const migrated = await findMigratedStatusSubscription(tx, principal, input, callbackUrl(input.delivery.url));
+          if (migrated) {
+            id = migrated.subscription.id;
+            await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`);
+          }
+        }
+      }
       await tx.update(admissions).set({ finishedAt: new Date(now()) }).where(and(eq(admissions.subscriptionId, id), isNull(admissions.finishedAt)));
       await notifyDeliveryWork(tx, queue, id);
       await tx.delete(subscriptions).where(and(eq(subscriptions.id, id), eq(subscriptions.grantId, principal.grant.id)));

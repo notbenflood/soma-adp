@@ -238,7 +238,7 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "ATH-1",
       title: "Internal harness review",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: workerId,
       harnessKind: "skill_test",
     });
@@ -322,7 +322,7 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "ATN-5",
       title: "Stalled review blocker",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: reviewerId,
       // PAP-16506: the /decisions review card states who may give the verdict,
       // so the subject has to carry the issue's opt-in constraint.
@@ -339,7 +339,7 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "ATN-6",
       title: "Human review",
-      status: "in_review",
+      status: "ready_for_review",
       executionState: pendingUserExecutionState(),
       updatedAt: new Date("2026-07-09T12:06:00.000Z"),
     });
@@ -347,7 +347,7 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "ATN-7",
       title: "Agent review excluded",
-      status: "in_review",
+      status: "ready_for_review",
       executionState: pendingAgentExecutionState(reviewerId),
       updatedAt: new Date("2026-07-09T12:07:00.000Z"),
     });
@@ -473,7 +473,7 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "ATN-8",
       title: "Human productivity review",
-      status: "todo",
+      status: "up_next",
       priority: "high",
       parentId: productivitySourceIssueId,
       assigneeUserId: "board-user",
@@ -486,7 +486,7 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "ATN-9",
       title: "Agent productivity review excluded",
-      status: "todo",
+      status: "up_next",
       priority: "high",
       parentId: agentProductivitySourceIssueId,
       assigneeAgentId: workerId,
@@ -663,8 +663,8 @@ describeEmbeddedPostgres("attention service", () => {
     const legacyReviews = await db.select().from(issues).where(eq(issues.originKind, "issue_productivity_review"));
     expect(legacyReviews).toHaveLength(2);
     expect(legacyReviews).toEqual(expect.arrayContaining([
-      expect.objectContaining({ title: "Human productivity review", status: "todo", assigneeUserId: "board-user", parentId: productivitySourceIssueId }),
-      expect.objectContaining({ title: "Agent productivity review excluded", status: "todo", assigneeAgentId: workerId, parentId: agentProductivitySourceIssueId }),
+      expect.objectContaining({ title: "Human productivity review", status: "up_next", assigneeUserId: "board-user", parentId: productivitySourceIssueId }),
+      expect.objectContaining({ title: "Agent productivity review excluded", status: "up_next", assigneeAgentId: workerId, parentId: agentProductivitySourceIssueId }),
     ]));
     expect(feed.items.some((item) => item.subject.title === "Agent review excluded")).toBe(false);
     expect(feed.items.some((item) =>
@@ -1233,7 +1233,7 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "ATC-1",
       title: "Repeated sign-offs",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: workerId,
     });
     const olderConfirmationId = randomUUID();
@@ -1419,7 +1419,7 @@ describeEmbeddedPostgres("attention service", () => {
       insertIssue({ companyId, identifier: "ATL-2", title: "Live phase one", status: "in_progress" }),
       insertIssue({ companyId, identifier: "ATL-3", title: "Live phase two", status: "in_progress" }),
       insertIssue({ companyId, identifier: "ATL-4", title: "Live phase three", status: "in_progress" }),
-      insertIssue({ companyId, identifier: "ATL-5", title: "Stopped phase", status: "todo" }),
+      insertIssue({ companyId, identifier: "ATL-5", title: "Stopped phase", status: "up_next" }),
     ]);
     await db.insert(issueRelations).values(blockerIds.map((issueId) => ({
       companyId,
@@ -1439,7 +1439,7 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "ATC-1",
       title: "Choose migration owner",
-      status: "todo",
+      status: "up_next",
     });
     const blockedId = await insertIssue({
       companyId,
@@ -1451,20 +1451,20 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "ATC-3",
       title: "Open migration child",
-      status: "todo",
+      status: "up_next",
       parentId: blockedId,
     });
     const transitiveId = await insertIssue({
       companyId,
       identifier: "ATC-4",
       title: "Transitively blocked follow-up",
-      status: "todo",
+      status: "up_next",
     });
     await insertIssue({
       companyId,
       identifier: "ATC-5",
       title: "Closed child",
-      status: "done",
+      status: "complete",
       parentId: blockedId,
     });
     await db.insert(issueRelations).values([
@@ -1493,14 +1493,14 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "ATR-1",
       title: "Heavy blocker",
-      status: "todo",
+      status: "up_next",
       updatedAt: new Date("2026-07-01T00:00:00.000Z"),
     });
     const lightTerminalId = await insertIssue({
       companyId,
       identifier: "ATR-2",
       title: "Light blocker",
-      status: "todo",
+      status: "up_next",
       updatedAt: new Date("2026-07-03T00:00:00.000Z"),
     });
     const heavyBlockedId = await insertIssue({
@@ -1515,8 +1515,8 @@ describeEmbeddedPostgres("attention service", () => {
       title: "Light blocked root",
       status: "blocked",
     });
-    await insertIssue({ companyId, identifier: "ATR-5", title: "Heavy child one", status: "todo", parentId: heavyBlockedId });
-    await insertIssue({ companyId, identifier: "ATR-6", title: "Heavy child two", status: "todo", parentId: heavyBlockedId });
+    await insertIssue({ companyId, identifier: "ATR-5", title: "Heavy child one", status: "up_next", parentId: heavyBlockedId });
+    await insertIssue({ companyId, identifier: "ATR-6", title: "Heavy child two", status: "up_next", parentId: heavyBlockedId });
     await db.insert(issueRelations).values([
       { companyId, issueId: heavyTerminalId, relatedIssueId: heavyBlockedId, type: "blocks" },
       { companyId, issueId: lightTerminalId, relatedIssueId: lightBlockedId, type: "blocks" },
@@ -1785,7 +1785,7 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "ATP-1",
       title: "Confidential review",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeUserId: "private-owner",
       executionState: pendingUserExecutionState("private-owner"),
       visibility: "private",
@@ -1823,7 +1823,7 @@ describeEmbeddedPostgres("attention service", () => {
       companyId,
       identifier: "AGE-2",
       title: "Old review",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeUserId: "board-user",
       createdAt: idleAt,
       updatedAt: idleAt,

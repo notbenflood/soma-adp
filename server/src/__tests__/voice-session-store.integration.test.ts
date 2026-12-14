@@ -97,9 +97,9 @@ const support = await getEmbeddedPostgresTestSupport();
     await expect(restarted.runTool({ ...request, fingerprint: "changed" })).rejects.toMatchObject({ status: 409 });
   });
 
-  it("rejects Backlog voice work before claiming that it was accepted", async () => {
+  it("rejects Inbox voice work before claiming that it was accepted", async () => {
     const f = await fixture();
-    await db.update(issues).set({status: "backlog"}).where(eq(issues.id, f.issueId));
+    await db.update(issues).set({status: "inbox"}).where(eq(issues.id, f.issueId));
     await expect(f.store.runTool(f.toolInput("submit_request", {text: "Inspect disk space"}))).rejects.toMatchObject({status: 409, message: "Move this task to Up Next in Paperclip before requesting voice work."});
     expect(await db.select().from(chatDeliveries).where(eq(chatDeliveries.endpointId, f.endpointId))).toHaveLength(0);
     expect(await db.select().from(chatVoiceToolCalls).where(eq(chatVoiceToolCalls.sessionId, f.sessionId))).toHaveLength(0);
@@ -848,7 +848,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const [task] = await db.select().from(issues).where(eq(issues.id, f.call.intakeIssueId!));
     expect(task.description).toContain("You are on a live phone call");
     expect(task.description).toContain("Immediately post a brief, caller-safe task comment");
-    expect(task).toMatchObject({status: "todo", assigneeAgentId: f.agentId, responsibleUserId: null, sourceTrust: {disposition: "quarantined", preset: "low_trust_review"}, executionPolicy: {authorizationPolicy: {trustBoundary: {issueIds: [task.id], allowedAgentIds: [f.agentId], allowedToolClasses: [], allowedSecretBindingIds: []}}}});
+    expect(task).toMatchObject({status: "up_next", assigneeAgentId: f.agentId, responsibleUserId: null, sourceTrust: {disposition: "quarantined", preset: "low_trust_review"}, executionPolicy: {authorizationPolicy: {trustBoundary: {issueIds: [task.id], allowedAgentIds: [f.agentId], allowedToolClasses: [], allowedSecretBindingIds: []}}}});
     const [conversation] = await db.select().from(chatConversations).where(eq(chatConversations.issueId, task.id));
     expect(conversation.communicationGuidance).toContain("Keep your existing identity, runtime, tools");
     expect(conversation.communicationGuidance).toContain("own low-trust task");

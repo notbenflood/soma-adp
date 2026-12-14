@@ -97,7 +97,7 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
   it("repairs retained files from a succeeded run without reopening or replaying its completed work", async () => {
     const f = await seed();
     await db.update(heartbeatRuns).set({ status: "succeeded", errorCode: null }).where(eq(heartbeatRuns.id, f.sourceRunId));
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, f.issueId));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, f.issueId));
     const repaired = await validateExecutionReconciliation({ db, ...f, workspaceRepairOnly: true });
     const [action] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, f.actionId));
     await markExecutionReconciliation(db, action, f.decision, "board", undefined, { workspaceRepairOnly: true });
@@ -106,7 +106,7 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     const [recorded] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, f.actionId));
     expect(recorded.evidence.continuationDelivery).toBe("not_requested");
     const [task] = await db.select().from(issues).where(eq(issues.id, f.issueId));
-    expect(task).toMatchObject({ status: "todo", assigneeAgentId: f.agentId, executionRunId: null });
+    expect(task).toMatchObject({ status: "up_next", assigneeAgentId: f.agentId, executionRunId: null });
   });
 
   it.each(["running", "queued", "succeeded"])("does not authorize a normal continuation of a %s retained run", async status => {

@@ -107,7 +107,7 @@ it("provides keyboard/touch options for builtins and preserves their statuses wh
       name: "Ideas",
       filters: {
         ...defaultIssueFilterState,
-        statuses: ["backlog"]
+        statuses: ["inbox"]
       }
     }],
     defaultPresetId: null
@@ -115,7 +115,7 @@ it("provides keyboard/touch options for builtins and preserves their statuses wh
   expect(host.querySelector('[aria-label="Options for Ideas"]')).not.toBeNull();
   await click("Ideas");
   expect(controller.change).toHaveBeenCalledWith({
-    statuses: ["backlog"]
+    statuses: ["inbox"]
   });
   const rename = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).filter(button => button.textContent === 'Rename')[2]!;
   await act(async () => rename.click());
@@ -126,7 +126,7 @@ it("provides keyboard/touch options for builtins and preserves their statuses wh
     id: "builtin:inbox",
     name: "Later",
     filters: expect.objectContaining({
-      statuses: ["backlog"]
+      statuses: ["inbox"]
     })
   }));
   const defaults = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).filter(button => button.textContent === 'Set as default');
@@ -135,7 +135,7 @@ it("provides keyboard/touch options for builtins and preserves their statuses wh
     operation: "setDefault",
     id: "builtin:inbox",
     filters: expect.objectContaining({
-      statuses: ["backlog"]
+      statuses: ["inbox"]
     })
   }));
 });

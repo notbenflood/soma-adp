@@ -192,14 +192,14 @@ export async function terminalizeLegacyExecution(input: {
         fingerprint, attemptCount: 1 });
       return updated;
     }
-    const review = task?.status === "in_review" ? parseIssueExecutionState(task.executionState) : null;
+    const review = task?.status === "ready_for_review" ? parseIssueExecutionState(task.executionState) : null;
     const isCurrentReviewer = review?.status === "pending" &&
       review.currentParticipant?.type === "agent" && review.currentParticipant.agentId === run.agentId;
     if (
       task &&
       !isSupersededConversationRun(task, updated) &&
       (task.assigneeAgentId === run.agentId || isCurrentReviewer) &&
-      (!["done", "cancelled"].includes(task.status) || retainedLeaseIds.length > 0)
+      (!["complete", "cancelled"].includes(task.status) || retainedLeaseIds.length > 0)
     ) {
       // Periodic stranded-work checks may revisit this terminal run before its
       // reconciled or explicitly requested continuation is dispatched. Preserve
@@ -307,7 +307,7 @@ export async function settleInterruptedNativeBootstrap(
     )).for("update");
     const ownedBlock = holds.map(hold => hold.evidence.nativeBootstrapFailureBlock as Record<string, unknown> | undefined)
       .find(receipt => receipt?.runId === run.id && receipt.statusVersion === task.statusVersion &&
-        ["todo", "in_progress", "in_review"].includes(String(receipt.previousStatus)));
+        ["up_next", "in_progress", "ready_for_review"].includes(String(receipt.previousStatus)));
     if (task.status === "blocked" && ownedBlock && task.assigneeAgentId === run.agentId &&
         !isSupersededConversationRun(task, run) && !task.executionRunId && !task.checkoutRunId) {
       // Restore only the unchanged projection made by this exact incident.

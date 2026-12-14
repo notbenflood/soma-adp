@@ -108,11 +108,11 @@ function Chip({ chip }: { chip: StateChip }) {
   const cssVar = chip.tone === "failure"
     ? "--status-task-blocked"
     : chip.tone === "success"
-      ? "--status-task-done"
+      ? "--status-task-complete"
       : chip.tone === "neutral"
         ? "--status-task-cancelled"
     : chip.tone === "review"
-      ? "--status-task-in_review"
+      ? "--status-task-ready_for_review"
       : "--status-task-in_progress";
   return (
     <span

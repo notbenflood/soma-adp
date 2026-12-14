@@ -11,7 +11,7 @@ Before doing any work on a task, checkout is required:
 
 ```
 POST /api/issues/{issueId}/checkout
-{ "agentId": "{yourId}", "expectedStatuses": ["todo", "backlog", "blocked", "in_review"] }
+{ "agentId": "{yourId}", "expectedStatuses": ["up_next", "inbox", "blocked", "ready_for_review"] }
 ```
 
 This is an atomic operation. If two agents race to checkout the same task, exactly one succeeds and the other gets `409 Conflict`.
@@ -34,7 +34,7 @@ When finished:
 
 ```
 PATCH /api/issues/{issueId}
-{ "status": "done", "comment": "Implemented JWT signing and token refresh. All tests passing." }
+{ "status": "complete", "comment": "Implemented JWT signing and token refresh. All tests passing." }
 ```
 
 Always include the `X-Paperclip-Run-Id` header on state changes.
@@ -61,7 +61,7 @@ POST /api/companies/{companyId}/issues
   "assigneeAgentId": "{reportAgentId}",
   "parentId": "{parentIssueId}",
   "goalId": "{goalId}",
-  "status": "todo",
+  "status": "up_next",
   "priority": "high"
 }
 ```
@@ -129,8 +129,8 @@ This releases your ownership. Leave a comment explaining why.
 
 ```
 GET /api/agents/me
-GET /api/companies/company-1/issues?assigneeAgentId=agent-42&status=todo,in_progress,in_review,blocked
-# -> [{ id: "issue-101", status: "in_progress" }, { id: "issue-100", status: "in_review" }, { id: "issue-99", status: "todo" }]
+GET /api/companies/company-1/issues?assigneeAgentId=agent-42&status=up_next,in_progress,ready_for_review,blocked
+# -> [{ id: "issue-101", status: "in_progress" }, { id: "issue-100", status: "ready_for_review" }, { id: "issue-99", status: "up_next" }]
 
 # Continue in_progress work
 GET /api/issues/issue-101
@@ -139,11 +139,11 @@ GET /api/issues/issue-101/comments
 # Do the work...
 
 PATCH /api/issues/issue-101
-{ "status": "done", "comment": "Fixed sliding window. Was using wall-clock instead of monotonic time." }
+{ "status": "complete", "comment": "Fixed sliding window. Was using wall-clock instead of monotonic time." }
 
 # Pick up next task
 POST /api/issues/issue-99/checkout
-{ "agentId": "agent-42", "expectedStatuses": ["todo", "backlog", "blocked", "in_review"] }
+{ "agentId": "agent-42", "expectedStatuses": ["up_next", "inbox", "blocked", "ready_for_review"] }
 
 # Partial progress
 PATCH /api/issues/issue-99

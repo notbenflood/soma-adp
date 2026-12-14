@@ -15,7 +15,7 @@ export async function resumePreservedResultFinalization(db: Db, companyId: strin
       eq(issues.id, coordinator.issueId))).for("update");
     const [run] = await tx.select().from(heartbeatRuns).where(and(eq(heartbeatRuns.companyId, companyId),
       eq(heartbeatRuns.id, runId))).for("update");
-    if (!issue || !run || issue.assigneeAgentId !== run.agentId || ["done", "cancelled"].includes(issue.status) ||
+    if (!issue || !run || issue.assigneeAgentId !== run.agentId || ["complete", "cancelled"].includes(issue.status) ||
         issue.executionRunId || issue.checkoutRunId) return false;
     const [newer] = await tx.select({ id: heartbeatRuns.id }).from(heartbeatRuns).where(and(
       eq(heartbeatRuns.companyId, companyId), ne(heartbeatRuns.id, runId),

@@ -19,8 +19,8 @@ describe("StatusIcon", () => {
   });
 
   it("drives the glyph colour from the status icon var", () => {
-    const html = renderToStaticMarkup(<StatusIcon status="todo" />);
-    expect(html).toContain("var(--status-task-icon-todo)");
+    const html = renderToStaticMarkup(<StatusIcon status="up_next" />);
+    expect(html).toContain("var(--status-task-icon-up_next)");
   });
 
   it("maps covered-blocked → In queue (blue in_queue var, no cyan markers)", () => {
@@ -88,7 +88,7 @@ describe("StatusIcon", () => {
   });
 
   it("shows a verified human decision separately from the stored lifecycle status", () => {
-    const html = renderToStaticMarkup(<StatusIcon status="in_review" needsViewerDecision showLabel />);
+    const html = renderToStaticMarkup(<StatusIcon status="ready_for_review" needsViewerDecision showLabel />);
     expect(html).toContain(">Ready for Review<");
   });
 
@@ -107,7 +107,7 @@ describe("StatusIcon", () => {
   });
 
   it("uses an accessible native button for the icon-only picker trigger", () => {
-    const html = renderToStaticMarkup(<StatusIcon status="todo" onChange={() => {}} />);
+    const html = renderToStaticMarkup(<StatusIcon status="up_next" onChange={() => {}} />);
     expect(html).toContain('viewBox="0 0 24 24"');
     expect(html).toContain('<button type="button"');
     expect(html).toContain('aria-label="Change status (current: Up Next)"');
@@ -117,20 +117,20 @@ describe("StatusIcon", () => {
 
 describe("StatusIcon — glyph size (PAP-243a)", () => {
   it('forwards size="lg" as a 20px glyph', () => {
-    const html = renderToStaticMarkup(<StatusIcon status="todo" size="lg" />);
+    const html = renderToStaticMarkup(<StatusIcon status="up_next" size="lg" />);
     expect(html).toContain('width="20"');
     expect(html).toContain('height="20"');
   });
 
   it("defaults to a 16px (md) glyph when size is omitted", () => {
-    const html = renderToStaticMarkup(<StatusIcon status="todo" />);
+    const html = renderToStaticMarkup(<StatusIcon status="up_next" />);
     expect(html).toContain('width="16"');
     expect(html).toContain('height="16"');
   });
 
   it("can place the default glyph in a larger layout footprint without resizing it", () => {
     const html = renderToStaticMarkup(
-      <StatusIcon status="todo" glyphContainerClassName="size-6" showLabel />,
+      <StatusIcon status="up_next" glyphContainerClassName="size-6" showLabel />,
     );
     expect(html).toContain('data-status-glyph-container="true"');
     expect(html).toContain('class="size-6"');
@@ -142,18 +142,18 @@ describe("StatusIcon — glyph size (PAP-243a)", () => {
 
 describe("Slack idle status presentation", () => {
   it("labels verified waiting conversations Ready for Review in icons, labels, badges and picker triggers", () => {
-    const props = { status: "in_review", externalConversationState: "waiting" as const };
+    const props = { status: "ready_for_review", externalConversationState: "waiting" as const };
     expect(renderToStaticMarkup(<StatusIcon {...props} showLabel />)).toContain(">Ready for Review<");
     expect(renderToStaticMarkup(<StatusIcon {...props} onChange={() => {}} />)).toContain('current: Ready for Review');
     expect(renderToStaticMarkup(<IssueStatusBadge {...props} />)).toContain(">Ready for Review<");
   });
 
-  it.each(["in_review", "blocked", "done", "cancelled"])("preserves %s without verified waiting", (status) => {
+  it.each(["ready_for_review", "blocked", "complete", "cancelled"])("preserves %s without verified waiting", (status) => {
     const html = renderToStaticMarkup(<StatusIcon status={status} externalConversationState="active" showLabel />);
     expect(html).not.toContain("Idle");
   });
 
   it("preserves an explicit terminal outcome even with stale waiting data", () => {
-    expect(renderToStaticMarkup(<IssueStatusBadge status="done" externalConversationState="waiting" />)).toContain(">Complete<");
+    expect(renderToStaticMarkup(<IssueStatusBadge status="complete" externalConversationState="waiting" />)).toContain(">Complete<");
   });
 });

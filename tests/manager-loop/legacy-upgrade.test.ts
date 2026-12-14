@@ -51,7 +51,7 @@ it("requires explicit classification before enforcing roles and retains existing
       values (${grant}, ${company}, 'agent', ${engineer}, 'tasks:assign')`;
 
     const snapshot = async () => ({
-      issues: await sql`select * from issues where company_id = ${company} order by id`,
+      issues: Array.from(await sql`select * from issues where company_id = ${company} order by id`),
       run: await sql`select * from heartbeat_runs where id = ${run}`,
       receipt: await sql`select * from activity_log where id = ${receipt}`,
       session: await sql`select * from agent_task_sessions where id = ${session}`,
@@ -60,7 +60,7 @@ it("requires explicit classification before enforcing roles and retains existing
     const legacy = await snapshot();
     await expect(applyPendingMigrations(url)).rejects.toThrow(/agents_canonical_role_check/);
     expect(await inspectMigrations(url)).toMatchObject({
-      status: "needsMigrations", pendingMigrations: ["0382_outgoing_charles_xavier.sql"],
+      status: "needsMigrations", pendingMigrations: expect.arrayContaining(["0382_outgoing_charles_xavier.sql"]),
     });
     const upgraded = await sql`select id, role, title, reports_to from agents where company_id = ${company}`;
     expect(upgraded).toHaveLength(6);
@@ -86,7 +86,10 @@ it("requires explicit classification before enforcing roles and retains existing
         { id: dot, role: "advisor", title: "Technical advisor", reports_to: ceo },
       ]));
     await applyPendingMigrations(url);
-    expect(await snapshot()).toEqual(legacy);
+    expect(await snapshot()).toEqual({
+      ...legacy,
+      issues: legacy.issues.map(task => task.id === child ? { ...task, status: "ready_for_review" } : task),
+    });
   } finally {
     await sql.end({ timeout: 0 });
   }

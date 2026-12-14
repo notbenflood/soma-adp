@@ -18,7 +18,7 @@ import { createIssue, storybookAgents, storybookCompanies, storybookAuthSession,
 export const sourceTask = createIssue({
   id: "origin-story-source", identifier: "PAP-1953", issueNumber: 1953,
   title: "Ship the next phase of the board UI",
-  status: "in_review",
+  status: "ready_for_review",
   executionWorkspaceId: null, currentExecutionWorkspace: null, projectWorkspaceId: null,
   description: "Finish the board UI rollout. Verify each phase and capture any follow-up work in the project where it belongs.",
   checkoutRunId: null, executionRunId: null, executionLockedAt: null,
@@ -45,13 +45,13 @@ function task(number: number, title: string, status: Issue["status"], parentId: 
     labelIds: [], labels: [], blockedBy: [], blocks: [],
     createdAt: new Date("2026-09-11T13:00:00Z"), updatedAt: new Date("2026-09-11T14:00:00Z"),
     lastActivityAt: new Date("2026-09-11T14:00:00Z"), lastExternalCommentAt: null, myLastTouchAt: null, isUnreadForMe: false,
-    completedAt: status === "done" ? new Date("2026-09-11T14:00:00Z") : null,
+    completedAt: status === "complete" ? new Date("2026-09-11T14:00:00Z") : null,
     cancelledAt: status === "cancelled" ? new Date("2026-09-11T14:00:00Z") : null,
   });
 }
 
 const rootTask = task(1800, "Make company work easy to follow", "in_progress", null);
-const parentTask = task(1900, "Deliver the board experience", "in_review", rootTask.id);
+const parentTask = task(1900, "Deliver the board experience", "ready_for_review", rootTask.id);
 function ancestor(issue: Issue): NonNullable<Issue["ancestors"]>[number] {
   return {
     id: issue.id, identifier: issue.identifier, title: issue.title,
@@ -63,16 +63,16 @@ function ancestor(issue: Issue): NonNullable<Issue["ancestors"]>[number] {
 const sourceAncestors = [ancestor(parentTask), ancestor(rootTask)];
 
 export const taskCandidates = [
-  task(1954, "Scoping review", "done", sourceTask.id, "origin-run-legacy"),
+  task(1954, "Scoping review", "complete", sourceTask.id, "origin-run-legacy"),
   task(1964, "Phase 5 — UI polish", "in_progress", sourceTask.id),
-  task(2189, "Keep task list filters when switching projects", "todo", null, "origin-run-legacy", 1),
+  task(2189, "Keep task list filters when switching projects", "up_next", null, "origin-run-legacy", 1),
   task(1965, "Phase 6 — release verification", "blocked", sourceTask.id),
-  task(2190, "Document the new task navigation", "in_review", "docs-parent", "origin-run-native", 1),
-  task(1963, "Phase 4 — API surface", "done", sourceTask.id, "origin-run-legacy"),
+  task(2190, "Document the new task navigation", "ready_for_review", "docs-parent", "origin-run-native", 1),
+  task(1963, "Phase 4 — API surface", "complete", sourceTask.id, "origin-run-legacy"),
   task(2191, "Replace the legacy filter popover", "cancelled", null),
-  task(2192, "Investigate an unrelated runner timeout", "todo", null, "origin-run-unrelated"),
-  { ...task(2193, "Follow up on release notes", "todo", null), projectId: null, project: null },
-  task(2194, "Review accessibility", "todo", sourceTask.id, "origin-run-unrelated"),
+  task(2192, "Investigate an unrelated runner timeout", "up_next", null, "origin-run-unrelated"),
+  { ...task(2193, "Follow up on release notes", "up_next", null), projectId: null, project: null },
+  task(2194, "Review accessibility", "up_next", sourceTask.id, "origin-run-unrelated"),
 ];
 
 // Model the proposed API projection explicitly. Parentage and creation are
@@ -91,7 +91,7 @@ export function scenarioTasks(scenario: Scenario) {
   if (scenario === "empty" || scenario === "arrival") return [];
   if (scenario === "subtasks") return items.filter((item) => item.parentId === sourceTask.id);
   if (scenario === "other") return items.filter((item) => item.parentId !== sourceTask.id);
-  if (scenario === "completed") return items.map((item) => ({ ...item, status: item.status === "cancelled" ? "cancelled" as const : "done" as const }));
+  if (scenario === "completed") return items.map((item) => ({ ...item, status: item.status === "cancelled" ? "cancelled" as const : "complete" as const }));
   return items;
 }
 

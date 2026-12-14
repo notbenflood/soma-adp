@@ -147,7 +147,7 @@ describe("run liveness continuations", () => {
   it("skips non-actionable and guarded issues", () => {
     const guardedCases = [
       { livenessState: "advanced" as const },
-      { issue: issue({ status: "done" }) },
+      { issue: issue({ status: "complete" }) },
       { issue: issue({ assigneeAgentId: "other-agent" }) },
       { issue: issue({ executionState: { status: "pending" } }) },
       { agent: agent({ status: "paused" }) },

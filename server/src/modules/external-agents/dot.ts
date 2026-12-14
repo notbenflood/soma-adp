@@ -300,7 +300,7 @@ function createBroker(db: Db) {
     async tasks(principal: McpPrincipal, after: string | null = null) {
       const b = await principalBinding(principal);
       return db.select({ id: issues.id, identifier: issues.identifier, title: issues.title, status: issues.status }).from(issues)
-        .where(and(eq(issues.companyId, b.companyId), eq(issues.assigneeAgentId, b.agentId), inArray(issues.status, ["todo", "in_progress", "blocked"]), after ? gt(issues.id, after) : undefined)).orderBy(asc(issues.id)).limit(50);
+        .where(and(eq(issues.companyId, b.companyId), eq(issues.assigneeAgentId, b.agentId), inArray(issues.status, ["up_next", "in_progress", "blocked"]), after ? gt(issues.id, after) : undefined)).orderBy(asc(issues.id)).limit(50);
     },
     async setAvatar(principal: McpPrincipal, input: SetAgentAvatarInput) {
       const b = await principalBinding(principal, false);
@@ -352,7 +352,7 @@ function createBroker(db: Db) {
         if (old) { if (old.originFingerprint !== fingerprint) throw fail("requestId was reused with a different prompt."); return old; }
         const issue = await issueService(tx as unknown as Db).create(b.companyId, {
           title: `${b.providerKind === "grok_bot" ? "Grok Bot" : "Dot"} request: ${prompt.trim().split("\n")[0]!.slice(0, 120)}`, description: prompt,
-          status: "todo", projectId: projectId ?? null, assigneeAgentId: b.agentId, responsibleUserId: b.operatorId, trustExplicitResponsibleUserId: true,
+          status: "up_next", projectId: projectId ?? null, assigneeAgentId: b.agentId, responsibleUserId: b.operatorId, trustExplicitResponsibleUserId: true,
           createdByAgentId: b.agentId, originKind: "manual", originId, originFingerprint: fingerprint,
         });
         await logActivity(tx as unknown as Db, { companyId: b.companyId, actorType: "agent", actorId: b.agentId,
@@ -395,7 +395,7 @@ function createBroker(db: Db) {
       const old = await receipt();
       if (old) return replay(old);
       const [issue] = await db.select().from(issues).where(and(eq(issues.companyId, b.companyId), eq(issues.id, issueId), eq(issues.assigneeAgentId, b.agentId)));
-      if (!issue || !["todo", "in_progress"].includes(issue.status)) throw fail("Request work only for an eligible task assigned to this agent.");
+      if (!issue || !["up_next", "in_progress"].includes(issue.status)) throw fail("Request work only for an eligible task assigned to this agent.");
       // The receipt PK reserves this request in the same transaction as its run.
       // Different issue locks cannot admit the same request concurrently.
       const hex = hash(key);

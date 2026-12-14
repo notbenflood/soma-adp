@@ -481,7 +481,7 @@ export function createTelegramConfirmationActions(db: Db, options: TelegramConfi
     const resolvedByUserId = interaction.resolvedByUserId;
     const shouldWake =
       Boolean(issue.assigneeAgentId) &&
-      issue.status !== "done" &&
+      issue.status !== "complete" &&
       issue.status !== "cancelled" &&
       (interaction.continuationPolicy === "wake_assignee" ||
         (interaction.continuationPolicy === "wake_assignee_on_accept" &&

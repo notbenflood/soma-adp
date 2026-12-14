@@ -319,7 +319,7 @@ const support = await getEmbeddedPostgresTestSupport();
     { status: "active", closedAt: new Date() },
     { status: "idle", closedAt: new Date() },
     { status: "archived", closedAt: null },
-    { status: "in_review", closedAt: null },
+    { status: "ready_for_review", closedAt: null },
   ])("rejects repository requests for unavailable $status workspaces (closed=$closedAt)", async lifecycle => {
     const f = await fixture();
     await db.update(executionWorkspaces).set(lifecycle).where(eq(executionWorkspaces.id, f.workspace.id));

@@ -161,7 +161,7 @@ function buildProject(overrides: Record<string, unknown> = {}) {
     goals: [],
     name: "Project",
     description: null,
-    status: "backlog",
+    status: "inbox",
     leadAgentId: null,
     targetDate: null,
     color: null,

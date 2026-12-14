@@ -30,10 +30,10 @@ export function AiConnectionAccountControls({
       {ownPersonal && !account.routing && (
         <div className={cn(
           "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3",
-          activeDefault && "border-(--status-task-done)/30 bg-(--status-task-done)/5",
+          activeDefault && "border-(--status-task-complete)/30 bg-(--status-task-complete)/5",
         )}>
           <div className="flex items-center gap-3">
-            <Star aria-hidden className={cn("size-5 shrink-0", activeDefault ? "fill-current text-(--status-task-icon-done)" : "text-muted-foreground")} />
+            <Star aria-hidden className={cn("size-5 shrink-0", activeDefault ? "fill-current text-(--status-task-icon-complete)" : "text-muted-foreground")} />
             <h3 role={account.isDefault ? "status" : undefined} className={cn("text-sm font-semibold", account.isDefault && !available && "text-destructive")}>{account.isDefault && !available ? "Default unavailable" : "Personal default"}</h3>
           </div>
           {!account.isDefault && (!readOnly ? (

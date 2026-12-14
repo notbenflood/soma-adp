@@ -1,5 +1,6 @@
 import { isAgentCreatedIssue, type ExternalObjectSummary, type Issue } from "@soma-adp/shared";
 import { issueStatusLabel } from "./issue-status";
+import { normalizeSavedTaskStatuses } from "./saved-task-status";
 
 export type IssueFilterWorkspaceLookup = {
   mode?: string | null;
@@ -82,13 +83,13 @@ export function externalObjectFilterLabel(value: string): string {
   return EXTERNAL_OBJECT_FILTER_LABELS[value] ?? issueFilterLabel(value);
 }
 
-export const issueStatusOrder = ["backlog", "todo", "in_progress", "blocked", "in_review", "done", "cancelled", "failed"];
+export const issueStatusOrder = ["inbox", "up_next", "in_progress", "blocked", "ready_for_review", "complete", "cancelled", "failed"];
 export const issuePriorityOrder = ["critical", "high", "medium", "low"];
 
 export const issueQuickFilterPresets = [
   { label: "All", statuses: [] as string[] },
-  { label: "Active", statuses: ["todo", "in_progress", "in_review", "blocked"] },
-  { label: "Inbox", statuses: ["backlog"] },
+  { label: "Active", statuses: ["up_next", "in_progress", "ready_for_review", "blocked"] },
+  { label: "Inbox", statuses: ["inbox"] },
   { label: issueStatusLabel("blocked"), statuses: ["blocked"] },
 ];
 
@@ -112,7 +113,7 @@ export function normalizeIssueFilterState(value: unknown): IssueFilterState {
   if (!value || typeof value !== "object") return { ...defaultIssueFilterState };
   const candidate = value as Partial<Record<keyof IssueFilterState, unknown>>;
   return {
-    statuses: normalizeIssueFilterValueArray(candidate.statuses),
+    statuses: normalizeSavedTaskStatuses(candidate.statuses),
     priorities: normalizeIssueFilterValueArray(candidate.priorities),
     assignees: normalizeIssueFilterValueArray(candidate.assignees),
     // Creator is no longer exposed in the task filter UI. Retire saved selections.

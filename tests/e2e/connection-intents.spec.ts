@@ -169,7 +169,7 @@ console.log(await call.text());
 const completion = await fetch(\`\${process.env.PAPERCLIP_API_URL}/api/issues/\${issueId}\`, {
   method: "PATCH",
   headers: apiHeaders,
-  body: JSON.stringify({ status: "done", comment: "Read the requested Notion page inventory." })
+  body: JSON.stringify({ status: "complete", comment: "Read the requested Notion page inventory." })
 });
 if (!completion.ok) throw new Error(await completion.text());
 `;
@@ -434,7 +434,7 @@ test("store setup and task connection intent share one fake provider through con
     const completedIssue = await json<{ status: string }>(
       await request.get(`/api/issues/${issue.id}`),
     );
-    expect(completedIssue.status).toBe("done");
+    expect(completedIssue.status).toBe("complete");
     const finalRuns = await json<Array<{ id: string; status: string }>>(
       await request.get(`/api/companies/${seed.companyId}/heartbeat-runs?agentId=${scout.id}&limit=10`),
     );

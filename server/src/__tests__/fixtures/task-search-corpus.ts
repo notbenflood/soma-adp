@@ -1,9 +1,9 @@
 // Authored relevance judgments, independent of the ranker's scoring constants.
 export const taskSearchCorpus = [
-  { key: "id", identifier: "PAP-42", title: "Repair callback state", status: "done" },
+  { key: "id", identifier: "PAP-42", title: "Repair callback state", status: "complete" },
   { key: "id-mention", title: "PAP-42 follow-up discussion" },
   { key: "id-neighbor", identifier: "PAP-420", title: "Repair callback state later" },
-  { key: "oauth", title: "Fix GitHub OAuth callback", status: "done" },
+  { key: "oauth", title: "Fix GitHub OAuth callback", status: "complete" },
   { key: "oauth-noise", title: "GitHub release checklist", comments: ["OAuth is mentioned in an unrelated weekly update."] },
   { key: "oauth-partial", title: "GitHub repository badges" },
   { key: "oauth-body", title: "Repair the connection flow", description: "GitHub OAuth callback loses state on redirect." },
@@ -29,7 +29,7 @@ export const taskSearchCorpus = [
   { key: "identifier-code", title: "Document heartbeat_run_events retention" },
   { key: "word", title: "Fix API authentication" },
   { key: "word-decoy", title: "Capistrano migration", description: "API details appear here.", comments: ["API is an incidental mention."] },
-  { key: "freshness", title: "Reconcile billing ledger", status: "done" },
+  { key: "freshness", title: "Reconcile billing ledger", status: "complete" },
   { key: "freshness-noise", title: "Weekly financial update", comments: ["Reconcile billing ledger was one of many completed projects."] },
 ] as const;
 

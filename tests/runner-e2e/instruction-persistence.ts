@@ -13,7 +13,7 @@ export const instructionPersistenceTask: RunnerTaskFixture = {
   id: "private-copy-persists", label: "Agent directory survives a fresh task",
   groups: [], workMode: "standard", flow: "instruction_persistence",
   expectedRunCount: 6, attemptTimeoutMs: { local: 20 * 60_000, daytona: 20 * 60_000 },
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Persist private instructions ${nonce}`,
   buildVisibleMarker: () => "INSTRUCTIONS-VERIFIED",
   buildPrompt: nonce => [
@@ -86,12 +86,12 @@ export async function runInstructionPersistenceFlow(input: {
         input.observe(issue, runs);
         return { issue, runs };
       },
-      accept: state => state.issue.status === "done" && state.runs.length === count && state.runs.every(row => row.status === "succeeded"),
+      accept: state => state.issue.status === "complete" && state.runs.length === count && state.runs.every(row => row.status === "succeeded"),
       reject: state => state.runs.some(row => ["failed", "cancelled", "timed_out"].includes(row.status)) ? "Instruction task provider run failed" : state.runs.length > count ? "Instruction task dispatched an extra run" : state.issue.status === "blocked" && state.runs.length === count && state.runs.every(row => row.status === "succeeded") ? `Instruction task reported a terminal blocker: ${JSON.stringify(state.issue.unblockDescriptor ?? {})}` : undefined,
     });
     expect(runs.every(row => row.runtimeMode === execution.profile.expectedRuntimeMode)).toBe(true);
     await page.reload();
-    await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: "Change status (current: Done)", exact: true })).toBeVisible();
+    await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: "Change status (current: Complete)", exact: true })).toBeVisible();
   }
   await create(execution.task.buildTitle(nonce), execution.task.buildPrompt(persistedNonce));
   await settle(1);

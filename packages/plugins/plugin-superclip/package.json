@@ -1,6 +1,6 @@
 {
   "name": "@soma-adp/plugin-superclip",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "type": "module",
   "description": "Soma ADP sidebar navigation and Paseo appearance.",
@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@soma-adp/plugin-sdk": "workspace:*",
+    "@soma-adp/shared": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.18",
     "esbuild": "^0.28.2",

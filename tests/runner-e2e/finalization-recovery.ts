@@ -9,7 +9,7 @@ export const finalizationRecoveryTask: RunnerTaskFixture = {
   id: "preserve-result-on-restart", label: "Recover workspace finalization without repeating provider work",
   groups: [], flow: "finalization_recovery", workMode: "standard", expectedRunCount: 1, automaticRetryPolicy: "single_attempt",
   attemptTimeoutMs: { local: 15 * 60_000, daytona: 20 * 60_000 }, turnTimeoutMs: 5 * 60_000,
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Retain a generated data sample ${nonce}`,
   buildVisibleMarker: nonce => finalizationFiles(nonce).proof,
   buildPrompt(nonce) {

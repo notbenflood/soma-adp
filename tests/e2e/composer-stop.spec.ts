@@ -21,7 +21,7 @@ async function task(
 ) {
   return json(
     await request.post(`/api/companies/${companyId}/issues`, {
-      data: { title: "Composer stop acceptance", status: "backlog", ...data },
+      data: { title: "Composer stop acceptance", status: "inbox", ...data },
     }),
   );
 }
@@ -99,7 +99,7 @@ async function reconcileDemoExecution(
       data: {
         actionId,
         outcome: "restored",
-        sourceIssueStatus: "todo",
+        sourceIssueStatus: "up_next",
         executionReconciliation: {
           runId,
           providerStopped: true,
@@ -232,7 +232,7 @@ for (const adapter of ["process", "paperclip_runner"] as const) {
       const completed = await task(request, company.id, {
         title: "Finished child",
         parentId: parent.id,
-        status: "done",
+        status: "complete",
       });
       const other = await task(request, company.id, {
         title: "Unrelated work",
@@ -241,7 +241,7 @@ for (const adapter of ["process", "paperclip_runner"] as const) {
       for (const issue of [parent, child, other])
         await json(
           await request.patch(`/api/issues/${issue.id}`, {
-            data: { status: "todo" },
+            data: { status: "up_next" },
           }),
         );
       const parentRun = await running(request, parent.id, adapter);
@@ -439,7 +439,7 @@ for (const adapter of ["process", "paperclip_runner"] as const) {
       ).toBe("cancelled");
       expect(
         (await json(await request.get(`/api/issues/${completed.id}`))).status,
-      ).toBe("done");
+      ).toBe("complete");
       expect(
         (await json(await request.get(`/api/heartbeat-runs/${otherRun.id}`)))
           .status,

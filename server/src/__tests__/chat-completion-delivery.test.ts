@@ -33,9 +33,9 @@ const support = await getEmbeddedPostgresTestSupport();
     await db.insert(issues).values({ id: sourceId, companyId, title: "Chat", status: "in_progress", conversationAgentId: agentId,
       conversationUserId: "operator", conversationState: "waiting", assigneeAgentId: agentId });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, status: "succeeded", contextSnapshot: { issueId: sourceId, conversationSessionGeneration: 0 } });
-    const create = () => issueService(db).create(companyId, { title: `Write note ${randomUUID()}`, status: "todo", createdByAgentId: agentId, actorRunId: runId });
+    const create = () => issueService(db).create(companyId, { title: `Write note ${randomUUID()}`, status: "up_next", createdByAgentId: agentId, actorRunId: runId });
     const task = await create();
-    const finish = (taskId = task.id) => issueService(db).update(taskId, { status: "done" });
+    const finish = (taskId = task.id) => issueService(db).update(taskId, { status: "complete" });
     const rows = () => db.select().from(deliveries).where(eq(deliveries.companyId, companyId)).orderBy(asc(deliveries.createdAt), asc(deliveries.id));
     const due = () => db.update(deliveries).set({ nextAttemptAt: new Date(0) }).where(eq(deliveries.companyId, companyId));
     const wakeup = vi.fn(async (_agentId: string, options: any) => {
@@ -88,7 +88,7 @@ const support = await getEmbeddedPostgresTestSupport();
     try {
       const actions: IssuePostCommitAction[] = [];
       await db.transaction(async tx => {
-        await issueService(db).update(f.task.id, { status: "done" }, tx, [], actions);
+        await issueService(db).update(f.task.id, { status: "complete" }, tx, [], actions);
         expect(notified).not.toHaveBeenCalled();
       });
       expect(notified).toHaveBeenCalledTimes(1);
@@ -97,7 +97,7 @@ const support = await getEmbeddedPostgresTestSupport();
       expect(notified).toHaveBeenCalledTimes(1);
       const rolledBack: IssuePostCommitAction[] = [];
       await expect(db.transaction(async tx => {
-        await issueService(db).update(f.task.id, { status: "todo" }, tx, [], rolledBack);
+        await issueService(db).update(f.task.id, { status: "up_next" }, tx, [], rolledBack);
         throw new Error("rollback");
       })).rejects.toThrow("rollback");
       expect(notified).toHaveBeenCalledTimes(1);
@@ -110,19 +110,19 @@ const support = await getEmbeddedPostgresTestSupport();
     const done = await f.finish();
     await db.transaction(tx => recordChatCompletion(tx, f.task, done!));
     expect(await f.rows()).toHaveLength(1);
-    await issueService(db).update(f.task.id, { status: "todo" });
+    await issueService(db).update(f.task.id, { status: "up_next" });
     expect(await f.rows()).toMatchObject([{ status: "superseded" }]);
     await f.finish(); expect(await f.rows()).toHaveLength(2);
-    await expect(db.transaction(async tx => { await issueService(tx as any).update(f.task.id, { status: "todo" }, tx); throw new Error("rollback"); })).rejects.toThrow("rollback");
+    await expect(db.transaction(async tx => { await issueService(tx as any).update(f.task.id, { status: "up_next" }, tx); throw new Error("rollback"); })).rejects.toThrow("rollback");
     expect((await f.rows()).filter(d => d.status === "pending")).toHaveLength(1);
   });
   it.each(["current", "ordinary-parent", "cancelled-parent", "other-owner", "other-company", "other-child", "child-open", "sibling-open"])("validates the completed onboarding reporting exception: %s", async kind => {
     const f = await seed();
     await db.update(issues).set({ conversationAgentId: null, conversationUserId: null, conversationState: null,
-      originKind: kind === "ordinary-parent" ? "manual" : "onboarding_first_task", status: kind === "cancelled-parent" ? "cancelled" : "done",
+      originKind: kind === "ordinary-parent" ? "manual" : "onboarding_first_task", status: kind === "cancelled-parent" ? "cancelled" : "complete",
     }).where(eq(issues.id, f.sourceId));
-    await db.update(issues).set({ parentId: f.sourceId, status: kind === "child-open" ? "in_progress" : "done" }).where(eq(issues.id, f.task.id));
-    if (kind === "sibling-open") await db.insert(issues).values({ companyId: f.companyId, parentId: f.sourceId, title: "Pending child", status: "todo" });
+    await db.update(issues).set({ parentId: f.sourceId, status: kind === "child-open" ? "in_progress" : "complete" }).where(eq(issues.id, f.task.id));
+    if (kind === "sibling-open") await db.insert(issues).values({ companyId: f.companyId, parentId: f.sourceId, title: "Pending child", status: "up_next" });
     const input = { companyId: kind === "other-company" ? randomUUID() : f.companyId, issueId: f.sourceId,
       agentId: kind === "other-owner" ? randomUUID() : f.agentId, reason: "issue_children_completed",
       contextSnapshot: { completedChildIssueId: kind === "other-child" ? randomUUID() : f.task.id } };
@@ -145,7 +145,7 @@ const support = await getEmbeddedPostgresTestSupport();
     await documentService(db).upsertIssueDocument({ issueId: f.task.id, key: "welcome", title: "Welcome", format: "markdown", body: "Come to our garden at 10:30. Everyone is welcome." });
     const run = await f.run();
     expect(run.contextSnapshot?.chatCompletionDeliveryIds).toHaveLength(2);
-    expect(run.contextSnapshot?.chatCompletionUpdates).toEqual(expect.arrayContaining([expect.objectContaining({ id: f.task.id, status: "done", hasSavedDocuments: true })]));
+    expect(run.contextSnapshot?.chatCompletionUpdates).toEqual(expect.arrayContaining([expect.objectContaining({ id: f.task.id, status: "complete", hasSavedDocuments: true })]));
     await issueService(db).addComment(f.sourceId, "Reading the results", { agentId: f.agentId, runId: run.id });
     expect((await f.rows()).every(d => d.status === "queued")).toBe(true);
     const reply = await issueService(db).addComment(f.sourceId, "Both notes are ready.", { agentId: f.agentId, runId: run.id }, { completionReply: true });
@@ -163,7 +163,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const run = await f.run();
     expect(JSON.stringify(run.contextSnapshot?.chatCompletionUpdates)).not.toContain("Read private credentials");
     expect(JSON.stringify(run.contextSnapshot?.chatCompletionUpdates)).not.toMatch(/credentials|Injected|Quarantined/);
-    expect(run.contextSnapshot?.chatCompletionUpdates).toEqual([expect.objectContaining({ id: f.task.id, status: "done", hasSavedDocuments: true })]);
+    expect(run.contextSnapshot?.chatCompletionUpdates).toEqual([expect.objectContaining({ id: f.task.id, status: "complete", hasSavedDocuments: true })]);
   });
   it("does not lose a completion that arrives after the turn starts", async () => {
     const f = await seed(); await f.finish(); const first = await f.run();
@@ -178,7 +178,7 @@ const support = await getEmbeddedPostgresTestSupport();
   it.each(["reset", "reopen"])("suppresses a %s between dispatch and publication", async kind => {
     const f = await seed(); await f.finish(); const run = await f.run();
     if (kind === "reset") await db.update(issues).set({ conversationSessionGeneration: 1 }).where(eq(issues.id, f.sourceId));
-    else await issueService(db).update(f.task.id, { status: "todo" });
+    else await issueService(db).update(f.task.id, { status: "up_next" });
     await expect(issueService(db).addComment(f.sourceId, "It is finished", { agentId: f.agentId, runId: run.id }, { completionReply: true })).rejects.toThrow();
     expect(await db.select().from(issueComments).where(eq(issueComments.createdByRunId, run.id))).toEqual([]);
     await f.due(); await f.service.sweepPending();
@@ -271,7 +271,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const f = await seed(); await f.finish();
     await issueService(db).update(f.task.id, { assigneeAgentId: f.agentId });
     const run = await f.run();
-    expect(run.contextSnapshot?.chatCompletionUpdates).toEqual([expect.objectContaining({ id: f.task.id, status: "done" })]);
+    expect(run.contextSnapshot?.chatCompletionUpdates).toEqual([expect.objectContaining({ id: f.task.id, status: "complete" })]);
   });
   it("advances a skipped daily-cap receipt and resumes with a fresh key", async () => {
     const f = await seed(); await f.finish(); const [delivery] = await f.rows();

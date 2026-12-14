@@ -23,7 +23,7 @@ it("routes a material flag independently and fails the source without releasing 
   });
   await startAssignment(fixture, child);
   const review = ok(await fixture.request("GET", reviewPath));
-  expect(review).toMatchObject({ status: "in_review", submission: { activityId: expect.any(String) } });
+  expect(review).toMatchObject({ status: "ready_for_review", submission: { activityId: expect.any(String) } });
   const managerTurn = checkpointTurn(fixture, manager.id, "review", child.id, review.submission.activityId);
   const managerActor = fixture.actorFor(managerTurn);
   const source = { expectedStatusVersion: review.statusVersion, submissionActivityId: review.submission.activityId };
@@ -44,7 +44,7 @@ it("routes a material flag independently and fails the source without releasing 
   await fixture.db.update(agents).set({ title: "Optimization Lead" }).where(eq(agents.id, optimizer.id));
   const flag = ok(await fixture.request("POST", flagPath, { actor: managerActor, body: flagRequest }));
   expect(flag).toMatchObject({ status: "routed", flagActivityId: waiting.body.flagActivityId, investigationIssueId: expect.any(String) });
-  expect((await fixture.issue(child.id)).status).toBe("in_review");
+  expect((await fixture.issue(child.id)).status).toBe("ready_for_review");
   const failure = { action: "fail", requestId: randomUUID(), ...source, reason: "The original export task failed its required check." };
   const failed = ok(await fixture.request("POST", reviewPath, { actor: managerActor, body: failure }));
   expect(failed).toMatchObject({ status: "failed", submissionActivityId: source.submissionActivityId });
@@ -99,15 +99,15 @@ it("routes a material flag independently and fails the source without releasing 
       submissionActivityId: evidenceReview.submission.activityId,
     },
   }));
-  expect(evidenceVerdict).toMatchObject({ status: "done", submissionActivityId: evidenceReview.submission.activityId });
+  expect(evidenceVerdict).toMatchObject({ status: "complete", submissionActivityId: evidenceReview.submission.activityId });
   ok(await fixture.request("PATCH", `/issues/${investigation.id}`, {
-    actor: fixture.actorFor(optimizationTurn), body: { status: "done", comment: "Investigation findings are verified by the delegated evidence." },
+    actor: fixture.actorFor(optimizationTurn), body: { status: "complete", comment: "Investigation findings are verified by the delegated evidence." },
   }));
   expect(ok(await fixture.request("POST", flagPath, { actor: managerActor, body: flagRequest }))).toEqual(flag);
   await fixture.drain();
 
   expect(await fixture.issue(child.id)).toMatchObject({ status: "failed", parentId: root.id, assigneeAgentId: engineer.id });
-  expect(await fixture.issue(investigation.id)).toMatchObject({ status: "done", parentId: null, assigneeAgentId: optimizer.id });
+  expect(await fixture.issue(investigation.id)).toMatchObject({ status: "complete", parentId: null, assigneeAgentId: optimizer.id });
   expect(await fixture.issue(dependent.id)).toMatchObject({ status: "blocked" });
   const newWakes = (await fixture.wakes(companyId, manager.id)).filter(wake => !beforeWakeIds.includes(wake.id));
   expect(newWakes).toMatchObject([{

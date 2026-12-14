@@ -69,7 +69,7 @@ describe("everyday workflow grader and review timing", () => {
 });
 
 describe("unexercised review boundary diagnostics", () => {
-  const done = { id: "parent", companyId: "company", title: "task", status: "done" };
+  const done = { id: "parent", companyId: "company", title: "task", status: "complete" };
   const completed = {
     id: "run", companyId: "company", agentId: "lead", status: "succeeded",
     nativeIssueId: "parent", finishedAt: "2026-09-19T14:47:48.134Z",
@@ -116,7 +116,7 @@ describe("multi-round agent review handoff", () => {
     id: "child",
     companyId: "company",
     title: "child",
-    status: "done",
+    status: "complete",
     interactions: [
       {
         id: "first",
@@ -239,7 +239,7 @@ describe("manual everyday workflow catalog", () => {
       (candidate) => candidate.id !== "agent-review-handoff",
     ))
       expect(task.buildPrompt("sample")).not.toMatch(
-        /finish_task|paperclip_finish|PATCH|mark .*done|idempotencyKey/i,
+        /finish_task|paperclip_finish|PATCH|mark .*(?:done|complete)|idempotencyKey/i,
       );
     expect(
       everydayTasks
@@ -262,7 +262,7 @@ describe("manual everyday workflow catalog", () => {
       executionId: "case",
     });
     expect(JSON.stringify(value.instructionsBundle)).not.toMatch(
-      /fixture|mark .*done|finish_task|api\/issues/i,
+      /fixture|mark .*(?:done|complete)|finish_task|api\/issues/i,
     );
   });
   it("does not claim unsupported remote crash/hiring coverage", () => {
@@ -282,7 +282,7 @@ describe("lifecycle oracle calibrated failures", () => {
     id: "parent",
     companyId: "company",
     title: "Project",
-    status: "done",
+    status: "complete",
     assigneeAgentId: "lead",
   };
   const run: StoryRun = {
@@ -378,8 +378,8 @@ describe("lifecycle oracle calibrated failures", () => {
   });
   it("rejects a finished answer left in review", () =>
     expect(
-      score([run], [{ ...parent, status: "in_review" }]).find(
-        (c) => c.id === "tasks-done",
+      score([run], [{ ...parent, status: "ready_for_review" }]).find(
+        (c) => c.id === "tasks-complete",
       )?.passed,
     ).toBe(false));
 });
@@ -394,7 +394,7 @@ describe("reply completion boundary", () => {
       nativeExecutionInput: { task: { prompt: "Original task" } },
     },
   };
-  it("does not accept Done from the first run while a later request is still queued", () => {
+  it("does not accept Complete from the first run while a later request is still queued", () => {
     expect(storyRepliesConsumed([run], ["later-comment"])).toBe(false);
     const next = {
       ...run,
@@ -417,7 +417,7 @@ describe("reply completion boundary", () => {
       id: "parent",
       companyId: "company",
       title: "Stop and redirect",
-      status: "done",
+      status: "complete",
       comments: [
         {
           id: "user-reply",
@@ -602,7 +602,7 @@ describe("reply completion boundary", () => {
     expect(
       storyIssueHasBlockedTimeline({
         ...child,
-        status: "done",
+        status: "complete",
         activity: [
           {
             action: "issue.updated",
@@ -616,7 +616,7 @@ describe("reply completion boundary", () => {
       storyIssueHasBlockedTimelineBefore(
         {
           ...child,
-          status: "done",
+          status: "complete",
           activity: [
             {
               action: "issue.updated",
@@ -667,7 +667,7 @@ describe("reply completion boundary", () => {
         parentId: "parent",
         companyId: "company",
         title: "child",
-        status: "done",
+        status: "complete",
         interactions: [{
           id: "review",
           issueId: "child",
@@ -709,7 +709,7 @@ describe("reply completion boundary", () => {
   it("still identifies a blocked parent as stranded without accepted review evidence", () => {
     const issues = [
       { id: "parent", companyId: "company", title: "parent", status: "blocked" },
-      { id: "child", parentId: "parent", companyId: "company", title: "child", status: "done", interactions: [] },
+      { id: "child", parentId: "parent", companyId: "company", title: "child", status: "complete", interactions: [] },
     ];
     expect(storyHasDurableAgentReviewContinuation(issues, "parent", "lead", [])).toBe(false);
   });

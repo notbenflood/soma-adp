@@ -25,7 +25,7 @@ describeDatabase("Git expiration eligibility", () => {
     const now = new Date(), old = new Date(now.getTime() - 3 * 86_400_000);
     await db.insert(companies).values({ id: companyId, name: "Eligibility", issuePrefix: `EL${companyId.slice(0, 6)}` });
     await db.insert(agents).values({ id: agentId, companyId, name: "Eligibility" });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Finished root", status: "done", completedAt: old });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Finished root", status: "complete", completedAt: old });
     const [workspace] = await db.insert(executionWorkspaces).values({ companyId, sourceIssueId: issueId,
       mode: "isolated_workspace", strategyType: "git_worktree", name: "Eligibility", cwd: `/tmp/eligibility-${companyId}` }).returning();
     await db.insert(heartbeatRuns).values({ companyId, agentId, status: "succeeded", finishedAt: old, contextSnapshot: { issueId } });
@@ -85,7 +85,7 @@ describeDatabase("Git expiration eligibility", () => {
       ...(route === "nativeIssueId" ? { nativeIssueId: f.issueId } : {}),
       contextSnapshot: route === "contextIssue" ? { issueId: f.issueId } : route === "contextTask" ? { taskId: f.issueId } : route === "contextWorkspace" ? { executionWorkspaceId: f.workspace.id } : null });
     if (route === "checkout") {
-      await db.insert(issues).values({ companyId: f.companyId, title: "Other finished consumer", status: "done", completedAt: f.old, executionWorkspaceId: f.workspace.id, checkoutRunId: runId });
+      await db.insert(issues).values({ companyId: f.companyId, title: "Other finished consumer", status: "complete", completedAt: f.old, executionWorkspaceId: f.workspace.id, checkoutRunId: runId });
     }
     expect(await f.eligible()).toBe(false);
     await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: f.old }).where(eq(heartbeatRuns.id, runId));

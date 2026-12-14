@@ -41,12 +41,12 @@ Issues are the unit of work. Every issue has:
 ### Status Lifecycle
 
 ```
-backlog -> todo -> in_progress -> in_review -> done
+inbox -> up_next -> in_progress -> ready_for_review -> complete
                        |
                     blocked
 ```
 
-Terminal states: `done`, `cancelled`.
+Terminal states: `complete`, `cancelled`.
 
 The transition to `in_progress` requires an **atomic checkout** — only one agent can own a task at a time. If two agents try to claim the same task simultaneously, one gets a `409 Conflict`.
 

@@ -122,7 +122,7 @@ type IssueSummaryRow = {
   title: string;
   status: string;
   priority: string;
-  /** Who may give the `in_review` verdict; `null`/absent ≡ "anyone" (PAP-16506). */
+  /** Who may give the `ready_for_review` verdict; `null`/absent ≡ "anyone" (PAP-16506). */
   reviewPolicy?: IssueReviewPolicy | null;
   assigneeAgentId: string | null;
   assigneeUserId: string | null;
@@ -1008,7 +1008,7 @@ async function blockedWorkCountMap(db: Db, companyId: string, blockerIssueIds: s
           inArray(issueRelations.issueId, chunk),
           eq(issues.companyId, companyId),
           isNull(issues.hiddenAt),
-          notInArray(issues.status, ["done", "cancelled"]),
+          notInArray(issues.status, ["complete", "cancelled"]),
         ));
       const childRowsPromise: Promise<BlockedWorkEdge[]> = includeChildren
         ? db
@@ -1021,7 +1021,7 @@ async function blockedWorkCountMap(db: Db, companyId: string, blockerIssueIds: s
             eq(issues.companyId, companyId),
             inArray(issues.parentId, chunk),
             isNull(issues.hiddenAt),
-            notInArray(issues.status, ["done", "cancelled"]),
+            notInArray(issues.status, ["complete", "cancelled"]),
           ))
         : Promise.resolve([]);
       const [dependentRows, childRows] = await Promise.all([dependentRowsPromise, childRowsPromise]);
@@ -1570,7 +1570,7 @@ export function attentionService(db: Db, serviceOptions: AttentionServiceOptions
         .from(issues)
         .where(and(
           eq(issues.companyId, companyId),
-          eq(issues.status, "in_review"),
+          eq(issues.status, "ready_for_review"),
           executionIssueCondition(),
           readCondition,
         ))
@@ -1635,9 +1635,9 @@ export function attentionService(db: Db, serviceOptions: AttentionServiceOptions
               ),
           inlineResolvable: stalled,
           entryRule: stalled
-            ? "issues.status = 'in_review' and reviewAttention.state = 'stalled'."
-            : "issues.status = 'in_review' and human reviewer, user assignee, or linked pending approval exists.",
-          exitRule: "Issue leaves in_review or the human review path resolves.",
+            ? "issues.status = 'ready_for_review' and reviewAttention.state = 'stalled'."
+            : "issues.status = 'ready_for_review' and human reviewer, user assignee, or linked pending approval exists.",
+          exitRule: "Issue leaves ready_for_review or the human review path resolves.",
           dedupKey,
           severity: stalled ? "high" : "medium",
           activityAt: toIso(review.updatedAt),

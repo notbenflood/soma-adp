@@ -43,7 +43,7 @@ export async function callProjectTool(input: {
       projectId: args.projectId, initialPlan: args.initialPlan,
       assigneeAgentId: args.assigneeActorId ?? input.agentId,
       parentId: input.conversation ? null : input.issueId,
-      status: Array.isArray(args.blockedByTaskIds) && args.blockedByTaskIds.length ? "blocked" : "todo",
+      status: Array.isArray(args.blockedByTaskIds) && args.blockedByTaskIds.length ? "blocked" : "up_next",
       blockedByIssueIds: args.blockedByTaskIds,
       idempotencyKey: `chat-handoff:${input.issueId}:${key}`,
     });

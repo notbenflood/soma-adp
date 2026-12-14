@@ -31,7 +31,7 @@ export type ImportAdjustment =
   | "clear_project_workspace"
   | "clear_goal"
   | "clear_author_agent"
-  | "coerce_in_progress_to_todo"
+  | "coerce_in_progress_to_up_next"
   | "clear_document_agent"
   | "clear_document_revision_agent"
   | "clear_attachment_agent";
@@ -381,7 +381,7 @@ export function buildWorktreeMergePlan(input: {
     clear_project_workspace: 0,
     clear_goal: 0,
     clear_author_agent: 0,
-    coerce_in_progress_to_todo: 0,
+    coerce_in_progress_to_up_next: 0,
     clear_document_agent: 0,
     clear_document_revision_agent: 0,
     clear_attachment_agent: 0,
@@ -492,9 +492,9 @@ export function buildWorktreeMergePlan(input: {
       && !targetAssigneeAgentId
       && !(issue.assigneeUserId && issue.assigneeUserId.trim().length > 0)
     ) {
-      targetStatus = "todo";
-      adjustments.push("coerce_in_progress_to_todo");
-      incrementAdjustment(adjustmentCounts, "coerce_in_progress_to_todo");
+      targetStatus = "up_next";
+      adjustments.push("coerce_in_progress_to_up_next");
+      incrementAdjustment(adjustmentCounts, "coerce_in_progress_to_up_next");
     }
 
     issuePlans.push({

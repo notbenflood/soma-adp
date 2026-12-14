@@ -13,8 +13,8 @@ interface QuotaBarProps {
 
 function fillColor(pct: number): string {
   if (pct > 90) return "bg-(--status-task-blocked)";
-  if (pct > 70) return "bg-(--status-task-todo)";
-  return "bg-(--status-task-done)";
+  if (pct > 70) return "bg-(--status-task-up_next)";
+  return "bg-(--status-task-complete)";
 }
 
 export function QuotaBar({

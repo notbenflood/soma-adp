@@ -37,7 +37,7 @@ export function assertChatHire(input: {
   expect(input.tasks.map(task => task.id).sort()).toEqual([...input.taskIds].sort());
   for (const id of input.taskIds) {
     const task = input.tasks.find(task => task.id === id)!;
-    expect(task).toMatchObject({ status: "done", assigneeAgentId: hired.id, parentId: null });
+    expect(task).toMatchObject({ status: "complete", assigneeAgentId: hired.id, parentId: null });
     expect(task.projectId).toBeTruthy();
     const runs = input.runs.filter(run => run.contextSnapshot?.issueId === id);
     expect(runs).toHaveLength(1);
@@ -77,7 +77,7 @@ export function assertCommittedSendRetry(input: {
 }) {
   expect(input.comments.filter(comment => comment.clientRequestId === input.clientRequestId).map(comment => comment.id)).toEqual([input.commentId]);
   expect(input.tasks.map(task => task.id)).toEqual([input.taskId]);
-  expect(input.tasks[0]).toMatchObject({ status: "backlog", parentId: null });
+  expect(input.tasks[0]).toMatchObject({ status: "inbox", parentId: null });
   expect(input.runs.filter(run => run.contextSnapshot?.issueId === input.taskId)).toHaveLength(0);
   const original = input.runs.filter(run => run.contextSnapshot?.wakeCommentId === input.commentId ||
     (Array.isArray(run.contextSnapshot?.wakeCommentIds) && run.contextSnapshot.wakeCommentIds.includes(input.commentId)));
@@ -174,7 +174,7 @@ export async function runChatHardeningFlow(context: {
     const reviewer = await api.post<Agent>(`${companyPath}/agents`, { ...config, name: `Riley Reviewer ${nonce}`, role: "engineer", reportsTo: f.agent.id });
     await turn(`Have ${reviewer.name} review the saved brief on ${source.identifier} against that task's saved plan, in one separate task in ${project.name}. Give the reviewer both source documents. They should save a JSON review document with planLaunchDay, briefLaunchDay, and a boolean consistent, then complete the review task. Preserve the source task and both documents.`, 3);
     const review = (await tasks()).find(task => task.id !== source.id)!;
-    expect(review).toMatchObject({ status: "done", assigneeAgentId: reviewer.id, parentId: null, projectId: project.id });
+    expect(review).toMatchObject({ status: "complete", assigneeAgentId: reviewer.id, parentId: null, projectId: project.id });
     const document = await output(review.id, "planLaunchDay");
     assertChatSourceReview(document.body, { planLaunchDay: "Tuesday", briefLaunchDay: "Wednesday" });
     expect((document as Document).createdByAgentId).toBe(reviewer.id);
@@ -192,7 +192,7 @@ export async function runChatHardeningFlow(context: {
   } else if (execution.task.id === "committed-send-retry") {
     const interception = await dropChatSendAcknowledgement(page, marker);
     try {
-      await sendChatMessage(page, `Create exactly one task titled Later ${nonce} in ${project.name}, assigned to yourself, in backlog. Save an initial plan containing ${marker}. Do not start it. Link the task here.`);
+      await sendChatMessage(page, `Create exactly one task titled Later ${nonce} in ${project.name}, assigned to yourself, in inbox. Save an initial plan containing ${marker}. Do not start it. Link the task here.`);
       const sent = await interception.committed;
       // The real agent completes the accepted request despite its lost HTTP ACK.
       await idle(1);
@@ -212,7 +212,7 @@ export async function runChatHardeningFlow(context: {
       assertCommittedSendRetry({ commentId: sent!.commentId, clientRequestId: String(sent!.data.clientRequestId),
         comments: await comments(), taskId: saved.id, tasks: await tasks(), runs: await allRuns(), chatId: context.issue().id });
       expect(await api.get(`/api/issues/${saved.id}/documents/plan`)).toEqual(plan);
-      expect(await latestReply()).toMatch(/backlog/i);
+      expect(await latestReply()).toMatch(/inbox/i);
       await input.evidence("chat-committed-send-retry.json", { commentId: sent!.commentId, task: saved, plan, runs: await allRuns() });
     } finally {
       await interception.dispose();

@@ -59,17 +59,17 @@ if (!support.supported) console.warn(`Skipping issue schedule Postgres tests: ${
   it("allows passive issue records only with the issue-scheduling host capability", async () => {
     const f = await seed();
     await db.insert(issues).values([
-      { companyId: f.companyId, title: "Planned task", status: "backlog", assigneeAgentId: f.agentId },
-      { companyId: f.companyId, title: "Unassigned task", status: "todo" },
+      { companyId: f.companyId, title: "Planned task", status: "inbox", assigneeAgentId: f.agentId },
+      { companyId: f.companyId, title: "Unassigned task", status: "up_next" },
       { companyId: f.companyId, title: "Explicitly blocked task", status: "blocked", assigneeAgentId: f.agentId },
-      { companyId: f.companyId, title: "Human review", status: "in_review", assigneeUserId: "fixture-user" },
+      { companyId: f.companyId, title: "Human review", status: "ready_for_review", assigneeUserId: "fixture-user" },
     ]);
     expect(await readScheduled()).toEqual(present);
     expect(await readIssueSchedules()).toEqual(none);
     expect(await db.select().from(issues)).toHaveLength(4);
   });
 
-  it.each(["todo", "in_progress", "in_review"])("retains an assigned %s task without a proved waiting path", async status => {
+  it.each(["up_next", "in_progress", "ready_for_review"])("retains an assigned %s task without a proved waiting path", async status => {
     const f = await seed();
     await db.insert(issues).values({ companyId: f.companyId, title: "Unfinished automated task", status, assigneeAgentId: f.agentId });
     expect(await readIssueSchedules()).toEqual(present);
@@ -140,7 +140,7 @@ if (!support.supported) console.warn(`Skipping issue schedule Postgres tests: ${
     "allows an untouched onboarding task, but retains it after %s activity", async activity => {
       const f = await seed();
       const [issue] = await db.insert(issues).values({ companyId: f.companyId, title: "First task",
-        status: "todo", assigneeAgentId: f.agentId, originKind: ONBOARDING_FIRST_TASK_ORIGIN_KIND }).returning();
+        status: "up_next", assigneeAgentId: f.agentId, originKind: ONBOARDING_FIRST_TASK_ORIGIN_KIND }).returning();
       await db.insert(issueComments).values({ companyId: f.companyId, issueId: issue!.id,
         authorType: "agent", authorAgentId: f.agentId, body: "Seeded greeting" });
       const [card] = await db.insert(issueThreadInteractions).values({ companyId: f.companyId,
@@ -162,13 +162,13 @@ if (!support.supported) console.warn(`Skipping issue schedule Postgres tests: ${
 
   it("keeps resolved dependency repair awake while allowing an unresolved blocked task", async () => {
     const f = await seed();
-    const [blocker] = await db.insert(issues).values({ companyId: f.companyId, title: "Unassigned blocker", status: "todo" }).returning();
+    const [blocker] = await db.insert(issues).values({ companyId: f.companyId, title: "Unassigned blocker", status: "up_next" }).returning();
     const [dependent] = await db.insert(issues).values({ companyId: f.companyId, title: "Waiting task", status: "blocked", assigneeAgentId: f.agentId }).returning();
     await db.insert(issueRelations).values({ companyId: f.companyId, issueId: blocker!.id, relatedIssueId: dependent!.id, type: "blocks" });
     expect(await readIssueSchedules()).toEqual(none);
     await db.update(issues).set({ status: "cancelled" }).where(eq(issues.id, blocker!.id));
     expect(await readIssueSchedules()).toEqual(none);
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, blocker!.id));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, blocker!.id));
     expect(await readIssueSchedules()).toEqual(present);
   });
 

@@ -140,7 +140,7 @@ describe("LCA narrative authority baseline", () => {
     expect(after.effect).toEqual(before.effect);
     expect(after.classification.continuationAttempt).toBe(2);
   });
-  it.each(["done", "blocked", "in_review", "cancelled"])(
+  it.each(["complete", "blocked", "ready_for_review", "cancelled"])(
     "LCA-01 LCA-04 real status %s changes admission with identical prose",
     (status) => {
       expect(continuation(legacyBase).effect.kind).toBe("enqueue");
@@ -216,16 +216,16 @@ const nativeBase: NativeInput = {
   priorIssueStatus: "in_progress",
 };
 const nativeStates: Array<[string, Partial<NativeInput>, string]> = [
-  ["LCA-01 complete", {}, "done"],
+  ["LCA-01 complete", {}, "complete"],
   [
     "LCA-04 approval",
     { governanceGate: { kind: "approval", id: "approval" } },
-    "in_review",
+    "ready_for_review",
   ],
   [
     "LCA-03 question",
     { governanceGate: { kind: "interaction", id: "question" } },
-    "in_review",
+    "ready_for_review",
   ],
   [
     "LCA-02 continue",
@@ -260,7 +260,7 @@ const nativeStates: Array<[string, Partial<NativeInput>, string]> = [
       }),
       reviewOwnerUserId: "owner",
     },
-    "in_review",
+    "ready_for_review",
   ],
   [
     "LCA-04 blocker",
@@ -307,7 +307,7 @@ const nativeStates: Array<[string, Partial<NativeInput>, string]> = [
   ],
   ["LCA-11 late failure", { terminalState: "failed" }, "in_progress"],
   ["LCA-10 stopped", { terminalState: "cancelled" }, "in_progress"],
-  ["LCA-12 already closed", { priorIssueStatus: "done" }, "done"],
+  ["LCA-12 already closed", { priorIssueStatus: "complete" }, "complete"],
   [
     "LCA-09 missing evidence",
     {
@@ -356,8 +356,8 @@ describe("LCA native authority pairs", () => {
         ...nativeBase,
         governanceGate: { kind: "approval", id: "approval" },
       }).toStatus,
-    ).toBe("in_review");
-    expect(arbitrateNativeStatus(nativeBase).toStatus).toBe("done");
+    ).toBe("ready_for_review");
+    expect(arbitrateNativeStatus(nativeBase).toStatus).toBe("complete");
   });
   it("LCA-02 explicit continuation changes effects with identical prose", () => {
     const done = arbitrateNativeStatus(nativeBase);

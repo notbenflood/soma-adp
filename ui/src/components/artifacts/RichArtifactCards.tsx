@@ -138,7 +138,7 @@ function Diff({ additions, deletions, filesChanged }: DiffProps) {
   return (
     <div className="flex flex-wrap gap-2 font-mono text-xs">
       {additions != null && (
-        <span className="text-(--status-task-icon-done)">
+        <span className="text-(--status-task-icon-complete)">
           +{additions.toLocaleString("en-US")}
         </span>
       )}
@@ -201,7 +201,7 @@ export function PullRequestCard(props: PullRequestCardProps) {
     unknown: CircleHelp,
   }[checks];
   const checkTone = {
-    passed: "text-(--status-task-icon-done)",
+    passed: "text-(--status-task-icon-complete)",
     pending: "text-muted-foreground",
     failed: "text-(--status-task-icon-blocked)",
     unknown: "text-muted-foreground",
@@ -218,7 +218,7 @@ export function PullRequestCard(props: PullRequestCardProps) {
             variant="outline"
             className={
               state === "merged"
-                ? "text-(--status-task-icon-done)"
+                ? "text-(--status-task-icon-complete)"
                 : "text-muted-foreground"
             }
           >

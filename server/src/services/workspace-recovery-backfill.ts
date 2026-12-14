@@ -63,7 +63,7 @@ export async function adoptHistoricalWorkspaceRecoveries(db: Db) {
       fingerprint: `retained-source:${run.id}`,
       // A maintenance record may retain a no-replay obligation without stealing
       // the current task's active approval/user-action owner.
-      status: active || ["done", "cancelled"].includes(issue.status) ? "resolved" : "active",
+      status: active || ["complete", "cancelled"].includes(issue.status) ? "resolved" : "active",
       outcome: active ? "blocked" : null,
       nextAction: "Paperclip owns preservation of this historical source.",
       evidence: { runId: run.id, workspaceRestoreRecovery: current.resultJson?.workspaceRestoreRecovery,
@@ -96,7 +96,7 @@ export async function historicalRecoveryCounts(db: Db, companyId: string) {
       and w.status in ('coalesced', 'completed') and w.requested_by_actor_type = 'user'))::int`,
     awaitingRetry: sql<number>`count(*) filter (where ${issueRecoveryActions.evidence}#>>'{systemRecovery,state}' = 'complete'
       and exists (select 1 from ${issues} i where i.id = ${issueRecoveryActions.sourceIssueId}
-        and i.company_id = ${issueRecoveryActions.companyId} and i.status not in ('done', 'cancelled')
+        and i.company_id = ${issueRecoveryActions.companyId} and i.status not in ('complete', 'cancelled')
         and i.execution_run_id is null)
       and not exists (select 1 from ${agentWakeupRequests} w where w.company_id = ${issueRecoveryActions.companyId}
         and w.payload->>'issueId' = ${issueRecoveryActions.sourceIssueId}::text and w.status = 'deferred_issue_execution')

@@ -69,7 +69,7 @@ For a dev blog, upsert a child case with `parentCaseId` set to the release case:
   "caseType": "blog_post",
   "key": "paperclip-release:vYYYY.MDD.P:blog-post",
   "title": "Paperclip vYYYY.MDD.P launch post",
-  "status": "in_review",
+  "status": "ready_for_review",
   "parentCaseId": "<release-case-id>",
   "fields": {
     "schema_version": 1,
@@ -94,7 +94,7 @@ For social output, upsert a sibling child case:
   "caseType": "tweet_storm",
   "key": "paperclip-release:vYYYY.MDD.P:tweet-storm",
   "title": "Paperclip vYYYY.MDD.P tweet storm",
-  "status": "in_review",
+  "status": "ready_for_review",
   "parentCaseId": "<release-case-id>",
   "fields": {
     "schema_version": 1,

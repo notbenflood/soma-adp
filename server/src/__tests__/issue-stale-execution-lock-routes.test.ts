@@ -181,13 +181,13 @@ describeEmbeddedPostgres("stale issue execution lock routes", () => {
   });
 
   it.each([
-    { status: "done" as const, title: "Done release preserves owner", completedAt: new Date() },
+    { status: "complete" as const, title: "Done release preserves owner", completedAt: new Date() },
     { status: "cancelled" as const, title: "Cancelled release preserves owner", cancelledAt: new Date() },
-    { status: "in_review" as const, title: "In review release preserves status" },
+    { status: "ready_for_review" as const, title: "In review release preserves status" },
     { status: "blocked" as const, title: "Blocked release preserves status" },
-    { status: "backlog" as const, title: "Backlog release preserves status" },
-    { status: "todo" as const, title: "Todo release preserves status" },
-    { status: "in_progress" as const, title: "Active release requeues work", expectedStatus: "todo" },
+    { status: "inbox" as const, title: "Inbox release preserves status" },
+    { status: "up_next" as const, title: "Up Next release preserves status" },
+    { status: "in_progress" as const, title: "Active release requeues work", expectedStatus: "up_next" },
   ])(
     "$title and clears execution locks",
     async ({ status, title, completedAt, cancelledAt, expectedStatus = status }) => {
@@ -290,7 +290,7 @@ describeEmbeddedPostgres("stale issue execution lock routes", () => {
       .where(eq(issues.id, issueId))
       .then((rows) => rows[0]);
     expect(row).toEqual({
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
       checkoutRunId: null,
       executionRunId: null,
@@ -407,7 +407,7 @@ describeEmbeddedPostgres("stale issue execution lock routes", () => {
       .post(`/api/issues/${issueId}/checkout`)
       .send({
         agentId,
-        expectedStatuses: ["todo", "backlog", "blocked", "in_review"],
+        expectedStatuses: ["up_next", "inbox", "blocked", "ready_for_review"],
       });
 
     expect(res.status, JSON.stringify(res.body)).toBe(409);
@@ -543,7 +543,7 @@ describeEmbeddedPostgres("stale issue execution lock routes", () => {
       title: "Stale checkout lock after reassignment",
       // Status off in_progress + checkoutRunId still set — adoptStaleCheckoutRun
       // cannot recover from this; only clearCheckoutRunIfTerminal can.
-      status: "todo",
+      status: "up_next",
       priority: "high",
       assigneeAgentId: otherAgentId,
       checkoutRunId: failedRunId,
@@ -556,7 +556,7 @@ describeEmbeddedPostgres("stale issue execution lock routes", () => {
       .post(`/api/issues/${issueId}/checkout`)
       .send({
         agentId: otherAgentId,
-        expectedStatuses: ["todo", "backlog", "blocked", "in_review"],
+        expectedStatuses: ["up_next", "inbox", "blocked", "ready_for_review"],
       });
 
     expect(res.status, JSON.stringify(res.body)).toBe(200);

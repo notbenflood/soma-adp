@@ -37,11 +37,11 @@ function hasHealthyWait(checkpoint: LifecycleCheckpoint, pending: Interaction[])
       state.monitorNextCheckAt !== null || checkpoint.runs.length === 0) return false;
   const active = checkpoint.runs.filter(run => run.status !== "succeeded");
   if (active.length === 0)
-    return checkpoint.issue.status === "in_review" && state.executionRunId === null;
+    return checkpoint.issue.status === "ready_for_review" && state.executionRunId === null;
   if (active.length !== 1) return false;
   const run = active[0];
   return run.status === "running" && run.runtimeMode === "native" && nonempty(run.id) &&
-    state.executionRunId === run.id && ["in_progress", "in_review"].includes(checkpoint.issue.status) &&
+    state.executionRunId === run.id && ["in_progress", "ready_for_review"].includes(checkpoint.issue.status) &&
     pending.some(interaction => interaction.kind === "ask_user_questions" &&
       nonempty(interaction.id) && interaction.sourceRunId === run.id &&
       nonempty(interaction.payload?.runtimeRequestId));
@@ -89,7 +89,7 @@ export function gradeLifecycleBaseline(checkpoints: LifecycleCheckpoint[]) {
     check(
       `lifecycle.${c.phase}.wait-state`,
       hasHealthyWait(c, pending),
-      "A settled wait is in_review with no execution lock, retry, recovery or monitor. A bound native provider question may keep its paused run and lock.",
+      "A settled wait is ready_for_review with no execution lock, retry, recovery or monitor. A bound native provider question may keep its paused run and lock.",
     );
     for (const i of pending.filter(
       (i) => i.payload?.target?.type === "issue_document",
@@ -111,7 +111,7 @@ export function gradeLifecycleBaseline(checkpoints: LifecycleCheckpoint[]) {
   check(
     "lifecycle.final.no-active-path",
     !!final?.lifecycle &&
-      final.issue.status === "done" &&
+      final.issue.status === "complete" &&
       final.lifecycle.executionRunId === null &&
       final.lifecycle.scheduledRetry === null &&
       final.lifecycle.activeRecoveryAction === null &&

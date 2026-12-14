@@ -2,7 +2,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { Link } from "@/lib/router";
 import { timeAgo } from "../lib/timeAgo";
 import { cn } from "../lib/utils";
-import { deriveProjectUrlKey, type ActivityEvent, type Agent } from "@soma-adp/shared";
+import { deriveProjectUrlKey, issueStatusLabel, type ActivityEvent, type Agent } from "@soma-adp/shared";
 import { issueStatusIcon, issueStatusIconDefault } from "../lib/status-colors";
 import {
   FileText,
@@ -46,8 +46,7 @@ function formatVerb(
       return "opened";
     case "issue.updated": {
       const status = details?.status;
-      if (status === "in_review" && details?.externalConversationState === "waiting") return "moved to idle";
-      if (typeof status === "string") return `moved to ${humanize(status)}`;
+      if (typeof status === "string") return `moved to ${issueStatusLabel(status)}`;
       const priority = details?.priority;
       if (typeof priority === "string") return `set priority to ${humanize(priority)} on`;
       return "updated";
@@ -139,21 +138,21 @@ function deriveTaskStatus(
 ): string | null {
   switch (action) {
     case "issue.created":
-      return "todo";
+      return "up_next";
     case "issue.updated": {
       const status = details?.status;
-      if (status === "in_review" && details?.externalConversationState === "waiting") return "idle";
+      if (status === "ready_for_review" && details?.externalConversationState === "waiting") return "idle";
       return typeof status === "string" ? status : null;
     }
     case "issue.document_created":
     case "issue.document_updated":
       return "in_progress";
     case "issue.work_product_created":
-      return "in_review";
+      return "ready_for_review";
     case "approval.created":
-      return "in_review";
+      return "ready_for_review";
     case "approval.approved":
-      return "done";
+      return "complete";
     case "approval.rejected":
     case "approval.revision_requested":
       return "blocked";
@@ -233,7 +232,7 @@ function getIconSpec(
 
   // Generic issue lifecycle → StatusCircle with event-derived status
   if (event.entityType === "issue") {
-    const status = deriveTaskStatus(action, details) ?? "backlog";
+    const status = deriveTaskStatus(action, details) ?? "inbox";
     return { kind: "status-circle", status };
   }
 
@@ -246,7 +245,7 @@ function getIconSpec(
 
 function StatusCircle({ status }: { status: string }) {
   const colorClass = issueStatusIcon[status] ?? issueStatusIconDefault;
-  const isFilled = status === "done";
+  const isFilled = status === "complete";
   return (
     <span className={cn("relative inline-flex h-4 w-4 shrink-0 rounded-full border-2", colorClass)}>
       {isFilled && <span className="absolute inset-0 m-auto h-2 w-2 rounded-full bg-current" />}

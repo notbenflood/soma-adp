@@ -332,7 +332,7 @@ function createIssue(overrides: Partial<Issue> = {}): Issue {
     parentId: null,
     title: "Routine execution issue",
     description: null,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     reviewPolicy: null,
     assigneeAgentId: "agent-1",

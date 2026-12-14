@@ -89,7 +89,7 @@ export async function retainBacklogHumanAssignment(
   issue: { id: string; companyId: string; assigneeAgentId: string | null; status: string; statusVersion: number },
   actor: { actorType: string; actorId: string },
 ) {
-  if (actor.actorType !== "user" || !actor.actorId.trim() || issue.status !== "backlog" || !issue.assigneeAgentId) return;
+  if (actor.actorType !== "user" || !actor.actorId.trim() || issue.status !== "inbox" || !issue.assigneeAgentId) return;
   await db.transaction(async (tx) => {
     // A delayed callback for an older task revision cannot revive direction.
     const [current] = await tx.select({ id: issues.id }).from(issues).where(and(

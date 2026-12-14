@@ -14,22 +14,22 @@ let database:Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>,db:Re
 const companyId=randomUUID(),agentId=randomUUID();
 beforeAll(async()=>{database=await startEmbeddedPostgresTestDatabase("task-status-");db=createDb(database.connectionString);await db.insert(companies).values({id:companyId,name:"Fixture",issuePrefix:"REC"});await db.insert(agents).values({id:agentId,companyId,name:"Worker",role:"worker",adapterType:"claude_local"});await db.insert(authUsers).values({id:"fixture-user",name:"Fixture",email:"fixture@example.invalid",createdAt:new Date(),updatedAt:new Date()});await db.insert(companyMemberships).values({companyId,principalId:"fixture-user",principalType:"user",membershipRole:"operator",status:"active"});},90000);
 afterAll(async()=>{await db?.$client.end({timeout:0});await database?.cleanup();});
-async function task(status="todo",parentId:string|null=null){const id=randomUUID();await db.insert(issues).values({id,companyId,title:"Fixture",status,parentId,responsibleUserId:"fixture-user"});return id;}
-async function reviewTask(status = "in_review") {
+async function task(status="up_next",parentId:string|null=null){const id=randomUUID();await db.insert(issues).values({id,companyId,title:"Fixture",status,parentId,responsibleUserId:"fixture-user"});return id;}
+async function reviewTask(status = "ready_for_review") {
  const id = await task(status);
  await db.update(issues).set({ assigneeAgentId: agentId }).where(eq(issues.id, id));
  return id;
 }
 async function status(id:string){return (await db.select().from(issues).where(eq(issues.id,id)))[0]!.status;}
 it("tracks actual running descendants across terminal intermediates and returns inactive work to Up Next",async()=>{
- const root=await task("in_progress"),middle=await task("done",root),child=await task("todo",middle);
+ const root=await task("in_progress"),middle=await task("complete",root),child=await task("up_next",middle);
  const runId=randomUUID();await db.insert(heartbeatRuns).values({id:runId,companyId,agentId,issueId:child,status:"running"});
  await reconcileTaskStatus(db,companyId,child);expect(await status(root)).toBe("in_progress");
  await db.update(heartbeatRuns).set({status:"succeeded"}).where(eq(heartbeatRuns.id,runId));
- await reconcileTaskStatus(db,companyId,child);expect(await status(root)).toBe("todo");expect(await status(middle)).toBe("done");
+ await reconcileTaskStatus(db,companyId,child);expect(await status(root)).toBe("up_next");expect(await status(middle)).toBe("complete");
 });
 it("active child work keeps the parent working while a question is pending",async()=>{
- const root=await task(),child=await task("todo",root),runId=randomUUID(),card=randomUUID();
+ const root=await task(),child=await task("up_next",root),runId=randomUUID(),card=randomUUID();
  await db.insert(heartbeatRuns).values({id:runId,companyId,agentId,issueId:child,status:"running"});
  await db.insert(issueThreadInteractions).values({id:card,companyId,issueId:child,kind:"ask_user_questions",payload:{version:1,questions:[]},addresseeUserId:"fixture-user"});
  await reconcileTaskStatus(db,companyId,root);expect(await status(root)).toBe("in_progress");expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id,runId)))[0]!.status).toBe("running");
@@ -37,9 +37,9 @@ it("active child work keeps the parent working while a question is pending",asyn
  await reconcileTaskStatus(db,companyId,root);expect(await status(root)).toBe("in_progress");
 });
 it("preserves user Inbox and explicit terminal status",()=>{
- for(const status of ["backlog","done","cancelled"])expect(reconciledTaskStatus({status,active:true,humanInput:true,agentReview:false})).toBe(status);
- expect(reconciledTaskStatus({status:"in_review",active:false,humanInput:false,agentReview:false})).toBe("todo");
- expect(reconciledTaskStatus({status:"todo",active:false,humanInput:false,agentReview:false,ready:true})).toBe("in_review");
+ for(const status of ["inbox","complete","cancelled"])expect(reconciledTaskStatus({status,active:true,humanInput:true,agentReview:false})).toBe(status);
+ expect(reconciledTaskStatus({status:"ready_for_review",active:false,humanInput:false,agentReview:false})).toBe("up_next");
+ expect(reconciledTaskStatus({status:"up_next",active:false,humanInput:false,agentReview:false,ready:true})).toBe("ready_for_review");
 });
 it("parent relay repeats once per blocked cycle, never duplicates same cycle",async()=>{
  const root=await task(),child=await task("blocked",root),svc=issueService(db);
@@ -77,7 +77,7 @@ it("retires legacy completion cards while preserving review and unrelated confir
   const [plan] = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, planCardId));
   expect(plan.status).toBe("pending");
   await reconcileTaskStatus(db, companyId, id);
-  expect(await status(id)).toBe("in_review");
+  expect(await status(id)).toBe("ready_for_review");
   const reviewAttention = await issueService(db).listReviewAttention(companyId, [await row(id)]);
   expect(reviewAttention.get(id)?.state).toBe("none");
   expect(await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, id)))
@@ -88,32 +88,32 @@ it("retires legacy completion cards while preserving review and unrelated confir
   expect(await issueThreadInteractionService(db).listForIssue(id)).toEqual([
     expect.objectContaining({ status: "accepted" }),
   ]);
-  await issueService(db).update(id, { status: "todo" });
+  await issueService(db).update(id, { status: "up_next" });
   await reconcileTaskStatus(db, companyId, id);
-  expect(await status(id)).toBe("todo");
+  expect(await status(id)).toBe("up_next");
 });
 
 it("refuses to complete tasks with unfinished children", async () => {
   const id = await reviewTask();
-  await task("todo", id);
+  await task("up_next", id);
   await expect(assertNoUnfinishedDescendants(db, companyId, id)).rejects.toThrow(/child work/);
 });
 
 it.each(["running", "queued"])("refuses manual completion with a %s descendant run", async runStatus => {
   const id = await reviewTask();
-  const child = await task("done", id);
+  const child = await task("complete", id);
   await db.insert(heartbeatRuns).values({ companyId, agentId, issueId: child, status: runStatus });
   await expect(assertTaskCompletionAllowed(db, companyId, id)).rejects.toThrow();
-  expect(await status(id)).toBe("in_review");
+  expect(await status(id)).toBe("ready_for_review");
 });
 
 it("prevents agent Inbox creation and checkout while defaulting new agent work to Up Next",async()=>{
  const svc=issueService(db);
- await expect(svc.create(companyId,{title:"Agent Inbox",createdByAgentId:agentId,status:"backlog"})).rejects.toThrow("Agents cannot create Inbox ideas");
- const created=await svc.create(companyId,{title:"Agent assigned work",createdByAgentId:agentId});expect(created.status).toBe("todo");
- const id=await task("backlog");
- await expect(svc.checkout(id,agentId,["backlog"],null)).rejects.toThrow("Promote Inbox work");
- expect(await status(id)).toBe("backlog");
+ await expect(svc.create(companyId,{title:"Agent Inbox",createdByAgentId:agentId,status:"inbox"})).rejects.toThrow("Agents cannot create Inbox ideas");
+ const created=await svc.create(companyId,{title:"Agent assigned work",createdByAgentId:agentId});expect(created.status).toBe("up_next");
+ const id=await task("inbox");
+ await expect(svc.checkout(id,agentId,["inbox"],null)).rejects.toThrow("Promote Inbox work");
+ expect(await status(id)).toBe("inbox");
 });
 
 it("retains a validated human unblock action and relays it to the parent",async()=>{
@@ -123,7 +123,7 @@ it("retains a validated human unblock action and relays it to the parent",async(
  expect(await status(child)).toBe("blocked");expect(await status(root)).toBe("blocked");
  await db.update(issues).set({unblockDescriptor:{owner:{agentId},action:"Repair the fixture"}}).where(eq(issues.id,child));
  await reconcileTaskStatus(db,companyId,child);
- expect(await status(child)).toBe("todo");expect(await status(root)).toBe("todo");
+ expect(await status(child)).toBe("up_next");expect(await status(root)).toBe("up_next");
 });
 
 it("allows explicit completion of inactive work while preserving archive and live-run gates",async()=>{
@@ -136,42 +136,42 @@ it("allows explicit completion of inactive work while preserving archive and liv
 });
 
 it("keeps a delivered conversation waiting for the next user turn", async()=>{
- const id=await task("in_review");
+ const id=await task("ready_for_review");
  await db.update(issues).set({conversationAgentId:agentId,assigneeAgentId:agentId,conversationUserId:"fixture-user",conversationState:"waiting"}).where(eq(issues.id,id));
- await reconcileTaskStatus(db,companyId,id);expect(await status(id)).toBe("in_review");
+ await reconcileTaskStatus(db,companyId,id);expect(await status(id)).toBe("ready_for_review");
  await db.update(issues).set({conversationState:"active"}).where(eq(issues.id,id));
  // Conversation lifecycle owns its status; work-task reconciliation must not reset it.
- await reconcileTaskStatus(db,companyId,id);expect(await status(id)).toBe("in_review");
+ await reconcileTaskStatus(db,companyId,id);expect(await status(id)).toBe("ready_for_review");
 });
 it("keeps human-owned recovery blocked and returns resolved recovery to Up Next",async()=>{
  const root=await task(),child=await task("blocked",root),recoveryId=randomUUID();
  await db.insert(issueRecoveryActions).values({id:recoveryId,companyId,sourceIssueId:child,kind:"workspace_validation",cause:"workspace_validation_failed",fingerprint:recoveryId,ownerType:"board",nextAction:"Choose the correct branch"});
  await reconcileTaskStatus(db,companyId,child);expect(await status(child)).toBe("blocked");expect(await status(root)).toBe("blocked");
  await db.update(issueRecoveryActions).set({status:"resolved"}).where(eq(issueRecoveryActions.id,recoveryId));
- await reconcileTaskStatus(db,companyId,child);expect(await status(child)).toBe("todo");expect(await status(root)).toBe("todo");
+ await reconcileTaskStatus(db,companyId,child);expect(await status(child)).toBe("up_next");expect(await status(root)).toBe("up_next");
 });
 
 it("does not let idle external chat override human attention, actual execution or explicit review",()=>{
  const idle={status:"in_progress",humanInput:false,active:false,agentReview:false,externalWait:true};
  expect(reconciledTaskStatus(idle)).toBe("in_progress");
  expect(reconciledTaskStatus({...idle,humanInput:true})).toBe("blocked");
- expect(reconciledTaskStatus({...idle,status:"in_review",active:true})).toBe("in_progress");
- expect(reconciledTaskStatus({...idle,ready:true})).toBe("in_review");
- expect(reconciledTaskStatus({...idle,status:"in_review",agentReview:true})).toBe("todo");
+ expect(reconciledTaskStatus({...idle,status:"ready_for_review",active:true})).toBe("in_progress");
+ expect(reconciledTaskStatus({...idle,ready:true})).toBe("ready_for_review");
+ expect(reconciledTaskStatus({...idle,status:"ready_for_review",agentReview:true})).toBe("up_next");
 });
 
-it.each(["done", "cancelled"])("clears timer and claim fields when a monitored task becomes %s",async(nextStatus)=>{
- const id=await task("in_review"),nextCheck=new Date(Date.now()+60000);
+it.each(["complete", "cancelled"])("clears timer and claim fields when a monitored task becomes %s",async(nextStatus)=>{
+ const id=await task("ready_for_review"),nextCheck=new Date(Date.now()+60000);
  await db.update(issues).set({monitorNextCheckAt:nextCheck,monitorWakeRequestedAt:new Date(),monitorAttemptCount:2,monitorNotes:"Retained history"}).where(eq(issues.id,id));
  await issueService(db).update(id,{status:nextStatus,monitorNextCheckAt:nextCheck});
  const [row]=await db.select().from(issues).where(eq(issues.id,id));
  expect(row).toMatchObject({status:nextStatus,monitorNextCheckAt:null,monitorWakeRequestedAt:null,monitorAttemptCount:2,monitorNotes:"Retained history"});
 });
 it("retains a usable scheduled review and preserves the schedule on ordinary edits",async()=>{
- const id=await task("in_review"),nextCheck=new Date(Date.now()+60000);
+ const id=await task("ready_for_review"),nextCheck=new Date(Date.now()+60000);
  await db.update(issues).set({assigneeAgentId:agentId,monitorNextCheckAt:nextCheck}).where(eq(issues.id,id));
  await issueService(db).update(id,{title:"Still waiting for the check"});
- await reconcileTaskStatus(db,companyId,id);expect(await status(id)).toBe("in_review");
+ await reconcileTaskStatus(db,companyId,id);expect(await status(id)).toBe("ready_for_review");
  const [row]=await db.select().from(issues).where(eq(issues.id,id));expect(row.monitorNextCheckAt).toEqual(nextCheck);
 });
 
@@ -200,7 +200,7 @@ it("projects only validated review classification and retains real monitor, inte
 });
 it("does not recover stale lineage over newer work, explicit disposition or human ownership",async()=>{
  const f=await reviewRepairFixture();
- for(const nextStatus of ["todo","blocked","done","cancelled"])expect(await hasNormalizedReviewRecoveryLineage(db,f.run,{...f.row,status:nextStatus})).toBe(false);
+ for(const nextStatus of ["up_next","blocked","complete","cancelled"])expect(await hasNormalizedReviewRecoveryLineage(db,f.run,{...f.row,status:nextStatus})).toBe(false);
  expect(await hasNormalizedReviewRecoveryLineage(db,f.run,{...f.row,assigneeUserId:"fixture-user"})).toBe(false);
  await db.insert(activityLog).values({companyId,actorType:"user",actorId:"fixture-user",action:"issue.updated",entityType:"issue",entityId:f.id,details:{status:"in_progress"}});
  expect(await hasNormalizedReviewRecoveryLineage(db,f.run,f.row)).toBe(false);
@@ -217,7 +217,7 @@ it.each(["running","queued","scheduled_retry"])("rejects a stale terminal caller
 
 
 it.each(["awaiting_release", "pending_dispatch"] as const)("preserves an accepted %s case handoff's task version while ordinary status repair runs",async(state)=>{
- const id=await task(state==="awaiting_release" ? "in_progress" : "todo"),caseId=randomUUID(),handoffId=randomUUID();
+ const id=await task(state==="awaiting_release" ? "in_progress" : "up_next"),caseId=randomUUID(),handoffId=randomUUID();
  await db.update(issues).set({assigneeAgentId:agentId}).where(eq(issues.id,id));
  const [before]=await db.select().from(issues).where(eq(issues.id,id));
  await db.insert(cases).values({id:caseId,companyId,workIssueId:id,caseNumber:state==="awaiting_release"?1001:1002,

@@ -66,10 +66,10 @@ describe.skipIf(!support.supported)("workspace history real process journey", ()
       membershipRole: "member", status: "active" });
     await db.insert(issues).values({ id: privateIssueId, companyId, title: "Private historical source task",
       description: "PRIVATE_HISTORY_DESCRIPTION", visibility: "private", privacyRootIssueId: privateIssueId,
-      responsibleUserId: privateUserId, status: "done" });
+      responsibleUserId: privateUserId, status: "complete" });
     await db.insert(executionWorkspaces).values({ companyId, sourceIssueId: privateIssueId,
       name: "PRIVATE_HISTORY_WORKSPACE", cwd: sourceCwd, mode: "shared_workspace", strategyType: "project_primary" });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Write a result using selected source", status: "todo",
+    await db.insert(issues).values({ id: issueId, companyId, title: "Write a result using selected source", status: "up_next",
       assigneeAgentId: agentId, responsibleUserId: userId, projectId, projectWorkspaceId: sourceId,
       executionWorkspaceSettings: { mode: "shared_workspace" }, workspaceSelection: { version: 1, source: "explicit", selection: {
         kind: "configured_source", projectWorkspaceId: sourceId, mode: "shared",
@@ -99,7 +99,7 @@ describe.skipIf(!support.supported)("workspace history real process journey", ()
         expect(processCwd).not.toBeNull();
         expect(await readFile(path.join(processCwd!, "journey-result.txt"), "utf8")).toContain(run!.id);
       }, { timeout: 25_000 });
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
       await writeFile(path.join(processCwd!, `.journey-release-${run!.id}`), "settled");
       await vi.waitFor(async () => {
         const completed = await heartbeat.getRun(run!.id);
@@ -125,7 +125,7 @@ describe.skipIf(!support.supported)("workspace history real process journey", ()
     const history = await request(app).get(`/api/issues/${privateIssueId}`);
     expect(history.status).toBe(200);
     expect(history.body.description).toBe("PRIVATE_HISTORY_DESCRIPTION");
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
     const second = await runTask();
     const [reused] = await db.select().from(issues).where(eq(issues.id, issueId));
     expect(reused.executionWorkspaceId).toBe(workspace.id);

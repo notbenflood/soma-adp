@@ -222,7 +222,7 @@ describe("execution environment route guards", () => {
       id: "project-1",
       companyId: "company-1",
       name: "Sandboxed Project",
-      status: "backlog",
+      status: "inbox",
     });
     const app = createProjectApp();
 
@@ -245,7 +245,7 @@ describe("execution environment route guards", () => {
       id: "project-1",
       companyId: "company-1",
       name: "Sandboxed Project",
-      status: "backlog",
+      status: "inbox",
       archivedAt: null,
     });
     mockEnvironmentService.getById.mockResolvedValue({
@@ -258,7 +258,7 @@ describe("execution environment route guards", () => {
       id: "project-1",
       companyId: "company-1",
       name: "Sandboxed Project",
-      status: "backlog",
+      status: "inbox",
     });
     const app = createProjectApp();
 
@@ -286,7 +286,7 @@ describe("execution environment route guards", () => {
       id: "issue-1",
       companyId: "company-1",
       title: "Sandboxed Issue",
-      status: "todo",
+      status: "up_next",
       identifier: "PAPA-999",
     });
     const app = createIssueApp();
@@ -361,7 +361,7 @@ describe("execution environment route guards", () => {
       id: "issue-1",
       companyId: "company-1",
       title: "Plugin Sandbox Issue",
-      status: "todo",
+      status: "up_next",
       identifier: "PAPA-999",
     });
     const app = createIssueApp();
@@ -383,7 +383,7 @@ describe("execution environment route guards", () => {
     mockIssueService.getById.mockResolvedValue({
       id: "issue-1",
       companyId: "company-1",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: null,
       assigneeUserId: null,
       createdByUserId: null,
@@ -398,7 +398,7 @@ describe("execution environment route guards", () => {
     mockIssueService.update.mockResolvedValue({
       id: "issue-1",
       companyId: "company-1",
-      status: "todo",
+      status: "up_next",
       identifier: "PAPA-999",
     });
     const app = createIssueApp();

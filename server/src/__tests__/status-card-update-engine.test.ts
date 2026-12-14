@@ -16,13 +16,13 @@ describe("status card update engine", () => {
 
   it("retains non-terminal and terminal status transitions plus membership changes", () => {
     const changes = diffStatusCardFingerprint({
-      churn: { status: "todo", updatedAt: "2026-07-23T10:00:00.000Z", identifier: "PAP-1", title: "Churn" },
+      churn: { status: "up_next", updatedAt: "2026-07-23T10:00:00.000Z", identifier: "PAP-1", title: "Churn" },
       done: { status: "in_progress", updatedAt: "2026-07-23T10:00:00.000Z", identifier: "PAP-2", title: "Done" },
       removed: { status: "blocked", updatedAt: "2026-07-23T10:00:00.000Z", identifier: "PAP-3", title: "Removed" },
     }, {
       churn: { status: "in_progress", updatedAt: "2026-07-23T10:01:00.000Z", identifier: "PAP-1", title: "Churn" },
-      done: { status: "done", updatedAt: "2026-07-23T10:01:00.000Z", identifier: "PAP-2", title: "Done" },
-      added: { status: "todo", updatedAt: "2026-07-23T10:01:00.000Z", identifier: "PAP-4", title: "Added" },
+      done: { status: "complete", updatedAt: "2026-07-23T10:01:00.000Z", identifier: "PAP-2", title: "Done" },
+      added: { status: "up_next", updatedAt: "2026-07-23T10:01:00.000Z", identifier: "PAP-4", title: "Added" },
     });
 
     expect(filterStatusCardChanges(changes, defaultPolicy).map((change) => [change.identifier, change.changeKind])).toEqual([
@@ -38,7 +38,7 @@ describe("status card update engine", () => {
       issue: { status: "in_progress", updatedAt: "2026-07-23T10:00:00.000Z", latestHumanCommentAt: null, identifier: "PAP-5", title: "Commented" },
     };
     const current = {
-      issue: { status: "done", updatedAt: "2026-07-23T10:01:00.000Z", latestHumanCommentAt: "2026-07-23T10:01:00.000Z", identifier: "PAP-5", title: "Commented" },
+      issue: { status: "complete", updatedAt: "2026-07-23T10:01:00.000Z", latestHumanCommentAt: "2026-07-23T10:01:00.000Z", identifier: "PAP-5", title: "Commented" },
     };
     const changes = diffStatusCardFingerprint(previous, current);
     expect(changes.map((change) => change.changeKind)).toEqual(["status", "human_comment"]);
@@ -51,8 +51,8 @@ describe("status card update engine", () => {
   });
 
   it("changes the pending signature when equal-sized change sets are replaced", () => {
-    const first = [{ issueId: "one", identifier: "PAP-1", title: "One", from: "todo", to: "done", changeKind: "status" as const }];
-    const second = [{ issueId: "two", identifier: "PAP-2", title: "Two", from: "todo", to: "done", changeKind: "status" as const }];
+    const first = [{ issueId: "one", identifier: "PAP-1", title: "One", from: "up_next", to: "complete", changeKind: "status" as const }];
+    const second = [{ issueId: "two", identifier: "PAP-2", title: "Two", from: "up_next", to: "complete", changeKind: "status" as const }];
     expect(statusCardChangesHash(first)).not.toBe(statusCardChangesHash(second));
   });
 

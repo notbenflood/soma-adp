@@ -34,7 +34,7 @@ it.each([false, true])("accepts production loss with distinct fallback=%s withou
 });
 it.each([
   ["wrong issue disposition", (f: ReturnType<typeof fixture>) => { f.state.issue.status = "in_progress"; }],
-  ["completed issue", (f: ReturnType<typeof fixture>) => { f.state.issue.status = "done"; }],
+  ["completed issue", (f: ReturnType<typeof fixture>) => { f.state.issue.status = "complete"; }],
   ["answered expired card", (f: ReturnType<typeof fixture>) => { f.state.interactions[0]!.result.answers = [{ questionId: "answer", otherText: "stale" }]; }],
   ["missing expired result", (f: ReturnType<typeof fixture>) => { f.state.interactions[0]!.result = null; }],
   ["foreign supersession", (f: ReturnType<typeof fixture>) => { f.state.interactions[0]!.result.supersededByInteractionId = "other"; }],

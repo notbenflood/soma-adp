@@ -573,7 +573,7 @@ function paperclipIssue(overrides: Partial<Issue> = {}): Issue {
     privacyRootIssueId: null,
     title: "Design event ingestion controls",
     description: "Decide which Paperclip issues, comments, and documents can be ingested into the wiki.",
-    status: "todo",
+    status: "up_next",
     workMode: "standard",
     priority: "medium",
     reviewPolicy: null,
@@ -2258,7 +2258,7 @@ Duplicate headings receive stable suffixes.
       identifier: "PAP-4105",
       title: "Manual distillation target",
       description: "Implemented enough evidence to manually distill into the wiki.",
-      status: "done",
+      status: "complete",
       projectId: project.id,
     });
     harness.seed({ agents: [wikiMaintainerAgent()], projects: [project], issues: [issue] });
@@ -2378,7 +2378,7 @@ Duplicate headings receive stable suffixes.
       identifier: "PAP-4106",
       title: "Backfill in-window decision",
       description: "Accepted historical decision that should appear in the backfill page.",
-      status: "done",
+      status: "complete",
       projectId: project.id,
       updatedAt: new Date("2026-04-15T12:00:00Z"),
     });
@@ -2387,7 +2387,7 @@ Duplicate headings receive stable suffixes.
       identifier: "PAP-4107",
       title: "Backfill out-of-window decision",
       description: "This old decision must not be included in the selected date window.",
-      status: "done",
+      status: "complete",
       projectId: project.id,
       updatedAt: new Date("2026-03-01T12:00:00Z"),
     });
@@ -2396,7 +2396,7 @@ Duplicate headings receive stable suffixes.
       identifier: "PAP-4108",
       title: "Other project decision",
       description: "This issue belongs to a different project and must not be included.",
-      status: "done",
+      status: "complete",
       projectId: "88888888-8888-4888-8888-888888888888",
       updatedAt: new Date("2026-04-16T12:00:00Z"),
     });
@@ -2574,7 +2574,7 @@ Duplicate headings receive stable suffixes.
       identifier: "PAP-4101",
       title: "Implement project page writer",
       description: "Implementation completed enough to publish the generated project page.",
-      status: "done",
+      status: "complete",
       projectId: project.id,
       updatedAt: new Date("2026-05-04T10:00:00Z"),
     });
@@ -2640,7 +2640,7 @@ Duplicate headings receive stable suffixes.
       identifier: "PAP-4101",
       title: "Implement project page writer",
       description: "Implementation completed enough to publish the generated project page.",
-      status: "done",
+      status: "complete",
       projectId: project.id,
       updatedAt: new Date("2026-05-04T10:00:00Z"),
     });
@@ -2690,7 +2690,7 @@ Duplicate headings receive stable suffixes.
       identifier: "PAP-4102",
       title: "Publish project page",
       description: "Ready to publish.",
-      status: "done",
+      status: "complete",
       projectId: project.id,
     });
     const files = new Map<string, string>([
@@ -2730,7 +2730,7 @@ Duplicate headings receive stable suffixes.
       identifier: "PAP-4103",
       title: "Routine heartbeat",
       description: "",
-      status: "todo",
+      status: "up_next",
       projectId: project.id,
     });
     const writes: string[] = [];
@@ -3116,7 +3116,7 @@ Duplicate headings receive stable suffixes.
       title: "Queued distillation source",
       description: "Accepted queued work should not run after policy changes.",
       projectId: project.id,
-      status: "done",
+      status: "complete",
     });
     harness.seed({ agents: [wikiMaintainerAgent()], projects: [project], issues: [issue] });
 

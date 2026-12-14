@@ -166,8 +166,8 @@ function buildReviewParticipantFacts(input: {
 
 function readGovernedReviewParticipantFacts(issue: { status: string; executionState: unknown }): ReviewParticipantFacts {
   const executionState = parseIssueExecutionState(issue.executionState);
-  const inReview = issue.status === "in_review"
-    || (["todo", "in_progress"].includes(issue.status) && executionState?.status === "pending");
+  const inReview = issue.status === "ready_for_review"
+    || (["up_next", "in_progress"].includes(issue.status) && executionState?.status === "pending");
   return buildReviewParticipantFacts({ isInReview: inReview, executionState: inReview ? executionState : null });
 }
 

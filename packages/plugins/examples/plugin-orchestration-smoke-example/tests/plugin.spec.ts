@@ -19,7 +19,7 @@ function issue(input: Partial<Issue> & Pick<Issue, "id" | "companyId" | "title">
     privacyRootIssueId: null,
     title,
     description: null,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     assigneeAgentId: null,
     assigneeUserId: null,
@@ -108,7 +108,7 @@ describe("orchestration smoke plugin", () => {
     expect(relations.blockedBy).toEqual([
       expect.objectContaining({
         id: result.blockerIssueId,
-        status: "done",
+        status: "complete",
       }),
     ]);
     const docs = await harness.ctx.issues.documents.list(result.childIssueId, companyId);

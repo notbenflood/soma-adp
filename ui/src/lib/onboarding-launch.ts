@@ -59,7 +59,7 @@ export function buildOnboardingIssuePayload(input: {
     assigneeAgentId: input.assigneeAgentId,
     projectId: input.projectId,
     ...(input.goalId ? { goalId: input.goalId } : {}),
-    status: "todo" as const,
+    status: "up_next" as const,
     // Marks the single onboarding first task so the server assembles + stores
     // the brief, seeds the agent greeting, and the task-detail view suppresses
     // the seeded-description bubble.

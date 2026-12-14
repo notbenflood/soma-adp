@@ -506,7 +506,7 @@ function ComposerActionsExample() {
 export function DesignGuide() {
   const [agentmailDemoKey, setAgentmailDemoKey] = useState("");
   const [wizardStep, setWizardStep] = useState(0);
-  const [status, setStatus] = useState("todo");
+  const [status, setStatus] = useState("up_next");
   const [priority, setPriority] = useState("medium");
   const [selectValue, setSelectValue] = useState("in_progress");
   const [menuChecked, setMenuChecked] = useState(true);
@@ -800,8 +800,8 @@ export function DesignGuide() {
             {[
               "active", "running", "paused", "idle", "archived", "planned",
               "achieved", "completed", "failed", "timed_out", "succeeded", "error",
-              "pending_approval", "backlog", "todo", "in_progress", "in_review", "blocked",
-              "done", "terminated", "cancelled", "pending", "revision_requested",
+              "pending_approval", "inbox", "up_next", "in_progress", "ready_for_review", "blocked",
+              "complete", "terminated", "cancelled", "pending", "revision_requested",
               "approved", "rejected",
             ].map((s) => (
               <StatusBadge key={s} status={s} />
@@ -811,7 +811,7 @@ export function DesignGuide() {
 
         <SubSection title="IssueStatusBadge (brand chip + glyph — PAP-75)">
           <div className="flex items-center gap-2 flex-wrap">
-            {["backlog", "todo", "in_progress", "in_review", "done", "blocked", "cancelled"].map(
+            {["inbox", "up_next", "in_progress", "ready_for_review", "complete", "blocked", "cancelled"].map(
               (s) => (
                 <IssueStatusBadge key={s} status={s} />
               )
@@ -820,12 +820,12 @@ export function DesignGuide() {
         </SubSection>
 
         <SubSection title="Idle Slack conversation">
-          <StatusIcon status="in_review" externalConversationState="waiting" showLabel />
-          <IssueStatusBadge status="in_review" externalConversationState="waiting" />
+          <StatusIcon status="ready_for_review" externalConversationState="waiting" showLabel />
+          <IssueStatusBadge status="ready_for_review" externalConversationState="waiting" />
         </SubSection>
         <SubSection title="StatusIcon (interactive)">
           <div className="flex items-center gap-3 flex-wrap">
-            {["backlog", "todo", "in_progress", "in_review", "done", "cancelled", "blocked"].map(
+            {["inbox", "up_next", "in_progress", "ready_for_review", "complete", "cancelled", "blocked"].map(
               (s) => (
                 <div key={s} className="flex items-center gap-1.5">
                   <StatusIcon status={s} />
@@ -897,10 +897,10 @@ export function DesignGuide() {
           <div className="flex items-center gap-2 flex-wrap">
             <IssueReferencePill issue={{ id: "demo-1", identifier: "PAP-123", title: "Identifier only — no status yet" }} />
             <IssueReferencePill issue={{ id: "demo-2", identifier: "PAP-456", title: "With in_progress status", status: "in_progress" }} />
-            <IssueReferencePill issue={{ id: "demo-3", identifier: "PAP-789", title: "Done status", status: "done" }} />
+            <IssueReferencePill issue={{ id: "demo-3", identifier: "PAP-789", title: "Complete status", status: "complete" }} />
             <IssueReferencePill issue={{ id: "demo-4", identifier: "PAP-101", title: "Blocked status", status: "blocked" }} />
-            <IssueReferencePill onRemove={() => window.alert("Blocker removed")} issue={{ id: "demo-blocker", identifier: "PAP-303", title: "Hover or focus to remove blocker", status: "in_review" }} />
-            <IssueReferencePill strikethrough issue={{ id: "demo-5", identifier: "PAP-202", title: "Removed (strikethrough)", status: "todo" }} />
+            <IssueReferencePill onRemove={() => window.alert("Blocker removed")} issue={{ id: "demo-blocker", identifier: "PAP-303", title: "Hover or focus to remove blocker", status: "ready_for_review" }} />
+            <IssueReferencePill strikethrough issue={{ id: "demo-5", identifier: "PAP-202", title: "Removed (strikethrough)", status: "up_next" }} />
           </div>
         </SubSection>
 
@@ -1060,11 +1060,11 @@ export function DesignGuide() {
                 <SelectValue placeholder="Select status" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="backlog">{issueStatusLabel("backlog")}</SelectItem>
-                <SelectItem value="todo">{issueStatusLabel("todo")}</SelectItem>
+                <SelectItem value="inbox">{issueStatusLabel("inbox")}</SelectItem>
+                <SelectItem value="up_next">{issueStatusLabel("up_next")}</SelectItem>
                 <SelectItem value="in_progress">In Progress</SelectItem>
-                <SelectItem value="in_review">{issueStatusLabel("in_review")}</SelectItem>
-                <SelectItem value="done">Done</SelectItem>
+                <SelectItem value="ready_for_review">{issueStatusLabel("ready_for_review")}</SelectItem>
+                <SelectItem value="complete">{issueStatusLabel("complete")}</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">Current value: {issueStatusLabel(selectValue)}</p>
@@ -1099,7 +1099,7 @@ export function DesignGuide() {
           <DropdownMenuContent align="start" className="w-56">
             <DropdownMenuItem>
               <Check className="h-4 w-4" />
-              Mark as done
+              Mark Complete
               <DropdownMenuShortcut>⌘D</DropdownMenuShortcut>
             </DropdownMenuItem>
             <DropdownMenuItem>
@@ -1275,7 +1275,7 @@ export function DesignGuide() {
                   status, adapterType: "codex_local", invocationSource: "on_demand", triggerDetail: "manual",
                   startedAt: null, finishedAt: null, createdAt: "2026-09-11T12:00:00Z", issueId: "design-guide-task",
                 }}
-                issue={{ identifier: "PAP-559", title: "Recreate this wireframe on pages Paperclip", status: status === "succeeded" ? "done" : "in_progress" }}
+                issue={{ identifier: "PAP-559", title: "Recreate this wireframe on pages Paperclip", status: status === "succeeded" ? "complete" : "in_progress" }}
               />
             ))}
           </div>
@@ -1376,26 +1376,26 @@ export function DesignGuide() {
           <EntityRow
             leading={
               <>
-                <StatusIcon status="done" />
+                <StatusIcon status="complete" />
                 {SHOW_TASK_PRIORITY_UI && <PriorityIcon priority="medium" />}
               </>
             }
             identifier="PAP-002"
             title="Set up CI/CD pipeline"
             subtitle="Completed 2 days ago"
-            trailing={<IssueStatusBadge status="done" />}
+            trailing={<IssueStatusBadge status="complete" />}
             onClick={() => {}}
           />
           <EntityRow
             leading={
               <>
-                <StatusIcon status="todo" />
+                <StatusIcon status="up_next" />
                 {SHOW_TASK_PRIORITY_UI && <PriorityIcon priority="low" />}
               </>
             }
             identifier="PAP-003"
             title="Write API documentation"
-            trailing={<IssueStatusBadge status="todo" />}
+            trailing={<IssueStatusBadge status="up_next" />}
             onClick={() => {}}
           />
           <EntityRow
@@ -2266,7 +2266,7 @@ export function DesignGuide() {
               subtasks={[DESIGN_GUIDE_TASK]}
               createdTasks={[
                 { ...DESIGN_GUIDE_TASK, projectId: "design-board", project: { id: "design-board", name: "Board UI" } as Issue["project"] },
-                { ...DESIGN_GUIDE_TASK, id: "design-followup", identifier: "PAP-428", title: "Write release notes", status: "todo", projectId: null },
+                { ...DESIGN_GUIDE_TASK, id: "design-followup", identifier: "PAP-428", title: "Write release notes", status: "up_next", projectId: null },
               ]}
               projects={[]}
             />

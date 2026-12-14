@@ -280,7 +280,7 @@ describe("durable case handoffs", () => {
     expect(await db.select().from(issues).where(eq(issues.companyId, f.companyId))).toHaveLength(0);
     expect(await db.select().from(documents).where(eq(documents.companyId, f.companyId))).toHaveLength(0);
     expect((await db.select().from(cases).where(eq(cases.id, passive!.id)))[0]).toMatchObject({ workIssueId: null, handoffVersion: 0 });
-    const [task] = await db.insert(issues).values({ companyId: f.companyId, title: "Existing task", status: "todo", assigneeAgentId: f.triage }).returning();
+    const [task] = await db.insert(issues).values({ companyId: f.companyId, title: "Existing task", status: "up_next", assigneeAgentId: f.triage }).returning();
     const bound = await f.service.handoff(f.companyId, board, { ...input, bindIssueId: task!.id, expectedIssueStatusVersion: task!.statusVersion });
     expect(bound.taskId).toBe(task!.id);
     expect(await documentService(db).listIssueDocuments(task!.id)).toEqual([]);
@@ -289,7 +289,7 @@ describe("durable case handoffs", () => {
   it("seeds the workflow on a newly created case's bound task and replays exactly one revision", async () => {
     const f = await fixture();
     const [task] = await db.insert(issues).values({ companyId: f.companyId, title: "Keep this title", description: "Keep this objective",
-      status: "todo", assigneeAgentId: f.triage }).returning();
+      status: "up_next", assigneeAgentId: f.triage }).returning();
     const input = { ...f.input, bindIssueId: task!.id, expectedIssueStatusVersion: task!.statusVersion };
     const first = await f.service.handoff(f.companyId, board, input);
     expect(await f.service.handoff(f.companyId, board, input)).toMatchObject({ taskId: task!.id, caseId: first.caseId, replayed: true });
@@ -301,7 +301,7 @@ describe("durable case handoffs", () => {
 
   it("rolls back new-case binding if the task already has a workflow document", async () => {
     const f = await fixture();
-    const [task] = await db.insert(issues).values({ companyId: f.companyId, title: "Existing task", status: "todo", assigneeAgentId: f.triage }).returning();
+    const [task] = await db.insert(issues).values({ companyId: f.companyId, title: "Existing task", status: "up_next", assigneeAgentId: f.triage }).returning();
     const before = await documentService(db).upsertIssueDocument({ issueId: task!.id, key: "workflow", title: "Original workflow", format: "markdown", body: "Keep this workflow" });
     await expect(f.service.handoff(f.companyId, board, { ...f.input, bindIssueId: task!.id,
       expectedIssueStatusVersion: task!.statusVersion })).rejects.toMatchObject({ status: 409 });
@@ -601,7 +601,7 @@ describe("durable case handoffs", () => {
     at = new Date(at.getTime() + 60_000);
     const restarted = queue(() => at); await restarted.worker.sweepPending();
     expect(restarted.wakeup).toHaveBeenCalledTimes(1);
-    expect((await db.select().from(issues).where(eq(issues.id, first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "todo", executionRunId: null, checkoutRunId: null });
+    expect((await db.select().from(issues).where(eq(issues.id, first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "up_next", executionRunId: null, checkoutRunId: null });
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, next.handoffId)))[0]!.state).toBe("delivered");
   });
 
@@ -713,7 +713,7 @@ describe("durable case handoffs", () => {
   it("binds a passive case once and rejects additional primary ownership", async () => {
     const f = await fixture(), caseId = randomUUID(), issueId = randomUUID();
     await db.insert(cases).values({ id: caseId, companyId: f.companyId, caseNumber: 1, identifier: `${f.companyId}-C1`, caseType: "work", title: "Passive" });
-    await db.insert(issues).values({ id: issueId, companyId: f.companyId, title: "Existing work", status: "todo" });
+    await db.insert(issues).values({ id: issueId, companyId: f.companyId, title: "Existing work", status: "up_next" });
     const bound = await f.service.handoff(f.companyId, board, { case: { id: caseId }, idempotencyKey: randomUUID(), expectedHandoffVersion: 0,
       bindIssueId: issueId, expectedIssueStatusVersion: 0, toAgentId: f.engineer, phase: "implementation", instructions: "Start implementation" });
     expect(bound.taskId).toBe(issueId);
@@ -743,8 +743,8 @@ describe("durable case handoffs", () => {
   it("preserves the owner and checks access to historical case sources", async () => {
     const f = await fixture(), caseId = randomUUID(), privateId = randomUUID(), openId = randomUUID();
     await db.insert(issues).values([
-      { id: privateId, companyId: f.companyId, title: "Private work", status: "todo", visibility: "private", assigneeAgentId: f.triage },
-      { id: openId, companyId: f.companyId, title: "Company-open work", status: "todo", assigneeAgentId: f.triage },
+      { id: privateId, companyId: f.companyId, title: "Private work", status: "up_next", visibility: "private", assigneeAgentId: f.triage },
+      { id: openId, companyId: f.companyId, title: "Company-open work", status: "up_next", assigneeAgentId: f.triage },
     ]);
     await db.insert(cases).values({ id: caseId, companyId: f.companyId, caseNumber: 1, identifier: `${f.companyId}-C1`, caseType: "work", title: "Private case" });
     await retainCaseAccessSource(db, { companyId: f.companyId, caseId, sourceKind: "issue", sourceId: privateId });
@@ -893,7 +893,7 @@ describe("durable case handoffs", () => {
     await queue(() => at).worker.sweepPending();
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, next.handoffId)))[0]!.state).toBe("delivered");
     expect((await db.select().from(issues).where(eq(issues.id, first.taskId)))[0])
-      .toMatchObject({ id: first.taskId, status: "todo", assigneeAgentId: f.triage });
+      .toMatchObject({ id: first.taskId, status: "up_next", assigneeAgentId: f.triage });
     expect((await db.select().from(cases).where(eq(cases.id, first.caseId)))[0]!.phase).toBe("implementation");
   });
 
@@ -946,7 +946,7 @@ describe("durable case handoffs", () => {
     });
     await f.release(); await f.sweep();
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.receipt.handoffId)))[0]!.state).toBe("delivered");
-    expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "todo" });
+    expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "up_next" });
   });
 
   it("does not drop an external authorizer's current permission ceiling", async () => {
@@ -989,7 +989,7 @@ describe("durable case handoffs", () => {
       expect(stored!.actorContext).not.toHaveProperty("stackRole");
       await f.release(); await f.sweep();
       expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.receipt.handoffId)))[0]!.state).toBe("delivered");
-      expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "todo" });
+      expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "up_next" });
       expect(f.requests).toEqual([{ path: "/v1/tenant/portfolio", userId: f.userId, stackId: f.stackId, authenticated: true }]);
     } finally { await f.close(); }
   });
@@ -1077,11 +1077,11 @@ describe("durable case handoffs", () => {
     await expect(f.service.authorizePendingDispatch(f.receipt.handoffId)).resolves.toBeUndefined();
     await f.sweep();
     expect(f.q.wakeup).toHaveBeenLastCalledWith(f.triage, expect.objectContaining({
-      issueStateGuard: expect.objectContaining({ assigneeAgentId: f.triage, statuses: ["todo"] }),
+      issueStateGuard: expect.objectContaining({ assigneeAgentId: f.triage, statuses: ["up_next"] }),
     }));
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.receipt.handoffId)))[0]!.state).toBe("delivered");
     expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0])
-      .toMatchObject({ id: f.first.taskId, assigneeAgentId: f.triage, status: "todo" });
+      .toMatchObject({ id: f.first.taskId, assigneeAgentId: f.triage, status: "up_next" });
   });
 
   it("omits server-only actor provenance from REST history, retry, cancel, and execution context", async () => {
@@ -1172,9 +1172,9 @@ describe("durable case handoffs", () => {
       // Existing task controls resolve the visible hold. The original intent
       // closes the same case only when ordinary task completion is accepted.
       await db.update(agents).set({ status: "active" }).where(eq(agents.id, f.engineer));
-      await issueService(db).update(f.first.taskId, { status: "done" });
+      await issueService(db).update(f.first.taskId, { status: "complete" });
       expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0])
-        .toMatchObject({ id: f.first.taskId, status: "done" });
+        .toMatchObject({ id: f.first.taskId, status: "complete" });
       expect((await db.select().from(cases).where(eq(cases.id, f.first.caseId)))[0])
         .toMatchObject({ status: "done", phase: "done", completedAt: expect.any(Date) });
       expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, receipt.handoffId)))[0])
@@ -1186,14 +1186,14 @@ describe("durable case handoffs", () => {
   it("commits task and terminal case completion atomically through the ordinary issue service", async () => {
     const f = await terminalFixture(), receipt = await f.service.handoff(f.companyId, f.actor, f.input);
     await expect(db.transaction(async tx => {
-      await issueService(tx as unknown as typeof db).update(f.first.taskId, { status: "done", actorAgentId: f.engineer,
+      await issueService(tx as unknown as typeof db).update(f.first.taskId, { status: "complete", actorAgentId: f.engineer,
         actorRunId: f.runId }, tx as unknown as typeof db);
       throw new Error("Crash before commit");
     })).rejects.toThrow("Crash before commit");
     expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0]!.status).toBe("in_progress");
     expect((await db.select().from(cases).where(eq(cases.id, f.first.caseId)))[0]!.status).toBe("draft");
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, receipt.handoffId)))[0]!.state).toBe("awaiting_completion");
-    await issueService(db).update(f.first.taskId, { status: "done", actorAgentId: f.engineer, actorRunId: f.runId });
+    await issueService(db).update(f.first.taskId, { status: "complete", actorAgentId: f.engineer, actorRunId: f.runId });
     const [completedCase] = await db.select().from(cases).where(eq(cases.id, f.first.caseId));
     const [completed] = await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, receipt.handoffId));
     expect(completedCase).toMatchObject({ status: "done", phase: "done", handoffVersion: 2 });
@@ -1207,9 +1207,9 @@ describe("durable case handoffs", () => {
     expect(f.q.wakeup).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["todo", "in_review", "blocked"] as const)("leaves %s work and its review or blocker unresolved when terminal intent is recorded", async status => {
+  it.each(["up_next", "ready_for_review", "blocked"] as const)("leaves %s work and its review or blocker unresolved when terminal intent is recorded", async status => {
     const f = await terminalFixture();
-    await db.update(issues).set({ status, executionState: status === "in_review" ? { status: "pending" } : null })
+    await db.update(issues).set({ status, executionState: status === "ready_for_review" ? { status: "pending" } : null })
       .where(eq(issues.id, f.first.taskId));
     const [task] = await db.select().from(issues).where(eq(issues.id, f.first.taskId));
     const receipt = await f.service.handoff(f.companyId, board, { ...f.input, expectedIssueStatusVersion: task!.statusVersion });
@@ -1220,14 +1220,14 @@ describe("durable case handoffs", () => {
     await instanceSettingsService(db).updateExperimental({ enableCases: false });
     try { expect(await f.service.cancel(board, f.first.caseId, receipt.handoffId)).toMatchObject({ state: "cancelled" }); }
     finally { await instanceSettingsService(db).updateExperimental({ enableCases: true }); }
-    await db.update(issues).set({ status: "done", executionState: null }).where(eq(issues.id, f.first.taskId));
+    await db.update(issues).set({ status: "complete", executionState: null }).where(eq(issues.id, f.first.taskId));
     expect(await completeTerminalCaseHandoffsForIssue(db, { companyId: f.companyId, issueId: f.first.taskId })).toBe(0);
     expect((await db.select().from(cases).where(eq(cases.id, f.first.caseId)))[0]!.status).toBe("draft");
   });
 
   it("settles a terminal intent immediately for an already completed primary task", async () => {
     const f = await terminalFixture();
-    await db.update(issues).set({ status: "done", executionRunId: null, checkoutRunId: null }).where(eq(issues.id, f.first.taskId));
+    await db.update(issues).set({ status: "complete", executionRunId: null, checkoutRunId: null }).where(eq(issues.id, f.first.taskId));
     const [task] = await db.select().from(issues).where(eq(issues.id, f.first.taskId));
     const receipt = await f.service.handoff(f.companyId, board, { ...f.input, expectedIssueStatusVersion: task!.statusVersion });
     expect(receipt).toMatchObject({ state: "completed", destinationKind: "done", callerMustYield: false });

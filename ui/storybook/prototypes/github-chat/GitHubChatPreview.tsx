@@ -155,9 +155,9 @@ function Notice({
         "rounded-lg border p-4 text-sm",
         tone === "muted" && "border-border bg-muted/40",
         tone === "warning" &&
-          "border-(--status-task-todo)/30 bg-(--status-task-todo)/10",
+          "border-(--status-task-up_next)/30 bg-(--status-task-up_next)/10",
         tone === "success" &&
-          "border-(--status-task-done)/30 bg-(--status-task-done)/10",
+          "border-(--status-task-complete)/30 bg-(--status-task-complete)/10",
         tone === "error" && "border-destructive/30 bg-destructive/10",
       )}
     >
@@ -1266,7 +1266,7 @@ export function GitHubChatPreview({
                             {bad ? (
                               <XCircle className="size-4 shrink-0 text-destructive" />
                             ) : (
-                              <CheckCircle2 className="size-4 shrink-0 text-(--status-task-done)" />
+                              <CheckCircle2 className="size-4 shrink-0 text-(--status-task-complete)" />
                             )}
                             <div>
                               <p className="text-sm font-medium">{label}</p>

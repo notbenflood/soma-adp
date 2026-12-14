@@ -100,7 +100,7 @@ function TaskScreen({
         timelineEvents={[]}
         interactions={interactions}
         agentMap={storybookAgentMap}
-        issueStatus="in_review"
+        issueStatus="ready_for_review"
         enableLiveTranscriptPolling={false}
         currentUserId="storybook-board"
         onAdd={async () => {}}

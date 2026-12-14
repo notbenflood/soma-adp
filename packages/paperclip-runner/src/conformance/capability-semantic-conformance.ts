@@ -399,7 +399,7 @@ function mockWorld(
     identifier: `SCF-${id}`,
     title: `${id} semantic fixture`,
     description: null,
-    status: "todo" as const,
+    status: "up_next" as const,
     priority: "medium" as const,
     workMode: "standard" as const,
     parentId: null,

@@ -43,7 +43,7 @@ async function setup(page: Page, request: APIRequestContext) {
     await request.post(`/api/companies/${company.id}/issues`, {
       data: {
         title: "Inspect the newly uploaded Board files",
-        status: "todo",
+        status: "up_next",
         // Keep attachment sends on the comment route. A task assigned to the
         // current human now suggests an empty recipient and sends a reassignment.
         assigneeUserId: null,

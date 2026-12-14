@@ -821,7 +821,7 @@ function KitchenSinkIssueCrudDemo({ context }: { context: PluginPageProps["conte
         body: JSON.stringify({
           title: createTitle.trim(),
           description: createDescription.trim() || undefined,
-          status: "todo",
+          status: "up_next",
           priority: "medium",
         }),
       });
@@ -903,7 +903,7 @@ function KitchenSinkIssueCrudDemo({ context }: { context: PluginPageProps["conte
                           ...current,
                           [issue.id]: { ...draft, status },
                         }))}
-                      options={["backlog", "todo", "in_progress", "in_review", "done", "blocked", "cancelled"].map((value) => ({ value, label: value }))}
+                      options={["inbox", "up_next", "in_progress", "ready_for_review", "complete", "blocked", "cancelled", "failed"].map((value) => ({ value, label: value }))}
                     />
                     <button type="button" style={buttonStyle} onClick={() => void handleSave(issue.id)}>
                       Save
@@ -1663,7 +1663,7 @@ function KitchenSinkConsole({ context }: { context: { companyId: string | null; 
             onSubmit={(event) => {
               event.preventDefault();
               if (!companyId || !selectedIssueId) return;
-              void advanceIssueStatus({ companyId, issueId: selectedIssueId, status: "in_review" })
+              void advanceIssueStatus({ companyId, issueId: selectedIssueId, status: "ready_for_review" })
                 .then((next) => {
                   setResult(next);
                   return refreshAll();
@@ -1678,7 +1678,7 @@ function KitchenSinkConsole({ context }: { context: { companyId: string | null; 
               onValueChange={setSelectedIssueId}
               options={(issues.data ?? []).map((issue) => ({ value: issue.id, label: issue.title }))}
             />
-            <button type="submit" style={buttonStyle} disabled={!companyId || !selectedIssueId}>Move to in_review</button>
+            <button type="submit" style={buttonStyle} disabled={!companyId || !selectedIssueId}>Move to Ready for Review</button>
           </form>
           <form
             style={layoutStack}

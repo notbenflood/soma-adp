@@ -73,7 +73,7 @@ export async function escalateExhaustedIssueReviewPathRecovery(
       .where(and(eq(issues.companyId, run.companyId), eq(issues.id, issueId)))
       .for("update").then((rows) => rows[0] ?? null);
     const normalizedReview = issue ? await hasNormalizedReviewRecoveryLineage(tx as unknown as Db, run, issue) : false;
-    if (!issue || (issue.status !== "in_review" && !normalizedReview) || issue.assigneeAgentId !== run.agentId
+    if (!issue || (issue.status !== "ready_for_review" && !normalizedReview) || issue.assigneeAgentId !== run.agentId
       || issue.assigneeUserId || isWaitingConversation(issue)
       || issue.externalConversationState === "waiting") return null;
 
@@ -123,7 +123,7 @@ export async function escalateExhaustedIssueReviewPathRecovery(
       evidence: {
         correctiveRunId: run.id,
         consumedPathRef,
-        previousStatus: "in_review",
+        previousStatus: "ready_for_review",
         recoveryAttempt: 1,
         maxRecoveryAttempts: 1,
       },

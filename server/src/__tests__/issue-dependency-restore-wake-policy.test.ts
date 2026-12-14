@@ -39,7 +39,7 @@ describe("shouldWakeOnRestoredBlockedDependency", () => {
   it("keeps the existing gates: already blocked with no edit, not blocked, or unassigned", () => {
     expect(shouldWakeOnRestoredBlockedDependency({ ...base, previousStatus: "blocked" })).toBe(false);
     expect(shouldWakeOnRestoredBlockedDependency({ ...base, previousStatus: "blocked", blockerSetEdited: true })).toBe(true);
-    expect(shouldWakeOnRestoredBlockedDependency({ ...base, nextStatus: "todo" })).toBe(false);
+    expect(shouldWakeOnRestoredBlockedDependency({ ...base, nextStatus: "up_next" })).toBe(false);
     expect(shouldWakeOnRestoredBlockedDependency({ ...base, nextAssigneeAgentId: null })).toBe(false);
   });
 });

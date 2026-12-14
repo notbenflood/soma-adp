@@ -56,7 +56,7 @@ describePostgres("heartbeat instruction working-copy lifecycle", () => {
         const instructionPath = typeof input.config.instructionsFilePath === "string" ? input.config.instructionsFilePath : null;
         captured.set(input.runId, { instructionPath, before: instructionPath ? await fs.readFile(instructionPath, "utf8") : null, context: structuredClone(input.context) });
         if (instructionPath) await fs.writeFile(instructionPath, edited);
-        await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, String(input.context.issueId)));
+        await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, String(input.context.issueId)));
         await input.onProviderStopped?.();
         if (failures.has(input.agent.id)) throw new Error("Invalid fixture adapter configuration");
         return { exitCode: 0, signal: null, timedOut: false, resultJson: {} };
@@ -93,7 +93,7 @@ describePostgres("heartbeat instruction working-copy lifecycle", () => {
     const cwd = await fs.mkdtemp(path.join(home, "workspace-"));
     await db.insert(agents).values({ id: agentId, companyId, name: "Editor", adapterType, status: "idle", adapterConfig: { cwd, instructionsBundleMode: "managed", instructionsRootPath: root, instructionsEntryFile: entryFile } });
     await db.insert(companyMemberships).values({ companyId, principalType: "agent", principalId: agentId, membershipRole: "member" });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Save agent instructions", status: "todo", assigneeAgentId: agentId, responsibleUserId: userId, issueNumber: 1 });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Save agent instructions", status: "up_next", assigneeAgentId: agentId, responsibleUserId: userId, issueNumber: 1 });
     return { companyId, agentId, issueId, root };
   }
 

@@ -9,8 +9,8 @@ import {
 
 const allowed: SemanticConformanceObservation = {
   authorization: { outcome: "allowed" },
-  state: { task: { status: "done" } },
-  effects: [{ kind: "issue_status", status: "done" }],
+  state: { task: { status: "complete" } },
+  effects: [{ kind: "issue_status", status: "complete" }],
   audit: [{ action: "finish_task" }],
 };
 
@@ -30,8 +30,8 @@ describe("semantic conformance kit", () => {
         adapter("mock", allowed),
         adapter("real", {
           audit: [{ action: "finish_task" }],
-          effects: [{ status: "done", kind: "issue_status" }],
-          state: { task: { status: "done" } },
+          effects: [{ status: "complete", kind: "issue_status" }],
+          state: { task: { status: "complete" } },
           authorization: { outcome: "allowed" },
         }),
       ],
@@ -63,13 +63,13 @@ describe("semantic conformance kit", () => {
         id: "finish",
         operationId: "finish_task",
         input: {},
-        expected: { ...allowed, state: { task: { status: "in_review" } } },
+        expected: { ...allowed, state: { task: { status: "ready_for_review" } } },
       }],
       adapters: [adapter("mock", allowed, "mock"), adapter("real", allowed, "production_binding")],
     });
     await expect(failure).rejects.toMatchObject({
       suspectedSource: "contract",
-      diffs: [{ path: "$.state.task.status", expected: "in_review", actual: "done" }],
+      diffs: [{ path: "$.state.task.status", expected: "ready_for_review", actual: "complete" }],
     });
   });
 

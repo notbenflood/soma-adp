@@ -37,7 +37,7 @@ import "./tokens-gallery.css";
  *      standing proud of a top edge. `StateFlag` carries the word, and a count
  *      on anything that groups (the attachments tray, a run's divider, a
  *      folder's pocket); `StateNub` is the same flag end-on for objects too
- *      small for type. Review = --status-task-in_review · Changes requested =
+ *      small for type. Review = --status-task-ready_for_review · Changes requested =
  *      --status-task-blocked. Nothing else changes colour for state.
  *   4. Repose and light: every object lies 1–2.5° off square (stable per id;
  *      under 1° when it lies across a whole pane) under one top-left light —

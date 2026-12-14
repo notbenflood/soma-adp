@@ -79,8 +79,8 @@ export function dashboardService(db: Db) {
         const count = Number(row.count);
         if (row.status === "in_progress") taskCounts.inProgress += count;
         if (row.status === "blocked") taskCounts.blocked += count;
-        if (row.status === "done") taskCounts.done += count;
-        if (row.status !== "done" && row.status !== "cancelled") taskCounts.open += count;
+        if (row.status === "complete") taskCounts.done += count;
+        if (row.status !== "complete" && row.status !== "cancelled") taskCounts.open += count;
       }
 
       const now = new Date();

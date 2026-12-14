@@ -28,7 +28,7 @@ function issue(input: Partial<Issue> & Pick<Issue, "id" | "companyId" | "title">
     parentId: null,
     title: input.title,
     description: null,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     assigneeAgentId: null,
     assigneeUserId: null,
@@ -70,7 +70,7 @@ describe("plugin SDK orchestration contract", () => {
     const created = await harness.ctx.issues.create({
       companyId,
       title: "Generated issue",
-      status: "todo",
+      status: "up_next",
       assigneeUserId: "board-user",
       billingCode: "mission:alpha",
       originId: "mission-alpha",
@@ -228,19 +228,19 @@ describe("plugin SDK orchestration contract", () => {
     });
     harness.seed({
       issues: [
-        issue({ id: blockerIssueId, companyId, title: "Unresolved blocker", status: "todo" }),
+        issue({ id: blockerIssueId, companyId, title: "Unresolved blocker", status: "up_next" }),
         issue({
           id: blockedIssueId,
           companyId,
           title: "Blocked work",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: randomUUID(),
           blockedBy: [
             {
               id: blockerIssueId,
               identifier: null,
               title: "Unresolved blocker",
-              status: "todo",
+              status: "up_next",
               priority: "medium",
               assigneeAgentId: null,
               assigneeUserId: null,

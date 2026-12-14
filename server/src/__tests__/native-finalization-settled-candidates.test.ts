@@ -66,7 +66,7 @@ describeEmbeddedPostgres("native finalization candidate selection", () => {
       id: agentId, companyId, name: "Native", role: "worker", status: "active",
       adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {},
     });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Settled work", status: "done" });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Settled work", status: "complete" });
   });
 
   afterEach(async () => {

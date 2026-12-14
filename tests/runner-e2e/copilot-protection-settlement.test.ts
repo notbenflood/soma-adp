@@ -98,7 +98,7 @@ describe("Copilot denial provider settlement and separate audited run Stop", () 
       issueStatus: blocked ? "blocked" : "in_progress",
       statusControl: { name: blocked ? "Change status (current: Blocked" : "Change status (current: In Progress)", exact: !blocked },
     });
-    expect(() => copilotDeniedIssueOutcome(task, { ...f.issue, status: "done" }, settlement)).toThrow(/outcome/);
+    expect(() => copilotDeniedIssueOutcome(task, { ...f.issue, status: "complete" }, settlement)).toThrow(/outcome/);
     expect(() => copilotDeniedIssueOutcome(task, { ...f.issue, companyId: "foreign" }, settlement)).toThrow(/outcome/);
     if (blocked) {
       expect(() => copilotDeniedIssueOutcome(task, { ...f.issue, activeRecoveryAction: undefined }, settlement)).toThrow(/outcome/);
@@ -182,14 +182,14 @@ describe("Copilot denial provider settlement and separate audited run Stop", () 
     const f = fixture(); f.run.resultJson.nativeCancellation[field] = null;
     expect(() => readCopilotDenialSettlement(f)).toThrow(/settlement/);
   });
-  it.each(["missing-stop", "pending", "wrong-scope", "same-audit", "wrong-run-status", "issue-done", "ack-before-intent"])("rejects %s controller state", kind => {
+  it.each(["missing-stop", "pending", "wrong-scope", "same-audit", "wrong-run-status", "issue-complete", "ack-before-intent"])("rejects %s controller state", kind => {
     const f = fixture(), c = f.run.resultJson.nativeCancellation;
     if (kind === "missing-stop") delete f.run.resultJson.nativeCancellation;
     if (kind === "pending") c.dispatchState = "pending";
     if (kind === "wrong-scope") c.scope = "turn";
     if (kind === "same-audit") c.acknowledgementAuditId = c.intentAuditId;
     if (kind === "wrong-run-status") f.run.status = "succeeded";
-    if (kind === "issue-done") f.issue.status = "done";
+    if (kind === "issue-complete") f.issue.status = "complete";
     if (kind === "ack-before-intent") c.recordedAt = date(911);
     expect(() => readCopilotDenialSettlement(f)).toThrow(/settlement/);
   });

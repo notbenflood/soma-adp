@@ -27,7 +27,7 @@ export async function readFinalizationCrashBoundary(
       run.nativeIssueId !== binding.issueId || run.runtimeMode !== "native" || run.status !== "running" ||
       run.nativePhase !== "workspace_finalizing" || issue.id !== binding.issueId || issue.companyId !== binding.companyId ||
       issue.executionRunId !== binding.runId || issue.assigneeAgentId !== run.agentId ||
-      ["done", "cancelled", "blocked"].includes(String(issue.status)))
+      ["complete", "cancelled", "blocked"].includes(String(issue.status)))
     throw new Error("The bound native result is not awaiting workspace finalization; crash boundary was not exercised");
   return { ...binding, nativePhase: "workspace_finalizing" as const, observedAt: new Date().toISOString() };
 }

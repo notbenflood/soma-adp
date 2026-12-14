@@ -43,7 +43,7 @@ async function findAvailableToolConnection(db: Db, task: Task, intent: Intent, p
 }
 
 export async function findSatisfiedToolConnection(db: Db, task: Task, intent: Intent, policyRunId?: string | null) {
-  if (!["in_progress", "in_review"].includes(task.status)) return null;
+  if (!["in_progress", "ready_for_review"].includes(task.status)) return null;
   return findAvailableToolConnection(db, task, intent, policyRunId);
 }
 
@@ -81,7 +81,7 @@ export function satisfiedConnectionIntentService(db: Db) {
         .from(issueThreadInteractions).innerJoin(issues, and(
           eq(issues.id, issueThreadInteractions.issueId), eq(issues.companyId, issueThreadInteractions.companyId),
         )).where(and(eq(issueThreadInteractions.kind, "connection_intent"), eq(issueThreadInteractions.status, "pending"),
-          inArray(issues.status, ["in_progress", "in_review"]), isNull(issues.assigneeUserId),
+          inArray(issues.status, ["in_progress", "ready_for_review"]), isNull(issues.assigneeUserId),
           ...(afterId ? [gt(issueThreadInteractions.id, afterId)] : [])))
         .orderBy(asc(issueThreadInteractions.id)).limit(50);
       // Rotate past unavailable cards so they cannot starve a later ready one.

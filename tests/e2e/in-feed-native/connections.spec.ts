@@ -146,7 +146,7 @@ for (const journey of ['connect', 'decline', 'restart'] as const) test(`fresh na
     if (runs.some((run: { status: string }) => run.status === 'cancelled')) {
       // Independent work may consume the new access before the queued outcome
       // runs. Closing the task must cancel that redundant wake, not reopen it.
-      expect((await api(`/companies/${company.id}/issues`))[0].status).toBe('done');
+      expect((await api(`/companies/${company.id}/issues`))[0].status).toBe('complete');
     }
     expect(runs.filter((run: { status: string }) => run.status === 'succeeded').every((run: { runtimeMode: string }) => run.runtimeMode === 'native')).toBe(true);
     await expect(page.getByText('The runner returned no user-facing response.', { exact: true })).not.toBeVisible();

@@ -194,7 +194,7 @@ commands:
 node ./paperclip-task.mjs list-assigned
 node ./paperclip-task.mjs create-task --parent-id "<approved-parent-issue-id>" --title "Investigate checkout failures" --description "Capture failing request and root cause."
 node ./paperclip-task.mjs comment --issue PAP-123 --body "Found the failing request path."
-node ./paperclip-task.mjs update-status --issue PAP-123 --status in_review --comment "Ready for review."
+node ./paperclip-task.mjs update-status --issue PAP-123 --status ready_for_review --comment "Ready for review."
 ```
 
 The helper reads credentials from environment variables and prints only JSON

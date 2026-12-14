@@ -48,7 +48,7 @@ suite("task project repository provisioning", () => {
     await db.insert(authUsers).values({ id: "responsible-user", name: "Fixture owner", email: "owner@example.test", createdAt: new Date(), updatedAt: new Date() });
     heartbeat = heartbeatService(db);
     execute.mockImplementation(async (input) => {
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, input.context.issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, input.context.issueId));
       return { exitCode: 0, signal: null, timedOut: false };
     });
   }, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS);
@@ -110,7 +110,7 @@ suite("task project repository provisioning", () => {
       const issueId = randomUUID();
       issueIds.push(issueId);
       await db.insert(issues).values({
-        id: issueId, companyId, projectId, title: "Incoming email", originKind: "chat_channel", status: "todo", assigneeAgentId: agentId,
+        id: issueId, companyId, projectId, title: "Incoming email", originKind: "chat_channel", status: "up_next", assigneeAgentId: agentId,
         description: [referencedProjectId, deniedProjectId].map((id) => `[@Reference](${buildProjectMentionHref(id)})`).join(" "),
         executionWorkspaceSettings: { mode: "isolated_workspace" },
       });
@@ -140,7 +140,7 @@ suite("task project repository provisioning", () => {
     expect(await readFile(path.join(directories[0], "email.txt"), "utf8")).toBe("private email 0");
     // Task ownership is permanent (issues_owner_permanent trigger): a repeat
     // wakeup by the same owning agent must still reuse the issue's workspace.
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueIds[0]));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueIds[0]));
     const reassignedRun = await sandboxHeartbeat.wakeup(agentId, { source: "on_demand", triggerDetail: "manual", contextSnapshot: { issueId: issueIds[0], projectId } });
     await vi.waitFor(async () => {
       const latest = await sandboxHeartbeat.getRun(reassignedRun!.id);
@@ -183,7 +183,7 @@ suite("task project repository provisioning", () => {
     }
     await db.insert(agents).values({ id: agentId, companyId, name: "Researcher", role: "worker", status: "idle", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} });
     await db.insert(issues).values({
-      id: issueId, companyId, projectId, title: "Write a report", status: "todo", assigneeAgentId: agentId,
+      id: issueId, companyId, projectId, title: "Write a report", status: "up_next", assigneeAgentId: agentId,
       executionWorkspaceSettings: explicitIsolation === "issue" ? { mode: "isolated_workspace" } : null,
     });
     const run = await heartbeat.wakeup(agentId, { source: "on_demand", triggerDetail: "manual", contextSnapshot: { issueId, projectId } });
@@ -225,7 +225,7 @@ suite("task project repository provisioning", () => {
     await db.insert(companies).values({ id: companyId, name: "Task cwd", issuePrefix: `W${companyId.slice(0, 6)}`, defaultResponsibleUserId: "responsible-user" });
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user", status: "active", membershipRole: "owner" });
     await db.insert(agents).values({ id: agentId, companyId, name: "Worker", status: "idle", adapterType: "codex_local", adapterConfig: agentCwd ? { cwd: agentDefaultCwd } : {}, permissions: {} });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Use task files", status: "todo", assigneeAgentId: agentId,
+    await db.insert(issues).values({ id: issueId, companyId, title: "Use task files", status: "up_next", assigneeAgentId: agentId,
       assigneeAdapterOverrides: { adapterConfig: { cwd: overrideCwd } },
       workspaceSelection: taskDirectory ? { version: 1, source: "explicit", selection: { kind: "task_directory" } } : null });
     const expectedCwd = taskDirectory
@@ -252,7 +252,7 @@ suite("task project repository provisioning", () => {
       expect(await realpath(workspace.cwd!)).toBe(await realpath(expectedCwd));
       if (bindingId) expect(workspace.id).toBe(bindingId);
       bindingId = workspace.id;
-      await db.update(issues).set({ status: "todo", assigneeAdapterOverrides: { adapterConfig: { cwd: laterCwd } } }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "up_next", assigneeAdapterOverrides: { adapterConfig: { cwd: laterCwd } } }).where(eq(issues.id, issueId));
     }
     expect(await readFile(path.join(expectedCwd, "output.txt"), "utf8")).toBe("continued");
     await expect(readFile(path.join(laterCwd, "output.txt"), "utf8")).rejects.toThrow();
@@ -265,11 +265,11 @@ suite("task project repository provisioning", () => {
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user", status: "active", membershipRole: "owner" });
     await db.insert(projects).values({ id: projectId, companyId, name: "Organization only" });
     await db.insert(agents).values({ id: agentId, companyId, name: "Chat agent", status: "idle", adapterType: "codex_local", adapterConfig: {}, permissions: {} });
-    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Keep chat files", originKind: "chat_channel", status: "todo", assigneeAgentId: agentId,
+    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Keep chat files", originKind: "chat_channel", status: "up_next", assigneeAgentId: agentId,
       workspaceSelection: explicit ? { version: 1, source: "explicit", selection: { kind: "task_directory" } } : null });
     let bindingId: string | undefined;
     for (let admission = 0; admission < 2; admission++) {
-      await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
       const run = await heartbeat.wakeup(agentId, { source: "on_demand", triggerDetail: "manual", contextSnapshot: { issueId, projectId } });
       await vi.waitFor(async () => { expect(await heartbeat.getRun(run!.id)).toMatchObject({ status: "succeeded", error: null }); }, { timeout: 15_000 });
       await drainHeartbeatRunsToQuiescence(db, heartbeat);
@@ -297,7 +297,7 @@ suite("task project repository provisioning", () => {
     ]);
     await db.insert(projectWorkspaces).values({ id: sourceId, companyId, projectId: sourceProjectId, name: "Source", cwd, isPrimary: true });
     await db.insert(agents).values({ id: agentId, companyId, name: "Worker", status: "idle", adapterType: "codex_local", adapterConfig: {}, permissions: {} });
-    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Use task environment", status: "todo", assigneeAgentId: agentId, executionWorkspaceSettings: { mode: "shared_workspace" },
+    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Use task environment", status: "up_next", assigneeAgentId: agentId, executionWorkspaceSettings: { mode: "shared_workspace" },
       projectWorkspaceId: kind === "configured_source" ? sourceId : null,
       workspaceSelection: kind === "default" ? null : { version: 1, source: "explicit", selection: kind === "configured_source"
         ? { kind, projectWorkspaceId: sourceId, mode: "shared" } : { kind } },
@@ -330,7 +330,7 @@ suite("task project repository provisioning", () => {
     ]);
     await db.insert(projectWorkspaces).values({ id: sourceId, companyId, projectId: sourceProjectId, name: "Source", cwd, isPrimary: true });
     await db.insert(agents).values({ id: agentId, companyId, name: "Worker", status: "idle", adapterType: "codex_local", adapterConfig: {}, permissions: {} });
-    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Do not relax policy", status: "todo", assigneeAgentId: agentId, executionWorkspaceSettings: { mode: "shared_workspace" },
+    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Do not relax policy", status: "up_next", assigneeAgentId: agentId, executionWorkspaceSettings: { mode: "shared_workspace" },
       projectWorkspaceId: selection === "configured_source" ? sourceId : null,
       workspaceSelection: selection === "default" ? null : { version: 1, source: "explicit", selection: selection === "configured_source"
         ? { kind: selection, projectWorkspaceId: sourceId, mode: "shared" } : { kind: selection } },
@@ -359,7 +359,7 @@ suite("task project repository provisioning", () => {
       permissionKey: "tasks:assign_scope", scope: { projectId, assigneeAgentId: agentId } }).returning();
     await db.insert(principalPermissionGrants).values({ companyId, principalType: "user", principalId: "responsible-user",
       permissionKey: "tasks:assign_scope", scope: { projectId, assigneeAgentId: agentId } });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Work in another project's shared files", status: "todo", assigneeAgentId: agentId,
+    await db.insert(issues).values({ id: issueId, companyId, title: "Work in another project's shared files", status: "up_next", assigneeAgentId: agentId,
       projectWorkspaceId: sourceId, executionWorkspaceSettings: { mode: "shared_workspace" },
       workspaceSelection: { version: 1, source: "explicit", selection: { kind: "configured_source", projectWorkspaceId: sourceId, mode: "shared" } } });
     const admit = async () => {
@@ -384,7 +384,7 @@ suite("task project repository provisioning", () => {
     expect(await accessService(db).decide({ actor, action: "project:read", resource: { type: "project", companyId, projectId } })).toMatchObject({ allowed: true });
     expect(await accessService(db).decide({ actor, action: "tasks:assign", resource: { type: "issue", companyId, projectId, assigneeAgentId: agentId },
       scope: { projectId, assigneeAgentId: agentId } })).toMatchObject({ allowed: false, reason: "deny_policy_restricted" });
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
     const continued = await admit();
     expect(continued).toMatchObject({ status: "succeeded", error: null });
     expect(execute.mock.calls.filter(([input]) => input.runId === continued.id)).toHaveLength(1);
@@ -405,7 +405,7 @@ suite("task project repository provisioning", () => {
     await db.insert(projectWorkspaces).values({ id: sourceId, companyId, projectId, name: "Shared source", sourceType: "local_path", cwd, isPrimary: true });
     await db.insert(agents).values({ id: agentId, companyId, name: "Already assigned", status: "idle", adapterType: "codex_local", adapterConfig: {},
       permissions: protectedEntity === "agent" ? { authorizationPolicy } : {} });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Continue authorized assignment", status: "todo", assigneeAgentId: agentId,
+    await db.insert(issues).values({ id: issueId, companyId, title: "Continue authorized assignment", status: "up_next", assigneeAgentId: agentId,
       executionPolicy: protectedEntity === "task" ? { authorizationPolicy } : null,
       projectWorkspaceId: sourceId, executionWorkspaceSettings: { mode: "shared_workspace" },
       workspaceSelection: { version: 1, source: "explicit", selection: { kind: "configured_source", projectWorkspaceId: sourceId, mode: "shared" } } });
@@ -438,7 +438,7 @@ suite("task project repository provisioning", () => {
     } });
     await db.insert(projectWorkspaces).values({ id: sourceId, companyId, projectId, name: "Source", sourceType: "local_path", cwd, isPrimary: true });
     await db.insert(agents).values({ id: agentId, companyId, name: "Reader", status: "idle", adapterType: "codex_local", adapterConfig: {}, permissions: {} });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Use an isolated source", status: "todo", assigneeAgentId: agentId,
+    await db.insert(issues).values({ id: issueId, companyId, title: "Use an isolated source", status: "up_next", assigneeAgentId: agentId,
       projectWorkspaceId: sourceId, executionWorkspaceSettings: { mode: "isolated_workspace", workspaceStrategy: { type: strategy } },
       workspaceSelection: { version: 1, source: "explicit", selection: { kind: "configured_source", projectWorkspaceId: sourceId, mode: "managed_isolated" } } });
     const actor = { type: "agent" as const, agentId, companyId, source: "agent_jwt" as const, onBehalfOfUserId: "responsible-user" };
@@ -499,7 +499,7 @@ suite("task project repository provisioning", () => {
       });
       await db.insert(agents).values({ id: agentId, companyId, name: "Isolated reader", status: "idle", adapterType: "codex_local", adapterConfig: {}, permissions: {} });
       if (scenario === "provision_failure") await db.insert(companyMemberships).values({ companyId, principalType: "agent", principalId: agentId, status: "active", membershipRole: "member" });
-      await db.insert(issues).values({ id: issueId, companyId, title: "Read isolated source", status: "todo", assigneeAgentId: agentId,
+      await db.insert(issues).values({ id: issueId, companyId, title: "Read isolated source", status: "up_next", assigneeAgentId: agentId,
         projectId: scenario === "provision_failure" ? projectId : null,
         projectWorkspaceId: sourceId, executionWorkspaceSettings: { mode: "isolated_workspace", workspaceStrategy: { type: "git_worktree", ...(scenario === "provision_failure" ? { provisionCommand: "exit 42" } : {}), ...(scenario === "copy_only_provision" ? { provisionCommand: "touch provision-ran; exit 42" } : {}), ...(scenario === "occupied_target" ? { branchTemplate: "occupied-private", provisionCommand: "touch provision-ran" } : {}) } },
         workspaceSelection: scenario === "provision_failure" ? null : { version: 1, source: "explicit", selection: { kind: "configured_source", projectWorkspaceId: sourceId, mode: "managed_isolated" } } });
@@ -583,11 +583,11 @@ suite("task project repository provisioning", () => {
     await db.insert(projects).values({ id: projectId, companyId, name: "Source policy" });
     await db.insert(projectWorkspaces).values({ id: sourceId, companyId, projectId, name: "Source", sourceType: "local_path", cwd, isPrimary: true });
     await db.insert(agents).values({ id: agentId, companyId, name: "Writer", status: "idle", adapterType: "codex_local", adapterConfig: {}, permissions: {} });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Continue retained work", status: "todo", assigneeAgentId: agentId,
+    await db.insert(issues).values({ id: issueId, companyId, title: "Continue retained work", status: "up_next", assigneeAgentId: agentId,
       projectWorkspaceId: sourceId, executionWorkspaceSettings: { mode: "shared_workspace" },
       workspaceSelection: { version: 1, source: "explicit", selection: { kind: "configured_source", projectWorkspaceId: sourceId, mode: "shared" } } });
     const admit = async () => {
-      await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
       const run = await heartbeat.wakeup(agentId, { source: "on_demand", triggerDetail: "manual", contextSnapshot: { issueId } });
       expect(run).not.toBeNull();
       await vi.waitFor(async () => expect((await heartbeat.getRun(run!.id))?.status).toMatch(/^(succeeded|failed)$/), { timeout: 15_000 });
@@ -614,7 +614,7 @@ suite("task project repository provisioning", () => {
       expect(workspace).toMatchObject({ projectId, projectWorkspaceId: null });
       expect(await readFile(path.join(cwd, "work.txt"), "utf8")).toBe("Retained task work");
       await db.update(projects).set({ visibility: "private" }).where(eq(projects.id, projectId));
-      await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
       const callsBeforeRevocation = execute.mock.calls.length;
       expect(await heartbeat.wakeup(agentId, { source: "on_demand", triggerDetail: "manual", contextSnapshot: { issueId } })).toBeNull();
       await drainHeartbeatRunsToQuiescence(db, heartbeat);
@@ -660,7 +660,7 @@ suite("task project repository provisioning", () => {
     // forces the real prepareProjectRepositoryWorkspaces path.
     await db.insert(agents).values({ id: agentId, companyId, name: "Test", role: "worker", status: "idle", adapterType: "codex_local",
       adapterConfig: { workspaceStrategy: { type: "git_worktree" } }, runtimeConfig: {}, permissions: {} });
-    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Recover startup and use existing work", status: "todo", assigneeAgentId: agentId });
+    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Recover startup and use existing work", status: "up_next", assigneeAgentId: agentId });
     let inject = true;
     const canonicalSource = await realpath(source);
     const scheduler = createWorkspaceGitOperationScheduler();
@@ -689,7 +689,7 @@ suite("task project repository provisioning", () => {
     if (!retryable) {
       expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, run!.id))).toHaveLength(0);
       expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]).toMatchObject({
-        status: "todo", assigneeAgentId: agentId, executionRunId: null,
+        status: "up_next", assigneeAgentId: agentId, executionRunId: null,
       });
       return;
     }
@@ -725,14 +725,14 @@ suite("task project repository provisioning", () => {
       await heartbeat.drainActiveRunExecutions();
       expect((await heartbeat.getRun(last!.id))?.errorCode).toBe(code);
       expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.companyId, companyId))).toHaveLength(3);
-      expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]).toMatchObject({ status: "todo", assigneeAgentId: agentId, executionRunId: null });
+      expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]).toMatchObject({ status: "up_next", assigneeAgentId: agentId, executionRunId: null });
       expect(execute.mock.calls.filter(([input]) => input.agent.id === agentId)).toHaveLength(0);
       return;
     }
     await vi.waitFor(async () => expect((await heartbeat.getRun(retry!.id))?.status).toBe("succeeded"), { timeout: 15_000 });
     expect(execute.mock.calls.filter(([input]) => input.runId === retry!.id)).toHaveLength(1);
     const [task] = await db.select().from(issues).where(and(eq(issues.companyId, companyId), eq(issues.id, issueId)));
-    expect(task).toMatchObject({ status: "done", assigneeAgentId: agentId });
+    expect(task).toMatchObject({ status: "complete", assigneeAgentId: agentId });
     const copies = (execute.mock.calls.find(([input]) => input.runId === retry!.id)![0].context.paperclipWorkspaces as Array<{ cwd: string }>).filter((hint) => hint.cwd.includes(".paperclip-repositories"));
     expect(copies.length).toBeGreaterThan(0);
     expect(await readFile(path.join(copies[0]!.cwd, "README.md"), "utf8")).toBe("preserved dirty work");
@@ -767,11 +767,11 @@ suite("task project repository provisioning", () => {
       await db.insert(projects).values({ id: projectId, companyId, name: "Read-only source", executionWorkspacePolicy: { authorizationPolicy: { assignmentPolicy: { mode: "protected" } } } });
       await db.insert(projectWorkspaces).values({ id: sourceId, companyId, projectId, name: "Primary", sourceType: "local_path", cwd: anchor, repoUrl: pathToFileURL(anchor).href, isPrimary: true });
       await db.insert(agents).values({ id: agentId, companyId, name: "Reader", adapterType: "codex_local", status: "idle", adapterConfig: {}, permissions: {} });
-      await db.insert(issues).values({ id: issueId, companyId, title: "Keep task binding", status: "todo", assigneeAgentId: agentId,
+      await db.insert(issues).values({ id: issueId, companyId, title: "Keep task binding", status: "up_next", assigneeAgentId: agentId,
         projectWorkspaceId: sourceId, executionWorkspaceSettings: { mode: "isolated_workspace", workspaceStrategy: { type: "git_worktree" } },
         workspaceSelection: { version: 1, source: "explicit", selection: { kind: "configured_source", projectWorkspaceId: sourceId, mode: "managed_isolated" } } });
       const admit = async () => {
-        await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+        await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
         const run = await heartbeat.wakeup(agentId, { source: "on_demand", triggerDetail: "manual", manualUserWake: true,
           requestedByActorType: "user", requestedByActorId: "responsible-user", contextSnapshot: { issueId } });
         expect(run).not.toBeNull();
@@ -783,7 +783,7 @@ suite("task project repository provisioning", () => {
       expect(initial).toMatchObject({ status: "succeeded", error: null });
       const binding = (await db.select().from(issues).where(eq(issues.id, issueId)))[0].executionWorkspaceId!;
       const taskCwd = execute.mock.calls.find(([input]) => input.runId === initial.id)![0].context.paperclipWorkspace.cwd as string;
-      await db.insert(issues).values({ id: privateIssueId, companyId, title: "Private source task", status: "todo", visibility: "private", responsibleUserId: "private-owner" });
+      await db.insert(issues).values({ id: privateIssueId, companyId, title: "Private source task", status: "up_next", visibility: "private", responsibleUserId: "private-owner" });
       await db.insert(executionWorkspaces).values({ companyId, projectId: null, sourceIssueId: privateIssueId, name: "Private source files",
         mode: "shared_workspace", strategyType: "project_primary", cwd: sibling, providerType: "local_fs", status: "active" });
       const repoUrl = scenario === "absolute_path" ? sibling : pathToFileURL(sibling).href;
@@ -856,7 +856,7 @@ suite("task project repository provisioning", () => {
       await db.insert(issues).values({ id: privateIssueId, companyId, title: "Private original", visibility: "private", responsibleUserId: "private-owner" });
       await db.insert(executionWorkspaces).values({ companyId, projectId: null, sourceIssueId: privateIssueId, name: "Private original files",
         mode: "shared_workspace", strategyType: "project_primary", cwd: source, providerType: "local_fs", status: "active" });
-      await db.insert(issues).values({ id: issueId, companyId, title: "Read anchor", status: "todo", assigneeAgentId: agentId, projectWorkspaceId: sourceId,
+      await db.insert(issues).values({ id: issueId, companyId, title: "Read anchor", status: "up_next", assigneeAgentId: agentId, projectWorkspaceId: sourceId,
         workspaceSelection: { version: 1, source: "explicit", selection: { kind: "configured_source", projectWorkspaceId: sourceId, mode: "shared" } } });
       const [actualAgent] = await db.select().from(agents).where(eq(agents.id, agentId));
       const [otherAgent] = await db.insert(agents).values({ companyId, name: "Other run owner", adapterType: "codex_local", status: "idle" }).returning();
@@ -873,7 +873,7 @@ suite("task project repository provisioning", () => {
         .resolves.toMatchObject({ source: "project_primary" });
       await db.delete(issueAccessGrants).where(eq(issueAccessGrants.issueId, privateIssueId));
       const admit = async () => {
-        await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+        await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
         const run = await heartbeat.wakeup(agentId, { source: "on_demand", triggerDetail: "manual", contextSnapshot: { issueId } });
         expect(run).not.toBeNull();
         await vi.waitFor(async () => expect((await heartbeat.getRun(run!.id))?.status).toMatch(/^(succeeded|failed)$/), { timeout: 15_000 });
@@ -927,7 +927,7 @@ suite("task project repository provisioning", () => {
     await db.insert(projects).values({ id: projectId, companyId, name: "Multi-repo", status: "in_progress" });
     await db.insert(projectWorkspaces).values(repositoryRows);
     await db.insert(agents).values({ id: agentId, companyId, name: "Test", role: "worker", status: "idle", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} });
-    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Use project repositories", status: "todo", assigneeAgentId: agentId });
+    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Use project repositories", status: "up_next", assigneeAgentId: agentId });
     const run = await heartbeat.wakeup(agentId, { source: "on_demand", triggerDetail: "manual", contextSnapshot: { issueId, projectId } });
     expect(run).not.toBeNull();
     await vi.waitFor(async () => {

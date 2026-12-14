@@ -431,7 +431,7 @@ describeEmbeddedPostgres("cases routes", () => {
       .set("Authorization", `Bearer ${token}`)
       .set("X-Paperclip-Run-Id", runId)
       .send({
-        status: "in_review",
+        status: "ready_for_review",
         fields: { slug: "launch-post", target_audience: "operators", publish_url: "https://example.com/launch" },
       })
       .expect(200);
@@ -458,7 +458,7 @@ describeEmbeddedPostgres("cases routes", () => {
       .set("Authorization", `Bearer ${token}`)
       .set("X-Paperclip-Run-Id", runId)
       .expect(200);
-    expect(detail.body.status).toBe("in_review");
+    expect(detail.body.status).toBe("ready_for_review");
     expect(detail.body.documents).toHaveLength(1);
     expect(detail.body.attachments).toHaveLength(1);
     expect(detail.body.issueLinks).toHaveLength(1);
@@ -483,7 +483,7 @@ describeEmbeddedPostgres("cases routes", () => {
       companyId: otherCompany.id,
       identifier: `${otherCompany.issuePrefix.toUpperCase()}-1`,
       title: "Other company task",
-      status: "todo",
+      status: "up_next",
     }).returning();
     const [caseRow] = await db.insert(cases).values({
       companyId: otherCompany.id,
@@ -622,7 +622,7 @@ describeEmbeddedPostgres("cases routes", () => {
       companyId: company.id,
       identifier: `${company.issuePrefix.toUpperCase()}-12`,
       title: "Related task",
-      status: "todo",
+      status: "up_next",
     }).returning();
     const http = request(app(boardActor));
     const created = await http
@@ -689,7 +689,7 @@ describeEmbeddedPostgres("cases routes", () => {
       id: issue!.id,
       identifier: issue!.identifier,
       title: "Related task",
-      status: "todo",
+      status: "up_next",
     });
   });
 
@@ -956,7 +956,7 @@ describeEmbeddedPostgres("cases routes", () => {
     const [issue] = await db.insert(issues).values({
       companyId: company.id,
       title: "Issue with cases",
-      status: "todo",
+      status: "up_next",
     }).returning();
     await boardHttp
       .post(`/api/cases/${child.body.id}/links`)
@@ -977,7 +977,7 @@ describeEmbeddedPostgres("cases routes", () => {
     await db.update(agents).set({ name: "Verifier" }).where(eq(agents.id, recipient.id));
     const work = await db.insert(issues).values(Array.from({ length: 20 }, (_, index) => ({
       companyId: company.id, title: `Task ${index}`, identifier: `${company.issuePrefix}-${index + 1}`,
-      assigneeAgentId: sender.id, status: "todo",
+      assigneeAgentId: sender.id, status: "up_next",
     }))).returning();
     const records = await db.insert(cases).values(work.map((issue, index) => ({
       companyId: company.id, caseNumber: index + 1, identifier: `${company.issuePrefix}-C${index + 1}`,
@@ -1005,7 +1005,7 @@ describeEmbeddedPostgres("cases routes", () => {
       expect(select.mock.calls.length).toBeLessThanOrEqual(singleSelects + 1);
       const first = page.body.find((row: { id: string }) => row.id === records[0]!.id);
       expect(first).toMatchObject({ phase: "triage", handoffVersion: 1,
-        workIssue: { id: work[0]!.id, assigneeAgentId: sender.id, assigneeAgentName: "Triage", status: "todo" },
+        workIssue: { id: work[0]!.id, assigneeAgentId: sender.id, assigneeAgentName: "Triage", status: "up_next" },
         pendingHandoff: { id: pending[0]!.id, phase: "verification", state: "pending_dispatch", fromAgentName: "Triage", toAgentName: "Verifier" },
       });
       const detail = await http.get(`/api/cases/${records[0]!.id}`).expect(200);

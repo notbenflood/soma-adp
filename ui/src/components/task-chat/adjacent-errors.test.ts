@@ -39,7 +39,7 @@ describe("compactAdjacentErrors", () => {
 
   it.each([
     recovery.text,
-    "Paperclip automatically retried dispatch for this assigned `todo` issue during terminal run recovery, but it still has no live execution path.",
+    "Paperclip automatically retried dispatch for this assigned `up_next` issue during terminal run recovery, but it still has no live execution path.",
     "Paperclip automatically retried continuation for this assigned `in_progress` issue and the retry made progress, but it still has no live execution path.",
     "Paperclip retried this issue's run after it ended without finishing, but the bounded retry budget is spent and it still has no live execution path.",
   ])("recognizes an old unstructured recovery comment: %s", (text) => {

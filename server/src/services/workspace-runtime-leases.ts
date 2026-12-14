@@ -12,10 +12,10 @@ type LeaseTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  * the lease" cannot drift apart.
  */
 export const WORKSPACE_RUNTIME_ELIGIBLE_ISSUE_STATUSES: readonly string[] = [
-  "backlog",
-  "todo",
+  "inbox",
+  "up_next",
   "in_progress",
-  "in_review",
+  "ready_for_review",
   "blocked",
 ];
 

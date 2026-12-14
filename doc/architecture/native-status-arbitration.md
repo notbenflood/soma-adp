@@ -135,9 +135,9 @@ conditions before model disposition:
 | Run performs a named native completion review | Preserve | The recorded review decision controls the child; unresolved review records a reviewer recovery action |
 | Run was cancelled | Preserve | Release run resources |
 | Run failed | Preserve | Schedule recovery |
-| Approval, interaction, or execution stage is pending | `in_review` | Materialize/bind the governance gate and notify its owner |
+| Approval, interaction, or execution stage is pending | `ready_for_review` | Materialize/bind the governance gate and notify its owner |
 | Completion satisfies its authority policy | `done` | Release checkout |
-| Runner reports a concrete attention request with a reviewer and decision | `in_review` | Bind the requested reviewer |
+| Runner reports a concrete attention request with a reviewer and decision | `ready_for_review` | Bind the requested reviewer |
 | Runner reports `needs_review` without a decision, or an incomplete completion claim | Keep work with the agent | No automatic human approval; at most one corrective continuation, then a visible recovery action |
 | Runner reports a task-wide blocker | `blocked` | Persist blocker owner and unblock action |
 | Runner reports a current-track blocker | `in_progress` | Enqueue another productive track |
@@ -219,7 +219,7 @@ completion is considered, finalization checks:
 - a pending issue-thread interaction; and
 - a pending or revision-requested approval linked to the issue.
 
-If one exists, the issue goes to `in_review` and the durable gate remains the
+If one exists, the issue goes to `ready_for_review` and the durable gate remains the
 path forward.
 
 ## Failure and recovery behavior
@@ -272,7 +272,7 @@ Common patterns:
 
 - `done` claim + `in_progress` decision: evidence/claim policy did not accept
   completion, or blocking work remained;
-- `done` claim + `in_review`: a governance gate took precedence;
+- `done` claim + `ready_for_review`: a governance gate took precedence;
 - successful run + unchanged status + retryable finalization: workspace or
   status-effect commit failed;
 - repeated `issue_continuation_needed` runs: the issue remains open without a

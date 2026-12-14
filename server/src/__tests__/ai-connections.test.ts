@@ -2506,7 +2506,7 @@ describe("AI connection recovery delivery", () => {
       await intents.complete(pending.interactionId!, account.connectionId, userId);
       if (scenario === "newer failure") await db.insert(heartbeatRuns).values({ companyId, agentId: recoveringAgentId, status: "failed", contextSnapshot: { issueId }, createdAt: new Date(Date.now() + 1000) });
       if (scenario === "different blocker") await db.update(issueRecoveryActions).set({ cause: "workspace_validation_failed" }).where(eq(issueRecoveryActions.sourceIssueId, issueId));
-      if (scenario === "closed task") await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      if (scenario === "closed task") await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
       if (scenario === "revoked again") {
         await toolAccessService(db).revokeConnectionGrant(account.connectionId, account.grantId, { actorType: "user", actorId: userId });
         const repairOptions = await intents.setupOptions(pending.interactionId!);
@@ -2530,7 +2530,7 @@ describe("AI connection recovery delivery", () => {
         expect(receipt.deliveredAt).not.toBeNull();
       } else {
         expect(wakeup).not.toHaveBeenCalled();
-        expect(issue.status).toBe(scenario === "closed task" ? "done" : "blocked");
+        expect(issue.status).toBe(scenario === "closed task" ? "complete" : "blocked");
       }
     }, 30000,
   );

@@ -271,7 +271,7 @@ describe("Search page", () => {
       snippets: [{ field, label: field, text: field, highlights: [] }],
       updatedAt: "2026-01-01T00:00:00.000Z",
       issue: { id: `rank-${index}`, identifier: `RANK-${index}`, title: `Rank ${index}`,
-        status: "todo", priority: "medium", assigneeAgentId: null, assigneeUserId: null,
+        status: "up_next", priority: "medium", assigneeAgentId: null, assigneeUserId: null,
         projectId: null, updatedAt: "2026-01-01T00:00:00.000Z" },
     }));
     searchApiMock.search.mockResolvedValue({ query: "rank", normalizedQuery: "rank", scope: "all",
@@ -405,7 +405,7 @@ describe("Search page", () => {
             id: "issue-comment",
             identifier: "PAP-77",
             title: "Comment source",
-            status: "todo",
+            status: "up_next",
             priority: "medium",
             assigneeAgentId: null,
             assigneeUserId: null,
@@ -436,7 +436,7 @@ describe("Search page", () => {
             id: "issue-document",
             identifier: "PAP-78",
             title: "Document source",
-            status: "todo",
+            status: "up_next",
             priority: "medium",
             assigneeAgentId: null,
             assigneeUserId: null,
@@ -674,20 +674,20 @@ describe("Search page", () => {
       results: [],
     });
 
-    const { root } = renderSearch("/search?q=auth&status=todo&updatedWithin=7d", container);
+    const { root } = renderSearch("/search?q=auth&status=up_next&updatedWithin=7d", container);
 
     await waitForAssertion(() => {
       expect(searchApiMock.search).toHaveBeenCalledWith("company-1", {
         q: "auth",
         scope: "all",
         limit: 20,
-        status: ["todo"],
+        status: ["up_next"],
         updatedWithin: "7d",
       });
     });
 
     await waitForAssertion(() => {
-      expect(container.textContent).toContain("status:todo");
+      expect(container.textContent).toContain("status:up_next");
       expect(container.textContent).toContain("updated:>7d");
     });
 
@@ -873,10 +873,10 @@ describe("Search page", () => {
     await waitForAssertion(() => {
       const suggestions = container.querySelector('[data-testid="search-operator-suggestions"]');
       expect(suggestions).not.toBeNull();
-      expect(suggestions!.textContent).toContain("status:todo");
+      expect(suggestions!.textContent).toContain("status:up_next");
       expect(suggestions!.textContent).toContain("status:blocked");
       expect(suggestions!.textContent).not.toContain("assignee:me");
-      suggestionButton = container.querySelector('button[aria-label="Insert operator status:todo"]');
+      suggestionButton = container.querySelector('button[aria-label="Insert operator status:up_next"]');
       expect(suggestionButton).not.toBeNull();
     });
 
@@ -886,7 +886,7 @@ describe("Search page", () => {
     });
 
     await waitForAssertion(() => {
-      expect(input.value).toBe("auth status:todo");
+      expect(input.value).toBe("auth status:up_next");
     });
 
     flushSync(() => {
@@ -946,7 +946,7 @@ describe("Search page", () => {
   it("renders a removable filter chip and re-queries without the filter when removed", async () => {
     searchApiMock.search.mockResolvedValue(emptyResponse());
 
-    const { root } = renderSearch("/search?q=auth&status=todo", container);
+    const { root } = renderSearch("/search?q=auth&status=up_next", container);
 
     // First request carries the status filter from the URL.
     await waitForAssertion(() => {
@@ -954,7 +954,7 @@ describe("Search page", () => {
         q: "auth",
         scope: "all",
         limit: 20,
-        status: ["todo"],
+        status: ["up_next"],
       });
     });
 
@@ -989,13 +989,13 @@ describe("Search page", () => {
         zeroResults: {
           unfilteredTotal: 12,
           loosenSuggestions: [
-            { filter: "status", values: ["done"], resultCount: 12, additionalCount: 12 },
+            { filter: "status", values: ["complete"], resultCount: 12, additionalCount: 12 },
           ],
         },
       }),
     );
 
-    const { root } = renderSearch("/search?q=auth&status=done", container);
+    const { root } = renderSearch("/search?q=auth&status=complete", container);
 
     await waitForAssertion(() => {
       expect(container.querySelector('[data-testid="search-zero-results-recovery"]')).not.toBeNull();

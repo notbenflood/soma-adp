@@ -265,7 +265,7 @@ describe("issue attachment routes", () => {
       companyId: "company-1",
       projectId: null,
       parentId: null,
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: null,
       assigneeUserId: null,
       identifier: "PAP-1",

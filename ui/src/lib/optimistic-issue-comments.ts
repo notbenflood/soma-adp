@@ -273,8 +273,8 @@ export function applyOptimisticIssueCommentUpdate(
   if (!issue) return issue;
   const nextIssue: Issue = { ...issue };
 
-  if (params.reopen === true && !issue.executionBlocker && (issue.status === "done" || issue.status === "cancelled" || issue.status === "blocked")) {
-    nextIssue.status = "todo";
+  if (params.reopen === true && !issue.executionBlocker && (issue.status === "complete" || issue.status === "cancelled" || issue.status === "blocked")) {
+    nextIssue.status = "up_next";
   }
 
   if (params.reassignment) {

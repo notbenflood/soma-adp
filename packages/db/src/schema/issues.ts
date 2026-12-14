@@ -45,7 +45,7 @@ export const issues = pgTable(
     titleNeedsGeneration: boolean("title_needs_generation").notNull().default(false),
     taskIntroduction: jsonb("task_introduction").$type<TaskIntroduction>(),
     description: text("description"),
-    status: text("status").notNull().default("backlog"),
+    status: text("status").notNull().default("inbox"),
     statusVersion: bigint("status_version", { mode: "number" }).notNull().default(0),
     lastStatusDecisionId: uuid("last_status_decision_id"),
     workMode: text("work_mode").notNull().default("standard"),
@@ -100,6 +100,10 @@ export const issues = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
+    statusCheck: check(
+      "issues_status_check",
+      sql`${table.status} in ('inbox', 'up_next', 'in_progress', 'blocked', 'ready_for_review', 'complete', 'cancelled', 'failed')`,
+    ),
     visibilityCheck: check("issues_visibility_check", sql`${table.visibility} in ('open', 'private')`),
     conversationIdentityIdx: uniqueIndex("issues_conversation_identity_idx").on(table.companyId, table.conversationAgentId, table.conversationUserId),
     conversationIdentityCheck: check("issues_conversation_identity_check", sql`(
@@ -109,7 +113,7 @@ export const issues = pgTable(
       and ${table.assigneeAgentId} = ${table.conversationAgentId} and ${table.assigneeAgentId} is not null
       and ${table.assigneeUserId} is null and ${table.conversationState} is not null
       and ${table.conversationState} in ('active', 'waiting')
-      and ${table.status} not in ('done', 'cancelled')
+      and ${table.status} not in ('complete', 'cancelled')
     )`),
     companyIdUq: unique("issues_company_id_uq").on(table.companyId, table.id),
     companyStatusIdx: index("issues_company_status_idx").on(table.companyId, table.status),
@@ -142,7 +146,7 @@ export const issues = pgTable(
         sql`lower(regexp_replace(btrim(${table.title}), '\\s+', ' ', 'g'))`,
         table.createdAt,
       )
-      .where(sql`${table.hiddenAt} is null and ${table.status} not in ('done', 'cancelled')`),
+      .where(sql`${table.hiddenAt} is null and ${table.status} not in ('complete', 'cancelled')`),
     companyPriorityIdx: index("issues_company_priority_idx").on(table.companyId, table.priority),
     identifierIdx: uniqueIndex("issues_identifier_idx").on(table.identifier),
     titleSearchIdx: index("issues_title_search_idx").using("gin", table.title.op("gin_trgm_ops")),
@@ -155,7 +159,7 @@ export const issues = pgTable(
           and ${table.originId} is not null
           and ${table.hiddenAt} is null
           and ${table.executionRunId} is not null
-          and ${table.status} in ('backlog', 'todo', 'in_progress', 'in_review', 'blocked')`,
+          and ${table.status} in ('inbox', 'up_next', 'in_progress', 'ready_for_review', 'blocked')`,
       ),
     activeLivenessRecoveryIncidentIdx: uniqueIndex("issues_active_liveness_recovery_incident_uq")
       .on(table.companyId, table.originKind, table.originId)
@@ -163,7 +167,7 @@ export const issues = pgTable(
         sql`${table.originKind} = 'harness_liveness_escalation'
           and ${table.originId} is not null
           and ${table.hiddenAt} is null
-          and ${table.status} not in ('done', 'cancelled')`,
+          and ${table.status} not in ('complete', 'cancelled')`,
       ),
     activeLivenessRecoveryLeafIdx: uniqueIndex("issues_active_liveness_recovery_leaf_uq")
       .on(table.companyId, table.originKind, table.originFingerprint)
@@ -171,7 +175,7 @@ export const issues = pgTable(
         sql`${table.originKind} = 'harness_liveness_escalation'
           and ${table.originFingerprint} <> 'default'
           and ${table.hiddenAt} is null
-          and ${table.status} not in ('done', 'cancelled')`,
+          and ${table.status} not in ('complete', 'cancelled')`,
       ),
     activeStaleRunEvaluationIdx: uniqueIndex("issues_active_stale_run_evaluation_uq")
       .on(table.companyId, table.originKind, table.originId)
@@ -179,7 +183,7 @@ export const issues = pgTable(
         sql`${table.originKind} = 'stale_active_run_evaluation'
           and ${table.originId} is not null
           and ${table.hiddenAt} is null
-          and ${table.status} not in ('done', 'cancelled')`,
+          and ${table.status} not in ('complete', 'cancelled')`,
       ),
     activeTaskWatchdogIdx: uniqueIndex("issues_active_task_watchdog_uq")
       .on(table.companyId, table.originKind, table.originId)
@@ -187,7 +191,7 @@ export const issues = pgTable(
         sql`${table.originKind} = 'task_watchdog'
           and ${table.originId} is not null
           and ${table.hiddenAt} is null
-          and ${table.status} not in ('done', 'cancelled')`,
+          and ${table.status} not in ('complete', 'cancelled')`,
       ),
     activeProductivityReviewIdx: uniqueIndex("issues_active_productivity_review_uq")
       .on(table.companyId, table.originKind, table.originId)
@@ -195,7 +199,7 @@ export const issues = pgTable(
         sql`${table.originKind} = 'issue_productivity_review'
           and ${table.originId} is not null
           and ${table.hiddenAt} is null
-          and ${table.status} not in ('done', 'cancelled')`,
+          and ${table.status} not in ('complete', 'cancelled')`,
       ),
     activeStrandedIssueRecoveryIdx: uniqueIndex("issues_active_stranded_issue_recovery_uq")
       .on(table.companyId, table.originKind, table.originId)
@@ -203,7 +207,7 @@ export const issues = pgTable(
         sql`${table.originKind} = 'stranded_issue_recovery'
           and ${table.originId} is not null
           and ${table.hiddenAt} is null
-          and ${table.status} not in ('done', 'cancelled')`,
+          and ${table.status} not in ('complete', 'cancelled')`,
       ),
     // The onboarding first-task origin grants privileged behavior (agent-attributed
     // greeting, description suppression), so at most one issue per company may ever

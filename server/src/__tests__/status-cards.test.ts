@@ -243,7 +243,7 @@ describeEmbeddedPostgres("status card routes", () => {
         companyId: company.id,
         createdByUserId: "board-user",
         interestPrompt: "Valid saved query",
-        queries: [{ scope: "issues", status: ["blocked", "done"], updatedWithin: "7d", sort: "updated", limit: 20, offset: 0 }],
+        queries: [{ scope: "issues", status: ["blocked", "complete"], updatedWithin: "7d", sort: "updated", limit: 20, offset: 0 }],
         queryVersion: 1,
         refreshPolicy,
         state: "active",
@@ -407,7 +407,7 @@ describeEmbeddedPostgres("status card routes", () => {
 
     const issue = await issueSvc.create(company.id, {
       title: "Launch tasks tracking",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       createdByUserId: "board-user",
     });
@@ -777,11 +777,11 @@ describeEmbeddedPostgres("status card routes", () => {
     });
 
     // Run now must actually re-kick: supersede the blocked task by reviving it
-    // (reopened to todo), not silently no-op, and without spawning a duplicate.
+    // (reopened to up_next), not silently no-op, and without spawning a duplicate.
     const rerun = await request(app).post(`/api/status-cards/${cardId}/recompile`);
     expect(rerun.status).toBe(202);
     expect(rerun.body.alreadyGenerating).toBe(false);
-    expect(rerun.body.generatingIssue.status).toBe("todo");
+    expect(rerun.body.generatingIssue.status).toBe("up_next");
     expect(await service.getById(cardId)).toMatchObject({
       generatingIssueId: rerun.body.generatingIssue.id,
       state: "compiling",
@@ -1032,20 +1032,20 @@ describeEmbeddedPostgres("status card routes", () => {
     expect(await service.tickDueStatusCards(new Date())).toMatchObject({ evaluated: 1, enqueued: [] });
 
     // A status change on the mentioned issue now fires like any watched issue.
-    await db.update(issues).set({ status: "todo", updatedAt: new Date() }).where(eq(issues.id, mentionedIssue.id));
+    await db.update(issues).set({ status: "up_next", updatedAt: new Date() }).where(eq(issues.id, mentionedIssue.id));
     await db.update(statusCards).set({ nextEvalAt: new Date(Date.now() - 1000) }).where(eq(statusCards.id, created.body.id));
     const tick = await service.tickDueStatusCards(new Date());
     expect(tick.enqueued).toHaveLength(1);
     const updateIssueId = tick.enqueued[0]!.generatingIssue.id;
     const updateRow = await db.select().from(statusCardUpdates).then((rows) => rows.find((row) => row.generationIssueId === updateIssueId)!);
     expect(updateRow.changes).toEqual([
-      expect.objectContaining({ issueId: mentionedIssue.id, changeKind: "status", from: "in_progress", to: "todo" }),
+      expect.objectContaining({ issueId: mentionedIssue.id, changeKind: "status", from: "in_progress", to: "up_next" }),
     ]);
 
     // If the issue changes again while the update summary is being written,
     // continuing to mention it refreshes the snapshot to the latest state so
     // the same change is not queued again on the next tick.
-    await db.update(issues).set({ status: "in_review", updatedAt: new Date() }).where(eq(issues.id, mentionedIssue.id));
+    await db.update(issues).set({ status: "ready_for_review", updatedAt: new Date() }).where(eq(issues.id, mentionedIssue.id));
     const updateRun = await seedRun(company.id, summarizer.id);
     await db.update(issues).set({ checkoutRunId: updateRun.id }).where(eq(issues.id, updateIssueId));
     const secondSummary = await request(createApp(db, agentActor(company.id, summarizer.id, updateRun.id)))
@@ -1060,14 +1060,14 @@ describeEmbeddedPostgres("status card routes", () => {
 
     const afterSecondSummary = await db.select().from(statusCards).where(eq(statusCards.id, created.body.id)).then((rows) => rows[0]!);
     expect(afterSecondSummary.mentionedIssueIds).toEqual([mentionedIssue.id]);
-    expect(afterSecondSummary.fingerprint?.[mentionedIssue.id]).toEqual(expect.objectContaining({ status: "in_review" }));
+    expect(afterSecondSummary.fingerprint?.[mentionedIssue.id]).toEqual(expect.objectContaining({ status: "ready_for_review" }));
 
     await db.update(statusCards).set({ nextEvalAt: new Date(Date.now() - 1000) }).where(eq(statusCards.id, created.body.id));
     expect(await service.tickDueStatusCards(new Date())).toMatchObject({ evaluated: 1, enqueued: [] });
 
     // A later summary that stops mentioning the issue drops it from the
     // watched set without queuing a spurious "removed" delta afterwards.
-    await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, mentionedIssue.id));
+    await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, mentionedIssue.id));
     await db.update(statusCards).set({ nextEvalAt: new Date(Date.now() - 1000) }).where(eq(statusCards.id, created.body.id));
     const nextTick = await service.tickDueStatusCards(new Date());
     expect(nextTick.enqueued).toHaveLength(1);
@@ -1107,7 +1107,7 @@ describeEmbeddedPostgres("status card routes", () => {
     const watchedIssue = await db.insert(issues).values({ companyId: company.id, title: "Launch is blocked on approval", status: "blocked", priority: "high" }).returning().then((rows) => rows[0]!);
     let writerApp = createApp(db, agentActor(company.id, summarizer.id, run.id));
     const queryPayload = {
-      queries: [{ scope: "issues", status: ["blocked", "done"], updatedWithin: "7d", sort: "updated", limit: 20, offset: 0 }],
+      queries: [{ scope: "issues", status: ["blocked", "complete"], updatedWithin: "7d", sort: "updated", limit: 20, offset: 0 }],
       title: "Recent launch blockers",
       changeSummary: "Compiled one recent blocker query.",
       generationIssueId,
@@ -1179,7 +1179,7 @@ describeEmbeddedPostgres("status card routes", () => {
     expect(list.status).toBe(200);
     expect(list.body).toEqual(expect.arrayContaining([expect.objectContaining({ id: created.body.id, ...expectedReadFields })]));
 
-    await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, watchedIssue.id));
+    await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, watchedIssue.id));
     const refreshes = await Promise.all([
       statusCardService(db).requestRefresh(created.body.id, { actor: { agentId: null, userId: "board-user" } }),
       statusCardService(db).requestRefresh(created.body.id, { actor: { agentId: null, userId: "board-user" } }),
@@ -1234,7 +1234,7 @@ describeEmbeddedPostgres("status card routes", () => {
     expect(tick).toMatchObject({ evaluated: 1, enqueued: [] });
     expect((await db.select().from(issues)).length).toBe(issueCountBeforeNoChangeTick);
 
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, generationIssueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, generationIssueId));
     const recompile = await request(boardApp).post(`/api/status-cards/${created.body.id}/recompile`);
     expect(recompile.status).toBe(202);
     generationIssueId = recompile.body.generatingIssue.id;

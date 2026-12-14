@@ -72,7 +72,7 @@ export function buildConnectionSuite(profiles: readonly RunnerProfileFixture[], 
     id: `${entry}-${mode}`, label: `${entry === "apps" ? "Apps connector" : "New agent"} · ${mode}`, groups: [], flow: "provider_connection", workMode: "standard",
     expectedRunCount: 3, minimumExpectedRunCount: 2,
     attemptTimeoutMs: { local: 30 * 60_000, daytona: 30 * 60_000 }, turnTimeoutMs: 5 * 60_000,
-    expectedTerminalState: { issue: "done", run: "succeeded" },
+    expectedTerminalState: { issue: "complete", run: "succeeded" },
     buildTitle: nonce => `Connection proof ${nonce}`, buildPrompt: () => "Runtime-generated independent attachment proof.", buildVisibleMarker: nonce => nonce,
     buildMatchers: () => [],
   })));

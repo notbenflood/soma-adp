@@ -20,7 +20,7 @@ function recording(id: "ordered-comment-continuation" | "assigned-skill-explicit
   const final = {
     ...initial,
     phase: "final" as const,
-    issue: { id: "issue", status: "done" },
+    issue: { id: "issue", status: "complete" },
     comments: scenario.comments.map((body, index) => ({ body, authorType: "user", id: `comment-${index}` })),
     documents: [{ key: "output", body: id === "ordered-comment-continuation" ? `passport\ncharger\n## Ordered request ledger\n${scenario.comments.join("\n")}\n## Final scope\nLaunch checklist` : `Final ${scenario.marker}` }],
     runs: [{ id: "run-1", status: "succeeded", startedAt: "2026-01-01T00:00:00Z" }, { id: "run-2", status: "succeeded", startedAt: "2026-01-01T00:01:00Z", contextSnapshot: { paperclipWake: { commentIds: ["comment-0", "comment-1", "comment-2"] } } }],

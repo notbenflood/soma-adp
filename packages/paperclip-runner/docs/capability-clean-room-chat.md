@@ -26,7 +26,7 @@ or fault is present, so "the thread starts blank" is enforced at the seam that
 creates the session rather than assumed.
 
 The only mutation an open performs is the run checking the mock issue out, which
-is why a fresh room reads `in_progress` rather than `todo`.
+is why a fresh room reads `in_progress` rather than `up_next`.
 
 ## Live only, and loudly so
 

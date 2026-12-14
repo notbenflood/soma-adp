@@ -181,7 +181,7 @@ function issueThreadSeed(runner, scenario) {
         identifier: "MCK-31",
         title: "Wire the runner spike to the mock control plane",
         description: `Scenario ${scenario}. All records in this thread are mock records.`,
-        status: "todo",
+        status: "up_next",
         priority: "high",
         workMode: "standard",
         parentId: null,
@@ -921,8 +921,8 @@ export function createCapabilityIssueThreadMiddleware(options = {}) {
           if (task.id !== snapshot.authority.taskId) continue;
           task.checkoutRunId = null;
           task.executionRunId = null;
-          if (["in_progress", "done", "cancelled"].includes(task.status)) {
-            task.status = "todo";
+          if (["in_progress", "complete", "cancelled"].includes(task.status)) {
+            task.status = "up_next";
             task.completedAt = null;
           }
         }

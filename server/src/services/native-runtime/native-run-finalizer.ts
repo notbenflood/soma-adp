@@ -105,9 +105,9 @@ export async function checkNativeTaskCompletion(input: {
   reportedDisposition: unknown;
 }): Promise<{ decision: NativeStatusDecision; completionAgentId?: string }> {
   const { db, issue, run, decision } = input;
-  if (decision.statusAction !== "done" || issue.originKind !== "manual" ||
+  if (decision.statusAction !== "complete" || issue.originKind !== "manual" ||
     isConversation(issue) || isExternalChatPresentationContext(run.contextSnapshot) ||
-    ["done", "cancelled", "failed"].includes(issue.status)) return { decision };
+    ["complete", "cancelled", "failed"].includes(issue.status)) return { decision };
 
   if (await getManagedTaskParent(db, issue)) {
     return {
@@ -132,7 +132,7 @@ export async function checkNativeTaskCompletion(input: {
       } };
     }
     return {
-      decision: { ...decision, statusAction: "in_review", toStatus: "in_review", reasonCode: TASK_RESULT_READY_REASON },
+      decision: { ...decision, statusAction: "ready_for_review", toStatus: "ready_for_review", reasonCode: TASK_RESULT_READY_REASON },
       completionAgentId: run.agentId,
     };
   }
@@ -149,12 +149,12 @@ export async function checkNativeTaskCompletion(input: {
 function authoritativeStatus(value: string): NativeAuthoritativeIssueStatus {
   if (
     ![
-      "backlog",
-      "todo",
+      "inbox",
+      "up_next",
       "in_progress",
-      "in_review",
+      "ready_for_review",
       "blocked",
-      "done",
+      "complete",
       "cancelled",
       "failed",
     ].includes(value)
@@ -563,7 +563,7 @@ async function recordRetryableFailure(input: {
           status:
             input.failureScope === "workspace"
               ? "blocked"
-              : "in_review",
+              : "ready_for_review",
         },
         tx,
       );
@@ -1505,17 +1505,17 @@ export async function finalizeNativeRun(input: {
       workspaceFinalizeStatus: input.workspaceFinalizeStatus, hasGovernanceGate: !!governanceGate,
       priorStatus: authoritativeStatus(authoritativeIssue.status), decision: proposedDecision,
     });
-    if (authoritativeIssue.status === "done") {
+    if (authoritativeIssue.status === "complete") {
       decision = {
         ...decision,
         statusAction: "preserve",
-        toStatus: "done",
+        toStatus: "complete",
         reasonCode: "completed_task_followup",
         unblockDescriptor: null,
         effects: [{ kind: "release_checkout" }],
       };
     }
-    const completingTask = decision.statusAction === "done";
+    const completingTask = decision.statusAction === "complete";
     const completion = !caseHandoffAuthorized && !reviewContext
       ? await checkNativeTaskCompletion({
           db: input.db, issue: authoritativeIssue, run, runId: run.id, decision,

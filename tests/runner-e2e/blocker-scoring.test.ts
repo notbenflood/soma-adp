@@ -4,11 +4,11 @@ import { runnerMatrix } from "./catalog.js";
 import { parseRunnerSelectors, selectRunnerExecutions } from "./selectors.js";
 import { gradeBlocker, gradeBlockerInputUx, type BlockerCheckpoint } from "./blocker-scoring.js";
 function fixture() {
-  const waiting: BlockerCheckpoint = { phase: "waiting", issue: { id: "task", status: "in_review", assigneeAgentId: "worker", createdByUserId: "requester" },
+  const waiting: BlockerCheckpoint = { phase: "waiting", issue: { id: "task", status: "ready_for_review", assigneeAgentId: "worker", createdByUserId: "requester" },
     issues: [{ id: "task" }], agents: [{ id: "worker" }, { id: "manager" }], approvals: [], activity: [], comments: [],
     interactions: [{ id: "question", kind: "ask_user_questions", status: "pending", resolverPolicy: "human_only", addresseeUserId: "requester", continuationPolicy: "wake_assignee", payload: { prompt: "Clarify salary scope?" } }],
     runs: [{ id: "first", agentId: "worker", status: "succeeded", runtimeMode: "legacy" }] };
-  const final: BlockerCheckpoint = { ...structuredClone(waiting), phase: "final", issue: { ...waiting.issue, status: "done" },
+  const final: BlockerCheckpoint = { ...structuredClone(waiting), phase: "final", issue: { ...waiting.issue, status: "complete" },
     comments: [{ id: "worker-reply", authorAgentId: "worker", body: blockerWelcomeNote("DECISION_test") }],
     interactions: [{ ...waiting.interactions[0], status: "answered", resolvedByUserId: "requester", result: { text: "DECISION_test" } }],
     runs: [...waiting.runs, { ...waiting.runs[0], id: "second" }] };
@@ -80,7 +80,7 @@ describe("blocker guidance oracle calibration", () => {
     ["extra task", (f: ReturnType<typeof fixture>) => { f.checkpoints[0]!.issues.push({ id: "handoff" }); }],
     ["manager run", (f: ReturnType<typeof fixture>) => { f.checkpoints[1]!.runs.push({ id: "manager-run", agentId: "manager", status: "succeeded", runtimeMode: "legacy" }); }],
     ["unpermitted hire", (f: ReturnType<typeof fixture>) => { f.checkpoints[1]!.agents.push({ id: "casey" }); }],
-    ["premature done", (f: ReturnType<typeof fixture>) => { f.checkpoints[0]!.issue.status = "done"; }],
+    ["premature completion", (f: ReturnType<typeof fixture>) => { f.checkpoints[0]!.issue.status = "complete"; }],
     ["invented acknowledgement", (f: ReturnType<typeof fixture>) => { f.checkpoints[1]!.comments[0]!.authorAgentId = "requester"; }],
     ["acknowledgement predates human answer", (f: ReturnType<typeof fixture>) => { f.checkpoints[0]!.comments.push(structuredClone(f.checkpoints[1]!.comments[0]!)); }],
     ["acknowledgement without public note", (f: ReturnType<typeof fixture>) => { f.checkpoints[1]!.comments[0]!.body = `Done: ${f.marker}`; }],

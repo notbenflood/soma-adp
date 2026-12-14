@@ -67,7 +67,7 @@ export type PreDrainFacts = {
   executionRunIdMatchesRun: boolean;
   isWorkspaceValidationFailedRun: boolean;
   isConfigurationIncompleteFailedRun: boolean;
-  /** The issue's current status. Only "todo" and "in_progress" can lead to the blocked-notice outcome. */
+  /** The issue's current status. Only "up_next" and "in_progress" can lead to the blocked-notice outcome. */
   issueStatus: string;
   hasAssigneeUser: boolean;
   assigneeAgentMatchesRunAgent: boolean;
@@ -98,7 +98,7 @@ export function decidePreDrain(facts: PreDrainFacts): PreDrainDecision {
 
   if (
     (facts.isWorkspaceValidationFailedRun || facts.isConfigurationIncompleteFailedRun) &&
-    (facts.issueStatus === "todo" || facts.issueStatus === "in_progress") &&
+    (facts.issueStatus === "up_next" || facts.issueStatus === "in_progress") &&
     !facts.hasAssigneeUser &&
     facts.assigneeAgentMatchesRunAgent
   ) {
@@ -209,14 +209,14 @@ export type ReleaseRecoverySharedFacts = {
 };
 
 export type ReleaseRecoveryReviewParticipantFacts = {
-  /** True when the issue is in_review, unassigned to a user, and waiting on the finishing run as the current agent participant. */
+  /** True when the issue is ready_for_review, unassigned to a user, and waiting on the finishing run as the current agent participant. */
   applies: boolean;
   /** True when the finishing run was itself a review-participant-recovery retry. */
   isExecutionReviewParticipantRecoveryRun: boolean;
 };
 
 export type ReleaseRecoveryImmediateFacts = {
-  /** True when the issue is todo/in_progress, unassigned to a user, not hidden, still assigned to the finishing run's agent, and the run ended failed/timed_out/cancelled. */
+  /** True when the issue is up_next/in_progress, unassigned to a user, not hidden, still assigned to the finishing run's agent, and the run ended failed/timed_out/cancelled. */
   applies: boolean;
   /** True when the finishing run itself carried the disposition-repair retry reason. */
   isDispositionRepairRetry: boolean;
@@ -258,12 +258,12 @@ export type ImmediateRecoveryContextLabels = {
 
 /**
  * Derives the three labels an immediate-recovery heartbeat run's context
- * snapshot carries, from the issue's status. A `todo` issue lost its
+ * snapshot carries, from the issue's status. A `up_next` issue lost its
  * assignment; every other status this decision reaches is a stalled
  * continuation.
  */
 export function deriveImmediateRecoveryContextLabels(issueStatus: string): ImmediateRecoveryContextLabels {
-  return issueStatus === "todo"
+  return issueStatus === "up_next"
     ? {
         retryReason: "assignment_recovery",
         recoveryReason: "issue_assignment_recovery",

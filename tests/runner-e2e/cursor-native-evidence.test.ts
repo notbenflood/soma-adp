@@ -38,7 +38,7 @@ it("requires acknowledged cancellation and an actual correlated terminal after t
     events: [{ runId: "run", protocolSchemaVersion: 1, payload: { prpEvent: { runId: "run", turnId: "turn", eventType: "turn.cancelled", schema: "paperclip.prp.event.v1", schemaVersion: 1, sourceKind: "runner", emittedAt: new Date(11).toISOString() } } }] };
   expect(hasCursorCancellation(input)).toBe(true);
   expect(hasCursorCancellation({ ...input, events: [] })).toBe(false); expect(hasCursorCancellation({ ...input, requestedAt: 12 })).toBe(false);
-  expect(hasCursorCancellation({ ...input, issue: { status: "done" } })).toBe(false);
+  expect(hasCursorCancellation({ ...input, issue: { status: "complete" } })).toBe(false);
   expect(hasCursorCancellation({ ...input, turnId: "foreign" })).toBe(false);
   input.run.resultJson.nativeCancellation.dispatched = false; expect(hasCursorCancellation(input)).toBe(false);
 });
@@ -130,10 +130,10 @@ it("requires a correlated failed semantic finalization after the delivered denia
   expect(hasCursorDeniedTurnTerminal(declined)).toBe(true);
   expect(hasCursorDeniedTurnTerminal({ ...declined, run: { ...declined.run, error: declined.run.error.replace("provider permission", "Cursor permission") } })).toBe(true);
   expect(hasCursorDeniedTurnTerminal({ ...declined, run: { ...declined.run, error: "unrelated failure" } })).toBe(false);
-  expect(hasCursorDeniedTurnTerminal({ ...declined, issue: { ...declined.issue, status: "done" } })).toBe(false);
+  expect(hasCursorDeniedTurnTerminal({ ...declined, issue: { ...declined.issue, status: "complete" } })).toBe(false);
   expect(hasCursorDeniedTurnTerminal({ ...declined, events: [terminal] })).toBe(false);
   for (const status of ["succeeded", "cancelled", "timed_out", "running"]) expect(hasCursorDeniedTurnTerminal({ ...input, run: { ...input.run, status } })).toBe(false);
-  expect(hasCursorDeniedTurnTerminal({ ...input, issue: { ...input.issue, status: "done" } })).toBe(false);
+  expect(hasCursorDeniedTurnTerminal({ ...input, issue: { ...input.issue, status: "complete" } })).toBe(false);
   expect(hasCursorDeniedTurnTerminal({ ...input, run: { ...input.run, errorCode: "other" } })).toBe(false);
   expect(hasCursorDeniedTurnTerminal({ ...input, run: { ...input.run, nativeIssueId: "foreign" } })).toBe(false);
   expect(hasCursorDeniedTurnTerminal({ ...input, events: [terminal] })).toBe(false);

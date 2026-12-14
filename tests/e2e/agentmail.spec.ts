@@ -41,7 +41,7 @@ test("AgentMail setup and email work through the normal task conversation", asyn
   const agent = await agentResponse.json();
   const taskResponse = await request.post(
     `/api/companies/${company.id}/issues`,
-    { data: { title: "Customer email", status: "backlog" } },
+    { data: { title: "Customer email", status: "inbox" } },
   );
   expect(taskResponse.ok()).toBeTruthy();
   const task = await taskResponse.json();

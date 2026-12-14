@@ -18,7 +18,7 @@ function Conversation({ viewer = alexId, fullHistory = false }: { viewer?: strin
     return cache;
   });
   return <QueryClientProvider client={client}><div className="flex h-full min-h-0 flex-col bg-background text-foreground">
-    <TaskChatThread comments={comments} issueId={issueId} issueStatus="todo" currentUserId={viewer}
+    <TaskChatThread comments={comments} issueId={issueId} issueStatus="up_next" currentUserId={viewer}
       userProfileMap={profiles} userLabelMap={new Map([...profiles].map(([id, p]) => [id, p.label]))}
       agentMap={agentMap} enableLiveTranscriptPolling={false}
       threadHeader={<div className="px-4 pt-4"><p className="text-xs text-muted-foreground">Task conversation</p><h1 className="text-lg font-semibold">Notification names and avatars</h1></div>}

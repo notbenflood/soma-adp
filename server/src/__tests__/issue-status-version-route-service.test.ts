@@ -31,7 +31,7 @@ const support = await getEmbeddedPostgresTestSupport();
       monitor: { nextCheckAt: "2099-01-01T00:00:00.000Z" },
     });
     const [issue] = await db.insert(issues).values({
-      companyId, title: "Promote backlog with retained monitor", status: "backlog", assigneeAgentId: agent!.id,
+      companyId, title: "Promote inbox with retained monitor", status: "inbox", assigneeAgentId: agent!.id,
       executionPolicy: policy,
       ...buildInitialIssueMonitorFields({ policy, status: "in_progress", assigneeAgentId: agent!.id }),
     }).returning();
@@ -48,12 +48,12 @@ const support = await getEmbeddedPostgresTestSupport();
 
   it("promotes through the real service and clears a retained monitor without accepting public execution fields", async () => {
     const { app, issue } = await fixture();
-    const response = await request(app).patch(`/api/issues/${issue.id}`).send({ status: "todo", expectedStatusVersion: issue.statusVersion });
+    const response = await request(app).patch(`/api/issues/${issue.id}`).send({ status: "up_next", expectedStatusVersion: issue.statusVersion });
     expect(response.status, JSON.stringify(response.body)).toBe(200);
     const saved = await issueService(db).getById(issue.id);
     const { monitor: _monitor, ...retainedPolicy } = issue.executionPolicy!;
     expect(saved).toMatchObject({
-      status: "todo", statusVersion: issue.statusVersion + 1,
+      status: "up_next", statusVersion: issue.statusVersion + 1,
       executionPolicy: retainedPolicy,
       executionState: { monitor: { status: "cleared", clearReason: "invalid_status" } },
       monitorNextCheckAt: null, monitorWakeRequestedAt: null,
@@ -83,7 +83,7 @@ const support = await getEmbeddedPostgresTestSupport();
     });
     await lockReady;
     const promotion = request(app).patch(`/api/issues/${issue.id}`)
-      .send({ status: "todo", expectedStatusVersion: issue.statusVersion }).then((response) => response);
+      .send({ status: "up_next", expectedStatusVersion: issue.statusVersion }).then((response) => response);
     let waiting = false;
     try {
       const deadline = Date.now() + 5_000;
@@ -106,13 +106,13 @@ const support = await getEmbeddedPostgresTestSupport();
     const saved = await issueService(db).getById(issue.id);
     const { monitor: _monitor, ...retainedPolicy } = replacementPolicy!;
     expect(saved?.executionPolicy).toEqual(retainedPolicy);
-    expect(saved?.status).toBe("todo");
+    expect(saved?.status).toBe("up_next");
     expect(saved?.executionState).toMatchObject({ monitor: { status: "cleared" } });
   });
 
   it.each([{ executionState: null }, { executionPolicy: null }, { title: "Mixed mutation" }])("rejects a public mixed mutation %j", async (extra) => {
     const { app, issue } = await fixture();
-    const response = await request(app).patch(`/api/issues/${issue.id}`).send({ status: "todo", expectedStatusVersion: issue.statusVersion, ...extra });
+    const response = await request(app).patch(`/api/issues/${issue.id}`).send({ status: "up_next", expectedStatusVersion: issue.statusVersion, ...extra });
     expect(response.status, JSON.stringify(response.body)).toBe(422);
     const [saved] = await db.select().from(issues).where(eq(issues.id, issue.id));
     expect(saved).toEqual(issue);
@@ -131,7 +131,7 @@ const support = await getEmbeddedPostgresTestSupport();
       },
     }).where(eq(issues.id, issue.id)).returning();
     const response = await request(app).patch(`/api/issues/${issue.id}`)
-      .send({ status: "todo", expectedStatusVersion: before!.statusVersion });
+      .send({ status: "up_next", expectedStatusVersion: before!.statusVersion });
     expect(response.status, JSON.stringify(response.body)).toBe(422);
     const [saved] = await db.select().from(issues).where(eq(issues.id, issue.id));
     expect(saved).toEqual(before);
@@ -139,7 +139,7 @@ const support = await getEmbeddedPostgresTestSupport();
 
   it("rejects stale promotion before clearing its monitor", async () => {
     const { app, issue } = await fixture();
-    const response = await request(app).patch(`/api/issues/${issue.id}`).send({ status: "todo", expectedStatusVersion: issue.statusVersion + 1 });
+    const response = await request(app).patch(`/api/issues/${issue.id}`).send({ status: "up_next", expectedStatusVersion: issue.statusVersion + 1 });
     expect(response.status, JSON.stringify(response.body)).toBe(409);
     expect(response.body.details).toMatchObject({ code: "issue_status_version_changed" });
     const [saved] = await db.select().from(issues).where(eq(issues.id, issue.id));

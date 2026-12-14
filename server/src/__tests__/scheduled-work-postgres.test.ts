@@ -43,7 +43,7 @@ describe.skipIf(!support.supported)("scheduled deadline database queries", () =>
     const monitor = { companyId: company!.id, title: "Monitor", status: "in_progress", assigneeAgentId: agent!.id };
     await db.insert(issues).values([
       { ...monitor, monitorNextCheckAt: at(15) },
-      { ...monitor, status: "done", monitorNextCheckAt: at(1) },
+      { ...monitor, status: "complete", monitorNextCheckAt: at(1) },
       { ...monitor, assigneeUserId: "fixture-user", monitorNextCheckAt: at(2) },
       { ...monitor, assigneeAgentId: null, monitorNextCheckAt: at(3) },
       { ...monitor, companyId: pausedCompany!.id, monitorNextCheckAt: at(4) },

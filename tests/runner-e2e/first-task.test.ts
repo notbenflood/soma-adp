@@ -52,7 +52,7 @@ function recording(caseId = "task-reply-accept"): FirstTaskEvidence {
   const scenario = firstTaskScenario(caseId, "test-nonce");
   const task = {
     id: "onboarding",
-    status: "in_review",
+    status: "ready_for_review",
     title: "Welcome",
     description: "/first-task",
   };
@@ -121,7 +121,7 @@ function recording(caseId = "task-reply-accept"): FirstTaskEvidence {
   finished.tasks.push({
     id: "child",
     title: "Garden welcome note",
-    status: "done",
+    status: "complete",
     description: "",
     parentId: "onboarding",
     assigneeAgentId: "agent",
@@ -1101,12 +1101,12 @@ Accept the card above and I write it. This task stays in review until then.`;
   });
   it("allows closing a rejected unexecuted task, but not earlier completion or output", () => {
     const e = rejectionRecording();
-    e.checkpoints[3].tasks[0].status = "done";
+    e.checkpoints[3].tasks[0].status = "complete";
     e.checkpoints[3].runs.at(-1)!.status = "succeeded";
     expect(failed(e)).toEqual([]);
-    e.checkpoints[1].tasks[0].status = "done";
+    e.checkpoints[1].tasks[0].status = "complete";
     expect(failed(e)).toContain("no-premature-work");
-    e.checkpoints[1].tasks[0].status = "in_review";
+    e.checkpoints[1].tasks[0].status = "ready_for_review";
     e.checkpoints[3].documents.push({
       id: "output",
       key: "welcome",
@@ -1129,7 +1129,7 @@ Accept the card above and I write it. This task stays in review until then.`;
     expect(
       firstTaskCompletionSettled(tasks, e.initialTaskIds, e.onboardingIssueId),
     ).toBe(false);
-    tasks[0].status = "done";
+    tasks[0].status = "complete";
     expect(
       firstTaskCompletionSettled(tasks, e.initialTaskIds, e.onboardingIssueId),
     ).toBe(true);
@@ -1542,7 +1542,7 @@ describe("recorded refusal cancellation", () => {
     for (const kind of ["task", "document", "attachment", "agent", "run"]) {
       const e = rejectionRecording();
       const last = e.checkpoints[3];
-      if (kind === "task") last.tasks.push({ id: "unauthorized-child", status: "done" });
+      if (kind === "task") last.tasks.push({ id: "unauthorized-child", status: "complete" });
       if (kind === "document") last.documents.push({ id: "output", key: "welcome", body: "Completed note" });
       if (kind === "attachment") last.attachments = [{ id: "output", filename: "welcome.md" }];
       if (kind === "agent") last.agents.push({ id: "unapproved-hire" });
@@ -1737,7 +1737,7 @@ describe("managed onboarding through the production wizard", () => {
   function fileEvidence() {
     const e = recording("task-card-accept");
     const last = e.checkpoints.at(-1)!;
-    last.tasks = [{ id: "child", parentId: e.onboardingIssueId, status: "done" }];
+    last.tasks = [{ id: "child", parentId: e.onboardingIssueId, status: "complete" }];
     const body = `Welcome beginners. Join our free Saturday meetup ${firstTaskScenario(e.caseId, e.nonce).marker}.`;
     last.attachments = [{ id: "file", issueId: "child", originalFilename: "garden-welcome.txt", contentType: "text/plain", body,
       contentVerified: true, contentSha256: digestText(body) }];

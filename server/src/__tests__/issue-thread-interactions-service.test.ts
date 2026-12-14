@@ -199,7 +199,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       entityType: "issue",
       entityId: args.issueId,
       details: {
-        status: "in_review",
+        status: "ready_for_review",
         reviewInteractionId: args.interactionId,
         _previous: { status: "in_progress" },
       },
@@ -1242,11 +1242,11 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     expect(accepted.createdIssues).toEqual([
       expect.objectContaining({
         assigneeAgentId,
-        status: "todo",
+        status: "up_next",
       }),
       expect.objectContaining({
         assigneeAgentId: null,
-        status: "todo",
+        status: "up_next",
       }),
     ]);
     const createdIssueRows = await db
@@ -1433,7 +1433,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       companyId,
       goalId,
       title: "Question parent",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -1529,7 +1529,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       companyId,
       goalId,
       title: "Question parent",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
     });
 
@@ -2235,7 +2235,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
 
   it("refuses to create an interaction on a closed issue", async () => {
     const { companyId, issueId } = await seedConfirmationIssue("Closed issue create guard");
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
 
     await expect(interactionsSvc.create({
       id: issueId,
@@ -2355,14 +2355,14 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     );
     await db
       .update(issues)
-      .set({ status: "in_review" })
+      .set({ status: "ready_for_review" })
       .where(eq(issues.id, issueId));
 
     await interactionsSvc.rejectInteraction(
       {
         id: issueId,
         companyId,
-        status: "in_review",
+        status: "ready_for_review",
       },
       created.id,
       {
@@ -2374,7 +2374,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     );
 
     await expect(issuesSvc.getById(issueId)).resolves.toMatchObject({
-      status: "todo",
+      status: "up_next",
     });
   });
 
@@ -2382,7 +2382,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     const { companyId, goalId, issueId } = await seedConfirmationIssue("Agent review verdict");
     const resolverAgentId = randomUUID();
     const resolverRunId = randomUUID();
-    await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, issueId));
     await db.insert(agents).values(activeCodexAgentRow(resolverAgentId, companyId, "Review agent", "reviewer"));
     await db.insert(heartbeatRuns).values({
       id: resolverRunId,
@@ -2437,7 +2437,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
         userId: "local-board",
       });
       await db.update(issues)
-        .set({ status: "in_review", reviewPolicy: "anyone" })
+        .set({ status: "ready_for_review", reviewPolicy: "anyone" })
         .where(eq(issues.id, issueId));
       await recordReviewTransition({ companyId, issueId, interactionId: created.id });
 
@@ -2473,12 +2473,12 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
             companyId,
             goalId,
             projectId: null,
-            status: "in_review",
+            status: "ready_for_review",
           }, created.id, {}, actor)
         : interactionsSvc.rejectInteraction({
             id: issueId,
             companyId,
-            status: "in_review",
+            status: "ready_for_review",
           }, created.id, { reason: "Needs changes" }, actor);
       let verdictSettled = false;
       void verdict.then(
@@ -2511,7 +2511,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     const { companyId, goalId, issueId } = await seedConfirmationIssue("Guard agent review verdicts");
     const resolverAgentId = randomUUID();
     const resolverRunId = randomUUID();
-    await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, issueId));
     await db.insert(agents).values(activeCodexAgentRow(resolverAgentId, companyId, "Review agent", "reviewer"));
     await db.insert(heartbeatRuns).values({
       id: resolverRunId,
@@ -2559,7 +2559,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       .rejects.toThrow("requires a resolver other than its creator or creating run");
     await db.update(activityLog).set({
       details: {
-        status: "in_review",
+        status: "ready_for_review",
         reviewInteractionId: createdBySameRun.id,
         _previous: { status: "in_progress" },
       },
@@ -3009,7 +3009,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       companyId,
       goalId,
       title: "Review the plan",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       assigneeUserId: "local-board",
     });
@@ -3036,11 +3036,11 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
 
     expect(accepted.continuationIssue).toBeNull();
     const [humanTask] = await db.select().from(issues).where(eq(issues.id, issueId));
-    expect(humanTask).toMatchObject({ status: "in_review", assigneeUserId: "local-board", assigneeAgentId: null });
+    expect(humanTask).toMatchObject({ status: "ready_for_review", assigneeUserId: "local-board", assigneeAgentId: null });
 
     const agentIssueId = randomUUID();
     await db.insert(issues).values({
-      id: agentIssueId, companyId, goalId, title: "Review agent work", status: "in_review", assigneeAgentId: agentId,
+      id: agentIssueId, companyId, goalId, title: "Review agent work", status: "ready_for_review", assigneeAgentId: agentId,
     });
 
     const agentOwnedConfirmation = await interactionsSvc.create({
@@ -3065,13 +3065,13 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       id: agentIssueId,
       assigneeAgentId: agentId,
       assigneeUserId: null,
-      status: "todo",
+      status: "up_next",
     });
 
     const resumedIssue = (await db.select().from(issues)).find((issue) => issue.id === agentIssueId);
     expect(resumedIssue).toMatchObject({
       id: agentIssueId,
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
       assigneeUserId: null,
     });
@@ -3114,7 +3114,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     const agentId = randomUUID();
     await db.insert(agents).values(activeCodexAgentRow(agentId, companyId, "Plan owner", "engineer"));
     await db.update(issues).set({
-      status: "in_review",
+      status: "ready_for_review",
       workMode: "planning",
       assigneeAgentId: agentId,
     }).where(eq(issues.id, issueId));
@@ -3136,11 +3136,11 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       id: issueId,
       assigneeAgentId: agentId,
       assigneeUserId: null,
-      status: "todo",
+      status: "up_next",
       workMode: "standard",
     });
     await expect(db.select().from(issues).where(eq(issues.id, issueId)).then((rows) => rows[0])).resolves.toMatchObject({
-      status: "todo",
+      status: "up_next",
       workMode: "standard",
       assigneeAgentId: agentId,
       assigneeUserId: null,
@@ -3152,7 +3152,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     const agentId = randomUUID();
     await db.insert(agents).values(activeCodexAgentRow(agentId, companyId, "Plan owner", "engineer"));
     await db.update(issues).set({
-      status: "in_review",
+      status: "ready_for_review",
       workMode: "planning",
       assigneeAgentId: agentId,
     }).where(eq(issues.id, issueId));
@@ -3167,7 +3167,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
     await expect(db.select().from(issues).where(eq(issues.id, issueId)).then((rows) => rows[0]?.workMode))
       .resolves.toBe("planning");
 
-    await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, issueId));
     const target = await attachPlanDocument(companyId, issueId);
     const checkbox = await interactionsSvc.create({ id: issueId, companyId }, {
       kind: "request_checkbox_confirmation",
@@ -3378,7 +3378,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       payload: { version: 1, prompt: "Proceed?" },
     }, { userId: "local-board" });
 
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
 
     const listed = await interactionsSvc.listForIssue(issueId);
     expect(listed[0]).toMatchObject({
@@ -3399,11 +3399,11 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       companyId,
       projectId: null,
       goalId: null,
-      status: "done",
+      status: "complete",
     }, created.id, {}, { userId: "local-board" })).rejects.toThrow(
       "Interaction is no longer actionable because the issue is closed",
     );
-    await expect(interactionsSvc.withdrawInteraction({ id: issueId, companyId, status: "done" }, created.id, {}, {
+    await expect(interactionsSvc.withdrawInteraction({ id: issueId, companyId, status: "complete" }, created.id, {}, {
       userId: "local-board",
     })).rejects.toThrow("Interaction is no longer actionable because the issue is closed");
   });
@@ -4209,7 +4209,7 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
         companyId, executionWorkspaceId, heartbeatRunId: sourceRunId,
         phase: "worktree_prepare", status: "succeeded",
       });
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
       const [interaction] = await interactionsSvc.listForIssue(issueId);
       expect(interaction.status).toBe("expired");
       expect(interaction.acceptanceBlocker).toBeUndefined();

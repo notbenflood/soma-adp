@@ -99,19 +99,19 @@ it("admits an owner tool only in the current assigned task project", async () =>
     await expect(checkScope({ ...context, projectId: other!.id }, "owner-tool")).rejects.toMatchObject({ status: 403 });
     const revalidate = await checkScope(context, "owner-tool");
     expect(revalidate).toBeTypeOf("function");
-    for (const status of ["done", "cancelled"] as const) {
+    for (const status of ["complete", "cancelled"] as const) {
       await db.update(issues).set({ status }).where(eq(issues.id, issueId));
       await expect(checkScope(context, "owner-tool")).rejects.toMatchObject({ status: 403 });
       await expect(revalidate!()).rejects.toMatchObject({ status: 403 });
     }
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
     await db.update(heartbeatRuns).set({ status: "succeeded" }).where(eq(heartbeatRuns.id, run!.id));
     await expect(revalidate!()).rejects.toMatchObject({ status: 403 });
     const approved = await checkScope({ ...context, approvedInvocationId: randomUUID() }, "owner-tool");
     expect(approved).toBeTypeOf("function");
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
     await expect(approved!()).rejects.toMatchObject({ status: 403 });
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
     await db.update(heartbeatRuns).set({ status: "running" }).where(eq(heartbeatRuns.id, run!.id));
     await db.update(issues).set({ projectId: other!.id }).where(eq(issues.id, issueId));
     await expect(revalidate!()).rejects.toMatchObject({ status: 403 });

@@ -2,17 +2,17 @@ import { describe, expect, it } from "vitest";
 import type { SidebarIssue } from "@soma-adp/shared";
 import { countTasks, sortProjectTasks, taskSignals, taskDot } from "../../../packages/plugins/plugin-superclip/src/ui/tree";
 function task(id: string, parentId: string | null = null, extra: Partial<SidebarIssue> = {}): SidebarIssue {
-  return { id, companyId: "company", projectId: "project", parentId, title: id, identifier: id, status: "todo", priority: "medium", assigneeAgentId: null, assigneeUserId: null, updatedAt: new Date(0), hiddenAt: null, ...extra };
+  return { id, companyId: "company", projectId: "project", parentId, title: id, identifier: id, status: "up_next", priority: "medium", assigneeAgentId: null, assigneeUserId: null, updatedAt: new Date(0), hiddenAt: null, ...extra };
 }
 describe("project task navigation model", () => {
   it("keeps lifecycle, execution, unread and input signals independent", () => {
     const paused = task("a", null, { status: "in_progress", navigationPaused: true, isUnreadForMe: true });
     expect(taskSignals(paused)).toMatchObject({ execution: "paused", unread: true });
     expect(paused.status).toBe("in_progress");
-    expect(countTasks([paused, task("b", "a", { status: "done" })])).toMatchObject({ total: 2, done: 1, unread: 1 });
+    expect(countTasks([paused, task("b", "a", { status: "complete" })])).toMatchObject({ total: 2, done: 1, unread: 1 });
   });
   it("sorts sidebar tasks without changing their input order", () => {
-    const tasks = [task("b", null, { updatedAt: new Date(1) }), task("a", null, { status: "done" })];
+    const tasks = [task("b", null, { updatedAt: new Date(1) }), task("a", null, { status: "complete" })];
     expect(sortProjectTasks(tasks, "name").map(row => row.id)).toEqual(["a", "b"]);
     expect(sortProjectTasks(tasks, "status").map(row => row.id)).toEqual(["a", "b"]);
     expect(sortProjectTasks(tasks, "recent").map(row => row.id)).toEqual(["b", "a"]);
@@ -30,15 +30,15 @@ it("does not report recovered or automatically retrying interruptions as failure
 });
 
 describe("task status dots", () => {
- it.each(["backlog","todo","in_progress","in_review","blocked","done","cancelled"] as const)("uses the authoritative %s lifecycle token when no execution or attention overrides exist", status => {
+ it.each(["inbox","up_next","in_progress","ready_for_review","blocked","complete","cancelled"] as const)("uses the authoritative %s lifecycle token when no execution or attention overrides exist", status => {
    expect(taskDot(task("dot",null,{status}))).toEqual({state:status,color:`var(--status-task-icon-${status})`,active:false});
  });
  it("prioritizes failure, attention and pause without changing the lifecycle", () => {
-   const row=task("dot",null,{status:"done",navigationPaused:true,activeRun:{status:"failed"} as never});
+   const row=task("dot",null,{status:"complete",navigationPaused:true,activeRun:{status:"failed"} as never});
    expect(taskDot(row).state).toBe("failed");
    expect(taskDot({...row,activeRun:null,blockedInboxAttention:{state:"awaiting_decision"} as never}).state).toBe("attention");
    expect(taskDot({...row,activeRun:null}).state).toBe("paused");
-   expect(row.status).toBe("done");
+   expect(row.status).toBe("complete");
  });
  it("pulses only observed running/recovery and keeps queued work static", () => {
    expect(taskDot(task("run",null,{activeRun:{status:"running"} as never}))).toMatchObject({state:"running",active:true});

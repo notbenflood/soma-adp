@@ -19,7 +19,7 @@ terminal tasks. Resume/restore retain the optional wake-agents checkbox.
 ## Resume and execution recovery
 
 Resume releases a hold. Waking agents is optional and only applies to tasks in
-`todo`, `in_progress`, or `in_review`; parked and terminal tasks stay untouched.
+`up_next`, `in_progress`, or `ready_for_review`; parked and terminal tasks stay untouched.
 The current execution-recovery policy requires verified outcomes before a stopped
 provider can restart. If any affected task still needs that reconciliation,
 Resume with wake enabled returns an inline error and preserves the pause. The

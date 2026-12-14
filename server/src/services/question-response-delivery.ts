@@ -838,7 +838,7 @@ export function questionResponseDeliveryService(
     if (
       !issue ||
       !issue.assigneeAgentId ||
-      issue.status === "done" ||
+      issue.status === "complete" ||
       issue.status === "cancelled"
     ) {
       return recordTerminal({

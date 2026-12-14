@@ -23,7 +23,7 @@ export async function wakeConnectionIntentAfterResolution(
   },
 ) {
   const agentId = input.loaded.issue.assigneeAgentId;
-  if (!agentId || !["in_progress", "in_review"].includes(input.loaded.issue.status)) return;
+  if (!agentId || !["in_progress", "ready_for_review"].includes(input.loaded.issue.status)) return;
   const resolvedAt = input.loaded.interaction.resolvedAt;
   const interactionResolvedAt = resolvedAt instanceof Date ? resolvedAt.toISOString() : resolvedAt;
   const payload = input.loaded.interaction.payload;
@@ -62,7 +62,7 @@ export async function wakeConnectionIntentAfterResolution(
       ...(repairsProviderAuthentication ? { forceFreshSession: true } : { refreshTools: true }),
     },
     issueStateGuard: {
-      statuses: ["in_progress", "in_review"],
+      statuses: ["in_progress", "ready_for_review"],
       assigneeAgentId: agentId,
     },
   });
@@ -133,7 +133,7 @@ export function connectionIntentDeliveryService(db: Db, heartbeat: Pick<Heartbea
       && typeof interaction.result.connectionId === "string";
     const payload = interaction?.payload as { requestingAgentId?: string; serviceSlug?: string; purpose?: "ai" } | undefined;
     if (!loaded || !interaction || (!retiredForAvailableConnection && !["accepted", "rejected"].includes(interaction.status))
-      || ["done", "cancelled"].includes(loaded.issue.status) || loaded.issue.assigneeAgentId !== payload?.requestingAgentId) {
+      || ["complete", "cancelled"].includes(loaded.issue.status) || loaded.issue.assigneeAgentId !== payload?.requestingAgentId) {
       await db.update(connectionIntentDeliveries).set({ deliveredAt: new Date() }).where(and(eq(connectionIntentDeliveries.interactionId, interactionId),
         eq(connectionIntentDeliveries.companyId, claimed.companyId),
         eq(connectionIntentDeliveries.nextAttemptAt, claimed.nextAttemptAt), isNull(connectionIntentDeliveries.deliveredAt)));
@@ -192,7 +192,7 @@ export function connectionIntentDeliveryService(db: Db, heartbeat: Pick<Heartbea
       if (!restored) return;
       loaded.issue = restored;
     }
-    if (!["in_progress", "in_review"].includes(loaded.issue.status)) return;
+    if (!["in_progress", "ready_for_review"].includes(loaded.issue.status)) return;
     const durableWake = () => db.select({ id: agentWakeupRequests.id }).from(agentWakeupRequests).where(and(
       eq(agentWakeupRequests.companyId, claimed.companyId),
       eq(agentWakeupRequests.idempotencyKey, `connection-intent:${interactionId}:${interaction.status}`),
@@ -226,7 +226,7 @@ export function connectionIntentDeliveryService(db: Db, heartbeat: Pick<Heartbea
         SELECT (${sql.raw(connectionIntentWaitingForResponse('card', 'task'))}) IS TRUE AS passive
         FROM issue_thread_interactions card LEFT JOIN issues task ON task.id = card.issue_id AND task.company_id = card.company_id
         WHERE card.kind = 'connection_intent' AND card.status = 'pending'
-          AND (task.id IS NULL OR (task.status IN ('in_progress', 'in_review') AND task.assignee_user_id IS NULL))
+          AND (task.id IS NULL OR (task.status IN ('in_progress', 'ready_for_review') AND task.assignee_user_id IS NULL))
       ) SELECT EXISTS (SELECT 1 FROM pending_deliveries WHERE NOT passive
         UNION ALL SELECT 1 FROM pending_intents WHERE NOT passive) AS active,
         EXISTS (SELECT 1 FROM pending_deliveries UNION ALL SELECT 1 FROM pending_intents) AS present`);

@@ -18,7 +18,7 @@ export function gradeAccounting(input: { probe: AccountingCase; nonce: string; a
   check("settled", ["executionRunId", "scheduledRetry", "monitorNextCheckAt", "activeRecoveryAction"].every(key => Object.hasOwn(final.issue, key)) && !final.issue.executionRunId && !final.issue.scheduledRetry && !final.issue.monitorNextCheckAt && !final.interactions.some(i => i.status === "pending"), "No live execution, retry, monitor, or pending interaction remains.");
   if (probe.kind === "productive") {
     check("productive-allowance", runs.length === 5 && executed.length === 5 && runs.every(r => !r.scheduledRetryAttempt && !r.contextSnapshot?.dispositionRepairAttempt && !r.contextSnapshot?.legacyDispositionEpisode), "Five successful productive runs consume no repair or infrastructure retries.");
-    check("completed", final.issue.status === "done" && !final.issue.activeRecoveryAction, "Work finishes without recovery escalation.");
+    check("completed", final.issue.status === "complete" && !final.issue.activeRecoveryAction, "Work finishes without recovery escalation.");
     for (let step = 1; step <= 5; step++) {
       const c = checkpoints.find(c => c.phase === `step-${step}`);
       const docs = c?.documents ?? [];
@@ -33,7 +33,7 @@ export function gradeAccounting(input: { probe: AccountingCase; nonce: string; a
     if (probe.kind === "approval") {
       const waiting = checkpoints.find(c => c.phase === "approval");
       check("approval-owner", waiting && waiting.runs.length === 2 && waiting.interactions.filter(i => i.kind === "request_confirmation" && i.status === "pending").length === 1 && !waiting.issue.scheduledRetry, "Pending approval owns the wait; no second repair is queued.");
-      check("approval-resumed", runs.length === 3 && executed.length === 3 && final.interactions.length === 1 && final.interactions[0].status === "accepted" && !episode(second) && final.issue.status === "done" && !final.issue.activeRecoveryAction, "One real approval causes one productive completion without inheriting repair debt.");
+      check("approval-resumed", runs.length === 3 && executed.length === 3 && final.interactions.length === 1 && final.interactions[0].status === "accepted" && !episode(second) && final.issue.status === "complete" && !final.issue.activeRecoveryAction, "One real approval causes one productive completion without inheriting repair debt.");
     } else {
       check("second-repair", runs.length === 3 && episode(second)?.id === source?.id && episode(second)?.attempt === 2 && episode(second)?.maxAttempts === 2, "The same episode permits exactly two repairs.");
       check("no-user-restart", !final.comments.some(c => c.authorUserId), "No user message silently grants a new episode.");

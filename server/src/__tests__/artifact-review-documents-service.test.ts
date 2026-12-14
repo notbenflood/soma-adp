@@ -342,7 +342,7 @@ describeEmbeddedPostgres("artifactReviewDocumentService", () => {
       identifier: "PAP-1535",
       title: "Other issue",
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
     await expect(

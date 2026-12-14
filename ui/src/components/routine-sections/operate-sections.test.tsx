@@ -42,7 +42,7 @@ afterEach(() => {
 
 describe("routine operations", () => {
   it("loads this routine's execution issues and keeps list search scoped to the same routine", async () => {
-    const issues = [{ id: "execution-1", title: "Check deployment", status: "done" }];
+    const issues = [{ id: "execution-1", title: "Check deployment", status: "complete" }];
     list.mockResolvedValue(issues);
     render();
     await vi.waitFor(() => expect(renderList.mock.lastCall?.[0].issues).toEqual(issues));
@@ -56,7 +56,7 @@ describe("routine operations", () => {
     render();
     await vi.waitFor(() => expect(renderList.mock.lastCall?.[0].error?.message).toBe("Could not load execution issues"));
     update.mockRejectedValue(new Error("Update denied"));
-    renderList.mock.lastCall?.[0].onUpdateIssue("execution-1", { status: "done" });
+    renderList.mock.lastCall?.[0].onUpdateIssue("execution-1", { status: "complete" });
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ body: "Update denied", tone: "error" })));
   });
 

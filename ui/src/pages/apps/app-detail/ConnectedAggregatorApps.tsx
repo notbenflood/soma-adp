@@ -88,7 +88,7 @@ export function ConnectedAggregatorApps({ connection }: { connection: ToolConnec
                 : accounts[0]?.alias ? <p className="truncate text-xs text-muted-foreground">{accounts[0].alias}</p> : null}
             </div>
             <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-              {connected ? <Check className="size-4 text-(--status-task-done)" aria-hidden="true" /> : null}
+              {connected ? <Check className="size-4 text-(--status-task-complete)" aria-hidden="true" /> : null}
               {status}
             </span>
           </li>;

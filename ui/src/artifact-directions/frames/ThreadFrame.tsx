@@ -32,7 +32,7 @@ function TaskTopBar({ panelOpen }: { panelOpen: boolean }) {
             <BreadcrumbItem className="min-w-0">
               <BreadcrumbPage className="flex min-w-0 gap-1.5 items-baseline">
                 <span className="flex shrink-0 items-center self-center">
-                  <StatusIcon status="done" className="size-3" />
+                  <StatusIcon status="complete" className="size-3" />
                 </span>
                 <span className="min-w-0 truncate">{TASKS["ACM-3"]}</span>
                 <span className="shrink-0 font-mono text-(length:--text-micro) text-muted-foreground">ACM-3</span>
@@ -110,7 +110,7 @@ export function ThreadFrame({ kit, panelOpen }: { kit: DirectionKit; panelOpen: 
                   </li>
                   <li>
                     Next: <Mention name={CEO} /> checks coherence and claims, then presents this pass for founder acceptance through{" "}
-                    <TaskRef identifier="ACM-1" status="in_review" />. Production completion does not imply founder approval or permission
+                    <TaskRef identifier="ACM-1" status="ready_for_review" />. Production completion does not imply founder approval or permission
                     to publish.
                   </li>
                 </ul>
@@ -128,10 +128,10 @@ export function ThreadFrame({ kit, panelOpen }: { kit: DirectionKit; panelOpen: 
               <Prose>
                 <p>
                   The revised <ProseLink to="work-product-ic-pdf">deck PDF</ProseLink> is saved.{" "}
-                  <TaskRef identifier="ACM-3" status="done" /> remains complete.
+                  <TaskRef identifier="ACM-3" status="complete" /> remains complete.
                 </p>
                 <p>
-                  An ownership conflict prevented my review there. I’ve routed it to <TaskRef identifier="ACM-1" status="in_review" />;
+                  An ownership conflict prevented my review there. I’ve routed it to <TaskRef identifier="ACM-1" status="ready_for_review" />;
                   CEO review and founder acceptance remain pending.
                 </p>
               </Prose>

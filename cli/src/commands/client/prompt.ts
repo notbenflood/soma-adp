@@ -200,7 +200,7 @@ async function createOrCommentForAgent(input: {
   const payload = createIssueSchema.parse({
     title: input.title?.trim() || defaultPromptTitle(input.prompt),
     description: input.prompt,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     assigneeAgentId: input.agent.id,
   });

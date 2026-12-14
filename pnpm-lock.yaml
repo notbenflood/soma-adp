@@ -862,6 +862,9 @@ importers:
       '@soma-adp/plugin-sdk':
         specifier: workspace:*
         version: link:../sdk
+      '@soma-adp/shared':
+        specifier: workspace:*
+        version: link:../../shared
       '@types/node':
         specifier: ^24.0.0
         version: 24.13.3

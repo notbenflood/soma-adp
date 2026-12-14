@@ -4,12 +4,12 @@ import { statusCards, statusCardUpdates } from "@soma-adp/db";
 import type { IssueStatus } from "@soma-adp/shared";
 
 // A status-card generation run stops making progress when its task reaches one
-// of these statuses. `done`/`cancelled` are terminal; `blocked` is not, but a
+// of these statuses. `complete`/`cancelled` are terminal; `blocked` is not, but a
 // blocked setup/update task is stuck awaiting human help and will never write a
 // summary on its own — so we release the card's `generatingIssueId` claim in all
 // three cases. The board tile keys "run in flight" off `generatingIssueId`, so
 // clearing it here is what flips a wedged card back to offering "Run now".
-const STALLED_GENERATION_STATUSES = new Set<IssueStatus>(["done", "cancelled", "blocked"]);
+const STALLED_GENERATION_STATUSES = new Set<IssueStatus>(["complete", "cancelled", "blocked"]);
 
 interface StalledGenerationIssue {
   id: string;

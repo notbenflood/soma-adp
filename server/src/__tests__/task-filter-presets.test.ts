@@ -11,7 +11,7 @@ import { startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.j
 let database: Awaited<ReturnType<typeof startEmbeddedPostgresTestDatabase>>;
 let db: ReturnType<typeof createDb>;
 const companyId = randomUUID();
-const filters = { statuses: ["todo"], projects: [], showChildTasks: false };
+const filters = { statuses: ["up_next"], projects: [], showChildTasks: false };
 const save = (collectionKey: string, name = "Saved") => ({ operation: "save" as const, collectionKey, id: randomUUID(), name, filters });
 beforeAll(async () => {
   database = await startEmbeddedPostgresTestDatabase("filter-presets-");

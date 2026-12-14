@@ -102,7 +102,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
       id,
       companyId,
       title: overrides.title ?? "Watched issue",
-      status: overrides.status ?? "done",
+      status: overrides.status ?? "complete",
       priority: overrides.priority ?? "medium",
       identifier: overrides.identifier ?? `WDOG-${Math.floor(Math.random() * 10_000)}`,
       issueNumber: overrides.issueNumber ?? Math.floor(Math.random() * 10_000),
@@ -177,7 +177,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
 
   it("creates one reusable watchdog issue and wakes the watchdog on the initial stopped state", async () => {
     const companyId = await seedCompany();
-    const sourceId = await seedIssue(companyId, { identifier: "WDOG-1", status: "done" });
+    const sourceId = await seedIssue(companyId, { identifier: "WDOG-1", status: "complete" });
     const agentId = await seedAgent(companyId);
     await seedWatchdog(companyId, sourceId, agentId);
     const { service, wakes } = createService();
@@ -223,7 +223,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
       parentId: sourceId,
       originId: sourceId,
       assigneeAgentId: agentId,
-      status: "todo",
+      status: "up_next",
     });
 
     const [watchdog] = await db.select().from(issueWatchdogs).where(eq(issueWatchdogs.issueId, sourceId));
@@ -242,11 +242,11 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     const boardInstructions =
       "Escalate to Luna before any production deploy; you do not hold Level B authority.";
     const companyId = await seedCompany();
-    const sourceId = await seedIssue(companyId, { identifier: "WDOG-INSTR", status: "done" });
+    const sourceId = await seedIssue(companyId, { identifier: "WDOG-INSTR", status: "complete" });
     const leafId = await seedIssue(companyId, {
       parentId: sourceId,
       identifier: "WDOG-INSTR-LEAF",
-      status: "todo",
+      status: "up_next",
     });
     const agentId = await seedAgent(companyId);
     await seedWatchdog(companyId, sourceId, agentId, boardInstructions);
@@ -272,7 +272,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     // Same producer/normalizer contract: the stopped leaves the watchdog is
     // asked to verify must reach the mandate too.
     expect(normalized?.taskWatchdog?.terminalLeafSummaries).toEqual([
-      expect.objectContaining({ id: leafId, identifier: "WDOG-INSTR-LEAF", status: "todo" }),
+      expect.objectContaining({ id: leafId, identifier: "WDOG-INSTR-LEAF", status: "up_next" }),
     ]);
     expect(prompt).toContain("Terminal / stopped leaves to verify:");
     expect(prompt).toContain("WDOG-INSTR-LEAF");
@@ -280,7 +280,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
 
   it("does not append duplicate review comments for an already-open same-fingerprint review", async () => {
     const companyId = await seedCompany();
-    const sourceId = await seedIssue(companyId, { identifier: "WDOG-DUPE", status: "done" });
+    const sourceId = await seedIssue(companyId, { identifier: "WDOG-DUPE", status: "complete" });
     const agentId = await seedAgent(companyId);
     await seedWatchdog(companyId, sourceId, agentId);
     const { service, wakes } = createService();
@@ -310,9 +310,9 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     expect(watchdog?.triggerCount).toBe(1);
   });
 
-  it("re-wakes a same-fingerprint watchdog review stuck in stale in_review", async () => {
+  it("re-wakes a same-fingerprint watchdog review stuck in stale ready_for_review", async () => {
     const companyId = await seedCompany();
-    const sourceId = await seedIssue(companyId, { identifier: "WDOG-STALE", status: "done" });
+    const sourceId = await seedIssue(companyId, { identifier: "WDOG-STALE", status: "complete" });
     const agentId = await seedAgent(companyId);
     await seedWatchdog(companyId, sourceId, agentId);
     const { service, wakes } = createService();
@@ -325,7 +325,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     await db
       .update(issues)
       .set({
-        status: "in_review",
+        status: "ready_for_review",
         executionState: null,
         monitorNextCheckAt: null,
       })
@@ -337,7 +337,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     expect(wakes).toHaveLength(2);
     const [watchdogIssue] = await db.select().from(issues).where(eq(issues.id, watchdogIssueId));
     expect(watchdogIssue).toMatchObject({
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
       originFingerprint: firstWatchdog?.lastObservedFingerprint,
     });
@@ -379,7 +379,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
   it("does not trigger while a descendant has a queued assignment wake", async () => {
     const companyId = await seedCompany();
     const sourceId = await seedIssue(companyId, { identifier: "WDOG-WAKE", status: "in_progress" });
-    const childId = await seedIssue(companyId, { parentId: sourceId, status: "todo" });
+    const childId = await seedIssue(companyId, { parentId: sourceId, status: "up_next" });
     const agentId = await seedAgent(companyId);
     await seedWatchdog(companyId, sourceId, agentId);
     await db.insert(agentWakeupRequests).values({
@@ -406,7 +406,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
 
   it("does not keep the source live for runs under a nested task-watchdog issue", async () => {
     const companyId = await seedCompany();
-    const sourceId = await seedIssue(companyId, { identifier: "WDOG-NEST", status: "done" });
+    const sourceId = await seedIssue(companyId, { identifier: "WDOG-NEST", status: "complete" });
     const agentId = await seedAgent(companyId);
     const nestedWatchdogIssueId = await seedIssue(companyId, {
       parentId: sourceId,
@@ -437,8 +437,8 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
 
   it("reconciles ancestor watchdogs for a descendant issue mutation", async () => {
     const companyId = await seedCompany();
-    const sourceId = await seedIssue(companyId, { identifier: "WDOG-ANCESTOR", status: "done" });
-    const childId = await seedIssue(companyId, { parentId: sourceId, status: "done" });
+    const sourceId = await seedIssue(companyId, { identifier: "WDOG-ANCESTOR", status: "complete" });
+    const childId = await seedIssue(companyId, { parentId: sourceId, status: "complete" });
     const agentId = await seedAgent(companyId);
     await seedWatchdog(companyId, sourceId, agentId);
     const { service, wakes } = createService();
@@ -451,8 +451,8 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
 
   it("marks a completed watchdog fingerprint reviewed, then reuses the same issue for a later stopped state", async () => {
     const companyId = await seedCompany();
-    const sourceId = await seedIssue(companyId, { identifier: "WDOG-3", status: "done" });
-    const childId = await seedIssue(companyId, { parentId: sourceId, status: "done" });
+    const sourceId = await seedIssue(companyId, { identifier: "WDOG-3", status: "complete" });
+    const childId = await seedIssue(companyId, { parentId: sourceId, status: "complete" });
     const agentId = await seedAgent(companyId);
     await seedWatchdog(companyId, sourceId, agentId);
     const { service, wakes } = createService();
@@ -462,7 +462,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     const watchdogIssueId = firstWatchdog!.watchdogIssueId!;
     const [firstWatchdogIssue] = await db.select().from(issues).where(eq(issues.id, watchdogIssueId));
     expect(firstWatchdogIssue?.originFingerprint).toBe(firstWatchdog?.lastObservedFingerprint);
-    await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, watchdogIssueId));
+    await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, watchdogIssueId));
 
     const reviewed = await service.reconcileTaskWatchdogs({ companyId });
     expect(reviewed).toMatchObject({ checked: 1, triggered: 0, alreadyReviewed: 1 });
@@ -482,7 +482,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
       .from(issues)
       .where(and(eq(issues.companyId, companyId), eq(issues.originKind, "task_watchdog")));
     expect(watchdogIssues).toHaveLength(1);
-    expect(watchdogIssues[0]).toMatchObject({ id: watchdogIssueId, status: "todo" });
+    expect(watchdogIssues[0]).toMatchObject({ id: watchdogIssueId, status: "up_next" });
     const comments = await db
       .select()
       .from(issueComments)
@@ -493,8 +493,8 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
 
   it("suppresses a shrink-only stop after review when the snapshot round-trips through jsonb", async () => {
     const companyId = await seedCompany();
-    const sourceId = await seedIssue(companyId, { identifier: "WDOG-SHRINK", status: "in_review" });
-    const waitingLeafId = await seedIssue(companyId, { parentId: sourceId, status: "in_review" });
+    const sourceId = await seedIssue(companyId, { identifier: "WDOG-SHRINK", status: "ready_for_review" });
+    const waitingLeafId = await seedIssue(companyId, { parentId: sourceId, status: "ready_for_review" });
     const siblingLeafId = await seedIssue(companyId, { parentId: sourceId, status: "in_progress" });
     const agentId = await seedAgent(companyId);
     await db.insert(issueThreadInteractions).values({
@@ -515,7 +515,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     const [triggeredWatchdog] = await db.select().from(issueWatchdogs).where(eq(issueWatchdogs.issueId, sourceId));
     await db
       .update(issues)
-      .set({ status: "done", updatedAt: new Date() })
+      .set({ status: "complete", updatedAt: new Date() })
       .where(eq(issues.id, triggeredWatchdog!.watchdogIssueId!));
     const reviewed = await service.reconcileTaskWatchdogs({ companyId });
     expect(reviewed).toMatchObject({ checked: 1, triggered: 0, alreadyReviewed: 1 });
@@ -527,7 +527,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     // not preserve object key order) must still suppress the wake.
     await db
       .update(issues)
-      .set({ status: "done", updatedAt: new Date(Date.now() + 60_000) })
+      .set({ status: "complete", updatedAt: new Date(Date.now() + 60_000) })
       .where(eq(issues.id, siblingLeafId));
     const afterShrink = await service.reconcileTaskWatchdogs({ companyId });
 
@@ -537,8 +537,8 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
 
   it("does not let an old terminal watchdog review mark a newer observed fingerprint reviewed", async () => {
     const companyId = await seedCompany();
-    const sourceId = await seedIssue(companyId, { identifier: "WDOG-STALE", status: "done" });
-    const childId = await seedIssue(companyId, { parentId: sourceId, status: "done" });
+    const sourceId = await seedIssue(companyId, { identifier: "WDOG-STALE", status: "complete" });
+    const childId = await seedIssue(companyId, { parentId: sourceId, status: "complete" });
     const agentId = await seedAgent(companyId);
     await seedWatchdog(companyId, sourceId, agentId);
     const { service, wakes } = createService();
@@ -571,7 +571,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     expect(stillBoundReview?.originFingerprint).toBe(oldFingerprint);
 
     await db.update(heartbeatRuns).set({ status: "succeeded" }).where(eq(heartbeatRuns.id, watchdogRunId));
-    await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, watchdogIssueId));
+    await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, watchdogIssueId));
     const afterOldReviewCompletes = await service.reconcileTaskWatchdogs({ companyId });
 
     expect(afterOldReviewCompletes).toMatchObject({ checked: 1, triggered: 1 });
@@ -581,7 +581,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     expect(reviewedWatchdog?.lastReviewedStopSnapshot).toBeNull();
     const [reopenedWatchdogIssue] = await db.select().from(issues).where(eq(issues.id, watchdogIssueId));
     expect(reopenedWatchdogIssue).toMatchObject({
-      status: "todo",
+      status: "up_next",
       originFingerprint: newerFingerprint,
     });
     const reviewActivities = await db
@@ -641,7 +641,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
 
   it("surfaces pending interaction kinds and approval ids in the wake and watchdog comment", async () => {
     const companyId = await seedCompany();
-    const sourceId = await seedIssue(companyId, { identifier: "WDOG-WAITS", status: "in_review" });
+    const sourceId = await seedIssue(companyId, { identifier: "WDOG-WAITS", status: "ready_for_review" });
     const agentId = await seedAgent(companyId);
     await seedWatchdog(companyId, sourceId, agentId);
     const interactionId = randomUUID();
@@ -743,7 +743,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     // yet visible to this evaluation (create-race).
     const sourceId = await seedIssue(companyId, {
       identifier: "WDOG-RACE",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
       createdAt: new Date(),
     });
@@ -770,7 +770,7 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
     // with no live run or queued wake.
     const sourceId = await seedIssue(companyId, {
       identifier: "WDOG-IDLE",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     await seedWatchdog(companyId, sourceId, agentId);
@@ -812,15 +812,15 @@ describeEmbeddedPostgres("task watchdog scheduler", () => {
   it("does not recursively trigger a watchdog configured on a task-watchdog issue", async () => {
     const companyId = await seedCompany();
     const agentId = await seedAgent(companyId);
-    const sourceId = await seedIssue(companyId, { identifier: "WDOG-4", status: "done" });
+    const sourceId = await seedIssue(companyId, { identifier: "WDOG-4", status: "complete" });
     const watchdogIssueId = await seedIssue(companyId, {
       parentId: sourceId,
-      status: "done",
+      status: "complete",
       originKind: "task_watchdog",
       originId: sourceId,
       originFingerprint: `task_watchdog:${companyId}:${sourceId}`,
     });
-    await seedIssue(companyId, { parentId: watchdogIssueId, status: "done" });
+    await seedIssue(companyId, { parentId: watchdogIssueId, status: "complete" });
     await seedWatchdog(companyId, watchdogIssueId, agentId);
     const { service, wakes } = createService();
 

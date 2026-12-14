@@ -94,15 +94,15 @@ function extractPathCandidates(...texts: Array<string | null | undefined>) {
 }
 
 function inferMode(issue: IssueSummaryInput, run: RunSummaryInput) {
-  if (issue.status === "done" || issue.status === "in_review") return "review";
+  if (issue.status === "complete" || issue.status === "ready_for_review") return "review";
   if (run.status === "failed" || run.status === "timed_out" || run.status === "cancelled" || run.status === "interrupted") return "implementation";
-  if (issue.status === "backlog" || issue.status === "todo") return "plan";
+  if (issue.status === "inbox" || issue.status === "up_next") return "plan";
   return "implementation";
 }
 
 function inferNextAction(issue: IssueSummaryInput, run: RunSummaryInput, previousNextAction: string | null) {
-  if (issue.status === "done") return "Review the completed issue output and close any remaining follow-up comments.";
-  if (issue.status === "in_review") return "Wait for reviewer feedback or approval before continuing executor work.";
+  if (issue.status === "complete") return "Review the completed issue output and close any remaining follow-up comments.";
+  if (issue.status === "ready_for_review") return "Wait for reviewer feedback or approval before continuing executor work.";
   if (run.status === "failed" || run.status === "timed_out") {
     return "Inspect the failed run, fix the cause, and resume from the most recent concrete action above.";
   }

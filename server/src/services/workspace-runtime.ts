@@ -284,7 +284,7 @@ const exposurePortPairClaims = new ExposurePortPairClaims();
  * is the only terminal state; everything else — including `idle` — is a lane an
  * operator or agent can still return to, so its port pair stays reserved.
  */
-const OPEN_EXECUTION_WORKSPACE_LEASE_STATUSES = ["active", "idle", "in_review"] as const;
+const OPEN_EXECUTION_WORKSPACE_LEASE_STATUSES = ["active", "idle", "ready_for_review"] as const;
 const DEFAULT_EXECUTE_PROCESS_OUTPUT_BYTES = 256 * 1024;
 export const WORKSPACE_RUNTIME_PORT_ALLOCATION_ATTEMPTS = 32;
 const ACTIVE_RUNTIME_PORT_RESERVATION_STATUSES = ["provisioning", "starting", "running"] as const;
@@ -8913,7 +8913,7 @@ export async function restartDesiredRuntimeServicesOnStartup(db: Db) {
   const executionWorkspaceRows = await db
     .select()
     .from(executionWorkspaces)
-    .where(inArray(executionWorkspaces.status, ["active", "idle", "in_review", "cleanup_failed"]));
+    .where(inArray(executionWorkspaces.status, ["active", "idle", "ready_for_review", "cleanup_failed"]));
 
   for (const row of executionWorkspaceRows) {
     const config = readExecutionWorkspaceConfig((row.metadata as Record<string, unknown> | null) ?? null);

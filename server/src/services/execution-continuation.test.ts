@@ -374,7 +374,7 @@ const support = await getEmbeddedPostgresTestSupport();
           }),
       );
     });
-    it.each(["done", "cancelled"])("rejects continuation after the task becomes %s", async (status) => {
+    it.each(["complete", "cancelled"])("rejects continuation after the task becomes %s", async (status) => {
       await db.update(issues).set({ status }).where(eq(issues.id, issueId));
       try {
         await expectStaleContinuation(
@@ -394,10 +394,10 @@ const support = await getEmbeddedPostgresTestSupport();
     it.each(["completed", "cancelled", "ordinary", "unfinished-child"])("admits only verified onboarding result reporting: %s", async kind => {
       const [before] = await db.select().from(issues).where(eq(issues.id, issueId));
       const childId = randomUUID();
-      await db.update(issues).set({ status: kind === "cancelled" ? "cancelled" : "done",
+      await db.update(issues).set({ status: kind === "cancelled" ? "cancelled" : "complete",
         originKind: kind === "ordinary" ? "manual" : "onboarding_first_task" }).where(eq(issues.id, issueId));
       await db.insert(issues).values({ id: childId, companyId, parentId: issueId, title: "Saved result",
-        status: kind === "unfinished-child" ? "in_progress" : "done", assigneeAgentId: agentId });
+        status: kind === "unfinished-child" ? "in_progress" : "complete", assigneeAgentId: agentId });
       const report = () => buildExecutionContinuation({ db, companyId, issueId, agentId,
         context: { wakeReason: "issue_children_completed", completedChildIssueId: childId },
         summary: null, exposeLowTrustRaw: false });
@@ -405,7 +405,7 @@ const support = await getEmbeddedPostgresTestSupport();
         if (kind === "completed") await expect(report()).resolves.toMatchObject({ companyId, issueId });
         else await expectStaleContinuation(report, "continuation_task_ownership_changed");
         expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0].status)
-          .toBe(kind === "cancelled" ? "cancelled" : "done");
+          .toBe(kind === "cancelled" ? "cancelled" : "complete");
       } finally {
         await db.delete(issues).where(eq(issues.id, childId));
         await db.update(issues).set({ status: before.status, originKind: before.originKind }).where(eq(issues.id, issueId));

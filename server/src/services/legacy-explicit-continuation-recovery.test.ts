@@ -64,7 +64,7 @@ describe("legacy recovery after an explicit user continuation", () => {
 
   it("does not retire source recovery using a receipt bound to an unrelated task", async () => {
     const f = await fixture(), otherId = randomUUID();
-    await db.insert(issues).values({ id: otherId, companyId: f.companyId, title: "Unrelated task", status: "todo", assigneeAgentId: f.agentId });
+    await db.insert(issues).values({ id: otherId, companyId: f.companyId, title: "Unrelated task", status: "up_next", assigneeAgentId: f.agentId });
     const [unrelated] = await db.insert(heartbeatRuns).values({ companyId: f.companyId, agentId: f.agentId,
       status: "succeeded", runtimeMode: "legacy", contextSnapshot: { ...f.successor.contextSnapshot, issueId: otherId },
     }).returning();

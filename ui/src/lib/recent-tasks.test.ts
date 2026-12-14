@@ -20,7 +20,7 @@ const issue = (id: string, companyId = "company-1") => ({
   companyId,
   title: `Task ${id}`,
   identifier: `PAP-${id}`,
-  status: "todo" as const,
+  status: "up_next" as const,
   updatedAt: new Date(0),
 });
 // Support both jsdom Storage (Node 24) and the setup's storage shim (newer Node).
@@ -64,7 +64,7 @@ describe("recent task persistence", () => {
   });
 
   it("refreshes conversation readiness when review or delivery changes without a task edit", () => {
-    const task = { ...issue("1"), status: "in_review" as const, externalConversationState: "waiting" as const };
+    const task = { ...issue("1"), status: "ready_for_review" as const, externalConversationState: "waiting" as const };
     recordRecentTask(task, "user-1");
     const storageKey = getRecentTasksStorageKey("company-1", "user-1");
     updateRecentTaskSnapshots(storageKey, "company-1", [{ ...task, externalConversationState: "active" }]);
@@ -76,10 +76,10 @@ describe("recent task persistence", () => {
     recordRecentTask(running, "user-1");
     recordRecentTask(clearIssueExecutionRun(running, "run-1")!, "user-1");
     const storageKey = getRecentTasksStorageKey("company-1", "user-1");
-    updateRecentTaskSnapshots(storageKey, "company-1", [{ ...running, status: "in_review", externalConversationState: "waiting", updatedAt: new Date(20) }]);
-    expect(readRecentTasks(storageKey, "company-1")[0]).toMatchObject({ status: "in_review", externalConversationState: "waiting", snapshotUpdatedAt: 20 });
+    updateRecentTaskSnapshots(storageKey, "company-1", [{ ...running, status: "ready_for_review", externalConversationState: "waiting", updatedAt: new Date(20) }]);
+    expect(readRecentTasks(storageKey, "company-1")[0]).toMatchObject({ status: "ready_for_review", externalConversationState: "waiting", snapshotUpdatedAt: 20 });
     updateRecentTaskSnapshots(storageKey, "company-1", [{ ...running, updatedAt: new Date(30) }]);
-    updateRecentTaskSnapshots(storageKey, "company-1", [{ ...running, status: "in_review", externalConversationState: "waiting", updatedAt: new Date(20) }]);
+    updateRecentTaskSnapshots(storageKey, "company-1", [{ ...running, status: "ready_for_review", externalConversationState: "waiting", updatedAt: new Date(20) }]);
     expect(readRecentTasks(storageKey, "company-1")[0]).toMatchObject({ status: "in_progress", externalConversationState: "active", snapshotUpdatedAt: 30 });
   });
 
@@ -87,8 +87,8 @@ describe("recent task persistence", () => {
     const task = { ...issue("1"), status: "in_progress" as const, externalConversationState: "active" as const };
     recordRecentTask(task, "user-1");
     const storageKey = getRecentTasksStorageKey("company-1", "user-1");
-    updateRecentTaskSnapshots(storageKey, "company-1", [{ ...task, status: "in_review", externalConversationState: "waiting" }]);
-    expect(readRecentTasks(storageKey, "company-1")[0]).toMatchObject({ status: "in_review", externalConversationState: "waiting" });
+    updateRecentTaskSnapshots(storageKey, "company-1", [{ ...task, status: "ready_for_review", externalConversationState: "waiting" }]);
+    expect(readRecentTasks(storageKey, "company-1")[0]).toMatchObject({ status: "ready_for_review", externalConversationState: "waiting" });
   });
 
   it("publishes same-tab updates", () => {
@@ -148,10 +148,10 @@ describe("recent task persistence", () => {
     window.removeEventListener(RECENT_TASKS_UPDATED_EVENT, listener);
 
     updateRecentTaskSnapshots(storageKey, "company-1", [{
-      ...issue("1"), title: "Renamed task", status: "done", updatedAt: new Date(60),
+      ...issue("1"), title: "Renamed task", status: "complete", updatedAt: new Date(60),
     }]);
     expect(readRecentTasks(storageKey, "company-1")[0]).toMatchObject({
-      id: "1", title: "Renamed task", status: "done", recordedAt: 100,
+      id: "1", title: "Renamed task", status: "complete", recordedAt: 100,
     });
   });
 
@@ -168,7 +168,7 @@ describe("recent task persistence", () => {
   it("settles conflicting tab snapshots without further writes or notifications", () => {
     const storageKey = getRecentTasksStorageKey("company-1", "user-1");
     const older = { ...issue("1"), title: "Old title", updatedAt: new Date(10) };
-    const newer = { ...issue("1"), title: "New title", status: "done" as const, updatedAt: new Date(20) };
+    const newer = { ...issue("1"), title: "New title", status: "complete" as const, updatedAt: new Date(20) };
     recordRecentTask(older, "user-1");
     updateRecentTaskSnapshots(storageKey, "company-1", [newer]);
     const setItem = vi.spyOn(storageMethods, "setItem");
@@ -181,7 +181,7 @@ describe("recent task persistence", () => {
         updateRecentTaskSnapshots(storageKey, "company-1", [newer]);
       }
       expect(readRecentTasks(storageKey, "company-1")[0]).toMatchObject({
-        title: "New title", status: "done", snapshotUpdatedAt: 20, recordedAt: 20,
+        title: "New title", status: "complete", snapshotUpdatedAt: 20, recordedAt: 20,
       });
       expect(setItem).not.toHaveBeenCalled();
       expect(listener).not.toHaveBeenCalled();
@@ -193,10 +193,10 @@ describe("recent task persistence", () => {
 
   it("promotes a new comment without overwriting newer task details", () => {
     const storageKey = getRecentTasksStorageKey("company-1", "user-1");
-    recordRecentTask({ ...issue("1"), title: "Done", status: "done", updatedAt: new Date(20) }, "user-1");
+    recordRecentTask({ ...issue("1"), title: "Done", status: "complete", updatedAt: new Date(20) }, "user-1");
     recordRecentTask({ ...issue("1"), updatedAt: new Date(10) }, "user-1", 30);
     expect(readRecentTasks(storageKey, "company-1")[0]).toMatchObject({
-      title: "Done", status: "done", snapshotUpdatedAt: 20, recordedAt: 30,
+      title: "Done", status: "complete", snapshotUpdatedAt: 20, recordedAt: 30,
     });
   });
 
@@ -230,9 +230,9 @@ describe("recent task persistence", () => {
   it("migrates legacy tasks once and isolates subsequent old-tab writes", () => {
     const legacyKey = "paperclip.recentTasks:company-1:user-1";
     const storageKey = getRecentTasksStorageKey("company-1", "user-1");
-    const legacy = [{ ...issue("1"), recordedAt: 100 }];
+    const legacy = [{ ...issue("1"), status: "todo", recordedAt: 100 }];
     window.localStorage.setItem(legacyKey, JSON.stringify(legacy));
-    expect(readRecentTasks(storageKey, "company-1")[0]?.id).toBe("1");
+    expect(readRecentTasks(storageKey, "company-1")[0]).toMatchObject({ id: "1", status: "up_next" });
     expect(window.localStorage.getItem(storageKey)).toBeNull();
     migrateRecentTasks(storageKey, "company-1");
     expect(window.localStorage.getItem(legacyKey)).toBe(JSON.stringify(legacy));

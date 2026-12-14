@@ -692,7 +692,7 @@ describe("agent issue mutation checkout ownership", () => {
     mockIssueService.create.mockImplementation(async (_companyId: string, input: Record<string, unknown>) => ({
       ...makeIssue({
         id: "88888888-8888-4888-8888-888888888888",
-        status: "todo",
+        status: "up_next",
         assigneeAgentId: null,
       }),
       ...input,
@@ -702,7 +702,7 @@ describe("agent issue mutation checkout ownership", () => {
       issue: {
         ...makeIssue({
           id: "99999999-9999-4999-8999-999999999999",
-          status: "todo",
+          status: "up_next",
           parentId: issueId,
           assigneeAgentId: null,
         }),
@@ -1021,7 +1021,7 @@ describe("agent issue mutation checkout ownership", () => {
   });
 
   it("keeps default-open peer comments on closed issues inert", async () => {
-    mockIssueService.getById.mockResolvedValue(makeIssue({ status: "done", assigneeAgentId: ownerAgentId }));
+    mockIssueService.getById.mockResolvedValue(makeIssue({ status: "complete", assigneeAgentId: ownerAgentId }));
     mockAccessService.decide.mockImplementation(async (input: { action: string }) => ({
       allowed: input.action === "issue:comment" || input.action === "issue:read",
       action: input.action,
@@ -1118,7 +1118,7 @@ describe("agent issue mutation checkout ownership", () => {
   });
 
   it("allows visible issue field updates for peer agents", async () => {
-    mockIssueService.getById.mockResolvedValue(makeIssue({ status: "todo", assigneeAgentId: ownerAgentId }));
+    mockIssueService.getById.mockResolvedValue(makeIssue({ status: "up_next", assigneeAgentId: ownerAgentId }));
     mockAccessService.decide.mockImplementation(async (input: { action: string }) => ({
       allowed: input.action === "issue:comment" || input.action === "issue:mutate" || input.action === "issue:read",
       action: input.action,
@@ -1428,7 +1428,7 @@ describe("agent issue mutation checkout ownership", () => {
   });
 
   it("authorizes child creation through the shared visible-issue write path", async () => {
-    mockIssueService.getById.mockResolvedValue(makeIssue({ status: "todo", assigneeAgentId: ownerAgentId }));
+    mockIssueService.getById.mockResolvedValue(makeIssue({ status: "up_next", assigneeAgentId: ownerAgentId }));
 
     const res = await request(await createApp(peerActor()))
       .post(`/api/issues/${issueId}/children`)
@@ -1724,10 +1724,10 @@ describe("agent issue mutation checkout ownership", () => {
   });
 
   it.each([
-    ["todo", "patch", (app: express.Express) => request(app).patch(`/api/issues/${issueId}`).send({ title: "Todo update" })],
+    ["up_next", "patch", (app: express.Express) => request(app).patch(`/api/issues/${issueId}`).send({ title: "Up Next update" })],
     ["blocked", "patch", (app: express.Express) => request(app).patch(`/api/issues/${issueId}`).send({ title: "Blocked update" })],
   ])("allows peer agent %s issue %s updates outside active checkout ownership", async (status, _kind, sendRequest) => {
-    mockIssueService.getById.mockResolvedValue(makeIssue({ status: status as "todo" | "blocked", assigneeAgentId: ownerAgentId }));
+    mockIssueService.getById.mockResolvedValue(makeIssue({ status: status as "up_next" | "blocked", assigneeAgentId: ownerAgentId }));
 
     const res = await sendRequest(await createApp(peerActor()));
 
@@ -1738,9 +1738,9 @@ describe("agent issue mutation checkout ownership", () => {
   });
 
   it.each([
-    ["done", "todo", 403, "Agent cannot request follow-up for another agent's issue"],
-    ["cancelled", "todo", 409, "Cancelled issues must be restored through the dedicated restore flow"],
-    ["blocked", "done", 403, "Agent cannot request follow-up for another agent's issue"],
+    ["complete", "up_next", 403, "Agent cannot request follow-up for another agent's issue"],
+    ["cancelled", "up_next", 409, "Cancelled issues must be restored through the dedicated restore flow"],
+    ["blocked", "complete", 403, "Agent cannot request follow-up for another agent's issue"],
   ])(
     "rejects peer agent direct status transitions from %s to %s",
     async (status, nextStatus, expectedStatus, expectedError) => {
@@ -1837,7 +1837,7 @@ describe("agent issue mutation checkout ownership", () => {
       ownerAgentId,
     });
 
-    const res = await request(await createApp(peerActor())).patch(`/api/issues/${issueId}`).send({ status: "todo" });
+    const res = await request(await createApp(peerActor())).patch(`/api/issues/${issueId}`).send({ status: "up_next" });
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
     expect(res.body.error).toBe("Agent cannot resolve another owner's recovery action");
@@ -1858,7 +1858,7 @@ describe("agent issue mutation checkout ownership", () => {
       .send({
         actionId: recoveryActionId,
         outcome: "restored",
-        sourceIssueStatus: "done",
+        sourceIssueStatus: "complete",
       });
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
@@ -1880,7 +1880,7 @@ describe("agent issue mutation checkout ownership", () => {
       .send({
         actionId: recoveryActionId,
         outcome: "restored",
-        sourceIssueStatus: "done",
+        sourceIssueStatus: "complete",
       });
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
@@ -1903,7 +1903,7 @@ describe("agent issue mutation checkout ownership", () => {
       .send({
         actionId: recoveryActionId,
         outcome: "restored",
-        sourceIssueStatus: "done",
+        sourceIssueStatus: "complete",
       });
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
@@ -1911,7 +1911,7 @@ describe("agent issue mutation checkout ownership", () => {
     expect(mockIssueService.update).not.toHaveBeenCalled();
   });
 
-  it.each(["done", "cancelled"])(
+  it.each(["complete", "cancelled"])(
     "rejects recovery-owner PATCH of an agent-owned source to %s",
     async (status) => {
       mockIssueService.getById.mockResolvedValue(
@@ -1954,7 +1954,7 @@ describe("agent issue mutation checkout ownership", () => {
 
   it("rejects a recovery owner who is not the current governed review participant", async () => {
     mockIssueService.getById.mockResolvedValue(makeIssue({
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: ownerAgentId,
       executionState: {
         status: "pending",
@@ -1975,7 +1975,7 @@ describe("agent issue mutation checkout ownership", () => {
 
     const res = await request(await createApp(peerActor()))
       .post(`/api/issues/${issueId}/recovery-actions/resolve`)
-      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "done" });
+      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "complete" });
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
     expect(res.body.details?.code).toBe("recovery_source_authority_required");
@@ -1984,7 +1984,7 @@ describe("agent issue mutation checkout ownership", () => {
 
   it("keeps configured review policy authoritative during recovery resolution", async () => {
     mockIssueService.getById.mockResolvedValue(makeIssue({
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: ownerAgentId,
       reviewPolicy: "human_only",
     }));
@@ -1995,7 +1995,7 @@ describe("agent issue mutation checkout ownership", () => {
 
     const res = await request(await createApp(ownerActor()))
       .post(`/api/issues/${issueId}/recovery-actions/resolve`)
-      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "done" });
+      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "complete" });
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
     expect(res.body.details?.code).toBe("review_policy_denied");
@@ -2013,7 +2013,7 @@ describe("agent issue mutation checkout ownership", () => {
     const db = createRunContextDb();
     const res = await request(await createApp(ownerActor(), db))
       .post(`/api/issues/${issueId}/recovery-actions/resolve`)
-      .send({ actionId: recoveryActionId, outcome, sourceIssueStatus: "done" });
+      .send({ actionId: recoveryActionId, outcome, sourceIssueStatus: "complete" });
     expect(res.status, JSON.stringify(res.body)).toBe(outcome === "false_positive" ? 403 : 422);
     if (outcome === "restored") {
       expect(res.body.details?.code).toBe("root_completion_requires_task_update");
@@ -2039,15 +2039,15 @@ describe("agent issue mutation checkout ownership", () => {
     });
     const res = await request(await createApp(kind === "board root" ? boardActor() : ownerActor()))
       .post(`/api/issues/${issueId}/recovery-actions/resolve`)
-      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "done" });
+      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "complete" });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(mockIssueService.update).toHaveBeenCalledWith(issueId, expect.objectContaining({ status: "done" }), expect.anything(), expect.any(Array), expect.any(Array));
+    expect(mockIssueService.update).toHaveBeenCalledWith(issueId, expect.objectContaining({ status: "complete" }), expect.anything(), expect.any(Array), expect.any(Array));
     expect(mockIssueRecoveryActionService.resolveActiveForIssue).toHaveBeenCalledTimes(1);
   });
 
   it("allows a recovery owner to record a receipt without mutating a board-owned source", async () => {
     mockIssueService.getById.mockResolvedValue(makeIssue({
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: null,
       assigneeUserId: "board-user",
     }));
@@ -2058,14 +2058,14 @@ describe("agent issue mutation checkout ownership", () => {
 
     const res = await request(await createApp(ownerActor()))
       .post(`/api/issues/${issueId}/recovery-actions/resolve`)
-      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "in_review" });
+      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "ready_for_review" });
 
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(mockIssueService.update).not.toHaveBeenCalled();
     expect(mockIssueRecoveryActionService.resolveActiveForIssue).toHaveBeenCalled();
   });
 
-  it("wakes the assigned agent when recovery resolution restores a source issue to todo", async () => {
+  it("wakes the assigned agent when recovery resolution restores a source issue to up_next", async () => {
     mockIssueService.getById.mockResolvedValue(
       makeIssue({ status: "blocked", assigneeAgentId: ownerAgentId }),
     );
@@ -2084,7 +2084,7 @@ describe("agent issue mutation checkout ownership", () => {
       .send({
         actionId: recoveryActionId,
         outcome: "restored",
-        sourceIssueStatus: "todo",
+        sourceIssueStatus: "up_next",
       });
 
     expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -2198,7 +2198,7 @@ describe("agent issue mutation checkout ownership", () => {
     expect(res.status).toBe(403); expect(mockRetryWorkspaceExport).not.toHaveBeenCalled();
   });
 
-  it.each(["done", "in_review"])("does not bypass unverified copyback via false_positive to %s", async sourceIssueStatus => {
+  it.each(["complete", "ready_for_review"])("does not bypass unverified copyback via false_positive to %s", async sourceIssueStatus => {
     const sourceIssue = makeIssue({ status: "blocked", assigneeAgentId: ownerAgentId });
     mockIssueService.getById.mockResolvedValue(sourceIssue);
     mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...sourceIssue, ...patch }));
@@ -2216,7 +2216,7 @@ describe("agent issue mutation checkout ownership", () => {
     expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
   });
 
-  it.each(["todo", "done", "in_review"].flatMap(sourceIssueStatus => ["native_workspace_sync_out_unsafe_archive", "native_workspace_sync_out_retry_exhausted", "native_workspace_finalization_owner_unverified"].map(cause => ({ sourceIssueStatus, cause }))))("does not resolve accepted export recovery through an ordinary $sourceIssueStatus transition: $cause", async ({ sourceIssueStatus, cause }) => {
+  it.each(["up_next", "complete", "ready_for_review"].flatMap(sourceIssueStatus => ["native_workspace_sync_out_unsafe_archive", "native_workspace_sync_out_retry_exhausted", "native_workspace_finalization_owner_unverified"].map(cause => ({ sourceIssueStatus, cause }))))("does not resolve accepted export recovery through an ordinary $sourceIssueStatus transition: $cause", async ({ sourceIssueStatus, cause }) => {
     const sourceIssue = makeIssue({ status: "blocked", assigneeAgentId: ownerAgentId });
     mockIssueService.getById.mockResolvedValue(sourceIssue);
     mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...sourceIssue, ...patch }));
@@ -2260,7 +2260,7 @@ describe("agent issue mutation checkout ownership", () => {
 
       const res = await request(await createApp(boardActor(), db))
         .post(`/api/issues/${issueId}/recovery-actions/resolve`)
-        .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "todo" });
+        .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "up_next" });
 
       expect.soft(res.status).toBe(409);
       expect.soft(res.body.details?.code).toBe("chat_recovery_requires_authorized_context");
@@ -2284,7 +2284,7 @@ describe("agent issue mutation checkout ownership", () => {
     const retryRequest = {
       actionId: recoveryActionId,
       outcome: "restored",
-      sourceIssueStatus: "todo",
+      sourceIssueStatus: "up_next",
     };
 
     function setupChatRecovery(overrides: Record<string, unknown> = {}) {
@@ -2369,7 +2369,7 @@ describe("agent issue mutation checkout ownership", () => {
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(res.body.issue).toMatchObject({
         id: issueId,
-        status: "todo",
+        status: "up_next",
         activeRecoveryAction: null,
       });
       expect(
@@ -2383,7 +2383,7 @@ describe("agent issue mutation checkout ownership", () => {
       });
       expect(mockIssueService.update).toHaveBeenCalledExactlyOnceWith(
         issueId,
-        expect.objectContaining({ status: "todo" }),
+        expect.objectContaining({ status: "up_next" }),
         db,
         expect.any(Array),
       );
@@ -2423,7 +2423,7 @@ describe("agent issue mutation checkout ownership", () => {
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(res.body.issue).toMatchObject({
         id: issueId,
-        status: "todo",
+        status: "up_next",
         activeRecoveryAction: null,
       });
       expect(res.body.recoveryAction).toMatchObject({
@@ -2630,7 +2630,7 @@ describe("agent issue mutation checkout ownership", () => {
   });
 
   describe("repairing an unavailable starting branch", () => {
-    const repair = { actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "todo",
+    const repair = { actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "up_next",
       workspaceBaseRef: { requestedRef: "main", branch: "master" } };
     function seedBranchRepair() {
       mockAccessService.decide.mockResolvedValue({ allowed: true, reason: "allow_explicit_grant", explanation: "Allowed" });
@@ -2649,7 +2649,7 @@ describe("agent issue mutation checkout ownership", () => {
       const db = seedBranchRepair();
       const res = await request(await createApp(boardActor(), db)).post(`/api/issues/${issueId}/recovery-actions/resolve`).send(repair);
       expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(mockIssueService.update).toHaveBeenCalledWith(issueId, expect.objectContaining({ status: "todo",
+      expect(mockIssueService.update).toHaveBeenCalledWith(issueId, expect.objectContaining({ status: "up_next",
         executionWorkspaceSettings: { mode: "isolated_workspace", workspaceStrategy: { type: "git_worktree", baseRef: "master", branchTemplate: "task/{issueId}" } },
       }), expect.anything(), expect.anything());
       expect(mockHeartbeatService.wakeup).toHaveBeenCalledTimes(1);
@@ -2703,10 +2703,10 @@ describe("agent issue mutation checkout ownership", () => {
         wakePolicy: { type: "board_escalation" },
       });
     }
-    it.each(["done", "cancelled", "backlog", "todo", "in_progress"])("rejects a stale retry of a %s task", async status => {
+    it.each(["complete", "cancelled", "inbox", "up_next", "in_progress"])("rejects a stale retry of a %s task", async status => {
       seedRetry(); mockIssueService.getById.mockResolvedValue(makeIssue({ status, assigneeAgentId: ownerAgentId }));
       const res = await request(await createApp(boardActor())).post(`/api/issues/${issueId}/recovery-actions/resolve`)
-        .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "todo" });
+        .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "up_next" });
       expect(res.status, JSON.stringify(res.body)).toBe(409);
       expect(res.body.details?.code).toBe("disposition_recovery_retry_stale");
       expect(mockIssueService.update).not.toHaveBeenCalled();
@@ -2723,7 +2723,7 @@ describe("agent issue mutation checkout ownership", () => {
       if (gate === "blocker") mockIssueService.getDependencyReadiness.mockResolvedValue({ unresolvedBlockerCount: 1 });
       if (gate === "pausedAgent" || gate === "terminatedAgent") mockAgentService.getById.mockResolvedValue({ ...makeAgent(ownerAgentId), status: gate === "pausedAgent" ? "paused" : "terminated" });
       const res = await request(await createApp(boardActor())).post(`/api/issues/${issueId}/recovery-actions/resolve`)
-        .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "todo" });
+        .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "up_next" });
       expect(res.status, JSON.stringify(res.body)).toBe(409);
       expect(mockIssueService.update).not.toHaveBeenCalled();
       expect(mockIssueRecoveryActionService.resolveActiveForIssue).not.toHaveBeenCalled();
@@ -2731,7 +2731,7 @@ describe("agent issue mutation checkout ownership", () => {
     });
   });
 
-  it.each(["done", "in_review"])(
+  it.each(["complete", "ready_for_review"])(
     "keeps non-retry %s recovery resolution available for chat tasks",
     async (sourceIssueStatus) => {
       const sourceIssue = makeIssue({ status: "blocked", assigneeAgentId: ownerAgentId });
@@ -2783,7 +2783,7 @@ describe("agent issue mutation checkout ownership", () => {
 
     const res = await request(await createApp(peerActor()))
       .post(`/api/issues/${issueId}/recovery-actions/resolve`)
-      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "todo" });
+      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "up_next" });
 
     expect(res.status, JSON.stringify(res.body)).toBe(409);
     expect(res.body.details?.code).toBe("recovery_source_run_lock");
@@ -2806,7 +2806,7 @@ describe("agent issue mutation checkout ownership", () => {
 
     const res = await request(await createApp(peerActor()))
       .post(`/api/issues/${issueId}/recovery-actions/resolve`)
-      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "todo" });
+      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "up_next" });
 
     expect(res.status, JSON.stringify(res.body)).toBe(409);
     expect(res.body.details?.code).toBe("recovery_safe_hand_back_budget_blocked");
@@ -2826,7 +2826,7 @@ describe("agent issue mutation checkout ownership", () => {
 
     const res = await request(await createApp(peerActor()))
       .post(`/api/issues/${issueId}/recovery-actions/resolve`)
-      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "todo" });
+      .send({ actionId: recoveryActionId, outcome: "restored", sourceIssueStatus: "up_next" });
 
     expect(res.status, JSON.stringify(res.body)).toBe(409);
     expect(res.body.details?.code).toBe("recovery_governed_approval_pending");
@@ -2961,7 +2961,7 @@ describe("agent issue mutation checkout ownership", () => {
     it.each([
       ["in_progress"],
       ["blocked"],
-      ["todo"],
+      ["up_next"],
     ])("lets a watchdog run transition a watched issue to %s", async (status) => {
       denyBaseBoundary();
       mockIssueService.getById.mockResolvedValue(makeIssue({ status: "in_progress", assigneeAgentId: ownerAgentId }));
@@ -2977,24 +2977,24 @@ describe("agent issue mutation checkout ownership", () => {
       expect(mockIssueService.update).toHaveBeenCalledWith(issueId, expect.objectContaining({ status }));
     });
 
-    it("lets a watchdog run transition a watched issue to in_review with a live review path", async () => {
+    it("lets a watchdog run transition a watched issue to ready_for_review with a live review path", async () => {
       denyBaseBoundary();
       mockIssueService.getById.mockResolvedValue(makeIssue({ status: "in_progress", assigneeAgentId: ownerAgentId }));
       mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({
         ...makeIssue({ assigneeAgentId: ownerAgentId }),
         ...patch,
       }));
-      // A pending interaction is a valid review path, so the agent in_review guard
+      // A pending interaction is a valid review path, so the agent ready_for_review guard
       // is satisfied — this isolates the test to the watchdog boundary grant.
       mockIssueThreadInteractionService.listForIssue.mockResolvedValue([{ status: "pending" }] as never);
 
       const app = await createApp(watchdogActor(), createWatchdogDb());
-      const res = await request(app).patch(`/api/issues/${issueId}`).send({ status: "in_review" });
+      const res = await request(app).patch(`/api/issues/${issueId}`).send({ status: "ready_for_review" });
 
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(mockIssueService.update).toHaveBeenCalledWith(
         issueId,
-        expect.objectContaining({ status: "in_review" }),
+        expect.objectContaining({ status: "ready_for_review" }),
         expect.anything(),
       );
     });
@@ -3030,7 +3030,7 @@ describe("agent issue mutation checkout ownership", () => {
       const app = await createApp(watchdogActor(), createWatchdogDb());
       const res = await request(app)
         .post(`/api/issues/${issueId}/children`)
-        .send({ title: "Stale follow-up", status: "todo" });
+        .send({ title: "Stale follow-up", status: "up_next" });
 
       expect(res.status, JSON.stringify(res.body)).toBe(409);
       expect(res.body.error).toContain("Task-watchdog review is stale");
@@ -3073,7 +3073,7 @@ describe("agent issue mutation checkout ownership", () => {
       expect(children).toHaveLength(2);
       expect(children[0]).toEqual(expect.objectContaining({
         title: "Fix watchdog authorization",
-        status: "todo",
+        status: "up_next",
         assigneeAgentId: ownerAgentId,
       }));
       expect(children[1]).toEqual(expect.objectContaining({
@@ -3119,8 +3119,8 @@ describe("agent issue mutation checkout ownership", () => {
       const decompositionInput = mockIssueService.decomposeAcceptedPlan.mock.calls[0]?.[1];
       const children = decompositionInput.children as Array<Record<string, unknown>>;
       expect(children).toHaveLength(2);
-      expect(children[0]).toEqual(expect.objectContaining({ status: "todo" }));
-      expect(children[1]).toEqual(expect.objectContaining({ status: "todo" }));
+      expect(children[0]).toEqual(expect.objectContaining({ status: "up_next" }));
+      expect(children[1]).toEqual(expect.objectContaining({ status: "up_next" }));
       expect(children[1]?.blockedByIssueIds).toBeUndefined();
       expect(mockHeartbeatService.wakeup).toHaveBeenCalledTimes(2);
       expect(mockHeartbeatService.wakeup).toHaveBeenNthCalledWith(

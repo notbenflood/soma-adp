@@ -35,7 +35,7 @@ for (const action of ["task_retry", "retry_after_reload", "inbox_retry", "messag
         { timeout: 45_000 }).toBe("ready");
       const issue = await json(await request.post(`/api/companies/${company.id}/issues`, { data: {
         title: "Continue after startup failure", description: "Answer the pending follow-up once.",
-        status: "backlog", assigneeAgentId: agent.id,
+        status: "inbox", assigneeAgentId: agent.id,
       } }));
       const sourceRunId = randomUUID();
       // Seed the historical incident, then exercise all recovery through the UI.
@@ -118,7 +118,7 @@ for (const action of ["task_retry", "retry_after_reload", "inbox_retry", "messag
       await expect(page.getByText("Answered the pending follow-up once.", { exact: false })).toBeVisible({ timeout: 45_000 });
       await expect(page.getByRole("status", { name: "Task recovery" })).toHaveCount(0);
       const completed = await json(await request.get(`/api/issues/${issue.id}`));
-      expect(completed).toMatchObject({ status: "done", executionBlocker: null });
+      expect(completed).toMatchObject({ status: "complete", executionBlocker: null });
       const runs = await db.select().from(heartbeatRuns).where(and(eq(heartbeatRuns.companyId, company.id), eq(heartbeatRuns.agentId, agent.id)));
       expect(runs.filter(run => run.id !== sourceRunId)).toHaveLength(1);
       expect(runs.find(run => run.id === sourceRunId)).toMatchObject({ status: "failed", resultJson: null });

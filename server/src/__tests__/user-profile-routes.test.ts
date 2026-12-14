@@ -137,7 +137,7 @@ describeEmbeddedPostgres("GET /companies/:companyId/users/:userSlug/profile", ()
         id: doneIssueId,
         companyId,
         title: "Ship profile page",
-        status: "done",
+        status: "complete",
         priority: "high",
         createdByUserId: userId,
         identifier: "USR-1",

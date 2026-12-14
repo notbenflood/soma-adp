@@ -10,7 +10,7 @@ export const automaticRepositoryTask: RunnerTaskFixture = {
   id: "automatic-repository-resume", label: "Repository preparation continues without supervision", groups: [],
   flow: "automatic_repository", workMode: "standard", expectedRunCount: 2,
   automaticRetryPolicy: "single_attempt", attemptTimeoutMs: { local: 12 * 60_000, daytona: 15 * 60_000 },
-  turnTimeoutMs: 5 * 60_000, expectedTerminalState: { issue: "done", run: "succeeded" },
+  turnTimeoutMs: 5 * 60_000, expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Verify a managed repository ${nonce}`,
   buildVisibleMarker: nonce => automaticRepositoryFiles(nonce).result,
   buildPrompt(nonce) {
@@ -80,8 +80,8 @@ export function automaticRepositoryStopReason(issue: { status: string }, runs: r
   if (runs.length > 2) return "Unexpected extra provider admission";
   if (runs.some(run => ["failed", "cancelled", "timed_out"].includes(run.status))) return "A provider admission failed";
   if (runs.length && runs.every(run => run.status === "succeeded")) {
-    if (["blocked", "in_review", "cancelled"].includes(issue.status)) return `Repository setup stopped in ${issue.status}; see retained task state`;
-    if (issue.status === "done" && runs.length !== 2) return "Task finished without its automatic successor";
+    if (["blocked", "ready_for_review", "cancelled"].includes(issue.status)) return `Repository setup stopped in ${issue.status}; see retained task state`;
+    if (issue.status === "complete" && runs.length !== 2) return "Task finished without its automatic successor";
   }
 }
 

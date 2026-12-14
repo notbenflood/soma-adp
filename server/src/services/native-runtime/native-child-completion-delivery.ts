@@ -9,7 +9,7 @@ export interface NativeChildCompletionRecipient {
   sourceIntentId: string | null;
 }
 
-/** New child results belong to a fresh parent turn, including across a Done claim. */
+/** New child results belong to a fresh parent turn, including after a completion claim. */
 export async function hasPendingNativeChildCompletion(db: Db, input: NativeChildCompletionRecipient) {
   const [pending] = await db.select({ id: agentWakeupRequests.id }).from(agentWakeupRequests).where(and(
     eq(agentWakeupRequests.companyId, input.companyId),

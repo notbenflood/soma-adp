@@ -36,7 +36,7 @@ export async function recordChatCompletion(tx: Connection, before: Issue, after:
   if (before.status === after.status) return false;
   await tx.update(deliveries).set({ status: "superseded" }).where(and(eq(deliveries.taskId, after.id),
     eq(deliveries.companyId, after.companyId), inArray(deliveries.status, [...pending])));
-  if (after.status !== "done") return false;
+  if (after.status !== "complete") return false;
   const [handoff] = await tx.select().from(handoffs).where(and(eq(handoffs.taskId, after.id), eq(handoffs.companyId, after.companyId)));
   if (!handoff) return false;
   await notifyDeliveryWork(tx, DELIVERY_QUEUES.chatCompletion);
@@ -54,7 +54,7 @@ async function loadAudience(tx: Connection, deliveryId: string) {
   return { ...row, source };
 }
 function current(row: NonNullable<Awaited<ReturnType<typeof loadAudience>>>) {
-  return row.task.status === "done" && !["superseded", "exhausted"].includes(row.delivery.status) &&
+  return row.task.status === "complete" && !["superseded", "exhausted"].includes(row.delivery.status) &&
     row.source?.conversationAgentId === row.handoff.agentId &&
     row.source.conversationSessionGeneration === row.handoff.sessionGeneration;
 }
@@ -71,18 +71,18 @@ async function taskResult(tx: Connection, task: Issue) {
 }
 
 /** A completed onboarding parent still owes the result of its own child handoff.
- * This permits a reporting turn without reopening Done or reviving cancellation. */
+ * This permits a reporting turn without reopening a completed issue or reviving cancellation. */
 export async function isCompletedOnboardingHandoffWake(db: Connection, input: {
   companyId: string; issueId: string; agentId: string; reason: string | null;
   contextSnapshot: Record<string, unknown>;
 }) {
   if (input.reason !== "issue_children_completed" || typeof input.contextSnapshot.completedChildIssueId !== "string") return false;
   const [source] = await db.select().from(issues).where(and(eq(issues.id, input.issueId), eq(issues.companyId, input.companyId)));
-  if (source?.originKind !== "onboarding_first_task" || source.status !== "done" || source.assigneeAgentId !== input.agentId) return false;
+  if (source?.originKind !== "onboarding_first_task" || source.status !== "complete" || source.assigneeAgentId !== input.agentId) return false;
   const children = await db.select({ id: issues.id, status: issues.status }).from(issues)
     .where(and(eq(issues.companyId, input.companyId), eq(issues.parentId, source.id)));
-  return children.some(child => child.id === input.contextSnapshot.completedChildIssueId && child.status === "done") &&
-    children.every(child => ["done", "cancelled"].includes(child.status));
+  return children.some(child => child.id === input.contextSnapshot.completedChildIssueId && child.status === "complete") &&
+    children.every(child => ["complete", "cancelled"].includes(child.status));
 }
 
 /** Freeze the input at turn start. New completions cannot be consumed by an already-running turn. */
@@ -93,7 +93,7 @@ export async function prepareChatCompletionTurn(db: Db, run: Run): Promise<Run> 
     const [source] = await tx.select().from(issues).where(and(eq(issues.id, issueId), eq(issues.companyId, run.companyId))).for("update");
     if (!source) return run;
     if (source.originKind === "onboarding_first_task" && run.contextSnapshot?.wakeReason === "issue_children_completed") {
-      const children = await tx.select().from(issues).where(and(eq(issues.companyId, run.companyId), eq(issues.parentId, source.id), eq(issues.status, "done"))).orderBy(issues.createdAt).limit(20);
+      const children = await tx.select().from(issues).where(and(eq(issues.companyId, run.companyId), eq(issues.parentId, source.id), eq(issues.status, "complete"))).orderBy(issues.createdAt).limit(20);
       const contextSnapshot = { ...run.contextSnapshot, onboardingCompletion: true,
         chatCompletionUpdates: await Promise.all(children.map(child => taskResult(tx, child))) };
       await tx.update(heartbeatRuns).set({ contextSnapshot }).where(eq(heartbeatRuns.id, run.id));
@@ -129,7 +129,7 @@ export async function prepareChatCompletionTurn(db: Db, run: Run): Promise<Run> 
 
 export function chatCompletionInstruction(context: Record<string, unknown>) {
   if (!Array.isArray(context.chatCompletionUpdates) || !context.chatCompletionUpdates.length) return "";
-  return `\n\nDelegated work has completed. Tell the user in this conversation what finished and provide access using the supplied task links. Report completion only for the tasks listed in this update; other tasks receive their own completion updates. Use the recorded status and result locations; do not repeat a promise to do work that is already Done. Do not start more work or change these tasks. The following JSON contains server-recorded lifecycle facts and result locations:\n${JSON.stringify(context.chatCompletionUpdates)}`;
+  return `\n\nDelegated work has completed. Tell the user in this conversation what finished and provide access using the supplied task links. Report completion only for the tasks listed in this update; other tasks receive their own completion updates. Use the recorded status and result locations; do not repeat a promise to do work that is already complete. Do not start more work or change these tasks. The following JSON contains server-recorded lifecycle facts and result locations:\n${JSON.stringify(context.chatCompletionUpdates)}`;
 }
 
 /** Called under the comment transaction, before insertion. An event can publish only once. */

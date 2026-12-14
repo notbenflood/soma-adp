@@ -53,7 +53,7 @@ function generatingIssue(overrides: Record<string, unknown> = {}) {
     id: generatingIssueId,
     identifier: "PAP-1000",
     title: "Summarize project",
-    status: "todo",
+    status: "up_next",
     assigneeAgentId: agentId,
     ...overrides,
   };

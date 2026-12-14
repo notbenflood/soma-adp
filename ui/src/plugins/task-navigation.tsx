@@ -175,10 +175,10 @@ export function useTaskNavigation(): TaskNavigationModel {
     taskStatusGlyph: (task, label) => {
       const working = workingTaskIds.has(task.id);
       return createElement(StatusGlyph, {
-        status: working ? "in_progress" : task.status,
+        status: task.status,
         unread: task.isUnreadForMe,
         working,
-        title: working ? `${label} · Work in progress` : label,
+        title: label,
       });
     },
     extensions: <div className="flex flex-col gap-2 px-2">
@@ -187,7 +187,7 @@ export function useTaskNavigation(): TaskNavigationModel {
     </div>,
     loading: tasks.isPending || projectsLoading, complete: complete && !projectsLoading,
     stale: connected === false || !!eventError || tasks.isError || tasks.isRefetching,
-    error: eventError ?? tasks.error?.message ?? projects.error?.message ?? projectOrder.error?.message ?? (savingCurrentProjectOrder && saveProjectOrder.isError ? "Could not save project order" : null) ?? (connected === false ? "Live updates disconnected" : null),
+    error: eventError ?? tasks.error?.message ?? projects.error?.message ?? projectOrder.error?.message ?? (savingCurrentProjectOrder && saveProjectOrder.isError ? "Could not save project order" : null),
     rail: collapsed && !peeking, canManage,
     refresh: () => {
       setEventError(null);

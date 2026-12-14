@@ -29,7 +29,7 @@ export function TaskForkDialog({ issue, href, open, onOpenChange, onCreated }: {
       const [source, comments] = await Promise.all([issuesApi.get(issue.id), issuesApi.listComments(issue.id, { order: "desc", limit: 51 })]);
       if (!mounted.current) return;
       const created = await issuesApi.create(issue.companyId, { title: title.trim(), description: taskForkSnapshot(source, comments, href),
-        status: "backlog", visibility: "private", projectId: source.projectId, priority: source.priority, parentId: null, assigneeAgentId: null, assigneeUserId: null, idempotencyKey: key });
+        status: "inbox", visibility: "private", projectId: source.projectId, priority: source.priority, parentId: null, assigneeAgentId: null, assigneeUserId: null, idempotencyKey: key });
       await client.invalidateQueries({ queryKey: ["issues"] });
       onOpenChange(false); onCreated?.(created);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to fork task"); }

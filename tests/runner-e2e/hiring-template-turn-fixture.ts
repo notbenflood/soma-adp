@@ -83,7 +83,7 @@ export function createHiringTemplateTurnFixture(notificationCount = 2) {
   const workers = [run("worker-first", coder, "first-task", "issue_assigned", 4, 12, "paperclip_runner.create_task"),
     run("worker-reuse", coder, "second-task", "issue_assigned", 25, 40, "paperclip_runner.create_task")];
   const tasks = workers.map((r, i) => ({ id: r.contextSnapshot.issueId, companyId: company, projectId: "project",
-    title: r.contextSnapshot.issueId, parentId: null as string | null, status: "done", identifier: `RUN-${i + 2}`, responsibleUserId: user,
+    title: r.contextSnapshot.issueId, parentId: null as string | null, status: "complete", identifier: `RUN-${i + 2}`, responsibleUserId: user,
     assigneeAgentId: coder, createdByAgentId: lead, createdByUserId: null as string | null, originRunId: requested[i]!.id,
     createdAt: timestamp([2, 22][i]!), completedAt: timestamp([11, 39][i]!) }));
   const notifications: FixtureRun[] = [];
@@ -93,7 +93,7 @@ export function createHiringTemplateTurnFixture(notificationCount = 2) {
     const covered = notificationCount === 1 ? tasks : [tasks[i]!];
     r.contextSnapshot.chatCompletionDeliveryIds = covered.map(t => `delivery-${t.id}`);
     r.contextSnapshot.chatCompletionUpdates = covered.map(t => ({ id: t.id, identifier: t.identifier,
-      status: "done", completedAt: t.completedAt, url: `/issues/${t.identifier}`, hasSavedDocuments: true }));
+      status: "complete", completedAt: t.completedAt, url: `/issues/${t.identifier}`, hasSavedDocuments: true }));
     comments.push({ id: `reply-${i + 1}`, companyId: company, issueId: chat, authorAgentId: lead,
       authorUserId: null, createdByRunId: r.id, body: "The saved fixture is complete.",
       conversationSessionGeneration: null, createdAt: r.finishedAt });

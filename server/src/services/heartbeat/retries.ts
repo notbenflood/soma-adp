@@ -942,7 +942,7 @@ export function createHeartbeatRetries(db: Db, dependencies: HeartbeatRetryDepen
 
             if (
               lockedIssue.status === "cancelled" ||
-              lockedIssue.status === "done"
+              lockedIssue.status === "complete"
             ) {
               return {
                 outcome: "not_scheduled",

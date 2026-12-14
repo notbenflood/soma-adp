@@ -102,7 +102,7 @@ export async function runPlanTaskFlow(input: Input) {
     await pollUntil({ label: "planning work and handoffs settle", deadlineAt: input.deadlineAt, intervalMs: 1_500, load: observe,
       accept: o => {
         const idle = o.runs.length > 0 && o.runs.every(r => ["succeeded", "failed", "timed_out", "cancelled"].includes(r.status));
-        const done = o.issues.length > 0 && o.issues.every(i => i.status === "done" && !i.scheduledRetry && !i.activeRecoveryAction);
+        const done = o.issues.length > 0 && o.issues.every(i => i.status === "complete" && !i.scheduledRetry && !i.activeRecoveryAction);
         const signature = idle && done ? JSON.stringify(o) : "";
         same = signature && signature === previous ? same + 1 : 0; previous = signature;
         return same >= 2;

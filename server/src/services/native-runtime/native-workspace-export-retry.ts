@@ -31,7 +31,7 @@ export async function retryNativeWorkspaceExport(input: {
     if (!issue || !run || !coordinator || !action || action.evidence?.runId !== run.id
       || action.kind !== "active_run_watchdog" || !isNativeWorkspaceExportRepairCause(action.cause) || action.ownerType !== "board"
       || !["active", "escalated"].includes(action.status) || run.runtimeMode !== "native"
-      || !(issue.status === "blocked" || (issue.status === "in_review" && action.cause === "native_workspace_sync_out_retry_exhausted")) || issue.assigneeAgentId !== run.agentId
+      || !(issue.status === "blocked" || (issue.status === "ready_for_review" && action.cause === "native_workspace_sync_out_retry_exhausted")) || issue.assigneeAgentId !== run.agentId
       || (issue.executionRunId && issue.executionRunId !== run.id)
       || (issue.checkoutRunId && issue.checkoutRunId !== run.id) || coordinator.leaseOwner) throw changed();
     const reference = readNativeWorkspaceSyncReference(record(run.runnerProfileJson).nativeWorkspaceSync);

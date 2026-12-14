@@ -75,13 +75,13 @@ describeEmbeddedPostgres("git restore point retention", () => {
     if (!input.companyId) {
       await db.insert(companies).values({ id: companyId, name: "Restore", issuePrefix: `R${companyId.slice(0, 6)}` });
     }
-    const issueStatus = input.issueStatus ?? "done";
+    const issueStatus = input.issueStatus ?? "complete";
     const closedAt = new Date(now.getTime() - (input.closedDaysAgo ?? 10) * DAY_MS);
     const [issue] = await db.insert(issues).values({
       companyId,
       title: "Work",
       status: issueStatus,
-      completedAt: issueStatus === "done" ? closedAt : null,
+      completedAt: issueStatus === "complete" ? closedAt : null,
       cancelledAt: issueStatus === "cancelled" ? closedAt : null,
     }).returning();
     if (input.openChild) {
@@ -297,7 +297,7 @@ describeEmbeddedPostgres("git restore point retention", () => {
       const row = await seed();
       const open = await child(row.sourceIssueId!, row.companyId);
       await db.update(executionWorkspaceRestorePoints).set({ deleteAfter: null }).where(eq(executionWorkspaceRestorePoints.id, row.id));
-      await db.update(issues).set({ status: "done", completedAt: new Date() }).where(eq(issues.id, open.id));
+      await db.update(issues).set({ status: "complete", completedAt: new Date() }).where(eq(issues.id, open.id));
       expect((await reload(row.id)).deleteAfter!.getTime()).toBeLessThanOrEqual(Date.now());
     });
 
@@ -306,7 +306,7 @@ describeEmbeddedPostgres("git restore point retention", () => {
       const movedFrom = await seed();
       const deleting = await child(deletedFrom.sourceIssueId!, deletedFrom.companyId);
       const moving = await child(movedFrom.sourceIssueId!, movedFrom.companyId);
-      const [elsewhere] = await db.insert(issues).values({ companyId: movedFrom.companyId, title: "Other", status: "todo" }).returning();
+      const [elsewhere] = await db.insert(issues).values({ companyId: movedFrom.companyId, title: "Other", status: "up_next" }).returning();
       await db.update(executionWorkspaceRestorePoints).set({ deleteAfter: null });
       await db.delete(issues).where(eq(issues.id, deleting.id));
       await db.update(issues).set({ parentId: elsewhere!.id }).where(eq(issues.id, moving.id));
@@ -316,7 +316,7 @@ describeEmbeddedPostgres("git restore point retention", () => {
 
     it("marks a restore point when its own source issue changes status", async () => {
       const row = await seed({ issueStatus: "in_progress" });
-      await db.update(issues).set({ status: "done", completedAt: new Date() }).where(eq(issues.id, row.sourceIssueId!));
+      await db.update(issues).set({ status: "complete", completedAt: new Date() }).where(eq(issues.id, row.sourceIssueId!));
       expect((await reload(row.id)).deleteAfter).not.toBeNull();
     });
 
@@ -324,10 +324,10 @@ describeEmbeddedPostgres("git restore point retention", () => {
       const unrelated = await seed({ issueStatus: "in_progress" });
       const superseded = await seed({ status: "superseded", issueStatus: "in_progress" });
       const alreadyDue = await seed({ issueStatus: "in_progress", deleteAfter: new Date(now.getTime() - DAY_MS) });
-      const [other] = await db.insert(issues).values({ companyId: unrelated.companyId, title: "Other", status: "todo" }).returning();
-      await db.update(issues).set({ status: "done", completedAt: new Date() }).where(eq(issues.id, other!.id));
-      await db.update(issues).set({ status: "done", completedAt: new Date() }).where(eq(issues.id, superseded.sourceIssueId!));
-      await db.update(issues).set({ status: "done", completedAt: new Date() }).where(eq(issues.id, alreadyDue.sourceIssueId!));
+      const [other] = await db.insert(issues).values({ companyId: unrelated.companyId, title: "Other", status: "up_next" }).returning();
+      await db.update(issues).set({ status: "complete", completedAt: new Date() }).where(eq(issues.id, other!.id));
+      await db.update(issues).set({ status: "complete", completedAt: new Date() }).where(eq(issues.id, superseded.sourceIssueId!));
+      await db.update(issues).set({ status: "complete", completedAt: new Date() }).where(eq(issues.id, alreadyDue.sourceIssueId!));
       expect((await reload(unrelated.id)).deleteAfter).toBeNull();
       expect((await reload(superseded.id)).deleteAfter).toBeNull();
       expect((await reload(alreadyDue.id)).deleteAfter!.getTime()).toBe(now.getTime() - DAY_MS);
@@ -339,7 +339,7 @@ describeEmbeddedPostgres("git restore point retention", () => {
       const racing = gitRestorePointRetentionService(db, {
         storage,
         afterTreeRead: async () => {
-          await db.update(issues).set({ status: "done", completedAt: new Date() }).where(eq(issues.id, open.id));
+          await db.update(issues).set({ status: "complete", completedAt: new Date() }).where(eq(issues.id, open.id));
         },
       });
       expect(await racing.tick()).toMatchObject({ raced: 1, scheduled: 0 });
@@ -355,7 +355,7 @@ describeEmbeddedPostgres("git restore point retention", () => {
       const racing = gitRestorePointRetentionService(db, {
         storage,
         afterTreeRead: async () => {
-          await db.update(issues).set({ status: "todo", completedAt: null }).where(eq(issues.id, row.sourceIssueId!));
+          await db.update(issues).set({ status: "up_next", completedAt: null }).where(eq(issues.id, row.sourceIssueId!));
         },
       });
       expect(await racing.tick()).toMatchObject({ raced: 1, expired: 0, deleted: 0 });
@@ -372,7 +372,7 @@ describeEmbeddedPostgres("git restore point retention", () => {
       const live = gitRestorePointRetentionService(db, { storage });
       await live.tick();
       expect((await reload(row.id)).deleteAfter).toBeNull();
-      await db.update(issues).set({ status: "done", completedAt: new Date() }).where(eq(issues.id, open.id));
+      await db.update(issues).set({ status: "complete", completedAt: new Date() }).where(eq(issues.id, open.id));
       await live.tick();
       const reviewed = await reload(row.id);
       expect(reviewed.deleteAfter!.getTime() - reviewed.treeClosedAt!.getTime()).toBe(90 * DAY_MS);

@@ -69,7 +69,7 @@ export async function findAutomaticCompletionReviews(db: Db, issueId?: string) {
         isNull(issueThreadInteractions.createdByAgentId),
         isNull(issueThreadInteractions.createdByUserId),
         eq(statusDecisions.applicationState, "applied"),
-        eq(statusDecisions.toStatus, "in_review"),
+        eq(statusDecisions.toStatus, "ready_for_review"),
         inArray(statusDecisions.reasonCode, [
           "completion_claim_incomplete",
           "completion_claim_conflict",

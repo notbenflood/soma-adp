@@ -116,7 +116,7 @@ async function collect(state: State, evidence: MuseQualificationEvidence) {
     }
     if (!finalized || run.status !== "succeeded" || run.runtimeMode !== "native") continue;
     const issue = await request<{ status: string }>(state, "GET", `/issues/${sample.issueId}`);
-    if (issue.status !== "done") continue;
+    if (issue.status !== "complete") continue;
     const document = await request<{ body: string }>(state, "GET", `/issues/${sample.issueId}/documents/report`);
     if (!document.body?.trim()) continue;
     sample.nativeSucceeded = true; sample.verdict = "succeeded";
@@ -155,7 +155,7 @@ async function tick(state: State, stop = false) {
     const title = `Muse qualification sample ${creating.slot}`;
     const issue = await request<{ id: string; createdAt: string }>(state, "POST", `/companies/${state.companyId}/issues`, {
       title, description: `Unattended personal Muse receiver qualification, sample ${creating.slot}. Save a short Markdown task document with key report explaining which sample arrived and that it was received through the installed Paperclip receiver. Use only Paperclip task tools; no external service or unrelated changes. Complete this task through the native runner after saving the document.`,
-      status: "todo", assigneeAgentId: state.agentId, idempotencyKey: `muse-qualification:${state.qualificationId}:${creating.slot}`,
+      status: "up_next", assigneeAgentId: state.agentId, idempotencyKey: `muse-qualification:${state.qualificationId}:${creating.slot}`,
     });
     creating.issueId = issue.id; creating.queuedAt = issue.createdAt; await save(state);
   }

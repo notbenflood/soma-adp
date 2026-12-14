@@ -52,7 +52,7 @@ test("browses passive cases and rolled-up task documents without starting work o
   for (const status of ["draft", "done"]) research.push(await json(await api.post(`${companyPath}/cases`, {
     data: { caseType: "research", key: `research-${status}`, title: `Research ${status}`, status, fields: { topic: "Receipt research" } },
   })));
-  const task = await json(await api.post(`${companyPath}/issues`, { data: { title: "Receipt reference task", status: "todo", assigneeAgentId: null } }));
+  const task = await json(await api.post(`${companyPath}/issues`, { data: { title: "Receipt reference task", status: "up_next", assigneeAgentId: null } }));
   await json(await api.post(`/api/cases/${receipt.id}/links`, { data: { issueId: task.id, role: "reference" } }));
   const documentPath = `/api/issues/${task.id}/documents/receipt`;
   const first = await json(await api.put(documentPath, { data: { format: "markdown", title: "Receipt", body: "# Receipt revision one\n\nTotal: 6. Currency pending." } }));

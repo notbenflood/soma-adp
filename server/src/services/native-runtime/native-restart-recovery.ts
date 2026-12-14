@@ -834,7 +834,7 @@ export async function claimNativeRestartRecoveries(input: {
       });
       const ownershipChanged =
         row.issueAssigneeAgentId !== row.run.agentId ||
-        ["done", "cancelled"].includes(row.issueStatus);
+        ["complete", "cancelled"].includes(row.issueStatus);
       const claimKind = ownershipChanged ? null : classification.claimKind;
       const reason = ownershipChanged
         ? "task_ownership_or_status_changed"
@@ -928,7 +928,7 @@ export async function claimNativeRestartRecoveries(input: {
           );
         if (
           row.issueAssigneeAgentId === row.run.agentId &&
-          !["done", "cancelled"].includes(row.issueStatus)
+          !["complete", "cancelled"].includes(row.issueStatus)
         )
           await issueRecoveryActionService(
             tx as unknown as Db,

@@ -752,6 +752,8 @@ function shouldDeferIssueRefetchForVisibleAgentActivity(
   if (entityType !== "issue" || !entityId) return false;
   if (actorType !== "agent" && actorType !== "system") return false;
   if (action !== "issue.updated") return false;
+  // Authenticated sockets keep the system actor identity and omit activity details.
+  if (actorType === "system" && readString(payload.actorId) === "task_status_reconciliation") return false;
   if (readString(details?.source) === "comment") return false;
 
   const context = resolveVisibleIssueRouteContext(

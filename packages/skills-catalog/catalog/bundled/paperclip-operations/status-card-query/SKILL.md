@@ -98,7 +98,7 @@ First write the compiled query:
     {
       "q": "launch",
       "scope": "issues",
-      "status": ["in_progress", "blocked", "in_review"],
+      "status": ["in_progress", "blocked", "ready_for_review"],
       "updatedWithin": "7d",
       "sort": "updated",
       "limit": 20,

@@ -47,7 +47,7 @@ export async function runRepositoryVerificationFlow(input: {
     const listed = await api.get<Row[]>(`/api/companies/${fixtures.company.id}/heartbeat-runs?agentId=${fixtures.agent.id}&limit=20`);
     runs = (await Promise.all(listed.map(run => api.get<Row>(`/api/heartbeat-runs/${run.id}`))))
       .filter(run => [run.nativeIssueId, run.issueId, run.contextSnapshot?.issueId, run.contextSnapshot?.taskId].includes(issue!.id));
-    observation.issueDone = issue.status === "done";
+    observation.issueDone = issue.status === "complete";
     observation.runCount = runs.length;
     observation.committedRuns = runs.filter(run => run.status === "succeeded" && run.runtimeMode === "native" &&
       run.nativePhase === "committed" && run.resultJson?.finalizationPhase === "committed").length;
@@ -117,7 +117,7 @@ export async function runRepositoryVerificationFlow(input: {
       load: async () => { await refresh(); return { issue, runs }; },
       accept: () => observation.issueDone && observation.committedRuns === 1,
       reject: state => state.runs.length > 1 ? "Unexpected extra provider admission" : state.runs.some(run => ["failed", "cancelled", "timed_out"].includes(run.status))
-        ? "Provider admission failed" : state.runs.length && state.runs.every(run => run.status === "succeeded") && ["blocked", "in_review"].includes(state.issue!.status) ? "Task stopped before delivery" : undefined });
+        ? "Provider admission failed" : state.runs.length && state.runs.every(run => run.status === "succeeded") && ["blocked", "ready_for_review"].includes(state.issue!.status) ? "Task stopped before delivery" : undefined });
     const context = await api.get<Row>(`/api/issues/${issue.id}/file-resources/content?workspace=execution&path=${encodeURIComponent(files.source)}`);
     observation.currentSourceBytes = context.resource?.workspaceKind === "execution_workspace" && typeof context.content?.data === "string" ? context.content.data : null;
     const [artifact] = await readRegisteredArtifacts(api, issue.id, runs[0]!.id, [files.result]);

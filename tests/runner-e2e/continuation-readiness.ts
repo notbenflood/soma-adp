@@ -23,12 +23,12 @@ export function continuationCheckpointReady(input: {
   const pending = input.interactions.filter(i => i.status === "pending");
   if (active.length === 0) {
     const waiting = pending.some(i => ["ask_user_questions", "request_confirmation", "request_approval"].includes(String(i.kind)));
-    return input.issue.executionRunId === null && (!waiting || input.issue.status === "in_review");
+    return input.issue.executionRunId === null && (!waiting || input.issue.status === "ready_for_review");
   }
   if (active.length !== 1) return false;
   const run = active[0];
   return run.status === "running" && run.runtimeMode === "native" &&
-    input.issue.executionRunId === run.id && ["in_progress", "in_review"].includes(input.issue.status) &&
+    input.issue.executionRunId === run.id && ["in_progress", "ready_for_review"].includes(input.issue.status) &&
     pending.some(i => i.kind === "ask_user_questions" && typeof i.id === "string" && !!i.id.trim() &&
       i.sourceRunId === run.id && typeof i.payload?.runtimeRequestId === "string" && !!i.payload.runtimeRequestId.trim());
 }

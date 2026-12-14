@@ -101,7 +101,7 @@ export async function getTaskDependencyContext(input: {
     candidates.set(edge.dependentId, { ...edge, id: edge.dependentId });
   }
   const actionable = [...candidates.values()].filter(task =>
-    task.assigneeAgentId && (task.status === "todo" || task.status === "blocked"));
+    task.assigneeAgentId && (task.status === "up_next" || task.status === "blocked"));
   const readiness = await issueService(db).listDependencyReadiness(
     companyId, [issueId, impactIssueId, ...actionable.map(task => task.id)],
   );
@@ -122,7 +122,7 @@ export async function getTaskDependencyContext(input: {
         id: task.id,
         label: task.label ?? task.title,
         ready: state?.isDependencyReady === true && !pendingDecision &&
-          (task.status === "todo" || state.blockerIssueIds.length > 0),
+          (task.status === "up_next" || state.blockerIssueIds.length > 0),
         waitingOn: state?.unresolvedBlockerIssueIds ?? [],
         waitingForWorkspace: state?.pendingFinalizeBlockerIssueIds ?? [],
         pendingDecision,

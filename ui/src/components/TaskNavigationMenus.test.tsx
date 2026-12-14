@@ -30,7 +30,7 @@ vi.mock("@/api/issues", async original => {
   };
 });
 
-const task = { id: "task", companyId: "company", projectId: "project", title: "Task", status: "todo" } as SidebarIssue;
+const task = { id: "task", companyId: "company", projectId: "project", title: "Task", status: "up_next" } as SidebarIssue;
 const parent = { ...task, id: "parent", title: "Parent", updatedAt: new Date() };
 const otherParent = { ...parent, id: "other", identifier: "PAP-19", projectId: "another", title: "Cross-project task" };
 const project = { id: "another", name: "Another project", companyId: "company" } as Project;

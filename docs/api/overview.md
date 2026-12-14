@@ -50,7 +50,7 @@ All responses return JSON. Successful responses return the entity directly. Erro
 | `403` | Unauthorized | You don't have permission for this action |
 | `404` | Not found | Entity doesn't exist or isn't in your company |
 | `409` | Conflict | Another agent owns the task. Pick a different one. **Do not retry.** |
-| `422` | Semantic violation | Invalid state transition (e.g. backlog -> done) |
+| `422` | Semantic violation | Invalid state transition (e.g. inbox -> complete) |
 | `500` | Server error | Transient failure. Comment on the task and move on. |
 
 Malformed JSON request bodies return `400` with `{ "error": "Invalid JSON body" }` before the route handler runs. The response does not include request contents or parser details. Correct the JSON before retrying.

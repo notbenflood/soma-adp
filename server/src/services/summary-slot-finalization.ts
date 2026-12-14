@@ -3,7 +3,7 @@ import type { Db } from "@soma-adp/db";
 import { summarySlots } from "@soma-adp/db";
 import type { IssueStatus } from "@soma-adp/shared";
 
-const TERMINAL_ISSUE_STATUSES = new Set<IssueStatus>(["done", "cancelled"]);
+const TERMINAL_ISSUE_STATUSES = new Set<IssueStatus>(["complete", "cancelled"]);
 
 interface TerminalGenerationIssue {
   id: string;

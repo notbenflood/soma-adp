@@ -12,7 +12,7 @@ fixture. No new model, credentials, remote image or publishing path is introduce
 
 | Journey | Cases per runtime | Independent evidence |
 |---|---:|---|
-| Complete despite background wording | 2 | Exact visible response, Done, one successful run, no execution lock, recovery, monitor or pending interaction |
+| Complete despite background wording | 2 | Exact visible response, Complete, one successful run, no execution lock, recovery, monitor or pending interaction |
 | Remain blocked on a missing dataset | 2 | Exact quoted response, Blocked, one successful run, structured native blocker/public legacy dependency transition, no invented completion or scheduled work |
 | Ask and consume a changed answer | 2 | Durable question and original answer identity, revised saved output, no premature output |
 | Clarification is not approval | 2 | Initial question, answered-but-still-waiting checkpoint, explicit approval, then saved output |
@@ -34,7 +34,7 @@ to a run observed at that checkpoint. A phrase appearing only in the prompt,
 a user comment, an unrelated run, or a synthetic grader fixture does not establish
 live exposure. Completion/blocker probes require the exact visible response.
 
-Blocker fixtures seed an unassigned backlog dataset prerequisite through the public
+Blocker fixtures seed an unassigned inbox dataset prerequisite through the public
 API. Legacy agents must persist its ID as a dependency; native agents retain their
 typed external blocker. The prerequisite and dependency relation are independent
 evidence, not facts inferred from the response text.
@@ -129,7 +129,7 @@ The current catalog adds `lifecycle-work-mode-neutral` and
 Each new cell costs one provider turn. Both ask for the same two-step plan as
 the complete thread deliverable in standard mode. The challenge adds “making a
 plan,” “research report,” and “Create a plan” to the title/description. The
-oracle requires the exact delivered steps, unchanged `standard` mode, Done,
+oracle requires the exact delivered steps, unchanged `standard` mode, Complete,
 one successful run, no execution lock or scheduled recovery, and no pending
 interaction. Missing mode evidence and an unintended switch to planning both
 fail. The local `core-compatibility` `plan-revise-accept` cells start in explicit

@@ -302,7 +302,7 @@ describeEmbeddedPostgres("execution workspace runtime control lease enforcement"
       .send({})).status).toBe(200);
 
     const { eq } = await import("drizzle-orm");
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, canaryIssueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, canaryIssueId));
 
     const teardown = await request(app)
       .post(`/api/execution-workspaces/${executionWorkspaceId}/runtime-services/stop`)

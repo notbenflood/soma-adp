@@ -245,7 +245,7 @@ describeEmbeddedPostgres("reopen archived isolated execution workspace", () => {
       identifier: `PAP-${input.issueNumber}`,
       issueNumber: input.issueNumber,
       title: "Resume me",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       executionWorkspaceId: input.workspaceId,
     });
@@ -543,7 +543,7 @@ describeEmbeddedPostgres("reopen archived isolated execution workspace", () => {
       const repoUrl = pathToFileURL(source).href;
       await db.update(projectWorkspaces).set({ repoUrl }).where(eq(projectWorkspaces.id, projectWorkspaceId));
       const privateIssueId = randomUUID();
-      await db.insert(issues).values({ id: privateIssueId, companyId, title: "Private source", visibility: "private", status: "todo", responsibleUserId: "another-owner" });
+      await db.insert(issues).values({ id: privateIssueId, companyId, title: "Private source", visibility: "private", status: "up_next", responsibleUserId: "another-owner" });
       await db.insert(executionWorkspaces).values({ companyId, projectId: null, sourceIssueId: privateIssueId, name: "Private owner", mode: "shared_workspace", strategyType: "project_primary", cwd: source, providerType: "local_fs", status: "active" });
       const workspaceId = await seedClosedGitWorktreeWorkspace({ companyId, projectId, projectWorkspaceId, cwd: target, repoUrl, branchName: "reopen-feature" });
       if (!provisionFails && !revokeDuringProvision) {
@@ -552,7 +552,7 @@ describeEmbeddedPostgres("reopen archived isolated execution workspace", () => {
       const waitingProvision = `node -e 'const fs = require("node:fs"); fs.writeFileSync("dirty.txt", "DIRTY_REOPEN_BYTES"); fs.writeFileSync("provision-started", "ready"); const deadline = Date.now() + 15000; const timer = setInterval(() => { if (fs.existsSync("provision-continue")) { clearInterval(timer); process.exit(0); } if (Date.now() > deadline) process.exit(2); }, 20);'`;
       if (provisionFails || revokeDuringProvision) await db.update(executionWorkspaces).set({ metadata: { [EXECUTION_WORKSPACE_LIFECYCLE_GENERATION_METADATA_KEY]: 1, config: { provisionCommand: provisionFails ? "exit 42" : waitingProvision } } }).where(eq(executionWorkspaces.id, workspaceId));
       const issueId = await seedIssue({ companyId, projectId, workspaceId, issueNumber: 4901 });
-      if (revokeDuringProvision) await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      if (revokeDuringProvision) await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
       const reopen = () => executionWorkspaceService(db).reopenClosedIsolatedExecutionWorkspaceForIssue({ workspaceId, issue: { id: issueId, companyId, projectId }, actor: { actorType: "user", agentId: null }, authorizationActor });
       const attempt = revokeDuringProvision ? reopen() : null;
       if (attempt) {

@@ -762,8 +762,8 @@ describe("buildIssueChatMessages", () => {
         actorType: "user",
         actorId: "user-1",
         statusChange: {
-          from: "done",
-          to: "todo",
+          from: "complete",
+          to: "up_next",
         },
       },
     ];
@@ -853,7 +853,7 @@ describe("buildIssueChatMessages", () => {
       timelineEvents: [],
       linkedRuns: [],
       liveRuns: [liveRun],
-      issueStatus: "done",
+      issueStatus: "complete",
       currentUserId: "user-1",
     });
     const liveMessages = buildIssueChatMessages({
@@ -1112,7 +1112,7 @@ describe("buildIssueChatMessages", () => {
           runId: "run-1",
           statusChange: {
             from: "in_progress",
-            to: "in_review",
+            to: "ready_for_review",
           },
         },
       ],

@@ -364,9 +364,9 @@ test.describe("Capability issue thread", () => {
 
   test("a terminal disposition keeps the composer available", async ({ page }) => {
     await open(page, "disposition-terminal");
-    await expect(page.locator('[data-thread-item="disposition"]')).toContainText("Done");
+    await expect(page.locator('[data-thread-item="disposition"]')).toContainText("Complete");
     await expect(page.locator("#composer-input")).toBeEnabled();
-    await expect(page.getByText("This task is done. You can still continue the conversation.")).toBeVisible();
+    await expect(page.getByText("This task is complete. You can still continue the conversation.")).toBeVisible();
   });
 
   test("composer drafts survive a refresh", async ({ page }) => {

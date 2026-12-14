@@ -57,7 +57,7 @@ describe("task-detail relation panels", () => {
     flushSync(() => root.render(
       <TaskDetailSubtasksPanel
         items={[
-          createIssue({ id: "2", identifier: "PAP-2", title: "Completed setup", status: "done" }),
+          createIssue({ id: "2", identifier: "PAP-2", title: "Completed setup", status: "complete" }),
           createIssue({ id: "3", identifier: "PAP-3", title: "Run verification", status: "in_progress" }),
         ]}
         onAddSubtask={onAdd}
@@ -109,9 +109,9 @@ describe("task-detail relation panels", () => {
   });
 
   it("chooses active work before queued work and does not repeat it in the remaining list", () => {
-    const todo = createIssue({ id: "21", title: "Queued follow-up", status: "todo" });
+    const todo = createIssue({ id: "21", title: "Queued follow-up", status: "up_next" });
     const active = createIssue({ id: "22", title: "Active verification", status: "in_progress" });
-    const done = createIssue({ id: "23", title: "Finished setup", status: "done" });
+    const done = createIssue({ id: "23", title: "Finished setup", status: "complete" });
 
     const state = resolveTaskDetailSubtaskState([todo, active, done]);
     expect(state.nextAction?.id).toBe("22");
@@ -121,7 +121,7 @@ describe("task-detail relation panels", () => {
   it("separates outbound references from inbound mentions", () => {
     flushSync(() => root.render(
       <TaskDetailReferencesPanel
-        referenced={[{ id: "out", identifier: "PAP-8", title: "Referenced task", status: "todo" }]}
+        referenced={[{ id: "out", identifier: "PAP-8", title: "Referenced task", status: "up_next" }]}
         mentionedIn={[{ id: "in", identifier: "PAP-9", title: "Mentions this task", status: "blocked" }]}
       />,
     ));

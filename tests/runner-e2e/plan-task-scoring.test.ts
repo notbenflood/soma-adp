@@ -10,7 +10,7 @@ function valid(caseId: typeof PLAN_CASES[number]) {
   const o: PlanObservation = { issues: [], runs: [], documents: [], comments: [], activity: [], interactions: [], wakes: [] };
   function add(id: string, agentId: string, value: unknown, start: number, end: number) {
     const body = JSON.stringify(value), runId = `run-${id}`, documentId = `doc-${id}`, revisionId = `rev-${id}`;
-    o.issues.push({ id, identifier: `T-${id}`, assigneeAgentId: agentId, status: "done", createdAt: t(0), completedAt: t(end) });
+    o.issues.push({ id, identifier: `T-${id}`, assigneeAgentId: agentId, status: "complete", createdAt: t(0), completedAt: t(end) });
     o.runs.push({ id: runId, agentId, status: "succeeded", runtimeMode: "native", runnerInstanceId: "runner", nativeSessionId: "session", nativeIssueId: id, startedAt: t(start), finishedAt: t(end) });
     o.documents.push({ id: documentId, issueId: id, key: "result", body, latestRevisionId: revisionId, latestRevisionNumber: 1,
       revisions: [{ id: revisionId, body, createdByAgentId: agentId }] });
@@ -61,7 +61,7 @@ describe("planning guidance outcome calibration", () => {
     expect(passed(input, "parent-saved-output")).toBe(false);
   });
   it("rejects unnecessary children for cohesive work", () => {
-    const input = valid("cohesive"); input.observation.issues.push({ id: "unnecessary", assigneeAgentId: "lead", status: "done" });
+    const input = valid("cohesive"); input.observation.issues.push({ id: "unnecessary", assigneeAgentId: "lead", status: "complete" });
     expect(passed(input, "minimal-owned-work")).toBe(false);
   });
   it("rejects downstream execution before its prerequisite", () => {

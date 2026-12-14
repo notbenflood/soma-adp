@@ -63,11 +63,11 @@ export function WorkspaceBaseRefRecoveryProvider({ issue, agentMap, unavailableR
         ?? (issue.executionRunId || issue.checkoutRunId ? "Wait for the current run to finish." : null)
         ?? (agent?.status === "paused" || agent?.status === "terminated" ? "The assigned agent is unavailable." : null)
         ?? (issue.executionState?.status === "pending" ? "Complete the pending review or approval before retrying." : null)
-        ?? (issue.blockedBy?.some(b => b.status !== "done" && b.status !== "cancelled") ? "Resolve the task’s blockers before retrying." : null),
+        ?? (issue.blockedBy?.some(b => b.status !== "complete" && b.status !== "cancelled") ? "Resolve the task’s blockers before retrying." : null),
       onRetry: async () => {
         try {
-          const receipt = await issuesApi.resolveRecoveryAction(issue.id, { actionId: action.id, outcome: "restored", sourceIssueStatus: "todo" });
-          if (receipt.issue.status !== "todo" || receipt.issue.assigneeAgentId !== issue.assigneeAgentId) {
+          const receipt = await issuesApi.resolveRecoveryAction(issue.id, { actionId: action.id, outcome: "restored", sourceIssueStatus: "up_next" });
+          if (receipt.issue.status !== "up_next" || receipt.issue.assigneeAgentId !== issue.assigneeAgentId) {
             throw new Error("The task changed. Refresh and try again.");
           }
         } finally { onRepaired(); }
@@ -94,7 +94,7 @@ export function WorkspaceBaseRefRecoveryProvider({ issue, agentMap, unavailableR
       ?? (issue.executionRunId || issue.checkoutRunId ? "Wait for the current run to finish." : null)
       ?? (agent?.status === "paused" || agent?.status === "terminated" ? "The assigned agent is unavailable." : null)
       ?? (issue.executionState?.status === "pending" ? "Complete the pending review or approval before retrying." : null)
-      ?? (issue.blockedBy?.some(b => b.status !== "done" && b.status !== "cancelled") ? "Resolve the task’s blockers before retrying." : null);
+      ?? (issue.blockedBy?.some(b => b.status !== "complete" && b.status !== "cancelled") ? "Resolve the task’s blockers before retrying." : null);
     value = { actionId: action.id, runId, props: {
       requestedRef, repository, taskOverride: currentRef === requestedRef, defaultBranch: typeof failure.defaultBranch === "string" ? failure.defaultBranch : null,
       agentName: agent?.name ?? "The assigned agent", unavailableReason: reason,
@@ -102,9 +102,9 @@ export function WorkspaceBaseRefRecoveryProvider({ issue, agentMap, unavailableR
       onRepair: async branch => {
         try {
           const receipt = await issuesApi.resolveRecoveryAction(issue.id, {
-            actionId: action.id, outcome: "restored", sourceIssueStatus: "todo", workspaceBaseRef: { requestedRef, branch },
+            actionId: action.id, outcome: "restored", sourceIssueStatus: "up_next", workspaceBaseRef: { requestedRef, branch },
           });
-          if (receipt.issue.status !== "todo" || receipt.issue.assigneeAgentId !== issue.assigneeAgentId
+          if (receipt.issue.status !== "up_next" || receipt.issue.assigneeAgentId !== issue.assigneeAgentId
             || record(record(receipt.issue.executionWorkspaceSettings).workspaceStrategy).baseRef !== branch) {
             throw new Error("The task changed while saving. Refresh to check its current state.");
           }

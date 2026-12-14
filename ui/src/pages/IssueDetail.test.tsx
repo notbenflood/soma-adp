@@ -554,7 +554,7 @@ vi.mock("../components/StatusIcon", () => ({
         type="button"
         aria-label={`Change status (current: ${status})`}
         data-status-icon-state={blockerAttention?.state}
-        onClick={() => onChange("done")}
+        onClick={() => onChange("complete")}
       >
         {status}
       </button>
@@ -783,7 +783,7 @@ function createIssue(overrides: Partial<Issue> = {}): Issue {
     parentId: null,
     title: "Issue detail smoke",
     description: "Loads after the initial pending query.",
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     assigneeAgentId: null,
     assigneeUserId: null,
@@ -1001,7 +1001,7 @@ function createPauseHold(
         depth: 0,
         issueIdentifier: "PAP-1",
         issueTitle: "Issue detail smoke",
-        issueStatus: "todo",
+        issueStatus: "up_next",
         assigneeAgentId: null,
         assigneeUserId: null,
         activeRunId: null,
@@ -1019,7 +1019,7 @@ function createPauseHold(
         depth: 1,
         issueIdentifier: "PAP-2",
         issueTitle: "Held child",
-        issueStatus: "todo",
+        issueStatus: "up_next",
         assigneeAgentId: null,
         assigneeUserId: null,
         activeRunId: null,
@@ -1048,13 +1048,13 @@ function createResumePreview(): IssueTreeControlPreview {
       queuedRuns: 0,
       affectedAgents: 1,
     },
-    countsByStatus: { todo: 2 },
+    countsByStatus: { up_next: 2 },
     issues: [
       {
         id: "issue-1",
         identifier: "PAP-1",
         title: "Issue detail smoke",
-        status: "todo",
+        status: "up_next",
         parentId: null,
         depth: 0,
         assigneeAgentId: "agent-1",
@@ -1069,7 +1069,7 @@ function createResumePreview(): IssueTreeControlPreview {
         id: "child-1",
         identifier: "PAP-2",
         title: "Held child",
-        status: "todo",
+        status: "up_next",
         parentId: "issue-1",
         depth: 1,
         assigneeAgentId: "agent-1",
@@ -1103,13 +1103,13 @@ function createPausePreview(): IssueTreeControlPreview {
       queuedRuns: 0,
       affectedAgents: 0,
     },
-    countsByStatus: { todo: 2 },
+    countsByStatus: { up_next: 2 },
     issues: [
       {
         id: "issue-1",
         identifier: "PAP-1",
         title: "Issue detail smoke",
-        status: "todo",
+        status: "up_next",
         parentId: null,
         depth: 0,
         assigneeAgentId: null,
@@ -1124,7 +1124,7 @@ function createPausePreview(): IssueTreeControlPreview {
         id: "child-1",
         identifier: "PAP-2",
         title: "Paused child",
-        status: "in_review",
+        status: "ready_for_review",
         parentId: "issue-1",
         depth: 1,
         assigneeAgentId: null,
@@ -1139,7 +1139,7 @@ function createPausePreview(): IssueTreeControlPreview {
         id: "child-2",
         identifier: "PAP-3",
         title: "Completed child",
-        status: "done",
+        status: "complete",
         parentId: "issue-1",
         depth: 1,
         assigneeAgentId: null,
@@ -1156,7 +1156,7 @@ function createPausePreview(): IssueTreeControlPreview {
         id: "child-2",
         identifier: "PAP-3",
         title: "Completed child",
-        status: "done",
+        status: "complete",
         parentId: "issue-1",
         depth: 1,
         assigneeAgentId: null,
@@ -1189,13 +1189,13 @@ function createRestorePreview(): IssueTreeControlPreview {
       queuedRuns: 0,
       affectedAgents: 1,
     },
-    countsByStatus: { todo: 1, cancelled: 1 },
+    countsByStatus: { up_next: 1, cancelled: 1 },
     issues: [
       {
         id: "issue-1",
         identifier: "PAP-1",
         title: "Issue detail smoke",
-        status: "todo",
+        status: "up_next",
         parentId: null,
         depth: 0,
         assigneeAgentId: null,
@@ -1227,7 +1227,7 @@ function createRestorePreview(): IssueTreeControlPreview {
         id: "issue-1",
         identifier: "PAP-1",
         title: "Issue detail smoke",
-        status: "todo",
+        status: "up_next",
         parentId: null,
         depth: 0,
         assigneeAgentId: null,
@@ -1250,7 +1250,7 @@ function createCancelPreview(issueCount = 8): IssueTreeControlPreview {
     id: index === 0 ? "issue-1" : `child-${index}`,
     identifier: index === 0 ? "PAP-1" : `PAP-${index + 1}`,
     title: index === 0 ? "Issue detail smoke" : `Cancellable child ${index}`,
-    status: "todo" as const,
+    status: "up_next" as const,
     parentId: index === 0 ? null : "issue-1",
     depth: index === 0 ? 0 : 1,
     assigneeAgentId: null,
@@ -1276,7 +1276,7 @@ function createCancelPreview(issueCount = 8): IssueTreeControlPreview {
       queuedRuns: 0,
       affectedAgents: 0,
     },
-    countsByStatus: { todo: issueCount },
+    countsByStatus: { up_next: issueCount },
     issues,
     skippedIssues: [],
     activeRuns: [],
@@ -1528,7 +1528,7 @@ describe("IssueDetail", () => {
 
   it("keeps an existing conversation on its agent-addressed route", async () => {
     const agent = createAgent();
-    const canonical = createIssue({ conversationAgentId: agent.id, conversationUserId: "user-1", conversationState: "waiting", status: "in_review" });
+    const canonical = createIssue({ conversationAgentId: agent.id, conversationUserId: "user-1", conversationState: "waiting", status: "ready_for_review" });
     mockIssuesApi.get.mockResolvedValue(canonical);
     const projectList = queryKeys.issues.listByProject(canonical.companyId, "project-1");
     const sidebarList = ["task-navigation", canonical.companyId, "user-1"];
@@ -1564,7 +1564,7 @@ describe("IssueDetail", () => {
   it.each(["message", "attachment"])("creates an unused conversation only for the first %s and updates its canonical cache", async (kind) => {
     mockIssuesApi.markRead.mockClear();
     const agent = createAgent();
-    const canonical = createIssue({ conversationAgentId: agent.id, conversationUserId: "user-1", conversationState: "waiting", status: "in_review" });
+    const canonical = createIssue({ conversationAgentId: agent.id, conversationUserId: "user-1", conversationState: "waiting", status: "ready_for_review" });
     const ensureIssue = vi.fn().mockResolvedValue(canonical);
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     mockIssuesApi.addComment.mockResolvedValue(createIssueComment({ body: "Clarify this goal" }));
@@ -1598,7 +1598,7 @@ describe("IssueDetail", () => {
     mockIssuesApi.addComment.mockClear();
     mockIssuesApi.update.mockClear();
     const agent = createAgent();
-    const canonical = createIssue({ conversationAgentId: agent.id, conversationUserId: "user-1", conversationState: "waiting", status: "in_review", workMode: "standard" });
+    const canonical = createIssue({ conversationAgentId: agent.id, conversationUserId: "user-1", conversationState: "waiting", status: "ready_for_review", workMode: "standard" });
     const ensureIssue = vi.fn().mockResolvedValue(canonical);
     mockIssuesApi.update.mockRejectedValueOnce(new Error("Mode save failed")).mockResolvedValue({ ...canonical, workMode: "ask" });
     mockIssuesApi.addComment.mockResolvedValue(createIssueComment({ body: "Research only" }));
@@ -1935,7 +1935,7 @@ describe("IssueDetail", () => {
     }>();
     const issue = createIssue({
       title: "Initial recent title",
-      status: "todo",
+      status: "up_next",
       updatedAt: new Date(100),
     });
     mockAuthApi.getSession.mockReturnValue(authRequest.promise);
@@ -1967,7 +1967,7 @@ describe("IssueDetail", () => {
         expect.objectContaining({
           id: "issue-1",
           title: "Initial recent title",
-          status: "todo",
+          status: "up_next",
           recordedAt: 100,
         }),
       ]);
@@ -2548,7 +2548,7 @@ describe("IssueDetail", () => {
   it("does not load or render decision sections in the issue header", async () => {
     mockIssuesApi.get.mockResolvedValue(
       createIssue({
-        status: "in_review",
+        status: "ready_for_review",
         reviewAttention: {
           state: "covered",
           reason: "Review has a maintained action path.",
@@ -2578,7 +2578,7 @@ describe("IssueDetail", () => {
   });
 
   it("updates status from the task header control and hides the priority control (PAP-411)", async () => {
-    const issue = createIssue({ status: "todo", priority: "medium" });
+    const issue = createIssue({ status: "up_next", priority: "medium" });
     mockIssuesApi.get.mockResolvedValue(issue);
     mockIssuesApi.update.mockImplementation(
       async (_issueId: string, data: Record<string, unknown>) => ({
@@ -2594,7 +2594,7 @@ describe("IssueDetail", () => {
     await flushReact();
 
     const statusButton = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Change status (current: todo)"]',
+      'button[aria-label="Change status (current: up_next)"]',
     );
     const priorityButton = container.querySelector<HTMLButtonElement>(
       'button[aria-label="Change priority (current: medium)"]',
@@ -2611,7 +2611,7 @@ describe("IssueDetail", () => {
     });
     await waitForAssertion(() => {
       expect(mockIssuesApi.update).toHaveBeenCalledWith(issue.identifier, {
-        status: "done",
+        status: "complete",
       });
     });
     expect(mockIssuesApi.update).not.toHaveBeenCalledWith(
@@ -2633,7 +2633,7 @@ describe("IssueDetail", () => {
     });
     mockIssuesApi.get.mockResolvedValue(issue);
     mockIssuesApi.resolveRecoveryAction.mockResolvedValue({
-      issue: { ...issue, status: "todo", activeRecoveryAction: null },
+      issue: { ...issue, status: "up_next", activeRecoveryAction: null },
       recoveryAction: { ...activeRecoveryAction, status: "resolved" },
     });
 
@@ -2658,7 +2658,7 @@ describe("IssueDetail", () => {
         {
           actionId: activeRecoveryAction.id,
           outcome: "restored",
-          sourceIssueStatus: "todo",
+          sourceIssueStatus: "up_next",
         },
       );
     });
@@ -2680,7 +2680,7 @@ describe("IssueDetail", () => {
     mockIssuesApi.listComments.mockResolvedValue([{ id: "notice-inline", companyId: issue.companyId, issueId: issue.id, authorType: "system", body: "Unrelated prose", createdAt: new Date(), updatedAt: new Date(), metadata: { version: 1, sections: [], recovery: snapshot } }]);
     if (outcome === "pending question") mockIssuesApi.listInteractions.mockResolvedValue([{ id: "question-1", kind: "ask_user_questions", status: "pending", payload: { version: 1, questions: [] } }]);
     if (fail) mockIssuesApi.resolveRecoveryAction.mockRejectedValue(new Error("The task is now paused."));
-    else mockIssuesApi.resolveRecoveryAction.mockResolvedValue({ issue: { ...issue, status: "todo", activeRecoveryAction: null }, recoveryAction: { ...issue.activeRecoveryAction, status: "resolved" } });
+    else mockIssuesApi.resolveRecoveryAction.mockResolvedValue({ issue: { ...issue, status: "up_next", activeRecoveryAction: null }, recoveryAction: { ...issue.activeRecoveryAction, status: "resolved" } });
     await act(async () => renderIssueView());
     await flushReact(); await flushReact();
     const retry = Array.from(container.querySelectorAll("button")).find(b => b.textContent === "Retry agent");
@@ -2696,7 +2696,7 @@ describe("IssueDetail", () => {
     expect(retry!.disabled).toBe(false);
     await act(async () => retry!.click());
     await waitForAssertion(() => {
-      expect(mockIssuesApi.resolveRecoveryAction).toHaveBeenCalledExactlyOnceWith(issue.identifier, { actionId, outcome: "restored", sourceIssueStatus: "todo" });
+      expect(mockIssuesApi.resolveRecoveryAction).toHaveBeenCalledExactlyOnceWith(issue.identifier, { actionId, outcome: "restored", sourceIssueStatus: "up_next" });
       expect(container.textContent).toContain(fail ? "Couldn’t confirm the retry. The task is now paused." : "Retry requested");
     });
     mockIssuesApi.resolveRecoveryAction.mockReset();
@@ -3378,7 +3378,7 @@ describe("IssueDetail", () => {
   );
 
   it("recovers historical follow-up provenance from overlapping run chronology", async () => {
-    mockIssuesApi.get.mockResolvedValue(createIssue({ status: "done" }));
+    mockIssuesApi.get.mockResolvedValue(createIssue({ status: "complete" }));
     mockIssuesApi.listComments.mockResolvedValue([
       createIssueComment({
         id: "comment-follow-up",
@@ -3438,7 +3438,7 @@ describe("IssueDetail", () => {
   });
 
   it("does not infer follow-up provenance from an unrelated overlapping linked run", async () => {
-    mockIssuesApi.get.mockResolvedValue(createIssue({ status: "done" }));
+    mockIssuesApi.get.mockResolvedValue(createIssue({ status: "complete" }));
     mockIssuesApi.listComments.mockResolvedValue([
       createIssueComment({
         id: "comment-ordinary",
@@ -3501,7 +3501,7 @@ describe("IssueDetail", () => {
   });
 
   it("recovers follow-up provenance across an intervening activity-linked run", async () => {
-    mockIssuesApi.get.mockResolvedValue(createIssue({ status: "done" }));
+    mockIssuesApi.get.mockResolvedValue(createIssue({ status: "complete" }));
     mockIssuesApi.listComments.mockResolvedValue([
       createIssueComment({
         id: "comment-follow-up",
@@ -4279,7 +4279,7 @@ describe("IssueDetail", () => {
     const postedComment = createDeferred<IssueComment>();
     mockIssuesApi.get.mockResolvedValue(
       createIssue({
-        status: "todo",
+        status: "up_next",
         executionRunId: null,
       }),
     );
@@ -4941,7 +4941,7 @@ describe("IssueDetail", () => {
 
     const stopAndDoneButton = Array.from(
       container.querySelectorAll("button"),
-    ).find((button) => button.textContent?.trim() === "Stop and done");
+    ).find((button) => button.textContent?.trim() === "Stop and mark Complete");
     expect(stopAndDoneButton).toBeTruthy();
 
     await act(async () => {
@@ -4951,7 +4951,7 @@ describe("IssueDetail", () => {
 
     expect(mockHeartbeatsApi.cancel).toHaveBeenCalledWith("run-active-1");
     expect(mockIssuesApi.update).toHaveBeenCalledWith("PAP-1", {
-      status: "done",
+      status: "complete",
     });
     expect(mockHeartbeatsApi.cancel.mock.invocationCallOrder[0]).toBeLessThan(
       mockIssuesApi.update.mock.invocationCallOrder[0],
@@ -4999,7 +4999,7 @@ describe("IssueDetail", () => {
 
     const stopAndDoneButton = Array.from(
       container.querySelectorAll("button"),
-    ).find((button) => button.textContent?.trim() === "Stop and done");
+    ).find((button) => button.textContent?.trim() === "Stop and mark Complete");
     expect(stopAndDoneButton).toBeTruthy();
 
     await act(async () => {
@@ -5383,7 +5383,7 @@ describe("IssueDetail", () => {
 
     mockIssuesApi.get.mockResolvedValue(
       createIssue({
-        status: "in_review",
+        status: "ready_for_review",
         assigneeAgentId: "agent-1",
       }),
     );
@@ -5415,7 +5415,7 @@ describe("IssueDetail", () => {
 
     await waitForAssertion(() => {
       expect(container.textContent).toContain("Task is paused.");
-      expect(container.textContent).toContain("in_review");
+      expect(container.textContent).toContain("ready_for_review");
       expect(container.textContent).not.toContain("Subtree is paused.");
     });
 
@@ -5724,7 +5724,7 @@ describe("IssueDetail", () => {
       expect(props.queuedCommentQueue).toBeNull();
       expect(props.runFinalizationActions).toEqual([
         expect.objectContaining({ id: "cancel", label: "Stop and cancel" }),
-        expect.objectContaining({ id: "done", label: "Stop and done" }),
+        expect.objectContaining({ id: "complete", label: "Stop and mark Complete" }),
       ]);
     },
   );

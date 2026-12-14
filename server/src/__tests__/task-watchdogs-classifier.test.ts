@@ -12,7 +12,7 @@ function issue(overrides: Partial<TaskWatchdogClassifierIssue> = {}): TaskWatchd
     companyId,
     identifier: "PAP-1",
     title: "Source",
-    status: "todo",
+    status: "up_next",
     parentId: null,
     assigneeAgentId: "agent-1",
     assigneeUserId: null,
@@ -53,8 +53,8 @@ describe("task watchdog subtree classifier", () => {
   it("treats terminal and waiting leaves as stopped work that needs verification", () => {
     const result = classify({
       issues: [
-        issue({ status: "done" }),
-        issue({ id: childId, identifier: "PAP-2", parentId: sourceId, status: "in_review" }),
+        issue({ status: "complete" }),
+        issue({ id: childId, identifier: "PAP-2", parentId: sourceId, status: "ready_for_review" }),
       ],
       pendingInteractions: [{
         companyId,
@@ -71,7 +71,7 @@ describe("task watchdog subtree classifier", () => {
     expect(result.stoppedLeaves).toEqual([
       expect.objectContaining({
         issueId: childId,
-        status: "in_review",
+        status: "ready_for_review",
         pendingInteractionIds: ["interaction-1"],
       }),
     ]);
@@ -117,7 +117,7 @@ describe("task watchdog subtree classifier", () => {
     const initial = classify({
       issues: [
         issue({ status: "in_progress" }),
-        issue({ id: childId, parentId: sourceId, status: "in_review" }),
+        issue({ id: childId, parentId: sourceId, status: "ready_for_review" }),
         issue({ id: siblingId, parentId: sourceId, status: "blocked" }),
       ],
       pendingInteractions: [{ companyId, issueId: childId, id: "interaction-1", status: "pending" }],
@@ -134,8 +134,8 @@ describe("task watchdog subtree classifier", () => {
       },
       issues: [
         issue({ status: "in_progress" }),
-        issue({ id: childId, parentId: sourceId, status: "in_review" }),
-        issue({ id: siblingId, parentId: sourceId, status: "done" }),
+        issue({ id: childId, parentId: sourceId, status: "ready_for_review" }),
+        issue({ id: siblingId, parentId: sourceId, status: "complete" }),
       ],
       pendingInteractions: [{ companyId, issueId: childId, id: "interaction-1", status: "pending" }],
     });
@@ -167,7 +167,7 @@ describe("task watchdog subtree classifier", () => {
       issues: [
         issue({ status: "in_progress" }),
         issue({ id: childId, parentId: sourceId, status: "blocked" }),
-        issue({ id: siblingId, parentId: sourceId, status: "done" }),
+        issue({ id: siblingId, parentId: sourceId, status: "complete" }),
       ],
     });
 
@@ -177,7 +177,7 @@ describe("task watchdog subtree classifier", () => {
   it("includes waits on non-leaf issues in the material snapshot", () => {
     const initial = classify({
       issues: [
-        issue({ status: "in_review" }),
+        issue({ status: "ready_for_review" }),
         issue({ id: childId, parentId: sourceId, status: "blocked" }),
       ],
       pendingApprovals: [{ companyId, issueId: sourceId, id: "approval-1", status: "pending" }],
@@ -200,7 +200,7 @@ describe("task watchdog subtree classifier", () => {
         lastReviewedStopSnapshot: initial.stopSnapshot,
       },
       issues: [
-        issue({ status: "in_review" }),
+        issue({ status: "ready_for_review" }),
         issue({ id: childId, parentId: sourceId, status: "blocked" }),
       ],
       pendingApprovals: [{ companyId, issueId: sourceId, id: "approval-2", status: "pending" }],
@@ -214,7 +214,7 @@ describe("task watchdog subtree classifier", () => {
       pendingInteractions: [{ companyId, issueId: childId, id: "interaction-2", status: "pending" }],
     }],
     ["leaf status", {
-      issues: [issue({ status: "in_progress" }), issue({ id: childId, parentId: sourceId, status: "todo" })],
+      issues: [issue({ status: "in_progress" }), issue({ id: childId, parentId: sourceId, status: "up_next" })],
     }],
     ["leaf assignee", {
       issues: [
@@ -281,7 +281,7 @@ describe("task watchdog subtree classifier", () => {
   it("excludes task-watchdog issues and their descendants from watched subtree scans", () => {
     const result = classify({
       issues: [
-        issue({ status: "done" }),
+        issue({ status: "complete" }),
         issue({
           id: watchdogId,
           identifier: "PAP-3",
@@ -309,7 +309,7 @@ describe("task watchdog subtree classifier", () => {
   it("defers a stopped verdict for an issue created inside the first-run grace window", () => {
     const createdAt = new Date("2026-06-18T16:32:45.731Z");
     const result = classify({
-      issues: [issue({ status: "todo", createdAt })],
+      issues: [issue({ status: "up_next", createdAt })],
       // Evaluation races the issue's own assignment run ~100ms after creation.
       evaluatedAt: new Date("2026-06-18T16:32:45.835Z"),
       firstRunGraceMs: 15_000,
@@ -335,7 +335,7 @@ describe("task watchdog subtree classifier", () => {
   it("treats a queued assignment run inside the create-race window as live", () => {
     const createdAt = new Date("2026-06-18T16:32:45.731Z");
     const result = classify({
-      issues: [issue({ status: "todo", createdAt })],
+      issues: [issue({ status: "up_next", createdAt })],
       activeRuns: [{ companyId, issueId: sourceId, agentId: "agent-1", status: "queued" }],
       evaluatedAt: new Date("2026-06-18T16:32:45.835Z"),
       firstRunGraceMs: 15_000,
@@ -347,7 +347,7 @@ describe("task watchdog subtree classifier", () => {
   it("treats a queued assignment wake inside the create-race window as live", () => {
     const createdAt = new Date("2026-06-18T16:32:45.731Z");
     const result = classify({
-      issues: [issue({ status: "todo", createdAt })],
+      issues: [issue({ status: "up_next", createdAt })],
       queuedWakeRequests: [{ companyId, issueId: sourceId, agentId: "agent-1", status: "queued" }],
       evaluatedAt: new Date("2026-06-18T16:32:45.835Z"),
       firstRunGraceMs: 15_000,
@@ -359,7 +359,7 @@ describe("task watchdog subtree classifier", () => {
   it("triggers a genuinely idle assigned issue once the grace window has elapsed", () => {
     const createdAt = new Date("2026-06-18T16:32:45.731Z");
     const result = classify({
-      issues: [issue({ status: "todo", createdAt })],
+      issues: [issue({ status: "up_next", createdAt })],
       // 60s later: no run, no wake, past the grace window.
       evaluatedAt: new Date("2026-06-18T16:33:45.731Z"),
       firstRunGraceMs: 15_000,

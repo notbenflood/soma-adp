@@ -450,7 +450,7 @@ const support = await getEmbeddedPostgresTestSupport();
       const f = await seed(kind === "foreign_owner" ? null : undefined), priorId = randomUUID(), wakeId = randomUUID(), originalActionId = randomUUID();
       const fingerprint = "legacy_disposition:v1:" + "a".repeat(64);
       await db.update(agents).set({ adapterType: "codex_local", status: kind === "paused" ? "paused" : "idle" }).where(eq(agents.id, f.agentId));
-      await db.update(issues).set({ status: "todo" }).where(eq(issues.id, f.issueId));
+      await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, f.issueId));
       await db.delete(nativeRunFinalizations).where(eq(nativeRunFinalizations.runId, f.sourceRunId));
       await db.insert(heartbeatRuns).values({ id: priorId, companyId: f.companyId, agentId: f.agentId,
         status: "succeeded", finishedAt: new Date("2026-09-11T09:00:00Z"), contextSnapshot: { issueId: f.issueId } });
@@ -726,7 +726,7 @@ const support = await getEmbeddedPostgresTestSupport();
   // trigger), so a later mismatch here is now unreachable, not just hard to
   // construct. The same owner-match guard stays covered by the "foreign_owner"
   // case above (seeded with a mismatched owner from creation).
-  it.each(["deleted", "edited", "same_millisecond_edit", "empty", "actor", "run_authored", "legacy_receipt", "receipt_run", "receipt_company", "source", "task", "done", "superseded", "native_superseding", "interrupted_intent"])(
+  it.each(["deleted", "edited", "same_millisecond_edit", "empty", "actor", "run_authored", "legacy_receipt", "receipt_run", "receipt_company", "source", "task", "complete", "superseded", "native_superseding", "interrupted_intent"])(
     "refuses to re-admit an automatic explicit retry after %s changes", async kind => {
       const f = await seedTimedOutExplicitTurn();
       if (["deleted", "edited", "same_millisecond_edit", "empty", "actor", "run_authored"].includes(kind)) await db.update(issueComments).set({
@@ -755,7 +755,7 @@ const support = await getEmbeddedPostgresTestSupport();
         ...f.parent.contextSnapshot,
         ...(kind === "task" ? { issueId: randomUUID() } : { explicitUserContinuation: { previousRunId: randomUUID(), commentId: f.commentId } }),
       } }).where(eq(heartbeatRuns.id, f.parent.id));
-      if (kind === "done") await db.update(issues).set({ status: "done" }).where(eq(issues.id, f.issueId));
+      if (kind === "complete") await db.update(issues).set({ status: "complete" }).where(eq(issues.id, f.issueId));
       if (kind === "superseded") await db.insert(heartbeatRuns).values({ companyId: f.companyId, agentId: f.agentId,
         status: "succeeded", contextSnapshot: { issueId: f.issueId }, createdAt: new Date(f.now.getTime() + 1000) });
       if (kind === "native_superseding") await db.insert(heartbeatRuns).values({ companyId: f.companyId, agentId: f.agentId,
@@ -1286,7 +1286,7 @@ const support = await getEmbeddedPostgresTestSupport();
       if (kind === "cleanup") await db.update(environmentLeases).set({ status: "pending_cleanup", cleanupStatus: "failed" }).where(eq(environmentLeases.heartbeatRunId, f.sourceRunId));
       if (kind === "remote") await db.update(environmentLeases).set({ provider: "daytona", providerLeaseId: "unverified" }).where(eq(environmentLeases.heartbeatRunId, f.sourceRunId));
       if (kind === "preparing") await db.update(heartbeatRuns).set({ controllerLeaseExpiresAt: new Date(Date.now() + 60000) }).where(eq(heartbeatRuns.id, f.sourceRunId));
-      if (kind === "closed") await db.update(issues).set({ status: "done" }).where(eq(issues.id, f.issueId));
+      if (kind === "closed") await db.update(issues).set({ status: "complete" }).where(eq(issues.id, f.issueId));
       // "reassigned" mismatch is set at seedCancelledStartup() time above (ownership is permanent).
       expect(await admit(f)).toBeNull();
       expect((await db.select().from(nativeRunFinalizations).where(eq(nativeRunFinalizations.runId, f.sourceRunId)))[0].phase).toBe("observed");
@@ -1695,12 +1695,12 @@ const support = await getEmbeddedPostgresTestSupport();
       await db.insert(issueTreeHoldMembers).values({ companyId: f.companyId, holdId, issueId: f.issueId, depth: 0, issueTitle: "Deploy", issueStatus: "blocked" });
     } else if (gate === "dependency") {
       const blockerId = randomUUID();
-      await db.insert(issues).values({ id: blockerId, companyId: f.companyId, title: "Required approval", status: "todo" });
+      await db.insert(issues).values({ id: blockerId, companyId: f.companyId, title: "Required approval", status: "up_next" });
       await db.insert(issueRelations).values({ companyId: f.companyId, issueId: blockerId, relatedIssueId: f.issueId, type: "blocks" });
     }
     const wake = await heartbeatService(db).wakeup(f.agentId, {
       source: "automation", triggerDetail: "system", reason: "issue_commented", requestedByActorType: "user", requestedByActorId: "board",
-      ...(gate === "state" ? { issueStateGuard: { statuses: ["todo"], assigneeAgentId: f.agentId } } : {}),
+      ...(gate === "state" ? { issueStateGuard: { statuses: ["up_next"], assigneeAgentId: f.agentId } } : {}),
       payload: { issueId: f.issueId, commentId: f.commentId }, contextSnapshot: { issueId: f.issueId, wakeCommentId: f.commentId },
     });
     const [action] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.sourceIssueId, f.issueId));

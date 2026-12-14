@@ -31,11 +31,11 @@ export const Passive: Story = { args: { caseData: caseFixtureDetail(readonlyCase
 const closingCase = caseFixtureDetail(readonlyCaseFixtures[0]);
 export const WaitingForCompletion: Story = { args: { caseData: {
   ...closingCase,
-  workIssue: closingCase.workIssue ? { ...closingCase.workIssue, status: "in_review" } : null,
+  workIssue: closingCase.workIssue ? { ...closingCase.workIssue, status: "ready_for_review" } : null,
   pendingHandoff: { ...caseFixtureHandoffs(readonlyCaseFixtures[0])[0]!,
     destinationKind: "done", toAgentId: null, toAgentName: null, phase: "done", state: "awaiting_completion" },
 } } };
 export const Completed: Story = { args: { caseData: {
   ...closingCase, status: "done", phase: "done", pendingHandoff: null,
-  workIssue: closingCase.workIssue ? { ...closingCase.workIssue, status: "done" } : null,
+  workIssue: closingCase.workIssue ? { ...closingCase.workIssue, status: "complete" } : null,
 } } };

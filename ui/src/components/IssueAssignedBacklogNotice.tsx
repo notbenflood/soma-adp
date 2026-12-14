@@ -17,7 +17,7 @@ export function IssueAssignedBacklogNotice({
   onResume,
   resuming,
 }: IssueAssignedBacklogNoticeProps) {
-  if (issueStatus !== "backlog") return null;
+  if (issueStatus !== "inbox") return null;
   if (!assigneeAgent && !assigneeUserId) return null;
 
   const assigneeLabel = assigneeAgent?.name ?? "the assignee";

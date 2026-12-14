@@ -75,7 +75,7 @@ if (review && review.status !== "pending") {
   }
   const message = review.status === "rejected" ? "Review declined. No pages were read." : result?.status === "failed" ? "Read failed: " + result.errorMessage : ["expired", "cancelled"].includes(review.status) ? "The review expired or was cancelled. No pages were read." : describePages(result?.resultSummary);
   await api("/issues/" + issueId + "/comments", "POST", { body: message });
-  await api("/issues/" + issueId, "PATCH", { status: "done" });
+  await api("/issues/" + issueId, "PATCH", { status: "complete" });
   console.log(message);
   process.exit(0);
 }
@@ -88,12 +88,12 @@ const call = await fetch(base + "/tool-gateway/tools/call", { method: "POST", he
 const result = await call.json();
 if (!call.ok) {
   if (result.reasonCode !== "approval_required" && result.code !== "approval_required" && !JSON.stringify(result).includes("approval_required")) throw new Error(JSON.stringify(result));
-  await api("/issues/" + issueId, "PATCH", { status: "in_review" });
+  await api("/issues/" + issueId, "PATCH", { status: "ready_for_review" });
   console.log("Waiting for human review. No retry.");
   process.exit(0);
 }
 await api("/issues/" + issueId + "/comments", "POST", { body: describePages(result.result) });
-await api("/issues/" + issueId, "PATCH", { status: "done" });
+await api("/issues/" + issueId, "PATCH", { status: "complete" });
 `;
 }
 

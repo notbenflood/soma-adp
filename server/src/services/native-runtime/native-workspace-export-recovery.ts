@@ -72,7 +72,7 @@ export async function recoverLegacyUnsafeWorkspaceExports(db: Db, runIds?: strin
           eq(completionContracts.companyId, run.companyId), eq(completionContracts.issueId, issue.id),
         )).orderBy(desc(completionContracts.revision)).limit(1);
         const eligible = !explicitlySettled && !newerRun && !otherAction && latestContract?.id === result.completionContractId
-          && ["blocked", "in_review"].includes(issue.status) && issue.assigneeAgentId === run.agentId
+          && ["blocked", "ready_for_review"].includes(issue.status) && issue.assigneeAgentId === run.agentId
           && ["failed", "succeeded"].includes(run.status) && run.nativePhase === "terminal_failure"
           && (!issue.executionRunId || issue.executionRunId === run.id)
           && (!issue.checkoutRunId || issue.checkoutRunId === run.id);

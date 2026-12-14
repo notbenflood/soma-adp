@@ -158,7 +158,7 @@ export function boardChatRoutes(
       const boardIssue = companyIssues.find(
         (i) =>
           i.title === "Board Operations" &&
-          i.status !== "done" &&
+          i.status !== "complete" &&
           i.status !== "cancelled",
       );
       if (boardIssue) {
@@ -168,10 +168,10 @@ export function boardChatRoutes(
           title: "Board Operations",
           description:
             "Standing issue for board concierge conversations and decision log",
-          // `todo` rather than `in_progress`: this is an unassigned standing
+          // `up_next` rather than `in_progress`: this is an unassigned standing
           // issue, and the service rejects in_progress issues without an
           // assignee.
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           createdByUserId: actor.actorType === "user" ? actor.actorId : null,
           responsibleUserId: actor.actorType === "user" ? actor.actorId : null,

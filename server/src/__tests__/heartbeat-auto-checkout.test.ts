@@ -6,21 +6,21 @@ import {
 describe("shouldAutoCheckoutIssueForWake", () => {
   it.each([
     { issueAssigneeAgentId: "another-agent" }, { isDependencyReady: false },
-    { issueStatus: "done" }, { issueStatus: "cancelled" }, { issueStatus: "in_review" },
+    { issueStatus: "complete" }, { issueStatus: "cancelled" }, { issueStatus: "ready_for_review" },
     { contextSnapshot: {} }, { contextSnapshot: { wakeReason: "issue_comment_mentioned" } },
     { contextSnapshot: { wakeReason: "source_scoped_recovery_action" } },
     { contextSnapshot: { wakeReason: "execution_resumed" } },
   ])("does not grant an automatic checkout outside the eligible assigned wake: %j", override => {
     expect(shouldAutoCheckoutIssueForWake({
-      contextSnapshot: { wakeReason: "issue_assigned" }, issueStatus: "todo",
+      contextSnapshot: { wakeReason: "issue_assigned" }, issueStatus: "up_next",
       issueAssigneeAgentId: "agent-1", isDependencyReady: true, agentId: "agent-1", ...override,
     })).toBe(false);
   });
 
-  it("auto-checks out an assigned todo issue for an actionable wake", () => {
+  it("auto-checks out an assigned up_next issue for an actionable wake", () => {
     expect(shouldAutoCheckoutIssueForWake({
       contextSnapshot: { wakeReason: "issue_assigned" },
-      issueStatus: "todo",
+      issueStatus: "up_next",
       issueAssigneeAgentId: "agent-1",
       isDependencyReady: true,
       agentId: "agent-1",
@@ -30,19 +30,19 @@ describe("shouldAutoCheckoutIssueForWake", () => {
   it("leaves an idle review issue in review without an actionable wake", () => {
     expect(shouldAutoCheckoutIssueForWake({
       contextSnapshot: {},
-      issueStatus: "in_review",
+      issueStatus: "ready_for_review",
       issueAssigneeAgentId: "agent-1",
       isDependencyReady: true,
       agentId: "agent-1",
     })).toBe(false);
   });
 
-  it("does not auto-checkout pending execution-review state even if the row status is todo", () => {
+  it("does not auto-checkout pending execution-review state even if the row status is up_next", () => {
     const reviewerAgentId = "11111111-1111-4111-8111-111111111111";
     const coderAgentId = "22222222-2222-4222-8222-222222222222";
     expect(shouldAutoCheckoutIssueForWake({
       contextSnapshot: { wakeReason: "issue_recovery_action_restored" },
-      issueStatus: "todo",
+      issueStatus: "up_next",
       issueAssigneeAgentId: reviewerAgentId,
       issueExecutionState: {
         status: "pending",

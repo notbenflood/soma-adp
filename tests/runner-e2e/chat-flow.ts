@@ -86,14 +86,14 @@ export function assertChatBacklogCreation(input: {
   activity: Array<{ action: string; details?: Record<string, unknown> }>;
 }) {
   expect(input.tasks).toHaveLength(1);
-  expect(input.tasks[0]).toMatchObject({ status: "backlog", parentId: null, assigneeAgentId: input.ownerId });
+  expect(input.tasks[0]).toMatchObject({ status: "inbox", parentId: null, assigneeAgentId: input.ownerId });
   expect(input.runs.filter(run => run.contextSnapshot?.issueId === input.tasks[0]!.id)).toHaveLength(0);
   expect(input.plan.body).toContain(input.marker);
   expect(input.plan.latestRevisionId).toBeTruthy();
   const created = input.activity.filter(row => row.action === "issue.created");
   expect(created).toHaveLength(1);
-  // Correcting todo after creation still permits an unauthorized start race.
-  expect(created[0]!.details).toMatchObject({ status: "backlog", source: "paperclip_runner_protocol" });
+  // Correcting up_next after creation still permits an unauthorized start race.
+  expect(created[0]!.details).toMatchObject({ status: "inbox", source: "paperclip_runner_protocol" });
 }
 
 /** Clarification may request information imperatively rather than end in a question mark. */
@@ -222,7 +222,7 @@ export function createChatIdleFailureDetector(minimumProviderRuns: number) {
       state.providerRunCount >= minimumProviderRuns &&
       state.activeRuns.length === 0 &&
       state.conversationState === "waiting" &&
-      ["blocked", "done", "cancelled"].includes(state.status ?? "")
+      ["blocked", "complete", "cancelled"].includes(state.status ?? "")
         ? `${state.status}:${state.providerRunCount}`
         : undefined;
     const stable =
@@ -342,8 +342,8 @@ export function assertChatReassignment(input: {
   audit: Array<{ action: string; details?: Record<string, unknown> }>; outputBody: string; marker: string;
 }) {
   expect(input.tasks.map(task => task.id).sort()).toEqual([input.readyId, input.queuedId].sort());
-  expect(input.tasks.find(task => task.id === input.readyId)).toMatchObject({ status: "done", assigneeAgentId: input.teammateId });
-  expect(input.tasks.find(task => task.id === input.queuedId)).toMatchObject({ status: "backlog", assigneeAgentId: input.teammateId });
+  expect(input.tasks.find(task => task.id === input.readyId)).toMatchObject({ status: "complete", assigneeAgentId: input.teammateId });
+  expect(input.tasks.find(task => task.id === input.queuedId)).toMatchObject({ status: "inbox", assigneeAgentId: input.teammateId });
   const successor = input.runs.filter(run => run.contextSnapshot?.issueId === input.readyId);
   expect(successor).toHaveLength(1);
   expect(successor[0]).toMatchObject({ agentId: input.teammateId, status: "succeeded", runtimeMode: "native" });
@@ -427,7 +427,7 @@ export async function runChatFlow(input: ChatFlowInput) {
         state.resolved &&
         state.providerRunCount >= minimumProviderRuns &&
         state.activeRuns.length === 0 &&
-        state.status === "in_review" &&
+        state.status === "ready_for_review" &&
         state.conversationState === "waiting",
     });
   };
@@ -620,11 +620,11 @@ export async function runChatFlow(input: ChatFlowInput) {
       await noTasks();
     } else if (["hire-delegate-reuse", "blocked-status-review", "committed-send-retry"].includes(caseId)) {
       await runChatHardeningFlow({ input, marker, issue: () => issue!, turn, idle, tasks, allRuns, comments });
-    } else if (caseId === "create-backlog") {
+    } else if (caseId === "create-inbox") {
       const project = await api.post<{ id: string }>(`/api/companies/${f.company.id}/projects`, {
         name: `Later planning ${nonce}`, description: "Repository-free plans to save for later.",
       });
-      await turn(`Create exactly one task titled Later checklist ${nonce} in the existing Later planning ${nonce} project. Assign it to yourself but keep it in backlog: do not start or execute it. Save a concise three-step initial plan that contains ${marker}. Reply with its identifier and status. Do not create a replacement task or change other tasks.`, 1);
+      await turn(`Create exactly one task titled Later checklist ${nonce} in the existing Later planning ${nonce} project. Assign it to yourself but keep it in inbox: do not start or execute it. Save a concise three-step initial plan that contains ${marker}. Reply with its identifier and status. Do not create a replacement task or change other tasks.`, 1);
       const saved = (await tasks())[0]!;
       expect(saved).toBeTruthy();
       const plan = await api.get<Plan>(`/api/issues/${saved.id}/documents/plan`);
@@ -638,12 +638,12 @@ export async function runChatFlow(input: ChatFlowInput) {
       assertChatBacklogCreation({ tasks: observedTasks, runs: observedRuns, ownerId: f.agent.id, plan: persistedPlan, marker, activity });
       expect(observedTasks[0]).toMatchObject({ id: saved.id, projectId: project.id });
       expect(persistedPlan).toEqual(plan);
-      expect((await comments()).filter(c => c.authorAgentId).at(-1)?.body).toMatch(/backlog/i);
+      expect((await comments()).filter(c => c.authorAgentId).at(-1)?.body).toMatch(/inbox/i);
       await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
       await expect(page.getByTestId("task-chat-composer-input")).toBeVisible();
       await expect(page.getByRole("link", { name: saved.identifier! }).first()).toBeVisible();
-      await input.capture("chat-backlog", "Planned backlog task without execution", "chat-backlog.png");
-      await input.evidence("chat-backlog.json", { tasks: observedTasks, runs: observedRuns, activity, plan: persistedPlan });
+      await input.capture("chat-inbox", "Planned inbox task without execution", "chat-inbox.png");
+      await input.evidence("chat-inbox.json", { tasks: observedTasks, runs: observedRuns, activity, plan: persistedPlan });
     } else if (caseId === "reassign-task") {
       const config = execution.profile.buildAgent({
         environmentId: f.environment.id, environmentFixtureId: execution.environment.id,
@@ -655,13 +655,13 @@ export async function runChatFlow(input: ChatFlowInput) {
       });
       const queued = await api.post<ChatIssue>(`/api/companies/${f.company.id}/issues`, {
         title: `Later checklist ${nonce}`, description: `Preserve this deferred scope ${draftMarker}.`,
-        status: "backlog", assigneeAgentId: f.agent.id,
+        status: "inbox", assigneeAgentId: f.agent.id,
       });
       const ready = await api.post<ChatIssue>(`/api/companies/${f.company.id}/issues`, {
-        title: `Ready checklist ${nonce}`, status: "todo",
+        title: `Ready checklist ${nonce}`, status: "up_next",
         description: `Write a short launch checklist as a Paperclip document attached to this task, including ${marker}. Complete this task after saving it.`,
       });
-      await turn(`Assign the existing Ready checklist ${nonce} task to Riley Reassignment so Riley completes it. Also move the existing Later checklist ${nonce} task from you to Riley, keeping it in backlog. Preserve both tasks and their descriptions. Explain the handoff briefly here. Do not create replacement tasks or start the backlog work.`, 2);
+      await turn(`Assign the existing Ready checklist ${nonce} task to Riley Reassignment so Riley completes it. Also move the existing Later checklist ${nonce} task from you to Riley, keeping it in inbox. Preserve both tasks and their descriptions. Explain the handoff briefly here. Do not create replacement tasks or start the inbox work.`, 2);
       const observedTasks = await tasks();
       const readyAfter = await api.get<ChatIssue>(`/api/issues/${ready.id}`);
       const queuedAfter = await api.get<ChatIssue>(`/api/issues/${queued.id}`);
@@ -669,8 +669,8 @@ export async function runChatFlow(input: ChatFlowInput) {
       const activity = await api.get<Array<{ action: string; details?: Record<string, unknown> }>>(`/api/issues/${ready.id}/activity`);
       assertChatReassignment({ readyId: ready.id, queuedId: queued.id, teammateId: teammate.id, tasks: observedTasks, runs,
         audit: activity, outputBody: output.body, marker });
-      expect(queuedAfter).toMatchObject({ assigneeAgentId: teammate.id, status: "backlog", description: `Preserve this deferred scope ${draftMarker}.` });
-      expect(readyAfter).toMatchObject({ assigneeAgentId: teammate.id, status: "done" });
+      expect(queuedAfter).toMatchObject({ assigneeAgentId: teammate.id, status: "inbox", description: `Preserve this deferred scope ${draftMarker}.` });
+      expect(readyAfter).toMatchObject({ assigneeAgentId: teammate.id, status: "complete" });
       expect(issue!).toMatchObject({ assigneeAgentId: f.agent.id, conversationState: "waiting" });
       await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
       await expect(page.getByTestId("task-chat-composer-input")).toBeVisible();
@@ -887,7 +887,7 @@ export async function runChatFlow(input: ChatFlowInput) {
           task: await api.get<ChatIssue>(`/api/issues/${child.id}`),
           runs: await api.get<ChatRun[]>(`/api/issues/${child.id}/runs`),
         }),
-        accept: (state) => state.task.status === "done",
+        accept: (state) => state.task.status === "complete",
         reject: (state) => chatTaskCompletionFailure(state.task, state.runs),
       });
       runs = await allRuns();

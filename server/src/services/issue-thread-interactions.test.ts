@@ -353,7 +353,7 @@ describe("issueThreadInteractionService", () => {
     };
     const state = createFakeDb({ interactionRow });
     const svc = issueThreadInteractionService(state.db as never);
-    const expired = await svc.expirePendingInteractionsForTerminalIssue({ id: interactionRow.issueId, companyId: "company-1", status: "done" });
+    const expired = await svc.expirePendingInteractionsForTerminalIssue({ id: interactionRow.issueId, companyId: "company-1", status: "complete" });
     expect(expired).toHaveLength(1);
     expect(expired[0]?.status).toBe("expired");
     expect(expired[0]?.result).toMatchObject({ version: 1, outcome: "issue_closed", answers: [] });

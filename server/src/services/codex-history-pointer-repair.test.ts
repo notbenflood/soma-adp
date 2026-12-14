@@ -42,7 +42,7 @@ describe.skipIf(!support.supported)("explicit Codex history pointer repair", () 
     const getCandidate = async () => (await activityService(db).runsForIssue(f.companyId, f.issueId))
       .find(run => run.runId === f.failureId)?.codexHistoryRepairCandidate;
     expect(await getCandidate()).toBe(true);
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, f.issueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, f.issueId));
     expect(await getCandidate()).toBe(false);
     await db.update(issues).set({ status: "in_progress" }).where(eq(issues.id, f.issueId));
     const preview = await f.repair(f);

@@ -58,7 +58,7 @@ describe("Dot assigned-task attachment reading", () => {
   it("rejects another task, another company, and caller-supplied scope", async () => {
     const f = await fixture(), foreign = await fixture();
     expect(await f.call("read_task_attachment", { attachmentId: foreign.attachment.id })).toMatchObject({ outcome: "failed", code: "runner_attachment_not_found" });
-    const [other] = await db.insert(issues).values({ companyId: f.companyId, title: "Other", status: "todo", assigneeAgentId: f.agentId }).returning();
+    const [other] = await db.insert(issues).values({ companyId: f.companyId, title: "Other", status: "up_next", assigneeAgentId: f.agentId }).returning();
     await db.update(issueAttachments).set({ issueId: other!.id }).where(eq(issueAttachments.id, f.attachment.id));
     expect(await f.call("list_task_attachments")).toMatchObject({ attachments: [] });
     expect(await f.call("read_task_attachment", { attachmentId: f.attachment.id })).toMatchObject({ outcome: "failed", code: "runner_attachment_not_found" });

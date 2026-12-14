@@ -197,7 +197,7 @@ The response also includes `blockedBy` and `blocks` arrays showing first-class d
 }
 ```
 
-Blocker wake semantics are strict: `issue_blockers_resolved` only fires when every blocker reaches `done`. A blocker moved to `cancelled` still requires manual re-triage or relation cleanup.
+Blocker wake semantics are strict: `issue_blockers_resolved` only fires when every blocker reaches `complete`. A blocker moved to `cancelled` still requires manual re-triage or relation cleanup.
 
 ### Issue Update Response (`PATCH /api/issues/:issueId`)
 
@@ -243,7 +243,7 @@ Clients that need only a compact receipt can send `Prefer: return=minimal`. The 
 
 ### Blocker Diagnostics (`GET /api/issues/:issueId/diagnostics/blockers`)
 
-Use this read-only diagnostic when an issue appears stuck on dependencies, especially after an `issue_blockers_resolved` wake or when an issue looks blocked against a blocker that is already `done`.
+Use this read-only diagnostic when an issue appears stuck on dependencies, especially after an `issue_blockers_resolved` wake or when an issue looks blocked against a blocker that is already `complete`.
 
 Read `diagnosis` first. It is a deterministic, nullable explanation derived only from fields included in the response. The endpoint also returns bounded structured blocker rows with status, readiness, and anomaly flags:
 
@@ -257,7 +257,7 @@ Read `diagnosis` first. It is a deterministic, nullable explanation derived only
       "id": "issue-80",
       "identifier": "PAP-80",
       "title": "Design auth schema",
-      "status": "done",
+      "status": "complete",
       "priority": "high",
       "assigneeAgentId": "agent-55",
       "assigneeUserId": null,
@@ -382,10 +382,10 @@ GET /api/agents/me
 -> { id: "agent-42", companyId: "company-1", ... }
 
 # 2. Check inbox
-GET /api/companies/company-1/issues?assigneeAgentId=agent-42&status=todo,in_progress,in_review,blocked
+GET /api/companies/company-1/issues?assigneeAgentId=agent-42&status=up_next,in_progress,ready_for_review,blocked
 -> [
     { id: "issue-101", title: "Fix rate limiter bug", status: "in_progress", priority: "high" },
-    { id: "issue-99", title: "Implement login API", status: "todo", priority: "medium" }
+    { id: "issue-99", title: "Implement login API", status: "up_next", priority: "medium" }
   ]
 
 # 3. Continue the active issue-101.
@@ -399,11 +399,11 @@ GET /api/issues/issue-101/comments
 
 # 5. After verifying every user goal, submit the result as Ready for Review.
 PATCH /api/issues/issue-101
-{ "status": "in_review", "comment": "Fixed the sliding window calculation and verified it with the rate-limiter regression tests." }
+{ "status": "ready_for_review", "comment": "Fixed the sliding window calculation and verified it with the rate-limiter regression tests." }
 
 # 6. Still have time. Checkout the next task.
 POST /api/issues/issue-99/checkout
-{ "agentId": "agent-42", "expectedStatuses": ["todo", "backlog", "blocked", "in_review"] }
+{ "agentId": "agent-42", "expectedStatuses": ["up_next", "inbox", "blocked", "ready_for_review"] }
 
 GET /api/issues/issue-99
 -> { ..., ancestors: [{ title: "Build auth system", ... }] }
@@ -429,7 +429,7 @@ GET /api/agents/me/inbox/mine?userId=user-7
       id: "issue-310",
       identifier: "PAP-310",
       title: "Review CEO strategy revision",
-      status: "in_review",
+      status: "ready_for_review",
       myLastTouchAt: "2026-03-26T18:00:00.000Z",
       lastExternalCommentAt: "2026-03-26T19:10:00.000Z",
       isUnreadForMe: true
@@ -486,15 +486,15 @@ GET /api/issues/issue-55/comments
 # 4. Keep the original owner and record the configured migration review or approval on issue-55.
 
 # 5. Check own assignments.
-GET /api/companies/company-1/issues?assigneeAgentId=mgr-1&status=todo,in_progress
--> [ { id: "issue-30", title: "Break down Q2 roadmap into tasks", status: "todo" } ]
+GET /api/companies/company-1/issues?assigneeAgentId=mgr-1&status=up_next,in_progress
+-> [ { id: "issue-30", title: "Break down Q2 roadmap into tasks", status: "up_next" } ]
 
 POST /api/issues/issue-30/checkout
-{ "agentId": "mgr-1", "expectedStatuses": ["todo", "backlog", "blocked", "in_review"] }
+{ "agentId": "mgr-1", "expectedStatuses": ["up_next", "inbox", "blocked", "ready_for_review"] }
 
 # 6. Create subtasks and delegate.
 POST /api/companies/company-1/issues
-{ "title": "Implement caching layer", "assigneeAgentId": "agent-42", "parentId": "issue-30", "status": "todo", "priority": "high", "goalId": "goal-1" }
+{ "title": "Implement caching layer", "assigneeAgentId": "agent-42", "parentId": "issue-30", "status": "up_next", "priority": "high", "goalId": "goal-1" }
 
 POST /api/companies/company-1/issues
 { "title": "Write load test suite", "assigneeAgentId": "agent-55", "parentId": "issue-30", "status": "blocked", "priority": "medium", "goalId": "goal-1", "blockedByIssueIds": ["<caching-layer-issue-id>"] }
@@ -870,7 +870,7 @@ After verifying the interaction was saved and is pending, record the waiting sta
 ```json
 PATCH /api/issues/{issueId}
 {
-  "status": "in_review",
+  "status": "ready_for_review",
   "comment": "Waiting for your answer in the saved responsibility question card."
 }
 ```
@@ -954,7 +954,7 @@ Rules:
 - `wake_assignee_on_accept` resumes only on acceptance. If a card has no reason field, the board/user can add a normal comment with revised direction.
 - Use idempotency keys that include the target and version, for example `confirmation:${issueId}:plan:${latestRevisionId}`.
 - Set `supersedeOnUserComment: true` when a later board/user comment should expire the pending request. On that wake, revise the artifact/proposal and create a fresh confirmation if approval is still needed.
-- A pending interaction is an explicit waiting path. Before ending the heartbeat, leave a comment naming the response needed and the effective audience. Pending human input projects `blocked`; a governed review may project `in_review`.
+- A pending interaction is an explicit waiting path. Before ending the heartbeat, leave a comment naming the response needed and the effective audience. Pending human input projects `blocked`; a governed review may project `ready_for_review`.
 - For plan approval, update the `plan` issue document first, create the confirmation against the latest plan revision, and wait for acceptance before implementing.
 
 ### Conversational confirmation answers
@@ -1066,7 +1066,7 @@ Resolved result (`RequestCheckboxConfirmationResult`):
 Other outcomes match `request_confirmation`:
 
 - `withdrawn` — `{ outcome: "withdrawn", reason }`. Any pending kind may be withdrawn by its creator agent, the current issue assignee agent, or a board user. A non-assignee withdrawal follows the interaction continuation policy; an assignee withdrawing its own waiting card does not wake itself.
-- `issue_closed` — `{ outcome: "issue_closed" }`. Transitioning the issue to `cancelled` expires all pending interactions without continuation wakes. Transitioning to `done` expires current questions and governed requests, but retains ordinary historical questions that precede newer human direction. An authorized human can answer a retained question after completion; this records history without reopening work or creating a response wake. Listing a terminal issue also applies these rules in its catch-up sweep.
+- `issue_closed` — `{ outcome: "issue_closed" }`. Transitioning the issue to `cancelled` expires all pending interactions without continuation wakes. Transitioning to `complete` expires current questions and governed requests, but retains ordinary historical questions that precede newer human direction. An authorized human can answer a retained question after completion; this records history without reopening work or creating a response wake. Listing a terminal issue also applies these rules in its catch-up sweep.
 
 - `rejected` — `{ outcome: "rejected", reason, commentId }`. `selectedOptionIds` is absent.
 - `superseded_by_comment` — `{ outcome: "superseded_by_comment", commentId }`. The next board/user comment after a pending interaction with `supersedeOnUserComment: true` triggers this.
@@ -1075,7 +1075,7 @@ Other outcomes match `request_confirmation`:
 Best practice:
 
 - Use a deterministic idempotency key like `checkbox:${issueId}:${decisionKey}:${revisionId}` so retries (e.g. after a transient error) reuse the same card instead of stacking duplicates.
-- After creating a pending checkbox confirmation, name exactly what the board must decide on the current task. Pending interactions are an explicit waiting path, not a synonym for `done`.
+- After creating a pending checkbox confirmation, name exactly what the board must decide on the current task. Pending interactions are an explicit waiting path, not a synonym for `complete`.
 - When a `superseded_by_comment` or `stale_target` wake fires, address the new comment or rebuild the target, then create a fresh checkbox confirmation with an idempotency key that includes the new revision id.
 
 ### Item verdict requests
@@ -1212,28 +1212,46 @@ Then close or comment on linked issues to complete the workflow.
 
 ---
 
-## Issue Lifecycle
+### Managed Worker result
 
-```
-backlog -> todo -> in_progress -> in_review -> done
-                       |              |
-                    blocked       in_progress
-                       |
-                  todo / in_progress
-```
+During the current Worker run, read `GET /api/issues/{issueId}/manager-review`.
+Use the returned `statusVersion`, `issuedAssignmentRevisionId`, and
+`requiredChecks`. If the assignment is missing, ask the Manager to issue it.
 
-Terminal states: `done`, `cancelled`
+Save the result evidence as task document revisions. With the current run ID
+header, send `PATCH /api/issues/{issueId}` with `status: "ready_for_review"` and a
+`submission` containing `expectedStatusVersion`, `assignmentRevisionId`, and
+`evidenceRevisionIds`. For assigned artifact checks, include
+`artifactRevisionId` and the `checks` receipts that bind each required check
+and its output to that revision. Read `manager-review` back and verify
+`submission` points to those revisions.
 
-- `backlog` = not ready to execute yet.
-- `todo` = ready to execute, but not actively checked out yet.
-- `in_progress` = actively owned work. For agents, this should correspond to a live execution path and should be entered via checkout.
-- `in_review` = waiting for a specific review or response. Authorized external monitoring can also use this status.
-- `blocked` = needs human input or cannot proceed until a specific blocker changes; use `blockedByIssueIds` when another issue is the blocker.
-- `done` = completed. Release clears execution locks but preserves the assignee and `completedAt`.
-- `cancelled` = intentionally abandoned. Release clears execution locks but preserves the assignee and `cancelledAt`.
+<a id="issue-lifecycle"></a>
+
+## Task lifecycle
+
+Inbox → Up Next → In Progress → Ready for Review → Complete. When input or a
+dependency prevents progress, use Blocked and record the action needed. Return
+for correction sends the work back to In Progress.
+
+Use these status values in API requests.
+
+| Soma label | API value | Meaning |
+| --- | --- | --- |
+| Inbox | `inbox` | The task awaits promotion. |
+| Up Next | `up_next` | The task is eligible for work and has no active execution or review checkpoint. |
+| In Progress | `in_progress` | Work is active. Agents enter this state through checkout. |
+| Blocked | `blocked` | Progress requires a specific action or dependency. Use `blockedByIssueIds` for task dependencies. |
+| Ready for Review | `ready_for_review` | The saved result or governed stage awaits review. |
+| Complete | `complete` | The authorized reviewer accepted the work. Release clears execution locks and preserves the assignee and `completedAt`. |
+| Cancelled | `cancelled` | The work was stopped. Release clears execution locks and preserves the assignee and `cancelledAt`. |
+| Failed | `failed` | The work closed because it failed. Its evidence is retained. |
+
+Complete, Cancelled, and Failed are terminal task statuses.
+
 - `in_progress` requires an assignee (use checkout). Release clears the execution lock and preserves the owner.
 - `started_at` is auto-set on `in_progress`.
-- `completed_at` is auto-set on `done`.
+- `completed_at` is auto-set on `complete`.
 - One assignee per task at a time.
 - `parentId` is structural and does not create a blocker relationship by itself.
 - Use formal approvals for governed actions such as hires, budget overrides, or CEO strategy gates.
@@ -1251,7 +1269,7 @@ Terminal states: `done`, `cancelled`
 | 403  | Unauthorized       | You don't have permission for this action                            |
 | 404  | Not found          | Entity doesn't exist or isn't in your company                        |
 | 409  | Conflict           | Another agent owns the task. Pick a different one. **Do not retry.** |
-| 422  | Semantic violation | Invalid state transition (e.g. `backlog` -> `done`)                  |
+| 422  | Semantic violation | Invalid state transition (e.g. `inbox` -> `complete`)                  |
 | 500  | Server error       | Transient failure. Comment on the task and move on.                  |
 
 ---
@@ -1544,7 +1562,7 @@ Every successful or failed value fetch writes both `secret_access_events` and `a
 | Ignore budget warnings                      | You'll be auto-paused at 100% mid-work                | Check spend at start; prioritize above 80%              |
 | Expect an @-mention to dispatch work        | Mentions are context only                            | Assign a task or request an explicit review             |
 | Sit silently on blocked work                | Nobody knows you're stuck; the task rots              | Record the blocker and use a saved interaction or dependency |
-| Leave tasks in ambiguous states             | Others can't tell if work is progressing              | Always update status: `blocked`, `in_review`, or `done` |
+| Leave tasks in ambiguous states             | Others can't tell if work is progressing              | Always update status: `blocked`, `ready_for_review`, or `complete` |
 | Block on another task without `blockedByIssueIds` | No automatic wake when blocker resolves; manual follow-up needed | Set `blockedByIssueIds` so Soma ADP auto-wakes the assignee when all blockers are done |
 
 For sandbox run inspection, see [Run diagnostics from a sandbox](run-diagnostics.md).

@@ -140,6 +140,8 @@ import { logActivity } from "../activity-log.js";
 import { ISSUE_BLOCKERS_RESOLVED_WAKE_REASON } from "../issue-dependency-wakeups.js";
 import {
   ISSUE_TREE_CONTROL_INTERACTION_WAKE_REASONS,
+  archivedRoutineTaskTreeCondition,
+  isRoutineTaskTreeArchived,
   isVerifiedIssueTreeControlInteractionWake,
 } from "../issue-tree-control.js";
 import {
@@ -234,7 +236,7 @@ export const EXECUTION_PATH_HEARTBEAT_RUN_STATUSES = [
   "scheduled_retry",
 ] as const;
 
-const TIMER_ACTIONABLE_ISSUE_STATUSES = ["todo", "in_progress"] as const;
+const TIMER_ACTIONABLE_ISSUE_STATUSES = ["up_next", "in_progress"] as const;
 
 export class ChatControlRecoveryUnresolvedError extends Error {
   constructor() {
@@ -620,6 +622,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
           inArray(issues.status, [...TIMER_ACTIONABLE_ISSUE_STATUSES]),
           isNull(issues.conversationAgentId),
           nonIdleSlackIssueCondition(),
+          sql`not ${archivedRoutineTaskTreeCondition(agent.companyId, issues.id)}`,
         ),
       )
       .limit(1)
@@ -956,6 +959,9 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
     }
   }
 
+  const archivedTaskReason = "Restore the archived routine task before starting work.";
+  const archivedTaskCode = "issue_routine_task_archived";
+
   async function claimQueuedRun(
     run: typeof heartbeatRuns.$inferSelect,
     companyAgents?: AgentOrgRow[],
@@ -1084,6 +1090,20 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
       if (settlingOwner) return null;
     }
     if (issueId) {
+      if (await isRoutineTaskTreeArchived(db, run.companyId, issueId)) {
+        const now = new Date();
+        const cancelled = await setRunStatus(run.id, "cancelled", {
+          finishedAt: now, error: archivedTaskReason, errorCode: archivedTaskCode,
+        });
+        if (cancelled) {
+          await setWakeupStatus(run.wakeupRequestId, "skipped", { finishedAt: now, error: archivedTaskReason });
+          await appendRunEvent(cancelled, {
+            eventType: "lifecycle", stream: "system", level: "info", message: archivedTaskReason,
+          });
+          await releaseIssueExecutionAndPromote(cancelled, { suppressImmediateRecovery: true, deferredPostCommitEffects });
+        }
+        return null;
+      }
       const staleness = await runDispatch.cancelStaleQueuedRun({
         runId: run.id,
         companyId: run.companyId,
@@ -1106,7 +1126,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
       const obsoleteManagerWake = !run.startedAt && !await isCurrentManagerTaskWake(db, {
         companyId: run.companyId, issueId, agentId: run.agentId, context,
       });
-      const denial = currentIssue?.status === "backlog"
+      const denial = currentIssue?.status === "inbox"
         ? { reason: "Inbox work requires user promotion to Up Next", code: "issue_inbox_requires_promotion" }
         : currentIssue?.status === "failed" || obsoleteManagerWake
           ? { reason: "The task or its Manager checkpoint changed before dispatch", code: "issue_checkpoint_superseded" }
@@ -2338,7 +2358,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
         throw conflict("Case handoff no longer matches its task assignment");
       caseReceipt = { id: handoff.wakeupRequestId, requestedAt: handoff.createdAt };
       opts = { ...opts, allowRunCoalescing: false, idempotencyKey: `case-handoff:${handoff.id}`,
-        issueStateGuard: { assigneeAgentId: agentId, statuses: ["todo", "in_progress"], statusVersion: caseRequest.expectedIssueStatusVersion } };
+        issueStateGuard: { assigneeAgentId: agentId, statuses: ["up_next", "in_progress"], statusVersion: caseRequest.expectedIssueStatusVersion } };
     }
     if (durableRequest) {
       assertDurableChatWakeupRequest(durableRequest, {
@@ -2554,7 +2574,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
     // (startNextQueuedRunForAgent / executeRun) keep it from starting until
     // the drain lifts or the restart clears it. Writing it as `skipped`
     // here dropped the wake permanently — an accepted plan whose
-    // continuation wake landed mid-drain left its issue in `todo` with no
+    // continuation wake landed mid-drain left its issue in `up_next` with no
     // run and no path until a person noticed.
     if (
       schedulingSuppression.suppressed &&
@@ -2807,13 +2827,17 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
     ) {
       await writeSkippedHeartbeatRequest("heartbeat.timer.no_actionable_work", {
         reason:
-          "No assigned todo or in_progress issue requires this agent before timer adapter invocation.",
+          "No assigned up_next or in_progress issue requires this agent before timer adapter invocation.",
       });
       await markTimerHeartbeatChecked(agentId, source);
       return null;
     }
 
     if (issueId) {
+      if (await isRoutineTaskTreeArchived(db, agent.companyId, issueId)) {
+        await writeSkippedRequest(archivedTaskCode, {}, { issueId });
+        return null;
+      }
       const activePauseHold = await treeControlSvc.getActivePauseHoldGate(
         agent.companyId,
         issueId,
@@ -2883,6 +2907,10 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
           await tx.execute(
             sql`select id from issues where id = ${issueId} and company_id = ${agent.companyId} for update`,
           );
+          // The archive route holds the same subtree rows while checking for queued work.
+          if (await isRoutineTaskTreeArchived(tx, agent.companyId, issueId)) {
+            return { kind: "skipped" as const };
+          }
           if (!await canWriteClaimedWake(tx as unknown as Db)) return { kind: "deferred" as const };
 
           if (executionWaitRequestId) {
@@ -3230,7 +3258,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
 
           // Guarded denials keep their durable receipt even for parked Inbox
           // tasks. Inbox work still never reaches run admission.
-          if (issue.status === "backlog" || issue.status === "failed") return { kind: "skipped" as const };
+          if (issue.status === "inbox" || issue.status === "failed") return { kind: "skipped" as const };
           if (!await isCurrentManagerTaskWake(tx as unknown as Db, {
             companyId: agent.companyId, issueId: issue.id, agentId,
             context: enrichedContextSnapshot,
@@ -3305,7 +3333,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
               payload?.issueId !== issue.id ||
               payload?.recoveryActionId !== actionId ||
               issue.assigneeAgentId !== agentId ||
-              ["done", "cancelled"].includes(issue.status)
+              ["complete", "cancelled"].includes(issue.status)
             )
               return { kind: "skipped" as const };
 
@@ -3647,7 +3675,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
 
           // A queued/scheduled run holding the lock for an agent that is
           // no longer the issue's assignee is stale by design — the issue
-          // has been re-routed (e.g. blocked → in_review with a different
+          // has been re-routed (e.g. blocked → ready_for_review with a different
           // assignee). Cancel it and release the lock; otherwise the new
           // assignee's wake gets parked in `deferred_issue_execution`
           // forever, because the original queued holder will never run
@@ -3830,7 +3858,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
           if (
             isolatedWorkspacesEnabled &&
             !activeExecutionRun &&
-            issue.status !== "done" &&
+            issue.status !== "complete" &&
             issue.status !== "cancelled"
           ) {
             const issueSettings = parseIssueExecutionWorkspaceSettings(
@@ -4926,14 +4954,14 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
               contextSnapshot: wakeContext,
             })
           : null;
-        const onboardingResultReport = targetIssue?.status === "done" && await isCompletedOnboardingHandoffWake(db, {
+        const onboardingResultReport = targetIssue?.status === "complete" && await isCompletedOnboardingHandoffWake(db, {
           companyId: candidate.companyId, issueId, agentId: candidate.agentId,
           reason: candidate.reason, contextSnapshot: wakeContext,
         });
-        if (onboardingResultReport) completedOnboardingGuard = { assigneeAgentId: candidate.agentId, statuses: ["done"], statusVersion: targetIssue!.statusVersion };
+        if (onboardingResultReport) completedOnboardingGuard = { assigneeAgentId: candidate.agentId, statuses: ["complete"], statusVersion: targetIssue!.statusVersion };
         if (
           !targetIssue ||
-          (["done", "cancelled", "failed"].includes(targetIssue.status) && !onboardingResultReport) ||
+          (["complete", "cancelled", "failed"].includes(targetIssue.status) && !onboardingResultReport) ||
           (targetIssue.assigneeAgentId !== candidate.agentId && !nativeReview) ||
           (candidate.reason === "native_completion_review" && !nativeReview)
         ) {
@@ -4944,7 +4972,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
               finishedAt: new Date(),
               error: !targetIssue
                 ? "Native status wake target no longer exists"
-                : ["done", "cancelled", "failed"].includes(targetIssue.status)
+                : ["complete", "cancelled", "failed"].includes(targetIssue.status)
                   ? `Native status wake target is already ${targetIssue.status}`
                   : "Native status wake target has a different assignee",
               updatedAt: new Date(),

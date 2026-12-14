@@ -225,7 +225,7 @@ describe("read-only CaseDetail", () => {
   });
 
   it("shows paused delivery without implying that the recipient is working", async () => {
-    cases.get.mockResolvedValue({ ...detail(), workIssueId: "task-1", phase: "verification", workIssue: { id: "task-1", identifier: "PAP-123", title: "Verify the launch", status: "todo", statusVersion: 2, assigneeAgentId: "agent-2", assigneeAgentName: "Verifier" }, pendingHandoff: handoff({ state: "pending_dispatch" }) });
+    cases.get.mockResolvedValue({ ...detail(), workIssueId: "task-1", phase: "verification", workIssue: { id: "task-1", identifier: "PAP-123", title: "Verify the launch", status: "up_next", statusVersion: 2, assigneeAgentId: "agent-2", assigneeAgentName: "Verifier" }, pendingHandoff: handoff({ state: "pending_dispatch" }) });
     render(); await waitFor(() => expect(container.textContent).toContain("Verifier is paused."));
     expect(container.textContent).not.toContain("Next: verification");
   });
@@ -236,7 +236,7 @@ describe("read-only CaseDetail", () => {
     cases.get.mockResolvedValue({ ...detail(), status: state === "completed" ? "done" : "in_review",
       workIssueId: "task-1", phase: state === "completed" ? "done" : "verification",
       workIssue: { id: "task-1", identifier: "PAP-123", title: "Verify the launch",
-        status: state === "completed" ? "done" : "in_review", statusVersion: 2,
+        status: state === "completed" ? "complete" : "ready_for_review", statusVersion: 2,
         assigneeAgentId: "agent-1", assigneeAgentName: "Writer" },
       pendingHandoff: state === "completed" ? null : closing });
     cases.listHandoffs.mockResolvedValue({ items: [closing], nextCursor: null });

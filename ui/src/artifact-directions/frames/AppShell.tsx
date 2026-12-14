@@ -104,7 +104,7 @@ function Sidebar({ nav }: { nav: ShellNav }) {
           <span className="flex min-w-0 flex-1 items-center gap-2">
             <span
               className="flex size-5 shrink-0 items-center justify-center rounded-md text-(length:--text-micro) font-semibold text-white"
-              style={{ background: "var(--status-task-done)" }}
+              style={{ background: "var(--status-task-complete)" }}
             >
               A
             </span>

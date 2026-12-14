@@ -1,4 +1,5 @@
 import type { Issue } from "@soma-adp/shared";
+import { normalizeSavedTaskStatus } from "./saved-task-status";
 import { GLOBAL_TASK_SURFACE_LABEL, TASK_VIEW_PARAM, normalizeTaskViewKey, taskView } from "./task-views";
 
 type IssueDetailSource = "issues" | "inbox";
@@ -107,7 +108,9 @@ export function withIssueDetailHeaderSeed(state: unknown, issue: IssueDetailHead
 export function readIssueDetailHeaderSeed(state: unknown): IssueDetailHeaderSeed | null {
   if (typeof state !== "object" || state === null) return null;
   const candidate = (state as IssueDetailLocationState).issueDetailHeaderSeed;
-  return isIssueDetailHeaderSeed(candidate) ? candidate : null;
+  if (!isIssueDetailHeaderSeed(candidate)) return null;
+  const status = normalizeSavedTaskStatus(candidate.status);
+  return status && status !== candidate.status ? { ...candidate, status } : candidate;
 }
 
 function readIssueDetailSource(state: unknown): IssueDetailSource | null {
@@ -144,7 +147,7 @@ function inferIssueDetailSource(
 ): IssueDetailSource | null {
   if (isIssueDetailSource(state?.issueDetailSource)) return state.issueDetailSource;
   if (!breadcrumb) return null;
-  if (breadcrumb.href.includes("/inbox")) return "inbox";
+  if (/^\/(?:[^/]+\/)?inbox(?:[/?#]|$)/i.test(breadcrumb.href)) return "inbox";
   // Since PAP-670 the inbox is a set of views on /issues, so the href alone no
   // longer separates the two sources — the view key does.
   if (isInboxBackedTaskViewHref(breadcrumb.href)) return "inbox";
@@ -160,7 +163,7 @@ function breadcrumbForSource(source: IssueDetailSource): IssueDetailBreadcrumb {
 function normalizeTaskSurfaceBreadcrumb(breadcrumb: IssueDetailBreadcrumb): IssueDetailBreadcrumb {
   if (breadcrumb.label !== "Inbox") return breadcrumb;
   const [pathname] = breadcrumb.href.split(/[?#]/, 1);
-  const taskSurfacePath = /^\/(?:[^/]+\/)?(?:issues(?:\/(?:all|active|backlog|done|recent))?|inbox(?:\/(?:mine|recent|unread|blocked|all|new))?)\/?$/i;
+  const taskSurfacePath = /^\/(?:[^/]+\/)?(?:issues(?:\/(?:all|active|inbox|complete|backlog|done|recent))?|inbox(?:\/(?:mine|recent|unread|blocked|all|new))?)\/?$/i;
   return taskSurfacePath.test(pathname) ? { ...breadcrumb, label: GLOBAL_TASK_SURFACE_LABEL } : breadcrumb;
 }
 
@@ -199,9 +202,7 @@ function readStoredIssueDetailLocationState(issuePathId: string): IssueDetailLoc
       : null;
     const source = inferIssueDetailSource(parsed, breadcrumb);
     if (!breadcrumb || !source) return null;
-    const headerSeed = isIssueDetailHeaderSeed(parsed.issueDetailHeaderSeed)
-      ? parsed.issueDetailHeaderSeed
-      : undefined;
+    const headerSeed = readIssueDetailHeaderSeed(parsed) ?? undefined;
     return {
       issueDetailBreadcrumb: normalizeTaskSurfaceBreadcrumb(breadcrumb),
       issueDetailSource: source,

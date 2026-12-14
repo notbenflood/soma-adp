@@ -47,7 +47,7 @@ export function stalledReviewDecisionService(db: Db) {
           .then((rows) => rows[0] ?? null);
 
         if (!lockedIssue) throw notFound("Issue not found");
-        if (lockedIssue.status !== "in_review") {
+        if (lockedIssue.status !== "ready_for_review") {
           throw conflict("Issue is no longer a stalled review", {
             issueId: lockedIssue.id,
             currentStatus: lockedIssue.status,
@@ -73,7 +73,7 @@ export function stalledReviewDecisionService(db: Db) {
               tx,
             )
           : null;
-        const status = input.action === "approve" ? "done" : "todo";
+        const status = input.action === "approve" ? "complete" : "up_next";
         const updated = await svc.update(
           lockedIssue.id,
           {

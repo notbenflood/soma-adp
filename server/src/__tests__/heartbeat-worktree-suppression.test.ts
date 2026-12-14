@@ -142,7 +142,7 @@ describeEmbeddedPostgres("heartbeat worktree suppression", () => {
       id: issueId,
       companyId,
       title: "Assigned work",
-      status: "todo",
+      status: "up_next",
       priority: "high",
       assigneeAgentId: agentId,
       responsibleUserId: "responsible-user",
@@ -317,7 +317,7 @@ describeEmbeddedPostgres("heartbeat worktree suppression", () => {
     const { agentId, issueId } = await insertAgentAndIssue();
     await db
       .update(issues)
-      .set({ status: "in_review", updatedAt: new Date() })
+      .set({ status: "ready_for_review", updatedAt: new Date() })
       .where(eq(issues.id, issueId));
 
     const heartbeat = heartbeatService(db, { runtimeEnv: {} });

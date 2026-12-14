@@ -18,7 +18,7 @@ import { queryKeys } from "../lib/queryKeys";
 describe("LiveUpdatesProvider issue invalidation", () => {
   it.each([
     { action: "issue.blocked", details: null },
-    { action: "issue.updated", details: { status: "todo" } },
+    { action: "issue.updated", details: { status: "up_next" } },
   ])("refreshes the Blocked list and count on checkpoint entry or exit ($action)", ({ action, details }) => {
     const client = new QueryClient();
     const rows = [...queryKeys.issues.listBlockedAttention("company-1"), "live-descendant-summary"];
@@ -587,15 +587,15 @@ describe("LiveUpdatesProvider issue invalidation", () => {
 
   it.each([
     { label: "checkout", action: "issue.checked_out", status: "in_progress", assigneeAgentId: "agent-1" },
-    { label: "completion without a handoff", action: "issue.updated", status: "done", assigneeAgentId: "agent-1" },
-    { label: "reassignment without a handoff", action: "issue.updated", status: "todo", assigneeAgentId: "agent-2" },
-    { label: "release", action: "issue.released", status: "todo", assigneeAgentId: null },
+    { label: "completion without a handoff", action: "issue.updated", status: "complete", assigneeAgentId: "agent-1" },
+    { label: "reassignment without a handoff", action: "issue.updated", status: "up_next", assigneeAgentId: "agent-2" },
+    { label: "release", action: "issue.released", status: "up_next", assigneeAgentId: null },
   ])("refreshes case work after primary task $label", async ({ action, status, assigneeAgentId }) => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     const initial = {
       id: "case-1", companyId: "company-1", identifier: "PAP-C1", status: "in_progress",
       workIssueId: "issue-1", issueLinks: [],
-      workIssue: { id: "issue-1", status: "todo", assigneeAgentId: "agent-1" },
+      workIssue: { id: "issue-1", status: "up_next", assigneeAgentId: "agent-1" },
     };
     const refreshed = { ...initial, workIssue: { ...initial.workIssue, status, assigneeAgentId } };
     const uuidKey = queryKeys.cases.detail("case-1");
@@ -1039,6 +1039,22 @@ describe("LiveUpdatesProvider issue invalidation", () => {
     });
   });
 
+  it("refreshes an open task after server status reconciliation on an authenticated socket", () => {
+    const client = new QueryClient();
+    const detail = queryKeys.issues.detail("PAP-759");
+    client.setQueryData(detail, { id: "issue-1", identifier: "PAP-759", status: "in_progress" });
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    __liveUpdatesTestUtils.invalidateActivityQueries(
+      client, "company-1",
+      { entityType: "issue", entityId: "issue-1", action: "issue.updated",
+        actorType: "system", actorId: "task_status_reconciliation" },
+      { userId: "user-1", agentId: null },
+      { pathname: "/PAP/issues/PAP-759", isForegrounded: true },
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: detail });
+    client.clear();
+  });
+
   it("still actively refetches visible issue detail for board-authored updates", () => {
     const invalidations: unknown[] = [];
     const queryClient = {
@@ -1117,7 +1133,7 @@ describe("LiveUpdatesProvider issue invalidation", () => {
         details: {
           identifier: "PAP-759",
           source: "native_status_decision",
-          toStatus: "in_review",
+          toStatus: "ready_for_review",
           reasonCode: "external_verification_required",
           effectCount: 2,
         },

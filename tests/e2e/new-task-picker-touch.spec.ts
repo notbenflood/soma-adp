@@ -262,7 +262,7 @@ test("task model settings preserve the draft and send overrides for the assigned
       adapterConfig: { model: "gpt-6.2-sol" }, runtimeConfig: { heartbeat: { enabled: false } } },
   }));
   const issue = await json(await request.post(`/api/companies/${company.id}/issues`, {
-    data: { title: "Follow-up fixture", status: "backlog", assigneeAgentId: agent.id },
+    data: { title: "Follow-up fixture", status: "inbox", assigneeAgentId: agent.id },
   }));
   await page.goto(`/${company.issuePrefix}/issues/${issue.identifier}`);
   const draft = page.getByRole("textbox", { name: "editable markdown" });
@@ -308,7 +308,7 @@ test("mobile launch restores the draft, thread, and sidebar without an Inbox scr
       adapterConfig: { model: "gpt-6.2-sol" }, runtimeConfig: { heartbeat: { enabled: false } } },
   }));
   const issue = await json(await request.post(`/api/companies/${company.id}/issues`, {
-    data: { title: "Existing mobile thread", status: "backlog" },
+    data: { title: "Existing mobile thread", status: "inbox" },
   }));
   const prefix = `/${company.issuePrefix}`;
   const thread = `${prefix}/issues/${issue.identifier}`;

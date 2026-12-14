@@ -71,7 +71,7 @@ export function TaskChatToolCard({ item }: { item: TaskChatToolItem }) {
               className={cn(
                 "flex items-center gap-1 text-(length:--text-micro)",
                 item.decision === "allowed"
-                  ? "text-(--status-task-icon-done)"
+                  ? "text-(--status-task-icon-complete)"
                   : "text-destructive",
               )}
             >

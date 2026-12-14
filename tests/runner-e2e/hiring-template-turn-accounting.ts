@@ -234,7 +234,7 @@ function evaluate(evidence: unknown, apiState: unknown): HiringTemplateTurnAccou
     const task = taskById.get(id), matching = workers.filter(r => context(r).issueId === id), run = matching[0] ?? {};
     const c = context(run ?? {});
     return task && matching.length === 1 && task.companyId === company && task.assigneeAgentId === coder?.id
-      && task.projectId === e.projectId && !task.parentId && task.status === "done" && task.responsibleUserId === user
+      && task.projectId === e.projectId && !task.parentId && task.status === "complete" && task.responsibleUserId === user
       && Number.isFinite(date(task.completedAt)) && date(task.completedAt) >= date(run.startedAt)
       && run.invocationSource === "assignment" && run.triggerDetail === "system"
       && c.source === "paperclip_runner.create_task" && c.wakeSource === "assignment" && c.wakeTriggerDetail === "system"
@@ -259,8 +259,8 @@ function evaluate(evidence: unknown, apiState: unknown): HiringTemplateTurnAccou
       && ids.every(id => !deliveryIds.has(id)) && dispatchIdentity(r, "chat_task_completed", user);
     for (const update of updates) {
       const task = taskById.get(update.id);
-      valid = Boolean(valid && task && !notifiedTasks.has(update.id) && update.status === "done"
-        && task.status === "done" && update.identifier === task.identifier && update.completedAt === task.completedAt
+      valid = Boolean(valid && task && !notifiedTasks.has(update.id) && update.status === "complete"
+        && task.status === "complete" && update.identifier === task.identifier && update.completedAt === task.completedAt
         && present(task.identifier) && update.url === `/issues/${task.identifier}` && update.hasSavedDocuments === true
         && date(r.startedAt) >= date(task.completedAt));
       notifiedTasks.add(update.id);

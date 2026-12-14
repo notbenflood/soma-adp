@@ -88,7 +88,7 @@ describe("existingBranch issue create/update validation status", () => {
     const { app, handler } = buildApp(createIssueSchema);
     const res = await request(app).post("/target").send({
       title: "Pinned worktree issue",
-      status: "todo",
+      status: "up_next",
       ...settingsBody({
         mode: "isolated_workspace",
         workspaceStrategy: { type: "git_worktree", existingBranch: "-bad-leading-dash" },
@@ -116,7 +116,7 @@ describe("existingBranch issue create/update validation status", () => {
       acceptedPlanRevisionId: "11111111-1111-4111-8111-111111111111",
       children: [{
         title: "Pinned child",
-        status: "todo",
+        status: "up_next",
         ...settingsBody({
           mode: "isolated_workspace",
           workspaceStrategy: { type: "git_worktree", existingBranch: "bad..branch" },
@@ -130,7 +130,7 @@ describe("existingBranch issue create/update validation status", () => {
 
   it("keeps 400 for validation failures unrelated to existingBranch", async () => {
     const { app, handler } = buildApp(createIssueSchema);
-    const res = await request(app).post("/target").send({ title: 42, status: "todo" });
+    const res = await request(app).post("/target").send({ title: 42, status: "up_next" });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("Validation error");
     expect(res.body.details.length).toBeGreaterThan(0);
@@ -141,7 +141,7 @@ describe("existingBranch issue create/update validation status", () => {
     const { app, handler } = buildApp(createIssueSchema);
     const res = await request(app).post("/target").send({
       title: 42,
-      status: "todo",
+      status: "up_next",
       ...settingsBody({
         mode: "isolated_workspace",
         workspaceStrategy: { type: "git_worktree", existingBranch: "bad..branch" },
@@ -157,7 +157,7 @@ describe("existingBranch issue create/update validation status", () => {
       acceptedPlanRevisionId: "11111111-1111-4111-8111-111111111111",
       children: [{
         title: 42,
-        status: "todo",
+        status: "up_next",
         ...settingsBody({
           mode: "isolated_workspace",
           workspaceStrategy: { type: "git_worktree", existingBranch: "bad..branch" },

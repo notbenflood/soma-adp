@@ -95,7 +95,7 @@ describeEmbeddedPostgres("cleanup removal services", () => {
       id: issueId,
       companyId,
       title: "Regression fixture",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: ownsTask ? agentId : null,
       createdByUserId: "user-1",

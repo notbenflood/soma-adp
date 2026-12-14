@@ -630,7 +630,7 @@ export const resolveIssueRecoveryActionSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (value.workspaceBaseRef && (!value.actionId || value.outcome !== "restored" || value.sourceIssueStatus !== "todo" || value.executionReconciliation)) {
+    if (value.workspaceBaseRef && (!value.actionId || value.outcome !== "restored" || value.sourceIssueStatus !== "up_next" || value.executionReconciliation)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["workspaceBaseRef"], message: "Branch repair must retry the exact recovery action" });
     }
     if (value.outcome === "restored") {
@@ -638,14 +638,14 @@ export const resolveIssueRecoveryActionSchema = z
       // The route verifies the exact server-owned source and unchanged status.
       if (value.executionReconciliation?.workspaceRepairEvidence) return;
       if (
-        value.sourceIssueStatus !== "todo" &&
-        value.sourceIssueStatus !== "done" &&
-        value.sourceIssueStatus !== "in_review"
+        value.sourceIssueStatus !== "up_next" &&
+        value.sourceIssueStatus !== "complete" &&
+        value.sourceIssueStatus !== "ready_for_review"
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message:
-            "Restored recovery actions must move the source issue to todo, done, or in_review",
+            "Restored recovery actions must move the source issue to up_next, complete, or ready_for_review",
           path: ["sourceIssueStatus"],
         });
       }
@@ -666,13 +666,13 @@ export const resolveIssueRecoveryActionSchema = z
 
     if (value.outcome === "false_positive" || value.outcome === "cancelled") {
       if (
-        value.sourceIssueStatus !== "done" &&
-        value.sourceIssueStatus !== "in_review"
+        value.sourceIssueStatus !== "complete" &&
+        value.sourceIssueStatus !== "ready_for_review"
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message:
-            "This recovery outcome requires sourceIssueStatus to be done or in_review",
+            "This recovery outcome requires sourceIssueStatus to be complete or ready_for_review",
           path: ["sourceIssueStatus"],
         });
       }
@@ -717,7 +717,7 @@ export function resolveCreateIssueStatusDefault(
     (typeof input.assigneeUserId === "string" &&
       input.assigneeUserId.length > 0);
   return {
-    status: hasAssignee ? "todo" : "backlog",
+    status: hasAssignee ? "up_next" : "inbox",
     defaulted: true,
     reason: hasAssignee
       ? "assigned_omitted_status"
@@ -952,7 +952,7 @@ export const updateIssueSchema = objectWithoutDefaults(
     onBehalfOfUserId: z.string().trim().min(1).optional().nullable(),
     reviewInteractionId: z.string().guid().optional(),
     reviewRequest: issueReviewRequestSchema.optional().nullable(),
-    requestWorkAcceptance: z.never({ error: 'Use status "done" to complete the task' }).optional(),
+    requestWorkAcceptance: z.never({ error: 'Use status "complete" to complete the task' }).optional(),
     reopen: z.boolean().optional(),
     resume: z.boolean().optional(),
     interrupt: z.boolean().optional(),

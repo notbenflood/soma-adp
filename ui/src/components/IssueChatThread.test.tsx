@@ -2040,7 +2040,7 @@ describe("IssueChatThread", () => {
 
     act(() => {
       renderIssueThread(root, {
-        issueStatus: "todo",
+        issueStatus: "up_next",
         blockedBy: [
           {
             id: "blocker-1",
@@ -2086,7 +2086,7 @@ describe("IssueChatThread", () => {
                 id: "terminal-1",
                 identifier: "PAP-2201",
                 title: "Security sign-off",
-                status: "todo",
+                status: "up_next",
                 priority: "high",
                 assigneeAgentId: "agent-2",
                 assigneeUserId: null,
@@ -2133,7 +2133,7 @@ describe("IssueChatThread", () => {
             id: "blocker-done",
             identifier: "PAP-2001",
             title: "Server work",
-            status: "done",
+            status: "complete",
             priority: "medium",
             assigneeAgentId: "agent-1",
             assigneeUserId: null,
@@ -2151,7 +2151,7 @@ describe("IssueChatThread", () => {
             id: "blocker-queued",
             identifier: "PAP-2003",
             title: "QA gate",
-            status: "todo",
+            status: "up_next",
             priority: "medium",
             assigneeAgentId: "agent-3",
             assigneeUserId: null,
@@ -2171,8 +2171,7 @@ describe("IssueChatThread", () => {
     expect(container.textContent).toContain(
       "resumes automatically when the chain is done",
     );
-    // Progress counts: 1 done, 1 running out of 3.
-    expect(container.textContent).toContain("1 of 3 done · 1 running");
+    expect(container.textContent).toContain("1 of 3 complete · 1 running");
     // Amber "Ultimately waiting on" / "blocked by the linked task" copy is gone.
     expect(container.textContent).not.toContain("Ultimately waiting on");
     expect(container.textContent).not.toContain(
@@ -2280,7 +2279,7 @@ describe("IssueChatThread", () => {
             id: "blocker-parked",
             identifier: "PAP-4002",
             title: "Parked backlog task",
-            status: "backlog",
+            status: "inbox",
             priority: "medium",
             assigneeAgentId: "agent-2",
             assigneeUserId: null,
@@ -2329,7 +2328,7 @@ describe("IssueChatThread", () => {
               id: "blocker-1",
               identifier: "PAP-5001",
               title: "Review task",
-              status: "in_review",
+              status: "ready_for_review",
               priority: "medium",
               assigneeAgentId: "agent-1",
               assigneeUserId: null,
@@ -3656,7 +3655,7 @@ describe("IssueChatThread", () => {
 
     act(() => {
       renderIssueThread(root, {
-        issueStatus: "done",
+        issueStatus: "complete",
         currentAssigneeValue: "agent:agent-1",
         onAdd: onAdd,
       });
@@ -4360,7 +4359,7 @@ describe("IssueAssigneePausedNotice", () => {
     act(() => root.unmount());
   });
 
-  it.each(["done", "cancelled"])("hides paused-agent warnings on %s tasks and restores them when reopened", (issueStatus) => {
+  it.each(["complete", "cancelled"])("hides paused-agent warnings on %s tasks and restores them when reopened", (issueStatus) => {
     const root = createRoot(container);
     const agent = pausedAgent("manual");
     const onResume = vi.fn();
@@ -4374,7 +4373,7 @@ describe("IssueAssigneePausedNotice", () => {
     expect(container.querySelector('[data-testid="issue-assignee-paused-notice"]')).not.toBeNull();
     renderNotice(issueStatus);
     expect(container.textContent).toBe("");
-    renderNotice("todo");
+    renderNotice("up_next");
     expect(container.querySelector('[data-testid="issue-assignee-paused-resume"]')).not.toBeNull();
     expect(agent.status).toBe("paused");
     expect(onResume).not.toHaveBeenCalled();

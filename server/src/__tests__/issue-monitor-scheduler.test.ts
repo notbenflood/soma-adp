@@ -152,7 +152,7 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
 
   async function seedFixture(input?: {
     agentStatus?: "active" | "paused";
-    issueStatus?: "in_progress" | "in_review";
+    issueStatus?: "in_progress" | "ready_for_review";
     monitorAttemptCount?: number;
     monitor?: Record<string, unknown>;
   }) {
@@ -407,7 +407,7 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
               monitorNextCheckAt: replacementAt, monitorWakeRequestedAt: null,
               executionPolicy: { monitor: { nextCheckAt: replacementAt.toISOString(), notes: "Replacement check", scheduledBy: "assignee" } },
             } : change === "cleared" ? { monitorNextCheckAt: null, monitorWakeRequestedAt: null, executionPolicy: null }
-              : { status: "done" })
+              : { status: "complete" })
               .where(eq(issues.id, issueId));
           }
           return result;
@@ -499,7 +499,7 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
   it("wakes a cross-agent review participant for provider quota monitors", async () => {
     const sourceRunId = randomUUID();
     const { companyId, issueId, agentId: assigneeAgentId } = await seedFixture({
-      issueStatus: "in_review",
+      issueStatus: "ready_for_review",
       monitor: { serviceName: PROVIDER_QUOTA_MONITOR_SERVICE_NAME, externalRef: sourceRunId },
     });
     const participantAgentId = randomUUID();
@@ -721,7 +721,7 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
       priority: "high",
       assigneeAdapterOverrides: null,
     });
-    expect(["todo", "in_progress"]).toContain(recoveryIssue?.status);
+    expect(["up_next", "in_progress"]).toContain(recoveryIssue?.status);
   });
 
   it("omits external monitor refs from wake payloads and activity details", async () => {

@@ -180,7 +180,7 @@ export function RunWorkspaceRecoverySurface({ run }: { run: HeartbeatRun }) {
   const resolve = useMutation({
     mutationFn: (data: {
       outcome: "restored" | "false_positive";
-      sourceIssueStatus: "todo" | "done" | "in_review";
+      sourceIssueStatus: "up_next" | "complete" | "ready_for_review";
     }) => {
       if (!issueId || !recoveryAction) throw new Error("No recovery action to resolve.");
       return issuesApi.resolveRecoveryAction(issueId, {
@@ -229,20 +229,20 @@ export function RunWorkspaceRecoverySurface({ run }: { run: HeartbeatRun }) {
   const handleResolve = useCallback(
     (outcome: RecoveryResolveOutcome) => {
       switch (outcome) {
-        case "todo":
-          void resolve.mutateAsync({ outcome: "restored", sourceIssueStatus: "todo" });
+        case "up_next":
+          void resolve.mutateAsync({ outcome: "restored", sourceIssueStatus: "up_next" });
           return;
-        case "done":
-          void resolve.mutateAsync({ outcome: "restored", sourceIssueStatus: "done" });
+        case "complete":
+          void resolve.mutateAsync({ outcome: "restored", sourceIssueStatus: "complete" });
           return;
-        case "in_review":
-          void resolve.mutateAsync({ outcome: "restored", sourceIssueStatus: "in_review" });
+        case "ready_for_review":
+          void resolve.mutateAsync({ outcome: "restored", sourceIssueStatus: "ready_for_review" });
           return;
-        case "false_positive_done":
-          void resolve.mutateAsync({ outcome: "false_positive", sourceIssueStatus: "done" });
+        case "false_positive_complete":
+          void resolve.mutateAsync({ outcome: "false_positive", sourceIssueStatus: "complete" });
           return;
-        case "false_positive_in_review":
-          void resolve.mutateAsync({ outcome: "false_positive", sourceIssueStatus: "in_review" });
+        case "false_positive_ready_for_review":
+          void resolve.mutateAsync({ outcome: "false_positive", sourceIssueStatus: "ready_for_review" });
           return;
       }
     },

@@ -226,7 +226,7 @@ describe("reconstruction after confirmed native workspace loss", () => {
     if (kind === "coordinator") await db.update(nativeRunFinalizations).set({ leaseOwner: "other-worker" }).where(eq(nativeRunFinalizations.runId, f.runId));
     if (kind === "copyback") await db.update(heartbeatRuns).set({ runnerProfileJson: { nativeWorkspaceFinalizationOwner: { token: "other-worker" } } }).where(eq(heartbeatRuns.id, f.runId));
     if (kind === "newer") await db.insert(heartbeatRuns).values({ companyId: f.companyId, agentId: f.agentId, contextSnapshot: { issueId: f.issueId }, status: "succeeded" });
-    if (kind === "status") await db.update(issues).set({ status: "done" }).where(eq(issues.id, f.issueId));
+    if (kind === "status") await db.update(issues).set({ status: "complete" }).where(eq(issues.id, f.issueId));
     if (kind === "execution") await db.update(issues).set({ executionRunId: f.runId }).where(eq(issues.id, f.issueId));
     if (kind === "checkout") await db.update(issues).set({ checkoutRunId: f.runId }).where(eq(issues.id, f.issueId));
     if (kind === "version") f.request.expectedStatusVersion += 1;
@@ -396,7 +396,7 @@ describe("reconstruction after confirmed native workspace loss", () => {
       if (blockAfterClaim) expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0].status).toBe("blocked");
     } finally {
       if (blockAfterClaim) await db.execute(sql`drop trigger block_retry_after_claim on heartbeat_runs; drop function block_retry_after_claim()`);
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, f.issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, f.issueId));
     }
   }, 30_000);
   it.each([false, true])("runs the assembled heartbeat without overwriting a block after claim: %s", async blockAfterClaim => {
@@ -437,7 +437,7 @@ describe("reconstruction after confirmed native workspace loss", () => {
       } else expect(current.status).toBe("succeeded");
     } finally {
       if (blockAfterClaim) await db.execute(sql`drop trigger block_reconstruction_after_claim on heartbeat_runs; drop function block_reconstruction_after_claim()`);
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, f.issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, f.issueId));
     }
   }, 30_000);
 });

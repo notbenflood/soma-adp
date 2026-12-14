@@ -1,3 +1,4 @@
+import { issueStatusLabel } from "./issue-status";
 import type { Agent } from "@soma-adp/shared";
 import type { CompanyUserProfile } from "./company-members";
 import { formatReviewPolicyValue } from "./review-policy";
@@ -350,14 +351,18 @@ function formatAcceptedPlanDecompositionDetail(details: ActivityDetails): string
   return summary;
 }
 
+function asTaskStatusLabel(value: unknown): string | null {
+  return typeof value === "string" && value ? issueStatusLabel(value) : null;
+}
+
 function formatIssueUpdatedVerb(details: ActivityDetails): string | null {
   if (!details) return null;
   const previous = asRecord(details._previous) ?? {};
-  if (details.status !== undefined) {
-    const from = previous.status;
-    const to = humanizeValue(details.status === "in_review" && details.externalConversationState === "waiting" ? "idle" : details.status);
+  if (typeof details.status === "string") {
+    const from = asTaskStatusLabel(previous.status ?? details.previousStatus);
+    const to = issueStatusLabel(details.status);
     return from
-      ? `changed status from ${humanizeValue(from)} to ${to} on`
+      ? `changed status from ${from} to ${to} on`
       : `changed status to ${to} on`;
   }
   if (details.priority !== undefined) {
@@ -387,12 +392,12 @@ function formatIssueUpdatedAction(details: ActivityDetails, options: ActivityFor
   const previous = asRecord(details._previous) ?? {};
   const parts: string[] = [];
 
-  if (details.status !== undefined) {
-    const from = previous.status;
-    const to = humanizeValue(details.status === "in_review" && details.externalConversationState === "waiting" ? "idle" : details.status);
+  if (typeof details.status === "string") {
+    const from = asTaskStatusLabel(previous.status ?? details.previousStatus);
+    const to = issueStatusLabel(details.status);
     parts.push(
       from
-        ? `changed the status from ${humanizeValue(from)} to ${to}`
+        ? `changed the status from ${from} to ${to}`
         : `changed the status to ${to}`,
     );
   }

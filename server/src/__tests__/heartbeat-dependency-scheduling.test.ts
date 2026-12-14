@@ -209,7 +209,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       ));
       await db.insert(issueComments).values({ companyId, issueId, authorAgentId: agentId,
         authorType: "agent", createdByRunId: run!.id, body: "Reviewed and delivered the revised ZIP." });
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
       return { exitCode: 0, signal: null, timedOut: false, errorMessage: null,
         summary: "Reviewed and delivered the revised ZIP.", provider: "test", model: "test-model" };
     });
@@ -221,9 +221,9 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       status: "active", adapterType: "codex_local", adapterConfig: {}, permissions: {},
       runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } } });
     await db.insert(issues).values([
-      { id: issueId, companyId, title: "Deliver the revised ZIP", status: "todo",
+      { id: issueId, companyId, title: "Deliver the revised ZIP", status: "up_next",
         assigneeAgentId: agentId, responsibleUserId: "responsible-user" },
-      { id: childId, companyId, parentId: issueId, title: "Revise the ZIP", status: "done",
+      { id: childId, companyId, parentId: issueId, title: "Revise the ZIP", status: "complete",
         responsibleUserId: "responsible-user" },
     ]);
     try {
@@ -282,7 +282,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
         summary: "The repository is staged; continue on the saved admission.", provider: "test", model: "test-model" };
     });
     mockAdapterExecute.mockImplementationOnce(async () => {
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
       return { exitCode: 0, signal: null, timedOut: false, errorMessage: null,
         summary: "Verified and delivered the prepared repository.", provider: "test", model: "test-model" };
     });
@@ -292,7 +292,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user", status: "active", membershipRole: "member" });
     await db.insert(agents).values({ id: agentId, companyId, name: "Repository worker", role: "worker", status: "active",
       adapterType: "codex_local", adapterConfig: {}, permissions: {}, runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } } });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Continue repository verification", status: "todo",
+    await db.insert(issues).values({ id: issueId, companyId, title: "Continue repository verification", status: "up_next",
       assigneeAgentId: agentId, responsibleUserId: "responsible-user" });
     try {
       const predecessor = await heartbeat.wakeup(agentId, { source: "assignment", triggerDetail: "system", reason: "issue_assigned",
@@ -446,9 +446,9 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user", status: "active", membershipRole: "member" });
     await db.insert(agents).values({ id: agentId, companyId, name: "Lead", role: "worker", status: "active", adapterType: "codex_local",
       adapterConfig: {}, runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } }, permissions: {} });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Parent", status: kind === "cancelled" ? "cancelled" : "done",
+    await db.insert(issues).values({ id: issueId, companyId, title: "Parent", status: kind === "cancelled" ? "cancelled" : "complete",
       originKind: kind === "ordinary" ? "manual" : "onboarding_first_task", assigneeAgentId: agentId, responsibleUserId: "responsible-user" });
-    await db.insert(issues).values({ id: childId, companyId, title: "Saved result", parentId: issueId, status: "done", assigneeAgentId: agentId });
+    await db.insert(issues).values({ id: childId, companyId, title: "Saved result", parentId: issueId, status: "complete", assigneeAgentId: agentId });
     await db.insert(agentWakeupRequests).values({ companyId, agentId, source: "automation", triggerDetail: "system", reason: "issue_children_completed",
       requestedByActorType: "system", requestedByActorId: "native-status-committer", idempotencyKey: `onboarding-completed:${issueId}`,
       payload: { issueId, _paperclipWakeContext: { issueId, completedChildIssueId: childId, onboardingCompletion: true } } });
@@ -461,11 +461,11 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       expect({ status: runs[0].status, errorCode: runs[0].errorCode, error: runs[0].error })
         .toEqual({ status: "succeeded", errorCode: null, error: null });
       expect(runs[0].contextSnapshot).toMatchObject({
-        onboardingCompletion: true, chatCompletionUpdates: [expect.objectContaining({ id: childId, status: "done" })],
+        onboardingCompletion: true, chatCompletionUpdates: [expect.objectContaining({ id: childId, status: "complete" })],
       });
       expect(mockAdapterExecute).toHaveBeenCalledOnce();
     }
-    expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0].status).toBe(kind === "cancelled" ? "cancelled" : "done");
+    expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0].status).toBe(kind === "cancelled" ? "cancelled" : "complete");
   });
 
   it("coalesces the native intent when dispatch admission defers behind an active issue run", async () => {
@@ -599,7 +599,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
         id: blockerId,
         companyId,
         title: "Mission 0",
-        status: "todo",
+        status: "up_next",
         priority: "high",
         responsibleUserId: "responsible-user",
       },
@@ -607,7 +607,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
         id: blockedIssueId,
         companyId,
         title: "Mission 2",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: agentId,
         responsibleUserId: "responsible-user",
@@ -616,7 +616,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
         id: readyIssueId,
         companyId,
         title: "Mission 1",
-        status: "todo",
+        status: "up_next",
         priority: "critical",
         assigneeAgentId: agentId,
         responsibleUserId: "responsible-user",
@@ -764,7 +764,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
 
     await db
       .update(issues)
-      .set({ status: "done", updatedAt: new Date() })
+      .set({ status: "complete", updatedAt: new Date() })
       .where(eq(issues.id, blockerId));
 
     const promotedWake = await heartbeat.wakeup(agentId, {
@@ -866,7 +866,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
         id: blockerId,
         companyId,
         title: "Completed prerequisite",
-        status: "done",
+        status: "complete",
         priority: "medium",
       },
       {
@@ -989,7 +989,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
         id: firstIssueId,
         companyId,
         title: "First assignment",
-        status: "todo",
+        status: "up_next",
         priority: "high",
         assigneeAgentId: agentId,
         responsibleUserId: "responsible-user",
@@ -998,7 +998,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
         id: secondIssueId,
         companyId,
         title: "Second assignment",
-        status: "todo",
+        status: "up_next",
         priority: "high",
         assigneeAgentId: agentId,
         responsibleUserId: "responsible-user",
@@ -1144,7 +1144,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
         id: readyIssueId,
         companyId,
         title: "Ready QA task",
-        status: "todo",
+        status: "up_next",
         priority: "low",
         assigneeAgentId: agentId,
         responsibleUserId: "responsible-user",
@@ -1328,7 +1328,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
         id: rootIssueId,
         companyId,
         title: "Paused root",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: agentId,
         responsibleUserId: "responsible-user",
@@ -1338,7 +1338,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
         companyId,
         parentId: index === 0 ? rootIssueId : issueChain[index - 1],
         title: `Paused desc ${index + 1}`,
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: agentId,
         responsibleUserId: "responsible-user",
@@ -1460,7 +1460,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       id: rootIssueId,
       companyId,
       title: "Paused root",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: agentId,
       responsibleUserId: "responsible-user",
@@ -1541,7 +1541,7 @@ describeEmbeddedPostgres("heartbeat dependency-aware queued run selection", () =
       { id: parentId, companyId, title: "Parent", status: "blocked", assigneeAgentId: parentOwnerId, responsibleUserId: "responsible-user" },
       { id: childId, companyId, title: "Child", status: "in_progress", parentId, assigneeAgentId: workerId,
         responsibleUserId: "responsible-user", visibility: "private" },
-      { id: unrelatedId, companyId, title: "Unrelated root", status: "todo", assigneeAgentId: agentId, responsibleUserId: "responsible-user" },
+      { id: unrelatedId, companyId, title: "Unrelated root", status: "up_next", assigneeAgentId: agentId, responsibleUserId: "responsible-user" },
     ]);
     const [comment] = await db.insert(issueComments).values({ companyId, issueId: parentId, authorType: "system", body: "Child returned." }).returning();
     await db.insert(heartbeatRuns).values({ id: sourceRunId, companyId, agentId: workerId, scopeKind: "issue", issueId: childId,

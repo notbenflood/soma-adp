@@ -109,7 +109,7 @@ function createSystemEvent(overrides: Partial<IssueTimelineEvent>): IssueTimelin
     actorType: "system",
     actorId: "paperclip",
     statusChange: {
-      from: "todo",
+      from: "up_next",
       to: "in_progress",
     },
     ...overrides,
@@ -247,7 +247,7 @@ const commentTimelineEvents: IssueTimelineEvent[] = [
     actorType: "system",
     actorId: "paperclip",
     statusChange: {
-      from: "todo",
+      from: "up_next",
       to: "in_progress",
     },
   }),
@@ -444,7 +444,7 @@ const issueTimelineEvents: IssueTimelineEvent[] = [
     actorType: "system",
     actorId: "paperclip",
     statusChange: {
-      from: "todo",
+      from: "up_next",
       to: "in_progress",
     },
   }),
@@ -862,7 +862,7 @@ function IssueThreadNoticeReview() {
               liveRuns={[]}
               companyId={companyId}
               projectId={projectId}
-              issueStatus="done"
+              issueStatus="complete"
               successfulRunHandoff={{
                 state: "resolved",
                 required: false,

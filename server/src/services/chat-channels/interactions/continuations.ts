@@ -164,7 +164,7 @@ export function createChatInteractionContinuations(db: Db, options: InteractionC
         currentInteraction.kind !== payload.interactionKind ||
         currentInteraction.status !== payload.interactionStatus ||
         currentIssue.assigneeAgentId !== payload.agentId ||
-        currentIssue.status === "done" ||
+        currentIssue.status === "complete" ||
         currentIssue.status === "cancelled"
       ) {
         await db

@@ -213,7 +213,7 @@ describeEmbeddedPostgres("heartbeat teardown terminalizes the run before releasi
   }
 
   it("closes a warm native session before destroying its terminal lease", async () => {
-    const { companyId, agentId, runId } = await seed({ issueStatus: "done", runStatus: "running" });
+    const { companyId, agentId, runId } = await seed({ issueStatus: "complete", runStatus: "running" });
     const observed = await runTeardownSequenceObservingRelease({
       runId,
       companyId,
@@ -225,7 +225,7 @@ describeEmbeddedPostgres("heartbeat teardown terminalizes the run before releasi
     expect(observed.releaseCallCount).toBe(1);
   });
 
-  it.each(["in_review", "done"])(
+  it.each(["ready_for_review", "complete"])(
     "preserves an authentication-blocked native run and lease despite issue status %s",
     async (issueStatus) => {
       const { companyId, agentId, runId, issueId } = await seed({
@@ -256,7 +256,7 @@ describeEmbeddedPostgres("heartbeat teardown terminalizes the run before releasi
 
   it("revalidates a stale pre-hold snapshot at the terminalization write", async () => {
     const { runId, issueId, run } = await seed({
-      issueStatus: "done",
+      issueStatus: "complete",
       runStatus: "running",
     });
     await db
@@ -285,7 +285,7 @@ describeEmbeddedPostgres("heartbeat teardown terminalizes the run before releasi
   });
 
   it("does not destroy a terminal lease while its warm native session is busy", async () => {
-    const { companyId, agentId, runId } = await seed({ issueStatus: "done", runStatus: "running" });
+    const { companyId, agentId, runId } = await seed({ issueStatus: "complete", runStatus: "running" });
     const releaseRunLeases = vi.fn(async () => []);
     const heartbeat = heartbeatService(db, {
       environmentRuntime: { releaseRunLeases } as unknown as HeartbeatEnvironmentRuntime,
@@ -307,7 +307,7 @@ describeEmbeddedPostgres("heartbeat teardown terminalizes the run before releasi
     "uses the durable %s outcome when recovered workspace cleanup requests warm retention",
     async (status) => {
       const { companyId, agentId, issueId, runId } = await seed({
-        issueStatus: status === "succeeded" ? "done" : "blocked",
+        issueStatus: status === "succeeded" ? "complete" : "blocked",
         runStatus: status,
       });
       await db.update(heartbeatRuns).set({
@@ -358,7 +358,7 @@ describeEmbeddedPostgres("heartbeat teardown terminalizes the run before releasi
   });
 
   it("terminalizes a running run to succeeded before release when the issue reached done", async () => {
-    const { companyId, agentId, issueId, runId } = await seed({ issueStatus: "done", runStatus: "running" });
+    const { companyId, agentId, issueId, runId } = await seed({ issueStatus: "complete", runStatus: "running" });
 
     const observed = await runTeardownSequenceObservingRelease({ runId, companyId, agentId });
 
@@ -380,7 +380,7 @@ describeEmbeddedPostgres("heartbeat teardown terminalizes the run before releasi
       .from(issues)
       .where(eq(issues.id, issueId))
       .then((rows) => rows[0]?.status);
-    expect(issueStatus).toBe("done");
+    expect(issueStatus).toBe("complete");
 
     const event = await db
       .select({ message: heartbeatRunEvents.message, payload: heartbeatRunEvents.payload })
@@ -429,7 +429,7 @@ describeEmbeddedPostgres("heartbeat teardown terminalizes the run before releasi
   it("threads an already-terminal run's status through unchanged and writes no new event", async () => {
     // When another path already made the run terminal, terminalize is a no-op, so
     // release still observes that authoritative terminal status.
-    const { companyId, agentId, runId } = await seed({ issueStatus: "done", runStatus: "failed" });
+    const { companyId, agentId, runId } = await seed({ issueStatus: "complete", runStatus: "failed" });
 
     const observed = await runTeardownSequenceObservingRelease({ runId, companyId, agentId });
 

@@ -2,7 +2,7 @@ import type { Issue, IssueThreadInteraction } from "@soma-adp/shared";
 
 /** A pending historical question alone never means execution needs the viewer. */
 export function taskNeedsViewerDecision(issue: Issue | undefined, interactions: IssueThreadInteraction[], viewerId: string | null): boolean {
-  if (!issue || !["blocked", "in_review"].includes(issue.status)) return false;
+  if (!issue || !["blocked", "ready_for_review"].includes(issue.status)) return false;
   const pendingForViewer = (id: string, requireHumanPolicy: boolean) => interactions.some((interaction) =>
     interaction.id === id && interaction.status === "pending" && !interaction.addresseeAgentId
     && (!interaction.addresseeUserId || interaction.addresseeUserId === viewerId)
@@ -10,7 +10,7 @@ export function taskNeedsViewerDecision(issue: Issue | undefined, interactions: 
 
   // Detail reads supply maintained review paths, not the inbox-only projection.
   // Match the path's concrete ref; unrelated unanswered questions remain history.
-  if (issue.status === "in_review" && issue.reviewAttention?.state === "covered") {
+  if (issue.status === "ready_for_review" && issue.reviewAttention?.state === "covered") {
     const needsViewer = issue.reviewAttention.paths.some((path) => {
       if (path.kind === "interaction") return Boolean(path.ref && pendingForViewer(path.ref, true));
       if (path.kind === "human_reviewer") return Boolean(viewerId && path.ref === viewerId);

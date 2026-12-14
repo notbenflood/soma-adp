@@ -237,7 +237,7 @@ describe("PaperclipControlPlanePort conformance", () => {
       id: governanceIssueId,
       companyId: identity.companyId,
       title: "Respect pending governance",
-      status: "in_review",
+      status: "ready_for_review",
       workMode: "standard",
     });
     await db.insert(completionContracts).values({
@@ -1085,7 +1085,7 @@ describe("PaperclipControlPlanePort conformance", () => {
       finalizeNativeRun({ db, runId: taskRunId, workspaceFinalizeStatus: "succeeded" }),
     ]);
     await expect(db.select().from(issues).where(eq(issues.id, taskIssueId))).resolves.toEqual([
-      expect.objectContaining({ status: "in_review", statusVersion: 1, assigneeAgentId: identity.agentId }),
+      expect.objectContaining({ status: "ready_for_review", statusVersion: 1, assigneeAgentId: identity.agentId }),
     ]);
     await expect(db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, taskIssueId)))
       .resolves.toHaveLength(0);
@@ -1121,7 +1121,7 @@ describe("PaperclipControlPlanePort conformance", () => {
     });
     await finalizeNativeRun({ db, runId: followUpRunId, workspaceFinalizeStatus: "succeeded", projectRunStatus: true });
     await expect(db.select().from(issues).where(eq(issues.id, taskIssueId))).resolves.toMatchObject([
-      { status: "in_review", assigneeAgentId: identity.agentId },
+      { status: "ready_for_review", assigneeAgentId: identity.agentId },
     ]);
     await expect(db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, taskIssueId)))
       .resolves.toHaveLength(0);
@@ -1309,10 +1309,10 @@ describe("PaperclipControlPlanePort conformance", () => {
     });
     await finalizeNativeRun({ db, runId: governanceRunId, workspaceFinalizeStatus: "succeeded" });
     await expect(db.select().from(issues).where(eq(issues.id, governanceIssueId))).resolves.toEqual([
-      expect.objectContaining({ status: "in_review" }),
+      expect.objectContaining({ status: "ready_for_review" }),
     ]);
     await expect(db.select().from(statusDecisions).where(eq(statusDecisions.issueId, governanceIssueId))).resolves.toEqual([
-      expect.objectContaining({ toStatus: "in_review", reasonCode: "governed_gate_pending" }),
+      expect.objectContaining({ toStatus: "ready_for_review", reasonCode: "governed_gate_pending" }),
     ]);
   });
 
@@ -1531,7 +1531,7 @@ describe("PaperclipControlPlanePort conformance", () => {
     )).rejects.toThrow("no longer current");
     await db.update(issues).set({ statusVersion: 1 }).where(eq(issues.id, issueId));
 
-    const reviewIssue = { id: issueId, companyId: identity.companyId, projectId: null, goalId: null, status: "in_review" as const };
+    const reviewIssue = { id: issueId, companyId: identity.companyId, projectId: null, goalId: null, status: "ready_for_review" as const };
     const rejectUnboundReview = async (runId?: string) => issueThreadInteractionService(db).acceptInteraction(
       reviewIssue, agentReview.id, {}, { agentId: reviewerAgentId, ...(runId ? { runId } : {}) },
     );
@@ -1552,7 +1552,7 @@ describe("PaperclipControlPlanePort conformance", () => {
     await db.update(heartbeatRuns).set({ status: "running" }).where(eq(heartbeatRuns.id, reviewRunId));
 
     await expect(db.select().from(issues).where(eq(issues.id, issueId))).resolves.toEqual([
-      expect.objectContaining({ status: "in_review", statusVersion: 1, assigneeAgentId: identity.agentId }),
+      expect.objectContaining({ status: "ready_for_review", statusVersion: 1, assigneeAgentId: identity.agentId }),
     ]);
     const [reviewInteraction] = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, issueId));
     expect(reviewInteraction).toMatchObject({
@@ -1567,23 +1567,23 @@ describe("PaperclipControlPlanePort conformance", () => {
     );
 
     await issueThreadInteractionService(db).acceptInteraction(
-      { id: issueId, companyId: identity.companyId, projectId: null, goalId: null, status: "in_review" },
+      { id: issueId, companyId: identity.companyId, projectId: null, goalId: null, status: "ready_for_review" },
       reviewInteraction!.id,
       {},
       { userId: "reviewer-24" },
     );
     await expect(db.select().from(issues).where(eq(issues.id, issueId))).resolves.toEqual([
-      expect.objectContaining({ status: "in_review" }),
+      expect.objectContaining({ status: "ready_for_review" }),
     ]);
     const remaining = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, issueId));
     expect(remaining).toHaveLength(2);
     const secondReview = remaining.find((entry) => entry.status === "pending")!;
     await issueThreadInteractionService(db).acceptInteraction(
-      { id: issueId, companyId: identity.companyId, projectId: null, goalId: null, status: "in_review" },
+      { id: issueId, companyId: identity.companyId, projectId: null, goalId: null, status: "ready_for_review" },
       secondReview.id, {}, { agentId: reviewerAgentId, runId: reviewRunId },
     );
     await expect(db.select().from(issues).where(eq(issues.id, issueId))).resolves.toEqual([
-      expect.objectContaining({ status: "done" }),
+      expect.objectContaining({ status: "complete" }),
     ]);
     await expect(nativeCompletionFeedback(db, reviewRunId, CONTROL_PLANE_CONFORMANCE_RESULT))
       .resolves.toContain("recorded review decision controls task completion");
@@ -1615,7 +1615,7 @@ describe("PaperclipControlPlanePort conformance", () => {
     });
     const expectedChildReview = {
       id: agentReview.id, kind: "native_completion_review", status: "accepted",
-      result: { childTaskId: issueId, childTaskStatus: "done", reviewerAgentId,
+      result: { childTaskId: issueId, childTaskStatus: "complete", reviewerAgentId,
         reviewerRunId: reviewRunId, sourceRunId: runId },
     };
     await expect(parentAuthority.execute({ tool: "get_task_context", callId: "review-parent-context", arguments: {} }))
@@ -1660,7 +1660,7 @@ describe("PaperclipControlPlanePort conformance", () => {
       .not.toContainEqual(expect.objectContaining({ id: agentReview.id }));
     await db.update(issueThreadInteractions).set({ status: "accepted" }).where(eq(issueThreadInteractions.id, agentReview.id));
 
-    await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, issueId));
     const newRevision = "review-round-two";
     const reviews = [];
     for (const key of ["one", "two"]) {
@@ -1679,12 +1679,12 @@ describe("PaperclipControlPlanePort conformance", () => {
     );
     // Even if another actor puts the task back in review, a declined decision
     // in the same review round must not be erased by another reviewer's approval.
-    await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, issueId));
     await issueThreadInteractionService(db).acceptInteraction(
-      { id: issueId, companyId: identity.companyId, projectId: null, goalId: null, status: "in_review" },
+      { id: issueId, companyId: identity.companyId, projectId: null, goalId: null, status: "ready_for_review" },
       reviews[1]!.id, {}, { userId: "reviewer-24" },
     );
-    expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]!.status).toBe("in_review");
+    expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]!.status).toBe("ready_for_review");
     await db.update(heartbeatRuns).set({ wakeupRequestId: null }).where(eq(heartbeatRuns.id, reviewRunId));
 
   });
@@ -1790,7 +1790,7 @@ describe("PaperclipControlPlanePort conformance", () => {
         .set({ contextSnapshot: { issueId, nativeStatusWakeIntentId: intentId } })
         .where(eq(heartbeatRuns.id, runId));
     }
-    const expectedStatus = pendingDelivery ? "in_progress" : "in_review";
+    const expectedStatus = pendingDelivery ? "in_progress" : "ready_for_review";
     const expectedReason = pendingDelivery ? "native_child_completion_pending" : "task_result_ready_for_review";
     await finalizeNativeRun({ db, runId, workspaceFinalizeStatus: "succeeded", projectRunStatus: true });
 
@@ -1912,7 +1912,7 @@ describe("PaperclipControlPlanePort conformance", () => {
       });
       expect(await childCompletion).toBeNull();
       expect(await parentCompletion).toBeNull();
-      expect((await db.select().from(issues).where(eq(issues.id, child.issueId)))[0]!.status).toBe("in_review");
+      expect((await db.select().from(issues).where(eq(issues.id, child.issueId)))[0]!.status).toBe("ready_for_review");
       expect((await db.select().from(issues).where(eq(issues.id, parent.issueId)))[0]!.status).toBe("in_progress");
       expect(await db.select().from(statusDecisions).where(eq(statusDecisions.issueId, parent.issueId)))
         .toEqual([expect.objectContaining({ reasonCode: "native_child_completion_pending" })]);
@@ -2038,7 +2038,7 @@ describe("PaperclipControlPlanePort conformance", () => {
       });
       await finalizeNativeRun({ db, runId, workspaceFinalizeStatus: "succeeded" });
       const [completedChild] = await db.select().from(issues).where(eq(issues.id, childIssueId));
-      const resultStatus = originKind === "manual" ? "in_review" : "done";
+      const resultStatus = originKind === "manual" ? "ready_for_review" : "complete";
       expect(completedChild).toMatchObject({ status: resultStatus, statusVersion: revision === 1 ? 1 : 3 });
 
       const parentWakes = await db.select().from(agentWakeupRequests)
@@ -2093,7 +2093,7 @@ describe("PaperclipControlPlanePort conformance", () => {
       id: issueId,
       companyId: identity.companyId,
       title: "Rejected native completion review",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: identity.agentId,
       responsibleUserId: "reviewer-25",
       workMode: "standard",
@@ -2119,7 +2119,7 @@ describe("PaperclipControlPlanePort conformance", () => {
     }).returning();
 
     const rejected = await issueThreadInteractionService(db).rejectInteraction(
-      { id: issueId, companyId: identity.companyId, status: "in_review" },
+      { id: issueId, companyId: identity.companyId, status: "ready_for_review" },
       interaction!.id,
       { reason: "Add the missing external verification." },
       { userId: "reviewer-25" },
@@ -2130,7 +2130,7 @@ describe("PaperclipControlPlanePort conformance", () => {
       result: { outcome: "rejected", reason: "Add the missing external verification." },
     });
     await expect(db.select().from(issues).where(eq(issues.id, issueId))).resolves.toEqual([
-      expect.objectContaining({ status: "todo", assigneeAgentId: identity.agentId }),
+      expect.objectContaining({ status: "up_next", assigneeAgentId: identity.agentId }),
     ]);
   });
 

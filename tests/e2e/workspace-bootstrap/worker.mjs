@@ -36,5 +36,5 @@ const repo = path.join(process.cwd(), ".paperclip-repositories", repositories.fi
 assert.equal(await readFile(path.join(repo, "README.md"), "utf8"), "Existing uncommitted work\n");
 await assert.rejects(access(path.join(repo, "private.secret")));
 await writeFile(path.join(repo, "recovery-proof.txt"), "Workspace recovered; existing work preserved; private files excluded.\n", { flag: "wx" });
-await api(`/issues/${issueId}`, "PATCH", { status: "done", comment: "Workspace recovered automatically. I read the preserved uncommitted work, verified private files were excluded, and wrote recovery-proof.txt exactly once." });
+await api(`/issues/${issueId}`, "PATCH", { status: "complete", comment: "Workspace recovered automatically. I read the preserved uncommitted work, verified private files were excluded, and wrote recovery-proof.txt exactly once." });
 console.log("Workspace recovery verification complete.");

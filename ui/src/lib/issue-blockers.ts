@@ -1,6 +1,6 @@
 import type { IssueRelationIssueSummary } from "@soma-adp/shared";
 
-export type WaitingBlockerStatus = "done" | "running" | "queued";
+export type WaitingBlockerStatus = "complete" | "cancelled" | "failed" | "running" | "queued";
 
 export interface WaitingBlockerStep {
   blocker: IssueRelationIssueSummary;
@@ -11,13 +11,15 @@ export function classifyWaitingBlocker(
   blocker: IssueRelationIssueSummary,
   liveIssueIds: ReadonlySet<string>,
 ): WaitingBlockerStatus {
-  if (blocker.status === "done" || blocker.status === "cancelled") return "done";
+  if (blocker.status === "complete" || blocker.status === "cancelled" || blocker.status === "failed") return blocker.status;
   if (liveIssueIds.has(blocker.id)) return "running";
   return "queued";
 }
 
 const WAITING_BLOCKER_RANK: Record<WaitingBlockerStatus, number> = {
-  done: 0,
+  complete: 0,
+  cancelled: 0,
+  failed: 0,
   running: 1,
   queued: 2,
 };
@@ -45,7 +47,7 @@ export function orderWaitingBlockers(
 }
 
 export function isAssignedBacklogBlocker(blocker: IssueRelationIssueSummary): boolean {
-  return blocker.status === "backlog" && Boolean(blocker.assigneeAgentId);
+  return blocker.status === "inbox" && Boolean(blocker.assigneeAgentId);
 }
 
 export function hasAssignedBacklogBlocker(

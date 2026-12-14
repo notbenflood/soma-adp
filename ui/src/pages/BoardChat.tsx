@@ -297,7 +297,7 @@ export function BoardChat() {
       return;
     }
     const boardIssue = issues.find(
-      (i) => i.title === "Board Operations" && i.status !== "done" && i.status !== "cancelled",
+      (i) => i.title === "Board Operations" && i.status !== "complete" && i.status !== "cancelled",
     );
     setBoardIssueId(boardIssue?.id ?? null);
   }, [issues]);

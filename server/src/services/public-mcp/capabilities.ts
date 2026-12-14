@@ -111,7 +111,7 @@ export const publicMcpCapabilities: Capability[] = [
     run: async (p, a, api, origin) => {
       const result = await api(p, "POST", `/companies/${a.companyId}/issues`, {
         title: a.title, description: a.description, assigneeAgentId: a.assigneeAgentId,
-        ...(a.projectId ? { projectId: a.projectId } : {}), status: "todo",
+        ...(a.projectId ? { projectId: a.projectId } : {}), status: "up_next",
         idempotencyKey: `mcp:${hashMcpSecret(p.grant.companyId + ":" + p.grant.userId)}:${a.requestId}`,
       });
       return { task: pick(result, taskFields), url: origin + "/" + pathId(p.company.issuePrefix) + "/issues/" + pathId(object(result).identifier ?? object(result).id),

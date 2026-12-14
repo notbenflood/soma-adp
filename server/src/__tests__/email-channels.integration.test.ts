@@ -478,7 +478,7 @@ describe("AgentMail durable email pipeline", () => {
     expect(f.sends[0].path).toContain("fast-email/reply");
     const [receipt] = await db.select().from(issueComments).where(and(eq(issueComments.issueId, job.issueId!), eq(issueComments.origin, "fast_response")));
     expect(receipt).toMatchObject({ authorAgentId: f.agentId, createdByRunId: null });
-    expect((await issueService(db).getById(job.issueId!))?.status).not.toBe("done");
+    expect((await issueService(db).getById(job.issueId!))?.status).not.toBe("complete");
   });
 
   it("admits signed webhooks through the durable queue and rejects a valid signature for another inbox", async () => {
@@ -614,9 +614,9 @@ describe("AgentMail durable email pipeline", () => {
     ).toHaveLength(2);
     await f.receive(old);
     expect(f.wakeup).toHaveBeenCalledTimes(1);
-    await issueService(db).update(c.issueId, { status: "done" });
+    await issueService(db).update(c.issueId, { status: "complete" });
     await f.receive(f.message("reply", "thread"));
-    expect((await issueService(db).getById(c.issueId))?.status).toBe("todo");
+    expect((await issueService(db).getById(c.issueId))?.status).toBe("up_next");
     await issueService(db).update(c.issueId, { status: "cancelled" });
     await f.receive(f.message("cancelled-reply", "thread"));
     expect(f.wakeup).toHaveBeenCalledTimes(2);
@@ -649,7 +649,7 @@ describe("AgentMail durable email pipeline", () => {
     const f = await fixture();
     const parent = await issueService(db).create(f.companyId, {
       title: "Parent",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: f.agentId,
     });
     const input = emailSendSchema.parse({
@@ -729,7 +729,7 @@ describe("AgentMail durable email pipeline", () => {
     const input = emailSendSchema.parse({ endpointId: f.endpointId, parentIssueId: binding.issueId,
       to: ["recipient@example.test"], subject: "Stored attachment", text: "Context attached",
       attachmentIds: [attachmentId], idempotencyKey: randomUUID() });
-    const wrongTask = await issueService(db).create(f.companyId, { title: "Other task", status: "todo", assigneeAgentId: f.agentId });
+    const wrongTask = await issueService(db).create(f.companyId, { title: "Other task", status: "up_next", assigneeAgentId: f.agentId });
     await expect(f.service.queueSend(f.companyId, { ...input, parentIssueId: wrongTask.id }, { userId: "email-board" }))
       .rejects.toThrow("attachments must belong to the source task");
     const queued = await f.service.queueSend(f.companyId, input, { userId: "email-board" });
@@ -748,7 +748,7 @@ describe("AgentMail durable email pipeline", () => {
     f.setSendError(503);
     const parent = await issueService(db).create(f.companyId, {
       title: "Parent",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: f.agentId,
     });
     const input = emailSendSchema.parse({
@@ -787,7 +787,7 @@ describe("AgentMail durable email pipeline", () => {
     const f = await fixture();
     const parent = await issueService(db).create(f.companyId, {
       title: "Parent",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: f.agentId,
     });
     const input = emailSendSchema.parse({
@@ -828,7 +828,7 @@ describe("AgentMail durable email pipeline", () => {
     const f = await fixture();
     const parent = await issueService(db).create(f.companyId, {
       title: "Parent",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: f.agentId,
     });
     const input = emailSendSchema.parse({
@@ -903,7 +903,7 @@ describe("AgentMail durable email pipeline", () => {
     services.push(second);
     const parent = await issueService(db).create(f.companyId, {
       title: "Parent",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: f.agentId,
     });
     const input = emailSendSchema.parse({
@@ -1495,10 +1495,10 @@ describe("AgentMail durable email pipeline", () => {
       .send({
         actionId: recovery.id,
         outcome: "restored",
-        sourceIssueStatus: "todo",
+        sourceIssueStatus: "up_next",
       });
     expect(result.status).toBe(200);
-    expect(result.body.issue.status).toBe("todo");
+    expect(result.body.issue.status).toBe("up_next");
     expect(result.body.recoveryAction.status).toBe("resolved");
   });
 
@@ -1565,7 +1565,7 @@ describe("AgentMail durable email pipeline", () => {
     ).resolves.toBeUndefined();
     const outside = await issueService(db).create(f.companyId, {
       title: "Outside email scope",
-      status: "backlog",
+      status: "inbox",
     });
     await expect(
       f.service.authorizeRead(f.companyId, outside.id, { agentId: f.agentId }),

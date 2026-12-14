@@ -24,6 +24,6 @@ export function useTaskReview(issue: Pick<Issue, "id" | "parentId" | "assigneeAg
 export function managedTaskStatusOptions(status: Issue["status"], review: ReturnType<typeof useTaskReview>) {
   if (status === "failed" || review.isError) return [];
   if (!review.data && !review.isFetching) return undefined;
-  if (status === "in_review" || isTerminalTaskStatus(status)) return [];
-  return ISSUE_STATUSES.filter(value => value !== "in_review" && !isTerminalTaskStatus(value));
+  if (status === "ready_for_review" || isTerminalTaskStatus(status)) return [];
+  return ISSUE_STATUSES.filter(value => value !== "ready_for_review" && !isTerminalTaskStatus(value));
 }

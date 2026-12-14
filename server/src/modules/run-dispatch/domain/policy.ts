@@ -213,7 +213,7 @@ type IssueStatusOutcome = "ok" | "terminal" | "not_in_progress";
  * the order the gates have always evaluated them in.
  */
 function decideIssueStatus(facts: IssueStatusFacts): IssueStatusOutcome {
-  const isTerminal = facts.status === "cancelled" || facts.status === "done";
+  const isTerminal = facts.status === "cancelled" || facts.status === "complete";
   if (isTerminal && !facts.terminalBypass) return "terminal";
   if (facts.requiresInProgress && facts.status !== "in_progress") {
     return "not_in_progress";
@@ -518,7 +518,7 @@ export function decideQueuedRunStaleness(
   if (facts.isResolvedInteractionContinuation || facts.isConnectionContinuation) {
     const earlyStatus = decideIssueStatus({
       status: facts.issueStatus,
-      requiresInProgress: facts.issueStatus !== "in_review",
+      requiresInProgress: facts.issueStatus !== "ready_for_review",
       terminalBypass: true,
     });
     if (earlyStatus === "not_in_progress") {
@@ -642,7 +642,7 @@ export function decideQueuedRunStaleness(
     requiresInProgress,
     terminalBypass: facts.resumeIntent || facts.wakeCommentIdPresent || (
       facts.isCompletedOnboardingHandoffWake === true &&
-      facts.wakeReason === "issue_children_completed" && facts.issueStatus === "done"
+      facts.wakeReason === "issue_children_completed" && facts.issueStatus === "complete"
     ),
   });
   if (statusOutcome === "terminal") {

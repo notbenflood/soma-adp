@@ -343,8 +343,10 @@ function boardRoutes() {
       {/* Combined Inbox + Task List: the status presets are real views, not aliases of /issues. */}
       <Route path="issues/all" element={<TaskViewRedirect view="all" />} />
       <Route path="issues/active" element={<TaskViewRedirect view="active" />} />
-      <Route path="issues/backlog" element={<TaskViewRedirect view="backlog" />} />
-      <Route path="issues/done" element={<TaskViewRedirect view="done" />} />
+      <Route path="issues/inbox" element={<TaskViewRedirect view="inbox" />} />
+      <Route path="issues/complete" element={<TaskViewRedirect view="complete" />} />
+      <Route path="issues/backlog" element={<TaskViewRedirect view="inbox" />} />
+      <Route path="issues/done" element={<TaskViewRedirect view="complete" />} />
       <Route path="issues/recent" element={<TaskViewRedirect view="recent" />} />
       <Route path="chats" element={<AgentChats />} />
       <Route path="chats/:agentRef" element={<AgentChat />} />

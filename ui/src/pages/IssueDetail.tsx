@@ -4107,7 +4107,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     mutationFn: (data: {
       actionId?: string;
       outcome: ResolveRecoveryActionOutcome;
-      sourceIssueStatus: "todo" | "done" | "in_review" | "blocked";
+      sourceIssueStatus: "up_next" | "complete" | "ready_for_review" | "blocked";
       resolutionNote?: string | null;
     }) => issuesApi.resolveRecoveryAction(issueId!, data),
     onSuccess: ({ issue: nextIssue }) => {
@@ -4146,10 +4146,10 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       const result = await issuesApi.resolveRecoveryAction(issueId!, {
         actionId,
         outcome: "restored",
-        sourceIssueStatus: "todo",
+        sourceIssueStatus: "up_next",
       });
       if (
-        result.issue.status !== "todo" ||
+        result.issue.status !== "up_next" ||
         result.issue.assigneeAgentId !== result.recoveryAction.returnOwnerAgentId
       ) {
         throw new Error("The task’s state has changed. Refresh to see its current state.");
@@ -4268,7 +4268,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       status,
     }: {
       runId: string;
-      status: "cancelled" | "done";
+      status: "cancelled" | "complete";
     }) => {
       await heartbeatsApi.cancel(runId);
       try {
@@ -4288,8 +4288,8 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       invalidateIssueCollections();
       pushToast({
         title:
-          status === "done"
-            ? "Run stopped and task done"
+          status === "complete"
+            ? "Run stopped and task marked complete"
             : "Run stopped and task cancelled",
         tone: "success",
       });
@@ -4299,8 +4299,8 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       pushToast({
         title: runWasStopped
           ? "Run stopped; task update failed"
-          : status === "done"
-            ? "Stop and done failed"
+          : status === "complete"
+            ? "Could not stop and mark Complete"
             : "Stop and cancel failed",
         body:
           err instanceof Error
@@ -4832,7 +4832,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
             false,
           ),
         } : {}),
-        ...(reopen ? { status: "todo" } : {}),
+        ...(reopen ? { status: "up_next" } : {}),
         ...(interrupt ? { interrupt } : {}),
       }),
     onMutate: async ({ body, reopen, interrupt }) => {
@@ -6221,15 +6221,15 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
           ),
       },
       {
-        id: "done",
-        label: "Stop and done",
-        pendingLabel: "Stopping and marking done...",
+        id: "complete",
+        label: "Stop and mark Complete",
+        pendingLabel: "Stopping and marking Complete…",
         isPending:
           stopAndFinalizeRun.isPending &&
-          stopAndFinalizeRun.variables?.status === "done",
+          stopAndFinalizeRun.variables?.status === "complete",
         disabled: stopAndFinalizeRun.isPending,
         onSelect: (runId) =>
-          stopAndFinalizeRun.mutateAsync({ runId, status: "done" }).then(
+          stopAndFinalizeRun.mutateAsync({ runId, status: "complete" }).then(
             () => undefined,
             () => undefined,
           ),
@@ -6298,10 +6298,10 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     [submitInteractionVerdicts],
   );
   const canResumeFromBacklog =
-    issue?.status === "backlog" &&
+    issue?.status === "inbox" &&
     Boolean(issue.assigneeAgentId || issue.assigneeUserId);
   const handleResumeFromBacklog = useCallback(async () => {
-    await updateIssue.mutateAsync({ status: "todo" });
+    await updateIssue.mutateAsync({ status: "up_next" });
   }, [updateIssue.mutateAsync]);
   // Resume a paused assignee agent straight from the thread notice: a paused
   // assignee silently drops every assignment wake, so the fix belongs next to
@@ -6323,7 +6323,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       // resumed either way and the next comment or timer also wakes it.
       if (
         issueIdForResume &&
-        (issueStatusForResume === "todo" ||
+        (issueStatusForResume === "up_next" ||
           issueStatusForResume === "in_progress")
       ) {
         try {
@@ -6363,39 +6363,39 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       const actionId = activeRecoveryActionId;
       if (!actionId) return;
       switch (outcome) {
-        case "todo":
+        case "up_next":
           void resolveRecoveryAction.mutateAsync({
             actionId,
             outcome: "restored",
-            sourceIssueStatus: "todo",
+            sourceIssueStatus: "up_next",
           });
           return;
-        case "done":
+        case "complete":
           void resolveRecoveryAction.mutateAsync({
             actionId,
             outcome: "restored",
-            sourceIssueStatus: "done",
+            sourceIssueStatus: "complete",
           });
           return;
-        case "in_review":
+        case "ready_for_review":
           void resolveRecoveryAction.mutateAsync({
             actionId,
             outcome: "restored",
-            sourceIssueStatus: "in_review",
+            sourceIssueStatus: "ready_for_review",
           });
           return;
-        case "false_positive_done":
+        case "false_positive_complete":
           void resolveRecoveryAction.mutateAsync({
             actionId,
             outcome: "false_positive",
-            sourceIssueStatus: "done",
+            sourceIssueStatus: "complete",
           });
           return;
-        case "false_positive_in_review":
+        case "false_positive_ready_for_review":
           void resolveRecoveryAction.mutateAsync({
             actionId,
             outcome: "false_positive",
-            sourceIssueStatus: "in_review",
+            sourceIssueStatus: "ready_for_review",
           });
           return;
       }
@@ -6403,7 +6403,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     [activeRecoveryActionId, resolveRecoveryAction.mutateAsync],
   );
   const handleTryAgainNoLiveExecutionPath = useCallback(() => {
-    handleResolveRecoveryAction("todo");
+    handleResolveRecoveryAction("up_next");
   }, [handleResolveRecoveryAction]);
 
   // Action 3 (workspace_validation): one-click re-issue of the stalled task on a fresh isolated
@@ -6860,6 +6860,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
         {!proposedTaskHeader ? (
           <div className="md:hidden">{issueStatusControl}</div>
         ) : null}
+        {issue.archivedAt ? <Badge variant="outline">Archived</Badge> : null}
         {!proposedTaskHeader ? (
           <span className="shrink-0 font-mono text-sm text-muted-foreground md:hidden">
             {issue.identifier ?? issue.id.slice(0, 8)}
@@ -6925,7 +6926,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
             variant="outline"
             data-testid="issue-detail-parked-blocker"
             className="border-amber-500/60 bg-amber-500/15 text-(length:--text-nano) text-amber-700 dark:text-amber-300"
-            title="Blocked by parked work — at least one assigned blocker is in backlog and will not wake its assignee."
+            title="Blocked by parked work — at least one assigned blocker is in Inbox and will not wake its assignee."
           >
             <Flag className="h-3 w-3" />
             Blocked by parked work
@@ -7223,7 +7224,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
             <StoppedLocalRunCheck className={shellSectionClass} companyId={issue.companyId} issueId={issue.id} blocker={issue.executionBlocker} onChecked={invalidateIssueDetail} />
           )}
 
-          {issue.status === "in_review" && issue.externalConversationState === "waiting" && (
+          {issue.status === "ready_for_review" && issue.externalConversationState === "waiting" && (
             <p role="status" className="text-sm text-muted-foreground">Reply sent. Send a message to continue.</p>
           )}
           {resolvedDetailTab === "chat" && taskReview.data && (
@@ -7555,7 +7556,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
                   }
                   resumeFromBacklogPending={
                     updateIssue.isPending &&
-                    updateIssue.variables?.status === "todo"
+                    updateIssue.variables?.status === "up_next"
                   }
                   onResumeAssignee={
                     issue.assigneeAgentId ? handleResumeAssignee : undefined
@@ -7569,7 +7570,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
                   tryAgainNoLiveExecutionPathPending={
                     resolveRecoveryAction.isPending &&
                     resolveRecoveryAction.variables?.sourceIssueStatus ===
-                      "todo"
+                      "up_next"
                   }
                   externalReferences={
                     externalObjectsState.isEnabled

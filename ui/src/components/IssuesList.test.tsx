@@ -186,7 +186,7 @@ vi.mock("./IssueRow", async (importOriginal) => ({
 
 vi.mock("./KanbanBoard", () => ({
   KANBAN_BOARD_HIGH_VOLUME_THRESHOLD: 100,
-  KANBAN_COLD_STATUSES: ["backlog", "done", "cancelled"],
+  KANBAN_COLD_STATUSES: ["inbox", "complete", "cancelled"],
   KANBAN_COLUMN_DEFAULT_PAGE_SIZE: 10,
   KANBAN_COLUMN_PAGE_SIZE_OPTIONS: [10, 25, 50],
   KanbanBoard: (props: {
@@ -221,7 +221,7 @@ function createIssue(overrides: Partial<Issue> = {}): Issue {
     parentId: null,
     title: "Issue title",
     description: null,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     reviewPolicy: null,
     assigneeAgentId: null,
@@ -410,11 +410,11 @@ describe("IssuesList", () => {
   });
 
 
-  it.each([{ initialStatuses: [] }, { initialStatuses: ["todo", "in_progress", "in_review", "blocked"] }])(
+  it.each([{ initialStatuses: [] }, { initialStatuses: ["up_next", "in_progress", "ready_for_review", "blocked"] }])(
     "restores changed status filters after remounting a preset view (%j)",
     async ({ initialStatuses }) => {
       const issues = [
-        createIssue({ id: "todo", title: "Open task", status: "todo" }),
+        createIssue({ id: "up_next", title: "Open task", status: "up_next" }),
         createIssue({ id: "blocked", title: "Attention task", status: "blocked" }),
       ];
       const list = (
@@ -451,12 +451,12 @@ describe("IssuesList", () => {
 
   it("seeds a new preset view but restores an explicitly cleared saved status filter", async () => {
     const issues = [
-      createIssue({ id: "todo", title: "Open task", status: "todo" }),
-      createIssue({ id: "done", title: "Completed task", status: "done" }),
+      createIssue({ id: "up_next", title: "Open task", status: "up_next" }),
+      createIssue({ id: "complete", title: "Completed task", status: "complete" }),
     ];
     const list = (
       <IssuesList issues={issues} agents={[]} projects={[]}
-        viewStateKey="paperclip:test-issues:active" initialStatuses={["todo"]}
+        viewStateKey="paperclip:test-issues:active" initialStatuses={["up_next"]}
         onUpdateIssue={() => undefined} />
     );
     const first = renderWithQueryClient(list, container);
@@ -477,14 +477,14 @@ describe("IssuesList", () => {
   it("keeps saved filters separate when switching between Tasks view collections", async () => {
     localStorage.setItem("paperclip:issues-view:company-1", JSON.stringify({ statuses: ["done"] }));
     const issues = [
-      createIssue({ id: "todo", title: "Open task", status: "todo" }),
-      createIssue({ id: "done", title: "Completed task", status: "done" }),
+      createIssue({ id: "up_next", title: "Open task", status: "up_next" }),
+      createIssue({ id: "complete", title: "Completed task", status: "complete" }),
     ];
     for (const collection of ["all", "active", "all"]) {
       const { root } = renderWithQueryClient(
         <IssuesList issues={issues} agents={[]} projects={[]}
           viewStateKey={collection === "all" ? "paperclip:issues-view" : "paperclip:issues-view:active"}
-          initialStatuses={collection === "all" ? [] : ["todo"]}
+          initialStatuses={collection === "all" ? [] : ["up_next"]}
           onUpdateIssue={() => undefined} />,
         container,
       );
@@ -499,9 +499,9 @@ describe("IssuesList", () => {
   it("lets an explicit assignee link show completed tasks despite a status preset", async () => {
     const { root } = renderWithQueryClient(
       <IssuesList
-        issues={[createIssue({ title: "Assigned completed task", status: "done", assigneeAgentId: "agent-1" })]}
+        issues={[createIssue({ title: "Assigned completed task", status: "complete", assigneeAgentId: "agent-1" })]}
         agents={[]} projects={[]} viewStateKey="paperclip:test-issues"
-        initialStatuses={["todo"]} initialAssignees={["agent-1"]}
+        initialStatuses={["up_next"]} initialAssignees={["agent-1"]}
         onUpdateIssue={() => undefined} />,
       container,
     );
@@ -892,20 +892,20 @@ describe("IssuesList", () => {
       id: "issue-done",
       identifier: "PAP-1",
       title: "Completed setup",
-      status: "done",
+      status: "complete",
       createdAt: new Date("2026-04-01T00:00:00.000Z"),
     });
     const nextIssue = createIssue({
       id: "issue-next",
       identifier: "PAP-2",
       title: "Implement next slice",
-      status: "todo",
+      status: "up_next",
       createdAt: new Date("2026-04-02T00:00:00.000Z"),
       blockedBy: [{
         id: "issue-done",
         identifier: "PAP-1",
         title: "Completed setup",
-        status: "done",
+        status: "complete",
         priority: "medium",
         assigneeAgentId: null,
         assigneeUserId: null,
@@ -963,7 +963,7 @@ describe("IssuesList", () => {
       id: "issue-done",
       identifier: "PAP-1",
       title: "Done first",
-      status: "done",
+      status: "complete",
       createdAt: new Date("2026-04-01T00:00:00.000Z"),
     });
     const issueBlocked = createIssue({
@@ -971,14 +971,14 @@ describe("IssuesList", () => {
       identifier: "PAP-2",
       title: "Blocked issue",
       status: "blocked",
-      blockedBy: [{ id: "issue-active", identifier: "PAP-3", title: "Active blocker", status: "todo", priority: "medium", assigneeAgentId: null, assigneeUserId: null }],
+      blockedBy: [{ id: "issue-active", identifier: "PAP-3", title: "Active blocker", status: "up_next", priority: "medium", assigneeAgentId: null, assigneeUserId: null }],
       createdAt: new Date("2026-04-02T00:00:00.000Z"),
     });
     const issueActive = createIssue({
       id: "issue-active",
       identifier: "PAP-3",
       title: "Active blocker",
-      status: "todo",
+      status: "up_next",
       createdAt: new Date("2026-04-03T00:00:00.000Z"),
     });
 
@@ -1067,7 +1067,7 @@ describe("IssuesList", () => {
       identifier: "PAP-1",
       parentId: "issue-parent",
       title: "First child",
-      status: "todo",
+      status: "up_next",
       createdAt: new Date("2026-04-01T00:00:00.000Z"),
     });
     const secondChild = createIssue({
@@ -1081,7 +1081,7 @@ describe("IssuesList", () => {
           id: "issue-first-child",
           identifier: "PAP-1",
           title: "First child",
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           assigneeAgentId: null,
           assigneeUserId: null,
@@ -1119,28 +1119,28 @@ describe("IssuesList", () => {
       id: "issue-done",
       identifier: "PAP-1",
       title: "Done first",
-      status: "done",
+      status: "complete",
       createdAt: new Date("2026-04-01T00:00:00.000Z"),
     });
     const firstBlocker = createIssue({
       id: "issue-first-blocker",
       identifier: "PAP-2",
       title: "First blocker",
-      status: "todo",
+      status: "up_next",
       createdAt: new Date("2026-04-02T00:00:00.000Z"),
     });
     const secondBlocker = createIssue({
       id: "issue-second-blocker",
       identifier: "PAP-3",
       title: "Second blocker",
-      status: "todo",
+      status: "up_next",
       createdAt: new Date("2026-04-03T00:00:00.000Z"),
     });
     const thirdBlocker = createIssue({
       id: "issue-third-blocker",
       identifier: "PAP-4",
       title: "Third blocker",
-      status: "todo",
+      status: "up_next",
       createdAt: new Date("2026-04-04T00:00:00.000Z"),
     });
     const issueBlocked = createIssue({
@@ -1153,7 +1153,7 @@ describe("IssuesList", () => {
           id: "issue-first-blocker",
           identifier: "PAP-2",
           title: "First blocker",
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           assigneeAgentId: null,
           assigneeUserId: null,
@@ -1162,7 +1162,7 @@ describe("IssuesList", () => {
           id: "issue-second-blocker",
           identifier: "PAP-3",
           title: "Second blocker",
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           assigneeAgentId: null,
           assigneeUserId: null,
@@ -1171,7 +1171,7 @@ describe("IssuesList", () => {
           id: "issue-third-blocker",
           identifier: "PAP-4",
           title: "Third blocker",
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           assigneeAgentId: null,
           assigneeUserId: null,
@@ -1214,21 +1214,21 @@ describe("IssuesList", () => {
       id: "issue-first-root",
       identifier: "PAP-1",
       title: "First root",
-      status: "done",
+      status: "complete",
       createdAt: new Date("2026-04-01T00:00:00.000Z"),
     });
     const parent = createIssue({
       id: "issue-parent",
       identifier: "PAP-2",
       title: "Parent slice",
-      status: "todo",
+      status: "up_next",
       createdAt: new Date("2026-04-02T00:00:00.000Z"),
     });
     const nextRoot = createIssue({
       id: "issue-next-root",
       identifier: "PAP-3",
       title: "Next root",
-      status: "todo",
+      status: "up_next",
       createdAt: new Date("2026-04-03T00:00:00.000Z"),
     });
     const grandchild = createIssue({
@@ -1299,7 +1299,7 @@ describe("IssuesList", () => {
             id: "issue-done",
             identifier: "PAP-1",
             title: "Completed setup",
-            status: "done",
+            status: "complete",
             createdAt: new Date("2026-04-01T00:00:00.000Z"),
           }),
           createIssue({
@@ -1461,7 +1461,7 @@ describe("IssuesList", () => {
 
     localStorage.setItem(
       "paperclip:test-issues:company-1",
-      JSON.stringify({ statuses: ["done"] }),
+      JSON.stringify({ statuses: ["complete"] }),
     );
     mockIssuesApi.list.mockResolvedValue(serverIssues);
 
@@ -1495,22 +1495,22 @@ describe("IssuesList", () => {
     const parentIssue = createIssue({
       id: "issue-parent-total-limit",
       title: "Parent total-limited issue",
-      status: "todo",
+      status: "up_next",
     });
     const backlogIssue = createIssue({
       id: "issue-backlog",
       title: "Backlog column issue",
-      status: "backlog",
+      status: "inbox",
     });
     const doneIssue = createIssue({
       id: "issue-done",
       title: "Done column issue",
-      status: "done",
+      status: "complete",
     });
 
     mockIssuesApi.list.mockImplementation((_companyId, filters) => {
-      if (filters?.status === "backlog") return Promise.resolve([backlogIssue]);
-      if (filters?.status === "done") return Promise.resolve([doneIssue]);
+      if (filters?.status === "inbox") return Promise.resolve([backlogIssue]);
+      if (filters?.status === "complete") return Promise.resolve([doneIssue]);
       return Promise.resolve([]);
     });
 
@@ -1528,13 +1528,13 @@ describe("IssuesList", () => {
 
     await waitForAssertion(() => {
       expect(mockIssuesApi.list).toHaveBeenCalledWith("company-1", expect.objectContaining({
-        status: "backlog",
+        status: "inbox",
         limit: 200,
         includeRoutineExecutions: true,
         includeAgentCreatedTasks: false,
       }), { signal: expect.any(AbortSignal) });
       expect(mockIssuesApi.list).toHaveBeenCalledWith("company-1", expect.objectContaining({
-        status: "done",
+        status: "complete",
         limit: 200,
         includeRoutineExecutions: true,
         includeAgentCreatedTasks: false,
@@ -1566,12 +1566,12 @@ describe("IssuesList", () => {
         id: `issue-backlog-${index + 1}`,
         identifier: `PAP-${index + 1}`,
         title: `Backlog issue ${index + 1}`,
-        status: "backlog",
+        status: "inbox",
       }),
     );
 
     mockIssuesApi.list.mockImplementation((_companyId, filters) => {
-      if (filters?.status === "backlog") return Promise.resolve(backlogIssues);
+      if (filters?.status === "inbox") return Promise.resolve(backlogIssues);
       return Promise.resolve([]);
     });
 
@@ -1589,7 +1589,7 @@ describe("IssuesList", () => {
     await waitForAssertion(() => {
       expect(mockKanbanBoard).toHaveBeenLastCalledWith(expect.objectContaining({
         compactCards: true,
-        collapsedStatuses: expect.arrayContaining(["backlog", "done", "cancelled"]),
+        collapsedStatuses: expect.arrayContaining(["inbox", "complete", "cancelled"]),
         initialVisibleCount: 10,
         revealIncrement: 10,
       }));
@@ -1670,12 +1670,12 @@ describe("IssuesList", () => {
         id: `issue-backlog-${index + 1}`,
         identifier: `PAP-${index + 1}`,
         title: `Backlog issue ${index + 1}`,
-        status: "backlog",
+        status: "inbox",
       }),
     );
 
     mockIssuesApi.list.mockImplementation((_companyId, filters) => {
-      if (filters?.status === "backlog") return Promise.resolve(cappedBacklogIssues);
+      if (filters?.status === "inbox") return Promise.resolve(cappedBacklogIssues);
       return Promise.resolve([]);
     });
 
@@ -2062,8 +2062,8 @@ describe("IssuesList", () => {
       JSON.stringify({ groupBy: "status", sortField: "updated", sortDir: "desc" }),
     );
 
-    const todoIssue = createIssue({ id: "issue-todo", title: "Alpha", status: "todo", assigneeAgentId: "agent-1" });
-    const doneIssue = createIssue({ id: "issue-done", title: "Beta", status: "done", assigneeAgentId: "agent-1" });
+    const todoIssue = createIssue({ id: "issue-todo", title: "Alpha", status: "up_next", assigneeAgentId: "agent-1" });
+    const doneIssue = createIssue({ id: "issue-done", title: "Beta", status: "complete", assigneeAgentId: "agent-1" });
 
     const { root } = renderWithQueryClient(
       <IssuesList
@@ -2333,14 +2333,14 @@ describe("IssuesList", () => {
   ])("remembers positive child visibility independently of nesting and preserves status/search (%j)", async ({ streamlined, project }) => {
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
     const collectionKey = project ? "paperclip:project-issues-view" : "paperclip:test-issues";
-    const savedView = { statuses: ["todo"], nestingEnabled: false, viewMode: "list" };
+    const savedView = { statuses: ["up_next"], nestingEnabled: false, viewMode: "list" };
     localStorage.setItem(`${collectionKey}:company-1`, JSON.stringify(savedView));
     localStorage.setItem(taskCollectionPreferencesStorageKey({ companyId: "company-1", collectionKey }), JSON.stringify({ version: 1, companyId: "company-1", collectionKey, viewState: savedView, columns: [] }));
     const tasks = [
-      createIssue({ id: "root", title: "Matching root", status: "todo", parentId: null }),
-      createIssue({ id: "child", title: "Matching orphan child", status: "todo", parentId: "missing-parent" }),
-      createIssue({ id: "grandchild", title: "Matching grandchild", status: "todo", parentId: "child" }),
-      createIssue({ id: "done-root", title: "Matching done root", status: "done", parentId: null }),
+      createIssue({ id: "root", title: "Matching root", status: "up_next", parentId: null }),
+      createIssue({ id: "child", title: "Matching orphan child", status: "up_next", parentId: "missing-parent" }),
+      createIssue({ id: "grandchild", title: "Matching grandchild", status: "up_next", parentId: "child" }),
+      createIssue({ id: "done-root", title: "Matching done root", status: "complete", parentId: null }),
     ];
     const list = <IssuesList issues={project ? tasks.map(task => ({...task,projectId:"p1"})) : tasks} agents={[]} projects={[]} projectId={project ? "p1" : undefined}
       viewStateKey={collectionKey} initialSearch="Matching" searchWithinLoadedIssues onUpdateIssue={() => undefined} />;
@@ -2406,8 +2406,8 @@ describe("IssuesList", () => {
   it.each([true])("applies a chosen default before opening Filters and after company hydration (streamlined=%s)", async streamlined => {
     mockInstanceSettingsApi.getExperimental.mockResolvedValue({});
     mockAuthApi.getSession.mockResolvedValue({user:{id:"u1"}});
-    const preset = vi.spyOn(taskFilterPresetsApi, "list").mockImplementation(async company => ({presets:[{id:"custom",name:"Default",filters:{...defaultIssueFilterState,statuses:[company === "company-1" ? "todo" : "blocked"]}}],defaultPresetId:"custom"}));
-    const list = <IssuesList issues={[createIssue({id:"todo",title:"Default todo",status:"todo"}),createIssue({id:"blocked",title:"Default blocked",status:"blocked"})]} agents={[]} viewStateKey="preset-test" onUpdateIssue={()=>undefined} />;
+    const preset = vi.spyOn(taskFilterPresetsApi, "list").mockImplementation(async company => ({presets:[{id:"custom",name:"Default",filters:{...defaultIssueFilterState,statuses:[company === "company-1" ? "up_next" : "blocked"]}}],defaultPresetId:"custom"}));
+    const list = <IssuesList issues={[createIssue({id:"up_next",title:"Default todo",status:"up_next"}),createIssue({id:"blocked",title:"Default blocked",status:"blocked"})]} agents={[]} viewStateKey="preset-test" onUpdateIssue={()=>undefined} />;
     const {root,queryClient} = renderWithQueryClient(list, container);
     try {
       await waitForAssertion(()=>{expect(container.textContent).toContain("Default todo");expect(container.textContent).not.toContain("Default blocked");});

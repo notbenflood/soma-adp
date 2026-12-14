@@ -110,7 +110,7 @@ describeEmbeddedPostgres("feedbackService.saveIssueVote", () => {
       id: issueId,
       companyId,
       title: "Add feedback voting",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       createdByUserId: "user-1",
     });
@@ -212,7 +212,7 @@ describeEmbeddedPostgres("feedbackService.saveIssueVote", () => {
       companyId,
       title: "Trace-rich feedback",
       description: "Issue context includes ops@example.com and a backup phone 555 111 2222.",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       createdByUserId: "user-1",
     });
@@ -314,7 +314,7 @@ describeEmbeddedPostgres("feedbackService.saveIssueVote", () => {
       id: issueId,
       companyId,
       title: "Document feedback",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       createdByUserId: "user-1",
     });
@@ -383,7 +383,7 @@ describeEmbeddedPostgres("feedbackService.saveIssueVote", () => {
       id: issueId,
       companyId,
       title: "Trace-backed feedback",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       createdByUserId: "user-1",
     });
@@ -981,7 +981,7 @@ describeEmbeddedPostgres("feedbackService.saveIssueVote", () => {
       id: issueId,
       companyId,
       title: "Human-authored comment",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       createdByUserId: "user-1",
     });

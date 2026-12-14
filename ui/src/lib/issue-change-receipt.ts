@@ -1,4 +1,5 @@
 import type { IssueChangeReceiptEntry } from "@soma-adp/shared";
+import { issueStatusLabel } from "./issue-status";
 import { formatReviewPolicyValue } from "./review-policy";
 
 /**
@@ -87,6 +88,7 @@ export function formatIssueChangeValue(
   if (typeof value === "string") {
     const trimmed = value.trim();
     if (!trimmed) return "none";
+    if (options.field === "status") return issueStatusLabel(trimmed);
     // Ids resolve to names when the directory is loaded; otherwise they shorten.
     const resolved = options.field?.toLowerCase().includes("agent")
       ? options.resolveAgentLabel?.(trimmed)

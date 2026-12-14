@@ -46,7 +46,7 @@ function baseContext(overrides: Record<string, unknown> = {}) {
   } as any;
 }
 
-test("renders standard assignment wake with task authority and no backlog discovery guidance", () => {
+test("renders standard assignment wake with task authority and no inbox discovery guidance", () => {
   const prompt = buildPrompt(baseContext({
     paperclipWake: {
       reason: "issue_assigned",
@@ -84,7 +84,7 @@ test("renders standard assignment wake with task authority and no backlog discov
   expect(prompt).toContain("The harness already checked out this issue for the current run.");
   expect(prompt).not.toContain("clear final disposition");
   expect(prompt).not.toContain("check for unassigned issues");
-  expect(prompt).not.toContain("status=backlog");
+  expect(prompt).not.toContain("status=inbox");
 });
 
 test("keeps current wake comments in the wake owner and preserves assignment markdown inputs", () => {
@@ -133,7 +133,7 @@ test("renders scoped planning wake authority before the Hermes default workflow"
   expect(prompt).not.toContain("clear final disposition");
   expect(prompt).not.toContain("keep `in_progress` only when a live continuation path exists");
   expect(prompt).not.toContain("check for unassigned issues");
-  expect(prompt).not.toContain("status=backlog");
+  expect(prompt).not.toContain("status=inbox");
 });
 
 test("renders resume deltas instead of full scoped-wake boilerplate when continuing a session", () => {
@@ -291,5 +291,5 @@ test.each([false, true])("conversation prompts preserve the handoff policy (resu
   expect(prompt).not.toContain("Execution contract:");
   expect(prompt).not.toContain("clear final disposition");
   expect(prompt).not.toContain("Create child issues");
-  expect(prompt).not.toContain("--arg status done");
+  expect(prompt).not.toContain("--arg status complete");
 });

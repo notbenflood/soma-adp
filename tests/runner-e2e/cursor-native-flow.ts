@@ -382,12 +382,12 @@ export async function runCursorNativeFlow(input: {
       return { issue, runs, checks };
     }
     const final = await pollUntil({ label: "Cursor native completion", deadlineAt: input.deadlineAt, load, reject,
-      accept: state => state.issue.status === "done" && state.runs.length === 1 && state.runs[0]!.status === "succeeded" && !state.interactions.some(card => card.status === "pending") });
+      accept: state => state.issue.status === "complete" && state.runs.length === 1 && state.runs[0]!.status === "succeeded" && !state.interactions.some(card => card.status === "pending") });
     if (remote) remoteFinal = await remoteFixture!.finish();
     check("one-native-run", final.runs[0]!.runtimeMode === "native", "Decision and completion remained in the original native provider run");
     if (design.id === "native-plan-cancel" || design.id === "native-question-reconnect") await sampleWorkspace("native-terminal");
     await page.reload(); await expect(page.getByText(expectedMarker, { exact: true }).last()).toBeVisible();
-    await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: "Change status (current: Done)", exact: true })).toBeVisible();
+    await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: "Change status (current: Complete)", exact: true })).toBeVisible();
     const comments = await api.get<Row[]>(`/api/issues/${issue.id}/comments`);
     await input.evidence("api-state.json", { ...final, run: runs[0], comments, checks, runEventsByRun: [{ runId: runs[0]!.id, events: final.runEvents }] });
     await input.capture("final-state", "Cursor native callback fixture verified", "final-state.png");

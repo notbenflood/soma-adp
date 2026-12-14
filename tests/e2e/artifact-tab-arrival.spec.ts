@@ -16,7 +16,7 @@ for (const mobile of [false, true]) {
       data: { name: `Passive artifacts ${randomUUID()}` },
     }));
     const issue = await json(await request.post(`/api/companies/${company.id}/issues`, {
-      data: { title: "Keep reading while an artifact arrives", status: "backlog" },
+      data: { title: "Keep reading while an artifact arrives", status: "inbox" },
     }));
     await page.addInitScript(() => localStorage.setItem("paperclip:panel-visible", "false"));
     await page.goto(`/${company.issuePrefix}/issues/${issue.identifier}?from=inbox&fromHref=%2Finbox%2Fmine`);

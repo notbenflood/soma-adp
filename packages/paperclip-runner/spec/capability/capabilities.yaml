@@ -77,9 +77,9 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:author-a-shared-skill:29",
+      "id": "skill:skills/soma-adp/SKILL.md:author-a-shared-skill:30",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md:29",
+      "sourceAnchor": "skills/soma-adp/SKILL.md:30",
       "title": "Author a shared skill",
       "expectedSemantics": "Skill guidance headed “Author a shared skill”.",
       "primaryDisposition": "optional_agent_tool",
@@ -88,13 +88,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/SKILL.md:29"
+        "skill:skills/soma-adp/SKILL.md:30"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:use-the-available-actions:33",
+      "id": "skill:skills/soma-adp/SKILL.md:use-the-available-actions:34",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md:33",
+      "sourceAnchor": "skills/soma-adp/SKILL.md:34",
       "title": "Use the available actions",
       "expectedSemantics": "Skill guidance headed “Use the available actions”.",
       "primaryDisposition": "optional_agent_tool",
@@ -103,13 +103,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/SKILL.md:33"
+        "skill:skills/soma-adp/SKILL.md:34"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:workflow-references:46",
+      "id": "skill:skills/soma-adp/SKILL.md:workflow-references:47",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md:46",
+      "sourceAnchor": "skills/soma-adp/SKILL.md:47",
       "title": "Workflow references",
       "expectedSemantics": "Skill guidance headed “Workflow references”.",
       "primaryDisposition": "optional_agent_tool",
@@ -118,7 +118,7 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/SKILL.md:46"
+        "skill:skills/soma-adp/SKILL.md:47"
       ]
     },
     {
@@ -947,12 +947,12 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:issue-lifecycle:1215",
+      "id": "skill:skills/soma-adp/references/api-reference.md:managed-worker-result:1215",
       "sourceKind": "skill_heading",
       "sourceAnchor": "skills/soma-adp/references/api-reference.md:1215",
-      "title": "Issue Lifecycle",
-      "expectedSemantics": "Skill guidance headed “Issue Lifecycle”.",
-      "primaryDisposition": "always_agent_tool",
+      "title": "Managed Worker result",
+      "expectedSemantics": "Skill guidance headed “Managed Worker result”.",
+      "primaryDisposition": "optional_agent_tool",
       "requiredGrants": [],
       "assertionClasses": [
         "control_plane_invariant"
@@ -962,9 +962,24 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:error-handling:1245",
+      "id": "skill:skills/soma-adp/references/api-reference.md:task-lifecycle:1231",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1245",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1231",
+      "title": "Task lifecycle",
+      "expectedSemantics": "Skill guidance headed “Task lifecycle”.",
+      "primaryDisposition": "optional_agent_tool",
+      "requiredGrants": [],
+      "assertionClasses": [
+        "control_plane_invariant"
+      ],
+      "evidenceIds": [
+        "skill:skills/soma-adp/references/api-reference.md:1231"
+      ]
+    },
+    {
+      "id": "skill:skills/soma-adp/references/api-reference.md:error-handling:1263",
+      "sourceKind": "skill_heading",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1263",
       "title": "Error Handling",
       "expectedSemantics": "Skill guidance headed “Error Handling”.",
       "primaryDisposition": "control_plane_owned",
@@ -973,13 +988,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/references/api-reference.md:1245"
+        "skill:skills/soma-adp/references/api-reference.md:1263"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:full-api-reference:1259",
+      "id": "skill:skills/soma-adp/references/api-reference.md:full-api-reference:1277",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1259",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1277",
       "title": "Full API Reference",
       "expectedSemantics": "Skill guidance headed “Full API Reference”.",
       "primaryDisposition": "optional_agent_tool",
@@ -988,13 +1003,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/references/api-reference.md:1259"
+        "skill:skills/soma-adp/references/api-reference.md:1277"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:agents:1261",
+      "id": "skill:skills/soma-adp/references/api-reference.md:agents:1279",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1261",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1279",
       "title": "Agents",
       "expectedSemantics": "Skill guidance headed “Agents”.",
       "primaryDisposition": "optional_agent_tool",
@@ -1003,13 +1018,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/references/api-reference.md:1261"
+        "skill:skills/soma-adp/references/api-reference.md:1279"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:issues-tasks:1284",
+      "id": "skill:skills/soma-adp/references/api-reference.md:issues-tasks:1302",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1284",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1302",
       "title": "Issues (Tasks)",
       "expectedSemantics": "Skill guidance headed “Issues (Tasks)”.",
       "primaryDisposition": "optional_agent_tool",
@@ -1018,13 +1033,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/references/api-reference.md:1284"
+        "skill:skills/soma-adp/references/api-reference.md:1302"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:companies-projects-goals:1325",
+      "id": "skill:skills/soma-adp/references/api-reference.md:companies-projects-goals:1343",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1325",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1343",
       "title": "Companies, Projects, Goals",
       "expectedSemantics": "Skill guidance headed “Companies, Projects, Goals”.",
       "primaryDisposition": "optional_agent_tool",
@@ -1033,13 +1048,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/references/api-reference.md:1325"
+        "skill:skills/soma-adp/references/api-reference.md:1343"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:routines:1349",
+      "id": "skill:skills/soma-adp/references/api-reference.md:routines:1367",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1349",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1367",
       "title": "Routines",
       "expectedSemantics": "Skill guidance headed “Routines”.",
       "primaryDisposition": "optional_agent_tool",
@@ -1048,13 +1063,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/references/api-reference.md:1349"
+        "skill:skills/soma-adp/references/api-reference.md:1367"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:approvals-costs-activity-dashboard:1365",
+      "id": "skill:skills/soma-adp/references/api-reference.md:approvals-costs-activity-dashboard:1383",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1365",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1383",
       "title": "Approvals, Costs, Activity, Dashboard",
       "expectedSemantics": "Skill guidance headed “Approvals, Costs, Activity, Dashboard”.",
       "primaryDisposition": "optional_agent_tool",
@@ -1063,13 +1078,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/references/api-reference.md:1365"
+        "skill:skills/soma-adp/references/api-reference.md:1383"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:secrets:1381",
+      "id": "skill:skills/soma-adp/references/api-reference.md:secrets:1399",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1381",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1399",
       "title": "Secrets",
       "expectedSemantics": "Skill guidance headed “Secrets”.",
       "primaryDisposition": "optional_agent_tool",
@@ -1078,13 +1093,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/references/api-reference.md:1381"
+        "skill:skills/soma-adp/references/api-reference.md:1399"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:agent-secret-proposals:1394",
+      "id": "skill:skills/soma-adp/references/api-reference.md:agent-secret-proposals:1412",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1394",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1412",
       "title": "Agent secret proposals",
       "expectedSemantics": "Skill guidance headed “Agent secret proposals”.",
       "primaryDisposition": "optional_agent_tool",
@@ -1093,13 +1108,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/references/api-reference.md:1394"
+        "skill:skills/soma-adp/references/api-reference.md:1412"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:agent-secret-access:1494",
+      "id": "skill:skills/soma-adp/references/api-reference.md:agent-secret-access:1512",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1494",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1512",
       "title": "Agent secret access",
       "expectedSemantics": "Skill guidance headed “Agent secret access”.",
       "primaryDisposition": "optional_agent_tool",
@@ -1108,13 +1123,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/references/api-reference.md:1494"
+        "skill:skills/soma-adp/references/api-reference.md:1512"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:common-mistakes:1534",
+      "id": "skill:skills/soma-adp/references/api-reference.md:common-mistakes:1552",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1534",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md:1552",
       "title": "Common Mistakes",
       "expectedSemantics": "Skill guidance headed “Common Mistakes”.",
       "primaryDisposition": "optional_agent_tool",
@@ -1123,7 +1138,7 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/references/api-reference.md:1534"
+        "skill:skills/soma-adp/references/api-reference.md:1552"
       ]
     },
     {

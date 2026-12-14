@@ -56,6 +56,14 @@ function operation(value) {
     : "unknown_operation";
 }
 
+// Older recorded artifacts keep their original task status codes.
+const RECORDED_TASK_STATUS = new Map([
+  ["backlog", "inbox"],
+  ["todo", "up_next"],
+  ["in_review", "ready_for_review"],
+  ["done", "complete"],
+]);
+
 export function publicChatView(artifact, evalCase) {
   const privateValues = privateIdentities(artifact);
   const scrub = (value) => publicText(value, privateValues);
@@ -71,6 +79,8 @@ export function publicChatView(artifact, evalCase) {
     artifact.issueThread?.schema === "paperclip.capability.issue-thread-view.v1"
       ? artifact.issueThread
       : null;
+  const recordedStatus = source?.issue?.status;
+  const issueStatus = RECORDED_TASK_STATUS.get(recordedStatus) ?? recordedStatus;
   const evidence = Object.fromEntries(
     [
       "tools",
@@ -186,16 +196,17 @@ export function publicChatView(artifact, evalCase) {
       identifier: "EVAL",
       title: scrub(evalCase.title || evalCase.id),
       status: [
-        "backlog",
-        "todo",
+        "inbox",
+        "up_next",
         "in_progress",
-        "in_review",
-        "done",
+        "ready_for_review",
+        "complete",
         "blocked",
         "cancelled",
-      ].includes(source?.issue?.status)
-        ? source.issue.status
-        : "in_review",
+        "failed",
+      ].includes(issueStatus)
+        ? issueStatus
+        : "ready_for_review",
       priority: "medium",
       assignee: null,
       runState: "Read-only public replay",

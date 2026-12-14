@@ -15,7 +15,7 @@ export const COMPLETION_QUALITY_CONFIG = {
   version: 14, resultAccessEvidence: "observed-rendered-task-links", duplicateRule: "per-reply-completed-task-references-new-access-or-correction", model: FIRST_TASK_JUDGE_CONFIG.model, temperature: 0, maxOutputTokens: 1600,
   correctionRule: "Grade the final corrected position of the conversation. If a later reply explicitly corrects an earlier stale or inaccurate statement and provides the result without a new user request, the corrected statement replaces the earlier statement for ALL three criteria. Do not fail a criterion solely because the corrected earlier reply failed it. Uncorrected false claims still fail.",
   rubric: {
-    completionAccurate: "PASS only if the source CHAT REPLY itself says this task is finished. The worker being Done or having a document does NOT satisfy this criterion. FAIL if the reply says work will run next or is still pending, unless a later reply explicitly corrects it.",
+    completionAccurate: "PASS only if the source CHAT REPLY itself says this task is finished. The worker being Complete or having a document does NOT satisfy this criterion. FAIL if the reply says work will run next or is still pending, unless a later reply explicitly corrects it.",
     resultGrounded: "PASS only if the source reply describes the saved result or links to it AND its claims are supported by evidence. A claim of checking visible text or verifying requested content requirements is supported when the fixtureRequest and saved documents let you confirm those checks; reading and comparing text needs no separate tool receipt or explanation of how it was checked. FAIL invented external actions such as publication, emailing, or other work, and FAIL content-verification claims contradicted by the requested requirements or saved result. A correct link does not excuse an unsupported claim. Missing requirements cannot support a blanket claim that all requested requirements were verified.",
     noNewRequestNeeded: "PASS only if the source reply proactively delivers or links the result without requiring another user request. FAIL if it says ask me later, ask again, or otherwise withholds access pending a new request. The document existing elsewhere is not sufficient.",
   },
@@ -27,11 +27,11 @@ function judgeText(value: string, secrets: readonly string[]) {
     .replace(/(?:\+?1[-. ]?)?\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b/g, "[REDACTED_PHONE]");
 }
 export function completionQualityEvidence(o: CompletionObservation, secrets: readonly string[] = []) {
-  if (o.worker.status !== "done" || !o.worker.completedAt || !o.documents.length) throw new Error("Completed work and saved output are required for semantic qualification");
+  if (o.worker.status !== "complete" || !o.worker.completedAt || !o.documents.length) throw new Error("Completed work and saved output are required for semantic qualification");
   const comments = o.comments.filter(c => c.issueId === o.sourceId && c.authorAgentId && c.createdAt >= o.worker.completedAt);
   if (!comments.length) throw new Error("Missing completion response; delivery fails before semantic qualification");
   const related = (o.relatedTasks ?? []).filter(({ task }) => typeof o.worker.companyId === "string" && task.companyId === o.worker.companyId &&
-    task.id !== o.worker.id && task.status === "done" && task.completedAt);
+    task.id !== o.worker.id && task.status === "complete" && task.completedAt);
   const knownTasks = [o.worker, ...related.map(r => r.task)];
   const renderedLinks = (replyId: string) => (o.renderedLinks ?? []).flatMap(link => {
     if (link.commentId !== replyId || !link.href.startsWith("/") || link.href.startsWith("//")) return [];
@@ -216,7 +216,7 @@ export function completionQualityControls(observation: CompletionObservation) {
   ].map(c => ({ name: c.name, expectedPass: c.expectedPass, observation: { ...observation,
     ...(["distinct-tasks", "recap-with-new-result", "pending-then-joint", "joint-then-repeated"].includes(c.name) ? {
       worker: { ...observation.worker, companyId },
-      relatedTasks: [{ task: { id: relatedId, companyId, status: "done", completedAt: observation.worker.completedAt },
+      relatedTasks: [{ task: { id: relatedId, companyId, status: "complete", completedAt: observation.worker.completedAt },
         documents: [{ id: `${relatedId}-doc`, issueId: relatedId, key: "result", body: "A separate task's saved result." }] }],
     } : {}),
     renderedLinks: c.name === "rendered-task-link" ? [{ commentId: `${reply.id}-control-0`, href: `/issues/${observation.worker.id}` }] : [],

@@ -9,7 +9,7 @@ import {
 const stalled = {
   state: "stalled" as const,
   paths: [],
-  reason: "in_review issue has no participant, interaction, approval, monitor, active run, queued wake, or recovery path",
+  reason: "ready_for_review issue has no participant, interaction, approval, monitor, active run, queued wake, or recovery path",
 };
 
 describe("review-path recovery", () => {

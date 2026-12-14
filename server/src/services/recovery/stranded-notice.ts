@@ -56,10 +56,10 @@ const WORKSPACE_SCAN_NOTICES: Record<string, { title: string; nextAction: string
 };
 
 export function buildImmediateExecutionPathRecoveryNoticeSeed(input: {
-  status: "todo" | "in_progress";
+  status: "up_next" | "in_progress";
 }): StrandedRecoveryNoticeSeed {
-  const retryDescription = input.status === "todo"
-    ? "Paperclip automatically retried dispatch for this assigned `todo` issue during terminal run recovery"
+  const retryDescription = input.status === "up_next"
+    ? "Paperclip automatically retried dispatch for this assigned `up_next` issue during terminal run recovery"
     : "Paperclip automatically retried continuation for this assigned `in_progress` issue during terminal run recovery";
   return {
     body:

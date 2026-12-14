@@ -553,7 +553,7 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
           const trust=resolveCoreTrustPreset({companyId:s.companyId,agent,project,issue:parent});
           if(trust.kind==="denied")throw forbidden(trust.detail);
           const issueId=randomUUID();
-          const issue=await issueService(tx as unknown as Db).create(s.companyId,{id:issueId,title:c.title,description:c.description,parentId:c.parentId,projectId,status:"todo",assigneeAgentId:scope.assigneeAgentId,createdByAgentId:s.agentId,responsibleUserId:s.authorizingUserId,actorResponsibleUserId:s.authorizingUserId,
+          const issue=await issueService(tx as unknown as Db).create(s.companyId,{id:issueId,title:c.title,description:c.description,parentId:c.parentId,projectId,status:"up_next",assigneeAgentId:scope.assigneeAgentId,createdByAgentId:s.agentId,responsibleUserId:s.authorizingUserId,actorResponsibleUserId:s.authorizingUserId,
             ...(trust.kind==="low_trust_review"?{executionPolicy:{...normalizeIssueExecutionPolicy({authorizationPolicy:{trustPreset:trust.preset,trustBoundary:trust.boundary}})},sourceTrust:buildLowTrustSourceTrust({issueId,agentId:s.agentId})}:{}),
           },tx);
           outcome={status:"created",issueId:issue.id,identifier:issue.identifier};
@@ -587,7 +587,7 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
     // creates fresh admission authority or a replacement run.
     const prior=await receipt();if(prior)return replay(prior);
     const issue=await assertIssue(s,issueId);
-    if(issue.assigneeAgentId!==s.agentId||!["todo","in_progress"].includes(issue.status))throw conflict("Request work only for an eligible task assigned to this Muse agent.");
+    if(issue.assigneeAgentId!==s.agentId||!["up_next","in_progress"].includes(issue.status))throw conflict("Request work only for an eligible task assigned to this Muse agent.");
     const hex=createHash("sha256").update(requestKey).digest("hex");
     const receiptId=`${hex.slice(0,8)}-${hex.slice(8,12)}-8${hex.slice(13,16)}-${((parseInt(hex[16]!,16)&3)|8).toString(16)}${hex.slice(17,20)}-${hex.slice(20,32)}`;
     try {

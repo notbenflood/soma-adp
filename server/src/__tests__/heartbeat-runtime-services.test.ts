@@ -48,7 +48,7 @@ describePostgres("heartbeat runtime services through adapter dispatch", () => {
         captured.set(input.runId, { services: structuredClone(services), primaryUrl: input.context.paperclipRuntimePrimaryUrl, intents: input.context.paperclipRuntimeServiceIntents });
         expect(await fetch(services[0]!.url!).then(response => response.text())).toBe("heartbeat runtime fixture");
         // Stop unfinished-task recovery from racing subsequent fixture runs.
-        await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, String(input.context.issueId)));
+        await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, String(input.context.issueId)));
         if (failures.has(input.agent.id)) throw new Error("Invalid fixture adapter configuration");
         return { exitCode: 0, signal: null, timedOut: false, resultJson: {}, runtimeServices: [{ id: randomUUID(), serviceName: "adapter-preview", url: "https://preview.example.test/fixture", providerRef: "fixture-preview" }] };
       },
@@ -82,7 +82,7 @@ describePostgres("heartbeat runtime services through adapter dispatch", () => {
         lifecycle: shared ? "shared" : "ephemeral", reuseScope: "agent", stopPolicy: { type: shared ? "manual" : "on_run_finish" },
       }] },
     } });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Runtime services fixture", status: "todo", assigneeAgentId: agentId, responsibleUserId: userId, issueNumber: 1 });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Runtime services fixture", status: "up_next", assigneeAgentId: agentId, responsibleUserId: userId, issueNumber: 1 });
     return { companyId, agentId, issueId, root };
   }
 

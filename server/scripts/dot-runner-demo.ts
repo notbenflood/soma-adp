@@ -56,7 +56,7 @@ try {
   const [company] = await db.insert(companies).values({ name: "Dot prototype lab", issuePrefix: "DOT" }).returning();
   assert(company);
   await db.insert(companyMemberships).values({ companyId: company.id, principalType: "user", principalId: userId, membershipRole: "owner", status: "active" });
-  const [task] = await db.insert(issues).values({ companyId: company.id, title: "Dot runner lab inbox", status: "todo" }).returning();
+  const [task] = await db.insert(issues).values({ companyId: company.id, title: "Dot runner lab inbox", status: "up_next" }).returning();
   assert(task);
   const actor = { type: "board" as const, source: "session" as const, userId };
   const client = await oauth.register({ client_name: "Synthetic Dot test peer", redirect_uris: [origin + "/callback"] });

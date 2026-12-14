@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { loadTaskListView, matchesTaskListView, saveTaskListView, taskListViewStorageKey } from "./task-list-views";
 
-const task = { createdByUserId: null, assigneeUserId: null, status: "todo" } as const;
+const task = { createdByUserId: null, assigneeUserId: null, status: "up_next" } as const;
 
 describe("task list views", () => {
   it("includes self-created OR self-assigned tasks in Inbox, without treating missing identities as a match", () => {
@@ -14,14 +14,14 @@ describe("task list views", () => {
   });
 
   it("includes blocked and in-review tasks and excludes other statuses", () => {
-    for (const status of ["blocked", "in_review", "todo", "backlog", "in_progress", "done", "cancelled"] as const) {
-      expect(matchesTaskListView("blocked", { ...task, status }, false, "me")).toBe(["blocked", "in_review"].includes(status));
+    for (const status of ["blocked", "ready_for_review", "up_next", "inbox", "in_progress", "complete", "cancelled"] as const) {
+      expect(matchesTaskListView("blocked", { ...task, status }, false, "me")).toBe(["blocked", "ready_for_review"].includes(status));
     }
   });
 
   it("uses unread state independently of ownership and status; All tasks includes both", () => {
     expect(matchesTaskListView("all", task, false, null)).toBe(true);
-    expect(matchesTaskListView("all", { ...task, status: "done" }, true, "me")).toBe(true);
+    expect(matchesTaskListView("all", { ...task, status: "complete" }, true, "me")).toBe(true);
   });
 
   it("defaults new users to All tasks and remembers each user's choice in its own scope", () => {

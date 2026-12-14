@@ -56,7 +56,7 @@ describePostgres("heartbeat task context delivered to an adapter", () => {
     await db.insert(agents).values({ id: agentId, companyId, name: "Context reader", adapterType, status: "idle" });
     await db.insert(issues).values({
       id: issueId, companyId, title: "Task context fixture", description: "Assignment description canary",
-      status: "todo", assigneeAgentId: agentId, responsibleUserId: "context-user", issueNumber: 1,
+      status: "up_next", assigneeAgentId: agentId, responsibleUserId: "context-user", issueNumber: 1,
     });
     return { companyId, agentId, issueId };
   }

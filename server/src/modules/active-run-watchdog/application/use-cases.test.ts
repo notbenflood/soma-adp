@@ -57,7 +57,7 @@ describe("application", () => {
         findOpenStaleRunEvaluation: async () => ({
           id: "eval-1",
           identifier: "PAP-9",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: "agent-2",
           companyId: "company-1",
           originKind: "stale_active_run_evaluation",
@@ -123,7 +123,7 @@ describe("application", () => {
   const foldSourceIssue = {
     id: "issue-1",
     identifier: "PAP-1",
-    status: "done",
+    status: "complete",
     originKind: "manual",
     isRecoveryOriginKind: false,
   };
@@ -309,7 +309,7 @@ describe("application", () => {
         findEvaluationIssueById: async () => ({
           id: "eval-1",
           identifier: "PAP-2",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: "agent-1",
           companyId: "company-1",
           originKind: "stale_active_run_evaluation",
@@ -339,7 +339,7 @@ describe("application", () => {
         findEvaluationIssueById: async () => ({
           id: "eval-1",
           identifier: "PAP-2",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: "agent-1",
           companyId: "company-1",
           originKind: "stale_active_run_evaluation",
@@ -492,7 +492,7 @@ describe("application", () => {
         findSourceIssue: async () => ({
           id: "issue-1",
           identifier: "PAP-1",
-          status: "done",
+          status: "complete",
           originKind: "manual",
           isRecoveryOriginKind: false,
         }),

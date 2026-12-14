@@ -471,7 +471,7 @@ export function activityService(db: Db) {
                 and ${issues.assigneeAgentId} = ${heartbeatRuns.agentId}
                 and ${issues.assigneeUserId} is null
                 and ${issues.conversationAgentId} is null
-                and ${issues.status} in ('todo', 'in_progress', 'blocked', 'in_review')
+                and ${issues.status} in ('up_next', 'in_progress', 'blocked', 'ready_for_review')
                 and ${agentTaskSessions.taskKey} in (${issueId}, ${issues.identifier})
             ), false)`,
           error: sql<string | null>`case when ${heartbeatRuns.status} = 'failed'

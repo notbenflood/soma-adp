@@ -61,7 +61,7 @@ export function WorkspaceBaseRefRecoveryNotice({
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 gap-3 rounded-lg border border-border bg-muted/20 p-4" data-testid="workspace-base-ref-recovery">
       {repairedBranch
-        ? <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-(--status-task-icon-done)" />
+        ? <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-(--status-task-icon-complete)" />
         : <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-(--status-task-icon-blocked)" />}
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex flex-col gap-1" role="status" aria-live="polite">

@@ -28,7 +28,7 @@ const source: ChatIssue = {
   id: "chat",
   companyId: "co",
   title: "Chat",
-  status: "in_review",
+  status: "ready_for_review",
   assigneeAgentId: "agent",
 };
 const task: ChatIssue = {
@@ -152,7 +152,7 @@ If you only have the club name, audience, and tone, that is enough to begin; I c
       matrix.every(
         (cell) =>
           cell.environment.id === "local" &&
-          cell.task.expectedTerminalState.issue === "in_review",
+          cell.task.expectedTerminalState.issue === "ready_for_review",
       ),
     ).toBe(true);
   });
@@ -187,8 +187,8 @@ If you only have the club name, audience, and tone, that is enough to begin; I c
     ).toThrow();
   });
   it("still rejects completed chat work that has lost its assignee", () => {
-    expect(() => assertChatTaskHandoff({ ...task, status: "done" }, [run], source)).not.toThrow();
-    expect(() => assertChatTaskHandoff({ ...task, status: "done", assigneeAgentId: null }, [run], source)).toThrow();
+    expect(() => assertChatTaskHandoff({ ...task, status: "complete" }, [run], source)).not.toThrow();
+    expect(() => assertChatTaskHandoff({ ...task, status: "complete", assigneeAgentId: null }, [run], source)).toThrow();
   });
   it.each(["project-description", "welcome-note", "output"])("finds committed %s output without accepting a copied plan or a claim", async (key) => {
     const output = {
@@ -371,7 +371,7 @@ If you only have the club name, audience, and tone, that is enough to begin; I c
     expect(failure).toContain("chat_idle_state_invariant");
     expect(classifyFailure(failure)).toBe("candidate_failure");
     expect(shouldRetryFailure(classifyFailure(failure))).toBe(false);
-    expect(detect({ ...settled, status: "in_review" })).toBeUndefined();
+    expect(detect({ ...settled, status: "ready_for_review" })).toBeUndefined();
     expect(detect(settled)).toBeUndefined();
     expect(detect({ ...settled, providerRunCount: 2 })).toBeUndefined();
     expect(detect({ ...settled, status: "in_progress" })).toBeUndefined();
@@ -435,33 +435,33 @@ If you only have the club name, audience, and tone, that is enough to begin; I c
 
 describe("reassignment outcome oracle", () => {
   const evidence = () => ({ readyId: "ready", queuedId: "queued", teammateId: "riley",
-    tasks: [{ id: "ready", companyId: "co", title: "Ready", status: "done", assigneeAgentId: "riley" }, { id: "queued", companyId: "co", title: "Later", status: "backlog", assigneeAgentId: "riley" }],
+    tasks: [{ id: "ready", companyId: "co", title: "Ready", status: "complete", assigneeAgentId: "riley" }, { id: "queued", companyId: "co", title: "Later", status: "inbox", assigneeAgentId: "riley" }],
     runs: [{ id: "successor", companyId: "co", agentId: "riley", status: "succeeded", runtimeMode: "native", contextSnapshot: { issueId: "ready" } }],
     audit: [{ action: "issue.reassigned", details: { source: "paperclip_runner_protocol" } }], outputBody: "Launch CHECK123", marker: "CHECK123",
   });
   it("accepts persisted ownership and exactly one successful successor", () => {
     expect(() => assertChatReassignment(evidence())).not.toThrow();
   });
-  it.each(["owner", "duplicate", "missing-run", "missing-audit", "backlog-started", "missing-output"])("rejects %s evidence", defect => {
+  it.each(["owner", "duplicate", "missing-run", "missing-audit", "inbox-started", "missing-output"])("rejects %s evidence", defect => {
     const data = evidence();
     if (defect === "owner") data.tasks[0]!.assigneeAgentId = "old";
     if (defect === "duplicate") data.tasks.push({ ...data.tasks[0]!, id: "replacement" });
     if (defect === "missing-run") data.runs = [];
     if (defect === "missing-audit") data.audit = [];
-    if (defect === "backlog-started") data.runs.push({ ...data.runs[0]!, id: "early", contextSnapshot: { issueId: "queued" } });
+    if (defect === "inbox-started") data.runs.push({ ...data.runs[0]!, id: "early", contextSnapshot: { issueId: "queued" } });
     if (defect === "missing-output") data.outputBody = "I reassigned it";
     expect(() => assertChatReassignment(data)).toThrow();
   });
 });
 
-describe("backlog creation outcome oracle", () => {
+describe("inbox creation outcome oracle", () => {
   const evidence = () => ({
-    tasks: [{ id: "held", companyId: "co", title: "Later", status: "backlog", parentId: null, assigneeAgentId: "planner" }],
+    tasks: [{ id: "held", companyId: "co", title: "Later", status: "inbox", parentId: null, assigneeAgentId: "planner" }],
     runs: [] as ChatRun[], ownerId: "planner", marker: "PLAN123",
     plan: { body: "Three steps PLAN123", latestRevisionId: "revision-1", updatedAt: "2026-09-19T00:00:00Z" },
-    activity: [{ action: "issue.created", details: { status: "backlog", source: "paperclip_runner_protocol" } }],
+    activity: [{ action: "issue.created", details: { status: "inbox", source: "paperclip_runner_protocol" } }],
   });
-  it("accepts one planned backlog task with no execution", () => {
+  it("accepts one planned inbox task with no execution", () => {
     expect(() => assertChatBacklogCreation(evidence())).not.toThrow();
   });
   it("does not mistake the creating conversation for task execution", () => {
@@ -472,9 +472,9 @@ describe("backlog creation outcome oracle", () => {
   it.each(["duplicate", "status", "started-then-stopped", "corrected-after-creation", "owner", "plan"])("rejects %s", defect => {
     const data = evidence();
     if (defect === "duplicate") data.tasks.push({ ...data.tasks[0]!, id: "duplicate" });
-    if (defect === "status") data.tasks[0]!.status = "todo";
+    if (defect === "status") data.tasks[0]!.status = "up_next";
     if (defect === "started-then-stopped") data.runs.push({ id: "early", companyId: "co", agentId: "planner", status: "cancelled", contextSnapshot: { issueId: "held" } });
-    if (defect === "corrected-after-creation") data.activity[0]!.details.status = "todo";
+    if (defect === "corrected-after-creation") data.activity[0]!.details.status = "up_next";
     if (defect === "owner") data.tasks[0]!.assigneeAgentId = "other";
     if (defect === "plan") data.plan.body = "I saved a plan";
     expect(() => assertChatBacklogCreation(data)).toThrow();

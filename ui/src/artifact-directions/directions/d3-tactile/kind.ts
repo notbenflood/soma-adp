@@ -190,7 +190,7 @@ export const RING_ON = {
 
 export const REVIEW_LABEL = { needs_review: "Review", changes_requested: "Changes requested" } as const;
 export const REVIEW_VAR = {
-  needs_review: "var(--status-task-in_review)",
+  needs_review: "var(--status-task-ready_for_review)",
   changes_requested: "var(--status-task-blocked)",
 } as const;
 

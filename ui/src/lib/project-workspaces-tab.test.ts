@@ -38,7 +38,7 @@ function createIssue(overrides: Partial<Issue>): Issue {
     parentId: overrides.parentId ?? null,
     title: overrides.title ?? "Issue",
     description: overrides.description ?? null,
-    status: overrides.status ?? "todo",
+    status: overrides.status ?? "up_next",
     priority: overrides.priority ?? "medium",
     assigneeAgentId: overrides.assigneeAgentId ?? null,
     assigneeUserId: overrides.assigneeUserId ?? null,

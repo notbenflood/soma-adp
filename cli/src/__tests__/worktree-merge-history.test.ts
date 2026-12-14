@@ -11,7 +11,7 @@ function makeIssue(overrides: Record<string, unknown> = {}) {
     parentId: null,
     title: "Issue",
     description: null,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     assigneeAgentId: null,
     assigneeUserId: null,
@@ -233,7 +233,7 @@ describe("worktree merge history planner", () => {
     });
 
     const insert = plan.issuePlans[0] as any;
-    expect(insert.targetStatus).toBe("todo");
+    expect(insert.targetStatus).toBe("up_next");
     expect(insert.targetAssigneeAgentId).toBeNull();
     expect(insert.targetProjectId).toBeNull();
     expect(insert.targetProjectWorkspaceId).toBeNull();
@@ -243,7 +243,7 @@ describe("worktree merge history planner", () => {
       "clear_project",
       "clear_project_workspace",
       "clear_goal",
-      "coerce_in_progress_to_todo",
+      "coerce_in_progress_to_up_next",
     ]);
   });
 

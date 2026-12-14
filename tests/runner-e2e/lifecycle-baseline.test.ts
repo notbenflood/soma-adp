@@ -22,7 +22,7 @@ function recording(): LifecycleCheckpoint[] {
     {
       ...structuredClone(base),
       phase: "initial",
-      issue: { id: "task", status: "in_review", assigneeAgentId: "agent" },
+      issue: { id: "task", status: "ready_for_review", assigneeAgentId: "agent" },
       interactions: [
         { id: "question", kind: "ask_user_questions", status: "pending" },
       ],
@@ -30,7 +30,7 @@ function recording(): LifecycleCheckpoint[] {
     {
       ...structuredClone(base),
       phase: "final",
-      issue: { id: "task", status: "done", assigneeAgentId: "agent" },
+      issue: { id: "task", status: "complete", assigneeAgentId: "agent" },
       interactions: [
         { id: "question", kind: "ask_user_questions", status: "answered" },
       ],
@@ -104,7 +104,7 @@ describe("LCA Product E2E evidence calibration", () => {
 
 
 describe("settled waiting and every resumed question", () => {
-  it.each(["todo", "in_progress", "blocked", "done", "cancelled"])(
+  it.each(["up_next", "in_progress", "blocked", "complete", "cancelled"])(
     "rejects a settled question left %s even when the final result succeeds", (status) => {
       const r = recording();
       r[0].issue.status = status;
@@ -167,7 +167,7 @@ describe("settled waiting and every resumed question", () => {
     const r = recording();
     const middle = structuredClone(r[1]);
     middle.phase = "answered";
-    middle.issue.status = "in_review";
+    middle.issue.status = "ready_for_review";
     middle.interactions.push({ id: "second-question", kind: "ask_user_questions", status: "pending" });
     r[1].interactions.push({ id: "second-question", kind: "ask_user_questions", status: "answered" });
     r[1].runs.push({ id: "run-3", status: "succeeded", runtimeMode: "native" });

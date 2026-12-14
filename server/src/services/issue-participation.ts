@@ -110,7 +110,7 @@ export function pendingUserRequestCondition(companyId: string, userId: string, a
     WHERE ${issueThreadInteractions.companyId} = ${companyId}
       AND ${issueThreadInteractions.issueId} = ${issues.id}
       AND ${issueThreadInteractions.status} = 'pending'
-      AND ${issues.status} NOT IN ('done', 'cancelled')
+      AND ${issues.status} NOT IN ('complete', 'cancelled')
       AND ${activeIssueInteractionCondition()}
       AND ${issueThreadInteractions.addresseeUserId} = ${userId}
       AND ${issueThreadInteractions.addresseeAgentId} IS NULL

@@ -39,7 +39,7 @@ const filters = [
 const stateLabels = { working: "Working", idle: "Idle", paused: "Paused" };
 const workloadState = (agent: Agent): WorkloadState => agent.status === "running" ? "working" : agent.status === "paused" ? "paused" : "idle";
 const activeTask = (task: Issue) => task.status === "in_progress";
-const queuedTask = (task: Issue) => task.status === "todo" || task.status === "backlog";
+const queuedTask = (task: Issue) => task.status === "up_next" || task.status === "inbox";
 const newestFirst = (a: Issue, b: Issue) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
 
 /** The caller supplies workload membership; row presentation stays entirely shared. */
@@ -107,7 +107,7 @@ function AgentWorkloadContent({ initialQuery = "", initialFilter = "all", initia
         {selectedTasks.length ? <>
           <TaskSection title="Active tasks" tasks={active} label={`Active tasks for ${selectedAgent.name}`} emptyMessage="No active tasks. This agent is not working on a task right now." />
           <TaskSection title="Recent tasks" tasks={recent} label={`Recent tasks for ${selectedAgent.name}`} emptyMessage="No recent task history yet." />
-          <p className="text-xs text-muted-foreground"><span className="font-mono">{selectedTasks.filter(queuedTask).length}</span> queued tasks · Todo and backlog</p>
+          <p className="text-xs text-muted-foreground"><span className="font-mono">{selectedTasks.filter(queuedTask).length}</span> queued tasks · Up Next and Inbox</p>
         </> : <EmptyState icon={ListChecks} message="No tasks yet" description="This agent has no assigned task history. Select another agent to inspect its workload." action="Back to agents" hideActionIcon onAction={dismiss} />}
       </>}
     >

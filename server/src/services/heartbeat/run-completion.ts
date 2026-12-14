@@ -1018,7 +1018,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
         }
       }
 
-      // Dependency wake re-check: if this run's issue was marked done mid-run,
+      // Dependency wake re-check: if this run's issue was marked Complete mid-run,
       // the route-time `issue_blockers_resolved` wake may have been gated by
       // workspace finalization or merged into this run. Reuse the level-triggered
       // dependency backstop so finalize and periodic recovery share idempotency,

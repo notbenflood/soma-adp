@@ -185,7 +185,7 @@ describe("releaseIssueExecution", () => {
         isCompletedDelegationMention: vi.fn(async () => scenario !== "mixed_comments"),
         getQueuedCommentLiveness: vi.fn(async () => ({ liveNonSelfCommentIds: [originalCommentIds[0]], containedSelfAuthoredComment: false })),
       });
-      const issue = { ...ISSUE, status: scenario === "parent_open" ? "in_progress" : "done" };
+      const issue = { ...ISSUE, status: scenario === "parent_open" ? "in_progress" : "complete" };
       const run = { ...RUN, status: "succeeded", contextSnapshot: { issueId: scenario === "other_source_task" ? "other-issue" : ISSUE.id } };
       const release = createReleaseIssueExecution({
         issueLock: createFakeIssueLock(createFakeHost(), transaction, issue, run), recovery: createFakeRecovery(),
@@ -246,7 +246,7 @@ describe("releaseIssueExecution", () => {
     expect(transaction.cancelDeferredWake).not.toHaveBeenCalled();
   });
 
-  it.each(["done", "in_progress"])("does not promote a former assignee's saved instruction after handoff (%s)", async (status) => {
+  it.each(["complete", "in_progress"])("does not promote a former assignee's saved instruction after handoff (%s)", async (status) => {
     const queuedCommentIds = ["saved-user-direction"];
     const queue = [wakeCandidate({
       agentId: "previous-agent",
@@ -312,7 +312,7 @@ describe("releaseIssueExecution", () => {
       const release = createReleaseIssueExecution({
         issueLock: createFakeIssueLock(host, transaction, {
           ...ISSUE,
-          status: "done",
+          status: "complete",
         }),
         recovery: createFakeRecovery(),
       });
@@ -526,7 +526,7 @@ describe("releaseIssueExecution", () => {
     expect(promotedContextSnapshot.acceptedPlanWakeRouting).toEqual({ targetAgentId: "agent-1" });
   });
 
-  it.each(["done", "cancelled"])("cancels stale assignee continuations before claiming promotion on %s tasks", async (status) => {
+  it.each(["complete", "cancelled"])("cancels stale assignee continuations before claiming promotion on %s tasks", async (status) => {
     const queue = [wakeCandidate({ agentId: ISSUE.assigneeAgentId!, requestedByActorType: "agent" })];
     const transaction = createFakeTransaction({
       findNextDeferredWake: vi.fn(async () => queue.shift() ?? null),
@@ -558,7 +558,7 @@ describe("releaseIssueExecution", () => {
     const release = createReleaseIssueExecution({
       issueLock: createFakeIssueLock(createFakeHost(), transaction, { ...ISSUE,
         originKind: scenario === "ordinary-task" ? "manual" : "onboarding_first_task",
-        status: scenario === "cancelled" ? "cancelled" : "done" }),
+        status: scenario === "cancelled" ? "cancelled" : "complete" }),
       recovery: createFakeRecovery(),
     });
     const result = await release({ companyId: RUN.companyId, runId: RUN.id, now: new Date() });
@@ -576,10 +576,10 @@ describe("releaseIssueExecution", () => {
     })];
     const transaction = createFakeTransaction({
       findNextDeferredWake: vi.fn(async () => queue.shift() ?? null),
-      reopenIssue: vi.fn(async () => ({ ...ISSUE, status: "todo" })),
+      reopenIssue: vi.fn(async () => ({ ...ISSUE, status: "up_next" })),
     });
     const release = createReleaseIssueExecution({
-      issueLock: createFakeIssueLock(createFakeHost(), transaction, { ...ISSUE, status: "done" }),
+      issueLock: createFakeIssueLock(createFakeHost(), transaction, { ...ISSUE, status: "complete" }),
       recovery: createFakeRecovery(),
     });
 
@@ -609,10 +609,10 @@ describe("releaseIssueExecution", () => {
         containedSelfAuthoredComment: scenario === "done_self",
       })),
       getCommentSelfAuthorship: vi.fn(async () => ({ allSelfAuthored: scenario === "done_self" })),
-      reopenIssue: vi.fn(async () => ({ ...ISSUE, status: "todo" })),
+      reopenIssue: vi.fn(async () => ({ ...ISSUE, status: "up_next" })),
     });
     const release = createReleaseIssueExecution({
-      issueLock: createFakeIssueLock(createFakeHost(), transaction, { ...ISSUE, status: scenario === "cancelled_live" ? "cancelled" : "done" }),
+      issueLock: createFakeIssueLock(createFakeHost(), transaction, { ...ISSUE, status: scenario === "cancelled_live" ? "cancelled" : "complete" }),
       recovery: createFakeRecovery(),
     });
 
@@ -632,7 +632,7 @@ describe("releaseIssueExecution", () => {
   });
 
   it("never reopens the issue when the promotion claim loses the race, and moves on to the next wake", async () => {
-    const doneIssue: IssueSnapshot = { ...ISSUE, status: "done" };
+    const doneIssue: IssueSnapshot = { ...ISSUE, status: "complete" };
     const queue = [
       // Carries a comment that would reopen the done issue, but the
       // promotion claim below loses the race before that reopen can run.
@@ -684,7 +684,7 @@ describe("releaseIssueExecution", () => {
   ] as const)("does not re-queue or escalate a run a person stopped (%s)", async (_label, stop) => {
     // Regression: a board cancel of a queued wake re-created it as
     // issue_continuation_needed / issue_assignment_recovery within a second.
-    for (const status of ["in_progress", "todo"]) {
+    for (const status of ["in_progress", "up_next"]) {
       const transaction = createFakeTransaction();
       const recovery = createFakeRecovery();
       const release = createReleaseIssueExecution({
@@ -1172,7 +1172,7 @@ describe("admitWakeBehindIssueExecution", () => {
 
 describe("typed reviewer recovery after active status normalization", () => {
   const pending = { status: "pending", currentParticipant: { type: "agent", agentId: RUN.agentId } };
-  it.each(["todo", "in_progress", "in_review"])("waits for an explicit reviewer event from %s", async (status) => {
+  it.each(["up_next", "in_progress", "ready_for_review"])("waits for an explicit reviewer event from %s", async (status) => {
     const transaction = createFakeTransaction();
     const recovery = createFakeRecovery();
     const run = { ...RUN, status: "succeeded", contextSnapshot: { wakeReason: "execution_review_requested" } };
@@ -1182,10 +1182,10 @@ describe("typed reviewer recovery after active status normalization", () => {
     expect(transaction.queueImmediateRecoveryRun).not.toHaveBeenCalled();
     expect(recovery.escalateStrandedAssignedIssue).not.toHaveBeenCalled();
   });
-  it.each(["blocked", "done", "cancelled", "backlog", "hidden", "human", "other_participant", "manual", "completed"])("does not recover an ineligible %s path", async (scenario) => {
+  it.each(["blocked", "complete", "cancelled", "inbox", "hidden", "human", "other_participant", "manual", "completed"])("does not recover an ineligible %s path", async (scenario) => {
     const transaction = createFakeTransaction(), recovery = createFakeRecovery();
     const run = { ...RUN, status: "succeeded", contextSnapshot: { wakeReason: scenario === "manual" ? "manual" : "execution_review_requested" } };
-    const issue = { ...ISSUE, status: ["blocked", "done", "cancelled", "backlog"].includes(scenario) ? scenario : "in_progress",
+    const issue = { ...ISSUE, status: ["blocked", "complete", "cancelled", "inbox"].includes(scenario) ? scenario : "in_progress",
       hiddenAt: scenario === "hidden" ? new Date() : null,
       assigneeUserId: scenario === "human" ? "user-1" : null,
       executionState: { ...pending, ...(scenario === "completed" ? { status: "completed" } : {}),

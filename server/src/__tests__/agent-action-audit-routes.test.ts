@@ -85,7 +85,7 @@ describePostgres("agent action audit routes", () => {
       companyId: company.id,
       identifier: `${company.issuePrefix}-1`,
       title: "Audit target",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     }).returning().then((rows) => rows[0]!);
     const comment = await db.insert(issueComments).values({
@@ -462,7 +462,7 @@ describePostgres("agent action audit routes", () => {
       companyId: company.id,
       identifier: `${company.issuePrefix}-HIDDEN`,
       title: "Hidden audit target",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       hiddenAt: new Date(),
     }).returning().then((rows) => rows[0]!);

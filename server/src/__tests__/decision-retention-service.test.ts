@@ -63,7 +63,7 @@ describePg("decision retention", () => {
       companyId,
       identifier: `RET-${index + 1}`,
       title: `Old review ${index + 1}`,
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       assigneeUserId: "board-user",
       createdByAgentId: agentId,

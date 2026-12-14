@@ -509,7 +509,7 @@ describe("optimistic issue comments", () => {
         parentId: null,
         title: "Fix comment flow",
         description: null,
-        status: "done",
+        status: "complete",
         workMode: "standard",
         priority: "medium",
         reviewPolicy: null,
@@ -549,7 +549,7 @@ describe("optimistic issue comments", () => {
       },
     );
 
-    expect(next?.status).toBe("todo");
+    expect(next?.status).toBe("up_next");
     expect(next?.assigneeAgentId).toBeNull();
     expect(next?.assigneeUserId).toBe("board-2");
   });
@@ -569,7 +569,7 @@ describe("optimistic issue comments", () => {
             identifier: "PAP-9",
             title: "Old parent",
             description: null,
-            status: "todo",
+            status: "up_next",
             priority: "medium",
             assigneeAgentId: null,
             assigneeUserId: null,
@@ -581,7 +581,7 @@ describe("optimistic issue comments", () => {
         ],
         title: "Fix property pane",
         description: null,
-        status: "todo",
+        status: "up_next",
         workMode: "standard",
         priority: "medium",
         reviewPolicy: null,
@@ -633,7 +633,7 @@ describe("optimistic issue comments", () => {
             id: "issue-2",
             identifier: "PAP-2",
             title: "First blocker",
-            status: "todo",
+            status: "up_next",
             priority: "medium",
             assigneeAgentId: null,
             assigneeUserId: null,
@@ -642,7 +642,7 @@ describe("optimistic issue comments", () => {
             id: "issue-3",
             identifier: "PAP-3",
             title: "Second blocker",
-            status: "todo",
+            status: "up_next",
             priority: "medium",
             assigneeAgentId: null,
             assigneeUserId: null,
@@ -716,7 +716,7 @@ describe("optimistic issue comments", () => {
         updatedAt: new Date("2026-03-28T14:00:00.000Z"),
       },
       {
-        status: "in_review",
+        status: "ready_for_review",
         assigneeAgentId: null,
         assigneeUserId: "board-2",
         labelIds: ["label-2"],
@@ -727,7 +727,7 @@ describe("optimistic issue comments", () => {
       },
     );
 
-    expect(next?.status).toBe("in_review");
+    expect(next?.status).toBe("ready_for_review");
     expect(next?.assigneeAgentId).toBeNull();
     expect(next?.assigneeUserId).toBe("board-2");
     expect(next?.labelIds).toEqual(["label-2"]);
@@ -758,7 +758,7 @@ describe("optimistic issue comments", () => {
         parentId: null,
         title: "Fix property pane",
         description: null,
-        status: "todo",
+        status: "up_next",
         workMode: "standard",
         priority: "medium",
         reviewPolicy: null,
@@ -802,7 +802,7 @@ describe("optimistic issue comments", () => {
         parentId: null,
         title: "Leave me alone",
         description: null,
-        status: "todo",
+        status: "up_next",
         workMode: "standard",
         priority: "medium",
         reviewPolicy: null,

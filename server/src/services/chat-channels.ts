@@ -2114,7 +2114,7 @@ export function chatChannelService(db: Db, options: ChatChannelServiceOptions) {
                 `${PROVIDER_LABELS[taskEndpoint.provider]} conversation`,
               ),
               description: `Started from ${PROVIDER_LABELS[taskEndpoint.provider]}: ${resource.label}`,
-              status: "todo",
+              status: "up_next",
               priority: "medium",
               assigneeAgentId: taskEndpoint.assignedAgentId,
               createdByUserId: taskUserId ?? taskEndpoint.sponsorUserId,
@@ -2181,11 +2181,11 @@ export function chatChannelService(db: Db, options: ChatChannelServiceOptions) {
           await applyChatTaskReviewContainment(taskTx, endpoint, issue);
           }
 
-        if (issue.status === "done" || issue.status === "cancelled") {
+        if (issue.status === "complete" || issue.status === "cancelled") {
           await issuesSvc.update(
             issue.id,
             {
-              status: "todo",
+              status: "up_next",
               actorUserId: taskUserId ?? taskEndpoint.sponsorUserId,
             },
             taskTx,

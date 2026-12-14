@@ -50,7 +50,7 @@ describe("durable task Retry admission", () => {
   });
   it("does not resurrect completed tasks or retry an obsolete assignment", async () => {
     const input = await seed();
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, input.issueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, input.issueId));
     expect(await requestTaskRetry(input)).toMatchObject({ accepted: false, stale: true });
     // Ownership is permanent once set; an obsolete (unassigned) assignment is
     // represented by a separate task that was never assigned, not by clearing this one.

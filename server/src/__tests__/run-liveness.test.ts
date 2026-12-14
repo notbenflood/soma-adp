@@ -137,7 +137,7 @@ describe("run liveness classifier", () => {
       evidence: { documentRevisionsCreated: 1, planDocumentRevisionsCreated: 1 },
     };
     expect(classifyRunLiveness(input).livenessState).toBe("advanced");
-    expect(classifyRunLiveness({ ...input, issue: { ...input.issue, status: "done" } }).livenessState).toBe("completed");
+    expect(classifyRunLiveness({ ...input, issue: { ...input.issue, status: "complete" } }).livenessState).toBe("completed");
   });
 
   it("exempts runs that update the plan document from plan-only classification", () => {
@@ -161,7 +161,7 @@ describe("run liveness classifier", () => {
       ...baseInput,
       issue: {
         ...baseInput.issue,
-        status: "done",
+        status: "complete",
       },
       resultJson: {
         summary: "Finished the implementation.",

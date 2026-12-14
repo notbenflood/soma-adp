@@ -22,7 +22,7 @@ if (!support.supported) console.warn(`Skipping connection-history database tests
   afterEach(async () => { await db.execute(sql`TRUNCATE companies, plugins, environments CASCADE`); });
   afterAll(async () => { await db?.$client.end(); await database?.cleanup(); });
   const read = () => readIdleSleepSafety(db, owned, () => now, ownerId, async () => "none", undefined, undefined, true, true);
-  async function seed(status = "done") {
+  async function seed(status = "complete") {
     const companyId = randomUUID(); const agentId = randomUUID(); const runId = randomUUID(); const issueId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Connection history fixture", issuePrefix: `T${companyId.slice(0, 6).toUpperCase()}` });
     await db.insert(agents).values({ id: agentId, companyId, name: "Idle owner", role: "worker", status: "idle", adapterType: "process" });
@@ -70,7 +70,7 @@ if (!support.supported) console.warn(`Skipping connection-history database tests
     expect(await read()).toEqual(none);
   });
   it("parks an undelivered system retirement behind its still-pending response without marking delivery complete", async () => {
-    const f = await seed("in_review"); const d = await delivery(f, null);
+    const f = await seed("ready_for_review"); const d = await delivery(f, null);
     const [question] = await db.insert(issueThreadInteractions).values({ companyId: f.companyId, issueId: f.issueId, kind: "ask_user_questions", status: "pending",
       effectiveResolverPolicy: "human_only", sourceRunId: f.runId, payload: {} }).returning();
     expect(await read()).toEqual(none);

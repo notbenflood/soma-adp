@@ -9,7 +9,7 @@
 // Issue status colors
 // ---------------------------------------------------------------------------
 
-// PAP-75 brand mapping ("blue = liveness"): todo → amber (queued), in_progress
+// PAP-75 brand mapping ("blue = liveness"): up_next → amber (queued), in_progress
 // → blue (live). See `issueStatusColor` below for the canonical chip palette.
 //
 // The brand mapping is the default status palette. Chat-specific gating stays
@@ -18,11 +18,11 @@
 
 /** StatusIcon circle: text + border classes */
 export const issueStatusIcon: Record<string, string> = {
-  backlog: "text-muted-foreground border-muted-foreground",
-  todo: "text-amber-600 border-amber-600 dark:text-amber-400 dark:border-amber-400",
+  inbox: "text-muted-foreground border-muted-foreground",
+  up_next: "text-amber-600 border-amber-600 dark:text-amber-400 dark:border-amber-400",
   in_progress: "text-blue-600 border-blue-600 dark:text-blue-400 dark:border-blue-400",
-  in_review: "text-violet-600 border-violet-600 dark:text-violet-400 dark:border-violet-400",
-  done: "text-green-600 border-green-600 dark:text-green-400 dark:border-green-400",
+  ready_for_review: "text-violet-600 border-violet-600 dark:text-violet-400 dark:border-violet-400",
+  complete: "text-green-600 border-green-600 dark:text-green-400 dark:border-green-400",
   cancelled: "text-neutral-500 border-neutral-500",
   blocked: "text-red-600 border-red-600 dark:text-red-400 dark:border-red-400",
 };
@@ -31,11 +31,11 @@ export const issueStatusIconDefault = "text-muted-foreground border-muted-foregr
 
 /** Text-only color for issue statuses (dropdowns, labels) */
 export const issueStatusText: Record<string, string> = {
-  backlog: "text-muted-foreground",
-  todo: "text-amber-600 dark:text-amber-400",
+  inbox: "text-muted-foreground",
+  up_next: "text-amber-600 dark:text-amber-400",
   in_progress: "text-blue-600 dark:text-blue-400",
-  in_review: "text-violet-600 dark:text-violet-400",
-  done: "text-green-600 dark:text-green-400",
+  ready_for_review: "text-violet-600 dark:text-violet-400",
+  complete: "text-green-600 dark:text-green-400",
   cancelled: "text-neutral-500",
   blocked: "text-red-600 dark:text-red-400",
 };
@@ -48,7 +48,7 @@ export const issueStatusTextDefault = "text-muted-foreground";
 // Colour-named, 1px border, light + dark — values straight from paperclip.ing
 // `brand.css`. Shared by the agents section (PAP-80) and the All Projects page
 // (PAP-91); PAP-99 brings it to issue/task status chips, adding `violet` for
-// `in_review`.
+// `ready_for_review`.
 // ---------------------------------------------------------------------------
 
 export type BrandChipColor = "gray" | "blue" | "amber" | "green" | "violet" | "red";
@@ -104,19 +104,20 @@ export const statusBadge: Record<string, string> = {
   approved: "bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300",
   rejected: "bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300",
 
-  // Case statuses (PAP-12968 E3) — `draft` is the neutral pre-work state,
-  // rendered as a muted gray alias of `backlog`/`planned`. The other case
-  // statuses (in_progress/in_review/approved/done/cancelled) already map above.
+  // Project and case statuses
+  backlog: "bg-muted text-muted-foreground",
   draft: "bg-muted text-muted-foreground",
+  in_review: "bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-300",
+  done: "bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300",
 
   // Issue statuses — consistent hues with issueStatusIcon above (PAP-75 brand
-  // mapping: todo → amber, in_progress → blue "liveness").
-  backlog: "bg-muted text-muted-foreground",
-  todo: "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300",
+  // mapping: up_next → amber, in_progress → blue "liveness").
+  inbox: "bg-muted text-muted-foreground",
+  up_next: "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300",
   in_progress: "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300",
-  in_review: "bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-300",
+  ready_for_review: "bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-300",
   blocked: "bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300",
-  done: "bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300",
+  complete: "bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300",
   cancelled: "bg-muted text-muted-foreground",
 
   // Tool access — policy decisions, catalog, and runtime health (Tools & Access, PAP-10389)
@@ -191,8 +192,8 @@ export const liveBlueBadge = "bg-blue-500/10 border-blue-500/30 text-blue-600 da
 
 /**
  * Issue/task status → brand colour name (PAP-75). `in_progress` is blue
- * (liveness), `todo` amber (queued), `in_review` violet (awaiting review),
- * `done` green, `blocked` red, `backlog`/`cancelled` gray (inert).
+ * (liveness), `up_next` amber (queued), `ready_for_review` violet (awaiting review),
+ * `complete` green, `blocked` red, `inbox`/`cancelled` gray (inert).
  */
 
 // ---------------------------------------------------------------------------
@@ -219,11 +220,11 @@ export const brandBanner: Record<BannerTone, string> = {
 };
 
 export const issueStatusColor: Record<string, BrandChipColor> = {
-  backlog: "gray",
-  todo: "amber",
+  inbox: "gray",
+  up_next: "amber",
   in_progress: "blue",
-  in_review: "violet",
-  done: "green",
+  ready_for_review: "violet",
+  complete: "green",
   blocked: "red",
   cancelled: "gray",
 };
@@ -252,17 +253,17 @@ export const agentStatusVarDefault = "--status-agent-idle";
 
 /** Task/issue status → base-hue CSS var (drives both the chip and the icon). */
 export const taskStatusVar: Record<string, string> = {
-  idle: "--status-task-backlog",
-  backlog: "--status-task-backlog",
-  todo: "--status-task-todo",
+  idle: "--status-task-inbox",
+  inbox: "--status-task-inbox",
+  up_next: "--status-task-up_next",
   in_progress: "--status-task-in_progress",
-  in_review: "--status-task-in_review",
-  done: "--status-task-done",
+  ready_for_review: "--status-task-ready_for_review",
+  complete: "--status-task-complete",
   blocked: "--status-task-blocked",
   cancelled: "--status-task-cancelled",
   failed: "--status-task-failed",
 };
-export const taskStatusVarDefault = "--status-task-backlog";
+export const taskStatusVarDefault = "--status-task-inbox";
 
 /**
  * Task/issue status → AA-tuned ICON-hue CSS var (PAP-238). Drives the standalone
@@ -272,18 +273,18 @@ export const taskStatusVarDefault = "--status-task-backlog";
  * shape recoloured blue, so it maps to its own var.
  */
 export const taskStatusIconVar: Record<string, string> = {
-  idle: "--status-task-icon-backlog",
-  backlog: "--status-task-icon-backlog",
-  todo: "--status-task-icon-todo",
+  idle: "--status-task-icon-inbox",
+  inbox: "--status-task-icon-inbox",
+  up_next: "--status-task-icon-up_next",
   in_progress: "--status-task-icon-in_progress",
-  in_review: "--status-task-icon-in_progress",
-  done: "--status-task-icon-done",
+  ready_for_review: "--status-task-icon-in_progress",
+  complete: "--status-task-icon-complete",
   blocked: "--status-task-icon-blocked",
   cancelled: "--status-task-icon-cancelled",
   failed: "--status-task-icon-failed",
   in_queue: "--status-task-icon-in_queue",
 };
-export const taskStatusIconVarDefault = "--status-task-icon-backlog";
+export const taskStatusIconVarDefault = "--status-task-icon-inbox";
 
 // ---------------------------------------------------------------------------
 // Agent status dot — solid background for small indicator dots
@@ -322,8 +323,8 @@ export const priorityColorDefault = "text-yellow-600 dark:text-yellow-400";
 // The map keys here intentionally mirror the union — keep them in sync.
 //
 // Tone reuse rationale (see UX spec §1):
-//   unknown   → backlog hue (muted, dashed circle)
-//   open      → todo / blue
+//   unknown   → Inbox hue (muted, dashed circle)
+//   open      → Up Next / blue
 //   waiting   → amber (distinct from internal in_progress yellow)
 //   running   → status blue (gallery r2; was cyan), animated when motion is allowed
 //   succeeded → done / green

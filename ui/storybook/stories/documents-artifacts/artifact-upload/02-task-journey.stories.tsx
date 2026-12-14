@@ -23,7 +23,7 @@ function TaskPage({ state = "empty", panelOpenInitially = false }: { state?: Pre
       <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-8">
         <header className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2"><StatusBadge status="backlog" /><span className="font-mono text-xs text-muted-foreground">PAP-214</span><span className="text-xs text-muted-foreground">Unassigned</span></div>
+            <div className="flex flex-wrap items-center gap-2"><StatusBadge status="inbox" /><span className="font-mono text-xs text-muted-foreground">PAP-214</span><span className="text-xs text-muted-foreground">Unassigned</span></div>
             {mobile ? <Button variant="outline" size="sm" onClick={() => setOpen(true)}><Box aria-hidden="true" />Artifacts</Button> : null}
           </div>
           <h1 className="text-xl font-semibold">{issue.title}</h1>

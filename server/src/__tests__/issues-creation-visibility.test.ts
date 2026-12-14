@@ -41,7 +41,7 @@ describeEmbeddedPostgres("issue creation visibility", () => {
     ];
     const historicalId = randomUUID(), foreignId = randomUUID();
     await ctx.db.insert(issues).values([
-      ...rows.map((row, index) => ({ ...row, status: "todo", updatedAt: new Date(2026, 9, 13, 0, index) })),
+      ...rows.map((row, index) => ({ ...row, status: "up_next", updatedAt: new Date(2026, 9, 13, 0, index) })),
       { id: foreignId, companyId: other.companyId, title: "Visibility other company", createdByUserId: other.userId },
       { id: historicalId, companyId, title: "Visibility historical task", createdByUserId: other.userId, visibility: "private", updatedAt: new Date(2026, 9, 13, 0, 30) },
     ]);
@@ -69,7 +69,7 @@ describeEmbeddedPostgres("issue creation visibility", () => {
     const { companyId, userId, actor } = await seedCompanyWithBoardAccess(ctx.db, "Inbox participation");
     const ids = Object.fromEntries(["scheduled", "commented", "assigned", "manual", "read", "touched", "channelScheduled", "channelCommented", "channelManual"].map((name) => [name, randomUUID()]));
     await ctx.db.insert(issues).values(Object.entries(ids).map(([name, id]) => ({
-      id, companyId, title: `Participation ${name}`, status: "todo", originKind: name.startsWith("channel") ? "chat_channel" : "routine_execution",
+      id, companyId, title: `Participation ${name}`, status: "up_next", originKind: name.startsWith("channel") ? "chat_channel" : "routine_execution",
       responsibleUserId: userId,
       assigneeUserId: name === "assigned" ? userId : null,
       createdByUserId: name === "manual" || name === "channelManual" ? userId : null,
@@ -100,7 +100,7 @@ describeEmbeddedPostgres("issue creation visibility", () => {
     const newer = new Date("2026-01-02T00:00:00Z");
     const [agent] = await ctx.db.insert(agents).values({ companyId, name: "Worker", role: "engineer", adapterType: "process" }).returning();
     await ctx.db.insert(issues).values(names.map((name) => ({
-      id: ids[name]!, companyId, title: `Source ${name}`, status: "todo",
+      id: ids[name]!, companyId, title: `Source ${name}`, status: "up_next",
       originKind: name === "human" || name === "agent" ? "manual" : name === "manualRun" ? "routine_execution" : "chat_channel",
       createdByUserId: name === "private" ? "other-user" : userId, createdByAgentId: name === "agent" ? agent!.id : null,
       responsibleUserId: name === "private" ? "other-user" : userId, visibility: name === "private" ? "private" : "open",
@@ -152,7 +152,7 @@ describeEmbeddedPostgres("issue creation visibility", () => {
   it("admits open addressed requests and removes that reason when they resolve", async () => {
     const { companyId, userId, actor } = await seedCompanyWithBoardAccess(ctx.db, "Human requests");
     const ids = Object.fromEntries(["question", "confirmation", "otherUser", "creatorExcluded", "private"].map((name) => [name, randomUUID()]));
-    await ctx.db.insert(issues).values(Object.entries(ids).map(([name, id]) => ({ id, companyId, title: name, status: "todo", originKind: "chat_channel", visibility: name === "private" ? "private" : "open", createdAt: new Date("2026-01-01") })));
+    await ctx.db.insert(issues).values(Object.entries(ids).map(([name, id]) => ({ id, companyId, title: name, status: "up_next", originKind: "chat_channel", visibility: name === "private" ? "private" : "open", createdAt: new Date("2026-01-01") })));
     const requests = await ctx.db.insert(issueThreadInteractions).values(Object.entries(ids).map(([name, issueId]) => ({
       companyId, issueId, kind: name === "confirmation" ? "request_confirmation" : "ask_user_questions",
       addresseeUserId: name === "otherUser" ? "someone-else" : userId,
@@ -183,7 +183,7 @@ describeEmbeddedPostgres("issue creation visibility", () => {
     await ctx.db.insert(authUsers).values({ id: userId, name: "Recipient", email: `${userId}@example.test`, createdAt: new Date(), updatedAt: new Date() });
     const [agent] = await ctx.db.insert(agents).values({ companyId, name: "Requester", role: "engineer", adapterType: "process" }).returning();
     const [issue] = await ctx.db.insert(issues).values({
-      companyId, title: "Assigned channel task", originKind: "chat_channel", status: "todo", assigneeUserId: userId,
+      companyId, title: "Assigned channel task", originKind: "chat_channel", status: "up_next", assigneeUserId: userId,
       createdAt: new Date("2026-01-01"), updatedAt: new Date("2026-01-01"),
     }).returning();
     const svc = issueService(ctx.db);
@@ -213,7 +213,7 @@ describeEmbeddedPostgres("issue creation visibility", () => {
     await ctx.db.insert(authUsers).values({ id: userId, name: "Recipient", email: `${userId}@example.test`, createdAt: new Date(), updatedAt: new Date() });
     const [agent] = await ctx.db.insert(agents).values({ companyId, name: "Requester", role: "engineer", adapterType: "process" }).returning();
     const tasks = await ctx.db.insert(issues).values(["addressed", "otherRecipient"].map((title) => ({
-      companyId, title, originKind: "chat_channel", status: "todo",
+      companyId, title, originKind: "chat_channel", status: "up_next",
       createdAt: new Date("2026-01-01"), updatedAt: new Date("2026-01-01"),
     }))).returning();
     const svc = issueService(ctx.db);
@@ -259,11 +259,11 @@ describeEmbeddedPostgres("issue creation visibility", () => {
 
   it("excludes historical and closed requests while preserving current questions and authorization requests", async () => {
     const { companyId, userId, actor } = await seedCompanyWithBoardAccess(ctx.db, "Current requests");
-    const names = ["historical", "done", "cancelled", "current", "authorization"];
+    const names = ["historical", "complete", "cancelled", "current", "authorization"];
     const ids = Object.fromEntries(names.map((name) => [name, randomUUID()]));
     await ctx.db.insert(issues).values(names.map((name) => ({
       id: ids[name]!, companyId, title: name, originKind: "chat_channel",
-      status: name === "done" || name === "cancelled" ? name : "todo",
+      status: name === "complete" || name === "cancelled" ? name : "up_next",
       createdAt: new Date("2026-01-01"), updatedAt: new Date("2026-01-01"),
     })));
     await ctx.db.insert(issueThreadInteractions).values(names.map((name) => ({

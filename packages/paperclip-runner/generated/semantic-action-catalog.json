@@ -1347,16 +1347,17 @@
         "statuses": {
           "items": {
             "enum": [
-              "backlog",
-              "todo",
+              "inbox",
+              "up_next",
               "in_progress",
-              "in_review",
-              "done",
+              "ready_for_review",
+              "complete",
               "blocked",
-              "cancelled"
+              "cancelled",
+              "failed"
             ]
           },
-          "maxItems": 7,
+          "maxItems": 8,
           "type": "array",
           "uniqueItems": true
         }
@@ -1605,7 +1606,7 @@
     "allowedModes": [
       "standard"
     ],
-    "description": "Reassign an existing task to another company agent. Read search_tasks first and supply its current assignee and statusVersion to prevent overwriting a concurrent change. Preserve the task, documents, dependencies, and blocked/backlog status. Active work is stopped before handoff. Use a stable idempotency key for retries. Cannot reassign this run’s own task, conversations, completed tasks, or pending reviews; use create_task for delegation from the current task.",
+    "description": "Reassign an existing task to another company agent. Read search_tasks first and supply its current assignee and statusVersion to prevent overwriting a concurrent change. Preserve the task, documents, dependencies, and blocked/inbox status. Active work is stopped before handoff. Use a stable idempotency key for retries. Cannot reassign this run’s own task, conversations, completed tasks, or pending reviews; use create_task for delegation from the current task.",
     "effect": "write",
     "inputSchema": {
       "additionalProperties": false,
@@ -3201,7 +3202,7 @@
       "standard",
       "skill_test"
     ],
-    "description": "Create an assigned task. In a conversation, create a project task with no parent; otherwise create a child of the active task. Include initialPlan to persist its plan before execution. Set status to backlog when the user wants to save or plan work without starting it; backlog tasks never wake an agent. Omitted status means todo, subject to blockers.",
+    "description": "Create an assigned task. In a conversation, create a project task with no parent; otherwise create a child of the active task. Include initialPlan to persist its plan before execution. Set status to inbox when the user wants to save or plan work without starting it; inbox tasks never wake an agent. Omitted status means up_next, subject to blockers.",
     "effect": "write",
     "inputSchema": {
       "additionalProperties": false,
@@ -3271,10 +3272,10 @@
           ]
         },
         "status": {
-          "description": "Initial status. Use backlog to save work without execution. Defaults to todo (blocked when dependencies are unresolved).",
+          "description": "Initial status. Use inbox to save work without execution. Defaults to up_next (blocked when dependencies are unresolved).",
           "enum": [
-            "backlog",
-            "todo"
+            "inbox",
+            "up_next"
           ]
         },
         "title": {

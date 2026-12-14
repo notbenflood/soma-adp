@@ -249,7 +249,7 @@ export async function readAcceptedTaskResult(input: TaskScope) {
   }).from(activityLog).innerJoin(issues, and(
     eq(issues.companyId, input.companyId),
     eq(issues.id, input.issueId),
-    eq(issues.status, "done"),
+    eq(issues.status, "complete"),
     sql`${issues.statusVersion}::text = ${activityLog.details}->>'statusVersion'`,
   )).where(and(
     taskActivityScope(input),
@@ -310,7 +310,7 @@ export async function readTaskCheckpoint(input: TaskScope & {
   }
   const label = task.identifier ?? task.title;
   if (wake?.kind === "review") {
-    if (task.status !== "in_review") return null;
+    if (task.status !== "ready_for_review") return null;
     const result = await readTaskResult(source, wake.activityId);
     if (!result || result.agentId !== task.assigneeAgentId || result.statusVersion !== task.statusVersion) return null;
     return { kind: "review" as const, issueId: sourceId, label, result };
@@ -328,7 +328,7 @@ export async function readTaskCheckpoint(input: TaskScope & {
       summary: text(event.details?.summary),
     };
   }
-  if (["in_review", "done", "cancelled", "failed"].includes(task.status)) return null;
+  if (["ready_for_review", "complete", "cancelled", "failed"].includes(task.status)) return null;
   const [event] = await db.select().from(activityLog).where(and(
     taskActivityScope(source),
     eq(activityLog.action, CORRECTION_REQUESTED),

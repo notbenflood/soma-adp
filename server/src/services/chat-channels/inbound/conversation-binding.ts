@@ -56,7 +56,7 @@ export async function resolveInboundConversationBinding(
     (conversationIsComplete
       ? await conversationIsComplete(existingConversation.id)
       : existingConversation.state === "completed" ||
-        existingIssue?.status === "done" ||
+        existingIssue?.status === "complete" ||
         existingIssue?.status === "cancelled")
   ) {
     if (existingConversation.state !== "completed") {

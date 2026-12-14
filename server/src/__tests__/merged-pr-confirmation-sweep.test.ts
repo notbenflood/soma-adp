@@ -190,7 +190,7 @@ describeEmbeddedPostgres("merged pull-request confirmation sweep", () => {
       companyId,
       goalId,
       title: "Land the changes",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       assigneeAgentId: agentId,
     });

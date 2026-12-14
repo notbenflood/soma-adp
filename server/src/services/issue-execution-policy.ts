@@ -64,7 +64,7 @@ type TransitionResult = {
 const COMPLETED_STATUS: IssueExecutionState["status"] = "completed";
 const PENDING_STATUS: IssueExecutionState["status"] = "pending";
 const CHANGES_REQUESTED_STATUS: IssueExecutionState["status"] = "changes_requested";
-const MONITOR_INVALID_MESSAGE = "Monitor can only be scheduled on issues assigned to an agent in in_progress or in_review";
+const MONITOR_INVALID_MESSAGE = "Monitor can only be scheduled on issues assigned to an agent in in_progress or ready_for_review";
 const MONITOR_BOUNDS_EXHAUSTED_MESSAGE = "Monitor bounds are already exhausted";
 const STAGE_DECISION_COMMENT_HINT = "Include the decision comment in the same PATCH request; prior comments are not considered.";
 export const REDACTED_ISSUE_MONITOR_EXTERNAL_REF = "[redacted]";
@@ -256,8 +256,8 @@ function buildClearedMonitorState(input: {
 }
 
 function issueAllowsMonitor(status: string, assigneeAgentId: string | null, assigneeUserId: string | null, executionState?: unknown) {
-  return Boolean(assigneeAgentId) && !assigneeUserId && (status === "in_progress" || status === "in_review" ||
-    (["todo", "blocked"].includes(status) && hasPendingAgentReview(executionState)));
+  return Boolean(assigneeAgentId) && !assigneeUserId && (status === "in_progress" || status === "ready_for_review" ||
+    (["up_next", "blocked"].includes(status) && hasPendingAgentReview(executionState)));
 }
 
 function monitorClearReasonForIssue(
@@ -266,7 +266,7 @@ function monitorClearReasonForIssue(
   assigneeUserId: string | null,
   executionState?: unknown,
 ): IssueExecutionMonitorClearReason | null {
-  if (status === "done") return "done";
+  if (status === "complete") return "done";
   if (status === "cancelled") return "cancelled";
   if (!issueAllowsMonitor(status, assigneeAgentId, assigneeUserId, executionState)) {
     if (assigneeUserId || !assigneeAgentId) return "invalid_assignee";
@@ -422,8 +422,8 @@ export function hasPendingAgentReview(value: unknown): boolean {
 /** Visible status only — never writes assigneeAgentId/assigneeUserId; the
  * issue's permanent owner is immutable (see paperclip/AGENTS.md). Current
  * stage responsibility lives solely in executionState.currentParticipant. */
-function pendingStageStatus(participant: IssueExecutionStagePrincipal): "todo" | "in_review" {
-  return participant.type === "agent" ? "todo" : "in_review";
+function pendingStageStatus(participant: IssueExecutionStagePrincipal): "up_next" | "ready_for_review" {
+  return participant.type === "agent" ? "up_next" : "ready_for_review";
 }
 
 export function assigneePrincipal(input: AssigneeLike): IssueExecutionStagePrincipal | null {
@@ -637,7 +637,7 @@ function clearExecutionStatePatch(input: {
   returnAssignee: IssueExecutionStagePrincipal | null;
 }) {
   input.patch.executionState = null;
-  if (input.requestedStatus === undefined && (input.issueStatus === "in_review" || input.pendingAgentReview) && input.returnAssignee) {
+  if (input.requestedStatus === undefined && (input.issueStatus === "ready_for_review" || input.pendingAgentReview) && input.returnAssignee) {
     input.patch.status = "in_progress";
   }
 }
@@ -647,7 +647,7 @@ function canAutoSkipPendingStage(input: {
   returnAssignee: IssueExecutionStagePrincipal | null;
   requestedStatus?: string;
 }) {
-  if (input.requestedStatus !== "done" || input.stage.type !== "review" || !input.returnAssignee) {
+  if (input.requestedStatus !== "complete" || input.stage.type !== "review" || !input.returnAssignee) {
     return false;
   }
   return input.stage.participants.length > 0 &&
@@ -672,7 +672,7 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
   if (!input.policy) {
     if (existingState) {
       patch.executionState = null;
-      if ((input.issue.status === "in_review" || hasPendingAgentReview(existingState)) && existingState.returnAssignee) {
+      if ((input.issue.status === "ready_for_review" || hasPendingAgentReview(existingState)) && existingState.returnAssignee) {
         patch.status = "in_progress";
       }
     }
@@ -680,9 +680,9 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
   }
 
   if (
-    (input.issue.status === "done" || input.issue.status === "cancelled") &&
+    (input.issue.status === "complete" || input.issue.status === "cancelled") &&
     requestedStatus &&
-    requestedStatus !== "done" &&
+    requestedStatus !== "complete" &&
     requestedStatus !== "cancelled"
   ) {
     patch.executionState = null;
@@ -694,17 +694,17 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
     // replaced) policy — e.g. the caller PATCHed a brand-new executionPolicy
     // in the same request that regenerated stage ids. When a review cycle is
     // genuinely live (pending, or awaiting the assignee's response to
-    // changes requested), letting `done` ride along on that request would
+    // changes requested), letting `complete` ride along on that request would
     // silently drop the cycle and mark the issue complete through a review
-    // that never ran — so `done` is rejected. Every other requested status,
+    // that never ran — so `complete` is rejected. Every other requested status,
     // including a board cancellation that deliberately abandons the cycle,
     // keeps the established clear/return-to-executor behavior below, exactly
     // like a bare policy edit with no requested status.
     const hasLiveReviewCycle =
       existingState.status === PENDING_STATUS || existingState.status === CHANGES_REQUESTED_STATUS;
-    if (hasLiveReviewCycle && requestedStatus === "done") {
+    if (hasLiveReviewCycle && requestedStatus === "complete") {
       throw unprocessable(
-        "This issue has an unexecuted review stage from a live review cycle. Resolve the review before marking it done.",
+        "This issue has an unexecuted review stage from a live review cycle. Resolve the review before marking it Complete.",
         { code: "unexecuted_review_stage" },
       );
     }
@@ -744,14 +744,14 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
       // advance" rule below — and a drifted assignee must be re-asserted
       // rather than left pointing away from the escalated human.
       const attemptedAdvanceDuringHold =
-        (requestedStatus !== undefined && requestedStatus !== "in_review") ||
+        (requestedStatus !== undefined && requestedStatus !== "ready_for_review") ||
         (requestedAssigneePatchProvided && !principalsEqual(explicitAssignee, currentParticipant));
       if (attemptedAdvanceDuringHold) {
         throw unprocessable("Only the escalated reviewer can advance the current execution stage");
       }
-      const holdDrifted = input.issue.status !== "in_review";
+      const holdDrifted = input.issue.status !== "ready_for_review";
       if (holdDrifted) {
-        patch.status = "in_review";
+        patch.status = "ready_for_review";
         patch.executionState = buildPendingState({
           previous: existingState,
           stage: activeStage,
@@ -795,11 +795,11 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
     }
 
     const waitingStatus = pendingStageStatus(currentParticipant);
-    const isWaitingStatus = (status: string | undefined) => status === "in_review" || status === waitingStatus ||
+    const isWaitingStatus = (status: string | undefined) => status === "ready_for_review" || status === waitingStatus ||
       (currentParticipant.type === "agent" && status === input.issue.status && ["in_progress", "blocked"].includes(status ?? ""));
 
     if (principalsEqual(currentParticipant, actor)) {
-      if (requestedStatus === "done") {
+      if (requestedStatus === "complete") {
         if (!input.commentBody?.trim()) {
           throw unprocessable(`Approving a review or approval stage requires a comment. ${STAGE_DECISION_COMMENT_HINT}`);
         }
@@ -928,7 +928,7 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
         patch.executionState = null;
         return { patch };
       }
-      // Assignee-only override: the issue stays in_review, so clearing the
+      // Assignee-only override: the issue stays ready_for_review, so clearing the
       // execution state would strand it with no participant or return
       // assignment. Re-pend the stage when the board's chosen assignee is an
       // eligible stage participant; otherwise (unassign or a non-participant)
@@ -948,7 +948,7 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
         return { patch };
       }
       patch.executionState = null;
-      if (input.issue.status === "in_review" || hasPendingAgentReview(existingState)) {
+      if (input.issue.status === "ready_for_review" || hasPendingAgentReview(existingState)) {
         patch.status = "in_progress";
       }
       return { patch };
@@ -988,16 +988,16 @@ function applyIssueExecutionStageTransition(input: TransitionInput): TransitionR
   }
 
   const shouldStartWorkflow =
-    requestedStatus === "done" ||
-    requestedStatus === "in_review";
+    requestedStatus === "complete" ||
+    requestedStatus === "ready_for_review";
 
   if (!shouldStartWorkflow) {
     return { patch };
   }
 
-  // A workflow whose execution already completed is terminal for approve/done:
+  // A workflow whose execution already completed is terminal for approval or completion:
   // closing the issue must not restart the chain at the first stage (#7893).
-  if (requestedStatus === "done" && existingState?.status === COMPLETED_STATUS) {
+  if (requestedStatus === "complete" && existingState?.status === COMPLETED_STATUS) {
     return { patch };
   }
 

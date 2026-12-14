@@ -1010,7 +1010,7 @@ export function buildHostServices(
       && interaction.status !== "accepted"
     ) return;
     if (interaction.status === "expired") return;
-    if (!issue.assigneeAgentId || issue.status === "done" || issue.status === "cancelled") return;
+    if (!issue.assigneeAgentId || issue.status === "complete" || issue.status === "cancelled") return;
 
     let planReviewInteraction: Record<string, unknown> | null = null;
     if (interaction.kind === "request_confirmation" && isRecord(interaction.payload)) {
@@ -2284,11 +2284,11 @@ export function buildHostServices(
         if (!issue.assigneeAgentId) {
           throw new Error("Issue has no assigned agent to wake");
         }
-        if (["backlog", "done", "cancelled"].includes(issue.status)) {
+        if (["inbox", "complete", "cancelled"].includes(issue.status)) {
           throw new Error(`Issue is not wakeable in status: ${issue.status}`);
         }
         const relations = await issues.getRelationSummaries(issue.id);
-        const unresolvedBlockers = relations.blockedBy.filter((blocker) => blocker.status !== "done");
+        const unresolvedBlockers = relations.blockedBy.filter((blocker) => blocker.status !== "complete");
         if (unresolvedBlockers.length > 0) {
           throw new Error("Issue is blocked by unresolved blockers");
         }
@@ -2352,11 +2352,11 @@ export function buildHostServices(
           if (!issue.assigneeAgentId) {
             throw new Error("Issue has no assigned agent to wake");
           }
-          if (["backlog", "done", "cancelled"].includes(issue.status)) {
+          if (["inbox", "complete", "cancelled"].includes(issue.status)) {
             throw new Error(`Issue is not wakeable in status: ${issue.status}`);
           }
           const relations = await issues.getRelationSummaries(issue.id);
-          const unresolvedBlockers = relations.blockedBy.filter((blocker) => blocker.status !== "done");
+          const unresolvedBlockers = relations.blockedBy.filter((blocker) => blocker.status !== "complete");
           if (unresolvedBlockers.length > 0) {
             throw new Error("Issue is blocked by unresolved blockers");
           }
@@ -2565,7 +2565,7 @@ export function buildHostServices(
           })) ?? issue;
           if (
             postCommentIssue.assigneeAgentId
-            && postCommentIssue.status !== "done"
+            && postCommentIssue.status !== "complete"
             && postCommentIssue.status !== "cancelled"
           ) {
             await heartbeat.wakeup(postCommentIssue.assigneeAgentId, {

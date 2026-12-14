@@ -537,7 +537,7 @@ async function seedLowTrustFixture(db: Db) {
       projectId: allowedProject!.id,
       parentId: reviewRoot!.id,
       title: "Same boundary child",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: cto!.id,
       responsibleUserId: "board-user",
@@ -563,7 +563,7 @@ async function seedLowTrustFixture(db: Db) {
       projectId: outOfScopeProject!.id,
       title: `Sibling ${canaries.issueSibling}`,
       description: canaries.issueSibling,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       responsibleUserId: "board-user",
     })
@@ -938,7 +938,7 @@ describeEmbeddedPostgres(
         .where(eq(agents.id, fixture.agents.lowTrust.id));
       const board = createApp(db, boardActor(fixture));
       const created = await request(board).post(`/api/companies/${fixture.company.id}/issues`)
-        .send({ title: "Human assigned outside intake", status: "todo", assigneeAgentId: fixture.agents.lowTrust.id });
+        .send({ title: "Human assigned outside intake", status: "up_next", assigneeAgentId: fixture.agents.lowTrust.id });
       expect(created.status, JSON.stringify(created.body)).toBe(201);
       const queued = () => db.select().from(agentWakeupRequests).where(and(
         eq(agentWakeupRequests.companyId, fixture.company.id),
@@ -979,7 +979,7 @@ describeEmbeddedPostgres(
       // assigneeAgentId/assigneeUserId outright, and the outgoing run stays
       // untouched, so the directed agent keeps working the task it owns.
       const handoff = await request(directedAgent).patch(`/api/issues/${created.body.id}`)
-        .send({ status: "in_review", assigneeAgentId: null, assigneeUserId: "board-user", comment: "Ready for human review" });
+        .send({ status: "ready_for_review", assigneeAgentId: null, assigneeUserId: "board-user", comment: "Ready for human review" });
       expect(handoff.status, JSON.stringify(handoff.body)).toBe(400);
       const [outgoing] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, directRun.id));
       expect(outgoing).toMatchObject({ status: "running", errorCode: null });
@@ -988,19 +988,19 @@ describeEmbeddedPostgres(
       expect(stillOwned.status, JSON.stringify(stillOwned.body)).toBe(200);
     });
 
-    it("retains a board backlog assignment and rejects plugin-attributed wakes with forged board payloads", async () => {
+    it("retains a board inbox assignment and rejects plugin-attributed wakes with forged board payloads", async () => {
       const fixture = await seedLowTrustFixture(db);
       await db.update(agents).set({ runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } } })
         .where(eq(agents.id, fixture.agents.lowTrust.id));
       const board = createApp(db, boardActor(fixture));
       const created = await request(board).post(`/api/companies/${fixture.company.id}/issues`)
-        .send({ title: "Human backlog assignment", status: "backlog", assigneeAgentId: fixture.agents.lowTrust.id });
+        .send({ title: "Human inbox assignment", status: "inbox", assigneeAgentId: fixture.agents.lowTrust.id });
       expect(created.status, JSON.stringify(created.body)).toBe(201);
       const receipts = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.companyId, fixture.company.id));
       expect(receipts.filter(w => w.payload?.issueId === created.body.id)).toEqual([expect.objectContaining({
         reason: "issue_human_assignment", status: "completed", runId: null, requestedByActorId: "board-user",
       })]);
-      await issueService(db).update(created.body.id, { status: "todo" });
+      await issueService(db).update(created.body.id, { status: "up_next" });
       const systemRun = await heartbeatService(db).wakeup(fixture.agents.lowTrust.id, {
         source: "automation", reason: "issue_ready", requestedByActorType: "system",
         payload: { issueId: created.body.id }, contextSnapshot: { issueId: created.body.id, source: "automatic_promotion" },
@@ -1031,7 +1031,7 @@ describeEmbeddedPostgres(
       // a PATCH reassignment confirmation, even restating the agent that already
       // holds the issue, so the forged plugin-attributed run stays denied.
       const assigned = await request(board).patch(`/api/issues/${created.body.id}`)
-        .send({ status: "backlog", assigneeAgentId: fixture.agents.lowTrust.id });
+        .send({ status: "inbox", assigneeAgentId: fixture.agents.lowTrust.id });
       expect(assigned.status, JSON.stringify(assigned.body)).toBe(400);
       expect([403, 404]).toContain((await request(pluginWorker).get(`/api/issues/${created.body.id}`)).status);
     });
@@ -1184,7 +1184,7 @@ describeEmbeddedPostgres(
             companyId: fixture.company.id,
             projectId: fixture.issues.reviewRoot.projectId,
             title: "Closed parent fixture",
-            status: "done",
+            status: "complete",
             priority: "medium",
             assigneeAgentId: closedParent.assigneeAgentId,
             responsibleUserId: "board-user",
@@ -1223,7 +1223,7 @@ describeEmbeddedPostgres(
           .select({ status: issues.status })
           .from(issues)
           .where(eq(issues.id, freshRoot!.id));
-        expect(persistedParent?.status).toBe("done");
+        expect(persistedParent?.status).toBe("complete");
       }
     });
 
@@ -1261,7 +1261,7 @@ describeEmbeddedPostgres(
 
       await request(app)
         .patch(`/api/issues/${fixture.issues.assignedReview.id}`)
-        .send({ status: "todo" })
+        .send({ status: "up_next" })
         .expect(200);
       await request(app)
         .patch(`/api/issues/${fixture.issues.assignedReview.id}`)
@@ -1269,7 +1269,7 @@ describeEmbeddedPostgres(
         .expect(200);
       await request(app)
         .patch(`/api/issues/${fixture.issues.assignedReview.id}`)
-        .send({ status: "todo" })
+        .send({ status: "up_next" })
         .expect(200);
       await request(app)
         .patch(`/api/issues/${fixture.issues.assignedReview.id}`)
@@ -1277,7 +1277,7 @@ describeEmbeddedPostgres(
         .expect(200);
       await request(app)
         .patch(`/api/issues/${fixture.issues.assignedReview.id}`)
-        .send({ status: "todo" })
+        .send({ status: "up_next" })
         .expect(200);
       await db
         .update(issues)
@@ -1298,15 +1298,15 @@ describeEmbeddedPostgres(
         .expect(200);
       await request(app)
         .patch(`/api/issues/${fixture.issues.standardChild.id}`)
-        .send({ status: "todo" })
+        .send({ status: "up_next" })
         .expect(200);
       await request(app)
         .patch(`/api/issues/${fixture.issues.standardChild.id}`)
-        .send({ status: "in_review" })
+        .send({ status: "ready_for_review" })
         .expect(200);
       await request(app)
         .patch(`/api/issues/${fixture.issues.standardChild.id}`)
-        .send({ status: "done" })
+        .send({ status: "complete" })
         .expect(200);
 
       const relayComments = await db
@@ -1337,7 +1337,7 @@ describeEmbeddedPostgres(
             fixture.issues.assignedReview.id,
         );
         expect(relay.body).not.toContain(fixture.canaries.raw);
-        expect(relay.body).not.toContain("in_review");
+        expect(relay.body).not.toContain("ready_for_review");
         expect(relay.body).not.toContain("done");
         expect(relay.body).not.toContain(
           fixture.issues.standardChild.identifier,
@@ -2269,7 +2269,7 @@ describeEmbeddedPostgres(
           companyId: otherCompany!.id,
           parentId: fixture.issues.assignedReview.id,
           title: "Foreign quarantined issue",
-          status: "done",
+          status: "complete",
           priority: "medium",
           sourceTrust: {
             preset: LOW_TRUST_REVIEW_PRESET,

@@ -375,7 +375,7 @@ describeEmbeddedPostgres("run-dispatch postgres adapter", () => {
     const { companyId, agentId } = await seedCompanyAndAgent();
     const issueId = randomUUID(), blockerId = randomUUID();
     await seedIssue({ companyId, issueId, assigneeAgentId: agentId, status: "in_progress" });
-    await seedIssue({ companyId, issueId: blockerId, status: "todo" });
+    await seedIssue({ companyId, issueId: blockerId, status: "up_next" });
     const contextSnapshot = { issueId, wakeReason: "native_safe_replacement", retryReason: "native_safe_replacement", forceFreshSession: true };
     const replacementId = await seedRun({ companyId, agentId, status: "scheduled_retry", contextSnapshot });
     const adapter = createPostgresRunDispatchAdapter(db);
@@ -388,7 +388,7 @@ describeEmbeddedPostgres("run-dispatch postgres adapter", () => {
       expect(await adapter.cancelStaleQueuedRun({ companyId, runId: replacementId, expectedStatus: "queued", now: new Date() }))
         .toMatchObject({ outcome: "cancelled", errorCode: "issue_dependencies_blocked" });
     } else {
-      if (mode === "resolved") await db.update(issues).set({ status: "done" }).where(eq(issues.id, blockerId));
+      if (mode === "resolved") await db.update(issues).set({ status: "complete" }).where(eq(issues.id, blockerId));
       await db.update(issues).set({ executionRunId: replacementId }).where(eq(issues.id, issueId));
       await db.update(heartbeatRuns).set({ status: "running" }).where(eq(heartbeatRuns.id, replacementId));
       const reservation = await reserveRunBudget(db, companyId, replacementId, null);
@@ -1024,7 +1024,7 @@ describeEmbeddedPostgres("run-dispatch postgres adapter", () => {
       const issueId = randomUUID();
       const blockerId = randomUUID();
       await seedIssue({ companyId, issueId, status: "blocked", assigneeAgentId: agentId });
-      await seedIssue({ companyId, issueId: blockerId, status: "todo" });
+      await seedIssue({ companyId, issueId: blockerId, status: "up_next" });
       await db.insert(issueRelations).values({
         companyId,
         issueId: blockerId,
@@ -1057,7 +1057,7 @@ describeEmbeddedPostgres("run-dispatch postgres adapter", () => {
       await seedIssue({
         companyId,
         issueId,
-        status: "todo",
+        status: "up_next",
         assigneeAgentId: agentId,
         executionState: {
           status: "pending",
@@ -1112,7 +1112,7 @@ describeEmbeddedPostgres("run-dispatch postgres adapter", () => {
     it("maps a terminal issue status into a blocked scheduled-retry gate decision", async () => {
       const { companyId, agentId } = await seedCompanyAndAgent();
       const issueId = randomUUID();
-      await seedIssue({ companyId, issueId, status: "done", assigneeAgentId: agentId });
+      await seedIssue({ companyId, issueId, status: "complete", assigneeAgentId: agentId });
 
       const adapter = createPostgresRunDispatchAdapter(db);
       const now = new Date();
@@ -1148,7 +1148,7 @@ describeEmbeddedPostgres("run-dispatch postgres adapter", () => {
     ])("projects only the committed $label into a cancellation effect", async ({ source, expected }) => {
       const { companyId, agentId } = await seedCompanyAndAgent();
       const issueId = randomUUID();
-      await seedIssue({ companyId, issueId, status: "done", assigneeAgentId: agentId });
+      await seedIssue({ companyId, issueId, status: "complete", assigneeAgentId: agentId });
       const runId = await seedRun({
         companyId,
         agentId,
@@ -1484,7 +1484,7 @@ describeEmbeddedPostgres("run-dispatch postgres adapter", () => {
     const { companyId, agentId: ownerId } = await seedCompanyAndAgent();
     const reviewerId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
     await seedAgent({ id: reviewerId, companyId, name: "Reviewer" });
-    await seedIssue({ companyId, issueId, status: "in_review", assigneeAgentId: ownerId });
+    await seedIssue({ companyId, issueId, status: "ready_for_review", assigneeAgentId: ownerId });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId: reviewerId, status: "cancelled" });
     const [action] = await db.insert(issueRecoveryActions).values({
       companyId, sourceIssueId: issueId, kind: "active_run_watchdog", ownerType: "board",

@@ -43,7 +43,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Blocked/recovery notice on the issue thread. Rule C: a `blocked` issue with a genuinely unresolved (not-done) blocker tells the human that a message won't reopen it yet and names the unresolved leaf with its status. Done-but-pending-finalize blockers are `done`, so they fall into the Rule B reopen path and are NOT shown as reopen-suppressed.",
+          "Blocked/recovery notice on the issue thread. Rule C: a `blocked` issue with a genuinely unresolved (not-done) blocker tells the human that a message won't reopen it yet and names the unresolved leaf with its status. Done-but-pending-finalize blockers are `complete`, so they fall into the Rule B reopen path and are NOT shown as reopen-suppressed.",
       },
     },
     paperclip: {
@@ -95,7 +95,7 @@ export const RuleCChainNamesLeaf: Story = {
             id: "b1",
             identifier: "PAP-600",
             title: "Waiting in review",
-            status: "in_review",
+            status: "ready_for_review",
             terminalBlockers: [
               blocker({
                 id: "t1",
@@ -122,7 +122,7 @@ export const TaskChatCompactRows: Story = {
           id: "b1",
           identifier: "PAP-600",
           title: "Waiting in review",
-          status: "in_review",
+          status: "ready_for_review",
         })}
         ultimateBlocker={blocker({
           id: "t1",
@@ -147,7 +147,7 @@ export const TaskChatLiveWorkRows: Story = {
       assigneeAgentId: "agent-3",
     });
     const liveWork = resolveTaskChatLiveWork([
-      blocker({ id: "b1", identifier: "PAP-601", title: "Run the guarded cutover", status: "done" }),
+      blocker({ id: "b1", identifier: "PAP-601", title: "Run the guarded cutover", status: "complete" }),
       blocker({
         id: "b2",
         identifier: "PAP-602",
@@ -156,7 +156,7 @@ export const TaskChatLiveWorkRows: Story = {
         assigneeAgentId: "agent-2",
         terminalBlockers: [terminal],
       }),
-      blocker({ id: "b3", identifier: "PAP-604", title: "Complete final QA", status: "todo" }),
+      blocker({ id: "b3", identifier: "PAP-604", title: "Complete final QA", status: "up_next" }),
     ], new Set(["b2", "t1"]), terminal);
 
     return (
@@ -177,7 +177,7 @@ export const RuleCMultipleBlockers: Story = {
         agentName="CodexCoder"
         blockers={[
           blocker({ id: "b1", identifier: "PAP-501", title: "First dependency", status: "in_progress" }),
-          blocker({ id: "b2", identifier: "PAP-502", title: "Second dependency", status: "todo" }),
+          blocker({ id: "b2", identifier: "PAP-502", title: "Second dependency", status: "up_next" }),
         ]}
       />
     </Frame>
@@ -187,7 +187,7 @@ export const RuleCMultipleBlockers: Story = {
 export const BlockedNoUnresolvedBlockers: Story = {
   name: "Rule B path · blocked, no unresolved blockers",
   render: () => (
-    <Frame label="Blocked · all blocker edges done/absent — a message WILL move it back to todo">
+    <Frame label="Blocked · all blocker edges done/absent — a message WILL move it back to Up Next">
       <IssueBlockedNotice issueId="issue-4" issueStatus="blocked" agentName="CodexCoder" blockers={[]} />
     </Frame>
   ),

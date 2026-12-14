@@ -152,8 +152,8 @@ export function BudgetPolicyCard({
             summary.status === "hard_stop"
               ? "bg-(--status-task-blocked)"
               : summary.status === "warning"
-                ? "bg-(--status-task-todo)"
-                : "bg-(--status-task-done)",
+                ? "bg-(--status-task-up_next)"
+                : "bg-(--status-task-complete)",
           )}
           style={{ width: `${progress}%` }}
         />

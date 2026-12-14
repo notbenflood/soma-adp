@@ -187,7 +187,7 @@ test("E01/E03–E11/E13/E15/E16: setup, delayed work, duplicate input, navigatio
   await expect(page.getByRole("checkbox", { name: "Allow this agent to call me about my tasks", exact: true })).toBeChecked();
   const updatedAgent = await page.request.patch(`${origin}/api/agents/${agent.id}`, { headers: { Origin: origin }, data: { adapterConfig: { command: "fixture-phone" } } });
   expect(updatedAgent.ok()).toBe(true);
-  const callTask = await post(`/companies/${company.id}/issues`, { title: "Call my saved phone", status: "todo", assigneeAgentId: agent.id, responsibleUserId: "local-board" });
+  const callTask = await post(`/companies/${company.id}/issues`, { title: "Call my saved phone", status: "up_next", assigneeAgentId: agent.id, responsibleUserId: "local-board" });
   await expect.poll(async () => (await executionRows()).some(row => row.event === "phone_called" && row.issueId === callTask.id), { timeout: 30_000 }).toBe(true);
   const phoneExecution = (await executionRows()).find(row => row.event === "phone_called" && row.issueId === callTask.id);
   expect(phoneExecution.secondRejected).toBe(true);
@@ -232,7 +232,7 @@ test("E01/E03–E11/E13/E15/E16: setup, delayed work, duplicate input, navigatio
   await expect(page.getByRole("alert").filter({hasText: "does not match"})).toBeVisible();
   const code = incoming.firstMessage.replace(/\D/g, ""); expect(code).toHaveLength(6);
   await page.getByRole("textbox", {name: "Code spoken on your call", exact: true}).fill(code);
-  const inboundTask = await post(`/companies/${company.id}/issues`, {title: "Approved incoming phone conversation", assigneeAgentId: agent.id, status: "todo"});
+  const inboundTask = await post(`/companies/${company.id}/issues`, {title: "Approved incoming phone conversation", assigneeAgentId: agent.id, status: "up_next"});
   // Refresh task inventory after this fixture task is created.
   await page.reload();
   await page.getByRole("textbox", {name: "Code spoken on your call", exact: true}).fill(code);
@@ -310,7 +310,7 @@ test("E02: selecting an existing agent preserves its configuration and historica
   const created = await page.request.post(`/api/companies/${company.id}/agents`, { data: { name: "Existing support agent", role: "general", adapterType: "process", adapterConfig: { command: "true" }, runtimeConfig: { heartbeat: { enabled: false, wakeOnDemand: false } } } });
   expect(created.ok()).toBe(true);
   const agent = await created.json();
-  const task = await (await page.request.post(`/api/companies/${company.id}/issues`, { data: { title: "Preserve existing work", status: "backlog", assigneeAgentId: agent.id } })).json();
+  const task = await (await page.request.post(`/api/companies/${company.id}/issues`, { data: { title: "Preserve existing work", status: "inbox", assigneeAgentId: agent.id } })).json();
   await page.goto(`/${company.issuePrefix}/apps/chat/connect?provider=speko`);
   await expect(page.getByRole("button", { name: "Review recommended agent" })).toHaveCount(0);
   await page.getByRole("button", { name: "Choose an active agent", exact: true }).click();

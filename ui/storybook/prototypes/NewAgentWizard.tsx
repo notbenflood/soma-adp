@@ -195,7 +195,7 @@ export function NewAgentWizard({ initialScreen = "name", initialAdapter = null, 
   function assignTask() {
     setSelectedCompanyId(PREVIEW_COMPANY_ID);
     queryClient.setQueryData(queryKeys.agents.list(PREVIEW_COMPANY_ID), [...storybookAgents, previewAgent]);
-    openNewIssue({ assigneeAgentId: PREVIEW_AGENT_ID, status: "todo" });
+    openNewIssue({ assigneeAgentId: PREVIEW_AGENT_ID, status: "up_next" });
   }
   const steps: { screen: NewAgentScreen; label: string }[] = [
     ...(connectionProvider ? [{ screen: "connect" as const, label: "Connect" }] : []),

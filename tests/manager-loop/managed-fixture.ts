@@ -50,7 +50,7 @@ export async function issueAssignment(fixture: Fixture, root: Task, planRevision
       acceptedPlanRevisionId: planRevisionId,
       children: engineerIds.map((assigneeAgentId, index) => ({
         title: `Verify fixture export ${index + 1}`, description: "Use the scoped synthetic fixture.",
-        assigneeAgentId, acceptanceCriteria, status: actor ? "todo" : "backlog",
+        assigneeAgentId, acceptanceCriteria, status: actor ? "up_next" : "inbox",
       })),
     },
   }));
@@ -77,9 +77,9 @@ export async function managedTree(fixture: Fixture, withSibling = false, accepta
 
 export async function startAssignment(fixture: Fixture, child: Task) {
   const current = await fixture.issue(child.id);
-  expect(current.status).toBe("backlog");
+  expect(current.status).toBe("inbox");
   ok(await fixture.request("PATCH", `/issues/${child.id}`, {
-    body: { status: "todo", expectedStatusVersion: current.statusVersion },
+    body: { status: "up_next", expectedStatusVersion: current.statusVersion },
   }));
   await fixture.drain();
 }
@@ -118,7 +118,7 @@ export async function submit(fixture: Fixture, childId: string, actor: Actor, as
 }) {
   return fixture.request("PATCH", `/issues/${childId}`, {
     actor, body: {
-      status: "in_review",
+      status: "ready_for_review",
       submission: {
         expectedStatusVersion: (await fixture.issue(childId)).statusVersion, assignmentRevisionId,
         evidenceRevisionIds: evidence.evidenceRevisionIds, artifactRevisionId: evidence.artifact, checks: evidence.checks,

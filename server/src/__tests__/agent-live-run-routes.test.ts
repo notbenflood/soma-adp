@@ -1051,7 +1051,7 @@ describe("agent live run routes", () => {
     const replies = [[parent], [child], [parent]];
     const query = { from: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(), then: (resolve: (rows: unknown[]) => unknown) => Promise.resolve(replies.shift() ?? []).then(resolve) };
     mockAgentService.getById.mockResolvedValue(child);
-    mockIssueService.getById.mockResolvedValue({ id: failedChatIssueId, companyId: "company-1", assigneeAgentId: routeAgentId, status: "todo" });
+    mockIssueService.getById.mockResolvedValue({ id: failedChatIssueId, companyId: "company-1", assigneeAgentId: routeAgentId, status: "up_next" });
     mockAccessService.decide.mockImplementation(async ({ action }) => ({ allowed: action !== "issue:read", explanation: "Private task" }));
     const app = await createApp({ select: vi.fn(() => query) }, {
       type: "agent", agentId: parent.id, companyId: "company-1", runId: "parent-run", source: "agent_jwt",
@@ -1084,7 +1084,7 @@ describe("agent live run routes", () => {
       nativeIssueId: failedChatIssueId,
       contextSnapshot: { issueId: failedChatIssueId, ...reviewContext },
     };
-    const selectedIssue = { id: failedChatIssueId, companyId: "company-1", status: "in_review", assigneeAgentId: "worker", assigneeUserId: null };
+    const selectedIssue = { id: failedChatIssueId, companyId: "company-1", status: "ready_for_review", assigneeAgentId: "worker", assigneeUserId: null };
     const retryBody = { failedRunId: failedChatRunId, reason: "retry_failed_run" };
     beforeEach(() => {
       mockAgentService.getById.mockResolvedValue({ id: routeAgentId, companyId: "company-1" });
@@ -1231,7 +1231,7 @@ describe("agent live run routes", () => {
       mockIssueService.getById.mockResolvedValue({
         id: failedChatIssueId, companyId: "company-1", assigneeAgentId: routeAgentId,
         conversationAgentId: routeAgentId, conversationUserId: "local-board",
-        status: "in_review", conversationState: "waiting", conversationSessionGeneration: generation,
+        status: "ready_for_review", conversationState: "waiting", conversationSessionGeneration: generation,
       });
       const res = await requestApp(await createApp(fixture.db), url =>
         request(url).post(`/api/agents/${routeAgentId}/wakeup`).send({

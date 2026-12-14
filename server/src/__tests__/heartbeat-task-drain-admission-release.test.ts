@@ -121,7 +121,7 @@ describeEmbeddedPostgres("heartbeat task-drain admission release", () => {
       id: issueId,
       companyId,
       title: "Work claimed just before a drain trips",
-      status: "todo",
+      status: "up_next",
       priority: "high",
       assigneeAgentId: agentId,
       responsibleUserId: "responsible-user",
@@ -241,7 +241,7 @@ describeEmbeddedPostgres("heartbeat task-drain admission release", () => {
     // The drain holds ADMISSION, not the request. The wake lands in the
     // durable queue, so the restart that clears the process-local drain
     // resumes it instead of losing it. (Before this, the wake was written
-    // as `skipped` and the issue sat in `todo` with no run and no path.)
+    // as `skipped` and the issue sat in `up_next` with no run and no path.)
     startTaskDrain({});
     await heartbeat.wakeup(agentId, {
       source: "assignment",
@@ -411,7 +411,7 @@ describeEmbeddedPostgres("heartbeat task-drain admission release", () => {
     expect(reapedRun?.status).toBe("failed");
     expect(reapedRun?.errorCode).toBe("process_lost");
 
-    // The issue is still "todo" and assigned to the same agent, so the
+    // The issue is still "up_next" and assigned to the same agent, so the
     // reaper's normal self-heal path queues a fresh recovery run for it
     // instead of leaving the lock pointed at the failed run.
     const reapedIssue = await db

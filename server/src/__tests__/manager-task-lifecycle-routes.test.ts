@@ -137,7 +137,7 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
     ));
     const submit = async (statusVersion: number, client = worker, handoffRevisionId = resultRevisionId, checkOutputId = outputRevisionId) => {
       const response = await client.patch(child).send({
-        status: "in_review",
+        status: "ready_for_review",
         submission: {
           expectedStatusVersion: statusVersion, assignmentRevisionId, artifactRevisionId,
           evidenceRevisionIds: [handoffRevisionId, artifactRevisionId, checkOutputId],
@@ -196,16 +196,16 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
     };
     expect((await f.agent(f.ceoId).post(f.review).send(verdict)).status).toBe(403);
     expect((await f.worker.post(f.review).send(verdict)).status).toBe(403);
-    expect((await f.agent(f.managerId).patch(f.child).send({ status: "done" })).status).toBeGreaterThanOrEqual(400);
+    expect((await f.agent(f.managerId).patch(f.child).send({ status: "complete" })).status).toBeGreaterThanOrEqual(400);
 
     const manager = f.agent(f.managerId);
     const start = await manager.post(f.review).send({ ...verdict, action: "start", requestId: randomUUID() });
     expect(start.status, JSON.stringify(start.body)).toBe(200);
-    expect(await f.snapshot()).toMatchObject({ status: "in_review", statusVersion: result.statusVersion });
+    expect(await f.snapshot()).toMatchObject({ status: "ready_for_review", statusVersion: result.statusVersion });
     const accepted = await manager.post(f.review).send(verdict);
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
     expect((await manager.post(f.review).send(verdict)).body).toEqual(accepted.body);
-    expect(await f.snapshot()).toMatchObject({ status: "done", assigneeAgentId: f.workerId });
+    expect(await f.snapshot()).toMatchObject({ status: "complete", assigneeAgentId: f.workerId });
     expect(await f.wakeIntents()).toHaveLength(1);
     const [receipt] = await db.select().from(activityLog).where(eq(activityLog.id, accepted.body.activityId));
     expect(receipt).toMatchObject({
@@ -237,7 +237,7 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
     const newRunId = await startRun(f.companyId, f.childId, f.workerId, f.assignmentRevisionId);
     const newVersion = (await f.snapshot()).statusVersion;
     const stale = await f.worker.patch(f.child).send({
-      status: "in_review",
+      status: "ready_for_review",
       submission: { expectedStatusVersion: newVersion, assignmentRevisionId: f.assignmentRevisionId, evidenceRevisionIds: [f.resultRevisionId] },
     });
     expect(stale.status).toBe(409);
@@ -306,7 +306,7 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
     expect(question.status, JSON.stringify(question.body)).toBe(201);
     expect(plainWake.mock.calls.some(([agentId]) => agentId === f.managerId)).toBe(false);
     const waiting = await f.worker.patch(f.child).send({
-      status: "in_review",
+      status: "ready_for_review",
       submission: { expectedStatusVersion: (await f.snapshot()).statusVersion, assignmentRevisionId: f.assignmentRevisionId, evidenceRevisionIds: [f.resultRevisionId] },
     });
     expect(waiting.status).toBe(409);
@@ -370,7 +370,7 @@ const support = fixturePort ? { supported: true } : await getEmbeddedPostgresTes
     expect(replay.body).toEqual(routed.body);
     const [investigation] = await db.select().from(issues).where(eq(issues.id, routed.body.investigationIssueId));
     expect(investigation).toMatchObject({
-      assigneeAgentId: architectId, parentId: null, originId: pending.body.flagActivityId, status: "todo",
+      assigneeAgentId: architectId, parentId: null, originId: pending.body.flagActivityId, status: "up_next",
     });
     expect(investigation?.description).toContain(f.resultRevisionId);
     expect(await f.snapshot()).toMatchObject({ status: "failed", assigneeAgentId: f.workerId });

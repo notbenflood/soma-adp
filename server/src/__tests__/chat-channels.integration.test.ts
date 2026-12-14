@@ -3215,7 +3215,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
           status: "running", startedAt: new Date(), contextSnapshot: { issueId, source: "chat:github" },
           resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } } });
         runningProcesses.set(activeRunId, { child: {} as never, graceSec: 0, processGroupId: null });
-        await db.update(issues).set({ status: "in_review", executionRunId: activeRunId,
+        await db.update(issues).set({ status: "ready_for_review", executionRunId: activeRunId,
           executionAgentNameKey: "maya", executionLockedAt: new Date() }).where(eq(issues.id, issueId));
         f.wakeup.mockImplementation(heartbeat.wakeup);
         let messageId = 41950;
@@ -3511,7 +3511,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
         expect(f.responseWrites).toEqual([expect.objectContaining({ body: expect.stringContaining("The border styling is fixed.") })]);
         expect((await readHeartbeatRunsById(run.id))[0].status).toBe("running");
       }
-      expect((await readIssuesById(job.issueId!))[0].status).not.toBe("done");
+      expect((await readIssuesById(job.issueId!))[0].status).not.toBe("complete");
     });
     it("acknowledges a GitHub request after a durable scheduler retry succeeds", async () => {
       const f = await reviewBotFixture();
@@ -8559,7 +8559,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     expect(posts).toContainEqual({ threadId: channel.thread.id, text: "I’ll check the border styling." });
     const [receipt] = await db.select().from(issueComments).where(and(eq(issueComments.issueId, job.issueId!), eq(issueComments.origin, "fast_response")));
     expect(receipt).toMatchObject({ authorAgentId: fixture.assignedAgentId, createdByRunId: null });
-    expect((await readIssuesById(job.issueId!))[0].status).not.toBe("done");
+    expect((await readIssuesById(job.issueId!))[0].status).not.toBe("complete");
     expect(provider).toHaveBeenCalledTimes(1);
   });
 
@@ -8702,7 +8702,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     if (guard === "cancelled") await db.update(issues).set({ status: "cancelled" }).where(eq(issues.id, conversation.issueId));
     if (guard === "paused") await db.insert(issueTreeHolds).values({ companyId: fixture.companyId, rootIssueId: conversation.issueId, mode: "pause", status: "active" });
     if (guard === "blocked") {
-      const [blocker] = await db.insert(issues).values({ companyId: fixture.companyId, title: "Unresolved prerequisite", status: "todo" }).returning();
+      const [blocker] = await db.insert(issues).values({ companyId: fixture.companyId, title: "Unresolved prerequisite", status: "up_next" }).returning();
       await db.insert(issueRelations).values({ companyId: fixture.companyId, issueId: blocker.id, relatedIssueId: conversation.issueId, type: "blocks" });
     }
     if (guard === "closed-workspace") {
@@ -8730,7 +8730,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
       message: makeMessage({ id: "8200.1", text: "@maya start here", mentioned: true }), trigger: "mention" });
     await db.update(chatEndpoints).set({ status: "active" }).where(eq(chatEndpoints.id, endpoint.id));
     const [conversation] = await service.listConversations(endpoint.id);
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, conversation.issueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, conversation.issueId));
     runtime.endpoints.get(endpoint.id)!.posts.length = 0;
     wakeup.mockClear();
     let release!: () => void;
@@ -8740,7 +8740,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     wakeup.mockImplementationOnce(async () => {
       // Model a scheduler which accepts the request and finishes before its
       // HTTP response reaches this outbox worker.
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, conversation.issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, conversation.issueId));
       reached();
       if (mode === "lost-response") throw new Error("scheduler response lost");
       await blocked;
@@ -8751,7 +8751,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     try {
       if (mode === "lost-response") await sending;
       await service.processPendingDeliveries();
-      expect((await issueService(db).getById(conversation.issueId))!.status).toBe("done");
+      expect((await issueService(db).getById(conversation.issueId))!.status).toBe("complete");
       expect(wakeup).toHaveBeenCalledTimes(mode === "concurrent" ? 1 : 2);
       const resumes = await db.select().from(activityLog).where(and(eq(activityLog.companyId, fixture.companyId), eq(activityLog.entityId, conversation.issueId), eq(sql<string>`${activityLog.details}->>'source'`, "slack_board_message")));
       expect(resumes).toHaveLength(1);
@@ -8822,7 +8822,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     await db.update(chatEndpoints).set({ status: "active" }).where(eq(chatEndpoints.id, endpoint.id));
     const [principal] = await db.insert(chatExternalPrincipals).values({ companyId: fixture.companyId, provider: "slack", providerAccountId: "T-PAPERCLIP", externalId: "UROUTINE" }).returning();
     await db.insert(chatIdentityLinks).values({ companyId: fixture.companyId, endpointId: endpoint.id, principalId: principal.id, paperclipUserId: "owner-user", status: "linked", confirmedAt: new Date() });
-    const [issue] = await db.insert(issues).values({ companyId: fixture.companyId, title: "10am daily briefing", status: "todo", assigneeAgentId: fixture.assignedAgentId, responsibleUserId: "owner-user" }).returning();
+    const [issue] = await db.insert(issues).values({ companyId: fixture.companyId, title: "10am daily briefing", status: "up_next", assigneeAgentId: fixture.assignedAgentId, responsibleUserId: "owner-user" }).returning();
     const runId = randomUUID();
     await db.insert(heartbeatRuns).values({ id: runId, companyId: fixture.companyId, agentId: fixture.assignedAgentId, status: "running", responsibleUserId: "owner-user", contextSnapshot: { issueId: issue.id, source: "routine" } });
     await initializeRunIdentity(db, { companyId: fixture.companyId, runId, issueId: issue.id, responsibleUserId: "owner-user", cause: "routine" });
@@ -21409,7 +21409,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
           const delivery = await f.admit(
             99,
             f.controlSecond - 20,
-            "Legitimate delayed backlog on the same active task",
+            "Legitimate delayed inbox on the same active task",
           );
           expect(delivery.state).toBe("processed");
           const after = await f.snapshot();
@@ -21925,7 +21925,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
         // receives a delayed operator confirmation.
         if (!older.issueId) throw new Error("Expected the old control task");
         await issueService(db).update(older.issueId, {
-          status: "done",
+          status: "complete",
           actorUserId: "owner-user",
         });
         const replacement = await f.admit(
@@ -22926,7 +22926,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     });
     await db
       .update(issues)
-      .set({ status: "done", completedAt: new Date(), updatedAt: new Date() })
+      .set({ status: "complete", completedAt: new Date(), updatedAt: new Date() })
       .where(eq(issues.id, firstConversation!.issueId));
 
     await send("teams-direct-second", "Start a fresh task after completion");
@@ -31595,7 +31595,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     // operation cannot report a state Paperclip has already left.
     await db
       .update(issues)
-      .set({ status: "done", completedAt: new Date(), updatedAt: new Date() })
+      .set({ status: "complete", completedAt: new Date(), updatedAt: new Date() })
       .where(eq(issues.id, conversation.issueId));
     await service.processPendingPublications();
     expect(providerRuntime?.posts.map((post) => post.text)).toEqual([
@@ -31605,7 +31605,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
       {
         threadId: thread.thread.id,
         messageId: "outbound-1",
-        text: expect.stringMatching(/— done$/),
+        text: expect.stringMatching(/— complete$/),
       },
     ]);
 
@@ -31627,7 +31627,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
       {
         threadId: thread.thread.id,
         messageId: "outbound-1",
-        text: expect.stringMatching(/— done$/),
+        text: expect.stringMatching(/— complete$/),
       },
       {
         threadId: thread.thread.id,
@@ -31650,7 +31650,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
       .then((rows) => rows[0]);
     expect(publishedStatus).toMatchObject({
       state: "published",
-      payload: { text: expect.stringMatching(/— done$/) },
+      payload: { text: expect.stringMatching(/— complete$/) },
       providerMessageId: "outbound-1",
     });
     await service.shutdown();
@@ -33556,7 +33556,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
       expect(conversations).toHaveLength(1);
       const conversation = conversations[0]!;
       expect(conversation.state).toBe("active");
-      expect((await issueService(db).getById(conversation.issueId))?.status).toBe("todo");
+      expect((await issueService(db).getById(conversation.issueId))?.status).toBe("up_next");
       if (issueId) expect(conversation.issueId).toBe(issueId);
       if (conversationId) expect(conversation.id).toBe(conversationId);
       issueId = conversation.issueId;
@@ -33574,7 +33574,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
       await service.processPendingPublications();
       await vi.waitFor(async () => {
         const issue = await issueService(db).getById(issueId!);
-        expect(issue?.status).toBe("in_review");
+        expect(issue?.status).toBe("ready_for_review");
         expect(issue?.externalConversationState).toBe("waiting");
         expect(issue?.conversationAgentId).toBeNull();
         expect(issue?.conversationUserId).toBeNull();
@@ -46900,7 +46900,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
           .values({
             companyId: company.companyId,
             title: "Seeded file receipt projection",
-            status: "backlog",
+            status: "inbox",
           })
           .returning();
         [conversation] = await db
@@ -50706,7 +50706,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     });
     await db
       .update(issues)
-      .set({ status: "done" })
+      .set({ status: "complete" })
       .where(eq(issues.id, conversation.issueId));
     await db
       .update(chatConversations)
@@ -54668,7 +54668,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     await service.processPendingPublications();
     expect(runtime.endpoints.get(endpoint.id)?.posts.at(-1)).toMatchObject({
       threadId: starterThreadId,
-      text: expect.stringMatching(/— todo$/),
+      text: expect.stringMatching(/— up_next$/),
     });
     await invoke("close");
     await expect(service.listConversations(endpoint.id)).resolves.toEqual([
@@ -55012,7 +55012,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     ).toHaveLength(issuesBeforeStatus.length);
     await service.processPendingPublications();
     expect(runtime.endpoints.get(endpoint.id)?.posts.at(-1)?.text).toMatch(
-      /— todo$/,
+      /— up_next$/,
     );
 
     await invokeControl("new");
@@ -55100,7 +55100,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     ).toEqual([
       {
         threadId: dm.thread.id,
-        text: `${firstIssue.identifier}: Start the first DM — todo`,
+        text: `${firstIssue.identifier}: Start the first DM — up_next`,
       },
       {
         threadId: dm.thread.id,
@@ -56547,7 +56547,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     expect(
       runtime.endpoints.get(endpoint.id)?.posts.map((post) => post.text),
     ).toEqual([
-      expect.stringMatching(/— todo$/),
+      expect.stringMatching(/— up_next$/),
       expect.stringContaining(
         "Open a new Telegram forum topic to start a new Paperclip task.",
       ),
@@ -60222,7 +60222,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
       const body = {
         actionId: action!.id,
         outcome: "restored",
-        sourceIssueStatus: "todo",
+        sourceIssueStatus: "up_next",
         executionReconciliation: {
           runId: context.runId,
           providerStopped: true,
@@ -60754,7 +60754,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
         });
         await db
           .update(issues)
-          .set({ status: "in_review", executionRunId: null })
+          .set({ status: "ready_for_review", executionRunId: null })
           .where(eq(issues.id, context.issue.id));
         const canonical = (value: unknown): string =>
           value && typeof value === "object" && !Array.isArray(value)
@@ -62111,7 +62111,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     const context = await failedChatRetryFixture("github");
     await db
       .update(issues)
-      .set({ status: "in_review" })
+      .set({ status: "ready_for_review" })
       .where(eq(issues.id, context.issue.id));
     await db
       .update(heartbeatRuns)
@@ -64116,7 +64116,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     const [conversation] = await readChatConversationsByEndpointId(endpoint.id);
     await db
       .update(issues)
-      .set({ status: "done", completedAt: new Date(), updatedAt: new Date() })
+      .set({ status: "complete", completedAt: new Date(), updatedAt: new Date() })
       .where(eq(issues.id, conversation.issueId));
     await deliverMessage({
       callbacks,
@@ -65677,7 +65677,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
       const completedAt = new Date();
       await db
         .update(issues)
-        .set({ status: "done", completedAt, updatedAt: completedAt })
+        .set({ status: "complete", completedAt, updatedAt: completedAt })
         .where(eq(issues.id, firstConversation.issueId));
       await db
         .update(chatConversations)
@@ -65787,7 +65787,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
     });
     await db
       .update(issues)
-      .set({ status: "done", completedAt: new Date(), updatedAt: new Date() })
+      .set({ status: "complete", completedAt: new Date(), updatedAt: new Date() })
       .where(eq(issues.id, conversation!.issueId));
     const newerMessage = makeMessage({
       id: "7120.2",
@@ -68486,7 +68486,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
       .where(eq(heartbeatRuns.id, context.runId));
     await db
       .update(issues)
-      .set({ status: "in_review", executionRunId: null })
+      .set({ status: "ready_for_review", executionRunId: null })
       .where(eq(issues.id, context.issue.id));
     const result: PrpStructuredRunResult = {
       schema: "paperclip.run_result.v1",
@@ -69919,7 +69919,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
           .select({ status: issues.status })
           .from(issues)
           .where(eq(issues.id, committed.conversation.issueId)),
-      ).resolves.toEqual([{ status: "in_review" }]);
+      ).resolves.toEqual([{ status: "ready_for_review" }]);
       await expect(
         db
           .select({ status: issueThreadInteractions.status })
@@ -73407,7 +73407,7 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
         .where(eq(heartbeatRuns.id, runId));
       await db
         .update(issues)
-        .set({ status: "in_review", executionRunId: null })
+        .set({ status: "ready_for_review", executionRunId: null })
         .where(eq(issues.id, context.issue.id));
       const result: PrpStructuredRunResult = {
         schema: "paperclip.run_result.v1",

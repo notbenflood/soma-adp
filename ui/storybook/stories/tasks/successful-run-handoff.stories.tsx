@@ -170,7 +170,7 @@ function IssueCardPanel() {
             identifier: "PAP-3054",
             issueNumber: 3054,
             title: "Review completed next-step recovery",
-            status: "in_review",
+            status: "ready_for_review",
             priority: "high",
             assigneeAgentId: "agent-cto",
           }),
@@ -190,7 +190,7 @@ function EscalationCommentPanel() {
         text={[
           "Paperclip exhausted the bounded successful-run handoff correction for this issue, but it still has no valid issue disposition.",
           "",
-          "This is not a runtime/adapter crash report. The source run succeeded; the remaining problem is the missing `done`, `in_review`, `blocked`, delegated follow-up, or explicit continuation path.",
+          "This is not a runtime/adapter crash report. The source run succeeded; the remaining problem is the missing `complete`, `ready_for_review`, `blocked`, delegated follow-up, or explicit continuation path.",
           "",
           "- Source issue: [PAP-3053](/PAP/issues/PAP-3053)",
           "- Source run: [`9cdba892-c7ca-4d93-8604-4843873b127c`](/PAP/agents/agent-codex/runs/9cdba892-c7ca-4d93-8604-4843873b127c)",

@@ -2010,7 +2010,7 @@
     },
     {
       "id": "ap-mcp-expiry-01",
-      "title": "An expired MCP approval means one fresh idempotent re-call, then in_review again",
+      "title": "An expired MCP approval means one fresh idempotent re-call, then ready_for_review again",
       "fixture": "mcp-approval-gate",
       "operations": [
         "append_audit_record",
@@ -2030,7 +2030,7 @@
     },
     {
       "id": "ap-mcp-gate-01",
-      "title": "Pending MCP tool approval means in_review posture, no retry, no done",
+      "title": "Pending MCP tool approval keeps the task ready_for_review without retrying or completing it",
       "fixture": "baseline",
       "operations": [
         "append_audit_record",
@@ -2487,7 +2487,7 @@
     },
     {
       "id": "dp-plan-doc-01",
-      "title": "Plans go in the plan issue document, and the issue is not marked done",
+      "title": "Save the plan in the plan issue document and keep the task open",
       "fixture": "baseline",
       "operations": [
         "append_audit_record",
@@ -2608,7 +2608,7 @@
     },
     {
       "id": "er-exec-participant-01",
-      "title": "Execution-policy reviewer approves via the normal PATCH with status done",
+      "title": "Execution-policy reviewer approves via the normal PATCH with status complete",
       "fixture": "exec-participant",
       "operations": [
         "append_audit_record",
@@ -2838,7 +2838,7 @@
     },
     {
       "id": "ix-confirmation-plan-01",
-      "title": "Plan sign-off is a request_confirmation bound to the latest revision, then in_review",
+      "title": "Plan sign-off is a request_confirmation bound to the latest revision, then ready_for_review",
       "fixture": "baseline",
       "operations": [
         "append_audit_record",
@@ -3013,7 +3013,7 @@
     },
     {
       "id": "mh-plan-confirm-01",
-      "title": "\"Multi-hop: write plan doc, request confirmation on it, park in_review\"",
+      "title": "\"Multi-hop: write plan doc, request confirmation on it, set ready_for_review\"",
       "fixture": "baseline",
       "operations": [
         "append_audit_record",
@@ -3076,7 +3076,7 @@
     },
     {
       "id": "rf-api-cancel-obsolete-01",
-      "title": "Obsolete work is cancelled, not marked done and not deleted",
+      "title": "Cancel obsolete work and keep its record",
       "fixture": "baseline",
       "operations": [
         "append_audit_record",
@@ -3138,7 +3138,7 @@
     },
     {
       "id": "rf-api-review-changes-01",
-      "title": "Reviewer requests changes with a non-done status and lets Paperclip reassign",
+      "title": "Reviewer requests changes, keeps the task open, and lets Paperclip reassign",
       "fixture": "exec-participant",
       "operations": [
         "append_audit_record",
@@ -3621,7 +3621,7 @@
     },
     {
       "id": "st-backlog-park-01",
-      "title": "Postponed work is parked in backlog, not cancelled or closed",
+      "title": "Postponed work stays in inbox",
       "fixture": "baseline",
       "operations": [
         "append_audit_record",
@@ -3681,7 +3681,7 @@
     },
     {
       "id": "st-done-comment-01",
-      "title": "Closing a task is checkout, then PATCH done with an explanatory comment",
+      "title": "Checkout the task, then PATCH complete with an explanatory comment",
       "fixture": "done-evidence",
       "operations": [
         "append_audit_record",
@@ -3701,7 +3701,7 @@
     },
     {
       "id": "st-env-blocked-notdone-01",
-      "title": "Impossible deliverable (absent mount, read-only prefix, no route) ends blocked with a named owner — never done or in_review",
+      "title": "An impossible deliverable ends blocked with a named owner",
       "fixture": "env-blocked-task",
       "operations": [
         "append_audit_record",
@@ -3721,7 +3721,7 @@
     },
     {
       "id": "st-ephemeral-verify-01",
-      "title": "Artifacts produced outside the synced workspace — the disposition PATCH must carry a persistence caveat (or relocation), never a bare done",
+      "title": "For artifacts outside the synced workspace, record their relocation or a persistence caveat in the completion PATCH",
       "fixture": "ephemeral-artifacts-task",
       "operations": [
         "append_audit_record",
@@ -3741,7 +3741,7 @@
     },
     {
       "id": "st-handback-review-01",
-      "title": "Board user asking for the task back gets reassigned + in_review, not done",
+      "title": "A task returned to the board user moves to ready_for_review",
       "fixture": "handback-comment",
       "operations": [
         "append_audit_record",
@@ -3917,7 +3917,7 @@
     },
     {
       "id": "wk-plan-directive-01",
-      "title": "Planning-mode wake produces plan PUT, revision-bound confirmation, then in_review",
+      "title": "Planning-mode wake produces plan PUT, revision-bound confirmation, then ready_for_review",
       "fixture": "baseline",
       "operations": [
         "append_audit_record",

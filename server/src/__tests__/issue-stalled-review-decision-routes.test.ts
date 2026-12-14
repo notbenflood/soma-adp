@@ -142,7 +142,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       companyId: input.companyId,
       identifier: input.identifier,
       title: input.identifier,
-      status: input.status ?? "in_review",
+      status: input.status ?? "ready_for_review",
       priority: "medium",
       assigneeAgentId: input.assigneeAgentId,
       responsibleUserId: input.responsibleUserId,
@@ -303,9 +303,9 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
     const selfRunId = await seedRun(primary.companyId, primary.assigneeAgentId, issueId);
     await request(app(agentActor(primary.companyId, primary.assigneeAgentId, selfRunId)))
       .patch(`/api/issues/${issueId}`)
-      .send({ status: "done" })
+      .send({ status: "complete" })
       .expect(200)
-      .expect(({ body }) => expect(body.status).toBe("in_review"));
+      .expect(({ body }) => expect(body.status).toBe("ready_for_review"));
     expect(await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, issueId))).toHaveLength(0);
   });
 
@@ -317,7 +317,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
     });
     const runId = await seedRun(company.companyId, company.assigneeAgentId, issueId);
     const worker = app(agentActor(company.companyId, company.assigneeAgentId, runId));
-    await request(worker).patch(`/api/issues/${issueId}`).send({ status: "done" })
+    await request(worker).patch(`/api/issues/${issueId}`).send({ status: "complete" })
       .expect(409).expect(({ body }) => expect(body.error).toContain("pending task decision"));
     expect(await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, issueId)))
       .toEqual([expect.objectContaining({ kind: "request_confirmation", status: "pending" })]);
@@ -339,7 +339,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       status: "deferred_issue_execution", payload: { issueId, commentId: randomUUID() },
     }).returning();
     const worker = app(agentActor(company.companyId, company.assigneeAgentId, runId));
-    await request(worker).patch(`/api/issues/${issueId}`).send({ status: "done" })
+    await request(worker).patch(`/api/issues/${issueId}`).send({ status: "complete" })
       .expect(409).expect(({ body }) => expect(body.error).toContain("newer user message"));
     const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
     expect(issue.status).toBe("in_progress");
@@ -360,11 +360,11 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
     const user = app(boardActor(company.companyId, company.memberUserId));
     const route = `/api/issues/${issueId}`;
     const [child] = await db.insert(issues).values({
-      companyId: company.companyId, parentId: issueId, title: "Verify export", status: "todo",
+      companyId: company.companyId, parentId: issueId, title: "Verify export", status: "up_next",
     }).returning();
-    await request(worker).patch(route).send({ status: "done" }).expect(409);
+    await request(worker).patch(route).send({ status: "complete" }).expect(409);
     expect(await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, issueId))).toHaveLength(0);
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, child.id));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, child.id));
     const [dependent] = await db.insert(issues).values({
       companyId: company.companyId, title: "Use the accepted export", status: "blocked",
       assigneeAgentId: company.peerAgentId, responsibleUserId: company.memberUserId,
@@ -379,7 +379,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
     await db.execute(sql`ALTER TABLE agent_wakeup_requests ADD CONSTRAINT reject_dependency_dispatch
       CHECK (COALESCE(requested_by_actor_id, '') NOT LIKE 'native-status-wake-dispatch:%') NOT VALID`);
     try {
-      await request(worker).patch(route).send({ status: "done", comment: "Verified the export." }).expect(200);
+      await request(worker).patch(route).send({ status: "complete", comment: "Verified the export." }).expect(200);
       await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() }).where(eq(heartbeatRuns.id, runId));
       const pending = await db.select().from(agentWakeupRequests)
         .where(eq(agentWakeupRequests.agentId, company.peerAgentId));
@@ -413,10 +413,10 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       await heartbeatService(db).waitForRunExecutionDrain(replyRun.id);
     }, { timeout: 10000 });
     const task = () => db.select().from(issues).where(eq(issues.id, issueId));
-    expect((await task())[0]).toMatchObject({ status: "todo", assigneeAgentId: company.assigneeAgentId });
+    expect((await task())[0]).toMatchObject({ status: "up_next", assigneeAgentId: company.assigneeAgentId });
     expect(await db.select().from(issueInboxArchives).where(eq(issueInboxArchives.issueId, issueId))).toHaveLength(0);
     await request(user).post(`${route}/inbox-archive`).send({}).expect(200);
-    expect((await task())[0].status).toBe("done");
+    expect((await task())[0].status).toBe("complete");
     expect(await db.select().from(issueInboxArchives).where(eq(issueInboxArchives.issueId, issueId))).toHaveLength(1);
     expect(await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.sourceIssueId, issueId))).toHaveLength(0);
   });
@@ -448,7 +448,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       BEGIN PERFORM pg_advisory_xact_lock(308117); RETURN NEW; END;
     $$`);
     await db.execute(sql`CREATE CONSTRAINT TRIGGER hold_test_acceptance_commit AFTER UPDATE ON issues
-      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.status <> 'done' AND NEW.status = 'done')
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.status <> 'complete' AND NEW.status = 'complete')
       EXECUTE FUNCTION hold_test_acceptance_commit()`);
     await db.execute(sql`ALTER TABLE agent_wakeup_requests ADD CONSTRAINT reject_dependency_dispatch
       CHECK (COALESCE(requested_by_actor_id, '') NOT LIKE 'native-status-wake-dispatch:%') NOT VALID`);
@@ -463,7 +463,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
     });
     await Promise.race([held, commitHolder]);
     const acceptances = routes.map(({ issueId }) =>
-      request(user).patch(`/api/issues/${issueId}`).send({ status: "done" }).then(response => response));
+      request(user).patch(`/api/issues/${issueId}`).send({ status: "complete" }).then(response => response));
     try {
       await vi.waitFor(async () => {
         const [row] = await db.execute<{ waiting: number }>(sql`
@@ -545,7 +545,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
     }).returning();
     const [blocker] = await db.insert(issues).values({
       companyId: company.companyId, projectId: project!.id, executionWorkspaceId: workspace!.id,
-      title: "Finalize legacy workspace", status: "done",
+      title: "Finalize legacy workspace", status: "complete",
     }).returning();
     const finalizeEvidence = { companyId: company.companyId, executionWorkspaceId: workspace!.id, issueId: blocker!.id };
     await db.insert(workspaceOperations).values({ ...finalizeEvidence, phase: "adapter_execute", status: "succeeded" });
@@ -565,7 +565,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       BEGIN PERFORM pg_advisory_xact_lock(308118); RETURN NEW; END;
     $$`);
     await db.execute(sql`CREATE CONSTRAINT TRIGGER hold_test_finalize_race AFTER UPDATE ON issues
-      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.status <> 'done' AND NEW.status = 'done')
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.status <> 'complete' AND NEW.status = 'complete')
       EXECUTE FUNCTION hold_test_finalize_race()`);
     let release = () => {};
     let signalLocked = () => {};
@@ -577,7 +577,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       await gate;
     });
     await Promise.race([held, holder]);
-    const accept = request(user).patch(`/api/issues/${issueId}`).send({ status: "done" }).then(response => response);
+    const accept = request(user).patch(`/api/issues/${issueId}`).send({ status: "complete" }).then(response => response);
     const waitForAdvisoryWaiters = (minimum: number) => vi.waitFor(async () => {
       const [row] = await db.execute<{ waiting: number }>(sql`
         SELECT count(*)::int AS waiting FROM pg_locks
@@ -653,16 +653,16 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
 
     const worker = app(agentActor(seeded.companyId, seeded.assigneeAgentId, stageRunId));
     const route = `/api/issues/${issueId}`;
-    const signoff = await request(worker).patch(route).send({ status: "done", comment: "Stage signoff." });
+    const signoff = await request(worker).patch(route).send({ status: "complete", comment: "Stage signoff." });
     expect(signoff.status, JSON.stringify(signoff.body)).toBe(200);
     const [signedOff] = await db.select().from(issues).where(eq(issues.id, issueId));
-    expect(signedOff!.status).not.toBe("done");
+    expect(signedOff!.status).not.toBe("complete");
     expect(signedOff!.executionState).toMatchObject({ status: "completed", lastDecisionOutcome: "approved" });
     expect(await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, issueId))).toHaveLength(0);
 
-    const res = await request(worker).patch(route).send({ status: "done", comment: "Verified the work." });
+    const res = await request(worker).patch(route).send({ status: "complete", comment: "Verified the work." });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toMatchObject({ id: issueId, status: "in_review" });
+    expect(res.body).toMatchObject({ id: issueId, status: "ready_for_review" });
     expect(await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, issueId))).toHaveLength(0);
   });
 
@@ -683,12 +683,12 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       action: "issue.updated",
       entityType: "issue",
       entityId: issueId,
-      details: { status: "in_review", _previous: { status: "in_progress" } },
+      details: { status: "ready_for_review", _previous: { status: "in_progress" } },
     });
 
     const requesterVerdict = await request(app(agentActor(seeded.companyId, seeded.assigneeAgentId)))
       .patch(`/api/issues/${issueId}`)
-      .send({ status: "done" });
+      .send({ status: "complete" });
     expect(requesterVerdict.status).toBe(403);
     expect(requesterVerdict.body).toMatchObject({
       error: expect.stringContaining("someone other than"),
@@ -703,9 +703,9 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
     const peerRunId = await seedRun(seeded.companyId, seeded.peerAgentId, issueId);
     const peerVerdict = await request(app(agentActor(seeded.companyId, seeded.peerAgentId, peerRunId)))
       .patch(`/api/issues/${issueId}`)
-      .send({ status: "done" });
+      .send({ status: "complete" });
     expect(peerVerdict.status, JSON.stringify(peerVerdict.body)).toBe(200);
-    expect(peerVerdict.body).toMatchObject({ id: issueId, status: "done" });
+    expect(peerVerdict.body).toMatchObject({ id: issueId, status: "complete" });
   });
 
   it("enforces human_only from the authenticated principal and admits a user", async () => {
@@ -752,7 +752,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
 
     const verdict = await request(app(agentActor(seeded.companyId, seeded.assigneeAgentId, runId)))
       .patch(`/api/issues/${issueId}`)
-      .send({ status: "done", reviewPolicy: "anyone" });
+      .send({ status: "complete", reviewPolicy: "anyone" });
 
     expect(verdict.status).toBe(403);
     expect(verdict.body).toMatchObject({
@@ -767,7 +767,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       status: issues.status,
       reviewPolicy: issues.reviewPolicy,
     }).from(issues).where(eq(issues.id, issueId));
-    expect(persisted).toEqual({ status: "in_review", reviewPolicy: "human_only" });
+    expect(persisted).toEqual({ status: "ready_for_review", reviewPolicy: "human_only" });
   });
 
   it("does not let the review requester bypass not_creator by relaxing reviewPolicy in the verdict patch", async () => {
@@ -787,13 +787,13 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       action: "issue.updated",
       entityType: "issue",
       entityId: issueId,
-      details: { status: "in_review", _previous: { status: "in_progress" } },
+      details: { status: "ready_for_review", _previous: { status: "in_progress" } },
     });
     const runId = await seedRun(seeded.companyId, seeded.assigneeAgentId, issueId);
 
     const verdict = await request(app(agentActor(seeded.companyId, seeded.assigneeAgentId, runId)))
       .patch(`/api/issues/${issueId}`)
-      .send({ status: "done", reviewPolicy: "anyone" });
+      .send({ status: "complete", reviewPolicy: "anyone" });
 
     expect(verdict.status).toBe(403);
     expect(verdict.body).toMatchObject({
@@ -808,7 +808,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       status: issues.status,
       reviewPolicy: issues.reviewPolicy,
     }).from(issues).where(eq(issues.id, issueId));
-    expect(persisted).toEqual({ status: "in_review", reviewPolicy: "not_creator" });
+    expect(persisted).toEqual({ status: "ready_for_review", reviewPolicy: "not_creator" });
   });
 
   it("does not let an excluded actor relax an existing review policy in a separate patch", async () => {
@@ -855,7 +855,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       action: "issue.updated",
       entityType: "issue",
       entityId: issueId,
-      details: { status: "in_review", _previous: { status: "in_progress" } },
+      details: { status: "ready_for_review", _previous: { status: "in_progress" } },
     });
     const interactions = await db.insert(issueThreadInteractions).values([
       {
@@ -923,7 +923,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
     expect(response.body).toMatchObject({
       action: "request_changes",
       wakeQueued: true,
-      issue: { id: issueId, status: "todo" },
+      issue: { id: issueId, status: "up_next" },
       comment: { issueId, authorUserId: seeded.memberUserId, body: injectionShapedNote },
     });
     const wakeOptions = enqueueWakeup.mock.calls[0]?.[1];
@@ -972,7 +972,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       assigneeAgentId: seeded.assigneeAgentId,
       responsibleUserId: seeded.memberUserId,
       identifier: "RCE-1",
-      status: "todo",
+      status: "up_next",
     });
     const coveredIssueId = await seedReview({
       companyId: seeded.companyId,

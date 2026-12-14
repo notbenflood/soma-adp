@@ -86,7 +86,7 @@ export function caseHandoffDeliveryService(db: Db, options: { heartbeat: Heartbe
     const [issue] = await db.select().from(issues).where(and(eq(issues.id, row.issueId), eq(issues.companyId, row.companyId)));
     const [caseRow] = await db.select().from(cases).where(and(eq(cases.id, row.caseId), eq(cases.companyId, row.companyId)));
     if (!issue || !caseRow || caseRow.workIssueId !== row.issueId || caseRow.handoffVersion !== row.version ||
-        !["todo", "in_progress"].includes(issue.status)) { await settle(row, "cancelled"); return; }
+        !["up_next", "in_progress"].includes(issue.status)) { await settle(row, "cancelled"); return; }
     if (row.state === "pending_dispatch" && (issue.assigneeAgentId !== row.toAgentId || issue.assigneeUserId || issue.statusVersion !== row.appliedIssueStatusVersion)) {
       await settle(row, "cancelled"); return;
     }
@@ -112,7 +112,7 @@ export function caseHandoffDeliveryService(db: Db, options: { heartbeat: Heartbe
       payload: { issueId: row.issueId, mutation: "case_handoff", caseId: row.caseId, handoffId: row.id, commentId: row.commentId },
       contextSnapshot: { issueId: row.issueId, taskKey: row.issueId, caseId: row.caseId, caseHandoffId: row.id,
         wakeCommentId: row.commentId, responsibleUserId: row.responsibleUserId, source: "case_handoff" },
-      issueStateGuard: { statuses: ["todo"], assigneeAgentId: row.toAgentId, statusVersion: row.appliedIssueStatusVersion },
+      issueStateGuard: { statuses: ["up_next"], assigneeAgentId: row.toAgentId, statusVersion: row.appliedIssueStatusVersion },
       durableCaseHandoffRequest: { handoffId: row.id, wakeupRequestId: row.wakeupRequestId, issueId: row.issueId,
         expectedIssueStatusVersion: row.appliedIssueStatusVersion },
     });

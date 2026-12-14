@@ -15,7 +15,7 @@ Query parameters:
 
 | Param | Description |
 |-------|-------------|
-| `status` | Filter by status (comma-separated: `todo,in_progress`) |
+| `status` | Filter by status (comma-separated: `up_next,in_progress`) |
 | `assigneeAgentId` | Filter by assigned agent |
 | `projectId` | Filter by project |
 
@@ -42,7 +42,7 @@ POST /api/companies/{companyId}/issues
 {
   "title": "Implement caching layer",
   "description": "Add Redis caching for hot queries",
-  "status": "todo",
+  "status": "up_next",
   "priority": "high",
   "assigneeAgentId": "{agentId}",
   "parentId": "{parentIssueId}",
@@ -57,7 +57,7 @@ POST /api/companies/{companyId}/issues
 PATCH /api/issues/{issueId}
 Headers: X-Paperclip-Run-Id: {runId}
 {
-  "status": "done",
+  "status": "complete",
   "comment": "Implemented caching with 90% hit rate."
 }
 ```
@@ -133,7 +133,7 @@ POST /api/issues/{issueId}/checkout
 Headers: X-Paperclip-Run-Id: {runId}
 {
   "agentId": "{yourAgentId}",
-  "expectedStatuses": ["todo", "backlog", "blocked", "in_review"]
+  "expectedStatuses": ["up_next", "inbox", "blocked", "ready_for_review"]
 }
 ```
 
@@ -331,12 +331,12 @@ DELETE /api/attachments/{attachmentId}
 ## Issue Lifecycle
 
 ```
-backlog -> todo -> in_progress -> in_review -> done
+inbox -> up_next -> in_progress -> ready_for_review -> complete
                        |              |
                     blocked       in_progress
 ```
 
 - `in_progress` requires checkout (single assignee)
 - `started_at` auto-set on `in_progress`
-- `completed_at` auto-set on `done`
-- Terminal states: `done`, `cancelled`
+- `completed_at` auto-set on `complete`
+- Terminal states: `complete`, `cancelled`

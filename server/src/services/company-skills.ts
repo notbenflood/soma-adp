@@ -1979,7 +1979,7 @@ const BUILT_IN_SKILL_TEST_RUN_TEMPLATE_BODY = [
   "",
   "If the skill would create documents, images, videos, files, or other assets, create test versions in an obviously test-scoped location when applicable, then post the results back to this task as issue documents, attachments, or work products.",
   "",
-  "Write the final result to issue document `{{outputDocumentKey}}`, then mark this test task done.",
+  "Write the final result to issue document `{{outputDocumentKey}}`, then mark this test task Complete.",
 ].join("\n");
 
 function builtInSkillTestRunTemplate(companyId: string): CompanySkillTestRunTemplate {
@@ -6372,7 +6372,7 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
         assigneeAgentId: string;
         harnessKind: "skill_test";
         workMode: "skill_test";
-        status: "todo";
+        status: "up_next";
         originKind: "skill_test";
         originId: string;
         originFingerprint: string;
@@ -6433,7 +6433,7 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
       assigneeAgentId: agent.id,
       harnessKind: "skill_test",
       workMode: "skill_test",
-      status: "todo",
+      status: "up_next",
       originKind: "skill_test",
       originId: runId,
       originFingerprint: `skill_test:${runId}`,

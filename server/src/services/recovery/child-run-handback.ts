@@ -60,9 +60,9 @@ export async function resolveChildRunParent(db: Db | DbTransaction, input: { id:
   if (!child?.parentId) return null;
   if (!run.nativeIssueId && run.scopeKind !== "issue" && child.assigneeAgentId !== run.agentId) return null;
   if (await getManagedTaskParent(db as Db, child)) return { child, parent: null, managed: true };
-  if (["done", "cancelled", "failed"].includes(child.status)) return { child, parent: null, managed: false };
+  if (["complete", "cancelled", "failed"].includes(child.status)) return { child, parent: null, managed: false };
   const [parent] = await db.select().from(issues).where(and(eq(issues.id, child.parentId), eq(issues.companyId, child.companyId))).limit(1);
-  if (!parent?.assigneeAgentId || parent.id === child.id || ["done", "cancelled", "failed", "backlog"].includes(parent.status)) return { child, parent: null, managed: false };
+  if (!parent?.assigneeAgentId || parent.id === child.id || ["complete", "cancelled", "failed", "inbox"].includes(parent.status)) return { child, parent: null, managed: false };
   const [owner] = await db.select({ id: agents.id }).from(agents).where(and(eq(agents.id, parent.assigneeAgentId), eq(agents.companyId, child.companyId))).limit(1);
   if (!owner || !(await canActorReadIssuePrivacy(db, { type: "agent", agentId: owner.id, companyId: child.companyId }, child))) return { child, parent: null, managed: false };
   return { child, parent, managed: false };
@@ -88,11 +88,11 @@ export async function handBackChildRun(db: Db, input: {
     // Successful direct runs can finish a turn while they still have active
     // children. Let those tasks hand back first, then report a settled open task.
     if (input.atTerminal && run.status === "succeeded") {
-      if (!["todo", "blocked"].includes(child.status)) return null;
+      if (!["up_next", "blocked"].includes(child.status)) return null;
       const [unfinishedChild] = await tx.select({ id: issues.id }).from(issues).where(and(
         eq(issues.companyId, child.companyId),
         eq(issues.parentId, child.id),
-        sql`${issues.status} not in ('done', 'cancelled', 'failed')`,
+        sql`${issues.status} not in ('complete', 'cancelled', 'failed')`,
       )).limit(1);
       if (unfinishedChild) return null;
     }
@@ -122,7 +122,7 @@ export async function handBackChildRun(db: Db, input: {
       ));
       return { handled: true as const };
     }
-    if (["done", "cancelled", "failed"].includes(child.status)) return { handled: true as const };
+    if (["complete", "cancelled", "failed"].includes(child.status)) return { handled: true as const };
     if (!parent) {
       await tx.update(heartbeatRuns).set({
         resultJson: sql`coalesce(${heartbeatRuns.resultJson}, '{}'::jsonb) || ${JSON.stringify({ childRunHandback: { sourceRunId: run.id, state: "waiting_for_parent_owner" } })}::jsonb`,
@@ -208,7 +208,7 @@ export async function handBackChildRun(db: Db, input: {
     // child audience and the current management owner before privileged delivery.
     const target = await resolveChildRunParent(tx, { id: input.runId, companyId: parent.companyId });
     const current = target?.parent;
-    if (current?.id !== parent.id || !current?.assigneeAgentId || current.assigneeAgentId !== parent.assigneeAgentId || ["done", "cancelled", "backlog"].includes(current.status)) {
+    if (current?.id !== parent.id || !current?.assigneeAgentId || current.assigneeAgentId !== parent.assigneeAgentId || ["complete", "cancelled", "inbox"].includes(current.status)) {
       await tx.update(heartbeatRuns).set({
         resultJson: sql`jsonb_set(coalesce(${heartbeatRuns.resultJson}, '{}'::jsonb), '{childRunHandback,state}', '"waiting_for_parent_owner"'::jsonb)`,
         updatedAt:new Date(),

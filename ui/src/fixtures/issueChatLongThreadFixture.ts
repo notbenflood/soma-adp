@@ -128,7 +128,7 @@ export const issueChatLongThreadEvents: IssueTimelineEvent[] = Array.from(
     actorType: index % 3 === 0 ? "user" : "agent",
     actorId: index % 3 === 0 ? "user-board" : primaryAgent.id,
     statusChange: index % 2 === 0
-      ? { from: index === 0 ? "todo" : "in_progress", to: "in_progress" }
+      ? { from: index === 0 ? "up_next" : "in_progress", to: "in_progress" }
       : undefined,
     assigneeChange: index % 2 === 1
       ? {

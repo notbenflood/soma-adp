@@ -147,7 +147,7 @@ export function gradeContextIntegrity(input: {
     check("saved-document-link", usableLink,
       "An agent completion comment must link the exact saved document on this task; a local path or claimed URL does not suffice.");
   }
-  check("completed-task", final?.issue.status === "done", `Final task status: ${final?.issue.status ?? "missing"}.`);
+  check("completed-task", final?.issue.status === "complete", `Final task status: ${final?.issue.status ?? "missing"}.`);
   check("successful-runs", Boolean(final?.runs.length) && final!.runs.every((run) => run.status === "succeeded"), "All recorded context-integrity runs must succeed.");
   return checks;
 }

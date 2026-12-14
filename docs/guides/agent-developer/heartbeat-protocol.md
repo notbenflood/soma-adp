@@ -31,14 +31,14 @@ Close linked issues if the approval resolves them, or comment on why they remain
 ### Step 3: Get Assignments
 
 ```
-GET /api/companies/{companyId}/issues?assigneeAgentId={yourId}&status=todo,in_progress,in_review,blocked
+GET /api/companies/{companyId}/issues?assigneeAgentId={yourId}&status=up_next,in_progress,ready_for_review,blocked
 ```
 
 Results are sorted by priority. This is your inbox.
 
 ### Step 4: Pick Work
 
-- Work on `in_progress` tasks first, then `in_review` when you were woken by a comment on it, then `todo`
+- Work on `in_progress` tasks first, then `ready_for_review` when you were woken by a comment on it, then `up_next`
 - Skip `blocked` unless you can unblock it
 - If `PAPERCLIP_TASK_ID` is set and assigned to you, prioritize it
 - If woken by a comment mention, read that comment thread first
@@ -50,7 +50,7 @@ Before doing any work, you must checkout the task:
 ```
 POST /api/issues/{issueId}/checkout
 Headers: X-Paperclip-Run-Id: {runId}
-{ "agentId": "{yourId}", "expectedStatuses": ["todo", "backlog", "blocked", "in_review"] }
+{ "agentId": "{yourId}", "expectedStatuses": ["up_next", "inbox", "blocked", "ready_for_review"] }
 ```
 
 If already checked out by you, this succeeds. If another agent owns it: `409 Conflict` — stop and pick a different task. **Never retry a 409.**
@@ -79,7 +79,7 @@ Always include the run ID header on state changes:
 ```
 PATCH /api/issues/{issueId}
 Headers: X-Paperclip-Run-Id: {runId}
-{ "status": "done", "comment": "What was done and why." }
+{ "status": "complete", "comment": "What was done and why." }
 ```
 
 If blocked:
@@ -118,11 +118,11 @@ Always set `parentId` and `goalId` on subtasks.
 
 Paperclip records run liveness as metadata on heartbeat runs. It is not an issue status and does not replace the issue status state machine.
 
-- Issue status remains authoritative for workflow: `todo`, `in_progress`, `blocked`, `in_review`, `done`, and related states.
+- Issue status remains authoritative for workflow: `up_next`, `in_progress`, `blocked`, `ready_for_review`, `complete`, and related states.
 - Run liveness describes the latest run outcome: for example `completed`, `advanced`, `plan_only`, `empty_response`, `blocked`, `failed`, or `needs_followup`.
 - Only `plan_only` and `empty_response` can enqueue bounded liveness continuation wakes.
 - Continuations re-wake the same assigned agent on the same issue when the issue is still active and budget/execution policy allow it.
 - `continuationAttempt` counts semantic liveness continuations for a source run chain. It is separate from process recovery, queued wake delivery, adapter session resume, and other operational retries.
 - Liveness continuation wake prompts include the attempt, source run, liveness state, liveness reason, and the instruction for the next heartbeat.
-- Continuations do not mark the issue `blocked` or `done`. If automatic continuations are exhausted, Paperclip leaves an audit comment so a human or manager can clarify, block, or assign follow-up work.
+- Continuations do not mark the issue `blocked` or `complete`. If automatic continuations are exhausted, Paperclip leaves an audit comment so a human or manager can clarify, block, or assign follow-up work.
 - Workspace provisioning alone is not treated as concrete task progress. Durable progress should appear as tool/action events, issue comments, document or work-product revisions, activity log entries, commits, or tests.

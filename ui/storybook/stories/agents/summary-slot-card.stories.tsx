@@ -403,7 +403,7 @@ const failedSeed: SeedInput = {
       generatingIssueId: "issue-1",
     }),
     document: null,
-    generatingIssue: issue({ status: "done" }),
+    generatingIssue: issue({ status: "complete" }),
   },
 };
 

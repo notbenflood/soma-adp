@@ -67,9 +67,9 @@ export function RelationNavigationList({
 
 const NEXT_SUBTASK_STATUS_ORDER: IssueStatus[] = [
   "in_progress",
-  "in_review",
-  "todo",
-  "backlog",
+  "ready_for_review",
+  "up_next",
+  "inbox",
   "blocked",
 ];
 
@@ -124,7 +124,7 @@ export function TaskDetailSubtasksPanel({
   onAddSubtask?: () => void;
   issueLinkState?: unknown;
 }) {
-  const completed = items.filter((item) => item.status === "done").length;
+  const completed = items.filter((item) => item.status === "complete").length;
   const progress = items.length > 0 ? Math.round((completed / items.length) * 100) : 0;
   const { nextAction, rootBlocker, remainingItems } = resolveTaskDetailSubtaskState(items);
   const allCompleted = items.length > 0 && completed === items.length;
@@ -145,7 +145,7 @@ export function TaskDetailSubtasksPanel({
           aria-valuenow={progress}
         >
           <div
-            className="h-full rounded-full bg-(--status-task-icon-done) transition-[width]"
+            className="h-full rounded-full bg-(--status-task-icon-complete) transition-[width]"
             style={{ width: `${progress}%` }}
           />
         </div>

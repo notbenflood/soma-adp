@@ -49,7 +49,7 @@ describe("task titles", () => {
   it("creates a provisional title from the prompt through the API and preserves the full description", async () => {
     const f = await server.fixture({ agentRole: "manager" });
     const description = "  Investigate\n the sign-in redirect. " + "Keep this detail. ".repeat(20);
-    const response = await request(f, `/companies/${f.companyId}/issues`, "POST", { description, status: "todo" });
+    const response = await request(f, `/companies/${f.companyId}/issues`, "POST", { description, status: "up_next" });
     const result = await response.json();
     expect(response.status, JSON.stringify(result)).toBe(201);
     expect(result).toMatchObject({ title: "Investigate the sign-in redirect.", description, titleNeedsGeneration: true });
@@ -109,11 +109,11 @@ describe("task titles", () => {
   it("creates prompt-only children and still accepts explicit child titles", async () => {
     const f = await server.fixture({ agentRole: "manager" });
     const description = "Investigate the child sign-in redirect";
-    const response = await request(f, `/issues/${f.issueId}/children`, "POST", { description, status: "todo" });
+    const response = await request(f, `/issues/${f.issueId}/children`, "POST", { description, status: "up_next" });
     const result = await response.json();
     expect(response.status, JSON.stringify(result)).toBe(201);
     expect(result).toMatchObject({ parentId: f.issueId, title: "Investigate the child sign-in", description, titleNeedsGeneration: true });
-    const explicit = await request(f, `/issues/${f.issueId}/children`, "POST", { title: "My deliberately longer chosen child title", description, status: "todo" });
+    const explicit = await request(f, `/issues/${f.issueId}/children`, "POST", { title: "My deliberately longer chosen child title", description, status: "up_next" });
     expect(explicit.status).toBe(201);
     expect(await explicit.json()).toMatchObject({ title: "My deliberately longer chosen child title", titleNeedsGeneration: false });
     expect(createChildIssueSchema.safeParse({ title: "  ", description: "\n " }).success).toBe(false);
@@ -263,7 +263,7 @@ describe("task titles", () => {
     expect((await request(f, `/issues/${other.id}/title`, "PUT", { title: "Wrong" })).status).toBe(403);
     const foreign = await issueService(server.db).create(f.foreignCompanyId, { title: "Foreign task" });
     expect([403, 404]).toContain((await request(f, `/issues/${foreign.id}/title`, "PUT", { title: "Wrong" })).status);
-    expect((await request(f, `/issues/${f.issueId}/title`, "PUT", { title: "Wrong", status: "done" })).status).toBe(400);
+    expect((await request(f, `/issues/${f.issueId}/title`, "PUT", { title: "Wrong", status: "complete" })).status).toBe(400);
     await expect(rename(f, { title: "  " })).rejects.toThrow();
     await server.db.update(heartbeatRuns).set({ status: "succeeded" }).where(eq(heartbeatRuns.id, f.runId));
     await expect(rename(f)).rejects.toThrow(/authorized/);

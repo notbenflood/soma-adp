@@ -53,7 +53,7 @@ associate(["confirmation-replies"], {
   "unanswered-question-return": ["questions-and-approvals/dismiss-and-reopen", "questions-and-approvals/continuation"],
 });
 associate(["agent-chat", "agent-chat-hardening", "grok-qualification", "grok-subscription-qualification", "stock-harness"], {
-  "create-backlog": ["tasks/create"],
+  "create-inbox": ["tasks/create"],
   "reassign-task": ["tasks/properties"],
   "continuity-restart": ["agent-chat/history", "runs-adapters/session"],
   "new-session": ["agent-chat/history", "runs-adapters/session"],

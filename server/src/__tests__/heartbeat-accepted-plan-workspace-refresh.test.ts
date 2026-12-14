@@ -395,7 +395,7 @@ describeEmbeddedPostgres("accepted plan workspace refresh", () => {
       sessionDisplayId: "stale-shared-session",
     });
     adapterExecute.mockImplementationOnce(async () => {
-      await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, issueId));
       return {
         exitCode: 0,
         signal: null,
@@ -619,7 +619,7 @@ describeEmbeddedPostgres("accepted plan workspace refresh", () => {
       children: [
         {
           title: "Implement approved child after base move",
-          status: "todo",
+          status: "up_next",
           workMode: "standard",
           priority: "medium",
           assigneeAgentId: agentId,
@@ -666,7 +666,7 @@ describeEmbeddedPostgres("accepted plan workspace refresh", () => {
       childRunWorkspace = { cwd, branchName, executionWorkspaceId };
       expect(branchName).not.toBe(sourceWorkspace?.branchName);
       await expect(runGit(cwd, ["rev-parse", "HEAD"])).resolves.toBe(movedBaseSha);
-      await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, childIssueId!));
+      await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, childIssueId!));
       return {
         exitCode: 0,
         signal: null,
@@ -810,7 +810,7 @@ describeEmbeddedPostgres("accepted plan workspace refresh", () => {
       sessionDisplayId: "stale-cross-issue-session",
     });
     adapterExecute.mockImplementationOnce(async () => {
-      await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, issueId));
       return {
         exitCode: 0,
         signal: null,
@@ -970,7 +970,7 @@ describeEmbeddedPostgres("accepted plan workspace refresh", () => {
       sessionDisplayId: "stale-standard-cross-issue-session",
     });
     adapterExecute.mockImplementationOnce(async () => {
-      await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, issueId));
       return {
         exitCode: 0,
         signal: null,
@@ -1114,7 +1114,7 @@ describeEmbeddedPostgres("accepted plan workspace refresh", () => {
       sessionDisplayId: "accepted-plan-retry-session",
     });
     adapterExecute.mockImplementationOnce(async () => {
-      await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, issueId));
       return {
         exitCode: 0,
         signal: null,

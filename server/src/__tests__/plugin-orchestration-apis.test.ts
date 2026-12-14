@@ -221,7 +221,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       id: blockerIssueId,
       companyId,
       title: "Blocker",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       identifier: `${issuePrefix(companyId)}-blocker`,
     });
@@ -239,7 +239,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
     const issue = await services.issues.create({
       companyId,
       title: "Plugin child issue",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
       billingCode: "mission:alpha",
       originId: "mission-alpha",
@@ -649,14 +649,14 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
         id: blockerIssueId,
         companyId,
         title: "Unresolved blocker",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
         id: blockedIssueId,
         companyId,
         title: "Blocked issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: agentId,
       },
@@ -688,7 +688,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
         id: rootIssueId,
         companyId,
         title: "Root mission",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         billingCode: "mission:alpha",
       },
@@ -697,7 +697,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
         companyId,
         parentId: rootIssueId,
         title: "Child mission",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         billingCode: "mission:alpha",
       },
@@ -705,7 +705,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
         id: unrelatedIssueId,
         companyId,
         title: "Different mission",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         billingCode: "mission:alpha",
       },
@@ -789,7 +789,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       id: issueId,
       companyId,
       title: "Needs human input",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       assigneeAgentId: agentId,
     });
@@ -818,7 +818,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
     });
     const issueId = randomUUID();
     await db.insert(issues).values({
-      id: issueId, companyId, title: "Needs human input", status: "in_review", priority: "medium", assigneeAgentId: agentId,
+      id: issueId, companyId, title: "Needs human input", status: "ready_for_review", priority: "medium", assigneeAgentId: agentId,
     });
 
     const services = buildHostServices(db, "plugin-record-id", "paperclip.gateway", createEventBusStub());
@@ -847,7 +847,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       id: issueId,
       companyId,
       title: "Needs human input",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       assigneeAgentId: agentId,
     });
@@ -921,7 +921,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       id: issueId,
       companyId,
       title: "Needs human input",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       assigneeAgentId: agentId,
     });
@@ -986,7 +986,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
     const { companyId, agentId } = await seedCompanyAndAgent();
     const issueId = randomUUID();
     await db.insert(issues).values({
-      id: issueId, companyId, title: "Decision", status: "in_review", priority: "medium", assigneeAgentId: agentId,
+      id: issueId, companyId, title: "Decision", status: "ready_for_review", priority: "medium", assigneeAgentId: agentId,
     });
     const interactionId = await seedInteraction(companyId, issueId);
     const services = buildHostServices(db, "plugin-record-id", "paperclip.gateway", createEventBusStub());
@@ -999,7 +999,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
     const { companyId, agentId } = await seedCompanyAndAgent();
     const issueId = randomUUID();
     await db.insert(issues).values({
-      id: issueId, companyId, title: "Decision", status: "in_review", priority: "medium", assigneeAgentId: agentId,
+      id: issueId, companyId, title: "Decision", status: "ready_for_review", priority: "medium", assigneeAgentId: agentId,
     });
     const interactionId = await seedInteraction(companyId, issueId);
     const services = buildHostServices(db, "plugin-record-id", "paperclip.gateway", createEventBusStub());
@@ -1025,7 +1025,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
     });
     const issueId = randomUUID();
     await db.insert(issues).values({
-      id: issueId, companyId, title: "Decision", status: "in_review", priority: "medium", assigneeAgentId: agentId,
+      id: issueId, companyId, title: "Decision", status: "ready_for_review", priority: "medium", assigneeAgentId: agentId,
     });
     const interactionId = await seedInteraction(companyId, issueId);
     const services = buildHostServices(db, "plugin-record-id", "paperclip.gateway", createEventBusStub());
@@ -1050,7 +1050,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
     });
     const issueId = randomUUID();
     await db.insert(issues).values({
-      id: issueId, companyId, title: "Decision", status: "in_review", priority: "medium",
+      id: issueId, companyId, title: "Decision", status: "ready_for_review", priority: "medium",
     });
     const interactionId = await seedInteraction(companyId, issueId);
     const services = buildHostServices(db, "plugin-record-id", "paperclip.gateway", createEventBusStub());
@@ -1079,7 +1079,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
         id: issueId,
         companyId,
         title: "Closed decision",
-        status: "done",
+        status: "complete",
         priority: "medium",
       });
       const interactionId = await seedInteraction(companyId, issueId);
@@ -1109,7 +1109,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
     });
     const issueId = randomUUID();
     await db.insert(issues).values({
-      id: issueId, companyId, title: "Decision", status: "in_review", priority: "medium", assigneeAgentId: agentId,
+      id: issueId, companyId, title: "Decision", status: "ready_for_review", priority: "medium", assigneeAgentId: agentId,
     });
     const interactionId = await seedInteraction(companyId, issueId, { status: "rejected" });
     const services = buildHostServices(db, "plugin-record-id", "paperclip.gateway", createEventBusStub());
@@ -1249,7 +1249,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
     });
     const otherIssueId = randomUUID();
     await db.insert(issues).values({
-      id: otherIssueId, companyId: otherCompany, title: "Theirs", status: "todo", priority: "medium",
+      id: otherIssueId, companyId: otherCompany, title: "Theirs", status: "up_next", priority: "medium",
     });
     const assetId = randomUUID();
     await db.insert(assets).values({
@@ -1271,7 +1271,7 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
     const { companyId } = await seedCompanyAndAgent();
     const issueId = randomUUID();
     await db.insert(issues).values({
-      id: issueId, companyId, title: "Has asset", status: "todo", priority: "medium",
+      id: issueId, companyId, title: "Has asset", status: "up_next", priority: "medium",
     });
     const assetId = randomUUID();
     await db.insert(assets).values({
@@ -1294,8 +1294,8 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       const openIssueId = randomUUID();
       const privateIssueId = randomUUID();
       await db.insert(issues).values([
-        { id: openIssueId, companyId, title: "Public status", status: "todo", priority: "medium", visibility: "open" },
-        { id: privateIssueId, companyId, title: "Confidential HR matter", status: "todo", priority: "medium", visibility: "private" },
+        { id: openIssueId, companyId, title: "Public status", status: "up_next", priority: "medium", visibility: "open" },
+        { id: privateIssueId, companyId, title: "Confidential HR matter", status: "up_next", priority: "medium", visibility: "private" },
       ]);
       return { companyId, agentId, openIssueId, privateIssueId };
     }
@@ -1359,10 +1359,10 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       const privateChildId = randomUUID();
       const privateBlockerId = randomUUID();
       await db.insert(issues).values([
-        { id: rootId, companyId, title: "Root", status: "todo", priority: "medium", visibility: "open" },
-        { id: publicChildId, companyId, parentId: rootId, title: "Public child", status: "todo", priority: "medium", visibility: "open" },
-        { id: privateChildId, companyId, parentId: rootId, title: "Private child", status: "todo", priority: "medium", visibility: "private" },
-        { id: privateBlockerId, companyId, title: "Private blocker", status: "todo", priority: "medium", visibility: "private" },
+        { id: rootId, companyId, title: "Root", status: "up_next", priority: "medium", visibility: "open" },
+        { id: publicChildId, companyId, parentId: rootId, title: "Public child", status: "up_next", priority: "medium", visibility: "open" },
+        { id: privateChildId, companyId, parentId: rootId, title: "Private child", status: "up_next", priority: "medium", visibility: "private" },
+        { id: privateBlockerId, companyId, title: "Private blocker", status: "up_next", priority: "medium", visibility: "private" },
       ]);
       // privateBlocker blocks the public root -> root.blockedBy includes it pre-redaction.
       await db.insert(issueRelations).values({
@@ -1429,9 +1429,9 @@ describeEmbeddedPostgres("plugin orchestration APIs", () => {
       const publicChildId = randomUUID();
       const privateChildId = randomUUID();
       await db.insert(issues).values([
-        { id: rootId, companyId, title: "Root", status: "todo", priority: "medium", visibility: "open" },
-        { id: publicChildId, companyId, parentId: rootId, title: "Public child", status: "todo", priority: "medium", visibility: "open" },
-        { id: privateChildId, companyId, parentId: rootId, title: "Private child", status: "todo", priority: "medium", visibility: "private" },
+        { id: rootId, companyId, title: "Root", status: "up_next", priority: "medium", visibility: "open" },
+        { id: publicChildId, companyId, parentId: rootId, title: "Public child", status: "up_next", priority: "medium", visibility: "open" },
+        { id: privateChildId, companyId, parentId: rootId, title: "Private child", status: "up_next", priority: "medium", visibility: "private" },
       ]);
       // A document on the private child would surface in the subtree summary pre-fix.
       await seedIssueDocument(companyId, privateChildId, "plan", "confidential subtree plan");

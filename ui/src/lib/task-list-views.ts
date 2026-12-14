@@ -13,7 +13,7 @@ type ViewIssue = Pick<Issue, "createdByUserId" | "assigneeUserId" | "status">;
 export function matchesTaskListView(view: TaskListView, issue: ViewIssue, _unread: boolean, userId: string | null): boolean {
   switch (view) {
     case "inbox": return Boolean(userId && (issue.createdByUserId === userId || issue.assigneeUserId === userId));
-    case "blocked": return issue.status === "blocked" || issue.status === "in_review";
+    case "blocked": return issue.status === "blocked" || issue.status === "ready_for_review";
     case "all": return true;
   }
 }

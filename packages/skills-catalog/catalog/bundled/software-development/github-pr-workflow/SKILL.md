@@ -82,7 +82,7 @@ Skip the `Risk and rollback` section only for clearly trivial PRs (typos, docs).
 - All required checks green.
 - All review comments resolved.
 - PR title/body still accurate (update if scope changed mid-review).
-- Linked issue moves to `in_review` or `done` per project convention.
+- Linked issue moves to `ready_for_review` or `complete` per project convention.
 - Delete the branch after merge unless it is a long-lived integration branch.
 
 ## Anti-patterns

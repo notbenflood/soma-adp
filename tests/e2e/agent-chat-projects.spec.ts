@@ -101,7 +101,7 @@ test("split handoff commits relevant plans before execution and never creates ch
           );
           return (
             tasks.length === 2 &&
-            tasks.every((task: any) => task.status === "done")
+            tasks.every((task: any) => task.status === "complete")
           );
         },
         { timeout: 60_000 },
@@ -417,7 +417,7 @@ test("plan approval hands the preserved revision to an assigned project task", a
             await json(
               await request.get(`/api/companies/${f.company.id}/issues`),
             )
-          ).filter((task: any) => task.status === "done").length,
+          ).filter((task: any) => task.status === "complete").length,
         { timeout: 60_000 },
       )
       .toBe(1);
@@ -515,7 +515,7 @@ test("shared questions resume and existing project reuse creates no project card
     await idle(request, f.chatPath, 4);
     expect(
       (await json(await request.get(`/api/issues/${chat.id}`))).status,
-    ).toBe("in_review");
+    ).toBe("ready_for_review");
   } finally {
     await f.restore();
   }

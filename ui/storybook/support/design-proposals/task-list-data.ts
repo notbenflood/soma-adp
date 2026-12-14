@@ -25,32 +25,32 @@ export function task(number: number, title: string, status: Issue["status"], par
 }
 
 export const connectorParent = task(428, "Improve connector reliability", "in_progress");
-export const healthTask = task(429, "Define connector health states", "in_review", connectorParent.id);
-export const recoveryParent = task(430, "Design reconnect and recovery flows", "todo", connectorParent.id);
-export const recoveryChild = task(431, longTitle, "todo", recoveryParent.id);
-export const recoverySibling = task(432, "Review failure messages with the team", "done", connectorParent.id);
-export const chatTask = task(454, "Chat style tasks v2", "done");
-export const emptyTask = task(455, "Refine the empty task-list state", "backlog");
-export const readTask = task(456, "Review the connector experience", "todo");
-export const unreadTask = task(457, "Define connector health states", "todo");
+export const healthTask = task(429, "Define connector health states", "ready_for_review", connectorParent.id);
+export const recoveryParent = task(430, "Design reconnect and recovery flows", "up_next", connectorParent.id);
+export const recoveryChild = task(431, longTitle, "up_next", recoveryParent.id);
+export const recoverySibling = task(432, "Review failure messages with the team", "complete", connectorParent.id);
+export const chatTask = task(454, "Chat style tasks v2", "complete");
+export const emptyTask = task(455, "Refine the empty task-list state", "inbox");
+export const readTask = task(456, "Review the connector experience", "up_next");
+export const unreadTask = task(457, "Define connector health states", "up_next");
 
 export const treeTasks = [connectorParent, healthTask, recoveryParent, recoveryChild, recoverySibling, chatTask, emptyTask];
 export const ownerFor = (issue: Issue) => [429, 430, 432, 455].includes(issue.issueNumber ?? 0) ? "Design" : "Codex";
 
 export function columnData(issue: Issue, owner: string) {
   const agent = storybookAgentMap.get("agent-codex")!;
-  const labels = issue.status === "backlog" ? [] : storybookIssueLabels.slice(0, issue.status === "in_review" ? 2 : 1);
-  const branch = issue.status === "backlog" ? null : `codex/pap-${issue.issueNumber}`;
+  const labels = issue.status === "inbox" ? [] : storybookIssueLabels.slice(0, issue.status === "ready_for_review" ? 2 : 1);
+  const branch = issue.status === "inbox" ? null : `codex/pap-${issue.issueNumber}`;
   const rowIssue = {
     ...issue,
     createdByAgentId: issue.parentId ? agent.id : null,
     createdByUserId: issue.parentId ? null : "user-board",
-    assigneeAgentId: issue.status !== "backlog" && owner === "Codex" ? agent.id : null,
-    assigneeUserId: issue.status !== "backlog" && owner === "Design" ? "user-design" : null,
+    assigneeAgentId: issue.status !== "inbox" && owner === "Codex" ? agent.id : null,
+    assigneeUserId: issue.status !== "inbox" && owner === "Design" ? "user-design" : null,
     labels,
     labelIds: labels.map(label => label.id),
-    project: issue.status === "backlog" ? null : issue.project,
-    projectId: issue.status === "backlog" ? null : issue.projectId,
+    project: issue.status === "inbox" ? null : issue.project,
+    projectId: issue.status === "inbox" ? null : issue.projectId,
     executionWorkspaceId: branch ? `worktree-${issue.id}` : null,
     currentExecutionWorkspace: branch ? { ...storybookExecutionWorkspaces[0]!, id: `worktree-${issue.id}`, sourceIssueId: issue.id, branchName: branch } : null,
   };

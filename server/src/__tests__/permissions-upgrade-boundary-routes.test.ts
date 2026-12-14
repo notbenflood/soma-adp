@@ -153,7 +153,7 @@ describeEmbeddedPostgres("permissions upgrade visibility and route boundaries", 
         companyId: company.id,
         identifier: `${company.issuePrefix}-1`,
         title: "Visible work for a private target agent",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: privateTargetAgent.id,
       })
@@ -274,7 +274,7 @@ describeEmbeddedPostgres("permissions upgrade visibility and route boundaries", 
       .values({
         companyId: targetCompany.id,
         title: "Other company work",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: privateTargetAgent.id,
       })

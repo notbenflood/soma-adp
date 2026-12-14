@@ -76,7 +76,7 @@ const support = await getEmbeddedPostgresTestSupport();
   it.each([false, true])("settles a published answered turn once (native=%s)", async (native) => {
     const f = await fixture(native);
     expect(await settle(f)).toBe(true);
-    expect(await state(f)).toEqual({ status: "in_review", externalConversationState: "waiting" });
+    expect(await state(f)).toEqual({ status: "ready_for_review", externalConversationState: "waiting" });
     expect(await settle(f)).toBe(false);
     expect(await db.select().from(activityLog).where(and(eq(activityLog.entityId, f.issueId), eq(activityLog.action, "issue.updated")))).toHaveLength(1);
     expect(await db.select().from(issues).where(and(eq(issues.id, f.issueId), executionIssueCondition()))).toHaveLength(0);
@@ -87,7 +87,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const results = await companySearchService(db).search(f.companyId, companySearchQuerySchema.parse({ q: "you there" }));
     expect(results.results.find((result) => result.issue?.id === f.issueId)?.issue?.externalConversationState).toBe("waiting");
     expect((await issueService(db).list(f.companyId, { q: "you there" }))[0]?.externalConversationState).toBe("waiting");
-    expect((await issueService(db).listReviewAttention(f.companyId, [{ id: f.issueId, companyId: f.companyId, status: "in_review" }])).get(f.issueId)?.state).toBe("none");
+    expect((await issueService(db).listReviewAttention(f.companyId, [{ id: f.issueId, companyId: f.companyId, status: "ready_for_review" }])).get(f.issueId)?.state).toBe("none");
   });
 
   it("settles and resumes Speko-owned tasks without adopting existing task lifecycles", async () => {
@@ -97,9 +97,9 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(await settle(f)).toBe(false);
     await db.update(issues).set({ originId: f.endpointId }).where(eq(issues.id, f.issueId));
     expect(await settle(f)).toBe(true);
-    expect(await state(f)).toMatchObject({ status: "in_review", externalConversationState: "waiting" });
+    expect(await state(f)).toMatchObject({ status: "ready_for_review", externalConversationState: "waiting" });
     await db.transaction(tx => resumeExternalConversation(tx as unknown as typeof db, f.companyId, f.issueId));
-    expect(await state(f)).toMatchObject({ status: "todo", externalConversationState: "active" });
+    expect(await state(f)).toMatchObject({ status: "up_next", externalConversationState: "active" });
   });
 
   it("preserves waiting state in compact list responses used by the Inbox", async () => {
@@ -114,7 +114,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const response = await request(app).get(`/api/companies/${f.companyId}/issues`)
       .query({ view: "compact", q: "you there" });
     expect(response.status, JSON.stringify(response.body)).toBe(200);
-    expect(response.body).toEqual([expect.objectContaining({ id: f.issueId, status: "in_review", externalConversationState: "waiting" })]);
+    expect(response.body).toEqual([expect.objectContaining({ id: f.issueId, status: "ready_for_review", externalConversationState: "waiting" })]);
   });
 
   it("reconciles an already-answered conversation without another model run", async () => {
@@ -147,8 +147,8 @@ const support = await getEmbeddedPostgresTestSupport();
     const followup = await issueService(db).addComment(f.issueId, "what's your name?", { userId: "local-board" });
     expect((await state(f))?.externalConversationState).toBe("active");
     expect(await settle(f)).toBe(false);
-    expect((await state(f))?.status).toBe("todo");
-    await issueService(db).checkout(f.issueId, f.agentId, ["todo", "backlog", "blocked"], null);
+    expect((await state(f))?.status).toBe("up_next");
+    await issueService(db).checkout(f.issueId, f.agentId, ["up_next", "inbox", "blocked"], null);
     expect((await state(f))?.status).toBe("in_progress");
     const nextRun = randomUUID();
     await db.insert(chatMessageLinks).values({ companyId: f.companyId, endpointId: f.endpointId, conversationId: f.conversationId, commentId: followup.id, providerMessageId: followup.id, direction: "inbound" });
@@ -171,8 +171,8 @@ const support = await getEmbeddedPostgresTestSupport();
   it("lets an operator explicitly request review instead of keeping Idle", async () => {
     const f = await fixture();
     await settle(f);
-    await issueService(db).update(f.issueId, { status: "in_review", actorUserId: "local-board" });
-    expect(await state(f)).toEqual({ status: "in_review", externalConversationState: "active" });
+    await issueService(db).update(f.issueId, { status: "ready_for_review", actorUserId: "local-board" });
+    expect(await state(f)).toEqual({ status: "ready_for_review", externalConversationState: "active" });
     expect(await settle(f)).toBe(false);
   });
 
@@ -260,7 +260,7 @@ const support = await getEmbeddedPostgresTestSupport();
     await db.update(chatPublications).set({ state }).where(eq(chatPublications.id, f.publicationId));
     expect(await settle(f)).toBe(false);
   });
-  it.each(["done", "blocked", "cancelled", "in_review"])("preserves explicit %s disposition", async (status) => {
+  it.each(["complete", "blocked", "cancelled", "ready_for_review"])("preserves explicit %s disposition", async (status) => {
     const f = await fixture();
     await db.update(issues).set({ status }).where(eq(issues.id, f.issueId));
     expect(await settle(f)).toBe(false);
@@ -289,7 +289,7 @@ const support = await getEmbeddedPostgresTestSupport();
     await db.insert(heartbeatRuns).values({ companyId: newer.companyId, agentId: newer.agentId, status: "scheduled_retry", contextSnapshot: { issueId: newer.issueId } });
     expect(await settle(newer)).toBe(false);
     const blocked = await fixture();
-    const [blocker] = await db.insert(issues).values({ companyId: blocked.companyId, title: "dependency", status: "todo" }).returning();
+    const [blocker] = await db.insert(issues).values({ companyId: blocked.companyId, title: "dependency", status: "up_next" }).returning();
     await db.insert(issueRelations).values({ companyId: blocked.companyId, issueId: blocker.id, relatedIssueId: blocked.issueId, type: "blocks" });
     expect(await settle(blocked)).toBe(false);
     const review = await fixture();

@@ -47,7 +47,7 @@ export function QuestionChat({ movedOn = false, multiple = false, answered = fal
   ]);
   return <QueryClientProvider client={queryClient}><div className="flex h-screen flex-col bg-background text-foreground">
     <TaskChatThread conversationMode={conversationMode} comments={comments} interactions={interactions} issueId={conversationMode ? question.issueId : "task-unanswered-questions-demo"}
-      issueStatus="in_review" currentUserId="user-board" agentMap={storybookAgentMap} enableLiveTranscriptPolling={false}
+      issueStatus="ready_for_review" currentUserId="user-board" agentMap={storybookAgentMap} enableLiveTranscriptPolling={false}
       threadHeader={<div className="p-4"><h1 className="text-xl font-semibold">{review ? "Finish the app integration" : conversationMode ? "Garden club chat" : "Draft the garden club welcome note"}</h1><p className="text-sm text-muted-foreground">Requests can wait. Open a request in history whenever you're ready.</p></div>}
       onAdd={async body => {
         setComments(rows => [...rows, comment(`user-${rows.length}`, body, new Date().toISOString()),

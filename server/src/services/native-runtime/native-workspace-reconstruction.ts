@@ -54,7 +54,7 @@ export async function validateNativeWorkspaceReconstruction(db: Db, input: {
     || !["active", "escalated", "resolved"].includes(action.status)
     || (action.status === "resolved" && action.resolutionNote !== "new_source_execution_path" && !object(action.evidence.executionReconciliation).workspaceReconstruction)
     || issue.assigneeAgentId !== run.agentId || action.returnOwnerAgentId !== run.agentId
-    || !(input.successorRunId ? ["todo", "in_progress"] : ["blocked", "todo", "in_progress"]).includes(issue.status)
+    || !(input.successorRunId ? ["up_next", "in_progress"] : ["blocked", "up_next", "in_progress"]).includes(issue.status)
     || (issue.executionRunId && issue.executionRunId !== input.successorRunId)
     || (issue.checkoutRunId && issue.checkoutRunId !== input.successorRunId)) throw changed();
   const reference = readNativeWorkspaceSyncReference(object(run.runnerProfileJson).nativeWorkspaceSync);
@@ -102,7 +102,7 @@ export async function validateNativeWorkspaceReconstruction(db: Db, input: {
   const decision = action.evidence.executionReconciliation as ExecutionReconciliation | undefined;
   if (decision?.workspaceReconstruction) {
     const reconstruction = decision.workspaceReconstruction;
-    if ((!input.successorRunId && issue.status !== "todo") || decision.runId !== run.id || reconstruction.schema !== "paperclip.workspace-reconstruction.v1"
+    if ((!input.successorRunId && issue.status !== "up_next") || decision.runId !== run.id || reconstruction.schema !== "paperclip.workspace-reconstruction.v1"
       || (input.successorRunId && (action.evidence.continuationRunId !== (input.continuationRootRunId ?? input.successorRunId) || action.evidence.continuationDelivery !== "delivered"))
       || reconstruction.leaseId !== lease.id || reconstruction.resultId !== result.id
       || reconstruction.descriptorSha256 !== reference.descriptorSha256 || !reconstruction.sources?.length
@@ -182,7 +182,7 @@ export async function reconstructNativeWorkspace(input: {
       evidence: sql`${issueRecoveryActions.evidence} || ${JSON.stringify({ workspaceReconstructionRequest: requestSha256 })}::jsonb`,
       wakePolicy: null, monitorPolicy: null,
     }).where(eq(issueRecoveryActions.id, source.action.id));
-    await tx.update(issues).set({ status: "todo", unblockDescriptor: null, blockedTransitionAt: null,
+    await tx.update(issues).set({ status: "up_next", unblockDescriptor: null, blockedTransitionAt: null,
       blockedOwnerNotifiedAt: null, updatedAt: now }).where(eq(issues.id, issue.id));
     const publication = await persistActivity(db, { companyId: input.companyId, actorType: "user", actorId: input.actorId,
       action: "issue.workspace_reconstruction_authorized", entityType: "issue", entityId: input.issueId, runId: request.runId,

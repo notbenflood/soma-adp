@@ -66,7 +66,7 @@ export function renderTaskRecordMarkdown(input: TaskRecordMarkdownInput, fence: 
     lines.push(
       "",
       "### Submitting acceptance evidence",
-      'Submit through PATCH /api/issues/{taskId} with status "in_review" and the existing submission binding. Include artifactRevisionId for the pinned artifact (or a document recording its exact immutable source), distinct from the first evidenceRevisionIds entry (the handoff).',
+      'Submit through PATCH /api/issues/{taskId} with status "ready_for_review" and the existing submission binding. Include artifactRevisionId for the pinned artifact (or a document recording its exact immutable source), distinct from the first evidenceRevisionIds entry (the handoff).',
       'In submission.checks, use each issued checkIndex, artifactRevisionId, and outcome ("passed", "failed", or "not_run"). For an untyped criterion, declare the method used ("execution" or "inspection").',
       'An inspection records an observation about the exact artifact. For execution, link the pinned evidenceRevisionId from this run with its actual output. Begin the evidence Markdown with this binding, then include the output:',
       '<!-- paperclip-check-evidence {"artifactRevisionId":"ARTIFACT_REVISION_UUID","checks":[{"checkIndex":1,"outcome":"passed","executedCount":1}]} -->',

@@ -217,7 +217,7 @@ describe("live workflow executor infrastructure failures", () => {
     );
     expect(restored.snapshot().tasks).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: childTaskId, status: "done" }),
+        expect.objectContaining({ id: childTaskId, status: "complete" }),
         expect.objectContaining({
           id: "task-1",
           status: "in_progress",
@@ -784,7 +784,7 @@ describe("live workflow executor infrastructure failures", () => {
     };
     const completedSnapshot = {
       ...emptySnapshot,
-      mockState: JSON.stringify({ tasks: [{ id: "task-1", status: "done" }] }),
+      mockState: JSON.stringify({ tasks: [{ id: "task-1", status: "complete" }] }),
       transcript: [
         {
           role: "assistant",

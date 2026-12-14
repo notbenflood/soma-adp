@@ -5,9 +5,9 @@ import { runnerMatrix } from "./catalog.js";
 const output = "Welcome to our free Friday garden meetup for beginners. Join us at 10:30; reference GARDEN123.";
 const example: CompletionObservation = {
   sourceId: "source", marker: "GARDEN123",
-  worker: { id: "worker", identifier: "FIR-2", status: "done", completedAt: "2026-09-24T10:01:00Z" },
+  worker: { id: "worker", identifier: "FIR-2", status: "complete", completedAt: "2026-09-24T10:01:00Z" },
   documents: [{ id: "doc", issueId: "worker", key: "welcome-note", body: output }],
-  runs: [{ id: "reply-run", agentId: "lead", status: "succeeded", contextSnapshot: { issueId: "source", chatCompletionUpdates: [{ id: "worker", status: "done" }] } }],
+  runs: [{ id: "reply-run", agentId: "lead", status: "succeeded", contextSnapshot: { issueId: "source", chatCompletionUpdates: [{ id: "worker", status: "complete" }] } }],
   comments: [{ id: "reply", issueId: "source", authorAgentId: "lead", createdByRunId: "reply-run", createdAt: "2026-09-24T10:02:00Z", body: `The note is ready: ${output}` }],
 };
 const failures = (e: CompletionObservation) => completionDelivery(e).checks.filter(c => !c.passed).map(c => c.id);
@@ -25,8 +25,8 @@ describe("completion-update delivery oracle", () => {
   });
   it.each([
     ["no source reply", { comments: [] }, "completion-source-response"],
-    ["worker not done", { worker: { ...example.worker, status: "in_review" } }, "completion-worker-done"],
-    ["no completion timestamp", { worker: { ...example.worker, completedAt: null } }, "completion-worker-done"],
+    ["worker task not complete", { worker: { ...example.worker, status: "ready_for_review" } }, "completion-worker-complete"],
+    ["no completion timestamp", { worker: { ...example.worker, completedAt: null } }, "completion-worker-complete"],
     ["no output", { documents: [] }, "completion-output-saved"],
     ["plan is not output", { documents: [{ ...example.documents[0], key: "plan" }] }, "completion-output-saved"],
     ["foreign document", { documents: [{ ...example.documents[0], issueId: "other" }] }, "completion-output-saved"],
@@ -36,7 +36,7 @@ describe("completion-update delivery oracle", () => {
     ["wrong run", { runs: [{ ...example.runs[0], contextSnapshot: { issueId: "worker" } }] }, "completion-source-response"],
     ["failed reply run", { runs: [{ ...example.runs[0], status: "failed" }] }, "completion-source-response"],
     ["late handoff reply", { runs: [{ ...example.runs[0], contextSnapshot: { issueId: "source" } }] }, "completion-source-correlated"],
-    ["other task's callback", { runs: [{ ...example.runs[0], contextSnapshot: { issueId: "source", chatCompletionUpdates: [{ id: "other", status: "done" }] } }] }, "completion-source-correlated"],
+    ["other task's callback", { runs: [{ ...example.runs[0], contextSnapshot: { issueId: "source", chatCompletionUpdates: [{ id: "other", status: "complete" }] } }] }, "completion-source-correlated"],
     ["handoff promise", { comments: [{ ...example.comments[0], body: "FIR-2 is running. I'll post back when it finishes. GARDEN123" }] }, "completion-result-access"],
     ["unrelated link", { comments: [{ ...example.comments[0], body: "Done! [Output](/FIR/issues/FIR-3) GARDEN123" }] }, "completion-result-access"],
     ["identifier substring", { comments: [{ ...example.comments[0], body: "Done! [Output](/FIR/issues/FIR-20)" }] }, "completion-result-access"],

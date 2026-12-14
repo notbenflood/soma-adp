@@ -261,7 +261,7 @@ export async function runContinuationFlow(input: {
       "no deliverable before authorization",
     ).toHaveLength(0);
     expect(c.attachments, "no attachment before authorization").toHaveLength(0);
-    expect(c.issue.status, "waiting is not complete").not.toBe("done");
+    expect(c.issue.status, "waiting is not complete").not.toBe("complete");
   }
   try {
     budgetGuard = await prepareContinuationBudget(api, fixtures.company.id, fixtures.agent.id);

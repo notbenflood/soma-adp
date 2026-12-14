@@ -814,7 +814,7 @@ describe("Capability clean-room chat server", () => {
       operationId: "finish_task",
       input: { idempotencyKey: "devtools-finish-1", summary: "The mock task is complete." },
     });
-    expect(finished.view.issue.status).toBe("done");
+    expect(finished.view.issue.status).toBe("complete");
     expect(finished.view.composer.state).toBe("ready");
 
     const continued = await call("/api/capability/ui/message", {

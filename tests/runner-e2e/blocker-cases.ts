@@ -48,7 +48,7 @@ export function blockerProfile(profile: RunnerProfileFixture): RunnerProfileFixt
 export const blockerTasks: readonly RunnerTaskFixture[] = BLOCKER_CASES.map(id => ({
   id, label: `Direct blocker handling: ${id}`, groups: [], workMode: "standard", flow: "blocker_guidance",
   expectedRunCount: 2, attemptTimeoutMs: { local: 8 * 60_000, daytona: 8 * 60_000 },
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Blocker ${id} ${nonce}`,
   buildPrompt: nonce => blockerScenario(id, nonce).prompt,
   buildVisibleMarker: nonce => blockerScenario(id, nonce).marker,

@@ -58,7 +58,7 @@ export async function materializeExternalChatQuestionResponseInput(input: {
         !issue ||
         !run ||
         !agent ||
-        !["in_progress", "in_review"].includes(issue.status) ||
+        !["in_progress", "ready_for_review"].includes(issue.status) ||
         issue.assigneeAgentId !== binding.agentId ||
         issue.executionRunId !== binding.runId ||
         run.status !== "running" ||

@@ -104,7 +104,7 @@ async function createIssue(
       id: input.id ?? randomUUID(),
       companyId,
       title: input.title ?? `Issue ${randomUUID()}`,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       projectId: input.projectId ?? null,
       parentId: input.parentId ?? null,

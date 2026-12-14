@@ -43,7 +43,7 @@ function contextIntegrityTask(id: ContextIntegrityCase): RunnerTaskFixture {
     flow: "context_integrity",
     expectedRunCount: id === "ordered-comment-continuation" ? 2 : 1,
     attemptTimeoutMs: { local: 12 * 60_000, daytona: 12 * 60_000 },
-    expectedTerminalState: { issue: "done", run: "succeeded" },
+    expectedTerminalState: { issue: "complete", run: "succeeded" },
     buildTitle: (nonce) => `Context integrity ${id} ${nonce}`,
     buildPrompt: (nonce) => contextIntegrityScenario(id, nonce).prompt,
     buildVisibleMarker: (nonce) => contextIntegrityScenario(id, nonce).marker,

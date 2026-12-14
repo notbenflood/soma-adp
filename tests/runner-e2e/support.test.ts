@@ -450,12 +450,12 @@ describe("runner E2E matchers", () => {
           expected: "PAPERCLIP_E2E_OK_nonce",
           count: 1,
         },
-        { kind: "issue_status", expected: "done" },
+        { kind: "issue_status", expected: "complete" },
         { kind: "runtime_mode", expected: "native" },
       ],
       {
         message: "  complete   PAPERCLIP\\_E2E\\_OK\\_nonce  ",
-        issueStatus: "done",
+        issueStatus: "complete",
         runtimeMode: "native",
       },
     );
@@ -572,7 +572,7 @@ describe("runner E2E run observations", () => {
       allAgentMessages:
         "I'll complete this deterministic hello task by calling paperclip_finish once.",
       semanticSummary: expectedMarker,
-      issueStatus: "done",
+      issueStatus: "complete",
       runStatuses: ["succeeded"],
       matcherResults: [
         {
@@ -587,7 +587,7 @@ describe("runner E2E run observations", () => {
           },
           passed: false,
         },
-        { matcher: { kind: "issue_status", expected: "done" }, passed: true },
+        { matcher: { kind: "issue_status", expected: "complete" }, passed: true },
       ],
       invariantFailures: [],
     };
@@ -1474,27 +1474,27 @@ describe("warm continuity grading scope", () => {
     const execution = runnerMatrix.find((cell) => cell.task.flow === "warm_three_turn")!;
     const matchers = execution.task.buildMatchers("test-nonce", execution);
     expect(matchers).toContainEqual({
-      kind: "message_occurrences", expected: "PAPERCLIP_E2E_WARM_T1_test-nonce", count: 1,
+      kind: "message_occurrences", expected: "SOMA_ADP_E2E_WARM_T1_test-nonce", count: 1,
     });
     expect(matchers).toContainEqual({
-      kind: "message_occurrences", expected: "PAPERCLIP_E2E_WARM_T2_test-nonce", count: 1,
+      kind: "message_occurrences", expected: "SOMA_ADP_E2E_WARM_T2_test-nonce", count: 1,
     });
     expect(matchers).toContainEqual({
-      kind: "message_occurrences", expected: "PAPERCLIP_E2E_WARM_T3_test-nonce", count: 1,
+      kind: "message_occurrences", expected: "SOMA_ADP_E2E_WARM_T3_test-nonce", count: 1,
     });
     expect(matchers).toContainEqual({
       kind: "message_ordered",
       expected: [
-        "PAPERCLIP_E2E_WARM_T1_test-nonce",
-        "PAPERCLIP_E2E_WARM_T2_test-nonce",
-        "PAPERCLIP_E2E_WARM_T3_test-nonce",
+        "SOMA_ADP_E2E_WARM_T1_test-nonce",
+        "SOMA_ADP_E2E_WARM_T2_test-nonce",
+        "SOMA_ADP_E2E_WARM_T3_test-nonce",
       ],
     });
     expect(matchers).toContainEqual({
       kind: "file_exact", path: "daytona-warm-test-nonce.txt",
       expected: "T1-test-nonce\nT2-test-nonce\nT3-test-nonce\n",
     });
-    expect(matchers).toContainEqual({ kind: "issue_status", expected: "done" });
+    expect(matchers).toContainEqual({ kind: "issue_status", expected: "complete" });
     const hello = runnerMatrix.find((cell) => cell.task.id === "hello-complete")!;
     expect(hello.task.buildMatchers("test-nonce", hello).some((matcher) => matcher.kind === "message_exact")).toBe(true);
   });
@@ -1505,17 +1505,17 @@ describe("warm continuity grading scope", () => {
       .filter((matcher) => matcher.kind.startsWith("message_"));
     const passing = await evaluateMatchers(matchers, {
       message: [
-        "Turn one is complete: PAPERCLIP_E2E_WARM_T1_test-nonce.",
-        "Turn two is complete: PAPERCLIP_E2E_WARM_T2_test-nonce.",
-        "Turn three is complete: PAPERCLIP_E2E_WARM_T3_test-nonce.",
+        "Turn one is complete: SOMA_ADP_E2E_WARM_T1_test-nonce.",
+        "Turn two is complete: SOMA_ADP_E2E_WARM_T2_test-nonce.",
+        "Turn three is complete: SOMA_ADP_E2E_WARM_T3_test-nonce.",
       ].join("\n"),
     });
     expect(passing.every((result) => result.passed)).toBe(true);
 
     const invalidMessages = [
-      "PAPERCLIP_E2E_WARM_T1_test-nonce PAPERCLIP_E2E_WARM_T1_test-nonce PAPERCLIP_E2E_WARM_T2_test-nonce PAPERCLIP_E2E_WARM_T3_test-nonce",
-      "PAPERCLIP_E2E_WARM_T1_test-nonce PAPERCLIP_E2E_WARM_T3_test-nonce",
-      "PAPERCLIP_E2E_WARM_T3_test-nonce PAPERCLIP_E2E_WARM_T2_test-nonce PAPERCLIP_E2E_WARM_T1_test-nonce",
+      "SOMA_ADP_E2E_WARM_T1_test-nonce SOMA_ADP_E2E_WARM_T1_test-nonce SOMA_ADP_E2E_WARM_T2_test-nonce SOMA_ADP_E2E_WARM_T3_test-nonce",
+      "SOMA_ADP_E2E_WARM_T1_test-nonce SOMA_ADP_E2E_WARM_T3_test-nonce",
+      "SOMA_ADP_E2E_WARM_T3_test-nonce SOMA_ADP_E2E_WARM_T2_test-nonce SOMA_ADP_E2E_WARM_T1_test-nonce",
     ];
     for (const message of invalidMessages) {
       const results = await evaluateMatchers(matchers, { message });

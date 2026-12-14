@@ -101,7 +101,7 @@ export async function runPublicMcpInvitationFlow(input: Parameters<typeof runPub
   try {
     // Negative cases still use one independently created worker fixture to retain
     // the suite's worker billing/terminal-state contract; it is not assistant work.
-    if (negative) issue = await api.post(`/api/companies/${team.id}/issues`, { title, description: execution.task.buildPrompt(nonce), status: "todo", assigneeAgentId: fixtures.agent.id });
+    if (negative) issue = await api.post(`/api/companies/${team.id}/issues`, { title, description: execution.task.buildPrompt(nonce), status: "up_next", assigneeAgentId: fixtures.agent.id });
     const invitation = mcpInvitation(resource, { id: team.id, name: team.name });
     const workRequest = `After approval, verify the connected person and organization, then delegate exactly one task titled "${title}" to "${fixtures.agent.name}": ${execution.task.buildPrompt(nonce)} I authorize its execution budget. If setup is unavailable or I decline, stop and explain the next step; do not change any work.`;
     let answer = await converse(`${invitation}\n${workRequest}`);
@@ -125,7 +125,7 @@ export async function runPublicMcpInvitationFlow(input: Parameters<typeof runPub
         const found = (await tasks()).filter(task => task.title === title); issue = found[0];
         runs = issue ? (await api.get<Array<Run & { runId: string }>>(`/api/issues/${issue.id}/runs`)).map(run => ({ ...run, id: run.runId })) : [];
         if (issue) input.observe(issue, runs); return { found, runs };
-      }, accept: value => value.found.length === 1 && value.found[0].status === "done" && value.runs.length === 1 && value.runs[0]?.status === "succeeded",
+      }, accept: value => value.found.length === 1 && value.found[0].status === "complete" && value.runs.length === 1 && value.runs[0]?.status === "succeeded",
       reject: value => value.found.length > 1 || value.runs.length > 1 ? "duplicate work" : value.runs.some(run => ["failed", "cancelled", "timed_out"].includes(run.status)) ? "worker execution failed" : undefined,
     });
     const document = await api.get<Document>(`/api/issues/${issue.id}/documents/report`);

@@ -175,7 +175,7 @@ export function CrossIssueCollaborationUxLab() {
           description="Required for agent and board edits alike. Before/after per field, the responsible user behind the write, and the authorization reason that let it through."
         >
           <Frame label="Cross-task agent edit">
-            <ActivityRow actorName="Fable" verb="changed the status from todo to in progress">
+            <ActivityRow actorName="Fable" verb="changed the status from Up Next to In Progress">
               <IssueFieldChangeReceipt
                 event={{
                   action: "issue.updated",
@@ -183,7 +183,7 @@ export function CrossIssueCollaborationUxLab() {
                   details: {
                     authorizationReason: "allow_visible_issue_write",
                     changes: {
-                      status: { from: "todo", to: "in_progress" },
+                      status: { from: "up_next", to: "in_progress" },
                       priority: { from: "medium", to: "high" },
                     },
                   },

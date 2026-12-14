@@ -10,8 +10,8 @@ import { useTaskListCollection } from "./useTaskListCollection";
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 const items: TaskListItem[] = [
   { issue: createIssue({ id: "parent", companyId: "company", parentId: null, title: "Connector reliability", createdByAgentId: null, createdByUserId: "same", assigneeUserId: null }), createdBy: "Scott", assignee: "CodexCoder" },
-  { issue: createIssue({ id: "child", companyId: "company", parentId: "parent", title: "Review connector states", status: "in_review", createdByAgentId: "same", createdByUserId: null }), createdBy: "CodexCoder", unread: true },
-  { issue: createIssue({ id: "grandchild", companyId: "company", parentId: "child", title: "Recover expired credentials", status: "todo", createdByAgentId: "same", createdByUserId: null }), createdBy: "CodexCoder" },
+  { issue: createIssue({ id: "child", companyId: "company", parentId: "parent", title: "Review connector states", status: "ready_for_review", createdByAgentId: "same", createdByUserId: null }), createdBy: "CodexCoder", unread: true },
+  { issue: createIssue({ id: "grandchild", companyId: "company", parentId: "child", title: "Recover expired credentials", status: "up_next", createdByAgentId: "same", createdByUserId: null }), createdBy: "CodexCoder" },
   { issue: createIssue({ id: "foreign", companyId: "other-company", parentId: null, createdByUserId: "foreign-user", createdByAgentId: null }), createdBy: "Another organization" },
 ];
 const key = taskListViewStorageKey("collection-hook-test", "same");
@@ -58,7 +58,7 @@ describe("shared task-list collection behavior", () => {
 
   it("expands matching families when filters or views change, and distinguishes matches from contextual parents", () => {
     act(() => collection.toggleExpanded());
-    act(() => collection.updateFilters({ statuses: ["in_review"] }));
+    act(() => collection.updateFilters({ statuses: ["ready_for_review"] }));
     expect(collection.collapsedIds.size).toBe(0);
     expect(collection.matchingItems.map(item => item.issue.id)).toEqual(["child"]);
     expect(collection.visibleItems.map(item => item.issue.id)).toEqual(["parent", "child"]);

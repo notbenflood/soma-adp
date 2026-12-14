@@ -12,7 +12,7 @@ let origin: string;
 const company = { id: "fixture-company", name: "Rename acceptance", issuePrefix: "RNAME", status: "active", budgetMonthlyCents: 0, spentMonthlyCents: 0, requireBoardApprovalForNewAgents: false, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" };
 function task(title = "Task rename acceptance") {
   return { id: "fixture-task", companyId: company.id, identifier: "RNAME-1", issueNumber: 1, title,
-    description: "Fixture for task-page rename browser acceptance.", status: "todo", priority: "medium",
+    description: "Fixture for task-page rename browser acceptance.", status: "up_next", priority: "medium",
     workMode: "standard", parentId: null, conversationAgentId: null, projectId: null, goalId: null,
     assigneeAgentId: null, assigneeUserId: "fixture-user", createdByAgentId: null, createdByUserId: "fixture-user",
     checkoutRunId: null, executionRunId: null, executionWorkspaceId: null, executionWorkspacePreference: null,
@@ -126,7 +126,7 @@ for (const viewport of [{ name: "desktop", width: 1440, height: 1000 }, { name: 
     await testInfo.attach("renamed-task-page", { path: savedScreenshot, contentType: "image/png" });
     // GET detail supplies reviewAttention, not blockedInboxAttention. Exercise
     // the real header against that production response shape after a fresh load.
-    saved.status = "in_review";
+    saved.status = "ready_for_review";
     interactions = [{
       id: "fixture-question", companyId: company.id, issueId: saved.id,
       kind: "request_confirmation", title: "Fixture review", status: "pending",

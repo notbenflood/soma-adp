@@ -13,6 +13,6 @@ export function isTerminalUnstartedWake(
   const issueId = context && typeof context === "object" && "issueId" in context ? context.issueId : undefined;
   return run.status === "cancelled" && run.errorCode === "issue_terminal_status" &&
     run.startedAt === null && tasks.some(task =>
-      task.id === issueId && ["done", "cancelled"].includes(String(task.status)),
+      task.id === issueId && ["complete", "cancelled"].includes(String(task.status)),
     );
 }

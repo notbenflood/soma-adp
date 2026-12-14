@@ -1457,7 +1457,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
     const boardTarget = completionState === "explicit_resume_capability"
         ? "in_progress"
         : completionState === "authorized_status_write"
-          ? "in_review"
+          ? "ready_for_review"
           : completionState === "authorized_writer_incremented_version"
             ? String(fixture.given.priorIssueStatus ?? "in_progress")
             : null;
@@ -1715,7 +1715,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
       : effects.includes("schedule_retry") ? "retry"
       : effects.includes("enqueue_continuation") || effects.includes("accept_replacement_turn") ? "continuation"
       : recoveryRows.length > 0 ? "recovery"
-      : completionState === "preexisting_open_issue" && persistedIssue?.status === "in_review" ? "review"
+      : completionState === "preexisting_open_issue" && persistedIssue?.status === "ready_for_review" ? "review"
       : null;
     if ((fixture.covers.terminalRows ?? []).length > 0) {
       const terminalInput = persistedRun?.status === "running"
@@ -2023,7 +2023,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
       .rejects.toThrow("native_pending_effect_target_missing:enqueue_continuation");
   }, 30_000);
 
-  async function seedPolicyReview(options: { genuine?: boolean; priorStatus?: "in_progress" | "blocked" | "in_review" } = {}) {
+  async function seedPolicyReview(options: { genuine?: boolean; priorStatus?: "in_progress" | "blocked" | "ready_for_review" } = {}) {
     const template = corpus.fixtures.find((candidate) => candidate.mode === "native")!;
     const priorStatus = options.priorStatus ?? "in_progress";
     const seeded = await seedFixture({
@@ -2043,7 +2043,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
       assessmentId: seeded.assessmentId, priorStatus, priorStatusVersion: 0, priorDecisionId: null,
       decision: {
         policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-        statusAction: "in_review", toStatus: "in_review", reasonCode: "completion_review_required", unblockDescriptor: null,
+        statusAction: "ready_for_review", toStatus: "ready_for_review", reasonCode: "completion_review_required", unblockDescriptor: null,
         effects: options.genuine
           ? [{ kind: "bind_reviewer", prompt: "Review the release before publishing.", ownerUserId: null }]
           : [
@@ -2087,12 +2087,12 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
     const [card] = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, seeded.interaction.id));
     const [issue] = await db.select().from(issues).where(eq(issues.id, seeded.issueId));
     expect(card).toMatchObject({ status: "cancelled", result: { outcome: "withdrawn", reason: "automatic_completion_review_removed" } });
-    expect(issue!.status).toBe("done");
+    expect(issue!.status).toBe("complete");
     const cards = () => db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, seeded.issueId));
     expect((await cards()).filter((entry) => entry.status === "pending")).toHaveLength(0);
     const decisions = await db.select().from(statusDecisions).where(eq(statusDecisions.issueId, seeded.issueId));
     expect(decisions).toHaveLength(2);
-    expect(decisions.some((entry) => entry.toStatus === "done" && entry.applicationState === "applied")).toBe(true);
+    expect(decisions.some((entry) => entry.toStatus === "complete" && entry.applicationState === "applied")).toBe(true);
     await reconcileNativeFinalizations(db, [seeded.runId]);
     expect(await db.select().from(statusDecisions).where(eq(statusDecisions.issueId, seeded.issueId))).toEqual(decisions);
     expect((await cards()).filter((entry) => entry.status === "pending")).toHaveLength(0);
@@ -2118,11 +2118,11 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
         .where(eq(heartbeatRuns.id, seeded.runId));
       const unread = ["queued", "claimed", "deferred_issue_execution"].includes(delivery);
       await reconcileNativeFinalizations(db, [seeded.runId]);
-      expect((await issueService(db).getById(seeded.issueId))!.status).toBe(unread ? "in_progress" : "done");
+      expect((await issueService(db).getById(seeded.issueId))!.status).toBe(unread ? "in_progress" : "complete");
       const decisions = await db.select().from(statusDecisions).where(eq(statusDecisions.issueId, seeded.issueId));
       expect(decisions).toHaveLength(2);
       expect(decisions).toEqual(expect.arrayContaining([expect.objectContaining(unread
-        ? { reasonCode: "native_child_completion_pending" } : { toStatus: "done", applicationState: "applied" },
+        ? { reasonCode: "native_child_completion_pending" } : { toStatus: "complete", applicationState: "applied" },
       )]));
       expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, intentId)))
         .toMatchObject([{ status: delivery.startsWith("current_") ? "claimed" : delivery }]);
@@ -2147,7 +2147,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
     try {
       await reconcileNativeFinalizations(db, [seeded.runId]);
       expect(check).toHaveBeenCalledTimes(2);
-      expect((await issueService(db).getById(seeded.issueId))!.status).toBe("in_review");
+      expect((await issueService(db).getById(seeded.issueId))!.status).toBe("ready_for_review");
       expect(await db.select().from(statusDecisions).where(eq(statusDecisions.issueId, seeded.issueId))).toHaveLength(1);
       await reconcileNativeFinalizations(db, [seeded.runId]);
       expect((await issueService(db).getById(seeded.issueId))!.status).toBe("in_progress");
@@ -2159,7 +2159,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
   it("new evidence cannot complete reconciliation before a pending child result is consumed", () => {
     expect(resolveNativeReconciliationStatus({
       facts: { newEvidenceSatisfiesContract: true, hasPendingChildCompletion: true },
-      priorIssueStatus: "done", agentId,
+      priorIssueStatus: "complete", agentId,
     })).toMatchObject({ statusAction: "in_progress", reasonCode: "native_child_completion_pending",
       effects: [{ kind: "release_checkout" }] });
   });
@@ -2179,7 +2179,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
     const results = await reconcileNativeFinalizations(db, [seeded.runId]);
     expect(results).toEqual([expect.objectContaining({ reconciliationAction: delivery === "queued"
       ? "native_child_completion_pending" : "decision_superseded_by_new_evidence" })]);
-    expect((await issueService(db).getById(seeded.issueId))!.status).toBe(delivery === "queued" ? "in_progress" : "done");
+    expect((await issueService(db).getById(seeded.issueId))!.status).toBe(delivery === "queued" ? "in_progress" : "complete");
   }, 30_000);
 
   it("completes a new merge run after an old CI review and bounds repeated incomplete results", async () => {
@@ -2194,7 +2194,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
       phase: "workspace_finalizing", resultId });
     await db.update(issues).set({ executionRunId: runId }).where(eq(issues.id, seeded.issueId));
     await finalizeNativeRun({ db, runId, workspaceFinalizeStatus: "succeeded" });
-    expect((await issueService(db).getById(seeded.issueId))!.status).toBe("done");
+    expect((await issueService(db).getById(seeded.issueId))!.status).toBe("complete");
     expect((await issueThreadInteractionService(db).getById(seeded.interaction.id))!.status).toBe("cancelled");
 
     const incomplete = await seedFixture({ ...corpus.fixtures[0]!, id: `incomplete-retry-${randomUUID()}` });
@@ -2246,7 +2246,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
     expect((await issueThreadInteractionService(db).getById(genuine.id))!.status).toBe("pending");
     expect(feedback).toContain("/issues/");
     await reconcileNativeFinalizations(db, [seeded.runId]);
-    expect((await issueService(db).getById(seeded.issueId))!.status).toBe("in_review");
+    expect((await issueService(db).getById(seeded.issueId))!.status).toBe("ready_for_review");
     expect((await issueThreadInteractionService(db).getById(genuine.id))!.status).toBe("pending");
   }, 30_000);
 
@@ -2263,7 +2263,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
         await db.insert(completionContracts).values({ ...contract!, id: randomUUID(), revision: 2, canonicalSha256: randomUUID() });
       }
       await reconcileNativeFinalizations(db, [seeded.runId]);
-      expect((await issueService(db).getById(seeded.issueId))!.status).toBe(guard === "later_status" ? "blocked" : "in_review");
+      expect((await issueService(db).getById(seeded.issueId))!.status).toBe(guard === "later_status" ? "blocked" : "ready_for_review");
       if (["answered", "attention", "authority"].includes(guard)) {
         expect((await issueThreadInteractionService(db).getById(seeded.interaction.id))!.status).toBe(guard === "answered" ? "accepted" : "pending");
       }
@@ -2300,7 +2300,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
     await db.update(issueThreadInteractions).set({ status }).where(eq(issueThreadInteractions.id, seeded.interaction.id));
     await dismissObsoleteNativePolicyReviews(db, [seeded.runId]);
     const [issue] = await db.select().from(issues).where(eq(issues.id, seeded.issueId));
-    expect(issue).toMatchObject({ status: "in_review", lastStatusDecisionId: seeded.decision.id });
+    expect(issue).toMatchObject({ status: "ready_for_review", lastStatusDecisionId: seeded.decision.id });
     const [interaction] = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, seeded.interaction.id));
     expect(interaction!.status).toBe(status);
   });
@@ -2315,7 +2315,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
     }
   });
 
-  it.each(["blocked", "done", "cancelled"])("dismisses the obsolete card without undoing a later %s status", async (status) => {
+  it.each(["blocked", "complete", "cancelled"])("dismisses the obsolete card without undoing a later %s status", async (status) => {
     const seeded = await seedPolicyReview();
     await issueService(db).update(seeded.issueId, { status });
     const before = await db.select().from(issues).where(eq(issues.id, seeded.issueId));
@@ -2332,7 +2332,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
         await db.update(issues).set({ lastStatusDecisionId: null }).where(eq(issues.id, seeded.issueId));
       } else {
         await issueService(db).update(seeded.issueId, { status: "in_progress" });
-        await issueService(db).update(seeded.issueId, { status: "in_review" });
+        await issueService(db).update(seeded.issueId, { status: "ready_for_review" });
       }
       const before = await db.select().from(issues).where(eq(issues.id, seeded.issueId));
       await dismissObsoleteNativePolicyReviews(db, [seeded.runId]);
@@ -2348,7 +2348,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
     });
     await dismissObsoleteNativePolicyReviews(db, [seeded.runId]);
     const [issue] = await db.select().from(issues).where(eq(issues.id, seeded.issueId));
-    expect(issue!.status).toBe("in_review");
+    expect(issue!.status).toBe("ready_for_review");
   });
 
   it("isolates a failed cleanup candidate and retries it on the next pass", async () => {
@@ -2543,9 +2543,9 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
         decisionVersion: 1,
         policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
         fromStatus: "in_progress",
-        toStatus: "in_review",
+        toStatus: "ready_for_review",
         reasonCode: "prior_run_review",
-        decisionJson: { statusAction: "in_review" },
+        decisionJson: { statusAction: "ready_for_review" },
         decisionDigest: `cross-run-prior:${seeded.issueId}`,
         applicationState: "applied",
         appliedAt: new Date(),
@@ -2554,7 +2554,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
     await db
       .update(issues)
       .set({
-        status: "in_review",
+        status: "ready_for_review",
         statusVersion: 1,
         lastStatusDecisionId: priorDecision!.id,
       })
@@ -2570,7 +2570,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
       resultId: seeded.resultId!,
       triggerKind: "reconciliation",
       triggerActorCompanyId: companyId,
-      priorIssueStatus: "in_review",
+      priorIssueStatus: "ready_for_review",
       priorStatusVersion: 1,
       priorDecisionId: priorDecision!.id,
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
@@ -2584,13 +2584,13 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
       issueId: seeded.issueId,
       runId: seeded.runId,
       assessmentId: reassessmentId,
-      priorStatus: "in_review",
+      priorStatus: "ready_for_review",
       priorStatusVersion: 1,
       priorDecisionId: priorDecision!.id,
       decision: {
         policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
         statusAction: "preserve",
-        toStatus: "in_review",
+        toStatus: "ready_for_review",
         reasonCode: "prior_status_terminal_preserved",
         unblockDescriptor: null,
         effects: [{ kind: "append_superseding_assessment" }],
@@ -2611,13 +2611,13 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
       issueId: seeded.issueId,
       runId: seeded.runId,
       assessmentId: reassessmentId,
-      priorStatus: "in_review",
+      priorStatus: "ready_for_review",
       priorStatusVersion: 1,
       priorDecisionId: priorDecision!.id,
       decision: {
         policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
         statusAction: "preserve",
-        toStatus: "in_review",
+        toStatus: "ready_for_review",
         reasonCode: "prior_status_terminal_preserved",
         unblockDescriptor: null,
         effects: [{ kind: "append_superseding_assessment" }],
@@ -2667,9 +2667,9 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
         decisionVersion: 1,
         policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
         fromStatus: "in_progress",
-        toStatus: "in_review",
+        toStatus: "ready_for_review",
         reasonCode: "prior_run_review",
-        decisionJson: { statusAction: "in_review" },
+        decisionJson: { statusAction: "ready_for_review" },
         decisionDigest: `same-run-ancestor:${seeded.issueId}`,
         applicationState: "applied",
         appliedAt: new Date(),
@@ -2678,7 +2678,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
     await db
       .update(issues)
       .set({
-        status: "in_review",
+        status: "ready_for_review",
         statusVersion: 1,
         lastStatusDecisionId: priorDecision!.id,
       })
@@ -2695,7 +2695,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
         resultId: seeded.resultId!,
         triggerKind: "reconciliation",
         triggerActorCompanyId: companyId,
-        priorIssueStatus: "in_review",
+        priorIssueStatus: "ready_for_review",
         priorStatusVersion: 1,
         priorDecisionId: priorDecision!.id,
         policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
@@ -2712,7 +2712,7 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
         resultId: seeded.resultId!,
         triggerKind: "reconciliation",
         triggerActorCompanyId: companyId,
-        priorIssueStatus: "in_review",
+        priorIssueStatus: "ready_for_review",
         priorStatusVersion: 1,
         priorDecisionId: priorDecision!.id,
         policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
@@ -2727,13 +2727,13 @@ describe("P6-31 Section 18.13 executable status-authority corpus", () => {
       issueId: seeded.issueId,
       runId: seeded.runId,
       assessmentId: reassessmentId,
-      priorStatus: "in_review",
+      priorStatus: "ready_for_review",
       priorStatusVersion: 1,
       priorDecisionId: priorDecision!.id,
       decision: {
         policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
         statusAction: "preserve",
-        toStatus: "in_review",
+        toStatus: "ready_for_review",
         reasonCode: "prior_status_terminal_preserved",
         unblockDescriptor: null,
         effects: [{ kind: "append_superseding_assessment" }],

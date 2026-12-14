@@ -114,7 +114,7 @@ describeEmbeddedPostgres("companyArtifactsService", () => {
         projectId,
         identifier: "PAP-1",
         title: "Make the reel",
-        status: "done",
+        status: "complete",
         priority: "medium",
       },
       {
@@ -122,7 +122,7 @@ describeEmbeddedPostgres("companyArtifactsService", () => {
         companyId,
         identifier: "PAP-2",
         title: "Write the plan",
-        status: "done",
+        status: "complete",
         priority: "medium",
       },
       {
@@ -130,7 +130,7 @@ describeEmbeddedPostgres("companyArtifactsService", () => {
         companyId: otherCompanyId,
         identifier: "OTH-1",
         title: "Other output",
-        status: "done",
+        status: "complete",
         priority: "medium",
       },
     ]);
@@ -804,7 +804,7 @@ describeEmbeddedPostgres("companyArtifactsService", () => {
       parentId: secondIssueId,
       identifier: "PAP-3",
       title: "Grandchild render",
-      status: "done",
+      status: "complete",
       priority: "medium",
     });
     await db.insert(assets).values({

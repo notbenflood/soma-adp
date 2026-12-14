@@ -740,7 +740,7 @@ async function materializeDecisionEffect(input: {
       goalId: input.issue.goalId,
       parentId: input.issue.id,
       title: effect.summary,
-      status: "todo",
+      status: "up_next",
       priority: input.issue.priority,
       assigneeAgentId: effect.agentId,
       createdByAgentId: input.issue.assigneeAgentId,
@@ -1670,7 +1670,7 @@ export async function commitNativeStatusDecision(input: {
     if (!issue) throw new NativeStatusRaceError();
     // A completed model turn cannot close a persistent conversation. Preserve
     // the task here; the response finalizer records its durable waiting state.
-    if (issue.conversationAgentId && input.decision.statusAction === "done") {
+    if (issue.conversationAgentId && input.decision.statusAction === "complete") {
       input = { ...input, decision: { ...input.decision, statusAction: "preserve", toStatus: issue.status as NativeStatusDecision["toStatus"], effects: [] } };
     }
     if (coordinator.phase === "committed" && coordinator.decisionId) {
@@ -2043,8 +2043,8 @@ export async function commitNativeStatusDecision(input: {
       );
     }
 
-    const resultReady = input.decision.statusAction === "in_review" && reasonCode === TASK_RESULT_READY_REASON;
-    const resultAvailable = resultReady || (input.decision.statusAction === "done" && issue.status !== "done");
+    const resultReady = input.decision.statusAction === "ready_for_review" && reasonCode === TASK_RESULT_READY_REASON;
+    const resultAvailable = resultReady || (input.decision.statusAction === "complete" && issue.status !== "complete");
     if (resultAvailable && issue.parentId && issue.originKind !== "task_watchdog") {
       // Serialize child notification creation with the parent's final pending-
       // result check. Lock before child writes can acquire an implicit parent

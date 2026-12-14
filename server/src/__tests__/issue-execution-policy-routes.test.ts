@@ -304,7 +304,7 @@ describe("issue execution policy routes", () => {
   });
 
   it.each([
-    { status: "done" },
+    { status: "complete" },
     { status: "cancelled" },
     { assigneeAgentId: "33333333-3333-4333-8333-333333333333" },
     { assigneeUserId: "operator" },
@@ -335,13 +335,13 @@ describe("issue execution policy routes", () => {
   it("rejects a stale status version before changing or waking a task", async () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", companyId: "company-1",
-      status: "backlog", statusVersion: 8, title: "Prepared task", identifier: "TEST-1",
+      status: "inbox", statusVersion: 8, title: "Prepared task", identifier: "TEST-1",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333", assigneeUserId: null,
     };
     mockIssueService.getById.mockResolvedValue(issue);
-    mockIssueService.update.mockResolvedValue({ ...issue, status: "todo", statusVersion: 9 });
+    mockIssueService.update.mockResolvedValue({ ...issue, status: "up_next", statusVersion: 9 });
     const res = await request(await createApp())
-      .patch(`/api/issues/${issue.id}`).send({ status: "todo", expectedStatusVersion: 7 });
+      .patch(`/api/issues/${issue.id}`).send({ status: "up_next", expectedStatusVersion: 7 });
     expect(res.status).toBe(409);
     expect(res.body.details).toMatchObject({ code: "issue_status_version_changed" });
     expect(mockIssueService.update).not.toHaveBeenCalled();
@@ -361,7 +361,7 @@ describe("issue execution policy routes", () => {
     const res = await request(await createApp({
       type: "agent", agentId: issue.assigneeAgentId, companyId: "company-1",
       runId: "55555555-5555-4555-8555-555555555555",
-    })).patch(`/api/issues/${issue.id}`).send({ status: "todo", expectedStatusVersion: 7 });
+    })).patch(`/api/issues/${issue.id}`).send({ status: "up_next", expectedStatusVersion: 7 });
     expect(res.status).toBe(409);
     expect(mockIssueService.assertCheckoutOwner).not.toHaveBeenCalled();
     expect(mockLogActivity).not.toHaveBeenCalled();
@@ -371,30 +371,30 @@ describe("issue execution policy routes", () => {
   it("forwards a matching status version to the locked update", async () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", companyId: "company-1",
-      status: "backlog", statusVersion: 7, title: "Prepared task", identifier: "TEST-1",
+      status: "inbox", statusVersion: 7, title: "Prepared task", identifier: "TEST-1",
       assigneeAgentId: null, assigneeUserId: null,
     };
     mockIssueService.getById.mockResolvedValue(issue);
-    mockIssueService.update.mockResolvedValue({ ...issue, status: "todo", statusVersion: 8 });
+    mockIssueService.update.mockResolvedValue({ ...issue, status: "up_next", statusVersion: 8 });
     const res = await request(await createApp())
-      .patch(`/api/issues/${issue.id}`).send({ status: "todo", expectedStatusVersion: 7 });
+      .patch(`/api/issues/${issue.id}`).send({ status: "up_next", expectedStatusVersion: 7 });
     expect(res.status).toBe(200);
     expect(mockIssueService.update.mock.calls[0]?.[1]).toMatchObject({
-      status: "todo", expectedStatusVersion: 7,
+      status: "up_next", expectedStatusVersion: 7,
     });
   });
 
   it("does not audit or wake a promotion rejected by the locked version check", async () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", companyId: "company-1",
-      status: "backlog", statusVersion: 7, title: "Prepared task", identifier: "TEST-1",
+      status: "inbox", statusVersion: 7, title: "Prepared task", identifier: "TEST-1",
       assigneeAgentId: null, assigneeUserId: null,
     };
     mockIssueService.getById.mockResolvedValue(issue);
     const { conflict } = await import("../errors.js");
     mockIssueService.update.mockRejectedValueOnce(conflict("The task changed", { code: "issue_status_version_changed" }));
     const res = await request(await createApp())
-      .patch(`/api/issues/${issue.id}`).send({ status: "todo", expectedStatusVersion: 7 });
+      .patch(`/api/issues/${issue.id}`).send({ status: "up_next", expectedStatusVersion: 7 });
     expect(res.status).toBe(409);
     expect(res.body.details).toMatchObject({ code: "issue_status_version_changed" });
     expect(mockLogActivity).not.toHaveBeenCalled();
@@ -403,12 +403,12 @@ describe("issue execution policy routes", () => {
   });
 
   it.each([
-    { status: "done" }, { status: "cancelled" }, { title: "Changed" },
+    { status: "complete" }, { status: "cancelled" }, { title: "Changed" },
     { assigneeAgentId: "33333333-3333-4333-8333-333333333333" },
     { comment: "Start work" }, { interrupt: true }, { executionPolicy: null },
   ])("rejects mixed version-guarded promotions before execution effects: %j", async (fields) => {
     const res = await request(await createApp()).patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
-      .send({ status: "todo", expectedStatusVersion: 0, ...fields });
+      .send({ status: "up_next", expectedStatusVersion: 0, ...fields });
     expect(res.status).toBe(422);
     expect(mockIssueService.getById).not.toHaveBeenCalled();
     expect(mockIssueService.update).not.toHaveBeenCalled();
@@ -422,7 +422,7 @@ describe("issue execution policy routes", () => {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
       parentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      status: "in_review",
+      status: "ready_for_review",
       reviewPolicy: "anyone",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
@@ -445,7 +445,7 @@ describe("issue execution policy routes", () => {
       runId: "55555555-5555-4555-8555-555555555555",
     }))
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
-      .send({ status: "done" });
+      .send({ status: "complete" });
 
     expect(res.status).toBe(403);
     expect(res.body).toMatchObject({
@@ -459,11 +459,11 @@ describe("issue execution policy routes", () => {
     expect(mockIssueService.update).not.toHaveBeenCalled();
   });
 
-  it("rejects an agent-authored in_review transition without a review path", async () => {
+  it("rejects an agent-authored ready_for_review transition without a review path", async () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -481,7 +481,7 @@ describe("issue execution policy routes", () => {
       runId: "55555555-5555-4555-8555-555555555555",
     }))
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
-      .send({ status: "in_review" });
+      .send({ status: "ready_for_review" });
 
     expect(res.status).toBe(422);
     expect(res.body.error).toContain("invalid_issue_disposition");
@@ -493,11 +493,11 @@ describe("issue execution policy routes", () => {
     expect(mockIssueService.update).not.toHaveBeenCalled();
   });
 
-  it("allows an agent-authored in_review transition with a pending confirmation interaction", async () => {
+  it("allows an agent-authored ready_for_review transition with a pending confirmation interaction", async () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -529,12 +529,12 @@ describe("issue execution policy routes", () => {
       runId: "55555555-5555-4555-8555-555555555555",
     }))
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
-      .send({ status: "in_review" });
+      .send({ status: "ready_for_review" });
 
     expect(res.status).toBe(200);
     expect(mockIssueService.update).toHaveBeenCalledWith(
       "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      expect.objectContaining({ status: "in_review" }),
+      expect.objectContaining({ status: "ready_for_review" }),
       expect.anything(),
     );
     expect(mockLogActivity).toHaveBeenCalledWith(
@@ -552,7 +552,7 @@ describe("issue execution policy routes", () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -584,7 +584,7 @@ describe("issue execution policy routes", () => {
     }))
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .send({
-        status: "in_review",
+        status: "ready_for_review",
         reviewInteractionId: "11111111-1111-4111-8111-111111111111",
       });
 
@@ -610,7 +610,7 @@ describe("issue execution policy routes", () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: null,
       assigneeUserId: "local-board",
       createdByUserId: "local-board",
@@ -632,14 +632,14 @@ describe("issue execution policy routes", () => {
     mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({
       ...issue,
       ...patch,
-      changes: { status: { from: "todo", to: "in_review" } },
+      changes: { status: { from: "up_next", to: "ready_for_review" } },
       updatedAt: new Date(),
     }));
 
     const res = await request(await createApp())
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .send({
-        status: "in_review",
+        status: "ready_for_review",
         reviewInteractionId: "11111111-1111-4111-8111-111111111111",
       });
 
@@ -667,7 +667,7 @@ describe("issue execution policy routes", () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -688,7 +688,7 @@ describe("issue execution policy routes", () => {
     mockIssueService.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({
       ...issue,
       ...patch,
-      changes: { status: { from: "todo", to: "in_review" } },
+      changes: { status: { from: "up_next", to: "ready_for_review" } },
       updatedAt: new Date(),
     }));
     mockLogActivity.mockRejectedValueOnce(new Error("activity insert failed"));
@@ -701,7 +701,7 @@ describe("issue execution policy routes", () => {
     }))
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .send({
-        status: "in_review",
+        status: "ready_for_review",
         reviewInteractionId: "11111111-1111-4111-8111-111111111111",
       });
 
@@ -716,7 +716,7 @@ describe("issue execution policy routes", () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -743,7 +743,7 @@ describe("issue execution policy routes", () => {
     }))
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .send({
-        status: "in_review",
+        status: "ready_for_review",
         reviewInteractionId: "11111111-1111-4111-8111-111111111111",
       });
 
@@ -755,11 +755,11 @@ describe("issue execution policy routes", () => {
     expect(mockIssueService.update).not.toHaveBeenCalled();
   });
 
-  it("rejects adding a review stage during an agent-authored in_review transition", async () => {
+  it("rejects adding a review stage during an agent-authored ready_for_review transition", async () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -791,7 +791,7 @@ describe("issue execution policy routes", () => {
       runId: "55555555-5555-4555-8555-555555555555",
     }))
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
-      .send({ status: "in_review", executionPolicy: policy });
+      .send({ status: "ready_for_review", executionPolicy: policy });
 
     expect(res.status).toBe(422);
     expect(res.body.error).toContain("Execution-stage reviews are retired");
@@ -799,11 +799,11 @@ describe("issue execution policy routes", () => {
     expect(mockHeartbeatService.wakeup).not.toHaveBeenCalled();
   });
 
-  it("allows an agent-authored in_review transition with a scheduled monitor", async () => {
+  it("allows an agent-authored ready_for_review transition with a scheduled monitor", async () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -832,7 +832,7 @@ describe("issue execution policy routes", () => {
     }))
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .send({
-        status: "in_review",
+        status: "ready_for_review",
         executionPolicy: {
           monitor: {
             nextCheckAt: "2026-12-01T12:00:00.000Z",
@@ -846,18 +846,18 @@ describe("issue execution policy routes", () => {
     expect(mockIssueService.update).toHaveBeenCalledWith(
       "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       expect.objectContaining({
-        status: "in_review",
+        status: "ready_for_review",
         monitorNextCheckAt: new Date("2026-12-01T12:00:00.000Z"),
       }),
       expect.anything(),
     );
   });
 
-  it("allows board-authored in_review repair updates without a review path", async () => {
+  it("allows board-authored ready_for_review repair updates without a review path", async () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -875,7 +875,7 @@ describe("issue execution policy routes", () => {
 
     const res = await request(await createApp())
       .patch("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
-      .send({ status: "in_review" });
+      .send({ status: "ready_for_review" });
 
     expect(res.status).toBe(200);
     expect(mockDb.transaction).toHaveBeenCalled();
@@ -885,7 +885,7 @@ describe("issue execution policy routes", () => {
         action: "issue.updated",
         actorType: "user",
         actorId: "local-board",
-        details: expect.objectContaining({ status: "in_review" }),
+        details: expect.objectContaining({ status: "ready_for_review" }),
       }),
       expect.any(Array),
     );
@@ -907,7 +907,7 @@ describe("issue execution policy routes", () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -1056,7 +1056,7 @@ describe("issue execution policy routes", () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -1105,7 +1105,7 @@ describe("issue execution policy routes", () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: "33333333-3333-4333-8333-333333333333",
       assigneeUserId: null,
       createdByUserId: "local-board",
@@ -1141,7 +1141,7 @@ describe("issue execution policy routes", () => {
     expect(mockHeartbeatService.cancelRun).not.toHaveBeenCalled();
   });
 
-  it("rejects adding a review stage to an existing in_review issue", async () => {
+  it("rejects adding a review stage to an existing ready_for_review issue", async () => {
     const policy = normalizeIssueExecutionPolicy({
       stages: [
         {
@@ -1154,7 +1154,7 @@ describe("issue execution policy routes", () => {
     const issue = {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       companyId: "company-1",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: null,
       assigneeUserId: "local-board",
       createdByUserId: "local-board",
@@ -1235,7 +1235,7 @@ describe("issue execution policy routes", () => {
       .post("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/children")
       .send({
         title: "Child monitor",
-        status: "in_review",
+        status: "ready_for_review",
         assigneeAgentId: "33333333-3333-4333-8333-333333333333",
         executionPolicy: {
           monitor: {
@@ -1286,7 +1286,7 @@ describe("issue execution policy routes", () => {
       .post("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/children")
       .send({
         title: "Child monitor",
-        status: "in_review",
+        status: "ready_for_review",
         assigneeAgentId: "33333333-3333-4333-8333-333333333333",
         executionPolicy: {
           monitor: {
@@ -1325,7 +1325,7 @@ describe("issue execution policy routes", () => {
       .post("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/children")
       .send({
         title: "Child monitor",
-        status: "in_review",
+        status: "ready_for_review",
         assigneeAgentId: "33333333-3333-4333-8333-333333333333",
         executionPolicy: {
           monitor: {

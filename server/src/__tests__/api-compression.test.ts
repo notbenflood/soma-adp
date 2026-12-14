@@ -27,7 +27,7 @@ function issueListFixture(count: number) {
     identifier: `PAP-${index + 1}`,
     title: `Synthetic issue list row ${index}`,
     description: "repeatable payload used to prove API compression on the hot issue-list response",
-    status: index % 2 === 0 ? "in_progress" : "todo",
+    status: index % 2 === 0 ? "in_progress" : "up_next",
     priority: "medium",
     assigneeAgentId: index % 3 === 0 ? "agent-1" : null,
     assigneeUserId: null,
