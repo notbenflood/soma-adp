@@ -26,7 +26,7 @@ catch (error) {
   const tasks = [];
   for (let i = 1; i <= 5; i++) tasks.push(await api(`/companies/${company.id}/issues`, {
     title: `Review task ${i}`, description: "Synthetic task context for the sidebar performance comparison.\n".repeat(100),
-    status: i === 1 ? "todo" : "done", priority: "medium",
+    status: i === 1 ? "up_next" : "complete", priority: "medium",
   }));
   const application = await api(`/companies/${company.id}/tools/applications`, { name: "Review Connector", type: "mcp_http" });
   const connection = await api(`/companies/${company.id}/tools/connections`, {

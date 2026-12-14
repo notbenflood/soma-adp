@@ -84,7 +84,7 @@ async function releaseWithExplicitContinuationRetry(
   const retry = !input.suppressImmediateRecovery && run.conversationContinuation &&
     Boolean(run.contextSnapshot.explicitUserContinuation) &&
     ["failed", "timed_out"].includes(run.status) && !run.operatorStopped &&
-    ["todo", "in_progress"].includes(issue.status) && issue.assigneeAgentId === run.agentId &&
+    ["up_next", "in_progress"].includes(issue.status) && issue.assigneeAgentId === run.agentId &&
     !issue.assigneeUserId && !issue.hiddenAt && !issue.monitorNextCheckAt &&
     !(await transaction.isAutomaticRecoverySuppressedByPauseHold({ companyId: issue.companyId, issueId: issue.id })) &&
     !(await transaction.hasExplicitBlockerPath({ companyId: issue.companyId, issueId: issue.id })) &&
@@ -143,11 +143,11 @@ async function runReleaseDrain(
     }
     processedWakeIds.add(candidate.id);
 
-    // A lead can post its closing comment before committing Done. Check
+    // A lead can post its closing comment before marking the task Complete. Check
     // again when the source run releases its queue, using every original
     // comment ID so coalesced human or unrelated input is never hidden.
     if (
-      issue.status === "done" &&
+      issue.status === "complete" &&
       run.agentId === issue.assigneeAgentId &&
       run.contextSnapshot?.issueId === issue.id &&
       !candidate.authorizedFailedChatRetry &&
@@ -313,7 +313,7 @@ async function promoteDeferredWake(
   if (
     !workingCandidate.authorizedFailedChatRetry &&
     workingCandidate.deferredCommentIds.length > 0 &&
-    (currentIssue.status === "done" || currentIssue.status === "cancelled")
+    (currentIssue.status === "complete" || currentIssue.status === "cancelled")
   ) {
     const selfAuthorship = await ports.transaction.getCommentSelfAuthorship({
       companyId: run.companyId,
@@ -326,7 +326,7 @@ async function promoteDeferredWake(
       !selfAuthorship.allSelfAuthored &&
       ((humanFollowUp && workingCandidate.deferredContextSeed.resumeIntent === true) ||
         workingCandidate.wakeReason === "issue_reopened_via_comment" ||
-        (currentIssue.status === "done" &&
+        (currentIssue.status === "complete" &&
           workingCandidate.agentId === currentIssue.assigneeAgentId &&
           workingCandidate.requestedByActorType === "agent" &&
           workingCandidate.deferredContextSeed.resumeIntent === true &&
@@ -338,15 +338,15 @@ async function promoteDeferredWake(
   // after completion; it cannot revive a cancelled task. Other stale
   // continuations cannot revive assignee execution. Cancel before claiming promotion so
   // the compare-and-set still sees the deferred wake.
-  const onboardingResultReport = currentIssue.status === "done" && currentIssue.originKind === "onboarding_first_task" &&
+  const onboardingResultReport = currentIssue.status === "complete" && currentIssue.originKind === "onboarding_first_task" &&
     await ports.transaction.isCompletedOnboardingHandoffWake({ companyId: run.companyId, issueId: currentIssue.id,
       agentId: workingCandidate.agentId, reason: workingCandidate.wakeReason ?? workingCandidate.reason,
       contextSnapshot: workingCandidate.deferredContextSeed });
   if (
-    !(humanFollowUp && currentIssue.status === "done") &&
+    !(humanFollowUp && currentIssue.status === "complete") &&
     !shouldReopen &&
     !onboardingResultReport &&
-    (currentIssue.status === "done" || currentIssue.status === "cancelled") &&
+    (currentIssue.status === "complete" || currentIssue.status === "cancelled") &&
     workingCandidate.agentId === currentIssue.assigneeAgentId
   ) {
     await ports.transaction.cancelDeferredWake({

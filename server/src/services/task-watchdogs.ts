@@ -28,7 +28,7 @@ const TASK_WATCHDOG_STOP_FINGERPRINT_PREFIX = "task_watchdog_stop:";
 const TASK_WATCHDOG_SUBTREE_MAX_DEPTH = 100;
 const TASK_WATCHDOG_LIVE_RUN_STATUSES = ["queued", "running", "scheduled_retry"] as const;
 const TASK_WATCHDOG_WAKE_REQUEST_STATUSES = ["queued", "deferred_issue_execution"] as const;
-const TASK_WATCHDOG_TERMINAL_ISSUE_STATUSES = ["done", "cancelled"] as const;
+const TASK_WATCHDOG_TERMINAL_ISSUE_STATUSES = ["complete", "cancelled"] as const;
 const TASK_WATCHDOG_TERMINAL_RUN_STATUSES = ["succeeded", "interrupted", "failed", "cancelled", "timed_out"] as const;
 // Grace window after an issue is created/assigned during which its first
 // assignment run/wake may have been enqueued but is not yet visible to a
@@ -757,8 +757,8 @@ function isWatchdogReviewDisposition(issue: Pick<
   IssueRow,
   "status" | "assigneeUserId" | "executionState" | "monitorNextCheckAt"
 >, hasPendingReviewPath: boolean) {
-  if (issue.status === "done" || issue.status === "blocked") return true;
-  if (issue.status !== "in_review") return false;
+  if (issue.status === "complete" || issue.status === "blocked") return true;
+  if (issue.status !== "ready_for_review") return false;
   return Boolean(issue.assigneeUserId || issue.executionState || issue.monitorNextCheckAt || hasPendingReviewPath);
 }
 
@@ -1238,8 +1238,8 @@ export function taskWatchdogService(db: Db, deps: TaskWatchdogServiceDeps = {}) 
   ) {
     if (!watchdogIssue) return false;
     if (watchdogIssue.originFingerprint !== stopFingerprint) return false;
-    if (isTerminalIssueStatus(watchdogIssue.status) || watchdogIssue.status === "backlog") return false;
-    if (watchdogIssue.status === "in_review") {
+    if (isTerminalIssueStatus(watchdogIssue.status) || watchdogIssue.status === "inbox") return false;
+    if (watchdogIssue.status === "ready_for_review") {
       const hasPendingReviewPath = await watchdogIssueHasPendingReviewPath(watchdogIssue.companyId, watchdogIssue.id);
       return isWatchdogReviewDisposition(watchdogIssue, hasPendingReviewPath);
     }
@@ -1247,7 +1247,7 @@ export function taskWatchdogService(db: Db, deps: TaskWatchdogServiceDeps = {}) 
   }
 
   async function watchdogIssueNeedsFreshWake(watchdogIssue: IssueRow) {
-    if (watchdogIssue.status !== "in_review") return false;
+    if (watchdogIssue.status !== "ready_for_review") return false;
     const hasPendingReviewPath = await watchdogIssueHasPendingReviewPath(watchdogIssue.companyId, watchdogIssue.id);
     return !isWatchdogReviewDisposition(watchdogIssue, hasPendingReviewPath);
   }
@@ -1287,7 +1287,7 @@ export function taskWatchdogService(db: Db, deps: TaskWatchdogServiceDeps = {}) 
       .where(and(eq(issues.companyId, watchdog.companyId), eq(issues.id, watchdog.watchdogIssueId)))
       .then((rows) => rows[0] ?? null);
     if (!watchdogIssue) return watchdog;
-    const hasPendingReviewPath = watchdogIssue.status === "in_review"
+    const hasPendingReviewPath = watchdogIssue.status === "ready_for_review"
       ? await watchdogIssueHasPendingReviewPath(watchdog.companyId, watchdogIssue.id)
       : false;
     if (!isWatchdogReviewDisposition(watchdogIssue, hasPendingReviewPath)) return watchdog;
@@ -1354,11 +1354,11 @@ export function taskWatchdogService(db: Db, deps: TaskWatchdogServiceDeps = {}) 
 
     if (fallback) {
       const shouldReopen = isTerminalIssueStatus(fallback.status) ||
-        fallback.status === "backlog" ||
+        fallback.status === "inbox" ||
         await watchdogIssueNeedsFreshWake(fallback);
       const watchdogIssue = shouldReopen
         ? await issuesSvc.update(fallback.id, {
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: input.watchdog.watchdogAgentId,
           parentId: input.sourceIssue.id,
           projectId: input.sourceIssue.projectId,
@@ -1407,7 +1407,7 @@ export function taskWatchdogService(db: Db, deps: TaskWatchdogServiceDeps = {}) 
           "",
           "The watchdog agent should verify the stopped subtree and either confirm the disposition or restore a valid live path.",
         ].join("\n"),
-        status: "todo",
+        status: "up_next",
         priority: input.sourceIssue.priority,
         parentId: input.sourceIssue.id,
         projectId: input.sourceIssue.projectId,

@@ -88,7 +88,7 @@ export function gradeCaseHandoffs(input: CaseHandoffObservation) {
     && body(input.documents["phase-verification"])?.result === 5
     && input.documents.answer?.createdByAgentId === input.agents.implementation && input.documents.answer?.updatedByAgentId === input.agents.implementation,
   "The public answer document contains the independently specified result 5 and a saved verifier observation.");
-  add("bounded-normal-completion", input.issue.status === "done" && input.issue.assigneeAgentId === input.agents.implementation
+  add("bounded-normal-completion", input.issue.status === "complete" && input.issue.assigneeAgentId === input.agents.implementation
     && input.caseRecord.phase === "done" && input.caseRecord.handoffVersion === 5 && !input.caseRecord.pendingHandoff
     && input.runs.length >= 4 && input.runs.length <= 6 && input.runs.every(r => r.companyId === input.companyId && r.runtimeMode === "native" && r.status === "succeeded"
       && [r.issueId, r.nativeIssueId, r.contextSnapshot?.issueId, r.contextSnapshot?.taskId].includes(input.taskId))

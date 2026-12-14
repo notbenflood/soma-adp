@@ -32,14 +32,14 @@ const COMPACT_WORKSPACE_FILE_LIMIT = 8;
 function StatusIcon({ status }: { status: "running" | "completed" | "failed" | "interrupted" | "informational" }) {
   if (status === "running") return <Loader2 className="h-3.5 w-3.5 animate-spin text-(--status-agent-running)" aria-hidden />;
   if (status === "failed" || status === "interrupted") return <X className="h-3.5 w-3.5 text-destructive" aria-hidden />;
-  if (status === "completed") return <Check className="h-3.5 w-3.5 text-(--status-task-icon-done)" aria-hidden />;
+  if (status === "completed") return <Check className="h-3.5 w-3.5 text-(--status-task-icon-complete)" aria-hidden />;
   return <Circle className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />;
 }
 
 function stepStatusIcon(status: TaskChatProtocolStep["status"], neutral = false) {
   if (neutral && (status === "blocked" || status === "failed")) return <Circle className="h-3 w-3 text-muted-foreground" aria-hidden />;
   if (status === "in_progress") return <Loader2 className="h-3 w-3 animate-spin text-(--status-agent-running)" aria-hidden />;
-  if (status === "completed") return <Check className="h-3 w-3 text-(--status-task-icon-done)" aria-hidden />;
+  if (status === "completed") return <Check className="h-3 w-3 text-(--status-task-icon-complete)" aria-hidden />;
   if (status === "blocked" || status === "failed") return <X className="h-3 w-3 text-destructive" aria-hidden />;
   return <Circle className="h-3 w-3 text-muted-foreground" aria-hidden />;
 }

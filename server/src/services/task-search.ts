@@ -73,7 +73,7 @@ export function taskSearchScore(search: TaskSearch): SQL<number> {
     END
     + m.title_word_coverage * 10
     + CASE WHEN m.title_starts THEN 30 ELSE 0 END
-    + CASE m.status WHEN 'done' THEN 0 WHEN 'cancelled' THEN 0 ELSE 10 END
+    + CASE m.status WHEN 'complete' THEN 0 WHEN 'cancelled' THEN 0 ELSE 10 END
   )::double precision`;
 }
 

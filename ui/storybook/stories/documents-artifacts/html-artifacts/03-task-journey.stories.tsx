@@ -15,7 +15,7 @@ import { createIssue, storybookAgents } from "../../../fixtures/paperclipData";
 import { reportHtml } from "../../../support/html-artifacts/fixtures";
 import reportDownload from "../../../support/html-artifacts/report.html?url";
 
-const issue = createIssue({ id: "html-artifact-journey", identifier: "DEMO-101", title: "Find popular repositories that use Paperclip a lot", status: "done", completedAt: new Date("2026-10-07T12:54:00Z"), currentExecutionWorkspace: null, executionWorkspaceId: null });
+const issue = createIssue({ id: "html-artifact-journey", identifier: "DEMO-101", title: "Find popular repositories that use Paperclip a lot", status: "complete", completedAt: new Date("2026-10-07T12:54:00Z"), currentExecutionWorkspace: null, executionWorkspaceId: null });
 const attachment: IssueAttachment = {
   id: "html-usage-report", companyId: issue.companyId, issueId: issue.id, issueCommentId: null,
   assetId: "html-usage-asset", provider: "local_disk", sha256: "storybook-fixture",

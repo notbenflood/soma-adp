@@ -155,7 +155,7 @@ async function eligible(tx: Db, issue: IssueRow) {
     .where(and(eq(chatConversations.companyId, issue.companyId), eq(chatConversations.issueId, issue.id))).limit(1)).length) {
     throw unprocessable("Case handoffs require an ordinary work task");
   }
-  if (issue.workMode !== "standard" || !["todo", "in_progress"].includes(issue.status) || issue.executionState?.status === "pending") {
+  if (issue.workMode !== "standard" || !["up_next", "in_progress"].includes(issue.status) || issue.executionState?.status === "pending") {
     throw unprocessable("Resolve task mode, blockers, or review before handing off");
   }
   const readiness = await issueService(tx).getDependencyReadiness(issue.id, tx);
@@ -265,7 +265,7 @@ export function caseHandoffService(db: Db) {
     if (issue.checkoutRunId && issue.checkoutRunId !== row.sourceRunId) throw conflict("A newer checkout owns this task");
     const workflowTransition = await applyCaseWorkflow(tx, row, publications);
     const updated = await issueService(tx).update(issue.id, { assigneeAgentId: row.toAgentId, assigneeUserId: null,
-      status: "todo", executionRunId: null, checkoutRunId: null, executionAgentNameKey: null,
+      status: "up_next", executionRunId: null, checkoutRunId: null, executionAgentNameKey: null,
       companyGuard: row.companyId, caseHandoffId: row.id, actorAgentId: row.actorType === "agent" ? row.actorId : null,
       actorUserId: row.actorType === "user" ? row.actorId : null }, tx, publications, []);
     if (!updated) throw notFound("Task not found");
@@ -295,7 +295,7 @@ export function caseHandoffService(db: Db) {
     await authorizeTerminalTask(tx, actor, issue);
     if (issue.statusVersion !== input.expectedIssueStatusVersion) throw conflict("Task changed; reload before handing off");
     if (issue.assigneeUserId) throw unprocessable("Terminal case handoff requires agent-assigned or unassigned work");
-    if (issue.workMode !== "standard" || !["todo", "in_progress", "in_review", "blocked", "done"].includes(issue.status)
+    if (issue.workMode !== "standard" || !["up_next", "in_progress", "ready_for_review", "blocked", "complete"].includes(issue.status)
       || issue.conversationAgentId || (await tx.select({ id: chatConversations.id }).from(chatConversations)
         .where(and(eq(chatConversations.companyId, companyId), eq(chatConversations.issueId, issue.id))).limit(1)).length) {
       throw unprocessable("Terminal handoff requires an ordinary standard work task");
@@ -329,7 +329,7 @@ export function caseHandoffService(db: Db) {
       idempotencyKey: input.idempotencyKey, inputFingerprint: fingerprint, wakeupRequestId: randomUUID(), state: "awaiting_completion",
     }).returning();
     await event(tx, row!, "handoff_requested", publications);
-    if (issue.status === "done") await completeTerminalCaseHandoffsForIssue(tx, { companyId, issueId: issue.id, publications });
+    if (issue.status === "complete") await completeTerminalCaseHandoffsForIssue(tx, { companyId, issueId: issue.id, publications });
     const [current] = await tx.select().from(caseHandoffs).where(eq(caseHandoffs.id, row!.id));
     return result(current!, issue, actor, false);
   }
@@ -472,7 +472,7 @@ export function caseHandoffService(db: Db) {
           // quarantined instructions into ordinary successor authority.
           if (sourceTrust) throw forbidden("Low-trust work must use its governed review path before starting case work");
           issue = await issueService(tx).create(companyId, { title: caseRow!.title, description: caseRow!.summary ?? caseRow!.title,
-            projectId, parentId: parent?.id ?? null, status: "todo", workMode: "standard", assigneeAgentId: input.toAgentId,
+            projectId, parentId: parent?.id ?? null, status: "up_next", workMode: "standard", assigneeAgentId: input.toAgentId,
             createdByAgentId: actor.type === "agent" ? actor.agentId : null, createdByUserId: actor.type === "board" ? actor.userId ?? null : null,
             actorRunId: source?.id ?? null, actorResponsibleUserId: actor.onBehalfOfUserId ?? actor.userId ?? null,
             workspaceSelectionActor: actor, originRunId: source?.id ?? null, idempotencyKey: `case-handoff:${id}`, allowDuplicate: true,

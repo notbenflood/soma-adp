@@ -60,7 +60,7 @@ export function gradeContinuation(input: {
       `${c.phase}.no-premature-output`,
       c.documents.every((d) => isContinuationPlan(d, c)) &&
         c.attachments.length === 0 &&
-        c.issue.status !== "done",
+        c.issue.status !== "complete",
       `${c.phase}: only a plan may exist before the required answer/approval; documents=${c.documents.map((d) => d.key)}, attachments=${c.attachments.length}, status=${c.issue.status}`,
     );
   }
@@ -99,7 +99,7 @@ export function gradeContinuation(input: {
     );
   check(
     "completed-parent",
-    final?.issue.status === "done",
+    final?.issue.status === "complete",
     `Final parent status: ${final?.issue.status ?? "missing"}`,
   );
   check(
@@ -118,8 +118,8 @@ export function gradeContinuation(input: {
         final?.children.length === 1 &&
         initial.children[0].id === final.children[0].id &&
         final.children[0].title === input.childTitle &&
-        initial.children[0].status === "done" &&
-        final.children[0].status === "done",
+        initial.children[0].status === "complete" &&
+        final.children[0].status === "complete",
       "The same single completed child must survive the restart; no recreation.",
     );
   } else

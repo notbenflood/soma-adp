@@ -230,7 +230,7 @@ export async function reconcileAbandonedExecutionControl(
           if (
             !task ||
             (task.assigneeAgentId !== run.agentId && !isCurrentReviewer) ||
-            ["done", "cancelled"].includes(task.status) ||
+            ["complete", "cancelled"].includes(task.status) ||
             (task.executionRunId && task.executionRunId !== run.id) ||
             (task.checkoutRunId && task.checkoutRunId !== run.id)
           )

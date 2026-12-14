@@ -50,7 +50,7 @@ suite("heartbeat physical workspace source trust", () => {
     await db.insert(authUsers).values({ id: "responsible-user", name: "Fixture owner", email: "owner@example.test", createdAt: new Date(), updatedAt: new Date() });
     heartbeat = heartbeatService(db);
     execute.mockImplementation(async (input) => {
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, input.context.issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, input.context.issueId));
       return { exitCode: 0, signal: null, timedOut: false };
     });
   }, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS);
@@ -105,7 +105,7 @@ suite("heartbeat physical workspace source trust", () => {
     const [workspace] = await db.insert(executionWorkspaces).values({ companyId, name: "Projectless alias", cwd, projectId: sandbox ? projectId : null, mode: sandbox ? "isolated_workspace" : "shared_workspace", strategyType: sandbox ? "git_worktree" : "project_primary",
       ...(sandbox ? { projectWorkspaceId: sourceId, providerRef: cwd, branchName: "task", baseRef: "main", config: { provisionCommand: "bash ./scripts/provision-worktree.sh" } } : {}),
       ...(provision ? { branchName: "task", baseRef: "main", config: { provisionCommand } } : {}) }).returning();
-    await db.insert(issues).values({ id: issueId, companyId, title: "Standard task", status: "todo", assigneeAgentId: agentId,
+    await db.insert(issues).values({ id: issueId, companyId, title: "Standard task", status: "up_next", assigneeAgentId: agentId,
       executionWorkspaceId: workspace.id, projectWorkspaceId: sandbox ? sourceId : null, executionWorkspacePreference: "reuse_existing", executionWorkspaceSettings: { mode: sandbox || provision ? "isolated_workspace" : "shared_workspace",
         ...(provision ? { workspaceStrategy: { type: "git_worktree", provisionCommand } } : {}) },
       workspaceSelection: { version: 1, source: "explicit", selection: { kind: "existing", workspaceId: workspace.id } } });
@@ -174,7 +174,7 @@ suite("heartbeat physical workspace source trust", () => {
     await db.insert(agents).values({ id: agentId, companyId, name: "Reader", status: "idle", adapterType: "codex_local", adapterConfig: { fullAuto: grants === "both",
       ...(placement === "local_effective_strategy" ? { workspaceStrategy: { type: "project_primary" } } : {}) }, permissions: {} });
     await db.insert(companyMemberships).values({ companyId, principalType: "agent", principalId: agentId, status: "active", membershipRole: "member" });
-    const taskInput = { id: issueId, companyId, projectId: implicitDefault ? projectId : null, title: "Read-only isolated source", status: "todo" as const, assigneeAgentId: agentId,
+    const taskInput = { id: issueId, companyId, projectId: implicitDefault ? projectId : null, title: "Read-only isolated source", status: "up_next" as const, assigneeAgentId: agentId,
       projectWorkspaceId: sourceId, executionWorkspaceSettings: { mode: "isolated_workspace", workspaceStrategy: { type: "git_worktree",
         worktreeParentDir: path.join(root, companyId, "worktrees"), ...(provisionKind === "configured" ? { provisionCommand: `printf host-script-ran > '${marker}'` } : {}) } },
       workspaceSelection: implicitDefault ? null : { version: 1 as const, source: "explicit" as const, selection: { kind: "configured_source" as const, projectWorkspaceId: sourceId, mode: "managed_isolated" as const } } };
@@ -221,7 +221,7 @@ suite("heartbeat physical workspace source trust", () => {
     else expect(await readFile(marker, "utf8")).toBe("host-script-ran");
     await rm(marker, { force: true });
     if (grants === "none") await rm(workspace.cwd!, { recursive: true, force: true });
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
     if (placement === "local" && grants === "both") await db.update(issues).set({ projectId, workspaceSelection: null }).where(eq(issues.id, issueId));
     await executionWorkspaceService(db).update(workspace.id, { metadata: { ...workspace.metadata,
       _controllerProvisionCopyOnly: false, config: { provisionCommand: `printf host-script-ran > '${marker}'` } } });

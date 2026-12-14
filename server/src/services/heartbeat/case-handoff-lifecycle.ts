@@ -165,14 +165,14 @@ export async function cancelCaseHandoffsForIssue(db: Db, input: {
 
 /**
  * The caller holds the task lock in its transaction. This records the consequence
- * of an already accepted Done; it neither decides completion nor bypasses its
+ * of an already accepted completion; it neither decides completion nor bypasses its
  * review/evidence gates. Task, case, intent and audit commit or roll back together.
  */
 export async function completeTerminalCaseHandoffsForIssue(db: Db, input: {
   companyId: string; issueId: string; publications?: ActivityPublication[];
 }): Promise<number> {
   const [issue] = await db.select().from(issues).where(and(eq(issues.companyId, input.companyId), eq(issues.id, input.issueId)));
-  if (!issue || issue.status !== "done") return 0;
+  if (!issue || issue.status !== "complete") return 0;
   const [snapshot] = await db.select().from(caseHandoffs).where(and(
     eq(caseHandoffs.companyId, input.companyId), eq(caseHandoffs.issueId, issue.id),
     eq(caseHandoffs.destinationKind, "done"), eq(caseHandoffs.state, "awaiting_completion"),

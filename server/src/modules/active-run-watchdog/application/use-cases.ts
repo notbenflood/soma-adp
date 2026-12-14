@@ -161,7 +161,7 @@ export function createRecordWatchdogDecision(deps: RecordWatchdogDecisionDeps) {
       evaluationIssue.originKind === STALE_ACTIVE_RUN_EVALUATION_ORIGIN_KIND &&
       evaluationIssue.originId === run.id &&
       evaluationIssue.hiddenAt === null &&
-      !["done", "cancelled"].includes(evaluationIssue.status) &&
+      !["complete", "cancelled"].includes(evaluationIssue.status) &&
       evaluationIssue.assigneeAgentId === input.actor.agentId;
     if (!boardActor && !assignedRecoveryOwner) {
       throw new WatchdogDecisionApplicationError(

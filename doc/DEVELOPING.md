@@ -1429,7 +1429,7 @@ While that marker exists, startup uses the instance's saved JWT and tool-action
 signing keys even if the shell inherited another instance's keys. Better Auth
 uses its saved key or the fresh instance JWT key. Missing saved keys stop startup.
 
-Seeded worktree instances quarantine copied live execution by default for both `minimal` and `full` seeds. During restore, Paperclip disables copied agent timer heartbeats, resets copied `running` agents to `idle`, blocks and unassigns copied agent-owned `in_progress` issues, and unassigns copied agent-owned `todo`/`in_review` issues. This keeps a freshly booted worktree from starting agents for work already owned by the source instance. Pass `--preserve-live-work` only when you intentionally want the isolated worktree to resume copied assignments.
+Seeded worktree instances quarantine copied live execution by default for both `minimal` and `full` seeds. During restore, Paperclip disables copied agent timer heartbeats, resets copied `running` agents to `idle`, blocks and unassigns copied agent-owned `in_progress` issues, and unassigns copied agent-owned `up_next`/`ready_for_review` issues. This keeps a freshly booted worktree from starting agents for work already owned by the source instance. Pass `--preserve-live-work` only when you intentionally want the isolated worktree to resume copied assignments.
 
 The same quarantine stops copied project/execution-workspace runtime desired states and clears copied runtime process claims. Without this reset, booting the cloned Paperclip database could restart a source workspace's dev service from the isolated instance, creating duplicate runners, port reassignment, and stale public URLs.
 
@@ -2527,9 +2527,9 @@ unless `allowLocalPathSources` is set by the caller.
 
 ## Starting a prepared task
 
-An integration can create a task in `backlog`, save its initial documents, and
+An integration can create a task in `inbox`, save its initial documents, and
 then promote it with `PATCH /api/issues/{id}`. Send exactly
-`{ "status": "todo", "expectedStatusVersion": N }`, using the `statusVersion`
+`{ "status": "up_next", "expectedStatusVersion": N }`, using the `statusVersion`
 from the task whose initialization the integration owns. Capture that version
 on a server that already advertises this guard, before preparing the task.
 Older servers did not track every assignment path; reconcile older initialization

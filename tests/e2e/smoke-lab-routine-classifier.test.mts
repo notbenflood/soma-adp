@@ -34,8 +34,8 @@ test("finds an existing non-cancelled failure issue for the same routine", () =>
     findDuplicateFailureIssue(
       [
         { id: "cancelled", parentId: routineIssueId, status: "cancelled", title },
-        { id: "other-parent", parentId: "other", status: "done", title },
-        { id: "existing", parentId: routineIssueId, status: "done", title },
+        { id: "other-parent", parentId: "other", status: "complete", title },
+        { id: "existing", parentId: routineIssueId, status: "complete", title },
       ],
       title,
       routineIssueId,

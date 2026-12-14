@@ -114,7 +114,7 @@ npx soma-adp issue create \
   --company-id "$PAPERCLIP_COMPANY_ID" \
   --title "Self-test: assignment/watch flow" \
   --description "Temporary validation issue" \
-  --status todo \
+  --status up_next \
   --assignee-agent-id "$PAPERCLIP_AGENT_ID"
 ```
 
@@ -124,7 +124,7 @@ npx soma-adp issue create \
 npx soma-adp heartbeat run --agent-id "$PAPERCLIP_AGENT_ID"
 ```
 
-3. Verify the issue transitions (`todo -> in_progress -> done` or `blocked`) and that comments are posted:
+3. Verify the issue transitions (`up_next -> in_progress -> complete` or `blocked`) and that comments are posted:
 
 ```bash
 npx soma-adp issue get <issue-id-or-identifier>
@@ -133,7 +133,7 @@ npx soma-adp issue get <issue-id-or-identifier>
 4. Reassignment test (optional): move the same issue between `claudecoder` and `codexcoder` and confirm wake/run behavior:
 
 ```bash
-npx soma-adp issue update <issue-id> --assignee-agent-id <other-agent-id> --status todo
+npx soma-adp issue update <issue-id> --assignee-agent-id <other-agent-id> --status up_next
 ```
 
 5. Cleanup: mark temporary issues done/cancelled with a clear note.

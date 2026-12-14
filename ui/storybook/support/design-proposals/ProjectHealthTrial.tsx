@@ -56,7 +56,7 @@ function ProjectHealthContent({ initialQuery = "", initialView = "all", initialP
       tasks: projectTasks.toSorted((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()),
       total: projectTasks.length,
       attention: projectTasks.filter(needsAttention).length,
-      completed: projectTasks.filter(task => task.status === "done").length,
+      completed: projectTasks.filter(task => task.status === "complete").length,
     };
   });
   const normalizedQuery = query.trim().toLocaleLowerCase();
@@ -96,7 +96,7 @@ function ProjectHealthContent({ initialQuery = "", initialView = "all", initialP
       <section aria-label="Project summary" className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, var(--sz-160px)), 1fr))" }}>
         <MetricCard appearance="card" icon={FolderOpen} value={projects.filter(project => project.status === "in_progress").length} label="Active projects" description="Projects in progress" />
         <MetricCard appearance="card" icon={CircleAlert} value={tasks.filter(needsAttention).length} label="Tasks needing attention" description="Blocked or awaiting review" />
-        <MetricCard appearance="card" icon={CheckCheck} value={tasks.filter(task => task.status === "done").length} label="Completed tasks" description="Across all projects" />
+        <MetricCard appearance="card" icon={CheckCheck} value={tasks.filter(task => task.status === "complete").length} label="Completed tasks" description="Across all projects" />
       </section>
       <section className="space-y-4" aria-label="Projects">
         <div className="design-page-toolbar" role="group" aria-label="Project controls">

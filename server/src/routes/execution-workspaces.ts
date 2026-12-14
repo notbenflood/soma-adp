@@ -1120,7 +1120,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
 
     if (
       result.restoredSourceIssue &&
-      (result.restoredSourceIssue.status === "todo" || result.restoredSourceIssue.status === "in_review") &&
+      (result.restoredSourceIssue.status === "up_next" || result.restoredSourceIssue.status === "ready_for_review") &&
       result.sourceIssueStatusChanged &&
       result.restoredSourceIssue.assigneeAgentId
     ) {

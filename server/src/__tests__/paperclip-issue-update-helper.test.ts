@@ -100,7 +100,7 @@ describe("paperclip issue update helper", () => {
     });
   }
 
-  const doneArgs = ["--issue-id", "issue-1", "--status", "done", "--comment", "closing note"];
+  const doneArgs = ["--issue-id", "issue-1", "--status", "complete", "--comment", "closing note"];
 
   it("exits 0 and prints the issue JSON when the server echoes the requested status", async () => {
     const { baseUrl, requests } = await startServer((request, _attempt, res) => {
@@ -112,11 +112,11 @@ describe("paperclip issue update helper", () => {
     const result = await runHelper(baseUrl, doneArgs);
 
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.stdout)).toMatchObject({ id: "issue-1", status: "done" });
+    expect(JSON.parse(result.stdout)).toMatchObject({ id: "issue-1", status: "complete" });
     expect(requests).toHaveLength(1);
     expect(requests[0]?.method).toBe("PATCH");
     expect(requests[0]?.url).toBe("/api/issues/issue-1");
-    expect(JSON.parse(requests[0]?.body ?? "{}")).toEqual({ status: "done", comment: "closing note" });
+    expect(JSON.parse(requests[0]?.body ?? "{}")).toEqual({ status: "complete", comment: "closing note" });
   });
 
   it.each([".claude/skills", "codex-home/skills"])(
@@ -139,11 +139,11 @@ describe("paperclip issue update helper", () => {
         res.end(JSON.stringify({ id: "issue-1", status: payload.status, comment: { body: payload.comment } }));
       });
       const comment = "Done\n\n- Saved [report](/TST/issues/TST-1#document-report)\n- Literal `code`, $HOME and $(not-a-command)";
-      const result = await runHelper(baseUrl, ["--issue-id", "issue-1", "--status", "done"], {
+      const result = await runHelper(baseUrl, ["--issue-id", "issue-1", "--status", "complete"], {
         helper: path.join(installed, "scripts/paperclip-issue-update.sh"), cwd, input: comment,
       });
       expect(result.code).toBe(0);
-      expect(JSON.parse(result.stdout)).toMatchObject({ status: "done", comment: { body: comment } });
+      expect(JSON.parse(result.stdout)).toMatchObject({ status: "complete", comment: { body: comment } });
       expect(savedComments).toEqual([comment]);
       expect(requests).toHaveLength(1);
       expect(requests[0]).toMatchObject({ method: "PATCH", url: "/api/issues/issue-1", authorization: "Bearer test-key", runId: "test-run" });
@@ -154,7 +154,7 @@ describe("paperclip issue update helper", () => {
     cleanupFns.push(() => fs.rm(root, { recursive: true, force: true }));
     const result = await runHelper("", [...doneArgs, "--dry-run"], { helper: REPO_HELPER_PATH, cwd: root });
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual({ status: "done", comment: "closing note" });
+    expect(JSON.parse(result.stdout)).toEqual({ status: "complete", comment: "closing note" });
   });
 
   it("fails an empty 2xx body instead of treating it as success", async () => {

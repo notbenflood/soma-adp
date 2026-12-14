@@ -20,7 +20,7 @@ describeEmbeddedPostgres("Paperclip fork task invariants", () => {
 
   it("accepts one initial claim and rejects owner changes across the route, service, checkout and SQL", async () => {
     const { companyId, userId, actor } = await seedCompanyWithBoardAccess(ctx.db, "Fixed ownership");
-    const [task] = await ctx.db.insert(issues).values({ companyId, title: "Original task", status: "todo" }).returning();
+    const [task] = await ctx.db.insert(issues).values({ companyId, title: "Original task", status: "up_next" }).returning();
     const service = issueService(ctx.db);
     const claims = await Promise.allSettled([
       service.update(task.id, { assigneeUserId: userId }),
@@ -33,7 +33,7 @@ describeEmbeddedPostgres("Paperclip fork task invariants", () => {
     const app = routeApp(ctx.db, actor, issueRoutes);
     await request(app).patch(`/api/issues/${task.id}`).send({ assigneeUserId: null }).expect(400);
     await expect(service.update(task.id, { assigneeUserId: null })).rejects.toMatchObject({ status: 409 });
-    await expect(service.checkout(task.id, randomUUID(), ["todo"], null)).rejects.toMatchObject({ status: 409 });
+    await expect(service.checkout(task.id, randomUUID(), ["up_next"], null)).rejects.toMatchObject({ status: 409 });
     await expect(ctx.db.update(issues).set({ assigneeUserId: null }).where(eq(issues.id, task.id))).rejects.toBeDefined();
     expect((await service.getById(task.id))?.assigneeUserId).toBe(original?.assigneeUserId);
   });

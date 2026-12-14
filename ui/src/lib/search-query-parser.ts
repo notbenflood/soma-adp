@@ -1,4 +1,5 @@
 import { issueStatusLabel } from "./issue-status";
+import { normalizeSavedTaskStatuses } from "./saved-task-status";
 import {
   COMPANY_SEARCH_UPDATED_WITHIN_OPTIONS,
   ISSUE_PRIORITIES,
@@ -21,8 +22,8 @@ const SEARCH_FILTER_PARAM_KEYS = [
   "updatedAfter",
 ] as const;
 
-const OPEN_STATUSES: IssueStatus[] = ["backlog", "todo", "in_progress", "in_review", "blocked"];
-const CLOSED_STATUSES: IssueStatus[] = ["done", "cancelled"];
+const OPEN_STATUSES: IssueStatus[] = ["inbox", "up_next", "in_progress", "ready_for_review", "blocked"];
+const CLOSED_STATUSES: IssueStatus[] = ["complete", "cancelled"];
 
 export type SearchOperatorKey = "status" | "assignee" | "project" | "label" | "priority" | "updated" | "is";
 
@@ -41,7 +42,7 @@ export interface SearchOperatorSuggestion {
 export const SEARCH_OPERATOR_QUICK_FILTERS = ["assignee:me", "is:open", "updated:>7d"] as const;
 
 export const SEARCH_OPERATOR_SUGGESTIONS: SearchOperatorSuggestion[] = [
-  { token: "status:todo", label: "Up Next tasks", description: "Filter by task status" },
+  { token: "status:up_next", label: "Up Next tasks", description: "Filter by task status" },
   { token: "status:blocked", label: "Tasks needing your input", description: "Find blocked work" },
   { token: "assignee:me", label: "Assigned to me", description: "Use your current board user" },
   { token: "project:\"Example Project\"", label: "Project name", description: "Quote multi-word project names" },
@@ -342,7 +343,7 @@ function validValues<T extends string>(values: string[], allowed: readonly T[]):
 
 export function readSearchFiltersFromParams(search: URLSearchParams): ParsedSearchQuery["filters"] {
   const filters: ParsedSearchQuery["filters"] = {};
-  const statuses = validValues(search.getAll("status").flatMap((value) => value.split(",")), ISSUE_STATUSES);
+  const statuses = normalizeSavedTaskStatuses(search.getAll("status").flatMap((value) => value.split(",")));
   const priorities = validValues(search.getAll("priority").flatMap((value) => value.split(",")), ISSUE_PRIORITIES);
   const assigneeAgentId = search.get("assigneeAgentId");
   const assigneeUserId = search.get("assigneeUserId");

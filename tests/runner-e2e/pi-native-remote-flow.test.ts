@@ -78,7 +78,7 @@ it.each([
       expect(Buffer.byteLength(personal, "utf8")).toBe(33);
       if (missingLF) personal = personal.slice(0, -1);
     } else { expect(action).not.toContain(personal.trim()); expect(input.targets).toEqual(["pi-agent-memory-proof.txt"]); }
-    issues.at(-1).status = "done"; runs.at(-1).status = "succeeded"; captures.push(fixture.binding); return fixture;
+    issues.at(-1).status = "complete"; runs.at(-1).status = "succeeded"; captures.push(fixture.binding); return fixture;
   } };
   try {
     await writeFile(join(root, "pi-agent-memory-proof.txt"), "WRONG HOST COPYBACK");

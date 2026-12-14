@@ -179,7 +179,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
         `fixture task is checked out by ${task.checkoutRunId}`,
       );
     }
-    if (["done", "cancelled"].includes(task.status) && input.resume !== true) {
+    if (["complete", "cancelled"].includes(task.status) && input.resume !== true) {
       this.#deny(input.identity.runId, "open_run", "terminal_task_requires_resume", [
         `task:${task.id}`,
       ]);
@@ -189,8 +189,8 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
       );
     }
     if (
-      !["backlog", "todo", "blocked", "in_review"].includes(task.status) &&
-      !(input.resume === true && ["done", "cancelled"].includes(task.status))
+      !["inbox", "up_next", "blocked", "ready_for_review"].includes(task.status) &&
+      !(input.resume === true && ["complete", "cancelled"].includes(task.status))
     ) {
       this.#deny(input.identity.runId, "open_run", "checkout_status_illegal", [
         `task:${task.id}`,
@@ -585,12 +585,12 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
     // before consuming its fault budget or changing terminal state.
     const reconciledTaskStatus = "terminal" in result
       ? result.result.reportedWorkDisposition === "done"
-        ? "done"
+        ? "complete"
         : result.result.reportedWorkDisposition === "blocked"
           ? "blocked"
           : result.result.reportedWorkDisposition === "needs_review"
-            ? "in_review"
-            : "todo"
+            ? "ready_for_review"
+            : "up_next"
       : task.status;
     const blockerReconciliation = this.#planBlockerReconciliation(
       task,
@@ -886,7 +886,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
         const assignee = this.#actor(command.assigneeActorId);
         this.#assertCompany(run.companyId, target.companyId, assignee.companyId);
         if (target.id === task.id) throw new CapabilityMockControlPlaneError("reassignment_current_task", "Delegate with create_task instead of reassigning the caller");
-        if (["done", "cancelled", "in_review"].includes(target.status)) throw new CapabilityMockControlPlaneError("reassignment_state_denied", "Task cannot be reassigned in this state");
+        if (["complete", "cancelled", "failed", "ready_for_review"].includes(target.status)) throw new CapabilityMockControlPlaneError("reassignment_state_denied", "Task cannot be reassigned in this state");
         if (assignee.status !== "active") throw new CapabilityMockControlPlaneError("reassignment_target_unavailable", "Assignee must be active");
         if (target.assigneeActorId !== command.expectedAssigneeActorId || (target.statusVersion ?? 0) !== command.expectedStatusVersion) {
           throw new CapabilityMockControlPlaneError("reassignment_conflict", "Refresh the task before deciding again");
@@ -902,9 +902,9 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
         target.statusVersion = (target.statusVersion ?? 0) + 1;
         target.checkoutRunId = null;
         target.executionRunId = null;
-        if (target.status === "in_progress") target.status = "todo";
+        if (target.status === "in_progress") target.status = "up_next";
         this.#appendComment(target.id, run.actorId, command.reason);
-        if (target.status === "todo") scheduledWakeIds.push(this.#scheduleWake(assignee.id, target.id, "manual", { reason: command.reason }, 0));
+        if (target.status === "up_next") scheduledWakeIds.push(this.#scheduleWake(assignee.id, target.id, "manual", { reason: command.reason }, 0));
         break;
       }
       case "set_dependencies": {
@@ -927,7 +927,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
           identifier: `${this.#state.company.issuePrefix}-${this.#nextCounter("issue-number")}`,
           title: requireText(command.title, "task title"),
           description: command.description ?? null,
-          status: command.status === "backlog" ? "backlog" : command.blockedByTaskIds?.length ? "blocked" : "todo",
+          status: command.status === "inbox" ? "inbox" : command.blockedByTaskIds?.length ? "blocked" : "up_next",
           priority: command.priority ?? "medium",
           workMode: "standard",
           parentId: task.id,
@@ -992,7 +992,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
             linkedTask.assigneeActorId === requester.id &&
             linkedTask.checkoutRunId === null &&
             linkedTask.executionRunId === null &&
-            ["todo", "blocked", "in_review"].includes(linkedTask.status) &&
+            ["up_next", "blocked", "ready_for_review"].includes(linkedTask.status) &&
             !this.#hasUnresolvedBlockers(linkedTask.id)
           ) {
             requesterTarget ??= {
@@ -1018,7 +1018,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
             identifier: `${this.#state.company.issuePrefix}-APPROVAL-${approval.id}`,
             title: `Continue after approval ${approval.id}`,
             description: "Review the recorded approval decision and continue any remaining work.",
-            status: "todo",
+            status: "up_next",
             priority: "medium",
             workMode: "standard",
             parentId: null,
@@ -1114,7 +1114,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
       }
       case "finish_task": {
         requireText(command.summary, "completion summary");
-        this.#transitionTask(run, task, "done", command.kind);
+        this.#transitionTask(run, task, "complete", command.kind);
         task.completedAt = this.#now();
         const comment = this.#appendComment(task.id, run.actorId, command.summary);
         entityRefs.push(`comment:${comment.id}`);
@@ -1132,7 +1132,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
         break;
       }
       case "request_review": {
-        this.#transitionTask(run, task, "in_review", command.kind);
+        this.#transitionTask(run, task, "ready_for_review", command.kind);
         const comment = this.#appendComment(
           task.id,
           run.actorId,
@@ -1149,7 +1149,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
             "the fixture run does not own the task checkout lock",
           );
         }
-        this.#transitionTask(run, task, "todo", command.kind);
+        this.#transitionTask(run, task, "up_next", command.kind);
         task.checkoutRunId = null;
         task.executionRunId = null;
         const comment = this.#appendComment(task.id, run.actorId, command.reason);
@@ -1193,7 +1193,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
   ): void {
     switch (completion.result.reportedWorkDisposition) {
       case "done":
-        task.status = "done";
+        task.status = "complete";
         task.completedAt ??= this.#now();
         this.#state.blockers = this.#state.blockers.filter(
           (blocker) => blocker.taskId !== task.id,
@@ -1203,10 +1203,10 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
         task.status = "blocked";
         break;
       case "needs_review":
-        task.status = "in_review";
+        task.status = "ready_for_review";
         break;
       case "yielded": {
-        task.status = "todo";
+        task.status = "up_next";
         if (task.assigneeActorId !== null) {
           this.#scheduleWake(
             task.assigneeActorId,
@@ -1243,7 +1243,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
     completedTask: CapabilityFixtureTask,
     resultingStatus: CapabilityFixtureTask["status"],
   ): Array<{ dependentTask: CapabilityFixtureTask; wakeActorId: string | null }> {
-    if (resultingStatus !== "done") return [];
+    if (resultingStatus !== "complete") return [];
     const dependentIds = sortedUnique(
       this.#state.blockers
         .filter((blocker) => blocker.blockedByTaskId === completedTask.id)
@@ -1253,14 +1253,14 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
     for (const dependentId of dependentIds) {
       const dependentTask = this.#task(dependentId);
       this.#assertCompany(completedTask.companyId, dependentTask.companyId);
-      // Dependency completion must not release an operator's backlog hold.
-      if (dependentTask.status === "backlog") continue;
+      // Dependency completion must not release an operator's inbox hold.
+      if (dependentTask.status === "inbox") continue;
       const unresolved = this.#state.blockers.filter(
         (blocker) => {
           if (blocker.taskId !== dependentId) return false;
           const blockingTask = this.#task(blocker.blockedByTaskId);
           this.#assertCompany(completedTask.companyId, blockingTask.companyId);
-          return blockingTask.id !== completedTask.id && blockingTask.status !== "done";
+          return blockingTask.id !== completedTask.id && blockingTask.status !== "complete";
         },
       );
       if (unresolved.length > 0) continue;
@@ -1285,7 +1285,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
       this.#state.blockers = this.#state.blockers.filter(
         (blocker) => blocker.taskId !== dependent.id,
       );
-      if (dependent.status === "blocked") dependent.status = "todo";
+      if (dependent.status === "blocked") dependent.status = "up_next";
       if (wakeActorId !== null) {
         wakeIds.push(
           this.#scheduleWake(
@@ -1331,7 +1331,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
     return this.#state.blockers.some(
       (blocker) =>
         blocker.taskId === taskId &&
-        this.#task(blocker.blockedByTaskId).status !== "done",
+        this.#task(blocker.blockedByTaskId).status !== "complete",
     );
   }
 
@@ -1343,7 +1343,7 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
       .filter(
         (blocker) =>
           blocker.taskId === taskId &&
-          this.#task(blocker.blockedByTaskId).status !== "done",
+          this.#task(blocker.blockedByTaskId).status !== "complete",
       )
       .some((blocker) => this.#dependsOn(blocker.blockedByTaskId, candidateAncestorId, visited));
   }
@@ -1590,20 +1590,21 @@ export class CapabilityMockControlPlaneAdapter implements CapabilityMockControlP
     operation: CapabilitySemanticCommand["kind"],
   ): void {
     const allowed: Record<CapabilityFixtureTask["status"], readonly CapabilityFixtureTask["status"][]> = {
-      backlog: ["todo", "cancelled"],
-      todo: ["in_progress", "blocked", "cancelled"],
-      in_progress: ["in_review", "blocked", "done", "cancelled"],
-      in_review: ["in_progress", "done", "cancelled"],
-      blocked: ["todo", "in_progress", "cancelled"],
-      done: [],
+      inbox: ["up_next", "cancelled"],
+      up_next: ["in_progress", "blocked", "cancelled"],
+      in_progress: ["ready_for_review", "blocked", "complete", "cancelled"],
+      ready_for_review: ["in_progress", "complete", "cancelled"],
+      blocked: ["up_next", "in_progress", "cancelled"],
+      complete: [],
       cancelled: [],
+      failed: [],
     };
-    const releaseToTodo = operation === "release_task" && task.status === "in_progress" && next === "todo";
+    const releaseToUpNext = operation === "release_task" && task.status === "in_progress" && next === "up_next";
     const preserveHumanWait =
       (operation === "request_human_input" || operation === "request_approval") &&
       task.status === "blocked" &&
       next === "blocked";
-    if (!releaseToTodo && !preserveHumanWait && !allowed[task.status].includes(next)) {
+    if (!releaseToUpNext && !preserveHumanWait && !allowed[task.status].includes(next)) {
       this.#deny(run.id, operation, "task_transition_illegal", [`task:${task.id}`]);
       throw new CapabilityMockControlPlaneError(
         "task_transition_illegal",

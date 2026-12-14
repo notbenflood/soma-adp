@@ -33,7 +33,7 @@ suite("native terminal-run cleanup admission", () => {
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "owner", status: "active", membershipRole: "member" });
     await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "worker", status: "idle", adapterType: "process",
       adapterConfig: {}, permissions: {}, runtimeConfig: { heartbeat: { enabled: false, wakeOnDemand: true, maxConcurrentRuns: 20 } } });
-    await db.insert(issues).values([issueId, otherIssueId].map(id => ({ id, companyId, title: "Recovery task", status: "todo", assigneeAgentId: agentId, responsibleUserId: "owner" })));
+    await db.insert(issues).values([issueId, otherIssueId].map(id => ({ id, companyId, title: "Recovery task", status: "up_next", assigneeAgentId: agentId, responsibleUserId: "owner" })));
     let release!: () => void, entered!: () => void;
     const cleanupGate = new Promise<void>(resolve => { release = resolve; });
     const terminal = new Promise<void>(resolve => { entered = resolve; });
@@ -47,7 +47,7 @@ suite("native terminal-run cleanup admission", () => {
         entered();
         await cleanupGate;
       } else {
-        await db.update(issues).set({ status: "done" }).where(eq(issues.id, context.context.issueId));
+        await db.update(issues).set({ status: "complete" }).where(eq(issues.id, context.context.issueId));
       }
       return { exitCode: 0, signal: null, timedOut: false, summary: "Completed" };
     });

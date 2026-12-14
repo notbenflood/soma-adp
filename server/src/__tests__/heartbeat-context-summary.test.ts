@@ -320,7 +320,7 @@ describe("buildPaperclipTaskMarkdown", () => {
       expect(markdown).toContain("When you have results, update the user in the originating Slack");
       expect(markdown).toContain("When the user needs to review a plan, approve an action, or review a result");
       expect(markdown).toContain("create the required human-input or approval interaction before you yield");
-      expect(markdown).toContain("Saving a plan or setting a task to in_review alone does not ask the user to review it");
+      expect(markdown).toContain("Saving a plan or setting a task to ready_for_review alone does not ask the user to review it");
       expect(markdown).toContain("do not continue gated work until the required approval is recorded");
       expect(markdown).toContain("ask_user_questions");
       expect(markdown).toContain("single_select");
@@ -334,7 +334,7 @@ describe("buildPaperclipTaskMarkdown", () => {
       } else {
         expect(markdown).toContain("POST /api/issues/$PAPERCLIP_TASK_ID/interactions");
         expect(markdown).toContain('resolverPolicy: "human_only"');
-        expect(markdown).toContain("PATCH this task to in_review");
+        expect(markdown).toContain("PATCH this task to ready_for_review");
       }
     }
   });

@@ -42,7 +42,7 @@ const issue = {
   identifier: "PAP-241",
   title: "Chat with CodexCoder",
   description: "",
-  status: "in_review" as const,
+  status: "ready_for_review" as const,
   executionRunId: null,
   checkoutRunId: null,
   executionLockedAt: null,
@@ -64,7 +64,7 @@ const child = {
   identifier: "PAP-248",
   title: "Improve the first agent handoff",
   parentId: issue.id,
-  status: "todo" as const,
+  status: "up_next" as const,
 };
 const plan = {
   ...storybookIssueDocuments[0],

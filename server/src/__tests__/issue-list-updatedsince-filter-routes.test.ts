@@ -95,7 +95,7 @@ describeEmbeddedPostgres("issue list routes updatedSince filter", () => {
       id: issueId,
       companyId,
       title: "Existing issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -130,7 +130,7 @@ describeEmbeddedPostgres("issue list routes updatedSince filter", () => {
         id: staleIssueId,
         companyId,
         title: "Stale issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         updatedAt: staleUpdatedAt,
       },
@@ -138,7 +138,7 @@ describeEmbeddedPostgres("issue list routes updatedSince filter", () => {
         id: freshIssueId,
         companyId,
         title: "Fresh issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         updatedAt: freshUpdatedAt,
       },

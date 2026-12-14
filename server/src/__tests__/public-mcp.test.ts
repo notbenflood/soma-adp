@@ -557,7 +557,7 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
     const reconnected = await oauth.token({ grant_type: "authorization_code", client_id: reconnectedClient.client_id, resource: config.resource, redirect_uri: redirectUri, code: new URL(reconnectConsent.redirectUrl).searchParams.get("code"), code_verifier: verifier });
     expect(await execute(reconnected.access_token, "paperclip_create_task", args)).toEqual(first);
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(dispatch.mock.calls[0]?.[3]).toMatchObject({ status: "todo", title: "durable" });
+    expect(dispatch.mock.calls[0]?.[3]).toMatchObject({ status: "up_next", title: "durable" });
     await expect(execute(f.tokens.access_token, "paperclip_create_task", { ...args, title: "changed" })).rejects.toThrow("different arguments");
     dispatch.mockRejectedValueOnce(new Error("lost response"));
     const uncertain = { ...args, requestId: randomUUID() };
@@ -592,17 +592,17 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
       const result = await execute(f.tokens.access_token, "paperclip_create_task", args);
       expect(result).toHaveProperty("task");
       const task = result.task as { id: string; status: string };
-      expect(task.status).toBe("todo");
+      expect(task.status).toBe("up_next");
       expect(await execute(f.tokens.access_token, "paperclip_create_task", args)).toEqual(result);
       expect(await db.select().from(issues).where(eq(issues.companyId, f.company.id))).toHaveLength(1);
       expect(wake).toHaveBeenCalledTimes(1);
       expect(wake.mock.calls[0]?.[0]).toMatchObject({ requestedByActorType: "user", requestedByActorId: f.actor.userId });
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, task.id));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, task.id));
       const commentArgs = { companyId: f.company.id, taskId: task.id, requestId: randomUUID(), body: "Please include the source citations." };
       const feedback = await execute(f.tokens.access_token, "paperclip_add_comment", commentArgs);
       expect(feedback).toHaveProperty("comment.authorUserId", f.actor.userId);
       expect((await db.select().from(issues).where(eq(issues.id, task.id)))[0])
-        .toMatchObject({ status: "done", assigneeAgentId: agent!.id });
+        .toMatchObject({ status: "complete", assigneeAgentId: agent!.id });
       expect(await execute(f.tokens.access_token, "paperclip_add_comment", commentArgs)).toEqual(feedback);
       expect(await db.select().from(issueComments).where(eq(issueComments.issueId, task.id))).toHaveLength(1);
       await documentService(db).upsertIssueDocument({ issueId: task.id, key: "report", title: "Research report", format: "markdown", body: "A concrete durable result.", createdByUserId: f.actor.userId });
@@ -620,7 +620,7 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
       // Creating its queued task must neither unpause the agent nor claim execution started.
       await db.update(agents).set({ status: "paused" }).where(eq(agents.id, agent!.id));
       const paused = await execute(f.tokens.access_token, "paperclip_create_task", { ...args, requestId: randomUUID(), title: "Wait for the paused researcher" });
-      expect(paused).toHaveProperty("task.status", "todo");
+      expect(paused).toHaveProperty("task.status", "up_next");
       expect(paused.scheduling).toContain("does not guarantee execution has started");
       expect((await db.select().from(agents).where(eq(agents.id, agent!.id)))[0]?.status).toBe("paused");
     } finally { wake.mockRestore(); }
@@ -671,7 +671,7 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
     const dispatch = createMcpApiDispatch(api);
     const transfers = createPublicMcpTransfers(db, oauth, dispatch, storage);
     const execute = createPublicMcpExecutor(db, oauth, dispatch, transfers);
-    const [issue] = await db.insert(issues).values({ companyId: f.company.id, title: "Work", status: "backlog" }).returning();
+    const [issue] = await db.insert(issues).values({ companyId: f.company.id, title: "Work", status: "inbox" }).returning();
     const call = (name: string, a: Record<string, unknown> = {}) => execute(f.tokens.access_token, name, { companyId: f.company.id, ...a });
     return { ...f, issue: issue!, call, dispatch, transfers, storage, cleanup: () => rm(storageDir, { recursive: true, force: true }) };
   }
@@ -743,11 +743,11 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
     try {
       expect(await f.call("paperclip_update_task", { taskId: f.issue.id, requestId: randomUUID(), changes: { title: "Edited", description: "Durable detail" } })).toHaveProperty("task.title", "Edited");
       expect(await f.call("paperclip_block_task", { taskId: f.issue.id, requestId: randomUUID(), unblockDescriptor: { owner: "board", action: "Supply the source file" } })).toHaveProperty("task.status", "blocked");
-      expect(await f.call("paperclip_finish_task", { taskId: f.issue.id, requestId: randomUUID() })).toHaveProperty("task.status", "done");
-      await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, f.issue.id));
+      expect(await f.call("paperclip_finish_task", { taskId: f.issue.id, requestId: randomUUID() })).toHaveProperty("task.status", "complete");
+      await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, f.issue.id));
       const denied = await f.call("paperclip_finish_task", { taskId: f.issue.id, requestId: randomUUID() });
       expect(denied).toMatchObject({ outcome: "rejected", status: 403, code: "MCP_REVIEW_REQUIRED" });
-      expect((await db.select().from(issues).where(eq(issues.id, f.issue.id)))[0]?.status).toBe("in_review");
+      expect((await db.select().from(issues).where(eq(issues.id, f.issue.id)))[0]?.status).toBe("ready_for_review");
       const logs = await db.select().from(activityLog).where(eq(activityLog.entityId, f.issue.id));
       expect(logs.some(v => v.actorType === "user" && v.actorId === f.actor.userId && v.action === "issue.updated")).toBe(true);
     } finally { await f.cleanup(); }
@@ -759,7 +759,7 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
       const [agent] = await db.insert(agents).values({ companyId: f.company.id, name: "Worker" }).returning();
       const [run] = await db.insert(heartbeatRuns).values({ companyId: f.company.id, agentId: agent!.id, status, runtimeMode: "native", nativeIssueId: f.issue.id }).returning();
       await db.update(issues).set({ assigneeAgentId: agent!.id, executionRunId: run!.id, status: "in_progress" }).where(eq(issues.id, f.issue.id));
-      for (const changes of [{ status: "done" }, { status: "blocked", unblockDescriptor: { owner: "board", action: "Supply data" } }, { status: "cancelled" }]) {
+      for (const changes of [{ status: "complete" }, { status: "blocked", unblockDescriptor: { owner: "board", action: "Supply data" } }, { status: "cancelled" }]) {
         expect(await f.call("paperclip_update_task", { taskId: f.issue.id, requestId: randomUUID(), changes })).toMatchObject({ outcome: "rejected", status: 409, code: "MCP_ACTIVE_EXECUTION" });
       }
       const dispatch = vi.fn(f.dispatch);
@@ -778,8 +778,8 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
       expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, run!.id)))[0]?.status).toBe(status);
       expect(await f.call("paperclip_update_task", { taskId: f.issue.id, requestId: randomUUID(), changes: { title: "Clarified title" } })).toHaveProperty("task.title", "Clarified title");
       await db.update(heartbeatRuns).set({ status: "succeeded" }).where(eq(heartbeatRuns.id, run!.id));
-      await db.update(issues).set({ executionRunId: null, status: "backlog" }).where(eq(issues.id, f.issue.id));
-      const [second] = await db.insert(issues).values({ companyId: f.company.id, title: "Dependent", status: "backlog" }).returning();
+      await db.update(issues).set({ executionRunId: null, status: "inbox" }).where(eq(issues.id, f.issue.id));
+      const [second] = await db.insert(issues).values({ companyId: f.company.id, title: "Dependent", status: "inbox" }).returning();
       expect(await f.call("paperclip_update_task", { taskId: second!.id, requestId: randomUUID(), changes: { blockedByIssueIds: [f.issue.id] } })).toHaveProperty("task.id", second!.id);
       const cycle = await f.call("paperclip_update_task", { taskId: f.issue.id, requestId: randomUUID(), changes: { blockedByIssueIds: [second!.id] } });
       expect(cycle).toMatchObject({ outcome: "rejected" });
@@ -1157,7 +1157,7 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
   async function eventFixture(cloudOrigin?: string, write = false) {
     const f = await fixture("member", write);
     const principal = await oauth.authenticate(f.tokens.access_token);
-    const [task] = await db.insert(issues).values({ companyId: f.company.id, title: "Event fixture", status: "todo" }).returning();
+    const [task] = await db.insert(issues).values({ companyId: f.company.id, title: "Event fixture", status: "up_next" }).returning();
     let clock = Date.now();
     const secret = "whsec_" + randomBytes(32).toString("base64");
     const received: Array<{ headers: Headers; body: any }> = [];
@@ -1185,8 +1185,8 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
     };
     const options = { fetch: fetcher, now: () => clock, ...(cloudOrigin ? { cloudOrigin } : {}) };
     const service = createPublicMcpEvents(db, oauth, dispatch, options);
-    const input = { name: "paperclip.task.status_changed", arguments: { companyId: f.company.id, taskId: task!.id, statuses: ["done"] }, delivery: { mode: "webhook", url: "https://receiver.example/events/" + randomUUID(), secret } };
-    const activity = async (action = "issue.updated", details: Record<string, unknown> = { status: "done" }) => {
+    const input = { name: "paperclip.task.status_changed", arguments: { companyId: f.company.id, taskId: task!.id, statuses: ["complete"] }, delivery: { mode: "webhook", url: "https://receiver.example/events/" + randomUUID(), secret } };
+    const activity = async (action = "issue.updated", details: Record<string, unknown> = { status: "complete" }) => {
       clock += 100;
       const [row] = await db.insert(activityLog).values({ companyId: f.company.id, actorType: "user", actorId: f.actor.userId!, action, entityType: "issue", entityId: task!.id, details, createdAt: new Date(clock) }).returning();
       return row!;
@@ -1285,7 +1285,7 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
   it("persists verified subscriptions, deduplicates refresh and delivers signed filtered events after restart", async () => {
     const f = await eventFixture();
     const first = await f.service.subscribe(f.principal, f.input);
-    const reordered = { ...f.input, arguments: { statuses: ["done"], taskId: f.task.id, companyId: f.company.id } };
+    const reordered = { ...f.input, arguments: { statuses: ["complete"], taskId: f.task.id, companyId: f.company.id } };
     const concurrent = await Promise.all([f.service.subscribe(f.principal, reordered), f.service.subscribe(f.principal, f.input)]);
     expect(concurrent.map(s => s.id)).toEqual([first.id, first.id]);
     expect(f.received).toHaveLength(1);
@@ -1297,7 +1297,7 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
     const replica = createPublicMcpEvents(db, oauth, f.dispatch, f.options);
     await Promise.all([f.service.tick(), replica.tick()]);
     expect(f.received.filter(r => r.body.eventId)).toHaveLength(1);
-    expect(f.received.at(-1)!.body).toMatchObject({ eventId: "evt_" + matched.id, name: f.input.name, cursor: null, data: { companyId: f.company.id, taskId: f.task.id, status: "done" } });
+    expect(f.received.at(-1)!.body).toMatchObject({ eventId: "evt_" + matched.id, name: f.input.name, cursor: null, data: { companyId: f.company.id, taskId: f.task.id, status: "complete" } });
     expect(f.received.at(-1)!.headers.get("X-MCP-Subscription-Id")).toBe(first.id);
     await replica.tick(); expect(f.received.filter(r => r.body.eventId)).toHaveLength(1);
     await f.service.unsubscribe(f.principal, f.input);
@@ -1490,15 +1490,15 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
     const f = await eventFixture();
     const input = { ...f.input, arguments: { companyId: f.company.id, taskId: f.task.id } };
     await f.service.subscribe(f.principal, input);
-    await f.activity("issue.updated", { status: "done", changes: { title: { from: "a", to: "b" } } });
+    await f.activity("issue.updated", { status: "complete", changes: { title: { from: "a", to: "b" } } });
     await f.activity("issue.checked_out", { status: "in_progress", _previous: { status: "in_progress" } });
-    await f.activity("issue.checked_out", { status: "in_progress", _previous: { status: "todo" } });
-    await f.activity("issue.released", { status: "todo", _previous: { status: "in_progress" } });
+    await f.activity("issue.checked_out", { status: "in_progress", _previous: { status: "up_next" } });
+    await f.activity("issue.released", { status: "up_next", _previous: { status: "in_progress" } });
     await f.service.tick();
     const delivered = f.received.filter(r => r.body.eventId).map(r => r.body.data.status);
     // Independent webhook deliveries do not promise arrival order.
     expect(delivered).toHaveLength(2);
-    expect(delivered).toEqual(expect.arrayContaining(["in_progress", "todo"]));
+    expect(delivered).toEqual(expect.arrayContaining(["in_progress", "up_next"]));
     await f.service.unsubscribe(f.principal, input);
   });
 
@@ -1525,7 +1525,7 @@ describe.skipIf(!support.supported)("public MCP OAuth and tool boundary", () => 
     const ready = new Promise<void>(resolve => { inserted = resolve; });
     const lateId = randomUUID();
     const transaction = db.transaction(async tx => {
-      await tx.insert(activityLog).values({ id: lateId, companyId: f.company.id, actorType: "user", actorId: f.actor.userId!, action: "issue.updated", entityType: "issue", entityId: f.task.id, details: { status: "done" }, createdAt: new Date(f.now() + 1) });
+      await tx.insert(activityLog).values({ id: lateId, companyId: f.company.id, actorType: "user", actorId: f.actor.userId!, action: "issue.updated", entityType: "issue", entityId: f.task.id, details: { status: "complete" }, createdAt: new Date(f.now() + 1) });
       inserted(); await gate;
     });
     try {

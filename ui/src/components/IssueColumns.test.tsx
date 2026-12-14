@@ -109,7 +109,7 @@ describe("InboxIssueMetaLeading live state", () => {
   it("shows the distinct subtree chip for a done parent with live descendants", () => {
     const text = renderLeading(
       <InboxIssueMetaLeading
-        issue={makeIssue({ id: "parent", identifier: "PAP-1", status: "done" })}
+        issue={makeIssue({ id: "parent", identifier: "PAP-1", status: "complete" })}
         isLive={false}
         subtreeLiveCount={2}
       />,
@@ -134,7 +134,7 @@ describe("InboxIssueMetaLeading live state", () => {
   it("renders no live treatment when the issue and its subtree are idle", () => {
     const text = renderLeading(
       <InboxIssueMetaLeading
-        issue={makeIssue({ id: "idle", identifier: "PAP-3", status: "done" })}
+        issue={makeIssue({ id: "idle", identifier: "PAP-3", status: "complete" })}
         isLive={false}
         subtreeLiveCount={0}
       />,

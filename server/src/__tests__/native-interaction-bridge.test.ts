@@ -484,10 +484,10 @@ describe("P6-19 native interaction bridge", () => {
       expect.objectContaining({ kind: "request_confirmation", status: "pending", sourceRunId: scenarios[1]!.runId }),
     ]);
     await expect(db.select().from(issues).where(eq(issues.id, scenarios[0]!.issueId))).resolves.toEqual([
-      expect.objectContaining({ status: "in_review" }),
+      expect.objectContaining({ status: "ready_for_review" }),
     ]);
     await expect(db.select().from(issues).where(eq(issues.id, scenarios[1]!.issueId))).resolves.toEqual([
-      expect.objectContaining({ status: "in_review" }),
+      expect.objectContaining({ status: "ready_for_review" }),
     ]);
     await expect(db.select().from(issues).where(eq(issues.parentId, scenarios[2]!.issueId))).resolves.toHaveLength(0);
     await expect(db.select().from(issueRecoveryActions)
@@ -690,7 +690,7 @@ describe("P6-19 native interaction bridge", () => {
 
       await expect(db.select().from(issues).where(eq(issues.id, seeded.issueId))).resolves.toEqual([
         expect.objectContaining({
-          status: label === "stale" ? "in_progress" : "in_review",
+          status: label === "stale" ? "in_progress" : "ready_for_review",
           statusVersion: 1,
           lastStatusDecisionId: expect.any(String),
         }),
@@ -702,7 +702,7 @@ describe("P6-19 native interaction bridge", () => {
           resultJson: expect.objectContaining({
             finalizationPhase: "committed",
             decisionId: expect.any(String),
-            authoritativeDecision: label === "stale" ? "in_progress" : "in_review",
+            authoritativeDecision: label === "stale" ? "in_progress" : "ready_for_review",
             ignoredAttentionRequests: expect.any(Array),
           }),
         }),

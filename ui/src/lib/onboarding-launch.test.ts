@@ -118,7 +118,7 @@ describe("onboarding launch payloads", () => {
       assigneeAgentId: "agent-1",
       projectId: "project-1",
       goalId: "goal-1",
-      status: "todo",
+      status: "up_next",
       onboardingFirstTask: true,
     });
   });
@@ -151,7 +151,7 @@ describe("onboarding launch payloads", () => {
       title: "Task",
       assigneeAgentId: "agent-1",
       projectId: "project-1",
-      status: "todo",
+      status: "up_next",
       onboardingFirstTask: true,
     });
   });

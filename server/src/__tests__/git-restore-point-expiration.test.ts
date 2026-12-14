@@ -60,7 +60,7 @@ describeEmbeddedPostgres("git restore point expiration", () => {
     git(source, "add", "."); git(source, "commit", "-m", "A");
     git(location, "clone", "--bare", source, remote); git(source, "remote", "add", "origin", remote);
     await db.insert(companies).values({ id: companyId, name: "Restore point fixture", issuePrefix: `RP${companyId.slice(0, 6)}` });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Finished task", status: "done", completedAt: new Date(Date.now() - 4 * DAY_MS) });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Finished task", status: "complete", completedAt: new Date(Date.now() - 4 * DAY_MS) });
     const repoUrl = pathToFileURL(remote).href;
     const baseCwd = await materializeIsolatedRemoteWorkspaceSource({ companyId, issueId, repoUrl, resolveGitAuth: async () => null });
     const base = { baseCwd, source: "task_session" as const, projectId: null, workspaceId: null, repoUrl, repoRef: "origin/main" };
@@ -316,7 +316,7 @@ describeEmbeddedPostgres("git restore point expiration", () => {
       await makeUnsavedWork(f.cwd);
       await openIdle(f, 8);
       const other = randomUUID();
-      await db.insert(issues).values({ id: other, companyId: f.companyId, title: "Unrelated issue sharing the workspace", status: "todo",
+      await db.insert(issues).values({ id: other, companyId: f.companyId, title: "Unrelated issue sharing the workspace", status: "up_next",
         executionWorkspaceId: f.workspaceId, updatedAt: new Date(Date.now() - DAY_MS) });
       expect((await gitWorkspaceLastActivityAt(db, await f.row()))!.getTime()).toBeGreaterThan(Date.now() - 2 * DAY_MS);
       expect(await f.expire(idle())).toMatchObject({ expired: false, skipReason: "live_or_unresolved_consumer" });

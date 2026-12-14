@@ -76,7 +76,7 @@ describe("normalizeIssueExecutionPolicy", () => {
     expect(saved).toEqual({ mode: "normal", commentRequired: true, stages: [], maxReviewRounds: 4 });
     expect(applyIssueExecutionPolicyTransition({
       issue: { status: "in_progress", assigneeAgentId: coderAgentId },
-      policy: saved, requestedStatus: "done", requestedAssigneePatch: {}, actor: { agentId: coderAgentId },
+      policy: saved, requestedStatus: "complete", requestedAssigneePatch: {}, actor: { agentId: coderAgentId },
     })).toEqual({ patch: {} });
     expect(normalizeIssueExecutionPolicy(buildExecutionPolicy({
       existingPolicy: saved, reviewerValues: [`agent:${qaAgentId}`], approverValues: [],
@@ -215,13 +215,13 @@ describe("issue execution policy transitions", () => {
           executionState: null,
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
         commentBody: "Implemented the feature",
       });
 
-      expect(result.patch.status).toBe("todo");
+      expect(result.patch.status).toBe("up_next");
       // The owner (coderAgentId) stays the issue's permanent assignee through
       // review; only executionState.currentParticipant tracks who must act.
       expect(result.patch.assigneeAgentId).toBeUndefined();
@@ -252,7 +252,7 @@ describe("issue execution policy transitions", () => {
           executionState: null,
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
         commentBody: "Implemented the migration",
@@ -289,7 +289,7 @@ describe("issue execution policy transitions", () => {
           },
         },
         policy,
-        requestedStatus: "in_review",
+        requestedStatus: "ready_for_review",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
         commentBody: "Ready for review",
@@ -308,7 +308,7 @@ describe("issue execution policy transitions", () => {
       const reviewStageId = policy.stages[0].id;
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -325,13 +325,13 @@ describe("issue execution policy transitions", () => {
           },
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: qaAgentId },
         commentBody: "QA signoff complete",
       });
 
-      expect(result.patch.status).toBe("in_review");
+      expect(result.patch.status).toBe("ready_for_review");
       expect(result.patch.assigneeAgentId).toBeUndefined();
       expect(result.patch.assigneeUserId).toBeUndefined();
       expect(result.patch.executionState).toMatchObject({
@@ -352,7 +352,7 @@ describe("issue execution policy transitions", () => {
       const approvalInstructions = "Please decide whether this is ready to ship, with any launch caveats.";
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -370,7 +370,7 @@ describe("issue execution policy transitions", () => {
           },
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: qaAgentId },
         commentBody: "QA signoff complete",
@@ -390,7 +390,7 @@ describe("issue execution policy transitions", () => {
       const approvalStageId = policy.stages[1].id;
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: null,
           assigneeUserId: ctoUserId,
           executionPolicy: policy,
@@ -407,7 +407,7 @@ describe("issue execution policy transitions", () => {
           },
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { userId: ctoUserId },
         commentBody: "Approved, ship it",
@@ -435,7 +435,7 @@ describe("issue execution policy transitions", () => {
     it("reviewer requests changes → returns to executor", () => {
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -493,13 +493,13 @@ describe("issue execution policy transitions", () => {
           },
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
         commentBody: "Fixed edge cases",
       });
 
-      expect(result.patch.status).toBe("todo");
+      expect(result.patch.status).toBe("up_next");
       expect(result.patch.assigneeAgentId).toBeUndefined();
       expect(result.patch.executionState).toMatchObject({
         status: "pending",
@@ -517,7 +517,7 @@ describe("issue execution policy transitions", () => {
     it("reviewer approval completes the policy", () => {
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -534,7 +534,7 @@ describe("issue execution policy transitions", () => {
           },
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: qaAgentId },
         commentBody: "LGTM",
@@ -565,13 +565,13 @@ describe("issue execution policy transitions", () => {
           executionState: null,
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
         commentBody: "Done",
       });
 
-      expect(result.patch.status).toBe("in_review");
+      expect(result.patch.status).toBe("ready_for_review");
       expect(result.patch.assigneeUserId).toBeUndefined();
       expect(result.patch.executionState).toMatchObject({
         status: "pending",
@@ -589,7 +589,7 @@ describe("issue execution policy transitions", () => {
       expect(() =>
         applyIssueExecutionPolicyTransition({
           issue: {
-            status: "in_review",
+            status: "ready_for_review",
             assigneeAgentId: qaAgentId,
             assigneeUserId: null,
             executionPolicy: policy,
@@ -606,7 +606,7 @@ describe("issue execution policy transitions", () => {
             },
           },
           policy,
-          requestedStatus: "done",
+          requestedStatus: "complete",
           requestedAssigneePatch: { assigneeUserId: boardUserId },
           actor: { agentId: coderAgentId },
           commentBody: "Trying to bypass review",
@@ -617,7 +617,7 @@ describe("issue execution policy transitions", () => {
     it("board override can cancel an active review without recording an approval decision", () => {
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -691,7 +691,7 @@ describe("issue execution policy transitions", () => {
       const multiReviewerStageId = multiReviewerPolicy.stages[0].id;
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: multiReviewerPolicy,
@@ -714,7 +714,7 @@ describe("issue execution policy transitions", () => {
         commentBody: "Swapping the reviewer",
       });
 
-      expect(result.patch.status).toBe("todo");
+      expect(result.patch.status).toBe("up_next");
       expect(result.patch.assigneeAgentId).toBeUndefined();
       expect(result.patch.assigneeUserId).toBeUndefined();
       expect(result.patch.executionState).toMatchObject({
@@ -730,7 +730,7 @@ describe("issue execution policy transitions", () => {
     it("board override reassignment to a non-participant dissolves the review", () => {
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -758,10 +758,10 @@ describe("issue execution policy transitions", () => {
       expect(result.workflowControlledAssignment).toBeUndefined();
     });
 
-    it("board override unassignment dissolves the review instead of stranding in_review", () => {
+    it("board override unassignment dissolves the review instead of stranding ready_for_review", () => {
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -792,7 +792,7 @@ describe("issue execution policy transitions", () => {
     it("non-participant can still post non-advancing updates", () => {
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -828,7 +828,7 @@ describe("issue execution policy transitions", () => {
       expect(() =>
         applyIssueExecutionPolicyTransition({
           issue: {
-            status: "in_review",
+            status: "ready_for_review",
             assigneeAgentId: qaAgentId,
             assigneeUserId: null,
             executionPolicy: policy,
@@ -845,7 +845,7 @@ describe("issue execution policy transitions", () => {
             },
           },
           policy,
-          requestedStatus: "done",
+          requestedStatus: "complete",
           requestedAssigneePatch: {},
           actor: { agentId: qaAgentId },
           commentBody: "",
@@ -857,7 +857,7 @@ describe("issue execution policy transitions", () => {
       expect(() =>
         applyIssueExecutionPolicyTransition({
           issue: {
-            status: "in_review",
+            status: "ready_for_review",
             assigneeAgentId: qaAgentId,
             assigneeUserId: null,
             executionPolicy: policy,
@@ -886,7 +886,7 @@ describe("issue execution policy transitions", () => {
       expect(() =>
         applyIssueExecutionPolicyTransition({
           issue: {
-            status: "in_review",
+            status: "ready_for_review",
             assigneeAgentId: qaAgentId,
             assigneeUserId: null,
             executionPolicy: policy,
@@ -903,7 +903,7 @@ describe("issue execution policy transitions", () => {
             },
           },
           policy,
-          requestedStatus: "done",
+          requestedStatus: "complete",
           requestedAssigneePatch: {},
           actor: { agentId: qaAgentId },
           commentBody: "   ",
@@ -915,7 +915,7 @@ describe("issue execution policy transitions", () => {
   describe("policy removal mid-flow", () => {
     it("returns the stored author when an authorized human removes an escalated review policy", () => {
       const result=applyIssueExecutionPolicyTransition({
-        issue:{status:"in_review",assigneeAgentId:null,assigneeUserId:boardUserId,executionPolicy:null,
+        issue:{status:"ready_for_review",assigneeAgentId:null,assigneeUserId:boardUserId,executionPolicy:null,
           executionState:{status:"pending",currentStageId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",currentStageIndex:0,
             currentStageType:"review",currentParticipant:{type:"user",userId:boardUserId},
             returnAssignee:{type:"agent",agentId:coderAgentId},completedStageIds:[],lastDecisionId:null,
@@ -931,7 +931,7 @@ describe("issue execution policy transitions", () => {
       const stageId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: null,
@@ -958,7 +958,7 @@ describe("issue execution policy transitions", () => {
       expect(result.patch.assigneeAgentId).toBeUndefined();
     });
 
-    it("clears execution state without assignee change when not in_review", () => {
+    it("clears execution state without assignee change when not ready_for_review", () => {
       const stageId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
       const result = applyIssueExecutionPolicyTransition({
         issue: {
@@ -985,17 +985,17 @@ describe("issue execution policy transitions", () => {
       });
 
       expect(result.patch.executionState).toBeNull();
-      // Not in_review, so no status/assignee change
+      // Not ready_for_review, so no status/assignee change
       expect(result.patch.status).toBeUndefined();
     });
   });
 
-  describe("reopening from done/cancelled clears state", () => {
+  describe("reopening from complete/cancelled clears state", () => {
     it("reopening a done issue clears execution state", () => {
       const policy = twoStagePolicy();
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "done",
+          status: "complete",
           assigneeAgentId: coderAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -1012,7 +1012,7 @@ describe("issue execution policy transitions", () => {
           },
         },
         policy,
-        requestedStatus: "todo",
+        requestedStatus: "up_next",
         requestedAssigneePatch: {},
         actor: { userId: boardUserId },
       });
@@ -1043,7 +1043,7 @@ describe("issue execution policy transitions", () => {
       expect(result.patch).toEqual({});
     });
 
-    it("coerces a malformed executor in_review patch into the first policy stage", () => {
+    it("coerces a malformed executor ready_for_review patch into the first policy stage", () => {
       const result = applyIssueExecutionPolicyTransition({
         issue: {
           status: "in_progress",
@@ -1053,13 +1053,13 @@ describe("issue execution policy transitions", () => {
           executionState: null,
         },
         policy,
-        requestedStatus: "in_review",
+        requestedStatus: "ready_for_review",
         requestedAssigneePatch: { assigneeUserId: boardUserId },
         actor: { agentId: coderAgentId },
       });
 
       expect(result.patch).toMatchObject({
-        status: "todo",
+        status: "up_next",
         executionState: {
           status: "pending",
           currentStageType: "review",
@@ -1078,7 +1078,7 @@ describe("issue execution policy transitions", () => {
       // out of sync and must be reasserted.
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "backlog",
+          status: "inbox",
           assigneeAgentId: coderAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -1101,7 +1101,7 @@ describe("issue execution policy transitions", () => {
       });
 
       expect(result.patch).toMatchObject({
-        status: "todo",
+        status: "up_next",
         executionState: {
           status: "pending",
           currentStageId: reviewStageId,
@@ -1123,7 +1123,7 @@ describe("issue execution policy transitions", () => {
           executionState: null,
         },
         policy: null,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
       });
@@ -1131,11 +1131,11 @@ describe("issue execution policy transitions", () => {
       expect(result.patch).toEqual({});
     });
 
-    it("does not auto-start workflow when policy is added to an already in_review issue", () => {
+    it("does not auto-start workflow when policy is added to an already ready_for_review issue", () => {
       const reviewOnly = reviewOnlyPolicy();
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: null,
           assigneeUserId: boardUserId,
           executionPolicy: null,
@@ -1172,7 +1172,7 @@ describe("issue execution policy transitions", () => {
           executionState: null,
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: { assigneeAgentId: ctoAgentId },
         actor: { agentId: coderAgentId },
         commentBody: "Ready for review",
@@ -1202,7 +1202,7 @@ describe("issue execution policy transitions", () => {
           executionState: null,
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
         commentBody: "Ready for review",
@@ -1232,7 +1232,7 @@ describe("issue execution policy transitions", () => {
           executionState: null,
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
         commentBody: "Done",
@@ -1260,7 +1260,7 @@ describe("issue execution policy transitions", () => {
           executionState: null,
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
         commentBody: "Done",
@@ -1300,14 +1300,14 @@ describe("issue execution policy transitions", () => {
           executionState: null,
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
         commentBody: "Done",
       });
 
       expect(result.patch).toMatchObject({
-        status: "in_review",
+        status: "ready_for_review",
         executionState: {
           status: "pending",
           currentStageType: "approval",
@@ -1342,7 +1342,7 @@ describe("issue execution policy transitions", () => {
       ];
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: null,
           assigneeUserId: ctoUserId,
           executionPolicy: policy,
@@ -1359,7 +1359,7 @@ describe("issue execution policy transitions", () => {
           },
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { userId: ctoUserId },
         commentBody: "Approved, ship it",
@@ -1385,7 +1385,7 @@ describe("issue execution policy transitions", () => {
       const firstStageId = policy.stages[0].id;
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -1402,13 +1402,13 @@ describe("issue execution policy transitions", () => {
           },
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: qaAgentId },
         commentBody: "QA pass",
       });
 
-      expect(result.patch.status).toBe("todo");
+      expect(result.patch.status).toBe("up_next");
       expect(result.patch.assigneeAgentId).toBeUndefined();
       expect(result.patch.executionState).toMatchObject({
         status: "pending",
@@ -1424,7 +1424,7 @@ describe("issue execution policy transitions", () => {
       const approvalStageId = policy.stages[2].id;
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: null,
           assigneeUserId: ctoUserId,
           executionPolicy: policy,
@@ -1463,7 +1463,7 @@ describe("issue execution policy transitions", () => {
       // (e.g. policy re-sent with regenerated ids after the chain finished).
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: null,
           assigneeUserId: ctoUserId,
           executionPolicy: policy,
@@ -1484,7 +1484,7 @@ describe("issue execution policy transitions", () => {
           },
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { userId: ctoUserId },
         commentBody: "Closing out",
@@ -1502,7 +1502,7 @@ describe("issue execution policy transitions", () => {
       expect(() =>
         applyIssueExecutionPolicyTransition({
           issue: {
-            status: "in_review",
+            status: "ready_for_review",
             assigneeAgentId: qaAgentId,
             assigneeUserId: null,
             executionPolicy: policy,
@@ -1535,7 +1535,7 @@ describe("issue execution policy transitions", () => {
       const approvalStageId = policy.stages[1].id;
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: null,
           assigneeUserId: ctoUserId,
           executionPolicy: policy,
@@ -1589,13 +1589,13 @@ describe("issue execution policy transitions", () => {
           executionState: null,
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
         commentBody: "Done",
       });
 
-      expect(result.patch.status).toBe("in_review");
+      expect(result.patch.status).toBe("ready_for_review");
       expect(result.patch.assigneeAgentId).toBeUndefined();
       expect(result.patch.assigneeUserId).toBeUndefined();
       expect(result.patch.executionState).toMatchObject({ currentParticipant: { type: "user", userId: boardUserId } });
@@ -1609,7 +1609,7 @@ describe("issue execution policy transitions", () => {
 
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: reviewAndApproval,
@@ -1658,7 +1658,7 @@ describe("issue execution policy transitions", () => {
 
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: policy,
@@ -1684,7 +1684,7 @@ describe("issue execution policy transitions", () => {
       });
 
       expect(result.patch).toMatchObject({
-        status: "todo",
+        status: "up_next",
         executionState: {
           status: "pending",
           currentStageId: policy.stages[0].id,
@@ -1725,7 +1725,7 @@ describe("issue execution policy transitions", () => {
           // A brand-new policy object has freshly generated stage ids, so the
           // stored currentStageId from the live review no longer resolves.
           policy: replacementPolicy,
-          requestedStatus: "done",
+          requestedStatus: "complete",
           requestedAssigneePatch: {},
           actor: { agentId: coderAgentId },
         }),
@@ -1739,7 +1739,7 @@ describe("issue execution policy transitions", () => {
       expect(() =>
         applyIssueExecutionPolicyTransition({
           issue: {
-            status: "in_review",
+            status: "ready_for_review",
             assigneeAgentId: qaAgentId,
             assigneeUserId: null,
             executionPolicy: originalPolicy,
@@ -1756,7 +1756,7 @@ describe("issue execution policy transitions", () => {
             },
           },
           policy: replacementPolicy,
-          requestedStatus: "done",
+          requestedStatus: "complete",
           requestedAssigneePatch: {},
           actor: { agentId: qaAgentId },
         }),
@@ -1769,7 +1769,7 @@ describe("issue execution policy transitions", () => {
 
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: originalPolicy,
@@ -1802,7 +1802,7 @@ describe("issue execution policy transitions", () => {
 
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: originalPolicy,
@@ -1848,13 +1848,13 @@ describe("issue execution policy transitions", () => {
           },
         },
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
       });
 
       expect(result.patch).toMatchObject({
-        status: "todo", // internal agent review is Up Next
+        status: "up_next", // internal agent review is Up Next
         executionState: { currentParticipant: { type: "agent", agentId: qaAgentId } },
       });
       expect(result.patch.assigneeAgentId).toBeUndefined();
@@ -1866,7 +1866,7 @@ describe("issue execution policy transitions", () => {
 
       const result = applyIssueExecutionPolicyTransition({
         issue: {
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: qaAgentId,
           assigneeUserId: null,
           executionPolicy: originalPolicy,
@@ -1985,7 +1985,7 @@ describe("issue execution policy transitions", () => {
         },
         policy,
         previousPolicy: policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: coderAgentId },
       });
@@ -2040,7 +2040,7 @@ describe("issue execution policy transitions", () => {
       expect(() =>
         applyIssueExecutionPolicyTransition({
           issue: {
-            status: "in_review",
+            status: "ready_for_review",
             assigneeAgentId: coderAgentId,
             assigneeUserId: null,
             executionPolicy: null,
@@ -2068,7 +2068,7 @@ describe("review round circuit breaker", () => {
 
   function reviewPendingIssue(overrides: Record<string, unknown> = {}, stateOverrides: Record<string, unknown> = {}) {
     return {
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: qaAgentId,
       assigneeUserId: null,
       responsibleUserId: boardUserId,
@@ -2130,13 +2130,13 @@ describe("review round circuit breaker", () => {
         },
       },
       policy,
-      requestedStatus: "done",
+      requestedStatus: "complete",
       requestedAssigneePatch: {},
       actor: { agentId: coderAgentId },
       commentBody: "Addressed round two",
     });
 
-    expect(result.patch.status).toBe("todo");
+    expect(result.patch.status).toBe("up_next");
     expect(result.patch.executionState).toMatchObject({
       status: "pending",
       changesRequestedCount: 2,
@@ -2178,7 +2178,7 @@ describe("review round circuit breaker", () => {
         executionState:{status:"changes_requested",returnAssignee:{type:"agent",agentId:coderAgentId},changesRequestedCount:round}});
       expect(changes.patch.assigneeAgentId).toBeUndefined();
       issue={...issue,...changes.patch};
-      const resubmitted=applyIssueExecutionPolicyTransition({issue,policy:uncapped,requestedStatus:"done",
+      const resubmitted=applyIssueExecutionPolicyTransition({issue,policy:uncapped,requestedStatus:"complete",
         requestedAssigneePatch:{},actor:{agentId:coderAgentId},commentBody:`Completed revision ${round}`});
       expect(resubmitted.patch.executionState).toMatchObject({status:"pending",currentParticipant:{type:"agent",agentId:qaAgentId},changesRequestedCount:round});
       issue={...issue,...resubmitted.patch};
@@ -2209,7 +2209,7 @@ describe("review round circuit breaker", () => {
       { currentParticipant: { type: "user", userId: boardUserId }, changesRequestedCount: 1 },
     );
     expect(() => applyIssueExecutionPolicyTransition({
-      issue, policy, requestedStatus: "done", requestedAssigneePatch: {},
+      issue, policy, requestedStatus: "complete", requestedAssigneePatch: {},
       actor: { agentId: qaAgentId }, commentBody: "Attempted agent approval",
     })).toThrow("Only the escalated reviewer can advance the current execution stage");
   });
@@ -2225,7 +2225,7 @@ describe("review round circuit breaker", () => {
           },
         ),
         policy,
-        requestedStatus: "done",
+        requestedStatus: "complete",
         requestedAssigneePatch: {},
         actor: { agentId: qaAgentId },
         commentBody: "Agent trying to close it anyway",
@@ -2250,10 +2250,10 @@ describe("review round circuit breaker", () => {
     ).toThrow("Only the escalated reviewer can advance the current execution stage");
   });
 
-  it("re-asserts the hold when the visible status drifted away from in_review", () => {
+  it("re-asserts the hold when the visible status drifted away from ready_for_review", () => {
     const result = applyIssueExecutionPolicyTransition({
       issue: reviewPendingIssue(
-        // The visible status drifted away from in_review (e.g. an unrelated
+        // The visible status drifted away from ready_for_review (e.g. an unrelated
         // repair path) while the state still records the escalated human as
         // participant. The owner is untouched; only status needs reasserting.
         { status: "in_progress" },
@@ -2267,7 +2267,7 @@ describe("review round circuit breaker", () => {
       actor: { agentId: coderAgentId },
     });
 
-    expect(result.patch.status).toBe("in_review");
+    expect(result.patch.status).toBe("ready_for_review");
     expect(result.patch.assigneeAgentId).toBeUndefined();
     expect(result.patch.assigneeUserId).toBeUndefined();
     expect(result.patch.executionState).toMatchObject({
@@ -2312,7 +2312,7 @@ describe("review round circuit breaker", () => {
         },
       ),
       policy,
-      requestedStatus: "done",
+      requestedStatus: "complete",
       requestedAssigneePatch: {},
       actor: { userId: boardUserId },
       commentBody: "Good enough — shipping",
@@ -2353,7 +2353,7 @@ describe("review round circuit breaker", () => {
 
     const result = applyIssueExecutionPolicyTransition({
       issue: {
-        status: "in_review",
+        status: "ready_for_review",
         assigneeAgentId: qaAgentId,
         assigneeUserId: null,
         responsibleUserId: boardUserId,
@@ -2388,14 +2388,14 @@ describe("review round circuit breaker", () => {
 });
 
 describe("internal agent review uses execution state", () => {
-  it.each(["todo", "in_progress", "blocked"])("retains pending reviewer on an unchanged %s update and can approve", status => {
+  it.each(["up_next", "in_progress", "blocked"])("retains pending reviewer on an unchanged %s update and can approve", status => {
     const policy = twoStagePolicy();
     const pending = applyIssueExecutionPolicyTransition({ issue: { status: "in_progress", assigneeAgentId: coderAgentId }, policy,
-      requestedStatus: "done", requestedAssigneePatch: {}, actor: { agentId: coderAgentId }, commentBody: "Implemented" });
+      requestedStatus: "complete", requestedAssigneePatch: {}, actor: { agentId: coderAgentId }, commentBody: "Implemented" });
     const issue = { status, assigneeAgentId: qaAgentId, executionState: pending.patch.executionState };
     expect(applyIssueExecutionPolicyTransition({ issue, policy, requestedStatus: status, requestedAssigneePatch: {}, actor: { agentId: qaAgentId } }).patch).toEqual({});
-    const approved = applyIssueExecutionPolicyTransition({ issue, policy, requestedStatus: "done", requestedAssigneePatch: {}, actor: { agentId: qaAgentId }, commentBody: "Verified" });
-    expect(approved.patch).toMatchObject({ status: "in_review", executionState: { currentParticipant: { type: "user", userId: ctoUserId } } });
+    const approved = applyIssueExecutionPolicyTransition({ issue, policy, requestedStatus: "complete", requestedAssigneePatch: {}, actor: { agentId: qaAgentId }, commentBody: "Verified" });
+    expect(approved.patch).toMatchObject({ status: "ready_for_review", executionState: { currentParticipant: { type: "user", userId: ctoUserId } } });
     expect(approved.patch.assigneeUserId).toBeUndefined();
     expect(approved.decision?.outcome).toBe("approved");
   });
@@ -2403,8 +2403,8 @@ describe("internal agent review uses execution state", () => {
 
 it("preserves a scheduled monitor through normalized pending agent review", () => {
   const policy = { ...twoStagePolicy(), monitor: { nextCheckAt: new Date(Date.now() + 60_000).toISOString(), notes: "Await review", scheduledBy: "board" as const } };
-  const pending = applyIssueExecutionPolicyTransition({ issue: { status: "in_progress", assigneeAgentId: coderAgentId }, policy, requestedStatus: "done", requestedAssigneePatch: {}, actor: { agentId: coderAgentId }, commentBody: "Implemented" });
-  expect(pending.patch.status).toBe("todo");
+  const pending = applyIssueExecutionPolicyTransition({ issue: { status: "in_progress", assigneeAgentId: coderAgentId }, policy, requestedStatus: "complete", requestedAssigneePatch: {}, actor: { agentId: coderAgentId }, commentBody: "Implemented" });
+  expect(pending.patch.status).toBe("up_next");
   expect(pending.patch.executionState).toMatchObject({ status: "pending", monitor: { status: "scheduled" } });
   const result = applyIssueExecutionPolicyTransition({ issue: { status: "blocked", assigneeAgentId: qaAgentId, executionState: pending.patch.executionState, executionPolicy: policy }, policy, requestedStatus: "blocked", requestedAssigneePatch: {}, actor: { agentId: qaAgentId } });
   expect(result.patch.executionState).not.toMatchObject({ monitor: { status: "cleared" } });

@@ -55,7 +55,7 @@ async function main() {
       body: JSON.stringify({ caseId: workflow.id, taskId: workflow.workIssueId, phase: workflow.phase,
         handoffVersion: workflow.handoffVersion, fields: workflow.fields, runId: process.env.PAPERCLIP_RUN_ID }) });
     const completed = await fetch(base + '/api/issues/' + workflow.workIssueId, { method: 'PATCH', headers,
-      body: JSON.stringify({ status: "done", comment: 'Verified the assembled process handoff fixture.' }) });
+      body: JSON.stringify({ status: "complete", comment: 'Verified the assembled process handoff fixture.' }) });
     if (!completed.ok) throw new Error('completion failed ' + completed.status + ': ' + await completed.text());
   }
 }
@@ -208,7 +208,7 @@ describe("case handoff through actual legacy process and HTTP boundaries", () =>
     expect(await db.select().from(issues).where(eq(issues.companyId, companyId))).toHaveLength(1);
     expect(await db.select().from(heartbeatRuns).where(and(eq(heartbeatRuns.companyId, companyId), eq(heartbeatRuns.agentId, triage)))).toHaveLength(2);
     expect(await db.select().from(agentWakeupRequests).where(and(eq(agentWakeupRequests.companyId, companyId), eq(agentWakeupRequests.id, outgoing.wakeupRequestId), eq(agentWakeupRequests.reason, "case_handoff")))).toHaveLength(1);
-    expect((await db.select().from(issues).where(eq(issues.id, initial.taskId)))[0]!.status).toBe("done");
+    expect((await db.select().from(issues).where(eq(issues.id, initial.taskId)))[0]!.status).toBe("complete");
     expect(await db.select().from(issueThreadInteractions).where(and(
       eq(issueThreadInteractions.issueId, initial.taskId), eq(issueThreadInteractions.status, "pending"),
       sql`${issueThreadInteractions.idempotencyKey} like 'task-acceptance:%'`,

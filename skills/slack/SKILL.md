@@ -88,5 +88,5 @@ Do not leave the result only on the Paperclip task. When the user must review a
 plan, approve an action, or review a result, save the artifact and create the
 required review interaction through the normal Paperclip workflow. Tell the user
 what needs review and what action to take in the same Slack conversation. A saved
-plan or an `in_review` status alone is not a review request. Keep approval gates
+plan or an `ready_for_review` status alone is not a review request. Keep approval gates
 in place and do not claim delivery without a successful receipt.

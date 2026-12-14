@@ -149,8 +149,8 @@ export function resolveNativeReconciliationStatus(input: {
     }
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-      statusAction: "done",
-      toStatus: "done",
+      statusAction: "complete",
+      toStatus: "complete",
       reasonCode: "decision_superseded_by_new_evidence",
       unblockDescriptor: null,
       effects: [{ kind: "release_checkout" }],
@@ -164,8 +164,8 @@ export function resolveNativeReconciliationStatus(input: {
   if (input.facts.workspaceOperationPending) {
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-      statusAction: "done",
-      toStatus: "done",
+      statusAction: "complete",
+      toStatus: "complete",
       reasonCode: "completion_contract_satisfied",
       unblockDescriptor: null,
       effects: [{ kind: "resume_workspace_operation" }, { kind: "release_checkout" }],
@@ -174,8 +174,8 @@ export function resolveNativeReconciliationStatus(input: {
   if (input.facts.canonicalReplay) {
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-      statusAction: "done",
-      toStatus: "done",
+      statusAction: "complete",
+      toStatus: "complete",
       reasonCode: "completion_contract_satisfied",
       unblockDescriptor: null,
       effects: [{ kind: "release_checkout" }],
@@ -393,7 +393,7 @@ export async function claimNativeSessionResumptions(input: {
       const [issue] = await tx.select().from(issues).where(and(
         eq(issues.companyId, candidate.companyId), eq(issues.id, candidate.issueId),
       )).for("update").limit(1);
-      if (!issue || !["todo", "in_progress", "in_review"].includes(issue.status)) return false;
+      if (!issue || !["up_next", "in_progress", "ready_for_review"].includes(issue.status)) return false;
       const [coordinator] = await tx.select().from(nativeRunFinalizations).where(and(
         eq(nativeRunFinalizations.companyId, candidate.companyId), eq(nativeRunFinalizations.runId, candidate.runId),
         eq(nativeRunFinalizations.issueId, issue.id),
@@ -994,7 +994,7 @@ async function reconcileNativeFinalizationsPass(
               facts: { ...facts, hasPendingChildCompletion },
               priorIssueStatus: row.issueStatus as NativeAuthoritativeIssueStatus, agentId: row.agentId,
             });
-        const completion = currentIssue && proposedDecision.statusAction === "done" &&
+        const completion = currentIssue && proposedDecision.statusAction === "complete" &&
           !readNativeReviewAssignmentContext(row.contextSnapshot)
           ? await checkNativeTaskCompletion({
               db, issue: currentIssue, run: row, runId: row.runId, decision: proposedDecision,
@@ -1015,7 +1015,7 @@ async function reconcileNativeFinalizationsPass(
             priorDecisionId: row.issueDecisionId,
             decision,
             requireCompletedTaskWorkForAgent: completion.completionAgentId,
-            requireNoPendingChildCompletion: proposedDecision.statusAction === "done" ? childCompletionRecipient : undefined,
+            requireNoPendingChildCompletion: proposedDecision.statusAction === "complete" ? childCompletionRecipient : undefined,
             supersedesCommittedDecisionId: row.coordinatorPhase === "committed"
               ? row.decisionId ?? undefined
               : undefined,

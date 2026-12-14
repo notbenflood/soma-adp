@@ -54,7 +54,7 @@ describe("issue graph liveness classifier", () => {
           id: blockerId,
           identifier: "PAP-1704",
           title: "Missing unblock work",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: null,
         }),
       ],
@@ -91,7 +91,7 @@ describe("issue graph liveness classifier", () => {
           id: blockerId,
           identifier: "PAP-1704",
           title: "Missing unblock work",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: null,
           createdByAgentId: null,
         }),
@@ -136,7 +136,7 @@ describe("issue graph liveness classifier", () => {
           id: blockerId,
           identifier: "PAP-1704",
           title: "Live unblock work",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: "blocker-agent",
         }),
       ],
@@ -152,7 +152,7 @@ describe("issue graph liveness classifier", () => {
     expect(findings).toEqual([]);
   });
 
-  it("detects an assigned backlog blocker leaf with no action path", () => {
+  it("detects an assigned inbox blocker leaf with no action path", () => {
     const findings = classifyIssueGraphLiveness({
       issues: [
         issue(),
@@ -160,7 +160,7 @@ describe("issue graph liveness classifier", () => {
           id: blockerId,
           identifier: "PAP-1704",
           title: "Parked assigned unblock work",
-          status: "backlog",
+          status: "inbox",
           assigneeAgentId: "blocker-agent",
         }),
       ],
@@ -181,18 +181,18 @@ describe("issue graph liveness classifier", () => {
       recommendedOwnerAgentId: "blocker-agent",
       dependencyPath: [
         expect.objectContaining({ issueId: blockedId }),
-        expect.objectContaining({ issueId: blockerId, status: "backlog" }),
+        expect.objectContaining({ issueId: blockerId, status: "inbox" }),
       ],
       incidentKey: `harness_liveness:${companyId}:${blockedId}:blocked_by_assigned_backlog_issue:${blockerId}`,
     });
   });
 
-  it("does not flag an assigned backlog blocker that has an explicit waiting path", () => {
+  it("does not flag an assigned inbox blocker that has an explicit waiting path", () => {
     const backlogBlocker = issue({
       id: blockerId,
       identifier: "PAP-1704",
       title: "Explicitly parked unblock work",
-      status: "backlog",
+      status: "inbox",
       assigneeAgentId: "blocker-agent",
     });
     const baseInput = {
@@ -215,7 +215,7 @@ describe("issue graph liveness classifier", () => {
     })).toEqual([]);
     expect(classifyIssueGraphLiveness({
       ...baseInput,
-      openRecoveryIssues: [{ companyId, issueId: blockerId, status: "todo" }],
+      openRecoveryIssues: [{ companyId, issueId: blockerId, status: "up_next" }],
     })).toEqual([]);
   });
 
@@ -227,7 +227,7 @@ describe("issue graph liveness classifier", () => {
           id: blockerId,
           identifier: "PAP-1704",
           title: "Unassigned but already running",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: null,
         }),
       ],
@@ -263,7 +263,7 @@ describe("issue graph liveness classifier", () => {
           id: blockerId,
           identifier: "PAP-1704",
           title: "Paused unblock work",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: "blocker-agent",
         }),
       ],
@@ -273,10 +273,10 @@ describe("issue graph liveness classifier", () => {
     expect(paused[0]?.state).toBe("blocked_by_uninvokable_assignee");
   });
 
-  it("detects a cancelled blocker on an assigned todo source", () => {
+  it("detects a cancelled blocker on an assigned up_next source", () => {
     const findings = classifyIssueGraphLiveness({
       issues: [
-        issue({ status: "todo" }),
+        issue({ status: "up_next" }),
         issue({
           id: blockerId,
           identifier: "PAP-1704",
@@ -300,7 +300,7 @@ describe("issue graph liveness classifier", () => {
   it("prefers the blocker finding for an in-review source with a cancelled blocker", () => {
     const findings = classifyIssueGraphLiveness({
       issues: [
-        issue({ status: "in_review" }),
+        issue({ status: "ready_for_review" }),
         issue({
           id: blockerId,
           identifier: "PAP-1704",
@@ -325,7 +325,7 @@ describe("issue graph liveness classifier", () => {
           id: blockerId,
           identifier: "PAP-1704",
           title: "Invalid tree unblock work",
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: "qa-2",
         }),
       ],
@@ -347,11 +347,11 @@ describe("issue graph liveness classifier", () => {
     });
   });
 
-  it("detects invalid in_review execution participant", () => {
+  it("detects invalid ready_for_review execution participant", () => {
     const findings = classifyIssueGraphLiveness({
       issues: [
         issue({
-          status: "in_review",
+          status: "ready_for_review",
           executionState: {
             status: "pending",
             currentStageId: "stage-1",
@@ -376,7 +376,7 @@ describe("issue graph liveness classifier", () => {
     });
   });
 
-  it("detects the PAP-2239-style blocked chain at the first stalled in_review leaf without duplicate findings", () => {
+  it("detects the PAP-2239-style blocked chain at the first stalled ready_for_review leaf without duplicate findings", () => {
     const phaseIssueId = "phase-issue-1";
     const reviewLeafId = "review-leaf-1";
 
@@ -399,7 +399,7 @@ describe("issue graph liveness classifier", () => {
           id: reviewLeafId,
           identifier: "PAP-2279",
           title: "Screenshot acceptance review",
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: coderId,
           executionState: null,
         }),
@@ -436,7 +436,7 @@ describe("issue graph liveness classifier", () => {
           id: reviewIssueId,
           identifier: "PAP-2279",
           title: "Screenshot acceptance review",
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: coderId,
           executionState: null,
         }),
@@ -459,13 +459,13 @@ describe("issue graph liveness classifier", () => {
     ]);
   });
 
-  it("does not flag healthy in_review issues with an explicit action path", () => {
+  it("does not flag healthy ready_for_review issues with an explicit action path", () => {
     const reviewIssueId = "review-1";
     const baseReviewIssue = issue({
       id: reviewIssueId,
       identifier: "PAP-2279",
       title: "Screenshot acceptance review",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: coderId,
       executionState: null,
     });
@@ -518,7 +518,7 @@ describe("issue graph liveness classifier", () => {
       {
         name: "open recovery issue",
         issue: baseReviewIssue,
-        openRecoveryIssues: [{ companyId, issueId: reviewIssueId, status: "todo" }],
+        openRecoveryIssues: [{ companyId, issueId: reviewIssueId, status: "up_next" }],
       },
     ];
 
@@ -547,7 +547,7 @@ describe("issue graph liveness classifier", () => {
           id: reviewIssueId,
           identifier: "PAP-2279",
           title: "Screenshot acceptance review",
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: coderId,
           executionState: {
             status: "changes_requested",
@@ -566,7 +566,7 @@ describe("issue graph liveness classifier", () => {
     });
   });
 
-  it("still flags a stalled in_review issue when its blocker has an active run", () => {
+  it("still flags a stalled ready_for_review issue when its blocker has an active run", () => {
     const reviewIssueId = "review-1";
     const activeBlockerId = "active-blocker-1";
 
@@ -576,7 +576,7 @@ describe("issue graph liveness classifier", () => {
           id: reviewIssueId,
           identifier: "PAP-2279",
           title: "Screenshot acceptance review",
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: coderId,
           executionState: null,
         }),
@@ -601,7 +601,7 @@ describe("issue graph liveness classifier", () => {
     });
   });
 
-  it("ignores cross-company waiting paths for stalled in_review issues", () => {
+  it("ignores cross-company waiting paths for stalled ready_for_review issues", () => {
     const reviewIssueId = "review-1";
 
     const findings = classifyIssueGraphLiveness({
@@ -610,7 +610,7 @@ describe("issue graph liveness classifier", () => {
           id: reviewIssueId,
           identifier: "PAP-2279",
           title: "Screenshot acceptance review",
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: coderId,
           executionState: null,
         }),
@@ -618,7 +618,7 @@ describe("issue graph liveness classifier", () => {
       relations: [],
       agents: [agent(), manager],
       pendingInteractions: [{ companyId: "other-company", issueId: reviewIssueId, status: "pending" }],
-      openRecoveryIssues: [{ companyId: "other-company", issueId: reviewIssueId, status: "todo" }],
+      openRecoveryIssues: [{ companyId: "other-company", issueId: reviewIssueId, status: "up_next" }],
     });
 
     expect(findings).toHaveLength(1);

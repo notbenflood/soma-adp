@@ -61,7 +61,7 @@ export async function isCurrentManagerTaskWake(
       eq(issues.companyId, companyId),
       eq(issues.id, sourceIssueId),
       eq(issues.statusVersion, version),
-      eq(issues.status, kind === "review" ? "in_review" : kind === "blocked" ? "blocked" : "in_progress"),
+      eq(issues.status, kind === "review" ? "ready_for_review" : kind === "blocked" ? "blocked" : "in_progress"),
     )).limit(1);
   if (!reference) return false;
   const parent = await getManagedTaskParent(db, reference.issue);
@@ -71,6 +71,6 @@ export async function isCurrentManagerTaskWake(
   }
   return parent.id === issueId && parent.assigneeAgentId === agentId &&
     (parent.ownerRole === "manager" || parent.ownerRole === "ceo") &&
-    !["backlog", "done", "cancelled", "failed"].includes(parent.status) &&
+    !["inbox", "complete", "cancelled", "failed"].includes(parent.status) &&
     (kind === "blocked" || reference.activityAgentId === reference.issue.assigneeAgentId);
 }

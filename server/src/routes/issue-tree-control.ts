@@ -26,7 +26,7 @@ import { assertBoard, getAccessibleResource, getActorInfo } from "./authz.js";
 import type { PluginWorkerManager } from "../services/plugin-worker-manager.js";
 
 const TREE_RUN_CANCELLATION_RESPONSE_WAIT_MS = 1_000;
-const RESUME_EXECUTABLE_STATUSES = ["todo", "in_progress", "in_review"];
+const RESUME_EXECUTABLE_STATUSES = ["up_next", "in_progress", "ready_for_review"];
 
 function errorToMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
@@ -78,7 +78,7 @@ export function issueTreeControlRoutes(
         parentIssueId: issue.parentId ?? null,
         assigneeAgentId: issue.assigneeAgentId ?? null,
         assigneeUserId: issue.assigneeUserId ?? null,
-        status: issue.status ?? "backlog",
+        status: issue.status ?? "inbox",
       },
     });
     if (decision.allowed) return true;

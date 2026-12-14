@@ -440,7 +440,7 @@ export async function preparePluginWorkspace(
       .where(eq(executionWorkspaces.id, workspace.id));
     if (
       !current ||
-      !["active", "idle", "in_review"].includes(current.status) ||
+      !["active", "idle", "ready_for_review"].includes(current.status) ||
       current.metadata?.workspaceProviderRetired === true ||
       current.metadata?.workspaceProviderRemoval ||
       current.providerRef !== workspace.providerRef ||

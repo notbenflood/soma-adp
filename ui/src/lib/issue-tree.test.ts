@@ -13,7 +13,7 @@ function makeIssue(id: string, parentId: string | null = null): Issue {
     parentId,
     title: `Issue ${id}`,
     description: null,
-    status: "todo",
+    status: "up_next",
     workMode: "standard",
     priority: "medium",
     reviewPolicy: null,

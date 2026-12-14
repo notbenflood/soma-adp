@@ -20,7 +20,7 @@ function recording(paths: QuestionPath[] = ["provider", "semantic"]) {
   const snap = (phase: string, documents: Row[] = []) => {
     const active = runs.find(r => r.status === "running");
     points.push(structuredClone({ phase, issue: { id: "task", companyId: "company", assigneeAgentId: "agent",
-      status: phase === "final" ? "done" : active ? "in_progress" : "in_review" },
+      status: phase === "final" ? "complete" : active ? "in_progress" : "ready_for_review" },
       lifecycle: { executionRunId: active?.id ?? null, scheduledRetry: null, activeRecoveryAction: null, monitorNextCheckAt: null },
       runs, interactions: cards, children: [], attachments: [], comments: [], documents }));
   };

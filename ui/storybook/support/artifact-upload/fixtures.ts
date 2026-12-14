@@ -6,7 +6,7 @@ import { createIssue, storybookAgents } from "../../fixtures/paperclipData";
 
 export const issue = createIssue({
   id: "artifact-upload-placeholder", identifier: "PAP-214", issueNumber: 214,
-  title: "Instance sleep — engineering handoff", status: "backlog",
+  title: "Instance sleep — engineering handoff", status: "inbox",
   assigneeAgentId: null, assigneeUserId: null, executionRunId: null,
   checkoutRunId: null, executionLockedAt: null, currentExecutionWorkspace: null,
   executionWorkspaceId: null, documentSummaries: [], workProducts: [],

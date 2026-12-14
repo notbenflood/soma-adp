@@ -76,18 +76,18 @@ describe("classifyRecoveryHandoff", () => {
     ownerAgentId: "manager",
     returnOwnerAgentId: "coder",
     finalAssigneeAgentId: "coder",
-    finalIssueStatus: "done",
+    finalIssueStatus: "complete",
   };
 
   it("marks a manager who kept and completed the work as owner_completed", () => {
     expect(
-      classifyRecoveryHandoff({ ...base, finalAssigneeAgentId: "manager", finalIssueStatus: "done" }),
+      classifyRecoveryHandoff({ ...base, finalAssigneeAgentId: "manager", finalIssueStatus: "complete" }),
     ).toBe("owner_completed");
   });
 
   it("does not treat in-review work as a completed owner handoff", () => {
     expect(
-      classifyRecoveryHandoff({ ...base, finalAssigneeAgentId: "manager", finalIssueStatus: "in_review" }),
+      classifyRecoveryHandoff({ ...base, finalAssigneeAgentId: "manager", finalIssueStatus: "ready_for_review" }),
     ).toBe("other");
   });
 
@@ -248,7 +248,7 @@ describeEmbeddedPostgres("recovery observability report", () => {
         ownerAgentId: managerId,
         returnOwnerAgentId: coderId,
         finalAssigneeAgentId: managerId,
-        finalIssueStatus: "done",
+        finalIssueStatus: "complete",
       });
     }
     // Latest week: 1 recovery action against 100 runs => 1% (under threshold).
@@ -263,7 +263,7 @@ describeEmbeddedPostgres("recovery observability report", () => {
       ownerAgentId: coderId,
       returnOwnerAgentId: coderId,
       finalAssigneeAgentId: coderId,
-      finalIssueStatus: "done",
+      finalIssueStatus: "complete",
     });
 
     const report = await recoveryObservabilityService(db).report(companyId, {
@@ -297,7 +297,7 @@ describeEmbeddedPostgres("recovery observability report", () => {
         ownerAgentId: managerId,
         returnOwnerAgentId: coderId,
         finalAssigneeAgentId: managerId,
-        finalIssueStatus: "done",
+        finalIssueStatus: "complete",
       });
     }
     // One takeover handed back to the original assignee.
@@ -340,7 +340,7 @@ describeEmbeddedPostgres("recovery observability report", () => {
       ownerAgentId: coderId,
       returnOwnerAgentId: coderId,
       finalAssigneeAgentId: coderId,
-      finalIssueStatus: "done",
+      finalIssueStatus: "complete",
     });
     // Escalated actions are still active, but they need their own routing counter.
     await seedRecoveryAction({

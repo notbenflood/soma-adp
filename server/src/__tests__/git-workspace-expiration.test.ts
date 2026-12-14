@@ -61,7 +61,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
     const commitA = git(source, "rev-parse", "HEAD");
     git(location, "clone", "--bare", source, remote); git(source, "remote", "add", "origin", remote);
     await db.insert(companies).values({ id: companyId, name: "Git expiration fixture", issuePrefix: `GC${companyId.slice(0, 6)}` });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Finished task", status: "done", completedAt: new Date(Date.now() - 48 * 3_600_000) });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Finished task", status: "complete", completedAt: new Date(Date.now() - 48 * 3_600_000) });
     const repoUrl = pathToFileURL(remote).href;
     const projectId = withProject ? randomUUID() : null;
     if (projectId) await db.insert(projects).values({ id: projectId, companyId, name: "Fixture project" });
@@ -668,7 +668,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
     git(f.cwd, "add", "."); git(f.cwd, "commit", "-m", "Second task cycle");
     git(f.cwd, "push", "origin", "HEAD:refs/heads/continued");
     const continued = git(f.cwd, "rev-parse", "HEAD");
-    await db.update(issues).set({ status: "done", completedAt: new Date(Date.now() - 48 * 3_600_000) }).where(eq(issues.id, f.issueId));
+    await db.update(issues).set({ status: "complete", completedAt: new Date(Date.now() - 48 * 3_600_000) }).where(eq(issues.id, f.issueId));
     expect((await worker.sweepTerminalWorkspaces()).archived).toBe(1);
     expect((await f.row()).metadata?.gitCacheRestoration).toMatchObject({ commit: continued });
     expect(await f.reopen()).toMatchObject({ ok: true, reopened: true });

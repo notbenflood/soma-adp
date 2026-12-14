@@ -21,7 +21,7 @@ export function GitHubAgentTrustWarning({
   return (
     <div
       role="alert"
-      className="space-y-2 rounded-lg border border-(--status-task-todo)/30 bg-(--status-task-todo)/10 p-4 text-sm"
+      className="space-y-2 rounded-lg border border-(--status-task-up_next)/30 bg-(--status-task-up_next)/10 p-4 text-sm"
     >
       <p className="flex items-center gap-2 font-medium">
         <AlertTriangle className="size-4 shrink-0" />

@@ -38,7 +38,7 @@ export async function runAutomaticRepositoryFlow(input: {
     runs = (await Promise.all(listed.map(row => api.get<Row>(`/api/heartbeat-runs/${row.id}`))))
       .filter(row => row.agentId === fixtures.agent.id && [row.nativeIssueId, row.issueId, row.contextSnapshot?.issueId, row.contextSnapshot?.taskId].includes(issue!.id))
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || a.id.localeCompare(b.id));
-    observation.issueDone = issue.status === "done";
+    observation.issueDone = issue.status === "complete";
     observation.runCount = runs.length;
     observation.successfulCommittedRuns = runs.filter(run => run.runtimeMode === "native" && run.status === "succeeded" &&
       run.nativePhase === "committed" && run.resultJson?.finalizationPhase === "committed").length;

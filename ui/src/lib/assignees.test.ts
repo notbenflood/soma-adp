@@ -126,7 +126,7 @@ describe("assignment history suggestions", () => {
       { ...invalid, action: "issue.comment_added" },
       assignment("other-user", "2026-02-01", { assigneeUserId: "someone-else" }),
       assignment("no-op", "2026-02-01", { _previous: { assigneeUserId: "me" } }),
-      assignment("resent", "2026-02-01", { _previous: { status: "todo" } }),
+      assignment("resent", "2026-02-01", { _previous: { status: "up_next" } }),
     ])).toBe("agent:assigner");
   });
 
@@ -161,7 +161,7 @@ it.each(["issue.created", "issue.child_created"])("uses a REST %s receipt assign
     id: "creation", companyId: "company", entityType: "issue", entityId: "task",
     agentId: "creator", runId: null, actorType: "agent", actorId: "creator", action,
     createdAt: new Date("2026-02-01"),
-    details: { title: "Task", identifier: "PAP-1", status: "todo", assigneeAgentId: null, assigneeUserId: "me" },
+    details: { title: "Task", identifier: "PAP-1", status: "up_next", assigneeAgentId: null, assigneeUserId: "me" },
   };
   expect(suggestedCommentAssigneeValue({ assigneeUserId: "me" }, [{ authorAgentId: "commenter" }], "me", undefined, [event])).toBe("agent:creator");
   expect(suggestedCommentAssigneeValue({ assigneeUserId: "other" }, [], "other", undefined, [event])).toBe("");

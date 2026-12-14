@@ -611,12 +611,12 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     expect(enqueueWakeup).not.toHaveBeenCalled();
   });
 
-  it.each(["done", "cancelled", "returned_to_todo"] as const)(
+  it.each(["complete", "cancelled", "returned_to_todo"] as const)(
     "preserves a concurrent %s decision when stale stranded recovery waits for the issue lock",
     async (decision) => {
       const { companyId, coderId, sourceIssue } = await seedCompany();
       const issuesSvc = issueService(db);
-      const observed = (await issuesSvc.update(sourceIssue.id, { status: "todo" }))!;
+      const observed = (await issuesSvc.update(sourceIssue.id, { status: "up_next" }))!;
       await db.update(agents).set({ status: "paused" }).where(eq(agents.id, coderId));
       const enqueueWakeup = vi.fn(async () => null);
       const recovery = recoveryService(db, { enqueueWakeup });
@@ -635,14 +635,14 @@ describeEmbeddedPostgres("issue recovery actions", () => {
         await gate;
         if (decision === "returned_to_todo") {
           await issuesSvc.update(observed.id, { status: "in_progress" }, tx);
-          return issuesSvc.update(observed.id, { status: "todo" }, tx);
+          return issuesSvc.update(observed.id, { status: "up_next" }, tx);
         }
         return issuesSvc.update(observed.id, { status: decision }, tx);
       });
       await locked;
       const escalation = recovery.escalateStrandedAssignedIssue({
         issue: observed,
-        previousStatus: "todo",
+        previousStatus: "up_next",
         latestRun: null,
         comment: "The original assignee is not invokable.",
       });
@@ -669,7 +669,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       const [saved] = await db.select().from(issues).where(eq(issues.id, observed.id));
       expect(winner).toMatchObject(saved!);
       expect(saved).toMatchObject({
-        status: decision === "done" || decision === "cancelled" ? decision : "todo",
+        status: decision === "complete" || decision === "cancelled" ? decision : "up_next",
         assigneeAgentId: coderId,
       });
       expect(await db.select().from(issueRecoveryActions)
@@ -686,7 +686,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
 
   it("escalates an unchanged paused-assignee snapshot and publishes its committed notice", async () => {
     const { companyId, coderId, sourceIssue } = await seedCompany();
-    const observed = (await issueService(db).update(sourceIssue.id, { status: "todo" }))!;
+    const observed = (await issueService(db).update(sourceIssue.id, { status: "up_next" }))!;
     await db.update(agents).set({ status: "paused" }).where(eq(agents.id, coderId));
     const enqueueWakeup = vi.fn(async () => null);
     const result = await recoveryService(db, { enqueueWakeup }).reconcileStrandedAssignedIssues();
@@ -741,7 +741,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       executionRunId: observed!.executionRunId,
       checkoutRunId: observed!.checkoutRunId,
     });
-    else expect(pending).toMatchObject({ status: "todo", assigneeAgentId: coderId });
+    else expect(pending).toMatchObject({ status: "up_next", assigneeAgentId: coderId });
     const comments = await db.select().from(issueComments).where(eq(issueComments.issueId, pending!.id));
     const activities = await db.select().from(activityLog).where(eq(activityLog.companyId, companyId)).orderBy(activityLog.id);
     const enqueueWakeup = vi.fn(async () => null);
@@ -749,7 +749,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     // A fresh issue snapshot alone cannot identify the ledger's successor.
     // The locked mutation boundary must consult the accepted handoff too.
     expect(await recovery.escalateStrandedAssignedIssue({
-      issue: pending!, previousStatus: state === "awaiting_release" ? "in_progress" : "todo", latestRun: null,
+      issue: pending!, previousStatus: state === "awaiting_release" ? "in_progress" : "up_next", latestRun: null,
       comment: "The original assignee is not invokable.",
     })).toBeNull();
     expect(await recovery.reconcileStrandedAssignedIssues()).toMatchObject({ escalated: 0, issueIds: [] });
@@ -1182,9 +1182,9 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     });
   });
 
-  it("skips provider-quota monitor scheduling for todo issues without aborting reconciliation", async () => {
+  it("skips provider-quota monitor scheduling for up_next issues without aborting reconciliation", async () => {
     const { companyId, coderId, sourceIssueId } = await seedCompany();
-    await db.update(issues).set({ status: "todo" }).where(eq(issues.id, sourceIssueId));
+    await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, sourceIssueId));
     const runId = randomUUID();
     await db.insert(heartbeatRuns).values({
       id: runId,
@@ -1207,7 +1207,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     expect(result).toMatchObject({ providerQuotaMonitored: 0, skipped: 1 });
     const [updatedIssue] = await db.select().from(issues).where(eq(issues.id, sourceIssueId));
     expect(updatedIssue).toMatchObject({
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: coderId,
       monitorNextCheckAt: null,
     });
@@ -1219,7 +1219,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
 
   it("does not create takeover recovery when a quota monitor cannot be scheduled", async () => {
     const { companyId, coderId, sourceIssueId } = await seedCompany();
-    await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, sourceIssueId));
+    await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, sourceIssueId));
     const runId = randomUUID();
     await db.insert(heartbeatRuns).values({
       id: runId,
@@ -1242,7 +1242,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     expect(result).toMatchObject({ providerQuotaMonitored: 0, skipped: 1 });
     const [updatedIssue] = await db.select().from(issues).where(eq(issues.id, sourceIssueId));
     expect(updatedIssue).toMatchObject({
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: coderId,
       monitorNextCheckAt: null,
     });
@@ -1256,7 +1256,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     const { companyId, managerId, coderId, sourceIssueId } = await seedCompany();
     const stageId = randomUUID();
     await db.update(issues).set({
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: coderId,
       executionPolicy: {
         mode: "normal",
@@ -1311,7 +1311,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     expect(result).toMatchObject({ providerQuotaMonitored: 1, reviewParticipantRequeued: 0 });
     const [updatedIssue] = await db.select().from(issues).where(eq(issues.id, sourceIssueId));
     expect(updatedIssue).toMatchObject({
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: coderId,
       monitorNextCheckAt: expect.any(Date),
       monitorNotes: "Provider usage quota reached; retry the active review participant after the default recovery backoff.",
@@ -1322,11 +1322,11 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     expect(enqueueWakeup).not.toHaveBeenCalled();
   });
 
-  it("does not restamp an in_review quota monitor when the assignee has a newer terminal run", async () => {
+  it("does not restamp an ready_for_review quota monitor when the assignee has a newer terminal run", async () => {
     const { companyId, managerId, coderId, sourceIssueId } = await seedCompany();
     const stageId = randomUUID();
     await db.update(issues).set({
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: coderId,
       executionPolicy: {
         mode: "normal",
@@ -1413,7 +1413,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     const { companyId, managerId, coderId, sourceIssueId } = await seedCompany();
     const stageId = randomUUID();
     await db.update(issues).set({
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: coderId,
       executionPolicy: {
         mode: "normal",
@@ -1472,7 +1472,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     expect(result).toMatchObject({ providerQuotaMonitored: 0, reviewParticipantRequeued: 0, escalated: 1 });
     const [updatedIssue] = await db.select().from(issues).where(eq(issues.id, sourceIssueId));
     expect(updatedIssue).toMatchObject({
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: coderId,
       monitorNextCheckAt: null,
     });
@@ -1489,7 +1489,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     const { companyId, managerId, coderId, sourceIssueId } = await seedCompany();
     const stageId = randomUUID();
     await db.update(issues).set({
-      status: "in_review",
+      status: "ready_for_review",
       executionPolicy: {
         mode: "normal",
         commentRequired: true,
@@ -2058,14 +2058,14 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       evidence: { runId, automaticRecovery: { replay: "blocked", actionOutcome: "unknown" } },
     }).returning();
     const app = createApp();
-    const body = { actionId: action!.id, outcome: "restored", sourceIssueStatus: "todo",
+    const body = { actionId: action!.id, outcome: "restored", sourceIssueStatus: "up_next",
       executionReconciliation: { runId, providerStopped: true, actionOutcome: "not_performed",
         outcomeEvidence: "Provider receipts confirm the action was never submitted; the stopped process has no remaining effects." } };
     // A retry without new evidence cannot clear the hold or reopen the task.
     await request(app).post(`/api/issues/${sourceIssueId}/recovery-actions/resolve`).send({ ...body, executionReconciliation: undefined }).expect(200);
     expect((await db.select().from(issues).where(eq(issues.id, sourceIssueId)))[0]!.status).toBe("blocked");
     const resolved = await request(app).post(`/api/issues/${sourceIssueId}/recovery-actions/resolve`).send(body).expect(200);
-    expect(resolved.body.issue.status).toBe("todo");
+    expect(resolved.body.issue.status).toBe("up_next");
     const [recorded] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, action!.id));
     expect(recorded!.evidence).not.toHaveProperty("automaticRecovery");
     expect(recorded!.evidence).toMatchObject({ executionReconciliation: { runId }, continuationDelivery: "pending" });
@@ -2239,7 +2239,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
         if (changed === "status")
           await db
             .update(issues)
-            .set({ status: "done" })
+            .set({ status: "complete" })
             .where(eq(issues.id, sourceIssueId));
         if (changed === "decision")
           await db
@@ -2367,14 +2367,14 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       .send({
         actionId: action.id,
         outcome: "restored",
-        sourceIssueStatus: "done",
+        sourceIssueStatus: "complete",
         resolutionNote: "Operator confirmed the source issue is complete.",
       })
       .expect(200);
 
     expect(resolved.body.issue).toMatchObject({
       id: sourceIssueId,
-      status: "done",
+      status: "complete",
       activeRecoveryAction: null,
     });
     expect(resolved.body.recoveryAction).toMatchObject({
@@ -2421,7 +2421,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     }).returning();
     const wake = vi.fn(async () => null);
     const app = createApp(undefined, { recoveryActionEnqueueWakeup: wake });
-    const body = { actionId: action.id, outcome: "restored", sourceIssueStatus: "todo" };
+    const body = { actionId: action.id, outcome: "restored", sourceIssueStatus: "up_next" };
     const denied = await request(app).post(`/api/issues/${sourceIssueId}/recovery-actions/resolve`).send(body).expect(409);
     expect(denied.body.details?.code).toBe("disposition_recovery_interaction_pending");
     expect(wake).not.toHaveBeenCalled();
@@ -2450,15 +2450,15 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     });
     const wake = vi.fn(async () => null);
     const app = createApp(undefined, { recoveryActionEnqueueWakeup: wake });
-    const body = { actionId: action.id, outcome: "restored", sourceIssueStatus: "todo" };
+    const body = { actionId: action.id, outcome: "restored", sourceIssueStatus: "up_next" };
     const first = await request(app).post(`/api/issues/${sourceIssueId}/recovery-actions/resolve`).send(body).expect(200);
-    expect(first.body.issue).toMatchObject({ status: "todo", assigneeAgentId: coderId, activeRecoveryAction: null });
+    expect(first.body.issue).toMatchObject({ status: "up_next", assigneeAgentId: coderId, activeRecoveryAction: null });
     expect(first.body.recoveryAction).toMatchObject({ id: action.id, status: "resolved", outcome: "handed_back" });
     await request(app).post(`/api/issues/${sourceIssueId}/recovery-actions/resolve`).send(body).expect(200);
     expect(wake).toHaveBeenCalledTimes(1);
     const logs = await db.select().from(activityLog).where(eq(activityLog.entityId, sourceIssueId));
     expect(logs.filter(entry => entry.action === "issue.recovery_action_resolved")).toHaveLength(1);
-    expect((await db.select().from(issues).where(eq(issues.id, sourceIssueId)))[0]).toMatchObject({ status: "todo", assigneeAgentId: coderId });
+    expect((await db.select().from(issues).where(eq(issues.id, sourceIssueId)))[0]).toMatchObject({ status: "up_next", assigneeAgentId: coderId });
   });
 
   it("hands restored work back to the recorded return owner and records the outcome", async () => {
@@ -2491,14 +2491,14 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       .send({
         actionId: action.id,
         outcome: "restored",
-        sourceIssueStatus: "todo",
+        sourceIssueStatus: "up_next",
         resolutionNote: "Workspace repaired.",
       })
       .expect(200);
 
     expect(resolved.body.issue).toMatchObject({
       id: sourceIssueId,
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: coderId,
       activeRecoveryAction: null,
     });
@@ -2516,11 +2516,11 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     );
   });
 
-  it("does not enqueue a restored wake when todo status and assignee are unchanged", async () => {
+  it("does not enqueue a restored wake when up_next status and assignee are unchanged", async () => {
     const { companyId, managerId, coderId, sourceIssueId } = await seedCompany();
     await db
       .update(issues)
-      .set({ status: "todo", assigneeAgentId: coderId })
+      .set({ status: "up_next", assigneeAgentId: coderId })
       .where(eq(issues.id, sourceIssueId));
     const recoveryActionSvc = issueRecoveryActionService(db);
     const action = await recoveryActionSvc.upsertSourceScoped({
@@ -2546,7 +2546,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       .send({
         actionId: action.id,
         outcome: "restored",
-        sourceIssueStatus: "todo",
+        sourceIssueStatus: "up_next",
         resolutionNote: "Workspace was already restored.",
       })
       .expect(200);
@@ -2554,7 +2554,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     expect(enqueueRecoveryActionWakeup).not.toHaveBeenCalled();
   });
 
-  it("resolves an active recovery action by returning the source issue to todo", async () => {
+  it("resolves an active recovery action by returning the source issue to up_next", async () => {
     const { companyId, managerId, sourceIssueId } = await seedCompany({ assigneeAgentId: null, assigneeUserId: "board-user" });
     await db
       .update(issues)
@@ -2580,14 +2580,14 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       .send({
         actionId: action.id,
         outcome: "restored",
-        sourceIssueStatus: "todo",
+        sourceIssueStatus: "up_next",
         resolutionNote: "Try the source issue again.",
       })
       .expect(200);
 
     expect(resolved.body.issue).toMatchObject({
       id: sourceIssueId,
-      status: "todo",
+      status: "up_next",
       activeRecoveryAction: null,
     });
     expect(resolved.body.recoveryAction).toMatchObject({
@@ -2599,7 +2599,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     expect(await recoveryActionSvc.getActiveForIssue(companyId, sourceIssueId)).toBeNull();
   });
 
-  it("marks a recovery action stale when a blocked source issue is manually moved to todo", async () => {
+  it("marks a recovery action stale when a blocked source issue is manually moved to up_next", async () => {
     const { companyId, managerId, sourceIssueId } = await seedCompany({ assigneeAgentId: null, assigneeUserId: "board-user" });
     await db
       .update(issues)
@@ -2622,12 +2622,12 @@ describeEmbeddedPostgres("issue recovery actions", () => {
 
     const patched = await request(app)
       .patch(`/api/issues/${sourceIssueId}`)
-      .send({ status: "todo" })
+      .send({ status: "up_next" })
       .expect(200);
 
     expect(patched.body).toMatchObject({
       id: sourceIssueId,
-      status: "todo",
+      status: "up_next",
       activeRecoveryAction: null,
     });
 
@@ -2638,7 +2638,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     expect(actionRow).toMatchObject({
       status: "cancelled",
       outcome: "cancelled",
-      resolutionNote: "Recovery action became stale because the source issue was manually moved from blocked to todo.",
+      resolutionNote: "Recovery action became stale because the source issue was manually moved from blocked to up_next.",
     });
     expect(actionRow?.resolvedAt).toBeTruthy();
     expect(await recoveryActionSvc.getActiveForIssue(companyId, sourceIssueId)).toBeNull();
@@ -2674,14 +2674,14 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       nextAction: "Restore a live execution path.",
       wakePolicy: { type: "manual" },
     });
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, sourceIssueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, sourceIssueId));
     const app = createApp();
 
     const detail = await request(app).get(`/api/issues/${sourceIssueId}`).expect(200);
 
     expect(detail.body).toMatchObject({
       id: sourceIssueId,
-      status: "done",
+      status: "complete",
       activeRecoveryAction: null,
     });
     const [actionRow] = await db
@@ -2709,7 +2709,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     });
   });
 
-  it.each(["done", "cancelled"])("keeps one workspace owner hold across reads and sweeps of a %s task", async (status) => {
+  it.each(["complete", "cancelled"])("keeps one workspace owner hold across reads and sweeps of a %s task", async (status) => {
     const { companyId, coderId, sourceIssueId } = await seedCompany();
     const runId = randomUUID();
     const owner = { token: randomUUID(), hostname: "old-controller.invalid", pid: 42, processStartedAt: new Date(0).toISOString() };
@@ -2781,7 +2781,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     expect(detail.body.activeRecoveryAction).toMatchObject({ id: action.id });
   });
 
-  it("folds stale recovery when a structured resume comment restores todo dispatch", async () => {
+  it("folds stale recovery when a structured resume comment restores up_next dispatch", async () => {
     const { companyId, managerId, sourceIssueId } = await seedCompany({ assigneeAgentId: null, assigneeUserId: "board-user" });
     await db
       .update(issues)
@@ -2808,7 +2808,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       .expect(201);
 
     const [sourceIssue] = await db.select().from(issues).where(eq(issues.id, sourceIssueId));
-    expect(sourceIssue?.status).toBe("todo");
+    expect(sourceIssue?.status).toBe("up_next");
     const [actionRow] = await db
       .select()
       .from(issueRecoveryActions)
@@ -2816,7 +2816,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
     expect(actionRow).toMatchObject({
       status: "cancelled",
       outcome: "cancelled",
-      resolutionNote: "Recovery action became stale because the source issue was manually moved from blocked to todo.",
+      resolutionNote: "Recovery action became stale because the source issue was manually moved from blocked to up_next.",
     });
     expect(await recoveryActionSvc.getActiveForIssue(companyId, sourceIssueId)).toBeNull();
 
@@ -2860,7 +2860,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
 
     await request(app)
       .patch(`/api/issues/${sourceIssueId}`)
-      .send({ status: "todo" })
+      .send({ status: "up_next" })
       .expect(403);
 
     const [sourceIssue] = await db.select().from(issues).where(eq(issues.id, sourceIssueId));
@@ -2908,7 +2908,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       .send({
         actionId: action.id,
         outcome: "restored",
-        sourceIssueStatus: "done",
+        sourceIssueStatus: "complete",
         resolutionNote: "Peer agent should not be able to clear this recovery.",
       })
       .expect(403);
@@ -2965,7 +2965,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       .send({
         actionId: action.id,
         outcome: "restored",
-        sourceIssueStatus: "done",
+        sourceIssueStatus: "complete",
         resolutionNote: "Recovery owner verified the work was intentionally completed.",
       })
       .expect(403);
@@ -3028,7 +3028,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       id: blockerIssueId,
       companyId,
       title: "Unblock recovery disposition",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: managerId,
       issueNumber: 2,
@@ -3142,14 +3142,14 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       .send({
         actionId: action.id,
         outcome: "false_positive",
-        sourceIssueStatus: "in_review",
+        sourceIssueStatus: "ready_for_review",
         resolutionNote: "Recovery signal was stale; return to review.",
       })
       .expect(200);
 
     expect(resolved.body.issue).toMatchObject({
       id: sourceIssueId,
-      status: "in_review",
+      status: "ready_for_review",
       activeRecoveryAction: null,
     });
     expect(resolved.body.recoveryAction).toMatchObject({
@@ -3188,7 +3188,7 @@ describeEmbeddedPostgres("issue recovery actions", () => {
       .send({
         actionId: action.id,
         outcome: "restored",
-        sourceIssueStatus: "done",
+        sourceIssueStatus: "complete",
       })
       .expect(404);
 

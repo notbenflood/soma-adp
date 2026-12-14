@@ -34,8 +34,8 @@ const TONE_ICON: Record<SystemNoticeTone, LucideIcon> = {
 const TONE_ICON_CLASS: Record<SystemNoticeTone, string> = {
   neutral: "text-muted-foreground",
   info: "text-(--status-task-icon-in_progress)",
-  success: "text-(--status-task-icon-done)",
-  warning: "text-(--status-task-icon-todo)",
+  success: "text-(--status-task-icon-complete)",
+  warning: "text-(--status-task-icon-up_next)",
   danger: "text-(--status-task-icon-blocked)",
 };
 

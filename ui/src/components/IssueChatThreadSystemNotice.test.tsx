@@ -655,7 +655,7 @@ describe("IssueChatThread system notice routing", () => {
     };
 
     renderThread([comment], {
-      issueStatus: "done",
+      issueStatus: "complete",
       successfulRunHandoff: {
         state: "resolved",
         required: false,

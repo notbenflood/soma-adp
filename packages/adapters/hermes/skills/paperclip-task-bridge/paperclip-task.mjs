@@ -2,7 +2,7 @@
 
 import fs from "node:fs/promises";
 
-const STATUSES = new Set(["backlog", "todo", "in_progress", "in_review", "done", "blocked", "cancelled"]);
+const STATUSES = new Set(["inbox", "up_next", "in_progress", "ready_for_review", "complete", "blocked", "cancelled", "failed"]);
 const PRIORITIES = new Set(["critical", "high", "medium", "low"]);
 const WORK_MODES = new Set(["standard", "ask", "planning"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -10,7 +10,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const HELP = `Paperclip task bridge for Hermes
 
 Usage:
-  paperclip-task.mjs list-assigned [--status todo,in_progress,in_review,blocked] [--limit 20]
+  paperclip-task.mjs list-assigned [--status up_next,in_progress,ready_for_review,blocked] [--limit 20]
   paperclip-task.mjs create-task --title <title> [--description <text>|--description-file <path|->] [options]
   paperclip-task.mjs comment --issue <id|identifier> (--body <text>|--body-file <path|->) [--resume|--reopen]
   paperclip-task.mjs update-status --issue <id|identifier> --status <status> [--comment <text>|--comment-file <path|->]
@@ -26,12 +26,12 @@ Environment:
 
 create-task options:
   --assignee-agent-id <uuid|self>  Assign to an agent. Defaults to self.
-  --unassigned                    Create backlog/unassigned work.
+  --unassigned                    Create inbox/unassigned work.
   --parent-id <uuid>              Parent issue id.
   --goal-id <uuid>                Goal id.
   --project-id <uuid>             Project id.
   --priority <critical|high|medium|low>
-  --status <backlog|todo|in_progress|in_review|done|blocked|cancelled>
+  --status <inbox|up_next|in_progress|ready_for_review|complete|blocked|cancelled|failed>
   --work-mode <standard|ask|planning>
 
 Output is JSON and never includes credentials.`;
@@ -221,7 +221,7 @@ function parseLimit(args) {
 
 async function listAssigned(config, args) {
   const identity = await resolveIdentity(config);
-  const status = readStringFlag(args, "status") || "todo,in_progress,in_review,blocked";
+  const status = readStringFlag(args, "status") || "up_next,in_progress,ready_for_review,blocked";
   const limit = parseLimit(args);
   const issues = await apiFetch(config, "/agents/me/inbox-lite");
   const allowedStatuses = new Set(status.split(",").map((entry) => entry.trim()).filter(Boolean));

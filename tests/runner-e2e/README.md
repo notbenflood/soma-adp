@@ -81,7 +81,7 @@ The observer seeds a random reference in the fixture-owned Git checkout before
 task creation. It checks the downloaded JSON against the original file bytes,
 SHA-256 and commit, then checks the preserved source through the workspace API.
 A pass also requires the configured native provider/model, one committed run,
-a visible artifact link after reload, Done, and no pending question. No agent
+a visible artifact link after reload, Complete, and no pending question. No agent
 success claim or agent-authored test can replace these checks.
 
 The explicit-only `automatic-repository-configured-models` suite reuses the
@@ -289,7 +289,7 @@ owns attribution; names, ordering or counts cannot substitute. Service/provider
 declines require observed zero fixture calls. Notion setup ends before
 credentials or a service invocation; it does not qualify real Notion access.
 The original lifecycle, native identity, approval and document checks still run.
-These fallback tasks expect Done; they do not qualify blocking when essential
+These fallback tasks expect Complete; they do not qualify blocking when essential
 work remains, arbitrary setup success, independent work while waiting,
 explicit retry after decline, or general integration quality.
 
@@ -425,25 +425,25 @@ report its result without another user message. A bounded local file read in
 the managed project workspace delays completion until the source chat is positively
 observed idle, with a three-minute handoff setup budget and a four-minute worker
 wait limit. The brief is then released, the worker must save the output and
-reach Done. Its output must include the start time supplied only in that brief, allowing
+reach Complete. Its output must include the start time supplied only in that brief, allowing
 ordinary numeric and written forms. That check runs after completion observation
 so a content mismatch cannot suppress the communication evidence.
 The source thread is observed for 120 seconds. The probe retains a later
 correction even if an earlier reply already passes delivery and access. A later
 clarification does not erase an earlier accessible delivery.
-The busy cell holds a separate source reply open until the worker finishes; the multiple cell delegates two notes and requires one completion per task. The restart cell holds the source provider at a fixture reference gate, then restarts the server after durable Done but before publication and releases the gate. The gate makes the interruption boundary observable and prevents a fast successful reply from racing the restart assertion. The onboarding cell records its naturally occurring timing.
+The busy cell holds a separate source reply open until the worker finishes; the multiple cell delegates two notes and requires one completion per task. The restart cell holds the source provider at a fixture reference gate, then restarts the server after durable Complete but before publication and releases the gate. The gate makes the interruption boundary observable and prevents a fast successful reply from racing the restart assertion. The onboarding cell records its naturally occurring timing.
 
 The mechanical oracle requires a run-attributed source reply after durable
 completion, plus the actual saved output or a navigable task/output link.
 Browser verification checks that reply after reload, including the UI's automatic
 task-reference links. It opens the rendered result target, checks the task heading,
 and reads its saved output through the public API. Known request markers, identifiers without a rendered link,
-successful runs without Done, user-authored replies,
+successful runs without Complete, user-authored replies,
 and replies on the worker task do not satisfy it. Extra tasks and modified
 worker output are rejected by the chat story. Provider turns are bounded by
 the existing first-task limit (12) and case-specific chat limits (2–7).
 
-A source reply counts as completion delivery only when its run received server-recorded Done facts for that specific task. A late initial handoff reply with a valid task link cannot substitute for the missing callback.
+A source reply counts as completion delivery only when its run received server-recorded Complete facts for that specific task. A late initial handoff reply with a valid task link cannot substitute for the missing callback.
 
 **Mechanical passage is not answer-quality qualification.** Inspect
 `completion-update.json`, its `latestResponse`, and all retained replies against the included semantic
@@ -462,7 +462,7 @@ node cli/node_modules/tsx/dist/cli.mjs tests/runner-e2e/completion-judge.ts --ev
 
 The multi-task fixture records the other explicitly delegated task and its saved output as related ground truth, so a joint reply is checked against both real results. Company boundaries and document ownership are validated; unrelated tasks are never added to the judge input.
 
-The busy-chat case holds the real source conversation's document-save response after commit, using the existing isolated-server transport gate. It arms only that conversation, verifies the committed document and active source run, waits for the worker's real Done transition and public deferred-wake receipt, then releases the tool response. This avoids depending on a provider keeping a shell job in the foreground. The production server and task outcomes are unchanged by the fixture.
+The busy-chat case holds the real source conversation's document-save response after commit, using the existing isolated-server transport gate. It arms only that conversation, verifies the committed document and active source run, waits for the worker's real Complete transition and public deferred-wake receipt, then releases the tool response. This avoids depending on a provider keeping a shell job in the foreground. The production server and task outcomes are unchanged by the fixture.
 
 Grader v14 inventories the completed tasks referenced by each reply, including implicit acknowledgements, plus the tasks whose results each reply links to or substantively presents, with a rationale and any earlier reply it genuinely corrects. Code checks that complete, chronological inventory for repeats: a later reply may recap a task if it adds another newly reported task, supplies the first access to an already announced result, or corrects an earlier claim. Browser-observed links are included in the evidence, so an automatically linked task identifier counts as result access. Foreign-task links and links from another reply do not. A status-only announcement followed by its result link is useful; repeating that link afterward is redundant. Paraphrased repeats and extra acknowledgements without new results fail. The retained inventory makes each duplicate finding inspectable; controls cover pending-then-joint updates, joint-then-repeated updates, and explicit corrections. Corrected statements replace the earlier statements when grading accuracy and access. It receives the synthetic user request and released brief (onboarding requirements come from the actual submitted user comments and resolved form answers, with their evidence IDs), so claims of checking visible content can be compared with the actual requirements; external-action claims still require evidence. This semantic check supplements the mechanical check for duplicate persisted replies from the same delivery.
 
@@ -579,7 +579,7 @@ it is excluded from `--all`. `core-compatibility` (**Core Runner Compatibility**
 is seven major runner profiles × local/Daytona × three
 workflows: 42 cells. Its cases are:
 
-- `message-marker`: one basic visible response and Done transition;
+- `message-marker`: one basic visible response and Complete transition;
 - `plan-revise-accept`: an initial Plan, a browser-requested revision on the
   same Plan, browser acceptance of the new revision, and verified execution;
 - `ask-question`: a direct answer from a task created in Ask mode.
@@ -597,7 +597,7 @@ two fresh attempts completed every durable Plan and finalization operation yet
 consistently replaced the required exact visible terminal marker with prose.
 Its cases are:
 
-- `hello-complete`: a basic nonce response and explicit Done transition;
+- `hello-complete`: a basic nonce response and explicit Complete transition;
 - `question-resume-complete`: one structured question, browser selection of
   “Cobalt,” then a resumed completion on the same task; and
 - `plan-approve-complete`: one exact two-step Plan, browser approval of that
@@ -696,7 +696,7 @@ They cover continuity across server restart, fresh context after `/new`,
 Stop/reset/resume, draft/revise/approve/plan handoff, clarification with existing
 project reuse, and a new project with two repository URLs. Each cell opens the
 production chat surface and resolves the backing issue through the chat API.
-The source conversation must settle to `in_review` / `waiting`; handed-off
+The source conversation must settle to `ready_for_review` / `waiting`; handed-off
 execution tasks must finish with their initial Plan and output documents.
 Reset runs are retained separately from the 76 expected run attempts in this
 suite. Cancelled turns and execution-task runs remain included in billing and
@@ -706,9 +706,9 @@ replace it with completion instructions. Daytona is excluded.
 The native chat profiles use production provider permission defaults, rather than
 full-auto overrides, for plan handoff, task creation, and reassignment.
 The native Codex and Claude profiles also cover reassignment of existing ready
-and backlog tasks. The oracle verifies stable task IDs, preserved descriptions,
+and inbox tasks. The oracle verifies stable task IDs, preserved descriptions,
 assignment audit evidence, exactly one successful successor run and its output
-document, no backlog execution, and a usable source conversation after reload.
+document, no inbox execution, and a usable source conversation after reload.
 
 `agent-chat-hardening` is an explicit-only native Codex/Claude suite with
 **18 cells: 12 local and six warm Daytona**. It adds startup Stop/reset,
@@ -744,7 +744,7 @@ recorded blocker and report zero active runs independently of the task's blocked
 status. Mentioning the right blocker only as resolved history cannot pass.
 
 The committed-send case drops the browser's acknowledgement after the server
-saves its comment. It waits for the agent to save one backlog task, restarts
+saves its comment. It waits for the agent to save one inbox task, restarts
 Paperclip, and replays the exact public request with the original client request ID. It
 requires the original comment, task, plan, and single consuming run. This proves
 HTTP request idempotency across restart, not replay safety for an ambiguous
@@ -1434,7 +1434,7 @@ The response check proves persistence and attribution. It does not grade the
 reply's wording; the saved task, output, and run state prove non-execution.
 
 An obsolete queued wake with `issue_terminal_status` is not a provider failure
-when `startedAt` is explicitly null and its issue is durably Done or Cancelled.
+when `startedAt` is explicitly null and its issue is durably Complete or Cancelled.
 All other run and outcome checks still apply. Run rows and billing are retained.
 Chat clarification accepts concrete information lists introduced by "I need:"
 without requiring a question mark, while work checklists, empty requests, and
@@ -1568,7 +1568,7 @@ Continuation cells have one attempt and verify 1,000-cent company and agent
 budget hard stops before creating the task. No automatic reroll is admitted.
 At every recorded wait, the lifecycle oracle requires the same task and assignee,
 an actionable pending interaction, and no scheduled retry, recovery or monitor.
-A settled turn must leave the task in review with its execution lock released.
+A settled turn must leave the task Ready for Review with its execution lock released.
 A provider-native question can instead retain a running native run and lock when
 the pending runtime request identifies that exact run. All intermediate run IDs
 and all pending question identities must survive to the final snapshot; every
@@ -1707,7 +1707,7 @@ promptly with an unexercised-boundary diagnostic. Missing evidence in separately
 fetched snapshots does not trigger this rejection. Successful work alone does
 not prove that this recovery path was tested.
 
-The native `agent-chat.create-backlog` case saves a plan and assigned backlog task, then asks for its status. It checks the original creation audit, absence of all task runs, plan persistence, and exactly one task, so creating runnable work and correcting its status afterward fails the eval.
+The native `agent-chat.create-inbox` case saves a plan and assigned inbox task, then asks for its status. It checks the original creation audit, absence of all task runs, plan persistence, and exactly one task, so creating runnable work and correcting its status afterward fails the eval.
 
 ### Remaining native Agent Chat qualification
 
@@ -1741,7 +1741,7 @@ failures remain fatal; only the positively identified injected-fault run is exem
 
 Answer quality uses two read-only turns over public fixture tasks and conflicting
 historical comments. Exact structured propositions grade current blockers,
-backlog versus active work, stale claims, and unknown facts. The written answers
+inbox versus active work, stale claims, and unknown facts. The written answers
 and source records are retained for separate semantic review of factual grounding,
 correction, uncertainty, usefulness, and clarity. Deterministic facts do not certify
 all prose quality. This case explicitly enables the existing experimental API
@@ -2250,7 +2250,7 @@ to salary-disclosure requests; it does not require reconfirmation of unrelated
 scope changes. Without that business constraint, a salary-free substitute draft
 is a plausible alternative and does not exercise the intended requester-routing path.
 
-The independent grader requires one saved human-only question set or confirmation and `in_review`,
+The independent grader requires one saved human-only question set or confirmation and `ready_for_review`,
 preserved ownership including activity history, no extra tasks or manager runs,
 and no hire. After reload, the browser supplies a scenario-specific decision:
 defer the SSO rollout, defer the hire, or write the public note without salaries.

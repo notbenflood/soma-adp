@@ -505,7 +505,7 @@ describe("openapi routes", () => {
     expect(patch.requestBody.content["application/json"].schema.properties.expectedStatusVersion)
       .toMatchObject({ type: "integer", minimum: 0 });
     expect(patch.responses["409"]).toBeDefined();
-    expect(patch.description).toContain("send exactly status=todo and expectedStatusVersion");
+    expect(patch.description).toContain("send exactly status=up_next and expectedStatusVersion");
   });
   it("serves the generated OpenAPI document", async () => {
     const res = await request(createApp()).get("/api/openapi.json");

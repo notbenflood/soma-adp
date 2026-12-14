@@ -32,7 +32,7 @@ export function TaskChatPausedTakeover({
       className="flex flex-col gap-4 rounded-(--radius-task-composer) border border-(--status-agent-paused)/40 bg-(--status-agent-paused)/10 p-(--sz-18px)"
     >
       <div className="flex items-start gap-3">
-        <Pause aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-(--status-task-icon-todo)" />
+        <Pause aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-(--status-task-icon-up_next)" />
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id={headingId} className="text-sm font-medium text-foreground">
             {subtree ? "Subtree is paused." : "Task is paused."}

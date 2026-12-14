@@ -311,7 +311,7 @@ describe("execution workspace routes", () => {
       restoredSourceIssue: {
         id: "issue-1",
         companyId: "company-1",
-        status: "todo",
+        status: "up_next",
         assigneeAgentId: "agent-1",
       },
       sourceIssueStatusChanged: true,
@@ -344,7 +344,7 @@ describe("execution workspace routes", () => {
           branchName: "paperclip/rescue/PAP-123/20260709T120000Z",
           commitSha: "3333333",
         }),
-        sourceIssueStatus: "todo",
+        sourceIssueStatus: "up_next",
       }),
     }));
     expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith("agent-1", expect.objectContaining({
@@ -369,7 +369,7 @@ describe("execution workspace routes", () => {
     }));
   });
 
-  it("wakes a restored in_review agent participant after quarantine_restore", async () => {
+  it("wakes a restored ready_for_review agent participant after quarantine_restore", async () => {
     mockExecutionWorkspaceService.getById.mockResolvedValue({
       id: "workspace-1",
       companyId: "company-1",
@@ -403,7 +403,7 @@ describe("execution workspace routes", () => {
       restoredSourceIssue: {
         id: "issue-1",
         companyId: "company-1",
-        status: "in_review",
+        status: "ready_for_review",
         assigneeAgentId: "reviewer-agent-1",
       },
       sourceIssueStatusChanged: true,
@@ -416,7 +416,7 @@ describe("execution workspace routes", () => {
     expect(res.status).toBe(200);
     expect(mockLogActivity).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       details: expect.objectContaining({
-        sourceIssueStatus: "in_review",
+        sourceIssueStatus: "ready_for_review",
       }),
     }));
     expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith("reviewer-agent-1", expect.objectContaining({

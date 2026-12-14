@@ -418,7 +418,7 @@ describeEmbeddedPostgres("soma-adp company import/export e2e", () => {
         body: JSON.stringify({
           title: "Validate company import/export",
           description: largeIssueDescription,
-          status: "todo",
+          status: "up_next",
           projectId: sourceProject.id,
           assigneeAgentId: sourceAgent.id,
         }),

@@ -118,7 +118,7 @@ async function seedIssue(
     projectId: input.projectId ?? null,
     parentId: input.parentId ?? null,
     title: input.title,
-    status: input.status ?? "todo",
+    status: input.status ?? "up_next",
     priority: "medium",
     assigneeAgentId: input.assigneeAgentId ?? null,
     responsibleUserId: "board-user",
@@ -220,7 +220,7 @@ describeEmbeddedPostgres("issue blocker diagnostics route", () => {
       companyId: company.id,
       projectId: project.id,
       title: "Finished blocker",
-      status: "done",
+      status: "complete",
     });
     await blockIssue(db, company.id, blocker.id, root.id);
 
@@ -242,7 +242,7 @@ describeEmbeddedPostgres("issue blocker diagnostics route", () => {
     expect(res.body.blockers).toHaveLength(1);
     expect(res.body.blockers[0]).toMatchObject({
       id: blocker.id,
-      status: "done",
+      status: "complete",
       isDependencyReady: true,
       flags: ["done_but_blocking"],
     });
@@ -255,7 +255,7 @@ describeEmbeddedPostgres("issue blocker diagnostics route", () => {
       companyId: company.id,
       projectId: project.id,
       title: "Ready work",
-      status: "todo",
+      status: "up_next",
     });
 
     const res = await request(createApp(db, boardActor(company)))
@@ -364,7 +364,7 @@ describeEmbeddedPostgres("issue blocker diagnostics route", () => {
         companyId: company.id,
         projectId: project.id,
         title: `Blocker ${String(index).padStart(3, "0")}`,
-        status: "done",
+        status: "complete",
         priority: "medium",
         responsibleUserId: "board-user",
       });

@@ -343,7 +343,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
     expect(restored.context("run-1")).toEqual(adapter.context("run-1"));
   });
 
-  it.each(["blocked", "backlog"] as const)("reconciles terminal state and respects a %s dependent", async dependentStatus => {
+  it.each(["blocked", "inbox"] as const)("reconciles terminal state and respects a %s dependent", async dependentStatus => {
     const adapter = new CapabilityMockControlPlaneAdapter({
       tasks: [
         {
@@ -352,7 +352,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-1",
           title: "Blocking task",
           description: null,
-          status: "todo",
+          status: "up_next",
           priority: "high",
           workMode: "standard",
           parentId: null,
@@ -436,12 +436,12 @@ describe("CapabilityMockControlPlaneAdapter", () => {
 
     const snapshot = adapter.snapshot();
     expect(snapshot.tasks.find((task) => task.id === "task-1")).toMatchObject({
-      status: "done",
+      status: "complete",
       checkoutRunId: null,
       executionRunId: null,
     });
-    expect(snapshot.tasks.find((task) => task.id === "task-2")?.status).toBe(dependentStatus === "backlog" ? "backlog" : "todo");
-    if (dependentStatus === "backlog") {
+    expect(snapshot.tasks.find((task) => task.id === "task-2")?.status).toBe(dependentStatus === "inbox" ? "inbox" : "up_next");
+    if (dependentStatus === "inbox") {
       expect(snapshot.blockers).toMatchObject([{ taskId: "task-2", blockedByTaskId: "task-1" }]);
       expect(snapshot.wakes).toEqual([]);
     } else {
@@ -644,7 +644,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-1",
           title: "Active task",
           description: null,
-          status: "todo",
+          status: "up_next",
           priority: "high",
           workMode: "standard",
           parentId: null,
@@ -660,7 +660,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-2",
           title: "Other task",
           description: null,
-          status: "todo",
+          status: "up_next",
           priority: "low",
           workMode: "standard",
           parentId: null,
@@ -731,7 +731,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-1",
           title: "Active task",
           description: null,
-          status: "todo",
+          status: "up_next",
           priority: "high",
           workMode: "standard",
           parentId: null,
@@ -747,7 +747,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-2",
           title: "Other task",
           description: null,
-          status: "in_review",
+          status: "ready_for_review",
           priority: "medium",
           workMode: "standard",
           parentId: null,
@@ -763,7 +763,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-3",
           title: "Terminal requester task",
           description: null,
-          status: "done",
+          status: "complete",
           priority: "medium",
           workMode: "standard",
           parentId: null,
@@ -779,7 +779,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-4",
           title: "Owned requester task",
           description: null,
-          status: "in_review",
+          status: "ready_for_review",
           priority: "medium",
           workMode: "standard",
           parentId: null,
@@ -795,7 +795,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-5",
           title: "Parked requester task",
           description: null,
-          status: "backlog",
+          status: "inbox",
           priority: "medium",
           workMode: "standard",
           parentId: null,
@@ -873,7 +873,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           decidedAt: null,
         },
         {
-          id: "approval-backlog-requester",
+          id: "approval-inbox-requester",
           companyId: "company-1",
           taskIds: ["task-1", "task-5"],
           type: "request_board_approval",
@@ -947,10 +947,10 @@ describe("CapabilityMockControlPlaneAdapter", () => {
     })).resolves.toMatchObject({ disposition: "applied" });
     await expect(adapter.applyCommand({
       runId: "run-1",
-      idempotencyKey: "backlog-requester-approval-decision",
+      idempotencyKey: "inbox-requester-approval-decision",
       command: {
         kind: "decide_approval",
-        approvalId: "approval-backlog-requester",
+        approvalId: "approval-inbox-requester",
         decision: "approved",
         note: "A parked task cannot receive an executable continuation.",
       },
@@ -979,7 +979,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
         { id: "approval-unlinked", status: "pending" },
         { id: "approval-terminal-requester", status: "approved" },
         { id: "approval-owned-requester", status: "approved" },
-        { id: "approval-backlog-requester", status: "approved" },
+        { id: "approval-inbox-requester", status: "approved" },
       ],
     });
     expect(adapter.snapshot().wakes).toHaveLength(5);
@@ -994,7 +994,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
         "approval-active-task",
         "approval-terminal-requester",
         "approval-owned-requester",
-        "approval-backlog-requester",
+        "approval-inbox-requester",
       ].map((approvalId) => expect.objectContaining({
         actorId: "actor-2",
         reason: "approval_resolved",
@@ -1007,14 +1007,14 @@ describe("CapabilityMockControlPlaneAdapter", () => {
     expect(recoveryTaskIds).toHaveLength(4);
     for (const taskId of recoveryTaskIds) {
       expect(adapter.snapshot().tasks.find((candidate) => candidate.id === taskId)).toMatchObject({
-        status: "todo",
+        status: "up_next",
         assigneeActorId: "actor-2",
         checkoutRunId: null,
         executionRunId: null,
       });
     }
     expect(adapter.snapshot().tasks.find((candidate) => candidate.id === "task-5")).toMatchObject({
-      status: "backlog",
+      status: "inbox",
       assigneeActorId: "actor-2",
       checkoutRunId: null,
       executionRunId: null,
@@ -1072,7 +1072,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-1",
           title: "Approval task",
           description: null,
-          status: "todo",
+          status: "up_next",
           priority: "high",
           workMode: "standard",
           parentId: null,
@@ -1104,7 +1104,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-3",
           title: "Unfinished dependency",
           description: null,
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           workMode: "standard",
           parentId: null,
@@ -1168,7 +1168,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
     expect(snapshot.wakes).toHaveLength(1);
     expect(snapshot.wakes[0]?.taskId).not.toBe("task-2");
     expect(snapshot.tasks.find((task) => task.id === snapshot.wakes[0]?.taskId)).toMatchObject({
-      status: "todo",
+      status: "up_next",
       assigneeActorId: "actor-2",
       checkoutRunId: null,
       executionRunId: null,
@@ -1180,7 +1180,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
         task.id === "task-3"
           ? {
               ...task,
-              status: "done" as const,
+              status: "complete" as const,
               completedAt: "2026-08-09T00:01:00.000Z",
             }
           : { ...task },
@@ -1253,7 +1253,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
     })).resolves.toBeUndefined();
     const terminalSnapshot = completedBlockerAdapter.snapshot();
     expect(terminalSnapshot.tasks.find((task) => task.id === "task-2"))
-      .toMatchObject({ status: "done", checkoutRunId: null, executionRunId: null });
+      .toMatchObject({ status: "complete", checkoutRunId: null, executionRunId: null });
     expect(terminalSnapshot.blockers).toEqual([]);
   });
 
@@ -1266,7 +1266,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-1",
           title: "Active task",
           description: null,
-          status: "todo",
+          status: "up_next",
           priority: "high",
           workMode: "standard",
           parentId: null,
@@ -1282,7 +1282,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-2",
           title: "Candidate dependency",
           description: null,
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           workMode: "standard",
           parentId: null,
@@ -1298,7 +1298,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-3",
           title: "Completed dependency",
           description: null,
-          status: "done",
+          status: "complete",
           priority: "medium",
           workMode: "standard",
           parentId: null,
@@ -1477,7 +1477,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "MCK-1",
           title: "Invalid assignee",
           description: null,
-          status: "todo",
+          status: "up_next",
           priority: "high",
           workMode: "standard",
           parentId: null,
@@ -1643,7 +1643,7 @@ describe("CapabilityMockControlPlaneAdapter", () => {
           identifier: "CNF-1",
           title: "Conformance task",
           description: null,
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           workMode: "standard",
           parentId: null,

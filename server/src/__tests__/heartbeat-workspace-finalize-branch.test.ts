@@ -337,7 +337,7 @@ describeEmbeddedPostgres("heartbeat workspace finalization branch guard", () => 
       executionWorkspaceId = workspace.executionWorkspaceId;
       workspaceCwd = workspace.cwd;
       await runGit(workspace.cwd, ["checkout", "-b", publishBranch]);
-      await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, issueId));
       return {
         exitCode: 0,
         signal: null,
@@ -425,7 +425,7 @@ describeEmbeddedPostgres("heartbeat workspace finalization branch guard", () => 
       await writeFile(path.join(workspace.cwd, "publish.txt"), "publish branch work\n", "utf8");
       await runGit(workspace.cwd, ["add", "publish.txt"]);
       await runGit(workspace.cwd, ["commit", "-m", "Add publish branch work"]);
-      await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, issueId));
       return {
         exitCode: 0,
         signal: null,
@@ -489,7 +489,7 @@ describeEmbeddedPostgres("heartbeat workspace finalization branch guard", () => 
       const workspace = readAdapterWorkspace(input);
       executionWorkspaceId = workspace.executionWorkspaceId;
       await runGit(workspace.cwd, ["checkout", "-b", publishBranch]);
-      await db.update(issues).set({ status: "done", updatedAt: new Date() }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete", updatedAt: new Date() }).where(eq(issues.id, issueId));
       await db
         .update(executionWorkspaces)
         .set({

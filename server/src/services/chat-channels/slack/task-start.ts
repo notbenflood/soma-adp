@@ -174,7 +174,7 @@ export function createSlackTaskStart(db: Db, options: SlackTaskStartOptions) {
           inArray(chatConversations.externalConversationId, conversationIds),
           eq(chatConversations.isDirectMessage, true),
           inArray(chatConversations.state, ["active", "waiting"]),
-          notInArray(issues.status, ["done", "cancelled"]),
+          notInArray(issues.status, ["complete", "cancelled"]),
         ),
       )
       .orderBy(

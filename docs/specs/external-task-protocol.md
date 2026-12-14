@@ -684,10 +684,10 @@ with `runMode=symphony_compatible`; `paperclip_controlled` links use only Sectio
 Symphony's poll-tick loop becomes, in Paperclip:
 
 1. Inbound sync (webhook/poll/reconcile) maintains link + normalized state.
-2. For each link whose external category is `active`, the connector first moves a linked `backlog`
-   issue to `todo` through the host issue client, subject to normal host transition rules. A
-   `backlog` issue is not wakeable and MUST NOT receive a wake request directly.
-3. When the linked issue is `todo`, not blocked, and not awaiting approval, the connector wakes the
+2. For each link whose external category is `active`, the connector first moves a linked `inbox`
+   issue to `up_next` through the host issue client, subject to normal host transition rules. A
+   `inbox` issue is not wakeable and MUST NOT receive a wake request directly.
+3. When the linked issue is `up_next`, not blocked, and not awaiting approval, the connector wakes the
    assignee through `ctx.issues.requestWakeup`.
 4. Host heartbeat scheduling — not the connector — decides actual run start, respecting company
    concurrency, budget, and execution policy. The connector MUST NOT spawn agent processes
@@ -726,7 +726,7 @@ Profile requirements:
   claim full Symphony profile conformance. Layers 1, 2, and 4 remain implementable.
 - Failed runs follow host retry/recovery; the connector MUST NOT re-wake an issue in a tight loop
   (wake requests for the same link MUST be debounced, RECOMMENDED minimum 60s).
-- A successful run that ends at `in_review`/handoff is a valid terminal outcome for the
+- A successful run that ends at `ready_for_review`/handoff is a valid terminal outcome for the
   tracker-driven cycle (mirrors Symphony's `Human Review` boundary); the connector projects
   `review`, it does not force `terminal`.
 
@@ -819,7 +819,7 @@ inverted, with these rules:
 
 - Projection only moves the external task between states the operator mapped; unmapped Paperclip
   statuses project as comments, not transitions.
-- `in_review` projects to the mapped `review` state where one exists — the Symphony handoff
+- `ready_for_review` projects to the mapped `review` state where one exists — the Symphony handoff
   pattern — otherwise stays in `active` with a review-requested comment.
 - `done` projects to the mapped terminal state only when `fieldPolicy.state` permits
   Paperclip-side closure; otherwise it posts a completion comment and leaves the transition to
@@ -1025,8 +1025,8 @@ on external_state_change(task) where link.runMode == symphony_compatible:
           link = links.retarget(link, issue)  # one entity upsert: new issueId + handoffHistory
       else:
           issue = host.request_resume(issue)                    # normal host resume rules
-  if category == active and issue.status == backlog:
-      issue = host.set_status(issue.id, todo)                   # backlog is not wakeable
+  if category == active and issue.status == inbox:
+      issue = host.set_status(issue.id, up_next)                   # inbox is not wakeable
   if category == active and issue_dispatchable(issue):
       host.wake_assignee(issue.id)                              # debounced
   if category in {backlog, blocked, terminal} and tracker_driven_run_active(link):

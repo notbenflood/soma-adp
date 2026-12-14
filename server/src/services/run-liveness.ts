@@ -345,7 +345,7 @@ export function classifyRunLiveness(input: RunLivenessClassificationInput): RunL
     return output("failed", input.errorCode ? `Run ended with ${input.runStatus} (${input.errorCode})` : `Run ended with ${input.runStatus}`);
   }
 
-  if (issueStatus === "done" || issueStatus === "cancelled") {
+  if (issueStatus === "complete" || issueStatus === "cancelled") {
     return output("completed", `Issue is ${issueStatus}`);
   }
 

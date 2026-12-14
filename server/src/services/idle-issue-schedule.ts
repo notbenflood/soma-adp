@@ -8,7 +8,7 @@ import { completedAgentUnblockRequest, responseDrivenIssueWait } from "./idle-wo
 
 const processGeneration = randomUUID();
 const limit = 10_000;
-const statuses = new Set(["backlog", "todo", "in_progress", "in_review", "blocked"]);
+const statuses = new Set(["inbox", "up_next", "in_progress", "ready_for_review", "blocked"]);
 const agentStatuses = new Set<string>(AGENT_STATUSES);
 const record = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -46,13 +46,13 @@ export async function readIdleIssueSchedule(tx: Pick<Db, "execute">, ownerId: st
           AND (h.context_snapshot ->> 'issueId' = i.id::text OR h.context_snapshot ->> 'taskId' = i.id::text))) AS untouched_onboarding,
       EXISTS (SELECT 1 FROM issue_relations r LEFT JOIN issues b ON b.id = r.issue_id
         WHERE r.related_issue_id = i.id AND (r.company_id <> i.company_id OR b.company_id <> i.company_id
-          OR b.id IS NULL OR r.type <> 'blocks' OR b.status NOT IN ('backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done', 'cancelled'))) AS unsafe_dependencies,
+          OR b.id IS NULL OR r.type <> 'blocks' OR b.status NOT IN ('inbox', 'up_next', 'in_progress', 'ready_for_review', 'blocked', 'complete', 'cancelled'))) AS unsafe_dependencies,
       (EXISTS (SELECT 1 FROM issue_relations r WHERE r.related_issue_id = i.id AND r.type = 'blocks')
         AND NOT EXISTS (SELECT 1 FROM issue_relations r JOIN issues b ON b.id = r.issue_id
-          WHERE r.related_issue_id = i.id AND r.type = 'blocks' AND b.status <> 'done')) AS dependency_ready
+          WHERE r.related_issue_id = i.id AND r.type = 'blocks' AND b.status <> 'complete')) AS dependency_ready
     FROM issues i JOIN companies c ON c.id = i.company_id
     LEFT JOIN agents a ON a.id = i.assignee_agent_id AND a.company_id = i.company_id
-    WHERE i.status NOT IN ('done', 'cancelled') ORDER BY i.id LIMIT ${limit + 1}`);
+    WHERE i.status NOT IN ('complete', 'cancelled') ORDER BY i.id LIMIT ${limit + 1}`);
   if (rows.length > limit) return { blocked: true };
   let earliest = Infinity;
   for (const row of rows) {
@@ -69,7 +69,7 @@ export async function readIdleIssueSchedule(tx: Pick<Db, "execute">, ownerId: st
       const monitor = issueExecutionMonitorPolicySchema.safeParse(policy?.monitor);
       const at = new Date(row.monitor_next_check_at).getTime();
       if (!monitor.success || !row.assignee_agent_id || row.assignee_user_id
-        || !["in_progress", "in_review"].includes(row.status)
+        || !["in_progress", "ready_for_review"].includes(row.status)
         || !["idle", "active", "error"].includes(row.agent_status ?? "")
         || !Number.isFinite(at) || at <= now || Date.parse(monitor.data.nextCheckAt) !== at
         || monitor.data.serviceName === PROVIDER_QUOTA_MONITOR_SERVICE_NAME
@@ -81,12 +81,12 @@ export async function readIdleIssueSchedule(tx: Pick<Db, "execute">, ownerId: st
     }
     if (policy?.monitor != null) return { blocked: true };
     const unblock = record(row.unblock_descriptor);
-    const passive = row.status === "backlog"
-      || (row.status === "todo" && !row.assignee_agent_id)
-      || (row.status === "todo" && row.assignee_agent_id && row.agent_status === "idle" && row.untouched_onboarding === true)
+    const passive = row.status === "inbox"
+      || (row.status === "up_next" && !row.assignee_agent_id)
+      || (row.status === "up_next" && row.assignee_agent_id && row.agent_status === "idle" && row.untouched_onboarding === true)
       || (row.status === "blocked" && (row.unblock_descriptor === null || unblock?.owner === "board"
         || row.unblock_request_finished === true))
-      || (["in_progress", "in_review"].includes(row.status) && row.response_driven_wait === true)
+      || (["in_progress", "ready_for_review"].includes(row.status) && row.response_driven_wait === true)
       || Boolean(row.assignee_user_id && !row.assignee_agent_id);
     if (!passive) return { blocked: true };
   }

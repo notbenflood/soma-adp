@@ -20,8 +20,8 @@ import { taskStatusIconVar, taskStatusIconVarDefault } from "../lib/status-color
  * `viewBox="0 0 24 24"` so they scale proportionally at any size), so the whole
  * set reads as one consistent icon family:
  *
- *   backlog → circle-dashed · todo → circle · in_progress → animated open circle ·
- *   in_review → circle-dot · done → circle-check · blocked → circle-minus ·
+ *   inbox → circle-dashed · up_next → circle · in_progress → animated open circle ·
+ *   ready_for_review → circle-dot · complete → circle-check · blocked → circle-minus ·
  *   cancelled → ban · in_queue → circle-minus (blocked recoloured blue).
  *
  * Expose the workflow and observed activity to app-shell appearance plugins.
@@ -40,11 +40,11 @@ export type StatusGlyphSize = "sm" | "md" | "lg";
 const SIZE_PX: Record<StatusGlyphSize, number> = { sm: 14, md: 16, lg: 20 };
 
 export type StatusGlyphStatus =
-  | "backlog"
-  | "todo"
+  | "inbox"
+  | "up_next"
   | "in_progress"
-  | "in_review"
-  | "done"
+  | "ready_for_review"
+  | "complete"
   | "blocked"
   | "cancelled"
   | "failed"
@@ -59,18 +59,18 @@ const TaskProgressSpinner = createLucideIcon("TaskProgressSpinner", [
 /** Status → Lucide icon. `in_queue` borrows the blocked icon; its colour var resolves to blue. */
 const STATUS_ICON: Record<string, LucideIcon> = {
   idle: Circle,
-  backlog: CircleDashed,
-  todo: Circle,
+  inbox: CircleDashed,
+  up_next: Circle,
   in_progress: TaskProgressSpinner,
-  in_review: CircleDot,
-  done: CircleCheck,
+  ready_for_review: CircleDot,
+  complete: CircleCheck,
   blocked: CircleMinus,
   cancelled: Ban,
   failed: CircleX,
   in_queue: CircleMinus,
 };
 
-/** Unknown statuses fall back to the backlog icon (matches the colour-var fallback). */
+/** Unknown statuses fall back to the Inbox icon (matches the colour-var fallback). */
 const STATUS_ICON_DEFAULT = CircleDashed;
 
 interface StatusGlyphProps {
@@ -92,7 +92,7 @@ export function StatusGlyph({ status, working, unread, size = "md", className, t
   const cssVar = taskStatusIconVar[status] ?? taskStatusIconVarDefault;
   const showWork = status === "in_progress" && working;
   const terminal = isTerminalTaskStatus(status);
-  const unreadSize = status === "backlog" || status === "idle" ? "18.75%" : "31.25%";
+  const unreadSize = status === "inbox" || status === "idle" ? "18.75%" : "31.25%";
   const label = title && unread ? `${title} · Unread` : title;
   const a11y = label
     ? ({ role: "img", "aria-label": label } as const)
@@ -101,7 +101,7 @@ export function StatusGlyph({ status, working, unread, size = "md", className, t
     <span
       className={cn("relative inline-flex shrink-0 items-center justify-center align-middle", sizeClasses[size], className)}
       data-slot="task-status-glyph"
-      data-task-status={STATUS_ICON[status] ? status : "backlog"}
+      data-task-status={STATUS_ICON[status] ? status : "inbox"}
       data-task-unread={unread || undefined}
       data-task-working={showWork ? "true" : undefined}
       title={label}
@@ -115,11 +115,11 @@ export function StatusGlyph({ status, working, unread, size = "md", className, t
       >
         {label ? <title>{label}</title> : null}
       </Icon>
-      {["todo", "in_progress", "blocked", "in_queue", "in_review", "done"].includes(status) && (
+      {["up_next", "in_progress", "blocked", "in_queue", "ready_for_review", "complete"].includes(status) && (
         <svg data-slot="task-status-ring" className="hidden" aria-hidden="true" focusable="false">
           <circle data-part="ring" cx="50%" cy="50%" fill="none" stroke="currentColor" />
           {showWork && <circle data-part="arc" cx="50%" cy="50%" fill="none" stroke="currentColor" pathLength="100" strokeDasharray="25 75" />}
-          {status === "done" && <svg width="75%" height="75%" x="12.5%" y="12.5%" viewBox="0 0 24 24"><path d="m6 12 4 4 8-8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          {status === "complete" && <svg width="75%" height="75%" x="12.5%" y="12.5%" viewBox="0 0 24 24"><path d="m6 12 4 4 8-8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
           {unread && !terminal && <circle cx="50%" cy="50%" r="15.625%" fill="currentColor" />}
         </svg>
       )}

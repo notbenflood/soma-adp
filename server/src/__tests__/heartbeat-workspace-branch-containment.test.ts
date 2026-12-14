@@ -759,7 +759,7 @@ async function expectForwardBranchReconciled(input: {
     })
     .from(issues)
     .where(eq(issues.id, input.sourceIssueId));
-  expect(sourceIssue?.status).toBe("done");
+  expect(sourceIssue?.status).toBe("complete");
   expect(sourceIssue?.executionWorkspaceId).toEqual(expect.any(String));
 
   const activeWorkspaceId = sourceIssue?.executionWorkspaceId!;
@@ -1096,7 +1096,7 @@ describeEmbeddedPostgres("heartbeat workspace branch containment", () => {
     await db.update(issues).set({ executionWorkspaceId: privateWorkspace.id }).where(eq(issues.id, privateIssue.id));
 
     adapterExecute.mockImplementationOnce(async () => {
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, seeded.issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, seeded.issueId));
       return { exitCode: 0, signal: null, timedOut: false, summary: "Completed shared-root work.", provider: "test", model: "test-model" };
     });
     const heartbeat = heartbeatService(db);
@@ -1113,7 +1113,7 @@ describeEmbeddedPostgres("heartbeat workspace branch containment", () => {
     } });
     expect(mockCaptureRunFailure).not.toHaveBeenCalled();
     const [issue] = await db.select().from(issues).where(eq(issues.id, seeded.issueId));
-    expect(issue).toMatchObject({ status: "done", executionWorkspaceId: seeded.executionWorkspaceId });
+    expect(issue).toMatchObject({ status: "complete", executionWorkspaceId: seeded.executionWorkspaceId });
     const comments = await db.select({ body: issueComments.body }).from(issueComments).where(eq(issueComments.issueId, seeded.issueId));
     expect(comments.map(comment => comment.body).join("\n")).not.toContain("The task couldn’t start.");
     const actions = await db.select({ cause: issueRecoveryActions.cause }).from(issueRecoveryActions)
@@ -1160,7 +1160,7 @@ describeEmbeddedPostgres("heartbeat workspace branch containment", () => {
       id: issueId,
       companyId,
       title: "Projectless isolated worktree",
-      status: "todo",
+      status: "up_next",
       workMode: "standard",
       priority: "medium",
       assigneeAgentId: agentId,
@@ -1380,7 +1380,7 @@ describeEmbeddedPostgres("heartbeat workspace branch containment", () => {
       await db
         .update(issues)
         .set({
-          status: "done",
+          status: "complete",
           completedAt: new Date(),
           checkoutRunId: null,
           executionRunId: null,

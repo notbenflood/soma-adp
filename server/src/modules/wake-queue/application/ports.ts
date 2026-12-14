@@ -167,7 +167,7 @@ export interface WakeQueueTransaction {
     commentIds: string[];
   }): Promise<boolean>;
   reopenIssue(input: { companyId: string; issueId: string; runId: string }): Promise<IssueSnapshot | null>;
-  /** Verifies a Done onboarding parent's completion wake against its own completed children. */
+  /** Verifies a Complete onboarding parent's completion wake against its own completed children. */
   isCompletedOnboardingHandoffWake(input: { companyId: string; issueId: string; agentId: string;
     reason: string | null; contextSnapshot: Record<string, unknown> }): Promise<boolean>;
   /**
@@ -245,14 +245,14 @@ export interface IssueLockWriter {
 
 export type StrandedAssignedIssueEscalationInput = {
   issue: IssueSnapshot;
-  previousStatus: "todo" | "in_progress" | "in_review";
+  previousStatus: "up_next" | "in_progress" | "ready_for_review";
   latestRun: RunSnapshot;
   noticeKind: ReleaseRecoveryBlockedNoticeKind;
 };
 
 export type StrandedRecoveryInPlaceEscalationInput = {
   issue: IssueSnapshot;
-  previousStatus: "todo" | "in_progress" | "in_review";
+  previousStatus: "up_next" | "in_progress" | "ready_for_review";
   latestRun: RunSnapshot;
 };
 

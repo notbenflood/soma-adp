@@ -77,7 +77,7 @@ export const firstTaskTasks: readonly RunnerTaskFixture[] =
     workMode: "standard",
     expectedRunCount,
     attemptTimeoutMs: { local: 15 * 60_000, daytona: 15 * 60_000 },
-    expectedTerminalState: { issue: "in_review", run: "succeeded" },
+    expectedTerminalState: { issue: "ready_for_review", run: "succeeded" },
     buildTitle: (nonce) => `First task ${id} ${nonce}`,
     buildPrompt: (nonce) => firstTaskScenario(id, nonce).prompt,
     buildVisibleMarker: firstTaskMarker,

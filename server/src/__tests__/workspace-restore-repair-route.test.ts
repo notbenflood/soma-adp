@@ -144,7 +144,7 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, f.sourceRunId)))[0]).toEqual(sourceBefore);
   });
 
-  it.each(["blocked", "done", "cancelled", "backlog"])("records repair without changing the current %s task", async status => {
+  it.each(["blocked", "complete", "cancelled", "inbox"])("records repair without changing the current %s task", async status => {
     const f = await seed();
     await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() }).where(eq(heartbeatRuns.id, f.currentRunId));
     const [before] = await db.update(issues).set({ status, executionRunId: null, checkoutRunId: null,
@@ -204,7 +204,7 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     const other = await seed();
     const foreignTaskId = scenario === "other_task" ? randomUUID() : other.issueId;
     if (scenario === "other_task") await db.insert(issues).values({ id: foreignTaskId, companyId: f.companyId,
-      title: "Other task", status: "todo", assigneeAgentId: f.originalAgentId });
+      title: "Other task", status: "up_next", assigneeAgentId: f.originalAgentId });
     if (scenario !== "wrong_decision_run") await db.update(heartbeatRuns).set({
       ...(scenario === "other_company" ? { companyId: other.companyId, agentId: other.originalAgentId } : {}),
       contextSnapshot: { issueId: foreignTaskId },
@@ -246,7 +246,7 @@ const support = external ? { supported: true } : await getEmbeddedPostgresTestSu
     const { app, wake } = appFor();
     const body = scenario === "missing_repair_evidence" ? { ...f.body,
       executionReconciliation: { ...f.body.executionReconciliation, workspaceRepairEvidence: undefined } }
-      : scenario === "status_change" ? { ...f.body, sourceIssueStatus: "todo" } : f.body;
+      : scenario === "status_change" ? { ...f.body, sourceIssueStatus: "up_next" } : f.body;
     await request(app).post(`/api/issues/${f.issueId}/recovery-actions/resolve`).send(body)
       .expect(scenario === "missing_repair_evidence" ? 400 : 409);
     expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0]).toEqual(f.issueBefore);

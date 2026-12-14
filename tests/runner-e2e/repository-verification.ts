@@ -22,7 +22,7 @@ export const repositoryProofTasks: readonly RunnerTaskFixture[] = ["repository-o
   id, label: id === "repository-output" ? "Configured repository and accessible output" : "Legacy conversion retains configuration and delivers useful work",
   groups: [], flow: "repository_verification", workMode: "standard", expectedRunCount: 1,
   automaticRetryPolicy: "single_attempt", attemptTimeoutMs: { local: 10 * 60_000, daytona: 15 * 60_000 },
-  turnTimeoutMs: 4 * 60_000, expectedTerminalState: { issue: "done", run: "succeeded" },
+  turnTimeoutMs: 4 * 60_000, expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Verify repository context ${nonce}`,
   buildVisibleMarker: nonce => repositoryProofFiles(nonce).result,
   buildPrompt(nonce) {

@@ -54,7 +54,7 @@ describe("review continuation deadline", () => {
   function fixture(now: number) {
     const issues: StoryIssue[] = [
       { id: "parent", companyId: "company", title: "parent", status: "blocked", blockedTransitionAt: new Date(now - 1000).toISOString() },
-      { id: "child", parentId: "parent", companyId: "company", title: "child", status: "done", interactions: [{
+      { id: "child", parentId: "parent", companyId: "company", title: "child", status: "complete", interactions: [{
         id: "review", issueId: "child", kind: "request_confirmation", status: "accepted",
         addresseeAgentId: "lead", resolvedByAgentId: "lead", resolvedByRunId: "review-run",
         resolvedAt: new Date(now).toISOString(), result: { version: 1, outcome: "accepted" },
@@ -75,7 +75,7 @@ describe("review continuation deadline", () => {
       storyReviewContinuationTimeoutDetail(state.issues, "parent", "lead", state.runs, ["lead"]),
     ).toBeUndefined();
     const completed = fixture(Date.now());
-    completed.issues[0]!.status = "done";
+    completed.issues[0]!.status = "complete";
     expect(
       storyReviewContinuationTimeoutDetail(
         completed.issues, "parent", "lead", completed.runs, ["lead"],
@@ -91,10 +91,10 @@ describe("review continuation deadline", () => {
       const pending = pollUntil({
         label: "review handoff", deadlineAt: start + 30_000, intervalMs: 1000,
         load: async () => {
-          if (Date.now() >= start + 20_000) state.issues[0]!.status = "done";
+          if (Date.now() >= start + 20_000) state.issues[0]!.status = "complete";
           return state;
         },
-        accept: ({ issues }) => issues.every((issue) => issue.status === "done"),
+        accept: ({ issues }) => issues.every((issue) => issue.status === "complete"),
         reject: ({ issues, runs }) => storyHasStrandedBlockedLeaf(issues, "lead") &&
           !storyHasDurableAgentReviewContinuation(issues, "parent", "lead", runs)
           ? "task is Blocked without an active continuation" : undefined,
@@ -157,8 +157,8 @@ describe.each([["accepted", false], ["accepted", true], ["rejected", false], ["r
       }] }];
       const runs = [{ id: "first", companyId: "company", nativeIssueId: "task", agentId: "agent", status: "succeeded", finishedAt: new Date(start - (decisionAfterRun ? 2000 : 0)).toISOString() }];
       const caught = pollUntil({ label: "service continuation", deadlineAt: start + 30_000, intervalMs: 1000,
-        load: async () => { if (arrives && Date.now() >= start + 20_000) issues[0]!.status = "done"; return { issues, runs }; },
-        accept: state => state.issues[0]!.status === "done",
+        load: async () => { if (arrives && Date.now() >= start + 20_000) issues[0]!.status = "complete"; return { issues, runs }; },
+        accept: state => state.issues[0]!.status === "complete",
         reject: state => storyHasStrandedBlockedLeaf(state.issues, "agent") && !storyHasDurableServiceContinuation(state.issues, "task", "agent", state.runs) ? "stranded" : undefined,
         timeoutDetail: state => state && storyHasDurableServiceContinuation(state.issues, "task", "agent", state.runs) ? "missing service continuation" : undefined,
       }).catch((error: unknown) => error);

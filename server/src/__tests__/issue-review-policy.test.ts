@@ -73,7 +73,7 @@ describeEmbeddedPostgres("issue review verdict policy", () => {
       id: issueId,
       companyId,
       title: "Review this",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       reviewPolicy: policy,
       createdByAgentId: requesterAgentId,
@@ -105,7 +105,7 @@ describeEmbeddedPostgres("issue review verdict policy", () => {
       action: "issue.updated",
       entityType: "issue",
       entityId: seeded.issue.id,
-      details: { status: "in_review", _previous: { status: "in_progress" } },
+      details: { status: "ready_for_review", _previous: { status: "in_progress" } },
     });
 
     const denied = assertIssueReviewVerdictActorAllowed(db, {
@@ -137,7 +137,7 @@ describeEmbeddedPostgres("issue review verdict policy", () => {
         action: "issue.updated",
         entityType: "issue",
         entityId: seeded.issue.id,
-        details: { status: "in_review", _previous: { status: "in_progress" } },
+        details: { status: "ready_for_review", _previous: { status: "in_progress" } },
         createdAt: new Date("2026-08-06T00:00:00.000Z"),
       },
       {
@@ -148,7 +148,7 @@ describeEmbeddedPostgres("issue review verdict policy", () => {
         action: "issue.updated",
         entityType: "issue",
         entityId: seeded.issue.id,
-        details: { status: "in_review", priority: "high" },
+        details: { status: "ready_for_review", priority: "high" },
         createdAt: new Date("2026-08-06T00:01:00.000Z"),
       },
     ]);
@@ -177,7 +177,7 @@ describeEmbeddedPostgres("issue review verdict policy", () => {
       entityType: "issue",
       entityId: seeded.issue.id,
       details: {
-        status: "in_review",
+        status: "ready_for_review",
         reviewInteractionId: "review-confirmation",
         _previous: { status: "in_progress" },
       },
@@ -207,7 +207,7 @@ describeEmbeddedPostgres("issue review verdict policy", () => {
       action: "issue.updated",
       entityType: "issue",
       entityId: seeded.issue.id,
-      details: { status: "in_review", _previous: { status: "in_progress" } },
+      details: { status: "ready_for_review", _previous: { status: "in_progress" } },
     });
 
     await expect(isIssueReviewVerdictInteraction(db, {

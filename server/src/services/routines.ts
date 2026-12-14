@@ -82,9 +82,9 @@ import { logActivity } from "./activity-log.js";
 import type { PluginWorkerManager } from "./plugin-worker-manager.js";
 import { runtimePublicOrigin } from "./cloud-runtime-identity.js";
 
-const OPEN_ISSUE_STATUSES = ["backlog", "todo", "in_progress", "in_review", "blocked"];
+const OPEN_ISSUE_STATUSES = ["inbox", "up_next", "in_progress", "ready_for_review", "blocked"];
 const LIVE_HEARTBEAT_RUN_STATUSES = ["queued", "running", "scheduled_retry"];
-const TERMINAL_ISSUE_STATUSES = new Set(["done", "cancelled"]);
+const TERMINAL_ISSUE_STATUSES = new Set(["complete", "cancelled"]);
 const MAX_CATCH_UP_RUNS = 25;
 const MAX_ROUTINE_REVISIONS = 100;
 const EXECUTION_ISSUE_TRANSIENT_FAILURE_CODE = "execution_issue_status";
@@ -1146,7 +1146,7 @@ export function routineService(
             id: row.linkedIssueId,
             identifier: row.issueIdentifier,
             title: row.issueTitle ?? "Routine execution",
-            status: row.issueStatus ?? "todo",
+            status: row.issueStatus ?? "up_next",
             priority: row.issuePriority ?? "medium",
             updatedAt: row.issueUpdatedAt ?? row.updatedAt,
           }
@@ -1888,7 +1888,7 @@ export function routineService(
             parentId: input.routine.parentIssueId,
             title,
             description,
-            status: "todo",
+            status: "up_next",
             priority: input.routine.priority,
             assigneeAgentId,
             createdByAgentId: input.source === "manual" ? input.actor?.agentId ?? null : null,
@@ -2043,7 +2043,7 @@ export function routineService(
       .where(and(eq(routineRuns.id, issue.originRunId), eq(routineRuns.companyId, issue.companyId)))
       .then((rows) => rows[0] ?? null);
     if (!run) return null;
-    if (issue.status === "done") {
+    if (issue.status === "complete") {
       const transientFailureStatus = executionIssueTransientFailureStatusFromPayload(run.triggerPayload)
         ?? legacyExecutionIssueTransientFailureStatus(run.failureReason);
       const transientFailureClearedAt = executionIssueTransientFailureClearedAtFromPayload(run.triggerPayload);
@@ -2218,7 +2218,7 @@ export function routineService(
                   id: run.linkedIssueId,
                   identifier: run.issueIdentifier,
                   title: run.issueTitle ?? "Routine execution",
-                  status: run.issueStatus ?? "todo",
+                  status: run.issueStatus ?? "up_next",
                   priority: run.issuePriority ?? "medium",
                   updatedAt: run.issueUpdatedAt ?? run.updatedAt,
                 }
@@ -3195,7 +3195,7 @@ export function routineService(
             id: row.linkedIssueId,
             identifier: row.issueIdentifier,
             title: row.issueTitle ?? "Routine execution",
-            status: row.issueStatus ?? "todo",
+            status: row.issueStatus ?? "up_next",
             priority: row.issuePriority ?? "medium",
             updatedAt: row.issueUpdatedAt ?? row.updatedAt,
           }
@@ -3341,7 +3341,7 @@ export function routineService(
         .innerJoin(issues, and(eq(issues.id, routineRuns.linkedIssueId),
           eq(issues.companyId, routineRuns.companyId), eq(issues.originKind, "routine_execution"),
           sql`${issues.originRunId} = ${routineRuns.id}::text`, sql`${issues.originId} = ${routineRuns.routineId}::text`))
-        .where(and(eq(routineRuns.status, "issue_created"), inArray(issues.status, ["done", "cancelled", "blocked"]),
+        .where(and(eq(routineRuns.status, "issue_created"), inArray(issues.status, ["complete", "cancelled", "blocked"]),
           ...(statusReconcileCursor ? [sql`${routineRuns.id}::text > ${statusReconcileCursor}`] : [])))
         .orderBy(asc(routineRuns.id)).limit(50);
       statusReconcileCursor = candidates.length === 50 ? candidates.at(-1)!.id : null;
@@ -3358,7 +3358,7 @@ export function routineService(
             const [issue] = await tx.select().from(issues).where(and(eq(issues.id, candidate.issueId),
               eq(issues.companyId, candidate.companyId), eq(issues.originKind, "routine_execution"),
               eq(issues.originRunId, candidate.id), eq(issues.originId, candidate.routineId))).for("update");
-            if (!issue || !["done", "cancelled", "blocked"].includes(issue.status)) return false;
+            if (!issue || !["complete", "cancelled", "blocked"].includes(issue.status)) return false;
             const [run] = await tx.select().from(routineRuns).where(and(eq(routineRuns.id, candidate.id),
               eq(routineRuns.companyId, candidate.companyId), eq(routineRuns.routineId, candidate.routineId),
               eq(routineRuns.linkedIssueId, issue.id), eq(routineRuns.status, "issue_created"))).for("update");

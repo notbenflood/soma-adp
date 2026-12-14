@@ -230,7 +230,7 @@ export async function runPiControlsFlow(input: {
       readActiveStopRemoteRetirement({ scope: scope(), observations: remoteObservations });
     } else await sample("after-control");
     await page.reload();
-    await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: `Change status (current: ${stopCase ? "In Progress" : "Done"})`, exact: true })).toBeVisible();
+    await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: `Change status (current: ${stopCase ? "In Progress" : "Complete"})`, exact: true })).toBeVisible();
     if (stopCase) await expect(page.getByTestId("task-chat-thread").getByTestId("task-chat-collapsible-marker").filter({ has: page.getByText("Run cancelled", { exact: true }) })).toBeVisible();
     else await expect(page.getByTestId("task-chat-thread").getByText(steered!.marker, { exact: true }).last()).toBeVisible();
     await expect(page.getByTestId("task-chat-history-loading")).toHaveCount(0);

@@ -49,7 +49,7 @@ const support = await getEmbeddedPostgresTestSupport();
   });
   it("allows a parent run to patch an authorized child's existing workspace settings", async () => {
     const f = await fixture();
-    const child = await issueService(db).create(f.companyId, { ...f.input, status: "todo", responsibleUserId: f.userId });
+    const child = await issueService(db).create(f.companyId, { ...f.input, status: "up_next", responsibleUserId: f.userId });
     const app = express();
     app.use(express.json());
     app.use((req, _res, next) => {

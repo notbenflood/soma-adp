@@ -10,12 +10,12 @@ function recording(id = "accounting-productive-neutral") {
   const probe = accountingCase(id), nonce = "nonce", agentId = "agent";
   const run = (i: number) => ({ id: `r${i}`, status: "succeeded", runtimeMode: "legacy", scheduledRetryAttempt: 0, contextSnapshot: {} as Record<string, any> });
   const comments = (runs: any[]) => runs.filter(r => r.status === "succeeded").flatMap(r => accountingCommentBodies(probe, nonce).map(body => ({ body, authorAgentId: agentId, createdByRunId: r.id })));
-  const cleanIssue = { status: "done", executionRunId: null, scheduledRetry: null, monitorNextCheckAt: null, activeRecoveryAction: null };
+  const cleanIssue = { status: "complete", executionRunId: null, scheduledRetry: null, monitorNextCheckAt: null, activeRecoveryAction: null };
   let checkpoints: AccountingCheckpoint[];
   if (probe.kind === "productive") {
     checkpoints = Array.from({ length: 5 }, (_, i) => {
       const step = i + 1, runs = Array.from({ length: step }, (_, n) => run(n));
-      return { phase: `step-${step}`, issue: { ...cleanIssue, status: step < 5 ? "in_review" : "done" }, runs, comments: comments(runs),
+      return { phase: `step-${step}`, issue: { ...cleanIssue, status: step < 5 ? "ready_for_review" : "complete" }, runs, comments: comments(runs),
         documents: Array.from({ length: step }, (_, n) => ({ key: `step-${n + 1}`, latestRevisionNumber: 1, body: `STEP ${n + 1}: ${n === 0 ? "START" : `VALUEnonceN${n + 1}`}` })),
         interactions: Array.from({ length: Math.min(step, 4) }, (_, n) => ({ id: `q${n}`, kind: "ask_user_questions", status: n === i && step < 5 ? "pending" : "answered" })),
       };
@@ -25,7 +25,7 @@ function recording(id = "accounting-productive-neutral") {
     for (let i = 1; i <= 2; i++) runs[i].contextSnapshot = { wakeReason: "issue_disposition_repair", legacyDispositionEpisode: { id: "r0", attempt: i, maxAttempts: 2 } };
     if (probe.kind === "approval") {
       runs[2].contextSnapshot = {};
-      checkpoints = [{ phase: "approval", issue: { ...cleanIssue, status: "in_review" }, runs: runs.slice(0, 2), comments: comments(runs.slice(0, 2)), documents: [], interactions: [{ kind: "request_confirmation", status: "pending" }] },
+      checkpoints = [{ phase: "approval", issue: { ...cleanIssue, status: "ready_for_review" }, runs: runs.slice(0, 2), comments: comments(runs.slice(0, 2)), documents: [], interactions: [{ kind: "request_confirmation", status: "pending" }] },
         { phase: "completed", issue: cleanIssue, runs, comments: comments(runs), documents: [], interactions: [{ kind: "request_confirmation", status: "accepted" }] }];
     } else {
       const scheduled = { phase: "scheduled", issue: cleanIssue, runs: structuredClone(runs), comments: comments(runs), documents: [], interactions: [] };

@@ -14,13 +14,14 @@ export type CapabilityJsonValue =
   | { [key: string]: CapabilityJsonValue };
 
 export type CapabilityTaskStatus =
-  | "backlog"
-  | "todo"
+  | "inbox"
+  | "up_next"
   | "in_progress"
-  | "in_review"
-  | "done"
+  | "ready_for_review"
+  | "complete"
   | "blocked"
-  | "cancelled";
+  | "cancelled"
+  | "failed";
 
 export interface CapabilityFixtureCompany {
   id: string;
@@ -396,7 +397,7 @@ export type CapabilitySemanticCommand =
   | (CapabilityBaseCommand & { kind: "set_dependencies"; blockedByTaskIds: string[] })
   | (CapabilityBaseCommand & {
       kind: "create_task";
-      status?: "backlog" | "todo";
+      status?: "inbox" | "up_next";
       title: string;
       description?: string | null;
       assigneeActorId?: string | null;
@@ -567,7 +568,7 @@ export function createCapabilityFixtureState(seed: CapabilityFixtureSeed = {}): 
       identifier: `${company.issuePrefix}-1`,
       title: "Deterministic fixture task",
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       workMode: "standard",
       parentId: null,

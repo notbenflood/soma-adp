@@ -180,7 +180,7 @@ async function createApp() {
 describe("issue dependency wakeups in issue routes", () => {
   afterEach(async () => {
     for (const [id, patch] of mockIssueService.update.mock.calls) {
-      if (patch.status !== "done") continue;
+      if (patch.status !== "complete") continue;
       const completed = await mockIssueService.getById(id);
       if (completed?.parentId) continue;
       if (!mockIssueService.listWakeableBlockedDependents.mock.calls.length) continue;
@@ -242,7 +242,7 @@ describe("issue dependency wakeups in issue routes", () => {
       identifier: "PAP-100",
       title: "Finish blocker",
       description: null,
-      status: "done",
+      status: "complete",
       priority: "medium",
       parentId: null,
       assigneeAgentId: "agent-1",
@@ -264,7 +264,7 @@ describe("issue dependency wakeups in issue routes", () => {
       },
     ]);
 
-    const res = await request(await createApp()).patch("/api/issues/issue-1").send({ status: "done" });
+    const res = await request(await createApp()).patch("/api/issues/issue-1").send({ status: "complete" });
     expect(res.status).toBe(200);
     expect(mockDispatchCompletionWake).toHaveBeenCalledWith(expect.objectContaining({ companyId: "company-1" }));
     await vi.waitFor(() => {
@@ -290,7 +290,7 @@ describe("issue dependency wakeups in issue routes", () => {
       identifier: "PAP-200",
       title: "Blocked after completion",
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       parentId: null,
       assigneeAgentId: "agent-2",
@@ -391,7 +391,7 @@ describe("issue dependency wakeups in issue routes", () => {
       identifier: "PAP-101",
       title: "Last child",
       description: null,
-      status: "done",
+      status: "complete",
       priority: "medium",
       parentId: "parent-1",
       assigneeAgentId: "agent-1",
@@ -414,7 +414,7 @@ describe("issue dependency wakeups in issue routes", () => {
           id: "child-0",
           identifier: "PAP-100",
           title: "First child",
-          status: "done",
+          status: "complete",
           priority: "medium",
           assigneeAgentId: "agent-1",
           assigneeUserId: null,
@@ -425,7 +425,7 @@ describe("issue dependency wakeups in issue routes", () => {
           id: "child-1",
           identifier: "PAP-101",
           title: "Last child",
-          status: "done",
+          status: "complete",
           priority: "medium",
           assigneeAgentId: "agent-1",
           assigneeUserId: null,
@@ -436,7 +436,7 @@ describe("issue dependency wakeups in issue routes", () => {
       childIssueSummaryTruncated: false,
     });
 
-    const res = await request(await createApp()).patch("/api/issues/child-1").send({ status: "done" });
+    const res = await request(await createApp()).patch("/api/issues/child-1").send({ status: "complete" });
     expect(res.status).toBe(200);
     await vi.waitFor(() => {
       expect(mockWakeup).toHaveBeenCalledTimes(1);
@@ -473,7 +473,7 @@ describe("issue dependency wakeups in issue routes", () => {
       identifier: "PAP-100",
       title: "Issue",
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       parentId: null,
       assigneeAgentId: "agent-1",
@@ -503,7 +503,7 @@ describe("issue dependency wakeups in issue routes", () => {
       id: reviewIssueId,
       identifier: "PAP-REVIEW",
       title: "Review",
-      status: "done",
+      status: "complete",
     });
       mockIssueService.getById.mockResolvedValue(updated);
       return updated;
@@ -517,7 +517,7 @@ describe("issue dependency wakeups in issue routes", () => {
       },
     ]);
 
-    const res = await request(await createApp()).patch(`/api/issues/${reviewIssueId}`).send({ status: "done" });
+    const res = await request(await createApp()).patch(`/api/issues/${reviewIssueId}`).send({ status: "complete" });
     expect(res.status).toBe(200);
     await vi.waitFor(() => {
       expect(mockFindExistingIssueBlockersResolvedWakeForReadyState).toHaveBeenCalledWith(
@@ -555,14 +555,14 @@ describe("issue dependency wakeups in issue routes", () => {
       id: reviewIssueId,
       identifier: "PAP-REVIEW",
       title: "Review",
-      status: "done",
+      status: "complete",
     }));
     mockIssueService.update.mockImplementation(async () => {
       const updated = issueRecord({
       id: reviewIssueId,
       identifier: "PAP-REVIEW",
       title: "Review",
-      status: "done",
+      status: "complete",
     });
       mockIssueService.getById.mockResolvedValue(updated);
       return updated;
@@ -576,7 +576,7 @@ describe("issue dependency wakeups in issue routes", () => {
       },
     ]);
 
-    const res = await request(await createApp()).patch(`/api/issues/${reviewIssueId}`).send({ status: "done" });
+    const res = await request(await createApp()).patch(`/api/issues/${reviewIssueId}`).send({ status: "complete" });
     expect(res.status).toBe(200);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(mockWakeup).not.toHaveBeenCalled();
@@ -602,7 +602,7 @@ describe("issue dependency wakeups in issue routes", () => {
       id: reviewIssueId,
       identifier: "PAP-REVIEW",
       title: "Review",
-      status: "done",
+      status: "complete",
     });
       mockIssueService.getById.mockResolvedValue(updated);
       return updated;
@@ -616,7 +616,7 @@ describe("issue dependency wakeups in issue routes", () => {
       },
     ]);
 
-    expect((await request(app).patch(`/api/issues/${reviewIssueId}`).send({ status: "done" })).status).toBe(200);
+    expect((await request(app).patch(`/api/issues/${reviewIssueId}`).send({ status: "complete" })).status).toBe(200);
     await vi.waitFor(() => {
       expect(mockPersistCompletionWake).toHaveBeenCalledTimes(1);
     });
@@ -647,7 +647,7 @@ describe("issue dependency wakeups in issue routes", () => {
       id: releaseIssueId,
       identifier: "PAP-RELEASE",
       title: "Release",
-      status: "done",
+      status: "complete",
       assigneeAgentId: "agent-release",
     });
       mockIssueService.getById.mockResolvedValue(updated);
@@ -662,7 +662,7 @@ describe("issue dependency wakeups in issue routes", () => {
       },
     ]);
 
-    expect((await request(app).patch(`/api/issues/${releaseIssueId}`).send({ status: "done" })).status).toBe(200);
+    expect((await request(app).patch(`/api/issues/${releaseIssueId}`).send({ status: "complete" })).status).toBe(200);
     await vi.waitFor(() => {
       expect(mockPersistCompletionWake).toHaveBeenCalledTimes(1);
     });
@@ -691,7 +691,7 @@ describe("issue dependency wakeups in issue routes", () => {
       id: parentIssueId,
       identifier: "PAP-200",
       title: "Blocked after completion",
-      status: "done",
+      status: "complete",
       assigneeAgentId: "agent-2",
     }));
     mockIssueService.update.mockImplementation(async () => {
@@ -754,13 +754,13 @@ describe("issue dependency wakeups in issue routes", () => {
   it("does not emit a dependency wake when an unresolved or cancelled blocker remains", async () => {
     mockIssueService.getById.mockResolvedValue(issueRecord({ status: "in_progress" }));
     mockIssueService.update.mockImplementation(async () => {
-      const updated = issueRecord({ status: "done" });
+      const updated = issueRecord({ status: "complete" });
       mockIssueService.getById.mockResolvedValue(updated);
       return updated;
     });
     mockIssueService.listWakeableBlockedDependents.mockResolvedValue([]);
 
-    const res = await request(await createApp()).patch("/api/issues/issue-1").send({ status: "done" });
+    const res = await request(await createApp()).patch("/api/issues/issue-1").send({ status: "complete" });
     expect(res.status).toBe(200);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(mockWakeup).not.toHaveBeenCalled();

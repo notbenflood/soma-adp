@@ -366,7 +366,7 @@ describe("issue document revision routes", () => {
       companyId,
       identifier: "PAP-881",
       title: "Document revisions",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: "agent-1",
     });
 

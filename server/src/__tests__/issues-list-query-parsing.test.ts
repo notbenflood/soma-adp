@@ -26,9 +26,9 @@ describeEmbeddedPostgres("issue list status query parsing", () => {
     const company = await seedCompanyWithBoardAccess(ctx.db, "Status parsing");
     const companyId = company.companyId;
     await ctx.db.insert(issues).values([
-      { id: randomUUID(), companyId, title: "Todo", status: "todo", priority: "medium" },
+      { id: randomUUID(), companyId, title: "Up Next", status: "up_next", priority: "medium" },
       { id: randomUUID(), companyId, title: "In progress", status: "in_progress", priority: "medium" },
-      { id: randomUUID(), companyId, title: "Done", status: "done", priority: "medium" },
+      { id: randomUUID(), companyId, title: "Done", status: "complete", priority: "medium" },
     ]);
     const res = await request(routeApp(ctx.db, company.actor, issueRoutes))
       .get(`/api/companies/${companyId}/issues${query}`)
@@ -36,24 +36,24 @@ describeEmbeddedPostgres("issue list status query parsing", () => {
     return (res.body as { status: string }[]).map((issue) => issue.status).sort();
   }
 
-  it("accepts a single ?status=todo", async () => {
-    expect(await listStatuses("?status=todo")).toEqual(["todo"]);
+  it("accepts a single ?status=up_next", async () => {
+    expect(await listStatuses("?status=up_next")).toEqual(["up_next"]);
   });
 
-  it("accepts comma-separated ?status=todo,in_progress", async () => {
-    expect(await listStatuses("?status=todo,in_progress")).toEqual(["in_progress", "todo"]);
+  it("accepts comma-separated ?status=up_next,in_progress", async () => {
+    expect(await listStatuses("?status=up_next,in_progress")).toEqual(["in_progress", "up_next"]);
   });
 
-  it("accepts repeated ?status=todo&status=in_progress", async () => {
-    expect(await listStatuses("?status=todo&status=in_progress")).toEqual(["in_progress", "todo"]);
+  it("accepts repeated ?status=up_next&status=in_progress", async () => {
+    expect(await listStatuses("?status=up_next&status=in_progress")).toEqual(["in_progress", "up_next"]);
   });
 
-  it("accepts mixed array and CSV ?status=todo,in_progress&status=done", async () => {
-    expect(await listStatuses("?status=todo,in_progress&status=done"))
-      .toEqual(["done", "in_progress", "todo"]);
+  it("accepts mixed array and CSV ?status=up_next,in_progress&status=complete", async () => {
+    expect(await listStatuses("?status=up_next,in_progress&status=complete"))
+      .toEqual(["complete", "in_progress", "up_next"]);
   });
 
   it("returns every status when ?status is absent", async () => {
-    expect(await listStatuses("")).toEqual(["done", "in_progress", "todo"]);
+    expect(await listStatuses("")).toEqual(["complete", "in_progress", "up_next"]);
   });
 });

@@ -74,11 +74,11 @@ describe("terminal case handoff follows accepted task completion", () => {
   it("closes exactly once in the accepted completion transaction, even after Cases is disabled", async () => {
     const f = await fixture();
     await instanceSettingsService(db).updateExperimental({ enableCases: false });
-    await issueService(db).update(f.issueId, { status: "done", actorUserId: f.userId });
+    await issueService(db).update(f.issueId, { status: "complete", actorUserId: f.userId });
     const first = await read(f);
-    expect(first).toMatchObject({ issue: { status: "done" }, caseRow: { status: "done", phase: "done", completedAt: expect.any(Date) },
+    expect(first).toMatchObject({ issue: { status: "complete" }, caseRow: { status: "done", phase: "done", completedAt: expect.any(Date) },
       handoff: { state: "completed", completedAt: expect.any(Date), deliveredAt: null } });
-    await issueService(db).update(f.issueId, { status: "done", actorUserId: f.userId });
+    await issueService(db).update(f.issueId, { status: "complete", actorUserId: f.userId });
     expect((await read(f)).handoff.completedAt).toEqual(first.handoff.completedAt);
     expect(await db.select().from(caseEvents).where(and(eq(caseEvents.caseId, f.caseId), eq(caseEvents.kind, "handoff_completed")))).toHaveLength(1);
     expect(await db.select().from(activityLog).where(and(eq(activityLog.entityId, f.caseId), eq(activityLog.action, "case.handoff_completed")))).toHaveLength(1);
@@ -90,28 +90,28 @@ describe("terminal case handoff follows accepted task completion", () => {
       agentId: f.agentId, toolName: "governed-change" }).returning();
     const [request] = await db.insert(toolActionRequests).values({ companyId: f.companyId, issueId: f.issueId, invocationId: invocation.id,
       status: "pending", canonicalArgumentsHash: "test", canonicalArgumentsSummary: { summary: "Test action" } }).returning();
-    await issueService(db).update(f.issueId, { status: "in_review", statusVersion: 1 });
-    await expect(issueService(db).update(f.issueId, { status: "done", actorAgentId: f.agentId })).rejects.toMatchObject({
+    await issueService(db).update(f.issueId, { status: "ready_for_review", statusVersion: 1 });
+    await expect(issueService(db).update(f.issueId, { status: "complete", actorAgentId: f.agentId })).rejects.toMatchObject({
       status: 409, details: { code: "tool_review_pending" },
     });
-    expect(await read(f)).toMatchObject({ issue: { status: "in_review" }, caseRow: { status: "in_progress" },
+    expect(await read(f)).toMatchObject({ issue: { status: "ready_for_review" }, caseRow: { status: "in_progress" },
       handoff: { state: "awaiting_completion" } });
     await db.update(toolActionRequests).set({ status: "executed", resolvedAt: new Date() }).where(eq(toolActionRequests.id, request.id));
-    await issueService(db).update(f.issueId, { status: "done", statusVersion: 2, actorUserId: f.userId });
-    expect(await read(f)).toMatchObject({ issue: { status: "done", statusVersion: 2 }, caseRow: { status: "done" }, handoff: { state: "completed" } });
+    await issueService(db).update(f.issueId, { status: "complete", statusVersion: 2, actorUserId: f.userId });
+    expect(await read(f)).toMatchObject({ issue: { status: "complete", statusVersion: 2 }, caseRow: { status: "done" }, handoff: { state: "completed" } });
   });
 
   it("rolls back task completion, case closure and audit together", async () => {
     const f = await fixture();
     await expect(db.transaction(async transaction => {
       const tx = transaction as unknown as Db;
-      await issueService(tx).update(f.issueId, { status: "done", actorUserId: f.userId }, tx, []);
+      await issueService(tx).update(f.issueId, { status: "complete", actorUserId: f.userId }, tx, []);
       throw new Error("Crash before commit");
     })).rejects.toThrow("Crash before commit");
     expect(await read(f)).toMatchObject({ issue: { status: "in_progress", completedAt: null },
       caseRow: { status: "in_progress", completedAt: null }, handoff: { state: "awaiting_completion", completedAt: null } });
     expect(await db.select().from(caseEvents).where(eq(caseEvents.caseId, f.caseId))).toHaveLength(0);
-    await issueService(db).update(f.issueId, { status: "done", actorUserId: f.userId });
+    await issueService(db).update(f.issueId, { status: "complete", actorUserId: f.userId });
     expect((await read(f)).handoff.state).toBe("completed");
   });
 
@@ -120,8 +120,8 @@ describe("terminal case handoff follows accepted task completion", () => {
     await heartbeatService(db).cancelRun(f.runId, "Operator stopped this work", {
       resultJson: { cancelledByActorType: "user", cancelledByUserId: f.userId },
     });
-    await issueService(db).update(f.issueId, { status: "done", actorUserId: f.userId });
-    expect(await read(f)).toMatchObject({ issue: { status: "done" }, caseRow: { status: "in_progress" }, handoff: { state: "cancelled" } });
+    await issueService(db).update(f.issueId, { status: "complete", actorUserId: f.userId });
+    expect(await read(f)).toMatchObject({ issue: { status: "complete" }, caseRow: { status: "in_progress" }, handoff: { state: "cancelled" } });
   });
 
   it("task cancellation supersedes terminal intent without closing its case, and never closes it later", async () => {
@@ -143,15 +143,15 @@ describe("terminal case handoff follows accepted task completion", () => {
   it("revoked retained access cancels only the case effect, preserving accepted task completion", async () => {
     const f = await fixture();
     await db.insert(caseAccessSources).values({ companyId: f.companyId, caseId: f.caseId, sourceKind: "issue", sourceId: randomUUID() });
-    await issueService(db).update(f.issueId, { status: "done", actorUserId: f.userId });
-    expect(await read(f)).toMatchObject({ issue: { status: "done" }, caseRow: { status: "in_progress" },
+    await issueService(db).update(f.issueId, { status: "complete", actorUserId: f.userId });
+    expect(await read(f)).toMatchObject({ issue: { status: "complete" }, caseRow: { status: "in_progress" },
       handoff: { state: "cancelled", lastError: "Terminal handoff authority is no longer available" } });
   });
 
   it("ordinary task completion without terminal intent leaves its case independent", async () => {
     const f = await fixture();
     await db.delete(caseHandoffs).where(eq(caseHandoffs.id, f.handoffId));
-    await issueService(db).update(f.issueId, { status: "done", actorUserId: f.userId });
+    await issueService(db).update(f.issueId, { status: "complete", actorUserId: f.userId });
     expect((await db.select().from(cases).where(eq(cases.id, f.caseId)))[0]).toMatchObject({ status: "in_progress", completedAt: null });
   });
 });

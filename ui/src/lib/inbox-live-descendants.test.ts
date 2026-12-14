@@ -82,7 +82,7 @@ describe("inbox live descendant status helpers", () => {
     ).toBeNull();
     expect(
       resolveInboxIssueBlockerAttention(
-        makeIssue({ status: "done", liveDescendantCount: 2 }),
+        makeIssue({ status: "complete", liveDescendantCount: 2 }),
         { isLive: false },
       ),
     ).toBeNull();

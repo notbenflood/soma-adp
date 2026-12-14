@@ -1108,7 +1108,7 @@ describe("renderPaperclipWakePrompt", () => {
       ...ordinaryExternalChatWake,
       checkedOutByHarness: false,
       externalChatExecutionBound: true,
-      issue: { ...ordinaryExternalChatWake.issue, status: "in_review" },
+      issue: { ...ordinaryExternalChatWake.issue, status: "ready_for_review" },
     };
     expect(isPaperclipExternalChatContractTurn(reviewed)).toBe(true);
     const normalized = JSON.parse(
@@ -1120,7 +1120,7 @@ describe("renderPaperclipWakePrompt", () => {
     });
     const prompt = renderPaperclipWakePrompt(reviewed);
     expect(prompt).toContain("server-authenticated github chat turn");
-    expect(prompt).toContain("The task remains in review");
+    expect(prompt).toContain("The task remains Ready for Review");
     expect(prompt).toContain("not a checkout, approval");
     expect(prompt).not.toContain("checked out the issue for this run");
     for (const externalChatExecutionBound of [false, "true", 1, undefined]) {
@@ -1556,7 +1556,7 @@ describe("renderPaperclipWakePrompt", () => {
         "the externally visible response must contain exactly that and nothing else",
       );
       expect(prompt).toContain(
-        "Use the internal Soma tools to satisfy the task lifecycle, including marking the task done when its requested work is complete.",
+        "Use the internal Soma tools to satisfy the task lifecycle, including marking the task complete when its requested work is complete.",
       );
       expect(prompt).toContain(
         "Exact-output constraints apply to provider-visible prose, not necessary internal tool calls",
@@ -1586,7 +1586,7 @@ describe("renderPaperclipWakePrompt", () => {
     externalChatProvider: "discord",
     checkedOutByHarness: false,
     externalChatExecutionBound: true,
-    issue: { ...ordinaryExternalChatWake.issue, status: "in_review" },
+    issue: { ...ordinaryExternalChatWake.issue, status: "ready_for_review" },
     interactionId: externalQuestionMarker.interactionId,
     sourceRunId: externalQuestionMarker.sourceRunId,
     interactionKind: "ask_user_questions",
@@ -1645,7 +1645,7 @@ describe("renderPaperclipWakePrompt", () => {
         expect(prompt).toContain(
           "do not change task status, clear a review, or manufacture a new wait or monitor",
         );
-        expect(prompt).not.toContain("including marking the task done");
+        expect(prompt).not.toContain("including marking the task complete");
         expect(prompt).not.toContain("acknowledge the latest comment");
       }
     },
@@ -1894,7 +1894,7 @@ describe("renderPaperclipWakePrompt", () => {
         id: "issue-1",
         identifier: "PAP-14092",
         title: "Continue work",
-        status: "todo",
+        status: "up_next",
       },
       commentWindow: { requestedCount: 0, includedCount: 0, missingCount: 0 },
       comments: [],
@@ -2758,7 +2758,7 @@ describe("renderPaperclipWakePrompt", () => {
         id: "issue-1",
         identifier: "PAP-1703",
         title: "Blocked parent",
-        status: "todo",
+        status: "up_next",
       },
       dependencyBlockedInteraction: true,
       unresolvedBlockerIssueIds: ["blocker-1"],
@@ -2767,7 +2767,7 @@ describe("renderPaperclipWakePrompt", () => {
           id: "blocker-1",
           identifier: "PAP-1723",
           title: "Finish blocker",
-          status: "todo",
+          status: "up_next",
           priority: "medium",
         },
       ],
@@ -2784,7 +2784,7 @@ describe("renderPaperclipWakePrompt", () => {
 
     expect(prompt).toContain("dependency-blocked interaction: yes");
     expect(prompt).toContain("respond or triage the human comment");
-    expect(prompt).toContain("PAP-1723 Finish blocker (todo)");
+    expect(prompt).toContain("PAP-1723 Finish blocker (up_next)");
   });
 
   it("renders loose review request instructions for execution handoffs", () => {
@@ -2794,7 +2794,7 @@ describe("renderPaperclipWakePrompt", () => {
         id: "issue-1",
         identifier: "PAP-2011",
         title: "Review request handoff",
-        status: "in_review",
+        status: "ready_for_review",
       },
       executionStage: {
         wakeRole: "reviewer",
@@ -2860,7 +2860,7 @@ describe("renderPaperclipWakePrompt", () => {
           id: "child-1",
           identifier: "PAP-101",
           title: "Implement helper",
-          status: "done",
+          status: "complete",
           priority: "medium",
           summary: "Added the helper route and tests.",
         },
@@ -2902,7 +2902,7 @@ describe("renderPaperclipWakePrompt", () => {
       "- instruction: Take the first concrete action now.",
     );
     expect(prompt).toContain("Direct child issue summaries:");
-    expect(prompt).toContain("PAP-101 Implement helper (done)");
+    expect(prompt).toContain("PAP-101 Implement helper (complete)");
     expect(prompt).toContain("Added the helper route and tests.");
   });
 });
@@ -3123,11 +3123,11 @@ describe("renderPaperclipWakePrompt - task watchdog", () => {
             id: "leaf-1",
             identifier: "PAP-8004",
             title: "QA screenshots",
-            status: "done",
+            status: "complete",
             priority: "medium",
             role: "qa",
             summary:
-              "QA marked done without attaching the required screenshot.",
+              "QA marked complete without attaching the required screenshot.",
           },
           {
             id: "leaf-2",
@@ -3163,9 +3163,9 @@ describe("renderPaperclipWakePrompt - task watchdog", () => {
     );
     expect(prompt).toContain("Do not create visible probe issues");
     expect(prompt).toContain("Terminal / stopped leaves to verify:");
-    expect(prompt).toContain("- PAP-8004 QA screenshots (done) [qa]");
+    expect(prompt).toContain("- PAP-8004 QA screenshots (complete) [qa]");
     expect(prompt).toContain(
-      "  QA marked done without attaching the required screenshot.",
+      "  QA marked complete without attaching the required screenshot.",
     );
     expect(prompt).toContain("- PAP-8007 Migrate config (blocked)");
     expect(prompt).toContain(
@@ -3292,7 +3292,7 @@ describe("renderPaperclipWakePrompt - task watchdog", () => {
             id: "leaf-1",
             identifier: "PAP-8004",
             title: "QA screenshots",
-            status: "done",
+            status: "complete",
             priority: "medium",
             role: "qa",
             summary: "Missing screenshot",
@@ -3332,7 +3332,7 @@ describe("renderPaperclipWakePrompt - task watchdog", () => {
       id: `leaf-${idx}`,
       identifier: `PAP-${9000 + idx}`,
       title: `Leaf ${idx}`,
-      status: "done",
+      status: "complete",
       priority: "medium",
       role: null,
       summary: null,

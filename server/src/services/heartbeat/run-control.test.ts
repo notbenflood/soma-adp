@@ -192,7 +192,7 @@ describe.skipIf(!runControlPostgresSupport.supported)("heartbeat run-control dat
 
   it.each(["queued", "running"] as const)("preserves case intent when a guarded Stop loses to %s promotion", async status => {
     const { company, agent } = await fixture();
-    const [issue] = await db.insert(issues).values({ companyId: company.id, title: "Promoted case work", status: "todo", assigneeAgentId: agent.id }).returning();
+    const [issue] = await db.insert(issues).values({ companyId: company.id, title: "Promoted case work", status: "up_next", assigneeAgentId: agent.id }).returning();
     const [run] = await db.insert(heartbeatRuns).values({ companyId: company.id, agentId: agent.id, issueId: issue.id,
       status: "scheduled_retry", runtimeMode: "legacy", runtimeModeResolvedAt: new Date(), contextSnapshot: { issueId: issue.id } }).returning();
     const [caseRow] = await db.insert(cases).values({ companyId: company.id, caseNumber: 1, identifier: `CASE-${randomUUID()}`,
@@ -392,7 +392,7 @@ describe.skipIf(!runControlPostgresSupport.supported)("heartbeat run-control dat
     }
     expect(await control.cancelRunInternal(f.run.id, "Current Stop", stop)).toMatchObject({ status: "cancelled" });
     expect((await snapshot()).handoffs[0]).toMatchObject({ state: "cancelled", completedAt: null });
-    await issueService(db).update(f.issue.id, { status: "done" });
+    await issueService(db).update(f.issue.id, { status: "complete" });
     expect((await snapshot()).cases[0]).toMatchObject({ status: "in_progress", phase: "verification", completedAt: null });
     expect((await snapshot()).events.filter(event => event.kind === "handoff_cancelled")).toHaveLength(1);
     expect((await snapshot()).events.filter(event => event.kind === "handoff_completed")).toHaveLength(0);
@@ -407,7 +407,7 @@ describe.skipIf(!runControlPostgresSupport.supported)("heartbeat run-control dat
       .toMatchObject({ state: "cancelled", completedAt: null });
     expect((await db.select().from(nativeRunFinalizations).where(eq(nativeRunFinalizations.runId, f.run.id)))[0])
       .toMatchObject({ phase: "terminal_failure", failureCode: "native_retry_cancelled", nextAttemptAt: null });
-    await issueService(db).update(f.issue.id, { status: "done" });
+    await issueService(db).update(f.issue.id, { status: "complete" });
     expect((await db.select().from(cases).where(eq(cases.id, f.caseRow.id)))[0])
       .toMatchObject({ status: "in_progress", phase: "verification", completedAt: null });
   });
@@ -424,7 +424,7 @@ describe.skipIf(!runControlPostgresSupport.supported)("heartbeat run-control dat
     expect(await control.cancelRunInternal(f.run.id, "Stop current preparation", stop)).toMatchObject({ status: "cancelled" });
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.receipt.handoffId)))[0])
       .toMatchObject({ state: "cancelled", completedAt: null });
-    await issueService(db).update(f.issue.id, { status: "done" });
+    await issueService(db).update(f.issue.id, { status: "complete" });
     expect((await db.select().from(cases).where(eq(cases.id, f.caseRow.id)))[0])
       .toMatchObject({ status: "in_progress", phase: "verification", completedAt: null });
   });
@@ -443,7 +443,7 @@ describe.skipIf(!runControlPostgresSupport.supported)("heartbeat run-control dat
       .toMatchObject({ sourceRunId: null, state: "awaiting_completion", cancelledAt: null });
     expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, f.run.id)))[0])
       .toMatchObject({ status: "running", resultJson: null });
-    await issueService(db).update(f.issue.id, { status: "done" });
+    await issueService(db).update(f.issue.id, { status: "complete" });
     expect((await db.select().from(cases).where(eq(cases.id, f.caseRow.id)))[0])
       .toMatchObject({ status: "done", phase: "done", completedAt: expect.any(Date) });
   });

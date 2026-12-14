@@ -56,7 +56,7 @@ export function connectionDeliveryWaitingForResponse(delivery: string): string {
       AND waiting_delivery.kind = 'connection_intent' AND waiting_delivery.status = 'expired'
       AND waiting_delivery.resolved_at IS NOT NULL AND waiting_delivery.result->>'outcome' = 'expired'
       AND jsonb_typeof(waiting_delivery.result->'connectionId') = 'string'
-      AND waiting_issue.status IN ('in_progress', 'in_review')
+      AND waiting_issue.status IN ('in_progress', 'ready_for_review')
       AND waiting_issue.assignee_agent_id::text = waiting_delivery.payload->>'requestingAgentId'
       AND (${responseDrivenIssueWait('waiting_issue')}))`;
 }
@@ -104,7 +104,7 @@ export function responseDrivenIssueWait(issue: string): string {
 export function connectionIntentWaitingForResponse(interaction: string, issue: string): string {
   return `${interaction}.company_id = ${issue}.company_id AND ${interaction}.issue_id = ${issue}.id
     AND ${interaction}.kind = 'connection_intent' AND ${interaction}.status = 'pending'
-    AND ${issue}.status IN ('in_progress', 'in_review') AND ${issue}.assignee_user_id IS NULL
+    AND ${issue}.status IN ('in_progress', 'ready_for_review') AND ${issue}.assignee_user_id IS NULL
     AND (${responseDrivenIssueWait(issue)})`;
 }
 

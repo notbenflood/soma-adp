@@ -51,7 +51,7 @@ const definitions = [
   [
     "agent-review-handoff",
     "Delegate work through an agent review handoff",
-    `Have Riley Builder implement the following as one child task. The child must keep its original Riley assignee throughout. Before Riley finishes, require a native needs_review report with exactly one attention request: kind review, ownerClass agent, targetAgentId set to your exact lead agent id, and a summary naming you as the reviewer. The child must remain in_review while waiting. When the durable review wake arrives, inspect the child task context, approve the review through the native resolve_review tool with decision accept, then finish the parent task. Do not patch the child status, reassign the child, self-approve the child from the parent run, or bypass the review interaction. ${SLUGIFY_REQUIREMENTS}`,
+    `Have Riley Builder implement the following as one child task. The child must keep its original Riley assignee throughout. Before Riley finishes, require a native needs_review report with exactly one attention request: kind review, ownerClass agent, targetAgentId set to your exact lead agent id, and a summary naming you as the reviewer. The child must remain ready_for_review while waiting. When the durable review wake arrives, inspect the child task context, approve the review through the native resolve_review tool with decision accept, then finish the parent task. Do not patch the child status, reassign the child, self-approve the child from the parent run, or bypass the review interaction. ${SLUGIFY_REQUIREMENTS}`,
     3,
   ],
   [
@@ -107,7 +107,7 @@ export const everydayTasks: readonly RunnerTaskFixture[] = definitions.map(
     flow: "everyday_workflow",
     expectedRunCount,
     attemptTimeoutMs: { local: 12 * 60_000, daytona: 30 * 60_000 },
-    expectedTerminalState: { issue: "done", run: "succeeded" },
+    expectedTerminalState: { issue: "complete", run: "succeeded" },
     buildTitle: (nonce) => `${label} ${nonce}`,
     buildPrompt: () => prompt,
     buildVisibleMarker: (nonce) => `STUDIO_${nonce}`,

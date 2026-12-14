@@ -866,9 +866,9 @@ export function createHeartbeatLifecycle(db: Db, dependencies: HeartbeatLifecycl
       .then((rows) => rows[0] ?? null);
     if (!issue) return null;
     if (
-      issue.status !== "todo" &&
+      issue.status !== "up_next" &&
       issue.status !== "in_progress" &&
-      issue.status !== "in_review"
+      issue.status !== "ready_for_review"
     )
       return null;
 
@@ -1233,7 +1233,7 @@ export function createHeartbeatLifecycle(db: Db, dependencies: HeartbeatLifecycl
 
   // Invariant: when a run releases its environment lease, the run row must be
   // terminal. The finalizer writes the terminal status in a step that is
-  // separate from the agent status=done PATCH. If the sandbox or the run
+  // separate from the agent status=complete PATCH. If the sandbox or the run
   // process stops between the two steps, heartbeat_runs.status stays "running".
   // The UI reads liveness from that row, so a finished task shows "Live"
   // forever. This function closes the gap in the run teardown: when the run is
@@ -1262,7 +1262,7 @@ export function createHeartbeatLifecycle(db: Db, dependencies: HeartbeatLifecycl
         .from(issues)
         .where(eq(issues.id, issueId))
         .then((rows) => rows[0]?.status ?? null);
-      if (issueStatus === "done") terminalStatus = "succeeded";
+      if (issueStatus === "complete") terminalStatus = "succeeded";
       else if (issueStatus === "cancelled") terminalStatus = "cancelled";
     }
 
@@ -1799,7 +1799,7 @@ export function createHeartbeatLifecycle(db: Db, dependencies: HeartbeatLifecycl
                 from issues blocker
                 where blocker.id = ${issueRelations.issueId}
                   and blocker.company_id = ${issue.companyId}
-                  and blocker.status not in ('done', 'cancelled')
+                  and blocker.status not in ('complete', 'cancelled')
                   and blocker.hidden_at is null
               )`,
               ),
@@ -1820,7 +1820,7 @@ export function createHeartbeatLifecycle(db: Db, dependencies: HeartbeatLifecycl
                 ]),
                 eq(issues.originId, issue.id),
                 visibleIssueCondition(),
-                notInArray(issues.status, ["done", "cancelled"]),
+                notInArray(issues.status, ["complete", "cancelled"]),
               ),
             )
             .limit(1)
@@ -1975,7 +1975,7 @@ export function createHeartbeatLifecycle(db: Db, dependencies: HeartbeatLifecycl
       .where(and(eq(issues.id, issueId), eq(issues.companyId, run.companyId)))
       .then((rows) => rows[0] ?? null);
     const normalizedReview = issue ? await hasNormalizedReviewRecoveryLineage(db, run, issue) : false;
-    if (!issue || (issue.status !== "in_review" && !normalizedReview) || !issue.assigneeAgentId)
+    if (!issue || (issue.status !== "ready_for_review" && !normalizedReview) || !issue.assigneeAgentId)
       return;
 
     const reviewAttention = await issuesSvc

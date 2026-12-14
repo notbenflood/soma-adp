@@ -116,7 +116,7 @@ after switching company/account to verify suppression and isolation.
 - Inbox and Tasks share one UI. Existing Inbox links open their corresponding task views. [Inbox tests](../../ui/src/pages/Inbox.test.tsx)
   render archive/read controls and toolbars; this is not live multi-user evidence.
 
-- Manually moving a task to Done archives it for the completing operator. Agent completion leaves it available for manual triage. Archiving directly does not change task status.
+- Manually moving a task to Complete archives it for the completing operator. Agent completion leaves it available for manual triage. A board operator's archive of a manual root can complete the tree after Worker review. A responsible operator's archive of a routine execution parks that tree until restored, preserving task statuses and the routine's future schedule.
 - Inbox compatibility routes redirect to the corresponding task view.
 - Search service tests do not establish the relevance quality of every query.
 

@@ -99,10 +99,10 @@ it("persists one root operator checkpoint across concurrent replay and task relo
   expect(fixture.turns.filter(turn => turn.agent.id === manager.id)).toEqual([]);
 
   await fixture.db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() }).where(eq(heartbeatRuns.id, actor.runId));
-  ok(await fixture.request("PATCH", path, { body: { status: "todo" } }));
+  ok(await fixture.request("PATCH", path, { body: { status: "up_next" } }));
   expect(await operatorItems(companyId, root.id, "local-board")).toEqual([]);
   const [clearedDetail, clearedRows, clearedCount] = await taskReads(companyId, root.id, "Export format decision");
-  expect(clearedDetail).toMatchObject({ status: "todo", unblockDescriptor: null });
+  expect(clearedDetail).toMatchObject({ status: "up_next", unblockDescriptor: null });
   expect(clearedDetail).not.toHaveProperty("blockedInboxAttention");
   expect(clearedRows).toEqual([]);
   expect(clearedCount).toEqual({ count: 0 });
@@ -161,7 +161,7 @@ it("preserves the distinct dependency-only reason in the Blocked projection", as
   const companyId = await fixture.company();
   const manager = await fixture.agent(companyId, "Engineering Manager", "manager");
   const root = await fixture.task(companyId, manager.id, "Wait for the prerequisite");
-  const prerequisite = await fixture.task(companyId, manager.id, "Parked prerequisite", { status: "backlog" });
+  const prerequisite = await fixture.task(companyId, manager.id, "Parked prerequisite", { status: "inbox" });
   ok(await fixture.request("PATCH", `/issues/${root.id}`, { body: {
     status: "blocked",
     blockedByIssueIds: [prerequisite.id],

@@ -1280,7 +1280,7 @@ describeEmbeddedPostgres(
         {
           id: fixture.issueId,
           companyId: fixture.companyId,
-          status: "done",
+          status: "complete",
         },
         { userId: "board-user" },
       );

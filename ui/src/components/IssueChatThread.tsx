@@ -346,7 +346,7 @@ const AGENT_COMMENT_BUBBLE_WIDTH_CLASS =
   "max-w-(--sz-calc-7) sm:max-w-(--pct-85)";
 
 export type IssueChatRunFinalizationAction = {
-  id: "cancel" | "done";
+  id: "cancel" | "complete";
   label: string;
   pendingLabel: string;
   onSelect: (runId: string) => Promise<void> | void;
@@ -3114,7 +3114,7 @@ function isSourceTrustMetadata(value: unknown): value is SourceTrustMetadata {
 }
 
 function issueStatusIsTerminalDisposition(issueStatus: string | undefined) {
-  return issueStatus === "done" || issueStatus === "cancelled";
+  return issueStatus === "complete" || issueStatus === "cancelled";
 }
 
 function sourceRunIdFromSuccessfulRunHandoffMetadata(
@@ -6017,7 +6017,7 @@ export function IssueChatThread({
     () =>
       blockedBy.filter(
         (blocker) =>
-          blocker.status !== "done" && blocker.status !== "cancelled",
+          blocker.status !== "complete" && blocker.status !== "cancelled",
       ),
     [blockedBy],
   );

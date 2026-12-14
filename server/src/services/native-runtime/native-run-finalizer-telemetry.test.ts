@@ -221,7 +221,7 @@ describeEmbeddedPostgres("native run finalizer / status decision committer — a
     await db.update(nativeRunFinalizations).set({ nextAttemptAt: null }).where(eq(nativeRunFinalizations.runId, fixture.runId));
     await reconcileNativeFinalizations(db, [fixture.runId]);
     expect((await db.select().from(issues).where(eq(issues.id, fixture.issueId)))[0]).toMatchObject({
-      status: "in_review", executionRunId: null, checkoutRunId: null,
+      status: "ready_for_review", executionRunId: null, checkoutRunId: null,
     });
     expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, fixture.runId)))[0]).toMatchObject({
       status: "succeeded", errorCode: null, error: null,
@@ -813,7 +813,7 @@ describeEmbeddedPostgres("native run finalizer / status decision committer — a
     const [run] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, fixture.runId));
     const [issue] = await db.select().from(issues).where(eq(issues.id, fixture.issueId));
     expect(run).toMatchObject({ status: "succeeded", error: null, errorCode: null });
-    expect(issue.status).toBe("in_review");
+    expect(issue.status).toBe("ready_for_review");
     const results = await db.select().from(nativeRunResults).where(eq(nativeRunResults.runId, fixture.runId));
     expect(results).toEqual([original]);
     const actions = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.sourceIssueId, fixture.issueId));
@@ -854,7 +854,7 @@ describeEmbeddedPostgres("native run finalizer / status decision committer — a
     await reconcileNativeFinalizations(db, [fixture.runId]);
     await reconcileNativeFinalizations(db, [fixture.runId]);
     expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, fixture.runId)))[0]).toMatchObject({ status: "succeeded", nativePhase: "committed", error: null, errorCode: null });
-    expect((await db.select().from(issues).where(eq(issues.id, fixture.issueId)))[0].status).toBe("in_review");
+    expect((await db.select().from(issues).where(eq(issues.id, fixture.issueId)))[0].status).toBe("ready_for_review");
     expect(await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, fixture.issueId)))
       .toEqual([expect.objectContaining({ status: "pending", addresseeUserId: responsibleUserId })]);
     expect(await db.select().from(nativeRunResults).where(eq(nativeRunResults.runId, fixture.runId))).toEqual(originalResults);

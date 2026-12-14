@@ -1360,7 +1360,7 @@ export class PaperclipRunnerToolAuthority {
 
   async #createTask(input: Record<string, unknown>, identityContextId: string | null): Promise<unknown> {
     const idempotencyKey = requiredString(input.idempotencyKey);
-    if (input.status !== undefined && input.status !== "backlog" && input.status !== "todo") {
+    if (input.status !== undefined && input.status !== "inbox" && input.status !== "up_next") {
       throw new Error("paperclip_runner_tool_input_invalid");
     }
     const assigneeUserId = input.assigneeUserId == null ? null : requiredString(input.assigneeUserId);
@@ -1457,8 +1457,8 @@ export class PaperclipRunnerToolAuthority {
         description: input.description === null || input.description === undefined
           ? null
           : requiredString(input.description),
-        status: input.status === "backlog" ? "backlog" as const
-          : blockedByIssueIds.length > 0 ? "blocked" as const : "todo" as const,
+        status: input.status === "inbox" ? "inbox" as const
+          : blockedByIssueIds.length > 0 ? "blocked" as const : "up_next" as const,
         workMode: "standard" as const,
         priority,
         assigneeAgentId,
@@ -1489,7 +1489,7 @@ export class PaperclipRunnerToolAuthority {
         const readiness = await issueService(tx).getDependencyReadiness(child.id, tx);
         if (readiness.isDependencyReady) {
           const readyChild = await issueService(tx).update(child.id, {
-            status: "todo",
+            status: "up_next",
             actorAgentId: this.binding.agentId,
           }, tx);
           if (readyChild) {
@@ -1509,7 +1509,7 @@ export class PaperclipRunnerToolAuthority {
         publication = activity.publication;
       }
       const wakeId = `created-child:${child.id}`;
-      const shouldWake = !deduplicated && childStatus === "todo" && Boolean(child.assigneeAgentId);
+      const shouldWake = !deduplicated && childStatus === "up_next" && Boolean(child.assigneeAgentId);
       return {
         commandId: `create-task:${child.id}`,
         disposition: deduplicated ? "duplicate" : "applied",
@@ -1606,7 +1606,7 @@ export class PaperclipRunnerToolAuthority {
       }
       await assertCanManageIssueMonitor(access, { actor }, target.companyId, target.assigneeAgentId, true);
       if (target.assigneeAgentId !== this.binding.agentId || target.assigneeUserId ||
-          !["in_progress", "in_review"].includes(target.status)) {
+          !["in_progress", "ready_for_review"].includes(target.status)) {
         throw forbidden("Monitors require an in-progress or in-review task assigned to this agent");
       }
       return { target, actor };

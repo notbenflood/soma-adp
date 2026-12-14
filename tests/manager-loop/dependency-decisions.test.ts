@@ -174,7 +174,7 @@ it.each(["plan", "legacy-none", "question"] as const)("holds dependency wakes du
 it("retires a deferred dependency signal while leaving the authorized plan continuation deliverable", async () => {
   const companyId = await fixture.company();
   const worker = await fixture.agent(companyId, "Consumer with active work", "worker");
-  const source = await fixture.task(companyId, worker.id, "Finished input", { status: "done" });
+  const source = await fixture.task(companyId, worker.id, "Finished input", { status: "complete" });
   const consumer = ok(await fixture.request("POST", `/companies/${companyId}/issues`, { body: {
     title: "Active consumer", status: "blocked", blockedByIssueIds: [source.id],
   } }));
@@ -213,7 +213,7 @@ it("retires a deferred dependency signal while leaving the authorized plan conti
 it.each(["queued", "pre-dispatch"] as const)("rechecks a newly pending decision on an already %s dependency wake", async phase => {
   const companyId = await fixture.company();
   const worker = await fixture.agent(companyId, "Consumer", "worker");
-  const source = await fixture.task(companyId, worker.id, "Already finished input", { status: "done" });
+  const source = await fixture.task(companyId, worker.id, "Already finished input", { status: "complete" });
   const created = ok(await fixture.request("POST", `/companies/${companyId}/issues`, { body: {
     title: "Dependency consumer", status: "blocked", blockedByIssueIds: [source.id],
   } }));

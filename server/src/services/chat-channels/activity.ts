@@ -147,7 +147,7 @@ export function createChatActivity(db: Db, options: ChatActivityOptions) {
         isDirectMessage: conversation.isDirectMessage,
         state:
           record.endpoint.provider !== "imessage-photon" &&
-          (issue?.status === "done" || issue?.status === "cancelled")
+          (issue?.status === "complete" || issue?.status === "cancelled")
             ? "completed"
             : conversation.state,
         lastActivityAt: conversation.lastActivityAt?.toISOString() ?? null,

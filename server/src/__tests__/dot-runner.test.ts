@@ -394,7 +394,7 @@ describe("durable Dot Runner integration", () => {
     await db.update(agents).set({ runtimeConfig: { heartbeat: { maxConcurrentRuns: 20, wakeOnDemand: true } } }).where(eq(agents.id, f.agent.id));
     const holding = await offeredWork(f);
     await db.update(heartbeatRuns).set({ status: "running", startedAt: new Date() }).where(eq(heartbeatRuns.id, holding.run.id));
-    const task = async (title: string) => (await db.insert(issues).values({ companyId: f.company.id, title, status: "todo", assigneeAgentId: f.agent.id, responsibleUserId: f.userId }).returning())[0]!;
+    const task = async (title: string) => (await db.insert(issues).values({ companyId: f.company.id, title, status: "up_next", assigneeAgentId: f.agent.id, responsibleUserId: f.userId }).returning())[0]!;
     const first = await task("First queued task");
     const second = await task("Second queued task");
     try {
@@ -408,7 +408,7 @@ describe("durable Dot Runner integration", () => {
       await heartbeatService(db).resumeQueuedRuns();
       expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, responses[0]!.runId!)))[0]?.status).toBe("queued");
       await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() }).where(eq(heartbeatRuns.id, responses[0]!.runId!));
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, first.id));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, first.id));
       expect(await f.broker.requestWork(f.principal, first.id, id)).toEqual(responses[0]);
       await expect(f.broker.requestWork(f.principal, second.id, id)).rejects.toThrow("another task");
       const third = await task("Third queued task");
@@ -536,7 +536,7 @@ describe("durable Dot Runner integration", () => {
         if (scenario === "read before wake admission") expect(wakes.find(wake => wake.payload?.commentId === comments[0]!.id)?.status).toBe("coalesced");
         if (scenario === "finish before delivery") {
           await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() }).where(eq(heartbeatRuns.id, run.id));
-          await db.update(issues).set({ status: "done" }).where(eq(issues.id, task!.id));
+          await db.update(issues).set({ status: "complete" }).where(eq(issues.id, task!.id));
           const release = createReleaseIssueExecution({ issueLock: createPostgresWakeQueueAdapter(db, {
             resolveResponsibleUserId: async () => f.userId,
             getRoutineEnv: async () => ({ routineId: null, env: null, responsibleUserId: null }),
@@ -742,7 +742,7 @@ describe("durable Dot Runner integration", () => {
     const f = await fixture();
     const companyId = f.company.id;
     const [worker] = await db.insert(agents).values({ companyId, name: "Original worker", status: "active", adapterType: "paperclip_runner" }).returning();
-    const [issue] = await db.insert(issues).values({ companyId, title: "Review another agent's work", status: "in_review", statusVersion: 3, assigneeAgentId: worker!.id }).returning();
+    const [issue] = await db.insert(issues).values({ companyId, title: "Review another agent's work", status: "ready_for_review", statusVersion: 3, assigneeAgentId: worker!.id }).returning();
     const issueId = issue!.id;
     const [contract] = await db.insert(completionContracts).values({ companyId, issueId, revision: 1, schemaVersion: "paperclip.completion-contract.v1", policyVersion: "fixture",
       risk: "low", completionAuthority: "agent", incompleteCriteriaPolicy: "block", contractJson: {}, canonicalSha256: randomUUID(), createdByActorType: "user", createdByActorId: f.userId }).returning();
@@ -753,7 +753,7 @@ describe("durable Dot Runner integration", () => {
     const [assessment] = await db.insert(workAssessments).values({ companyId, issueId, runId: source!.id, contractId: contract!.id, resultId: result!.id,
       triggerKind: "native_result", triggerActorCompanyId: companyId, priorIssueStatus: "in_progress", priorStatusVersion: 2, policyVersion: "fixture", assessmentJson: {}, inputDigest: randomUUID() }).returning();
     const [decision] = await db.insert(statusDecisions).values({ companyId, issueId, runId: source!.id, assessmentId: assessment!.id, decisionVersion: 1,
-      policyVersion: "fixture", fromStatus: "in_progress", toStatus: "in_review", reasonCode: "explicit_review", decisionJson: { projectedStatusVersion: 3 }, decisionDigest: randomUUID(), applicationState: "applied" }).returning();
+      policyVersion: "fixture", fromStatus: "in_progress", toStatus: "ready_for_review", reasonCode: "explicit_review", decisionJson: { projectedStatusVersion: 3 }, decisionDigest: randomUUID(), applicationState: "applied" }).returning();
     const [interaction] = await db.insert(issueThreadInteractions).values({ companyId, issueId, kind: "request_confirmation", sourceRunId: source!.id,
       addresseeAgentId: f.agent.id, createdByAgentId: worker!.id,
       payload: { version: 1, prompt: "Review the completed work.", target: { type: "custom", key: "native_completion_review", revisionId: decision!.id } } }).returning();
@@ -770,7 +770,7 @@ describe("durable Dot Runner integration", () => {
     await db.update(issueThreadInteractions).set({ addresseeAgentId: worker!.id }).where(eq(issueThreadInteractions.id, interaction!.id));
     await expect(f.broker.read(f.principal, assignment.id)).rejects.toThrow("execution authority");
     await db.update(issueThreadInteractions).set({ addresseeAgentId: f.agent.id, status: "accepted", resolvedByAgentId: f.agent.id, resolvedByRunId: run.id }).where(eq(issueThreadInteractions.id, interaction!.id));
-    await db.update(issues).set({ status: "done", executionRunId: null }).where(eq(issues.id, issueId));
+    await db.update(issues).set({ status: "complete", executionRunId: null }).where(eq(issues.id, issueId));
     await expect(f.broker.read(f.principal, assignment.id)).resolves.toMatchObject({ assignmentId: assignment.id });
     expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]?.assigneeAgentId).toBe(worker!.id);
     await db.update(heartbeatRuns).set({ contextSnapshot: { ...contextSnapshot, nativeReviewDecisionId: randomUUID() } }).where(eq(heartbeatRuns.id, run.id));
@@ -1161,7 +1161,7 @@ describe("durable Dot Runner integration", () => {
         await finalizeNativeRun({ db, runId: run!.id, workspaceFinalizeStatus: "succeeded" });
         await finalizeNativeRun({ db, runId: run!.id, workspaceFinalizeStatus: "succeeded" });
         expect(await db.select().from(nativeRunResults).where(eq(nativeRunResults.runId, run!.id))).toHaveLength(1);
-        expect((await db.select().from(issues).where(eq(issues.id, issue!.id)))[0]?.status).toBe("done");
+        expect((await db.select().from(issues).where(eq(issues.id, issue!.id)))[0]?.status).toBe("complete");
         expect(await db.select().from(issueThreadInteractions).where(
           eq(issueThreadInteractions.issueId, issue!.id),
         )).toHaveLength(0);

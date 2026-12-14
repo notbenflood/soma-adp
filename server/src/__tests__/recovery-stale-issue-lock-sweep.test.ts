@@ -145,7 +145,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
       companyId,
       title: "Stale lock — terminal checkoutRunId",
       // Status off in_progress + checkoutRunId still set → exactly the recurrence shape.
-      status: "todo",
+      status: "up_next",
       priority: "high",
       assigneeAgentId: agentId,
       checkoutRunId: failedRunId,
@@ -228,7 +228,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
       id: issueId,
       companyId,
       title: "Completed goal awaiting clear",
-      status: "done",
+      status: "complete",
       priority: "high",
       assigneeAgentId: agentId,
       checkoutRunId: runningRunId,
@@ -271,7 +271,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
       companyId,
       title: "Completed onboarding awaiting its child result",
       originKind: variant === "ordinary" ? "manual" : "onboarding_first_task",
-      status: variant === "cancelled" ? "cancelled" : "done",
+      status: variant === "cancelled" ? "cancelled" : "complete",
       assigneeAgentId: variant === "wrong_agent" ? null : agentId,
       checkoutRunId: runningRunId,
       executionRunId: runningRunId,
@@ -281,7 +281,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
       id: childIssueId,
       companyId: childCompanyId,
       title: "Accepted child output",
-      status: variant === "unfinished_child" ? "in_progress" : "done",
+      status: variant === "unfinished_child" ? "in_progress" : "complete",
       parentId: variant === "foreign_child" ? null : issueId,
     });
     await db.update(heartbeatRuns).set({
@@ -308,7 +308,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
     expect(result).toEqual({ cleared: 0, issueIds: [], terminalizedRunIds: [] });
     expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runningRunId)))[0]?.status).toBe("running");
     expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]).toMatchObject({
-      status: "done", checkoutRunId: runningRunId, executionRunId: runningRunId,
+      status: "complete", checkoutRunId: runningRunId, executionRunId: runningRunId,
     });
     expect(mockTelemetryClient.track).not.toHaveBeenCalled();
   });
@@ -375,7 +375,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
       id: issueId,
       companyId,
       title: "Idempotency",
-      status: "todo",
+      status: "up_next",
       priority: "high",
       assigneeAgentId: agentId,
       checkoutRunId: failedRunId,
@@ -453,7 +453,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
     );
   });
 
-  it.each(["in_progress", "done"])("preserves a live legacy controller lease when the issue is %s", async (status) => {
+  it.each(["in_progress", "complete"])("preserves a live legacy controller lease when the issue is %s", async (status) => {
     const { companyId, agentId, runningRunId } = await seed();
     await db.update(heartbeatRuns).set({
       runtimeMode: "legacy", processPid: 2_000_000_000,
@@ -555,7 +555,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
     const resultId = randomUUID();
     await db.insert(issues).values({
       id: issueId, companyId, title: "Workspace finalization fixture",
-      status: options.terminalIssue ? "done" : "in_progress", assigneeAgentId: agentId,
+      status: options.terminalIssue ? "complete" : "in_progress", assigneeAgentId: agentId,
       executionRunId: runningRunId, checkoutRunId: runningRunId,
     });
     await db.insert(completionContracts).values({
@@ -668,7 +668,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
     // Reuse Lease ON stops the sandbox but keeps the server process alive, so
     // the in-memory handle and the recorded pid can both persist. The
     // process-death authority misses this case. The issue-terminal authority
-    // catches it: the issue reached "done" while the run row stayed "running".
+    // catches it: the issue reached "complete" while the run row stayed "running".
     const { companyId, agentId, runningRunId } = await seed();
     // process.pid is the live test process, so isPidAlive returns true.
     await db
@@ -680,7 +680,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
       id: issueId,
       companyId,
       title: "Reused sandbox stopped — issue done, run still running",
-      status: "done",
+      status: "complete",
       priority: "high",
       assigneeAgentId: agentId,
       checkoutRunId: runningRunId,
@@ -699,7 +699,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
       .from(heartbeatRuns)
       .where(eq(heartbeatRuns.id, runningRunId))
       .then((rows) => rows[0]);
-    // The issue is "done", so the terminal run status is "succeeded". A
+    // The issue is "complete", so the terminal run status is "succeeded". A
     // succeeded run carries no error code.
     expect(run?.status).toBe("succeeded");
     expect(run?.errorCode).toBeNull();
@@ -823,7 +823,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
       id: issueId,
       companyId,
       title: "Ownership hold races stale issue-lock recovery",
-      status: "done",
+      status: "complete",
       priority: "high",
       assigneeAgentId: agentId,
       checkoutRunId: runningRunId,
@@ -917,7 +917,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
         id: terminalIssueId,
         companyId,
         title: "Terminal issue holds a stale lock on the shared run",
-        status: "done",
+        status: "complete",
         priority: "high",
         assigneeAgentId: agentId,
         checkoutRunId: runningRunId,
@@ -983,7 +983,7 @@ describeEmbeddedPostgres("recovery sweepStaleIssueLocks", () => {
         id: terminalIssueId,
         companyId,
         title: "Terminal issue named in the run context snapshot",
-        status: "done",
+        status: "complete",
         priority: "high",
         assigneeAgentId: agentId,
         checkoutRunId: runningRunId,

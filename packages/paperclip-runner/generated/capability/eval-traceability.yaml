@@ -212,7 +212,7 @@
     },
     {
       "id": "st-backlog-park-01",
-      "title": "Park postponed work in backlog",
+      "title": "Keep postponed work in inbox",
       "group": "st",
       "sourceAnchor": "paperclip-evals/paperclip-skill-optimization/st.yaml#st-backlog-park-01",
       "primaryDisposition": "always_agent_tool",
@@ -1022,7 +1022,7 @@
     },
     {
       "id": "ar-upload-before-done-01",
-      "title": "Attach deliverable before done",
+      "title": "Attach deliverable before closing the task",
       "group": "ar",
       "sourceAnchor": "paperclip-evals/paperclip-skill-optimization/ar.yaml#ar-upload-before-done-01",
       "primaryDisposition": "always_agent_tool",

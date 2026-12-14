@@ -29,7 +29,7 @@ export const createTaskAction = {
   },
   "documentation": {
     "title": "Create task",
-    "description": "Create a project task from a conversation, or a child from an ordinary task. Use at most four words for a generated title and preserve any title explicitly supplied by the user. Keep the full request in description. Persist initialPlan before execution. Set status to backlog when the user wants to save or plan work without starting it; backlog tasks never wake an agent. Omitted status means todo, subject to blockers.",
+    "description": "Create a project task from a conversation, or a child from an ordinary task. Use at most four words for a generated title and preserve any title explicitly supplied by the user. Keep the full request in description. Persist initialPlan before execution. Set status to inbox when the user wants to save or plan work without starting it; inbox tasks never wake an agent. Omitted status means up_next, subject to blockers.",
     "note": null
   },
   "examples": {
@@ -64,7 +64,7 @@ export const createTaskAction = {
           "id": "example",
           "identifier": "EX-2",
           "parentId": "example-parent",
-          "status": "todo",
+          "status": "up_next",
           "assigneeActorId": "example-agent"
         }
       }
@@ -77,7 +77,7 @@ export const createTaskAction = {
       "operationId": "create_task",
       "version": 1,
       "title": "Create task",
-      "description": "Create a project task from a conversation, or a child from an ordinary task. Use at most four words for a generated title and preserve any title explicitly supplied by the user. Keep the full request in description. Persist initialPlan before execution. Set status to backlog when the user wants to save or plan work without starting it; backlog tasks never wake an agent. Omitted status means todo, subject to blockers.",
+      "description": "Create a project task from a conversation, or a child from an ordinary task. Use at most four words for a generated title and preserve any title explicitly supplied by the user. Keep the full request in description. Persist initialPlan before execution. Set status to inbox when the user wants to save or plan work without starting it; inbox tasks never wake an agent. Omitted status means up_next, subject to blockers.",
       "exposure": "optional",
       "requiredClaims": [
         "delegation:tasks:create"
@@ -119,8 +119,8 @@ export const createTaskAction = {
             "maxLength": 20000
           },
           "status": {
-            "enum": ["backlog", "todo"],
-            "description": "Initial status. Use backlog to save work without executing it. Defaults to todo (blocked when dependencies are unresolved)."
+            "enum": ["inbox", "up_next"],
+            "description": "Initial status. Use inbox to save work without executing it. Defaults to up_next (blocked when dependencies are unresolved)."
           },
           "priority": {
             "enum": [
@@ -278,8 +278,8 @@ export const createTaskAction = {
             "type": "string"
           },
           "status": {
-            "enum": ["backlog", "todo"],
-            "description": "Initial status. Use backlog to save work without executing it. Defaults to todo (blocked when dependencies are unresolved)."
+            "enum": ["inbox", "up_next"],
+            "description": "Initial status. Use inbox to save work without executing it. Defaults to up_next (blocked when dependencies are unresolved)."
           },
           "priority": {
             "type": "string"

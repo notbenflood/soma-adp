@@ -28,7 +28,7 @@ describePostgres("heartbeat output through adapter dispatch and finalization", (
     registerServerAdapter({
       type: adapterType, supportsLocalAgentJwt: false,
       execute: async (input) => {
-        await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, String(input.context.issueId)));
+        await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, String(input.context.issueId)));
         await executeByAgent.get(input.agent.id)!(input);
         return { exitCode: 0, signal: null, timedOut: false, resultJson: {} };
       },
@@ -49,7 +49,7 @@ describePostgres("heartbeat output through adapter dispatch and finalization", (
     await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "output-user",
       membershipRole: "operator", status: "active" });
     await db.insert(agents).values({ id: agentId, companyId, name: "Output writer", adapterType, status: "idle" });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Output fixture", status: "todo", assigneeAgentId: agentId, responsibleUserId: "output-user", issueNumber: 1 });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Output fixture", status: "up_next", assigneeAgentId: agentId, responsibleUserId: "output-user", issueNumber: 1 });
     executeByAgent.set(agentId, execute);
     return { companyId, agentId, issueId };
   }

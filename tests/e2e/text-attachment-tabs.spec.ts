@@ -14,7 +14,7 @@ for (const mobile of [false, true]) {
     await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 });
     const company = await json(await request.post("/api/companies", { data: { name: `Text files ${randomUUID()}` } }));
     const issue = await json(await request.post(`/api/companies/${company.id}/issues`, {
-      data: { title: "Review uploaded text files", status: "backlog" },
+      data: { title: "Review uploaded text files", status: "inbox" },
     }));
     const files = [
       { name: "AGENTS.md", mimeType: "text/markdown", buffer: Buffer.from("# File charter\n\nKeep **original** bytes.\n") },
@@ -97,7 +97,7 @@ for (const mobile of [false, true]) {
 test("downloads a delivered JSON chip through its visible file tab with exact attachment binding", async ({ page, request }) => {
   const company = await json(await request.post("/api/companies", { data: { name: `JSON delivery ${randomUUID()}` } }));
   const issue = await json(await request.post(`/api/companies/${company.id}/issues`, {
-    data: { title: "Read the delivered result", status: "backlog" },
+    data: { title: "Read the delivered result", status: "inbox" },
   }));
   const original = Buffer.from('{"reference":"original","label":"latest"}\n');
   const attachment = await json(await request.post(`/api/companies/${company.id}/issues/${issue.id}/attachments`, {

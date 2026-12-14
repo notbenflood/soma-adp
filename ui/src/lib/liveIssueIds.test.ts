@@ -43,7 +43,7 @@ it("shows work on the parent only while a visible descendant is actually working
   const child = { id: "child", parentId: parent.id, status: "in_progress", activeRun: liveRun({}) };
   const other = { id: "other", parentId: null, status: "in_progress" };
   expect(collectWorkingTaskTreeIds([root, parent, child, other])).toEqual(new Set(["child", "root", "parent"]));
-  expect(collectWorkingTaskTreeIds([root, parent, { ...child, status: "done" }, other])).toEqual(new Set());
+  expect(collectWorkingTaskTreeIds([root, parent, { ...child, status: "complete" }, other])).toEqual(new Set());
   expect(collectWorkingTaskTreeIds([root, parent, { ...child, navigationPaused: true }])).toEqual(new Set());
   expect(collectWorkingTaskTreeIds([root, parent, { ...child, activeRun: liveRun({ status: "queued" }) }])).toEqual(new Set());
 });
@@ -152,7 +152,7 @@ describe("collectLiveIssueIds", () => {
     ];
 
     expect([...collectLiveIssueIds(liveRuns, [
-      { id: "issue-done", status: "done" },
+      { id: "issue-done", status: "complete" },
       { id: "issue-open", status: "in_progress" },
     ])]).toEqual(["issue-open"]);
   });
@@ -165,11 +165,11 @@ describe("collectLiveIssueIds", () => {
     ];
 
     expect([...collectLiveIssueIds(liveRuns, [
-      { id: "issue-done", status: "done", updatedAt: "2026-04-20T10:02:00.000Z" },
+      { id: "issue-done", status: "complete", updatedAt: "2026-04-20T10:02:00.000Z" },
       { id: "issue-cancelled", status: "cancelled", updatedAt: "2026-04-20T10:02:00.000Z" },
       { id: "issue-open", status: "in_progress", updatedAt: "2026-04-20T10:02:00.000Z" },
       { id: "issue-done", status: "in_progress", updatedAt: "2026-04-20T10:01:00.000Z" },
-      { id: "issue-cancelled", status: "todo", updatedAt: "2026-04-20T10:01:00.000Z" },
+      { id: "issue-cancelled", status: "up_next", updatedAt: "2026-04-20T10:01:00.000Z" },
     ])]).toEqual(["issue-open"]);
   });
 
@@ -180,10 +180,10 @@ describe("collectLiveIssueIds", () => {
     ];
 
     expect([...collectLiveIssueIds(liveRuns, [
-      { id: "issue-reopened", status: "done", updatedAt: "2026-04-20T10:01:00.000Z" },
+      { id: "issue-reopened", status: "complete", updatedAt: "2026-04-20T10:01:00.000Z" },
       { id: "issue-terminal", status: "in_progress", updatedAt: "2026-04-20T10:01:00.000Z" },
       { id: "issue-reopened", status: "in_progress", updatedAt: "2026-04-20T10:02:00.000Z" },
-      { id: "issue-terminal", status: "done", updatedAt: "2026-04-20T10:02:00.000Z" },
+      { id: "issue-terminal", status: "complete", updatedAt: "2026-04-20T10:02:00.000Z" },
     ])]).toEqual(["issue-reopened"]);
   });
 });

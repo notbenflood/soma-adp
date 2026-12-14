@@ -67,7 +67,7 @@ export type RunQueuedEffect = {
   run: RunSummary;
 };
 
-/** An issue reopened from done/cancelled because a live deferred comment wake promoted on it. */
+/** An issue reopened from complete/cancelled because a live deferred comment wake promoted on it. */
 export type IssueReopenedEffect = {
   kind: "issue_reopened";
   companyId: string;
@@ -94,13 +94,13 @@ export type ReleaseOutcome =
   | {
       kind: "blocked";
       issue: IssueSnapshot;
-      previousStatus: "todo" | "in_progress" | "in_review";
+      previousStatus: "up_next" | "in_progress" | "ready_for_review";
       noticeKind: ReleaseRecoveryBlockedNoticeKind;
     }
   | {
       kind: "blocked_recovery_in_place";
       issue: IssueSnapshot;
-      previousStatus: "todo" | "in_progress" | "in_review";
+      previousStatus: "up_next" | "in_progress" | "ready_for_review";
     };
 
 export type WakeQueueApplicationErrorCode = "responsible_user_unresolved" | "deferred_wake_not_advanced";

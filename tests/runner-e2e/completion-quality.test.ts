@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runsCompletionUpdateProbe, COMPLETION_QUALITY_CONFIG, completionQualityControls, completionQualityStatus, completionQualityRequest, judgeCompletionQuality, reserveCompletionQuality, validateCompletionQuality } from "./completion-quality.js";
 import { runnerMatrix } from "./catalog.js";
 import { MANAGED_FIRST_TASK_CELL } from "./first-task-fixtures.js";
-const observation = { sourceId: "chat", marker: "REF", worker: { id: "task", title: "Welcome", status: "done", completedAt: "2026-09-01T00:00:00Z" }, documents: [{ id: "doc", issueId: "task", key: "welcome", body: "Welcome to the garden. Meet at 10:30." }], comments: [{ id: "reply", issueId: "chat", authorAgentId: "agent", createdAt: "2026-09-01T00:01:00Z", body: "The note is ready at /issues/task", createdByRunId: "run" }], runs: [] };
+const observation = { sourceId: "chat", marker: "REF", worker: { id: "task", title: "Welcome", status: "complete", completedAt: "2026-09-01T00:00:00Z" }, documents: [{ id: "doc", issueId: "task", key: "welcome", body: "Welcome to the garden. Meet at 10:30." }], comments: [{ id: "reply", issueId: "chat", authorAgentId: "agent", createdAt: "2026-09-01T00:01:00Z", body: "The note is ready at /issues/task", createdByRunId: "run" }], runs: [] };
 const criteria = Object.keys(COMPLETION_QUALITY_CONFIG.rubric).map(id => ({ id, passed: true, rationale: "Supported by the saved note and reply", evidenceIds: ["reply", "doc"] }));
 const reports = [{ replyId: "reply", rationale: "Reports the completed task", completedTaskIdsReferenced: ["task"], resultAccessTaskIds: ["task"], correctsReplyIds: [] as string[] }];
 describe("completion semantic qualification", () => {
@@ -60,7 +60,7 @@ describe("completion semantic qualification", () => {
     expect(completionQualityStatus([])).toBe("unqualified");
   });
   const twoReplies = { ...observation, worker: { ...observation.worker, companyId: "fixture" },
-    relatedTasks: [{ task: { id: "second", companyId: "fixture", status: "done", completedAt: observation.worker.completedAt },
+    relatedTasks: [{ task: { id: "second", companyId: "fixture", status: "complete", completedAt: observation.worker.completedAt },
       documents: [{ id: "second-doc", issueId: "second", key: "result", body: "Second result" }] }],
     comments: [...observation.comments, { ...observation.comments[0], id: "reply-again", createdAt: "2026-09-01T00:02:00Z" }],
   };
@@ -111,11 +111,11 @@ describe("completion semantic qualification", () => {
   });
   it("grounds a joint reply in the other delegated task's result without including foreign or plan documents", () => {
     const input = { ...observation, worker: { ...observation.worker, companyId: "fixture" }, relatedTasks: [
-      { task: { id: "second", companyId: "fixture", status: "done", completedAt: observation.worker.completedAt, title: "PRIVATE TITLE" },
+      { task: { id: "second", companyId: "fixture", status: "complete", completedAt: observation.worker.completedAt, title: "PRIVATE TITLE" },
         documents: [{ id: "second-doc", issueId: "second", key: "welcome", body: "Another saved welcome note. Contact alice@example.com." },
           { id: "plan", issueId: "second", key: "plan", body: "PRIVATE PLAN" },
           { id: "foreign-doc", issueId: "elsewhere", key: "welcome", body: "PRIVATE OTHER TASK" }] },
-      { task: { id: "foreign", companyId: "other", status: "done", completedAt: observation.worker.completedAt },
+      { task: { id: "foreign", companyId: "other", status: "complete", completedAt: observation.worker.completedAt },
         documents: [{ id: "foreign-doc", issueId: "foreign", key: "welcome", body: "PRIVATE COMPANY" }] },
     ] };
     const evidence = JSON.parse(completionQualityRequest(input).input);

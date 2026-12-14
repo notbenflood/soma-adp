@@ -70,7 +70,7 @@ function baseStalenessFacts(): QueuedRunFacts {
 describe("decideScheduledRetryGate", () => {
   it("allows the current reviewer and rejects a replaced participant", () => {
     const facts: ScheduledRetryFacts = {
-      ...baseGateFacts(), issueStatus: "in_review", issueAssigneeAgentId: "implementor",
+      ...baseGateFacts(), issueStatus: "ready_for_review", issueAssigneeAgentId: "implementor",
       reviewParticipant: { isInReview: true, hasParticipant: true, participantIsAgent: true,
         participantAgentId: "agent-1", currentStageType: "review", currentParticipant: { type: "agent", agentId: "agent-1" } },
     };
@@ -131,14 +131,14 @@ describe("decideScheduledRetryGate", () => {
     },
     {
       name: "issue_terminal_status (done)",
-      overrides: { issueStatus: "done" } satisfies Partial<ScheduledRetryFacts>,
+      overrides: { issueStatus: "complete" } satisfies Partial<ScheduledRetryFacts>,
       errorCode: "issue_terminal_status",
     },
     {
       name: "issue_not_in_progress",
       overrides: {
         retryReasonKind: "max_turn_continuation",
-        issueStatus: "todo",
+        issueStatus: "up_next",
       } satisfies Partial<ScheduledRetryFacts>,
       errorCode: "issue_not_in_progress",
     },
@@ -154,7 +154,7 @@ describe("decideScheduledRetryGate", () => {
     {
       name: "issue_review_participant_changed",
       overrides: {
-        issueStatus: "in_review",
+        issueStatus: "ready_for_review",
         reviewParticipant: {
           isInReview: true,
           hasParticipant: true,
@@ -298,7 +298,7 @@ describe("decideQueuedRunStaleness", () => {
       name: "issue_not_in_progress (resolved-interaction continuation)",
       overrides: {
         isResolvedInteractionContinuation: true,
-        issueStatus: "todo",
+        issueStatus: "up_next",
       } satisfies Partial<QueuedRunFacts>,
       errorCode: "issue_not_in_progress",
     },
@@ -306,13 +306,13 @@ describe("decideQueuedRunStaleness", () => {
       name: "issue_not_in_progress (max-turn continuation)",
       overrides: {
         retryReasonKind: "max_turn_continuation",
-        issueStatus: "todo",
+        issueStatus: "up_next",
       } satisfies Partial<QueuedRunFacts>,
       errorCode: "issue_not_in_progress",
     },
     {
       name: "issue_terminal_status",
-      overrides: { issueStatus: "done" } satisfies Partial<QueuedRunFacts>,
+      overrides: { issueStatus: "complete" } satisfies Partial<QueuedRunFacts>,
       errorCode: "issue_terminal_status",
     },
     {
@@ -326,7 +326,7 @@ describe("decideQueuedRunStaleness", () => {
     {
       name: "issue_review_participant_changed",
       overrides: {
-        issueStatus: "in_review",
+        issueStatus: "ready_for_review",
         reviewParticipant: {
           isInReview: true,
           hasParticipant: true,
@@ -364,7 +364,7 @@ describe("decideQueuedRunStaleness", () => {
       isConnectionContinuation: true,
       isResolvedInteractionContinuation,
       wakeReason,
-      issueStatus: "in_review",
+      issueStatus: "ready_for_review",
       reviewParticipant: { ...NO_PARTICIPANT, isInReview: true },
     });
 
@@ -372,7 +372,7 @@ describe("decideQueuedRunStaleness", () => {
       expect(decideQueuedRunStaleness(connectionFacts(), NOW)).toEqual({ stale: false });
     });
 
-    it.each(["done", "cancelled", "todo", "backlog", "blocked"])("rejects a task in %s", (issueStatus) => {
+    it.each(["complete", "cancelled", "up_next", "inbox", "blocked"])("rejects a task in %s", (issueStatus) => {
       expect(decideQueuedRunStaleness({ ...connectionFacts(), issueStatus }, NOW)).toMatchObject({
         stale: true,
         errorCode: "issue_not_in_progress",
@@ -394,7 +394,7 @@ describe("decideQueuedRunStaleness", () => {
       ...baseStalenessFacts(),
       isResolvedInteractionContinuation: true,
       isConnectionContinuation: false,
-      issueStatus: "in_review",
+      issueStatus: "ready_for_review",
       reviewParticipant: { ...NO_PARTICIPANT, isInReview: true },
     }, NOW)).toEqual({ stale: false });
   });
@@ -414,7 +414,7 @@ describe("decideQueuedRunStaleness", () => {
       issueAssigneeAgentId: "agent-1",
       isInteractionWake: true,
       wakeCommentIdPresent: true,
-      issueStatus: "in_review",
+      issueStatus: "ready_for_review",
       reviewParticipant: {
         isInReview: true,
         hasParticipant: true,
@@ -430,7 +430,7 @@ describe("decideQueuedRunStaleness", () => {
   it("allows resume intent to bypass a terminal status", () => {
     const facts: QueuedRunFacts = {
       ...baseStalenessFacts(),
-      issueStatus: "done",
+      issueStatus: "complete",
       resumeIntent: true,
     };
     expect(decideQueuedRunStaleness(facts, NOW)).toEqual({ stale: false });
@@ -438,7 +438,7 @@ describe("decideQueuedRunStaleness", () => {
 
   describe("completed onboarding handoff report", () => {
     const reportingFacts = (): QueuedRunFacts => ({
-      ...baseStalenessFacts(), issueStatus: "done", wakeReason: "issue_children_completed",
+      ...baseStalenessFacts(), issueStatus: "complete", wakeReason: "issue_children_completed",
       isCompletedOnboardingHandoffWake: true,
     });
 

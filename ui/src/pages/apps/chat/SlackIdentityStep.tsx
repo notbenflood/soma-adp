@@ -66,8 +66,8 @@ export function SlackIdentityStep({ endpointId, command, testStartedAt, onConnec
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Waiting for your connect command…</p>
       ) : (
         <div className={`space-y-3 rounded-lg border p-4 ${linkedToMe
-          ? "border-(--status-task-done)/30 bg-(--status-task-done)/10"
-          : "border-(--status-task-todo)/30 bg-(--status-task-todo)/10"}`}>
+          ? "border-(--status-task-complete)/30 bg-(--status-task-complete)/10"
+          : "border-(--status-task-up_next)/30 bg-(--status-task-up_next)/10"}`}>
           <p className="text-sm">Choose your Slack account below to link it to <strong>{userLabel ?? "your Paperclip account"}</strong>. Only confirm an account that belongs to you. Future messages will use your Paperclip permissions.</p>
           {candidates.map((identity) => {
             const mine = identity.status === "linked" && identity.paperclipUserId === userId;
@@ -77,7 +77,7 @@ export function SlackIdentityStep({ endpointId, command, testStartedAt, onConnec
                   <p className="text-sm font-medium">{identity.externalLabel}</p>
                   <p className="text-xs text-muted-foreground">{identity.externalDetail}</p>
                 </div>
-                {mine ? <p role="status" className="flex items-center gap-2 text-sm"><CheckCircle2 className="size-4 text-(--status-task-done)" />Linked to you</p>
+                {mine ? <p role="status" className="flex items-center gap-2 text-sm"><CheckCircle2 className="size-4 text-(--status-task-complete)" />Linked to you</p>
                   : identity.status === "linked" ? <p className="text-sm text-muted-foreground">Linked to {identity.paperclipUserLabel ?? "another Paperclip account"}</p>
                   : <Button variant="outline" disabled={!userId || link.isPending} onClick={() => link.mutate(identity.principalId)} aria-label={`Link ${identity.externalLabel} to my Paperclip account`}>
                     {link.isPending && link.variables === identity.principalId && <Loader2 className="size-4 animate-spin" />}This is my Slack account

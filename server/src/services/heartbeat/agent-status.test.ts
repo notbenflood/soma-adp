@@ -46,7 +46,7 @@ describePostgres("heartbeat agent status", () => {
     await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "worker",
       status: "running", adapterType: "process", runtimeConfig: { heartbeat: { enabled: false } },
       lastHeartbeatAt: null, updatedAt: old(), createdAt: old() });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Finished work", status: "done" });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Finished work", status: "complete" });
     await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId,
       invocationSource: "automation", status, runtimeMode: "legacy", startedAt: old(),
       finishedAt: ["running", "queued"].includes(status) ? null : old(),

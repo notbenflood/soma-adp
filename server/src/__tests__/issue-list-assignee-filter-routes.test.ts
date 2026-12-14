@@ -126,7 +126,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
         id: assignedIssueId,
         companyId,
         title: "Assigned issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId,
       },
@@ -134,7 +134,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
         id: unassignedIssueId,
         companyId,
         title: "Unassigned issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: null,
       },
@@ -143,7 +143,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
     const app = createApp(companyId);
     const res = await request(app)
       .get(`/api/companies/${companyId}/issues`)
-      .query({ status: "todo", assigneeAgentId: "null", limit: "20" });
+      .query({ status: "up_next", assigneeAgentId: "null", limit: "20" });
 
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.map((issue: { id: string }) => issue.id)).toEqual([unassignedIssueId]);
@@ -178,7 +178,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
       companyId,
       title: "Compact issue",
       description: "This long detail belongs on the issue detail endpoint, not the board list.",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       billingCode: "product",
     });
@@ -223,7 +223,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
       companyId,
       title: "Compact issue",
       description: "This long detail belongs on the issue detail endpoint, not the board list.",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       billingCode: "product",
       activeRecoveryAction: {
@@ -464,7 +464,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
       id: issueId,
       companyId,
       title: "Cached compact issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -500,7 +500,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
       id: issueId,
       companyId,
       title: "Coalesced issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -543,7 +543,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
       id: issueId,
       companyId,
       title: "Separated issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -589,7 +589,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
       id: issueId,
       companyId,
       title: "Cached issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -629,7 +629,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
       id: issueId,
       companyId,
       title: "Bounded cache issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -667,7 +667,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
       id: issueId,
       companyId,
       title: "Storm issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -747,7 +747,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
         id: assignedIssueId,
         companyId,
         title: "Assigned issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId,
       },
@@ -755,7 +755,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
         id: otherIssueId,
         companyId,
         title: "Other issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: otherAgentId,
       },
@@ -764,7 +764,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
     const app = createApp(companyId);
     const res = await request(app)
       .get(`/api/companies/${companyId}/issues`)
-      .query({ status: "todo", assigneeAgentId, limit: "20" });
+      .query({ status: "up_next", assigneeAgentId, limit: "20" });
 
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.map((issue: { id: string }) => issue.id)).toEqual([assignedIssueId]);
@@ -783,7 +783,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
     const app = createApp(companyId);
     const res = await request(app)
       .get(`/api/companies/${companyId}/issues`)
-      .query({ status: "todo", assigneeAgentId: "bad", limit: "20" });
+      .query({ status: "up_next", assigneeAgentId: "bad", limit: "20" });
 
     expect(res.status).toBe(422);
     expect(res.body).toMatchObject({
@@ -889,7 +889,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
         id: childIssueId,
         companyId,
         title: "Offscreen child",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         parentId: rootIssueId,
         assigneeAgentId: agentId,
@@ -898,7 +898,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
         id: grandchildIssueId,
         companyId,
         title: "Offscreen live grandchild",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         parentId: childIssueId,
         executionRunId: grandchildRunId,
@@ -908,7 +908,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
         id: hiddenChildIssueId,
         companyId,
         title: "Hidden live child",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         parentId: rootIssueId,
         executionRunId: hiddenRunId,
@@ -919,7 +919,7 @@ describeEmbeddedPostgres("issue list routes assigneeAgentId filter", () => {
         id: crossCompanyChildIssueId,
         companyId: otherCompanyId,
         title: "Cross-company live child",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         parentId: rootIssueId,
         executionRunId: crossCompanyRunId,

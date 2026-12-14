@@ -22,15 +22,15 @@ if (!support.supported) console.warn(`Skipping routine status database tests: ${
       linkedIssueId: issue!.id, source: "schedule", status: "issue_created", triggerPayload: { retainedInput: true } }).returning();
     return { companyId, routine: routine!, issue: issue!, run: run! };
   }
-  it.each(["done", "blocked", "cancelled"])("repairs missed %s status using normal owning-service transitions", async status => {
+  it.each(["complete", "blocked", "cancelled"])("repairs missed %s status using normal owning-service transitions", async status => {
     const f = await seed(status); const service = routineService(db);
     expect(await service.reconcileExecutionRunStatuses()).toEqual({ scanned: 1, settled: 1, deferred: 0 });
     const [run] = await db.select().from(routineRuns);
-    expect(run!.status).toBe(status === "done" ? "completed" : "failed");
+    expect(run!.status).toBe(status === "complete" ? "completed" : "failed");
     expect(run!.completedAt).toBeInstanceOf(Date); expect(run!.triggerPayload).toMatchObject({ retainedInput: true });
     expect((await db.select().from(issues))[0]).toEqual(f.issue);
     expect(await service.reconcileExecutionRunStatuses()).toEqual({ scanned: 0, settled: 0, deferred: 0 });
-    if (status !== "done") {
+    if (status !== "complete") {
       await db.update(issues).set({ status: "in_progress" }).where(eq(issues.id, f.issue.id));
       await service.syncRunStatusForIssue(f.issue.id);
       expect((await db.select().from(routineRuns))[0]).toMatchObject({ status: "issue_created", completedAt: null });
@@ -42,8 +42,8 @@ if (!support.supported) console.warn(`Skipping routine status database tests: ${
     if (mode === "wrong_origin") await db.update(issues).set({ originKind: "manual" }).where(eq(issues.id, f.issue.id));
     if (mode === "wrong_routine") await db.update(issues).set({ originId: randomUUID() }).where(eq(issues.id, f.issue.id));
     if (mode === "wrong_run") await db.update(issues).set({ originRunId: randomUUID() }).where(eq(issues.id, f.issue.id));
-    if (mode === "wrong_company") { const other = await seed("done"); await db.update(routineRuns).set({ companyId: other.companyId }).where(eq(routineRuns.id, f.run.id)); }
-    if (mode === "wrong_routine_company") { const other = await seed("done");
+    if (mode === "wrong_company") { const other = await seed("complete"); await db.update(routineRuns).set({ companyId: other.companyId }).where(eq(routineRuns.id, f.run.id)); }
+    if (mode === "wrong_routine_company") { const other = await seed("complete");
       await db.update(routineRuns).set({ routineId: other.routine.id }).where(eq(routineRuns.id, f.run.id));
       await db.update(issues).set({ originId: other.routine.id }).where(eq(issues.id, f.issue.id)); }
     if (mode === "different_status") await db.update(routineRuns).set({ status: "received" }).where(eq(routineRuns.id, f.run.id));

@@ -7,7 +7,7 @@ describe("issueActiveRun", () => {
   const makeIssue = (
     overrides: Partial<Pick<Issue, "status" | "executionRunId">>,
   ): Pick<Issue, "status" | "executionRunId"> => ({
-    status: "todo",
+    status: "up_next",
     executionRunId: null,
     ...overrides,
   });
@@ -30,7 +30,7 @@ describe("issueActiveRun", () => {
     expect(resolveIssueActiveRun(issue, initialRun, [otherRun, refreshedRun])).toBe(refreshedRun);
     expect(resolveIssueActiveRun(issue, initialRun, [otherRun])).toBe(initialRun);
     expect(resolveIssueActiveRun(issue, null, [refreshedRun])).toBe(refreshedRun);
-    expect(resolveIssueActiveRun(makeIssue({ status: "done" }), initialRun, [refreshedRun])).toBeNull();
+    expect(resolveIssueActiveRun(makeIssue({ status: "complete" }), initialRun, [refreshedRun])).toBeNull();
   });
 
   it("selects the task's replacement run instead of the cached predecessor", () => {
@@ -50,7 +50,7 @@ describe("issueActiveRun", () => {
   });
 
   it("tracks active runs while an execution run id is still attached", () => {
-    expect(shouldTrackIssueActiveRun(makeIssue({ status: "done", executionRunId: "run-123" }))).toBe(true);
+    expect(shouldTrackIssueActiveRun(makeIssue({ status: "complete", executionRunId: "run-123" }))).toBe(true);
   });
 
   it("drops stale cached active runs once the issue is closed and unlocked", () => {
@@ -70,7 +70,7 @@ describe("issueActiveRun", () => {
 
     expect(
       resolveIssueActiveRun(
-        makeIssue({ status: "done" }),
+        makeIssue({ status: "complete" }),
         staleActiveRun,
       ),
     ).toBeNull();

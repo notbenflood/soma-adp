@@ -215,7 +215,7 @@ export function connectionIntentService(db: Db) {
       throw forbidden("Responsible user is no longer authorized for company write access");
     }
     if (issue.assigneeAgentId !== agent.id) throw conflict("The requesting agent no longer owns this task");
-    if (issue.status === "done" || issue.status === "cancelled") {
+    if (issue.status === "complete" || issue.status === "cancelled") {
       throw conflict("Connection requests cannot be created on a closed task");
     }
     return { run, issue, agent };
@@ -616,7 +616,7 @@ export function connectionIntentService(db: Db) {
     const payload = connectionIntentPayloadSchema.parse(loaded.interaction.payload);
     return db.transaction(async (tx) => {
       const [task] = await tx.select().from(issues).where(and(eq(issues.id, loaded.issue.id), eq(issues.companyId, loaded.issue.companyId))).for("update");
-      if (!task || task.assigneeAgentId !== payload.requestingAgentId || ["done", "cancelled"].includes(task.status)) throw conflict("Connection request no longer belongs to an active task");
+      if (!task || task.assigneeAgentId !== payload.requestingAgentId || ["complete", "cancelled"].includes(task.status)) throw conflict("Connection request no longer belongs to an active task");
       // Membership downgrade/removal takes the same row lock. Whichever side
       // commits first is authoritative: a completed revocation makes this
       // revalidation fail, while completion holds authority through OAuth

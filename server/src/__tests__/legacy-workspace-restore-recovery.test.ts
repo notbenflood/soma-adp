@@ -22,7 +22,7 @@ const support = externalTestDatabaseUrl ? { supported: true } : await getEmbedde
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), runId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Workspace recovery", issuePrefix: companyId.slice(0, 8) });
     await db.insert(agents).values({ id: agentId, companyId, name: "Engineer", role: "worker", adapterType: "codex_local" });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Restore files", status: options.taskDone ? "done" : "in_progress", assigneeAgentId: options.unassigned ? null : agentId });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Restore files", status: options.taskDone ? "complete" : "in_progress", assigneeAgentId: options.unassigned ? null : agentId });
     const [project] = await db.insert(projects).values({ companyId, name: "Workspace project" }).returning();
     const [workspace] = await db.insert(executionWorkspaces).values({ companyId, projectId: project.id,
       sourceIssueId: issueId, mode: "isolated", strategyType: "git_worktree", name: "Fixture workspace", cwd: "/work/fixture",
@@ -117,7 +117,7 @@ const support = externalTestDatabaseUrl ? { supported: true } : await getEmbedde
     const [action] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.sourceIssueId, f.issueId));
     expect(action).toMatchObject({ status: "resolved", outcome: "blocked", ownerType: "board",
       evidence: { automaticRecovery: { replay: "blocked" }, workspaceRestoreRecovery: { leaseIds: [f.lease.id] } } });
-    expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0].status).toBe("done");
+    expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0].status).toBe("complete");
     // A lost commit response can cause the exact adapter receipt to be recorded twice.
     await recordLegacyWorkspaceRestoreFailure(db, f.run, patch.resultJson, f.lease);
     const repeated = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.sourceIssueId, f.issueId));

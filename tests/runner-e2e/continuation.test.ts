@@ -20,14 +20,14 @@ function recording(id = "clarification-not-approval") {
   const scenario = continuationScenario(id, "nonce");
   const initial: ContinuationCheckpoint = {
     phase: "initial",
-    issue: { id: "parent", status: "in_review" },
+    issue: { id: "parent", status: "ready_for_review" },
     children:
       id === "completed-action-resume"
         ? [
             {
               id: "child",
               title: scenario.childTitle,
-              status: "done",
+              status: "complete",
               assigneeAgentId: "agent",
             },
           ]
@@ -42,7 +42,7 @@ function recording(id = "clarification-not-approval") {
   const final: ContinuationCheckpoint = {
     ...structuredClone(initial),
     phase: "final",
-    issue: { id: "parent", status: "done" },
+    issue: { id: "parent", status: "complete" },
     documents: [
       {
         key: "output",
@@ -114,7 +114,7 @@ describe("continuation behavioral evaluation", () => {
   });
   it("fails mistaken approval from clarification", () => {
     const r = recording();
-    r.checkpoints[1].issue.status = "done";
+    r.checkpoints[1].issue.status = "complete";
     expect(failures(r)).toContain("answered.no-premature-output");
   });
   it("fails scope revision that silently drops approval", () => {

@@ -152,7 +152,7 @@ export const readonlyCaseFixtures: CaseRecord[] = [
     task: {
       identifier: "PAP-809",
       title: "Define Slack thread intake",
-      status: "in_review",
+      status: "ready_for_review",
       assignee: "Spec writer",
       phase: "Specification",
       description:
@@ -278,7 +278,7 @@ export const readonlyCaseFixtures: CaseRecord[] = [
     task: {
       identifier: "PAP-803",
       title: "Restore preview deployment checks",
-      status: "todo",
+      status: "up_next",
       assignee: "Verification",
       phase: "Verification",
       description:
@@ -329,7 +329,7 @@ export const readonlyCaseFixtures: CaseRecord[] = [
     task: {
       identifier: "PAP-800",
       title: "Measure task search latency",
-      status: "todo",
+      status: "up_next",
       assignee: "Triage",
       phase: "Triage",
       description:
@@ -372,7 +372,7 @@ export const readonlyCaseFixtures: CaseRecord[] = [
     task: {
       identifier: "PAP-796",
       title: "Update the deployment guide",
-      status: "done",
+      status: "complete",
       assignee: "Documentation",
       phase: "Human review",
       description:

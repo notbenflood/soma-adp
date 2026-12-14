@@ -77,7 +77,7 @@ export function createInboundWakeAuthority(db: Db, options: WakeAuthorityOptions
       !issue ||
       issue.assigneeAgentId !== payload.agentId ||
       (!notice?.terminal &&
-        ["backlog", "done", "cancelled"].includes(issue.status))
+        ["inbox", "complete", "cancelled"].includes(issue.status))
     )
       throw deny();
     // The scheduler already owns the issue lock. Do not wait in the opposite

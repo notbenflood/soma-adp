@@ -78,7 +78,7 @@ describe("persistent app-shell plugin lifecycle", () => {
     expect(workingBase?.style.getPropertyValue("stroke")).toBe("var(--superclip-task-blue-base)");
     expect(workingBase?.style.getPropertyValue("stroke-width")).toBe("");
     const colors = [
-      ["todo", "stone"], ["in_progress", "blue"], ["blocked", "amber"], ["in_queue", "amber"], ["in_review", "green"], ["done", "green"],
+      ["up_next", "stone"], ["in_progress", "blue"], ["blocked", "amber"], ["in_queue", "amber"], ["ready_for_review", "green"], ["complete", "green"],
     ];
     for (const [status, color] of colors) {
       const rule = styleRules.find(rule => rule.selectorText.includes(`[data-task-status="${status}"]`)
@@ -96,7 +96,7 @@ describe("persistent app-shell plugin lifecycle", () => {
     expect(unread?.selectorText).toContain('[data-task-working="true"]');
     const oldDot = styleRules.find(rule => rule.selectorText.includes("circle:not([data-part])"));
     expect(oldDot?.style.getPropertyValue("display")).toBe("none");
-    const done = styleRules.find(rule => rule.selectorText.includes('[data-task-status="done"]')
+    const done = styleRules.find(rule => rule.selectorText.includes('[data-task-status="complete"]')
       && rule.style.getPropertyValue("--superclip-task-ring-size"));
     expect(done?.style.getPropertyValue("--superclip-task-ring-size")).toBe("75%");
     expect(appearanceConfig).toHaveBeenCalledWith("appearance");

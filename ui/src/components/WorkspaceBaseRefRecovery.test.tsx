@@ -41,11 +41,11 @@ async function render(data = metadata, unavailableReason: string | null = null) 
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
 }
 it("binds the repair to the exact notice and sends an atomic recovery request", async () => {
-  mocks.resolve.mockResolvedValue({ issue: { ...issue, status: "todo", executionWorkspaceSettings: { workspaceStrategy: { baseRef: "master" } } } });
+  mocks.resolve.mockResolvedValue({ issue: { ...issue, status: "up_next", executionWorkspaceSettings: { workspaceStrategy: { baseRef: "master" } } } });
   await render();
   const button = [...container.querySelectorAll("button")].find(b => b.textContent === "Use master & retry")!;
   await act(async () => button.click());
-  expect(mocks.resolve).toHaveBeenCalledExactlyOnceWith("issue", { actionId: "action", outcome: "restored", sourceIssueStatus: "todo", workspaceBaseRef: { requestedRef: "main", branch: "master" } });
+  expect(mocks.resolve).toHaveBeenCalledExactlyOnceWith("issue", { actionId: "action", outcome: "restored", sourceIssueStatus: "up_next", workspaceBaseRef: { requestedRef: "main", branch: "master" } });
   expect(container.textContent).toContain("Branch updated · retry requested");
 });
 it("does not turn an unrelated notice into a repair", async () => {
@@ -76,12 +76,12 @@ it.each(["configuration_incomplete", "setup_failed"])("offers one Retry without 
   const action = issue.activeRecoveryAction!;
   action.ownerType = "board";
   let finish!: () => void;
-  mocks.resolve.mockImplementation(() => new Promise(resolve => { finish = () => resolve({ issue: { ...issue, status: "todo" } }); }));
+  mocks.resolve.mockImplementation(() => new Promise(resolve => { finish = () => resolve({ issue: { ...issue, status: "up_next" } }); }));
   await render({ ...metadata, sourceRunId: "earlier-failure-of-same-action" });
   expect(container.textContent).toBe("Retry");
   const button = container.querySelector("button")!;
   await act(async () => { button.click(); button.click(); });
-  expect(mocks.resolve).toHaveBeenCalledExactlyOnceWith("issue", { actionId: "action", outcome: "restored", sourceIssueStatus: "todo" });
+  expect(mocks.resolve).toHaveBeenCalledExactlyOnceWith("issue", { actionId: "action", outcome: "restored", sourceIssueStatus: "up_next" });
   expect(button.disabled).toBe(true);
   await act(async () => finish());
   expect(container.textContent).toBe("Retrying…");

@@ -218,7 +218,7 @@ Use observed case/task versions, persist findings before each handoff, and obey 
     await input.capture("case-kickoff", "Receipt case with one primary task", "case-kickoff.png");
     await pollUntil({ label: "four-turn receipt smoke", deadlineAt: input.deadlineAt, intervalMs: 1000,
       load: async () => { await refresh(); return { issue, runs, handoffs }; },
-      accept: state => state.issue?.status === "done" && state.runs.length === CASE_RECEIPT_MAX_TURNS
+      accept: state => state.issue?.status === "complete" && state.runs.length === CASE_RECEIPT_MAX_TURNS
         && state.runs.every(run => run.status === "succeeded") && state.handoffs.length === 5
         && caseRecord?.status === "done"
         && state.handoffs.every(handoff => handoff.destinationKind === "done" ? handoff.state === "completed" : handoff.state === "delivered"),
@@ -316,7 +316,7 @@ export async function verifyReceiptBrowser(input: Pick<Input, "page" | "fixtures
   await page.goto(`/${prefix}/cases/${workflowCase.identifier}`);
   await expect(page.getByRole("region", { name: "Case work", exact: true })).toContainText("done");
   await page.goto(`/${prefix}/issues/${task.identifier}`);
-  await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: "Change status (current: Done)", exact: true })).toBeVisible();
+  await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: "Change status (current: Complete)", exact: true })).toBeVisible();
   await expect(page.getByTestId("issue-assignee-paused-notice")).toHaveCount(0);
   await input.capture("task-final", "Original task completed by the returning builder", "task-final.png");
 }

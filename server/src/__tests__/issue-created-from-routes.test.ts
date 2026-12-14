@@ -62,7 +62,7 @@ describePostgres("tasks created from an issue", () => {
       { title: "Legacy top-level", originRunId: legacyRunId, projectId },
       { title: "Native child", originRunId: nativeRunId, parentId: sourceId },
       { title: "Different parent", originRunId: taskIdRunId, parentId: otherSourceId },
-      { title: "No project, completed", originRunId: taskKeyRunId, status: "done" },
+      { title: "No project, completed", originRunId: taskKeyRunId, status: "complete" },
     ].map((row) => ({ id: randomUUID(), companyId, createdByAgentId: agentId, ...row }));
     rows.forEach((row) => expected.add(row.id));
     const historicalId = randomUUID();

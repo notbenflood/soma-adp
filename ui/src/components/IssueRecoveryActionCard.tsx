@@ -50,11 +50,11 @@ export type RecoveryCardCardState = RecoveryDisplayState;
 export const deriveRecoveryCardState = deriveRecoveryDisplayState;
 
 export type RecoveryResolveOutcome =
-  | "todo"
-  | "done"
-  | "in_review"
-  | "false_positive_done"
-  | "false_positive_in_review";
+  | "up_next"
+  | "complete"
+  | "ready_for_review"
+  | "false_positive_complete"
+  | "false_positive_ready_for_review";
 
 /**
  * Payload for the "Re-issue on isolated workspace" action (workspace_validation only).
@@ -142,11 +142,11 @@ const KIND_LABEL: Record<IssueRecoveryActionKind, string> = {
 
 const KIND_HEADLINE: Record<IssueRecoveryActionKind, string> = {
   missing_disposition:
-    "This task's run finished, but no next step was chosen. Choose what happens next — try the task again, mark it done, or send it for review.",
+    "This task's run finished, but no next step was chosen. Choose what happens next — try the task again, mark it Complete, or send it for review.",
   deliberate_wait_without_target:
     "This task's last run stopped to wait, but there is no reviewer, blocker, monitor, or approval to wait for. Paperclip is repairing the next step; the task stays with its owner.",
   stranded_assigned_issue:
-    "Paperclip retried this task's last run, but there is still no queued run, reviewer, blocker, or other next owner. To get it moving, choose what happens next — try the task again, mark it done, or send it for review.",
+    "Paperclip retried this task's last run, but there is still no queued run, reviewer, blocker, or other next owner. To get it moving, choose what happens next — try the task again, mark it Complete, or send it for review.",
   workspace_validation:
     "Paperclip stopped this run because the task's git workspace could not be validated.",
   configuration_validation:
@@ -154,7 +154,7 @@ const KIND_HEADLINE: Record<IssueRecoveryActionKind, string> = {
   active_run_watchdog:
     "The active run has been silent. Recovery is observing without interrupting it.",
   issue_graph_liveness:
-    "Paperclip could not find a clear next step for this open task. Choose whether to continue work, send it for review, mark it done, or record what is blocking it.",
+    "Paperclip could not find a clear next step for this open task. Choose whether to continue work, send it for review, mark it Complete, or record what is blocking it.",
 };
 
 /** Shared shell for the retry-timing pill so every timing state reads as the same control. */
@@ -953,30 +953,30 @@ const RESOLVE_OPTIONS: Array<{
   boardOnly?: boolean;
 }> = [
   {
-    outcome: "todo",
+    outcome: "up_next",
     label: "Try again",
-    description: "Dismiss recovery and return the source task to todo.",
+    description: "Dismiss recovery and return the source task to Up Next.",
   },
   {
-    outcome: "done",
-    label: "Mark task done",
+    outcome: "complete",
+    label: "Mark task Complete",
     description: "Restore by recording the requested work as complete.",
   },
   {
-    outcome: "in_review",
+    outcome: "ready_for_review",
     label: "Send for review",
     description: "Hand off to a reviewer with a real review path.",
   },
   {
-    outcome: "false_positive_done",
-    label: "False positive, done",
+    outcome: "false_positive_complete",
+    label: "False positive, Complete",
     description: "Dismiss recovery and mark the source task complete.",
     destructive: true,
     boardOnly: true,
   },
   {
-    outcome: "false_positive_in_review",
-    label: "False positive, review",
+    outcome: "false_positive_ready_for_review",
+    label: "False positive, Ready for Review",
     description: "Dismiss recovery and send the source task for review.",
     destructive: true,
     boardOnly: true,
@@ -1068,8 +1068,8 @@ export function IssueRecoveryActionCard({
 
   const visibleResolveOptions = RESOLVE_OPTIONS.filter((option) => {
     if (action.cause === "native_workspace_finalization_owner_unverified") return false;
-    if (isNativeWorkspaceExportRepairCause(action.cause) && ["todo", "done", "in_review"].includes(option.outcome)) return false;
-    if (option.outcome === "todo" && requiresExecutionReconciliation(action.cause)) return false;
+    if (isNativeWorkspaceExportRepairCause(action.cause) && ["up_next", "complete", "ready_for_review"].includes(option.outcome)) return false;
+    if (option.outcome === "up_next" && requiresExecutionReconciliation(action.cause)) return false;
     if (option.boardOnly && !canFalsePositive) return false;
     return true;
   });

@@ -45,7 +45,7 @@ export function buildSubIssueProgressSummary(issues: Issue[]): SubIssueProgressS
 
   return {
     totalCount: progressIssues.length,
-    doneCount: countsByStatus.done ?? 0,
+    doneCount: countsByStatus.complete ?? 0,
     inProgressCount: countsByStatus.in_progress ?? 0,
     blockedCount: countsByStatus.blocked ?? 0,
     countsByStatus,

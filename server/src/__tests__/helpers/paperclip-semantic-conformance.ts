@@ -128,7 +128,7 @@ export async function seedPaperclipSemanticConformance(
   // Terminal vectors exercise agent completion of delegated work. Root work
   // has its separate addressed-user acceptance contract and route regressions.
   const completionParentId = "20000000-0000-4000-8000-000000000098";
-  await db.insert(issues).values({ id: completionParentId, companyId: ids.companyId, title: "Completion parent", status: "todo" });
+  await db.insert(issues).values({ id: completionParentId, companyId: ids.companyId, title: "Completion parent", status: "up_next" });
   let sequence = 0;
   for (const [worldId, world] of Object.entries(ids.worlds)) {
     sequence += 1;
@@ -162,7 +162,7 @@ export async function seedPaperclipSemanticConformance(
     companyId: ids.companyId,
     identifier: "SCF-90",
     title: "Unresolved semantic blocker",
-    status: "todo",
+    status: "up_next",
     workMode: "standard",
     priority: "medium",
   });
@@ -179,7 +179,7 @@ export async function seedPaperclipSemanticConformance(
     companyId: ids.foreignCompanyId,
     identifier: "FRN-1",
     title: "Foreign semantic task",
-    status: "todo",
+    status: "up_next",
     workMode: "standard",
     priority: "medium",
   });
@@ -452,7 +452,7 @@ class PaperclipRouteSemanticPort {
       }
       case "finish_task": {
         const response = await this.patch(`/api/issues/${taskId}`, {
-          status: "done",
+          status: "complete",
           comment: command.summary,
         });
         if (!isSuccess(response.status)) return this.routeDenial(command, response.status, response.body);

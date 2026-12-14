@@ -106,10 +106,10 @@ export async function runPiNativeFlow(input: {
   }
   async function settle(count: number) {
     const result = await pollUntil({ label: "Pi native task completion", deadlineAt: input.deadlineAt, load,
-      accept: state => state.issue.status === "done" && state.runs.length === count && state.runs.every(run => run.status === "succeeded") && !state.interactions.some(row => row.status === "pending"),
+      accept: state => state.issue.status === "complete" && state.runs.length === count && state.runs.every(run => run.status === "succeeded") && !state.interactions.some(row => row.status === "pending"),
       reject: state => rejectFailure(state) ?? (state.runs.length > count ? "Extra Pi provider run" : undefined) });
     check(`native-runs-${count}`, result.runs.every(run => run.runtimeMode === "native"), "Every accounted run used the native runtime");
-    await page.reload(); await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: "Change status (current: Done)", exact: true })).toBeVisible();
+    await page.reload(); await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: "Change status (current: Complete)", exact: true })).toBeVisible();
     return result;
   }
   try {

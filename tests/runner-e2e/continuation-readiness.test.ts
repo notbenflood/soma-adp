@@ -32,8 +32,8 @@ describe("checkpoint finalization boundary", () => {
     const polls = [
       { status: "in_progress", executionRunId: "run" },
       { status: "in_progress", executionRunId: "run" },
-      { status: "in_review", executionRunId: "run" },
-      { status: "in_review", executionRunId: null },
+      { status: "ready_for_review", executionRunId: "run" },
+      { status: "ready_for_review", executionRunId: null },
     ];
     expect(polls.map(issue => continuationCheckpointReady({ issue, runs: [run], interactions: pending })))
       .toEqual([false, false, false, true]);
@@ -42,7 +42,7 @@ describe("checkpoint finalization boundary", () => {
   });
   it("also waits for final completion to release its execution lock", () => {
     for (const executionRunId of ["run", null]) {
-      expect(continuationCheckpointReady({ issue: { status: "done", executionRunId },
+      expect(continuationCheckpointReady({ issue: { status: "complete", executionRunId },
         runs: [run], interactions: [{ ...pending[0], status: "answered" }] })).toBe(executionRunId === null);
     }
   });

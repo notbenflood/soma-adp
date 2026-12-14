@@ -377,7 +377,7 @@ describeEmbeddedPostgres("environmentService leases", () => {
       companyId,
       projectId,
       title: "Issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       executionWorkspaceSettings: {
         mode: "isolated_workspace",
@@ -658,7 +658,7 @@ describeEmbeddedPostgres("environmentService leases", () => {
       projectId,
       identifier: "ACME-7",
       title: "Reusable lease holder",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       createdAt: now,
       updatedAt: now,

@@ -165,7 +165,7 @@ export async function idle(
         return (
           live.length === 0 &&
           issue.conversationState === "waiting" &&
-          issue.status === "in_review" &&
+          issue.status === "ready_for_review" &&
           replies.filter((c: any) => c.authorAgentId).length >= minimumReplies
         );
       },

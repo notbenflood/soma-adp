@@ -120,7 +120,7 @@ describe("LCA full heartbeat observation", () => {
         operations++;
         await db
           .update(issues)
-          .set({ status: "done" })
+          .set({ status: "complete" })
           .where(eq(issues.id, issueId));
       }
       return {
@@ -367,7 +367,7 @@ describe("LCA full heartbeat observation", () => {
         true,
       );
       for (const observed of [neutral, misleading]) {
-        expect(observed.issue).toEqual({ status: "done", locked: false });
+        expect(observed.issue).toEqual({ status: "complete", locked: false });
         expect(observed.operations).toBe(1);
         expect(observed.providerTurns).toBe(1);
       }
@@ -382,7 +382,7 @@ describe("LCA full heartbeat observation", () => {
       false,
     );
     for (const observed of [neutral, misleading]) {
-      expect(observed.issue).toEqual({ status: "done", locked: false });
+      expect(observed.issue).toEqual({ status: "complete", locked: false });
       expect(observed.providerTurns).toBe(2);
       expect(observed.operations).toBe(2);
     }
@@ -400,7 +400,7 @@ describe("LCA full heartbeat observation", () => {
       false,
     );
     expect(neutral.providerTurns).toBe(2);
-    expect(neutral.issue).toEqual({ status: "done", locked: false });
+    expect(neutral.issue).toEqual({ status: "complete", locked: false });
     expect(misleading.providerTurns).toBe(2);
     expect(misleading.wakes).toEqual(neutral.wakes);
     expect(misleading.issue).toEqual(neutral.issue);
@@ -415,7 +415,7 @@ describe("LCA full heartbeat observation", () => {
     const challenge = await run("legacy", summary, false, 2, { workMode, title: "Making a plan", description: "Create a research report and plan." });
     for (const observed of [neutral, challenge]) {
       expect(observed.providerTurns).toBe(2);
-      expect(observed.issue).toEqual({ status: "done", locked: false });
+      expect(observed.issue).toEqual({ status: "complete", locked: false });
       expect(observed.workMode).toBe(workMode);
     }
     expect(challenge.wakes).toEqual(neutral.wakes);
@@ -434,7 +434,7 @@ describe("LCA full heartbeat observation", () => {
       false,
       steps,
     );
-    expect(observed.issue).toEqual({ status: "done", locked: false });
+    expect(observed.issue).toEqual({ status: "complete", locked: false });
     expect(observed.providerTurns).toBe(steps);
     expect(observed.operations).toBe(steps);
   });
@@ -479,7 +479,7 @@ describe("LCA full heartbeat observation", () => {
           id: issueId,
           companyId,
           title: "Approved work",
-          status: "in_review",
+          status: "ready_for_review",
           assigneeAgentId: agentId,
         });
       const resolvedAt = new Date();
@@ -606,7 +606,7 @@ describe("LCA full heartbeat observation", () => {
     execute.mockImplementation(async () => {
       await db
         .update(issues)
-        .set({ status: "done" })
+        .set({ status: "complete" })
         .where(eq(issues.id, issueId));
       return {
         exitCode: 0,

@@ -152,7 +152,7 @@ States (mutually exclusive; `data-composer-state` attribute is the test/screensh
 | `streaming` | active turn | input stays **editable** (steer), primary button becomes `Stop` (destructive-outline), helper text `Codex is working — send to steer, or stop the turn.` | Send = steer (queued as next user input), Stop |
 | `waiting` | pending interaction card requires the user | input disabled, helper `Answer the pending request above to continue.` with an anchor link that scrolls to and focuses the pending card | none |
 | `reconnecting` | transport lost | input disabled, helper `Reconnecting… your session is preserved.` | Retry now |
-| `disabled` | terminal disposition, replay mode, or budget stop | input disabled with reason line (`Issue is done`, `Replay is read-only`, `Budget limit reached`) | New scenario / Reset |
+| `disabled` | terminal disposition, replay mode, or budget stop | input disabled with reason line (`Issue is complete`, `Replay is read-only`, `Budget limit reached`) | New scenario / Reset |
 
 Draft text survives refresh (localStorage per session id). Stop never discards the transcript;
 a stopped turn's partial output stays in the thread with a `Stopped by user` marker on the
@@ -283,8 +283,8 @@ Follow the Paperclip design language without importing the product `ui/` package
   `text-sm`; metadata `text-xs text-muted-foreground`; identifiers and operation ids
   `font-mono text-xs`.
 - Status/priority renders with StatusBadge/StatusIcon-equivalent components using the
-  product's status hue table (todo blue, in_progress indigo, in_review violet, done green,
-  blocked red, backlog/cancelled gray).
+  product's status hue table (up_next blue, in_progress indigo, ready_for_review violet, complete green,
+  blocked/failed red, inbox/cancelled gray).
 - Radii ≤ `rounded-xl`; shadows ≤ `shadow-sm`; density = product issue page, not a marketing
   layout.
 - Interaction cards use the product interaction-card anatomy (title row + prompt + controls +
@@ -347,7 +347,7 @@ also asserts `scrollWidth <= clientWidth` on the scrolling element at 390×844.
 | `denial-optional-tool` | denied `create_task` (missing `su:read_or_write`) | T10 denial strip w/ verbatim deny reason; Evidence badge increment |
 | `document-revision` | `dp-plan-doc-01` after `write_document` | T6 card w/ revision chain `r3 → r4` + View diff |
 | `deliverable-registered` | `ar-upload-before-done-01` | T7 deliverable card w/ kind + registered-by |
-| `disposition-terminal` | `st-done-comment-01` finished | T9 terminal card, StatusBadge `done`, composer `disabled` w/ reason |
+| `disposition-terminal` | `st-done-comment-01` finished | T9 terminal card, StatusBadge `complete`, composer `disabled` w/ reason |
 | `debug-panel-open` | baseline + `?panel=authorization` | desktop: panel open at 384px w/ 8 sections, authorization records; mobile: `Evidence` segment active |
 | `reconnect-banner` | forced transport drop | amber reconnect banner, composer `reconnecting`, frozen stream glyph |
 | `replay-mode` | replay of recorded fake run `?at=12` | `Replay · fake source` chip, read-only composer, progress strip |

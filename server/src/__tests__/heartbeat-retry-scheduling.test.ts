@@ -532,7 +532,7 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
       resultJson: { conversationContinuation: "continue_conversation_v1" } }).where(eq(heartbeatRuns.id, runId));
     if (gate === "dependency") {
       const blockerId = randomUUID();
-      await db.insert(issues).values({ id: blockerId, companyId, title: "Required work", status: "todo" });
+      await db.insert(issues).values({ id: blockerId, companyId, title: "Required work", status: "up_next" });
       await db.insert(issueRelations).values({ companyId, issueId: blockerId, relatedIssueId: issueId, type: "blocks" });
     } else if (gate === "disabled") {
       await db.update(agents).set({ runtimeConfig: { heartbeat: { wakeOnDemand: false } } }).where(eq(agents.id, agentId));
@@ -810,8 +810,8 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
     });
   });
 
-  it("schedules accepted interaction continuation infra retries while the issue is in_review", async () => {
-    const { issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "in_review" });
+  it("schedules accepted interaction continuation infra retries while the issue is ready_for_review", async () => {
+    const { issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "ready_for_review" });
     const interactionId = randomUUID();
 
     await db
@@ -896,7 +896,7 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
   });
 
   it("coalesces duplicate accepted interaction continuation infra retry schedules", async () => {
-    const { issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "in_review" });
+    const { issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "ready_for_review" });
     const interactionId = randomUUID();
     await db
       .update(heartbeatRuns)
@@ -988,7 +988,7 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
       }),
     },
   ])("quarantines a failed $name workspace before scheduling the accepted interaction retry", async ({ workspaceValidation }) => {
-    const { companyId, agentId, issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "in_review" });
+    const { companyId, agentId, issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "ready_for_review" });
     const projectId = randomUUID();
     const executionWorkspaceId = randomUUID();
     const validation = workspaceValidation(executionWorkspaceId);
@@ -1143,7 +1143,7 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
   });
 
   it("does not quarantine another issue's workspace when validation payload is stale", async () => {
-    const { companyId, issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "in_review" });
+    const { companyId, issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "ready_for_review" });
     const projectId = randomUUID();
     const currentWorkspaceId = randomUUID();
     const foreignIssueId = randomUUID();
@@ -1283,7 +1283,7 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
   });
 
   it("does not quarantine an owned workspace that is no longer attached to the issue", async () => {
-    const { companyId, issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "in_review" });
+    const { companyId, issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "ready_for_review" });
     const projectId = randomUUID();
     const staleWorkspaceId = randomUUID();
     const currentWorkspaceId = randomUUID();
@@ -1411,7 +1411,7 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
   });
 
   it("does not schedule accepted interaction continuation infra retries after terminal issue status", async () => {
-    const { issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "done" });
+    const { issueId, runId, now } = await seedMaxTurnFixture({ issueStatus: "complete" });
 
     await db
       .update(heartbeatRuns)
@@ -1631,7 +1631,7 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
     expect(duplicateWakeup?.status).toBe("cancelled");
   });
 
-  it.each(["blocked", "todo", "backlog"] as const)(
+  it.each(["blocked", "up_next", "inbox"] as const)(
     "cancels a due max-turn continuation when the issue moves to %s before retry promotion",
     async (issueStatus) => {
       const { issueId, runId, now } = await seedMaxTurnFixture();

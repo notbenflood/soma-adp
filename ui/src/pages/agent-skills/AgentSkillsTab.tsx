@@ -578,7 +578,7 @@ function SaveStatusChip({
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-(--status-task-done)">
+    <span className="inline-flex items-center gap-1.5 text-xs text-(--status-task-complete)">
       <CheckCircle2 className="h-3.5 w-3.5" />
       Saved
     </span>

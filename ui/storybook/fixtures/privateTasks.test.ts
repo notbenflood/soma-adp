@@ -204,7 +204,7 @@ describe("revoked assignment access in previews", () => {
     const state = createPrivacyState(); const restore = installPrivacyApi(state);
     try {
       await fetch("/api/issues/privacy-root/access-grants/grant-assignment/revoke", { method: "POST", body: "{}" });
-      for (const data of [{ title: "Edited after revocation" }, { status: "done" }]) {
+      for (const data of [{ title: "Edited after revocation" }, { status: "complete" }]) {
         await fetch("/api/issues/privacy-root", { method: "PATCH", body: JSON.stringify(data) });
       }
       const grants = await fetch("/api/issues/privacy-root/access-grants").then(response => response.json());

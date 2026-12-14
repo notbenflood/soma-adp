@@ -146,8 +146,8 @@ export const issueChatUxLiveEvents: IssueTimelineEvent[] = [
     actorType: "user",
     actorId: "user-1",
     statusChange: {
-      from: "done",
-      to: "todo",
+      from: "complete",
+      to: "up_next",
     },
   },
   {

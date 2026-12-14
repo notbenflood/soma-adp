@@ -49,7 +49,7 @@ try {
   await db.insert(authUsers).values({ id: userId, name: "Dot lab operator", email: `${userId}@example.test`, createdAt: new Date(), updatedAt: new Date() });
   const [company] = await db.insert(companies).values({ name: "Disposable Dot integration lab", issuePrefix: "DOT" }).returning(); assert(company);
   await db.insert(companyMemberships).values({ companyId: company.id, principalType: "user", principalId: userId, membershipRole: "owner", status: "active" });
-  const [task] = await db.insert(issues).values({ companyId: company.id, title: "Dot live test inbox", status: "todo" }).returning(); assert(task);
+  const [task] = await db.insert(issues).values({ companyId: company.id, title: "Dot live test inbox", status: "up_next" }).returning(); assert(task);
   const actor = { type: "board" as const, source: "session" as const, userId };
   const pending = new Map<string, Awaited<ReturnType<typeof oauth.describeRequest>>>();
   const redirects = new Map<string, string>();

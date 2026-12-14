@@ -64,7 +64,7 @@ export function voiceSessionService(db: Db, options: {
             .innerJoin(chatConversations, eq(chatConversations.id, chatVoiceSessions.conversationId))
             .where(and(eq(chatVoiceSessions.companyId, input.companyId), eq(chatVoiceSessions.endpointId, input.endpointId),
               eq(chatVoiceSessions.callerId, input.caller.id), eq(issues.originKind, "chat_channel"), eq(issues.originId, input.endpointId),
-              eq(issues.assigneeAgentId, endpoint.assignedAgentId), notInArray(issues.status, ["cancelled", "done"]),
+              eq(issues.assigneeAgentId, endpoint.assignedAgentId), notInArray(issues.status, ["cancelled", "complete"]),
               inArray(chatConversations.state, ["active", "waiting"])))
             .orderBy(desc(chatVoiceSessions.createdAt), desc(chatVoiceSessions.id)).limit(20);
           for (const candidate of candidates) {
@@ -75,7 +75,7 @@ export function voiceSessionService(db: Db, options: {
       }
       const task = issueId
         ? await tx.select().from(issues).where(and(eq(issues.id, issueId), eq(issues.companyId, input.companyId))).then((rows) => rows[0])
-        : await issueSvc.create(input.companyId, { title: "Voice conversation", status: "todo", priority: "medium", assigneeAgentId: endpoint.assignedAgentId, createdByUserId: input.caller.id, responsibleUserId: input.caller.id, originKind: "chat_channel", originId: endpoint.id, idempotencyKey: `voice:${input.caller.id}:${input.idempotencyKey}` }, tx);
+        : await issueSvc.create(input.companyId, { title: "Voice conversation", status: "up_next", priority: "medium", assigneeAgentId: endpoint.assignedAgentId, createdByUserId: input.caller.id, responsibleUserId: input.caller.id, originKind: "chat_channel", originId: endpoint.id, idempotencyKey: `voice:${input.caller.id}:${input.idempotencyKey}` }, tx);
       if (!task) throw notFound("Task not found");
       if (task.assigneeAgentId !== endpoint.assignedAgentId) throw conflict("Choose a voice connection for this task's assigned agent");
       const existing = await tx.select().from(chatConversations).where(and(eq(chatConversations.companyId, input.companyId), eq(chatConversations.endpointId, input.endpointId), eq(chatConversations.issueId, task.id))).limit(1).then((rows) => rows[0]);

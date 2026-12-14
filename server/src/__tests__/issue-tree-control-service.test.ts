@@ -107,7 +107,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
         id: rootIssueId,
         companyId,
         title: "Root",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         createdAt: new Date("2026-04-21T10:00:00.000Z"),
       },
@@ -127,7 +127,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
         companyId,
         parentId: rootIssueId,
         title: "Done child",
-        status: "done",
+        status: "complete",
         priority: "medium",
         createdAt: new Date("2026-04-21T10:02:00.000Z"),
       },
@@ -158,7 +158,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
       queuedRuns: 0,
       affectedAgents: 1,
     });
-    expect(preview.countsByStatus).toMatchObject({ todo: 1, in_progress: 1, done: 1, cancelled: 1 });
+    expect(preview.countsByStatus).toMatchObject({ up_next: 1, in_progress: 1, complete: 1, cancelled: 1 });
     expect(preview.activeRuns).toEqual([
       expect.objectContaining({ id: runId, issueId: runningChildId, agentId, status: "running" }),
     ]);
@@ -238,7 +238,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
       id: rootIssueId,
       companyId,
       title: "Root",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -253,7 +253,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
     expect(created.hold.members).toHaveLength(1);
     expect(created.hold.members?.[0]).toMatchObject({
       issueId: rootIssueId,
-      issueStatus: "todo",
+      issueStatus: "up_next",
       skipped: false,
     });
 
@@ -285,7 +285,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
         id: rootIssueId,
         companyId,
         title: "Root",
-        status: "done",
+        status: "complete",
         priority: "medium",
         createdAt: new Date("2026-04-21T10:00:00.000Z"),
       },
@@ -302,8 +302,8 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
         id: todoChildId,
         companyId,
         parentId: rootIssueId,
-        title: "Todo child",
-        status: "todo",
+        title: "Up Next child",
+        status: "up_next",
         priority: "medium",
         createdAt: new Date("2026-04-21T10:02:00.000Z"),
       },
@@ -312,7 +312,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
         companyId,
         parentId: rootIssueId,
         title: "Done child",
-        status: "done",
+        status: "complete",
         priority: "medium",
         createdAt: new Date("2026-04-21T10:03:00.000Z"),
       },
@@ -349,7 +349,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
     expect(Object.fromEntries(afterCancel.map((issue) => [issue.id, issue.status]))).toMatchObject({
       [runningChildId]: "cancelled",
       [todoChildId]: "cancelled",
-      [doneChildId]: "done",
+      [doneChildId]: "complete",
     });
     const [expiredInteraction] = await db
       .select({ status: issueThreadInteractions.status })
@@ -387,9 +387,9 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
       .from(issues)
       .where(inArray(issues.id, [runningChildId, todoChildId, doneChildId]));
     expect(Object.fromEntries(afterRestore.map((issue) => [issue.id, issue.status]))).toMatchObject({
-      [runningChildId]: "todo",
+      [runningChildId]: "up_next",
       [todoChildId]: "blocked",
-      [doneChildId]: "done",
+      [doneChildId]: "complete",
     });
 
     const holds = await db
@@ -440,7 +440,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
         companyId,
         parentId: index > 0 ? issuePath[index - 1] : null,
         title: `Issue ${index}`,
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: agentId,
       })),
@@ -569,7 +569,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
 
     const issueSvc = issueService(db);
     await expect(
-      issueSvc.checkout(deepDescendantIssueId, agentId, ["todo"], randomUUID()),
+      issueSvc.checkout(deepDescendantIssueId, agentId, ["up_next"], randomUUID()),
     ).rejects.toMatchObject({
       status: 409,
       details: expect.objectContaining({
@@ -578,7 +578,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
       }),
     });
     await expect(
-      issueSvc.checkout(deepDescendantIssueId, agentId, ["todo"], forgedRunId),
+      issueSvc.checkout(deepDescendantIssueId, agentId, ["up_next"], forgedRunId),
     ).rejects.toMatchObject({
       status: 409,
       details: expect.objectContaining({
@@ -587,16 +587,16 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
       }),
     });
 
-    const checkedOutChild = await issueSvc.checkout(deepDescendantIssueId, agentId, ["todo"], deepDescendantRunId);
+    const checkedOutChild = await issueSvc.checkout(deepDescendantIssueId, agentId, ["up_next"], deepDescendantRunId);
     expect(checkedOutChild.status).toBe("in_progress");
     expect(checkedOutChild.checkoutRunId).toBe(deepDescendantRunId);
 
-    const checkedOutRoot = await issueSvc.checkout(rootIssueId, agentId, ["todo"], rootRunId);
+    const checkedOutRoot = await issueSvc.checkout(rootIssueId, agentId, ["up_next"], rootRunId);
     expect(checkedOutRoot.status).toBe("in_progress");
     expect(checkedOutRoot.checkoutRunId).toBe(rootRunId);
 
     await db.update(issues).set({
-      status: "todo",
+      status: "up_next",
       checkoutRunId: null,
       executionRunId: null,
       executionAgentNameKey: null,
@@ -618,7 +618,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
       actor: { actorType: "user", actorId: "board-user", userId: "board-user" },
     });
 
-    const checkedOutLegacyFullPauseRoot = await issueSvc.checkout(rootIssueId, agentId, ["todo"], rootRunId);
+    const checkedOutLegacyFullPauseRoot = await issueSvc.checkout(rootIssueId, agentId, ["up_next"], rootRunId);
     expect(checkedOutLegacyFullPauseRoot.status).toBe("in_progress");
     expect(checkedOutLegacyFullPauseRoot.checkoutRunId).toBe(rootRunId);
   });
@@ -640,7 +640,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
         id: rootIssueId,
         companyId,
         title: "Root",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
@@ -648,14 +648,14 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
         companyId,
         parentId: rootIssueId,
         title: "Child",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
         id: nonSubtreeIssueId,
         companyId,
         title: "Unrelated",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);

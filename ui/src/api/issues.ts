@@ -483,7 +483,7 @@ export const issuesApi = {
   checkout: (id: string, agentId: string) =>
     api.post<Issue>(`/issues/${id}/checkout`, {
       agentId,
-      expectedStatuses: ["todo", "backlog", "blocked", "in_review"],
+      expectedStatuses: ["up_next", "inbox", "blocked", "ready_for_review"],
     }),
   release: (id: string) => api.post<Issue>(`/issues/${id}/release`, {}),
   listComments: (
@@ -687,7 +687,7 @@ export const issuesApi = {
   flagTaskInvestigation: (id: string, data: TaskInvestigationRequest) =>
     api.post<{ flagActivityId: string; investigationIssueId: string; status: "routed" }>(`/issues/${id}/investigation-flags`, data),
   submitTaskResult: (id: string, submission: TaskResultSubmission) =>
-    api.patch<IssueUpdateResponse>(`/issues/${id}`, { status: "in_review", submission }),
+    api.patch<IssueUpdateResponse>(`/issues/${id}`, { status: "ready_for_review", submission }),
   getTaskDependencyContext: (id: string) =>
     api.get<TaskDependencyContext>(`/issues/${id}/task-dependency-context`),
   upsertDocument: (id: string, key: string, data: UpsertIssueDocument) =>

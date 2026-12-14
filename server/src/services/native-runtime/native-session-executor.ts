@@ -1614,9 +1614,9 @@ export async function synchronizeCompletedProviderPlan(input: {
         .where(eq(issues.id, input.execution.binding.issueId))
         .limit(1)
         .then((rows) => rows[0] ?? null);
-      if (currentIssue && currentIssue.status !== "in_review") {
+      if (currentIssue && currentIssue.status !== "ready_for_review") {
         await issueService(input.db).update(input.execution.binding.issueId, {
-          status: "in_review",
+          status: "ready_for_review",
           actorAgentId: input.execution.binding.agentId,
         });
       }
@@ -1627,7 +1627,7 @@ export async function synchronizeCompletedProviderPlan(input: {
         .where(eq(issues.id, input.execution.binding.issueId))
         .limit(1)
         .then((rows) => rows[0] ?? null);
-      if (settledIssue?.status !== "in_review") {
+      if (settledIssue?.status !== "ready_for_review") {
         return {
           eventId: input.event.sourceEventId,
           planId,
@@ -9598,7 +9598,7 @@ async function executePaperclipNativeSessionWithinScope(
         }
         const stillOwnsTask =
           failureTask?.assigneeAgentId === input.execution.binding.agentId &&
-          ["in_progress", "in_review"].includes(failureTask.status) &&
+          ["in_progress", "ready_for_review"].includes(failureTask.status) &&
           (!failureTask.executionRunId ||
             failureTask.executionRunId === input.execution.binding.runId) &&
           (!failureTask.checkoutRunId ||

@@ -78,7 +78,7 @@ const REQUIRED_METADATA: SystemNoticeMetadataSection[] = [
       {
         kind: "text",
         label: "Next step",
-        value: "Pick done, blocked, or in_review and post a one-line rationale.",
+        value: "Pick Complete, Blocked, or Ready for Review and post a one-line rationale.",
       },
     ],
   },

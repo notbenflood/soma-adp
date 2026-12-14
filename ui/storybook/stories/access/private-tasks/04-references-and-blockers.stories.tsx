@@ -26,7 +26,7 @@ const readable: IssueRelationIssueSummary = {
   id: "privacy-child",
   identifier: "PAP-411",
   title: "Research market benchmarks",
-  status: "todo",
+  status: "up_next",
   priority: "medium",
   assigneeAgentId: null,
   assigneeUserId: null,

@@ -323,10 +323,10 @@ describeEmbeddedPostgres("company-scoped heartbeat run routes", { concurrent: fa
     const publicIssueId = randomUUID(), foreignIssueId = randomUUID();
     await db.insert(issues).values({
       id: publicIssueId, companyId: fixture.companyId, identifier: "RPR-2",
-      title: "Public follow-up", visibility: "open", status: "todo",
+      title: "Public follow-up", visibility: "open", status: "up_next",
     });
     await db.insert(issues).values({
-      id: foreignIssueId, companyId: fixture.foreignCompanyId, title: "Foreign task", status: "todo",
+      id: foreignIssueId, companyId: fixture.foreignCompanyId, title: "Foreign task", status: "up_next",
     });
     await db.insert(activityLog).values([fixture.issueId, publicIssueId, foreignIssueId].map(entityId => ({
       companyId: fixture.companyId, runId: fixture.maintenanceRunId,
@@ -399,7 +399,7 @@ describeEmbeddedPostgres("company-scoped heartbeat run routes", { concurrent: fa
     expect(deniedWatchdog.status).toBe(404);
 
     const [evaluation] = await db.insert(issues).values({
-      companyId: fixture.companyId, title: "Watchdog evaluation", status: "todo",
+      companyId: fixture.companyId, title: "Watchdog evaluation", status: "up_next",
       assigneeAgentId: fixture.grantedAgentId, originKind: "stale_active_run_evaluation",
       originId: fixture.privateRunId,
     }).returning();

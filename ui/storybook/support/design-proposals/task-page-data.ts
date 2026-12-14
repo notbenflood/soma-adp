@@ -3,8 +3,8 @@ import { columnData, reviewTaskItems, task } from "./task-list-data";
 
 const extraTasks: TaskListItem[] = [
   task(458, "Simplify the first company setup", "in_progress"),
-  task(459, "Review budget notifications", "in_review"),
-  task(460, "Collect feedback on the refreshed task list", "todo"),
+  task(459, "Review budget notifications", "ready_for_review"),
+  task(460, "Collect feedback on the refreshed task list", "up_next"),
 ].map((issue, index) => {
   const data = columnData(issue, index === 2 ? "Design" : "Codex");
   return { issue: data.issue, createdBy: data.creator, assignee: data.assignee, unread: index === 0 };

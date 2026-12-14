@@ -46,7 +46,7 @@ type StatusCardWriter = { agentId: string | null; runId: string | null };
 type StatusCardRow = typeof statusCards.$inferSelect;
 type StatusCardReadOptions = { issueReadCondition?: SQL<boolean> };
 
-const TERMINAL_ISSUE_STATUSES = new Set(["done", "cancelled"]);
+const TERMINAL_ISSUE_STATUSES = new Set(["complete", "cancelled"]);
 
 function promptHash(prompt: string) {
   return createHash("sha256").update(prompt).digest("hex");
@@ -383,7 +383,7 @@ export function statusCardService(
       // Only treat an existing setup task as "already generating" while it is
       // genuinely in flight. A `blocked` task is stuck awaiting a human and will
       // never finish on its own, so a manual re-kick must supersede it (reopened
-      // to `todo` below) rather than silently no-op.
+      // to `up_next` below) rather than silently no-op.
       if (active && !TERMINAL_ISSUE_STATUSES.has(active.status) && active.status !== "blocked" && payload?.promptHash === hash) {
         return { card, generatingIssue: active, alreadyGenerating: true };
       }
@@ -394,7 +394,7 @@ export function statusCardService(
     const created = await issuesSvc.create(card.companyId, {
       title: `Compile status card: ${card.title ?? card.interestPrompt.slice(0, 80)}`,
       description: compileDescription(card, null, hash),
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: summarizerAgentId,
       createdByAgentId: actor.agentId,
@@ -406,10 +406,10 @@ export function statusCardService(
       },
     });
     // Re-open a superseded setup task so the Summarizer picks it back up. This
-    // covers idempotency-key hits that resolve to a terminal task (done/cancelled)
+    // covers idempotency-key hits that resolve to a terminal task (complete/cancelled)
     // as well as a `blocked` one that a manual re-kick is reviving.
     const reopened = deduplicated && (TERMINAL_ISSUE_STATUSES.has(created.status) || created.status === "blocked")
-      ? await issuesSvc.update(created.id, { status: "todo", assigneeAgentId: summarizerAgentId })
+      ? await issuesSvc.update(created.id, { status: "up_next", assigneeAgentId: summarizerAgentId })
       : created;
     const generationIssue = await issuesSvc.update(reopened!.id, {
       description: compileDescription(card, reopened!.id, hash),
@@ -423,7 +423,7 @@ export function statusCardService(
       card: nextCard!,
       generatingIssue: generationIssue!,
       // Only "already generating" when we joined a genuinely in-flight task. A
-      // deduplicated `blocked` task was just revived (reopened to todo) above, so
+      // deduplicated `blocked` task was just revived (reopened to up_next) above, so
       // that is a fresh re-kick, not a no-op.
       alreadyGenerating: deduplicated && !TERMINAL_ISSUE_STATUSES.has(created.status) && created.status !== "blocked",
     };
@@ -710,7 +710,7 @@ export function statusCardService(
     const created = await issuesSvc.create(card.companyId, {
       title: `${kind === "full" ? "Rebuild" : "Update"} status card: ${card.title ?? card.interestPrompt.slice(0, 80)}`,
       description: updateDescription({ card, generationIssueId: null, fingerprint, changes, kind, trigger, previousSummary, snapshot }),
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: summarizerAgentId,
       createdByAgentId: input.actor?.agentId ?? null,
@@ -720,7 +720,7 @@ export function statusCardService(
       onDeduplicated: (reason) => { deduplicated = reason === "idempotency_key"; },
     });
     const reopened = deduplicated && TERMINAL_ISSUE_STATUSES.has(created.status)
-      ? await issuesSvc.update(created.id, { status: "todo", assigneeAgentId: summarizerAgentId })
+      ? await issuesSvc.update(created.id, { status: "up_next", assigneeAgentId: summarizerAgentId })
       : created;
     const generationIssue = await issuesSvc.update(reopened!.id, {
       description: updateDescription({ card, generationIssueId: reopened!.id, fingerprint, changes, kind, trigger, previousSummary, snapshot }),

@@ -1,8 +1,10 @@
+import { issueStatusLabel } from "../../lib/issue-status";
 import type {
   IssueBlockerAttentionIssueSummary,
   IssueRelationIssueSummary,
 } from "@soma-adp/shared";
-import { CheckCircle2, Circle } from "lucide-react";
+import { Circle } from "lucide-react";
+import { StatusGlyph } from "../StatusGlyph";
 import { createIssueDetailPath } from "@/lib/issueDetailBreadcrumb";
 import {
   orderWaitingBlockers,
@@ -12,7 +14,7 @@ import {
 import { Link } from "@/lib/router";
 
 function isUnresolved(blocker: IssueRelationIssueSummary): boolean {
-  return blocker.status !== "done" && blocker.status !== "cancelled";
+  return blocker.status !== "complete" && blocker.status !== "cancelled";
 }
 
 export function resolveTaskChatBlockers(
@@ -116,16 +118,10 @@ function BlockerRow({
 }
 
 function LiveWorkGlyph({ status }: { status: WaitingBlockerStatus }) {
-  const label = status === "done" ? "Done" : status === "running" ? "Running" : "Waiting";
-  if (status === "done") {
-    return (
-      <CheckCircle2
-        className="h-3.5 w-3.5 text-blue-500 dark:text-blue-400"
-        role="img"
-        aria-label={label}
-      />
-    );
+  if (status !== "running" && status !== "queued") {
+    return <StatusGlyph status={status} size="sm" title={issueStatusLabel(status)} />;
   }
+  const label = status === "running" ? "Running" : "Waiting";
   if (status === "running") {
     return (
       <span className="flex h-3.5 w-3.5 items-center justify-center" role="img" aria-label={label}>

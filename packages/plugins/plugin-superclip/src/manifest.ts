@@ -3,7 +3,7 @@ import type { PaperclipPluginManifestV1 } from "@soma-adp/plugin-sdk";
 const manifest: PaperclipPluginManifestV1 = {
   id: "soma.superclip",
   apiVersion: 1,
-  version: "0.1.5",
+  version: "0.1.6",
   displayName: "soma-adp-sidebar",
   description: "Project and task navigation with optional Paseo colors and fonts.",
   author: "SOMA",

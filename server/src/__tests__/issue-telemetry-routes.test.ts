@@ -136,7 +136,7 @@ function registerModuleMocks() {
   }));
 }
 
-function makeIssue(status: "todo" | "done") {
+function makeIssue(status: "up_next" | "complete") {
   return {
     id: "11111111-1111-4111-8111-111111111111",
     companyId: "company-1",
@@ -182,7 +182,7 @@ describe("issue telemetry routes", () => {
     vi.clearAllMocks();
     mockAssertTaskCompletionAllowed.mockReset().mockResolvedValue(undefined);
     mockGetTelemetryClient.mockReturnValue({ track: vi.fn() });
-    mockIssueService.getById.mockResolvedValue(makeIssue("todo"));
+    mockIssueService.getById.mockResolvedValue(makeIssue("up_next"));
     mockIssueService.getByIdForUpdate.mockImplementation(async () => mockIssueService.getById());
     mockIssueService.getWakeableParentAfterChildCompletion.mockResolvedValue(null);
     mockIssueService.listWakeableBlockedDependents.mockResolvedValue([]);
@@ -220,7 +220,7 @@ describe("issue telemetry routes", () => {
   }, 60_000);
 
   it("emits task-completed telemetry with the agent role, adapter type, and model", async () => {
-    mockIssueService.getById.mockResolvedValue({ ...makeIssue("todo"), parentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" });
+    mockIssueService.getById.mockResolvedValue({ ...makeIssue("up_next"), parentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" });
     mockAgentService.getById.mockResolvedValue({
       id: "agent-1",
       companyId: "company-1",
@@ -237,7 +237,7 @@ describe("issue telemetry routes", () => {
     });
     const res = await request(app)
       .patch("/api/issues/11111111-1111-4111-8111-111111111111")
-      .send({ status: "done" });
+      .send({ status: "complete" });
 
     expect(res.status).toBe(200);
     expect(mockAssertTaskCompletionAllowed).not.toHaveBeenCalled();
@@ -262,7 +262,7 @@ describe("issue telemetry routes", () => {
     });
     const res = await request(app)
       .patch("/api/issues/11111111-1111-4111-8111-111111111111")
-      .send({ status: "done" });
+      .send({ status: "complete" });
 
     expect(res.status).toBe(200);
     expect(mockAssertTaskCompletionAllowed).toHaveBeenCalledWith(expect.anything(), "company-1", "11111111-1111-4111-8111-111111111111");

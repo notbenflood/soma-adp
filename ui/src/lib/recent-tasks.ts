@@ -1,4 +1,5 @@
 import type { Issue, IssueStatus, IssueSummary } from "@soma-adp/shared";
+import { normalizeSavedTaskStatus } from "./saved-task-status";
 
 export const RECENT_TASKS_LIMIT = 5;
 export const RECENT_TASKS_UPDATED_EVENT = "paperclip:recent-tasks-updated";
@@ -54,7 +55,11 @@ export function readRecentTasks(storageKey: string, companyId: string): RecentTa
     const parsed = JSON.parse(raw ?? "[]") as unknown;
     if (!Array.isArray(parsed)) return [];
     return normalizeRecentTasks(
-      parsed.filter((entry): entry is RecentTaskEntry => isRecentTaskEntry(entry, companyId)),
+      parsed.flatMap((entry): RecentTaskEntry[] => {
+        if (!isRecentTaskEntry(entry, companyId)) return [];
+        const status = normalizeSavedTaskStatus(entry.status);
+        return status ? [{ ...entry, status }] : [];
+      }),
     );
   } catch {
     return [];

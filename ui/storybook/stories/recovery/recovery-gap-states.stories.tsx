@@ -50,7 +50,7 @@ function Recovery({
     <DispositionRecoveryProvider
       value={{
         issue: {
-          status: resolved ? "todo" : "blocked",
+          status: resolved ? "up_next" : "blocked",
           assigneeAgentId: agent.id,
           executionRunId: null,
           checkoutRunId: null,

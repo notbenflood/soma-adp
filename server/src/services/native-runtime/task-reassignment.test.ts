@@ -64,7 +64,7 @@ describe("permanent runner task ownership", () => {
     return { companyId, agentId, nextId, issueId, targetId, runId, targetRunId, authority, binding, call, state };
   }
 
-  it.each(["in_progress", "todo", "blocked", "backlog"])("rejects transfers of %s tasks without stopping work or writing a receipt", async status => {
+  it.each(["in_progress", "up_next", "blocked", "inbox"])("rejects transfers of %s tasks without stopping work or writing a receipt", async status => {
     const f = await fixture(status);
     const before = await f.state();
     if (status === "in_progress") expect(before.runs.find(run => run.id === f.targetRunId)?.status).toBe("running");

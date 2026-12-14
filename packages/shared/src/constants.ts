@@ -211,11 +211,11 @@ export const PROJECT_SHARP_SQUARE = "sharp-square";
 export const PROJECT_APPEARANCE_VALUES = [...PROJECT_ICON_NAMES, PROJECT_SHARP_SQUARE, PROJECT_FULL_SQUARE, ...PROJECT_IMAGE_NAMES] as const;
 
 export const ISSUE_STATUSES = [
-  "backlog",
-  "todo",
+  "inbox",
+  "up_next",
   "in_progress",
-  "in_review",
-  "done",
+  "ready_for_review",
+  "complete",
   "blocked",
   "cancelled",
   "failed",
@@ -223,23 +223,29 @@ export const ISSUE_STATUSES = [
 export type IssueStatus = (typeof ISSUE_STATUSES)[number];
 
 export const ISSUE_STATUS_LABELS: Record<IssueStatus, string> = {
-  backlog: "Inbox",
-  todo: "Up Next",
+  inbox: "Inbox",
+  up_next: "Up Next",
   in_progress: "In Progress",
   blocked: "Blocked",
-  in_review: "Ready for Review",
-  done: "Complete",
+  ready_for_review: "Ready for Review",
+  complete: "Complete",
   cancelled: "Cancelled",
   failed: "Failed",
 };
 
+/** Display a task status using the same wording across Soma surfaces. */
+export function issueStatusLabel(status: string): string {
+  if (Object.hasOwn(ISSUE_STATUS_LABELS, status)) return ISSUE_STATUS_LABELS[status as IssueStatus];
+  return status.replace(/_/g, " ").replace(/\b\w/g, character => character.toUpperCase());
+}
+
 export const INBOX_MINE_ISSUE_STATUSES = [
-  "backlog",
-  "todo",
+  "inbox",
+  "up_next",
   "in_progress",
-  "in_review",
+  "ready_for_review",
   "blocked",
-  "done",
+  "complete",
 ] as const;
 export const INBOX_MINE_ISSUE_STATUS_FILTER = INBOX_MINE_ISSUE_STATUSES.join(",");
 

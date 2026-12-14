@@ -70,7 +70,7 @@ Record `name`, `role`, `reportsTo`, `adapterType`, `adapterConfig.instructionsFi
 ### 2) Pull the recent record
 
 ```sh
-curl -sS "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/issues?assigneeAgentId=<targetAgentId>&status=done,in_review,blocked&limit=25" \
+curl -sS "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/issues?assigneeAgentId=<targetAgentId>&status=complete,ready_for_review,blocked&limit=25" \
   -H "Authorization: Bearer $PAPERCLIP_API_KEY"
 ```
 
@@ -110,7 +110,7 @@ For each cluster keep a list of `(issueId, commentId, one-line evidence quote)` 
 
 ### 5) Route each cluster to a target surface
 
-- **Agent-specific, narrow, cheap to state** → `AGENTS.md` update. E.g. "always re-run failing tests before marking in_review."
+- **Agent-specific, narrow, cheap to state** → `AGENTS.md` update. E.g. "always re-run failing tests before marking ready_for_review."
 - **Generalizable, multi-step procedure with when-to-use logic** → new or updated reusable skill.
 - **Both** → update/create the skill AND add a pointer line in `AGENTS.md` so the agent knows when to reach for it. Common case for non-obvious procedures.
 - **Tool description** → only if the failure was "agent didn't know when to use tool X" and a ≤500-char description change fixes it.

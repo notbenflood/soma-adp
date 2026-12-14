@@ -71,7 +71,7 @@ export async function runAccountingFlow(input: {
     if (probe.kind === "productive") {
       for (let step = 1; step <= 5; step++) {
         await wait(`productive step ${step}`, s => s.runs.length >= step && s.runs.every(r => terminal.has(r.status)) &&
-          (step === 5 ? s.issue.status === "done" : s.interactions.some(i => i.kind === "ask_user_questions" && i.status === "pending")));
+          (step === 5 ? s.issue.status === "complete" : s.interactions.some(i => i.kind === "ask_user_questions" && i.status === "pending")));
         await checkpoint(`step-${step}`, true);
         if (step < 5) {
           const pending = state!.interactions.filter(i => i.kind === "ask_user_questions" && i.status === "pending");
@@ -93,7 +93,7 @@ export async function runAccountingFlow(input: {
       await pollUntil({ label: "approval owns wait", deadlineAt: input.deadlineAt, load, accept: () => Date.now() >= until,
         reject: s => s.runs.length !== 2 || !!s.issue.scheduledRetry ? "Repair raced a pending approval" : undefined });
       await page.getByRole("button", { name: "Approve completion", exact: true }).last().click();
-      await wait("approved completion", s => s.issue.status === "done" && s.runs.every(r => terminal.has(r.status)));
+      await wait("approved completion", s => s.issue.status === "complete" && s.runs.every(r => terminal.has(r.status)));
     } else {
       await wait("second repair is durably scheduled", s => s.runs.length === 3 && s.runs.at(-1)?.status === "scheduled_retry");
       const dueAt = Date.parse(state!.runs.at(-1)!.scheduledRetryAt);

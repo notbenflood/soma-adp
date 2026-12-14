@@ -15,7 +15,7 @@ async function setup(page: Page, request: APIRequestContext, mobile = false) {
   const companies = await json(await request.get("/api/companies"));
   const company = companies.find((row: { name: string }) => row.name === "Artifact Upload Review") ?? await json(await request.post("/api/companies", { data: { name: `Artifact uploads ${randomUUID()}` } }));
   const issue = await json(await request.post(`/api/companies/${company.id}/issues`, {
-    data: { title: `Upload handoff files ${randomUUID().slice(0, 8)}`, status: "backlog", assigneeAgentId: null, assigneeUserId: null },
+    data: { title: `Upload handoff files ${randomUUID().slice(0, 8)}`, status: "inbox", assigneeAgentId: null, assigneeUserId: null },
   }));
   await json(await request.post(`/api/issues/${issue.id}/tree-holds`, { data: { mode: "pause" } }));
   await page.goto(`/${company.issuePrefix}/issues/${issue.identifier}${mobile ? "?from=inbox&fromHref=%2Finbox%2Fmine" : ""}`);
@@ -40,7 +40,7 @@ async function chooseFiles(page: Page, panel: Locator, files: { name: string; mi
 
 async function assertStillPaused(request: APIRequestContext, issueId: string) {
   const issue = await json(await request.get(`/api/issues/${issueId}`));
-  expect(issue.status).toBe("backlog");
+  expect(issue.status).toBe("inbox");
   expect(issue.assigneeAgentId).toBeNull();
   expect(issue.assigneeUserId).toBeNull();
   const state = await json(await request.get(`/api/issues/${issueId}/tree-control/state`));

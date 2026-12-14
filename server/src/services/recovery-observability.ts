@@ -106,7 +106,7 @@ type RecoveryActionFacts = {
 };
 
 const ACTIVE_STATUSES = new Set(["active", "escalated"]);
-const TERMINAL_ISSUE_STATUSES = new Set(["done"]);
+const TERMINAL_ISSUE_STATUSES = new Set(["complete"]);
 
 /**
  * Classify a recovery action by who ended up owning the deliverable work.

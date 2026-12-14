@@ -29,7 +29,7 @@ function task(overrides: Partial<Issue>): Issue {
     id: "task",
     identifier: "PAP-1",
     title: "Task",
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     createdAt: "2026-09-01T00:00:00.000Z",
     updatedAt: "2026-09-01T00:00:00.000Z",
@@ -102,7 +102,7 @@ describe("agent work panels", () => {
 
   it("sorts by status and title on request", () => {
     const tasks = [
-      task({ id: "a", title: "Bravo", status: "done" }),
+      task({ id: "a", title: "Bravo", status: "complete" }),
       task({ id: "b", title: "Alpha", status: "in_progress" }),
     ];
     expect(sortAgentTasks(tasks, "status", "asc").map((item) => item.id)).toEqual(["b", "a"]);

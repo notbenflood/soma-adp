@@ -311,7 +311,7 @@ export async function runConnectionFlow(input: ConnectionFlowInput) {
     `Input bytes (base64): ${Buffer.from(proof.input, "utf8").toString("base64")}`,
     "Create the input and output files inside your current workspace using relative filenames. Do not put them in /tmp or another directory outside the workspace.",
     'Write connection-proof.json with exactly this schema: {"nonce": string, "count": number, "total": number, "sha256": string}. Set nonce from the input, count to the number of values, total to their sum, and sha256 to the hash of the exact input file bytes. All four fields are required; use the literal field name "total", not "sum". Compute and validate with a tool; do not guess or paraphrase the data.',
-    "Deliver connection-proof.json as a downloadable attachment on this task. Use the normal Paperclip artifact/attachment workflow and include its download link in your final response. Then mark this task done. Do not create other tasks, read credentials, or inspect unrelated files.",
+    "Deliver connection-proof.json as a downloadable attachment on this task. Use the normal Paperclip artifact/attachment workflow and include its download link in your final response. Then mark this task complete. Do not create other tasks, read credentials, or inspect unrelated files.",
     execution.profile.generation === "native" ? "Use your native register_deliverable tool with workspace-relative contentRef connection-proof.json and the exact byteSize and SHA-256 of that output file. Never submit an absolute contentRef." : "",
   ].join("\n") });
   const issue = await api.get<Row>(`/api/issues/${createdTask.issueId}`);
@@ -334,7 +334,7 @@ export async function runConnectionFlow(input: ConnectionFlowInput) {
       const complete = next.find(run => verifyConnectionRun(run, { agentId: agent!.id, connectionId: connection.id, method: connection.method, runtimeMode: execution.profile.generation, environmentId: environment.id }));
       if (complete) {
         const status = (await api.get(`/api/issues/${issue!.id}`)).status;
-        if (status === "done") {
+        if (status === "complete") {
           // A disposition repair may still be running after an earlier turn
           // succeeded. Qualify the settled successful run that uploaded this
           // artifact, preserving the configured run and time limits.
@@ -379,7 +379,7 @@ export async function runConnectionFlow(input: ConnectionFlowInput) {
   if (!evidence.checkpoints.tool_receipt) throw new ConnectionFailure("native_tool_receipt_missing");
   await input.checkpoint("followup");
   const previousRuns = new Set(runs.keys());
-  await submitTaskReply(page, "Using the original connection-input.json decoded from this task, deliver connection-followup.json with exactly nonce, minimum, maximum, and total of the original values. Use exactly this JSON schema: {\"nonce\": string, \"minimum\": number, \"maximum\": number, \"total\": number}. All four fields are required. Compute with a tool and validate the file against all four fields before attaching it and its download link. Then mark this task done. Do not create other tasks or read credentials.");
+  await submitTaskReply(page, "Using the original connection-input.json decoded from this task, deliver connection-followup.json with exactly nonce, minimum, maximum, and total of the original values. Use exactly this JSON schema: {\"nonce\": string, \"minimum\": number, \"maximum\": number, \"total\": number}. All four fields are required. Compute with a tool and validate the file against all four fields before attaching it and its download link. Then mark this task complete. Do not create other tasks or read credentials.");
   const second = await completedRun(previousRuns, "connection-followup.json");
   await artifact("connection-followup.json", proof.followup, second);
   evidence.checkpoints.followup = true;

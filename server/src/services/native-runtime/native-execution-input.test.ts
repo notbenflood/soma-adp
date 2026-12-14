@@ -52,7 +52,7 @@ describe("native execution input external-chat framing", () => {
         issue: {
           id: "20000000-0000-4000-8000-000000000002",
           workMode: "standard",
-          status: "in_review",
+          status: "ready_for_review",
         },
         externalChatQuestionResponse: {
           schema: "paperclip.external_chat_question_response.v1",

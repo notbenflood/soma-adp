@@ -106,7 +106,7 @@ function baseEvidence(): CapabilityEvidenceModel {
             operationId: "finish_task",
             disposition: "always_agent_tool",
             grant: null,
-            description: "Move the mock task to done with a summary.",
+            description: "Move the mock task to Complete with a summary.",
           },
           {
             operationId: "search_tasks",
@@ -1074,7 +1074,7 @@ const BUILDERS: Partial<Record<CapabilityUiShotSlug, () => CapabilityIssueThread
         at: at(4, 40),
         status: "ok",
         operationId: "finish_task",
-        summary: "MCK-31 → done · state revision 5",
+        summary: "MCK-31 → complete · state revision 5",
         input: { summary: "Spike wired to the mock control plane." },
         result: { commandKind: "finish_task", stateRevision: 5 },
         evidenceRef: { section: "calls", recordId: "call-6" },
@@ -1084,14 +1084,14 @@ const BUILDERS: Partial<Record<CapabilityUiShotSlug, () => CapabilityIssueThread
         id: "item-disposition-1",
         at: at(4, 40),
         operationId: "finish_task",
-        status: "done",
+        status: "complete",
         body:
           "Spike is wired to the mock control plane. Plan revision 4 is approved and the trace is registered as a deliverable.",
         blockerOwner: null,
         evidenceRef: { section: "calls", recordId: "call-6" },
       },
     );
-    snapshot.issue.status = "done";
+    snapshot.issue.status = "complete";
     snapshot.evidence.calls.push({
       id: "call-6",
       turnId: "turn-3",
@@ -1106,7 +1106,7 @@ const BUILDERS: Partial<Record<CapabilityUiShotSlug, () => CapabilityIssueThread
     });
     snapshot.composer = {
       state: "ready",
-      helper: "This task is done. You can still continue the conversation.",
+      helper: "This task is complete. You can still continue the conversation.",
       reason: null,
       pendingInteractionId: null,
     };

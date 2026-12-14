@@ -57,21 +57,21 @@ export function taskResultReadyCondition(
 export function taskResultAvailableCondition(
   companyId: SQLWrapper, issueId: SQLWrapper, status: SQLWrapper, statusVersion: SQLWrapper,
 ) {
-  return sql<boolean>`(${status} = 'done' or
-    (${status} = 'in_review' and ${taskResultReadyCondition(companyId, issueId, statusVersion)}))`;
+  return sql<boolean>`(${status} = 'complete' or
+    (${status} = 'ready_for_review' and ${taskResultReadyCondition(companyId, issueId, statusVersion)}))`;
 }
 
 /** Status describes work/attention, never grants dispatch or cancels a process. */
 export function reconciledTaskStatus(input: {
   status: string; humanInput: boolean; active: boolean; agentReview: boolean; ready?: boolean; externalWait?: boolean;
 }) {
-  if (["backlog", "done", "cancelled", "failed"].includes(input.status)) return input.status;
+  if (["inbox", "complete", "cancelled", "failed"].includes(input.status)) return input.status;
   if (input.active) return "in_progress";
   if (input.humanInput) return "blocked";
-  if (input.ready && !input.agentReview) return "in_review";
+  if (input.ready && !input.agentReview) return "ready_for_review";
   // Provider publication owns idle chat status, never an explicit agent review.
-  if (input.externalWait && !input.agentReview && ["in_progress", "in_review"].includes(input.status)) return input.status;
-  return "todo";
+  if (input.externalWait && !input.agentReview && ["in_progress", "ready_for_review"].includes(input.status)) return input.status;
+  return "up_next";
 }
 
 /** Run after the triggering transaction commits. Lock one task at a time;
@@ -87,7 +87,7 @@ export async function reconcileTaskStatus(db: Db, companyId: string, issueId: st
     const publications: ActivityPublication[] = [];
     await db.transaction(async tx => {
       const [issue] = await tx.select().from(issues).where(and(eq(issues.id,id),eq(issues.companyId,companyId))).for("update");
-      if (!issue || ["backlog", "done", "cancelled", "failed"].includes(issue.status)) return;
+      if (!issue || ["inbox", "complete", "cancelled", "failed"].includes(issue.status)) return;
       // A chat conversation uses its own waiting/review states; it is not a work task.
       if (issue.conversationAgentId) return;
       if (issue.status === "blocked" || issue.status === "in_progress") {
@@ -121,7 +121,7 @@ export async function reconcileTaskStatus(db: Db, companyId: string, issueId: st
       )).limit(1);
       if (handoff) return;
       // Legacy internal-review rows already in review keep the status the review-path recovery keys on.
-      if (issue.status === "in_review" && hasPendingAgentReview(issue.executionState)) return;
+      if (issue.status === "ready_for_review" && hasPendingAgentReview(issue.executionState)) return;
       const [evidence] = await tx.execute<{ active: boolean; human_input: boolean; ready: boolean; result_ready: boolean; external_wait: boolean }>(sql`with recursive tree as (
         select id, array[id] as visited from issues where id=${id} and company_id=${companyId}
         union all select i.id, t.visited || i.id from issues i join tree t on i.parent_id=t.id
@@ -139,8 +139,8 @@ export async function reconcileTaskStatus(db: Db, companyId: string, issueId: st
           and h.status='blocked' and length(trim(coalesce(h.unblock_descriptor->>'action','')))>0
           and (h.unblock_descriptor->'owner'='"board"'::jsonb
             or length(trim(coalesce(h.unblock_descriptor->'owner'->>'userId','')))>0)) as human_input,
-      ${retiredTaskReviewCondition(companyId, id, issue.statusVersion)} and ${issue.status}='in_review' as ready,
-      ${taskResultReadyCondition(companyId, id, issue.statusVersion)} and ${issue.status}='in_review' as result_ready,
+      ${retiredTaskReviewCondition(companyId, id, issue.statusVersion)} and ${issue.status}='ready_for_review' as ready,
+      ${taskResultReadyCondition(companyId, id, issue.statusVersion)} and ${issue.status}='ready_for_review' as result_ready,
       exists(select 1 from chat_conversations c join chat_endpoints e on e.id=c.endpoint_id and e.company_id=c.company_id
         join lateral (select r.* from heartbeat_runs r where r.company_id=${companyId}
           and coalesce(r.issue_id::text,r.native_issue_id::text,r.context_snapshot->>'issueId',r.context_snapshot->>'taskId')=${id}::text
@@ -166,12 +166,12 @@ export async function reconcileTaskStatus(db: Db, companyId: string, issueId: st
 
 /** Existing periodic maintenance calls this pure repair: no wake/provider dispatch. */
 export async function reconcileCompanyTaskStatuses(db: Db, companyId: string) {
-  const rows=await db.select({id:issues.id}).from(issues).where(and(eq(issues.companyId,companyId),inArray(issues.status,["todo","in_progress","blocked","in_review"])));
+  const rows=await db.select({id:issues.id}).from(issues).where(and(eq(issues.companyId,companyId),inArray(issues.status,["up_next","in_progress","blocked","ready_for_review"])));
   for(const row of rows) await reconcileTaskStatus(db,companyId,row.id);
 }
 
 export async function reconcileAllTaskStatuses(db: Db) {
- const companies=await db.selectDistinct({companyId:issues.companyId}).from(issues).where(inArray(issues.status,["todo","in_progress","blocked","in_review"]));
+ const companies=await db.selectDistinct({companyId:issues.companyId}).from(issues).where(inArray(issues.status,["up_next","in_progress","blocked","ready_for_review"]));
  for(const {companyId} of companies) await reconcileCompanyTaskStatuses(db,companyId);
 }
 
@@ -242,14 +242,14 @@ export async function hasUnfinishedDescendants(db: Db, companyId: string, issueI
     select id, status, status_version, array[id] as visited from issues where id=${issueId} and company_id=${companyId}
     union all select i.id, i.status, i.status_version, t.visited || i.id from issues i join tree t on i.parent_id=t.id
     where i.company_id=${companyId} and not i.id=any(t.visited)
-  ) select exists(select 1 from tree where id<>${issueId} and status not in ('done','cancelled','failed','backlog')
-      and not (status='in_review' and ${taskResultReadyCondition(companyId, sql`tree.id`, sql`tree.status_version`)})) as unfinished`);
+  ) select exists(select 1 from tree where id<>${issueId} and status not in ('complete','cancelled','failed','inbox')
+      and not (status='ready_for_review' and ${taskResultReadyCondition(companyId, sql`tree.id`, sql`tree.status_version`)})) as unfinished`);
   return row?.unfinished === true;
 }
 
 export async function assertNoUnfinishedDescendants(db: Db, companyId: string, issueId: string) {
   if (await hasUnfinishedDescendants(db, companyId, issueId)) {
     const { conflict } = await import("../errors.js");
-    throw conflict("Finish planned child work before marking this task Done");
+    throw conflict("Finish planned child work before marking this task Complete");
   }
 }

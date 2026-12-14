@@ -214,7 +214,7 @@ describeEmbeddedPostgres("terminal workspace compaction", () => {
       projectId: company.projectId,
       identifier: `${company.issuePrefix}-1`,
       title: "Finished task",
-      status: "done",
+      status: "complete",
       priority: "medium",
       completedAt: new Date(Date.now() - (options.terminalAgoMs ?? 2 * HOUR_MS)),
       executionWorkspaceId,
@@ -412,7 +412,7 @@ describeEmbeddedPostgres("terminal workspace compaction", () => {
       parentId: seeded.sourceIssueId,
       identifier: `${seeded.issuePrefix}-2`,
       title: "Follow-up",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
 
@@ -446,7 +446,7 @@ describeEmbeddedPostgres("terminal workspace compaction", () => {
     const seeded = await seedWorkspace();
     const svc = service({
       afterWorkspaceCompactionMove: async () => {
-        await db.update(issues).set({ status: "todo", completedAt: null }).where(eq(issues.id, seeded.sourceIssueId));
+        await db.update(issues).set({ status: "up_next", completedAt: null }).where(eq(issues.id, seeded.sourceIssueId));
       },
     });
 

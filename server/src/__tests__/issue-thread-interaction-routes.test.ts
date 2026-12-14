@@ -442,7 +442,7 @@ describe("issue thread interaction routes", () => {
         {
           id: "child-1",
           assigneeAgentId: CREATED_AGENT_ID,
-          status: "todo",
+          status: "up_next",
         },
       ],
     });
@@ -662,7 +662,7 @@ describe("issue thread interaction routes", () => {
     }), expect.anything());
   });
 
-  it.each(["in_review", "done"])("keeps interaction reads free of expiry, activity writes, and recovery while %s", async (status) => {
+  it.each(["ready_for_review", "complete"])("keeps interaction reads free of expiry, activity writes, and recovery while %s", async (status) => {
     mockIssueService.getById.mockResolvedValue(createIssue({
       status,
       assigneeAgentId: ASSIGNEE_AGENT_ID,
@@ -1075,7 +1075,7 @@ describe("issue thread interaction routes", () => {
   });
 
   it("allows the creator agent to withdraw and wakes a different assignee", async () => {
-    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "in_review", reviewPolicy: null }));
+    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "ready_for_review", reviewPolicy: null }));
     mockInteractionService.getForIssue.mockResolvedValueOnce({
       id: "interaction-withdraw",
       kind: "request_confirmation",
@@ -1095,7 +1095,7 @@ describe("issue thread interaction routes", () => {
   });
 
   it("allows the assignee agent to withdraw without waking itself", async () => {
-    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "todo" }));
+    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "up_next" }));
     const app = await createApp({ type: "agent", agentId: ASSIGNEE_AGENT_ID, companyId: "company-1", runId: RUN_2 });
     const res = await request(app)
       .post("/api/issues/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/interactions/interaction-withdraw/withdraw")
@@ -1803,7 +1803,7 @@ describe("issue thread interaction routes", () => {
         id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         assigneeAgentId: ASSIGNEE_AGENT_ID,
         assigneeUserId: null,
-        status: "todo",
+        status: "up_next",
         workMode: "standard",
       },
     });
@@ -1957,7 +1957,7 @@ describe("issue thread interaction routes", () => {
 
   it("wakes the returned agent when accepting an agent-authored confirmation from a board review assignee", async () => {
     mockIssueService.getById.mockResolvedValueOnce(createIssue({
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: null,
       assigneeUserId: "local-board",
     }));
@@ -1989,7 +1989,7 @@ describe("issue thread interaction routes", () => {
         id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         assigneeAgentId: CREATED_AGENT_ID,
         assigneeUserId: null,
-        status: "todo",
+        status: "up_next",
       },
     });
     const app = await createApp();
@@ -2182,7 +2182,7 @@ describe("issue thread interaction routes", () => {
   });
 
   it("returns a rejected native completion review with a narrow reviewer-reason continuation", async () => {
-    const issue = createIssue({ status: "in_review" });
+    const issue = createIssue({ status: "ready_for_review" });
     mockIssueService.getById.mockResolvedValue(issue);
     mockInteractionService.rejectInteraction.mockResolvedValueOnce({
       id: "interaction-native-completion-review",
@@ -2233,7 +2233,7 @@ describe("issue thread interaction routes", () => {
   });
 
   it("overrides accept-only continuation when rejection consumes the last review path", async () => {
-    const issue = createIssue({ status: "in_review" });
+    const issue = createIssue({ status: "ready_for_review" });
     mockIssueService.getById.mockResolvedValue(issue);
     mockIssueService.listReviewAttention.mockResolvedValue(new Map([[
       issue.id,
@@ -2318,7 +2318,7 @@ describe("issue thread interaction routes", () => {
       decision: "rejected",
       executionStatus: "rejected",
       declineReason: "Use the sandbox sheet instead",
-      instructions: "the action was declined: Use the sandbox sheet instead; do not retry the same call — adjust your approach or mark the task blocked/in_review with the decline reason.",
+      instructions: "the action was declined: Use the sandbox sheet instead; do not retry the same call — adjust your approach or mark the task blocked/ready_for_review with the decline reason.",
     };
     expect(mockHeartbeatService.wakeup).toHaveBeenCalledWith(
       ASSIGNEE_AGENT_ID,
@@ -2397,7 +2397,7 @@ describe("issue thread interaction routes", () => {
   });
 
   it("allows a different in-scope agent run to respond when policy permits", async () => {
-    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "todo" }));
+    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "up_next" }));
     const app = await createApp({
       type: "agent",
       agentId: ASSIGNEE_AGENT_ID,
@@ -2433,7 +2433,7 @@ describe("issue thread interaction routes", () => {
       details: { reviewInteractionId: "interaction-agent-review" },
     };
     mockIssueService.getById.mockResolvedValueOnce(createIssue({
-      status: "in_review",
+      status: "ready_for_review",
       reviewPolicy: null,
       createdByAgentId: CREATED_AGENT_ID,
       createdByUserId: null,
@@ -2501,7 +2501,7 @@ describe("issue thread interaction routes", () => {
       details: { reviewInteractionId: "interaction-agent-reject" },
     };
     mockIssueService.getById.mockResolvedValueOnce(createIssue({
-      status: "in_review",
+      status: "ready_for_review",
       reviewPolicy: null,
       createdByAgentId: CREATED_AGENT_ID,
       createdByUserId: null,
@@ -2546,7 +2546,7 @@ describe("issue thread interaction routes", () => {
       details: { reviewInteractionId: "interaction-agent-review" },
     };
     mockIssueService.getById.mockResolvedValueOnce(createIssue({
-      status: "in_review",
+      status: "ready_for_review",
       reviewPolicy: null,
       createdByAgentId: CREATED_AGENT_ID,
       createdByUserId: null,
@@ -2587,7 +2587,7 @@ describe("issue thread interaction routes", () => {
       details: { reviewInteractionId: "interaction-agent-review" },
     };
     mockIssueService.getById.mockResolvedValueOnce(createIssue({
-      status: "in_review",
+      status: "ready_for_review",
       reviewPolicy: null,
       createdByAgentId: CREATED_AGENT_ID,
       createdByUserId: null,
@@ -2651,7 +2651,7 @@ describe("issue thread interaction routes", () => {
       details: { reviewInteractionId: "interaction-agent-review-scope" },
     };
     mockIssueService.getById.mockResolvedValueOnce(createIssue({
-      status: "in_review",
+      status: "ready_for_review",
       reviewPolicy: "not_creator",
       createdByAgentId: requesterAgentId,
       createdByUserId: null,
@@ -2688,7 +2688,7 @@ describe("issue thread interaction routes", () => {
       details: { reviewInteractionId: "interaction-human-only" },
     };
     mockIssueService.getById.mockResolvedValueOnce(createIssue({
-      status: "in_review",
+      status: "ready_for_review",
       reviewPolicy: "human_only",
       createdByAgentId: CREATED_AGENT_ID,
       createdByUserId: null,
@@ -2730,10 +2730,10 @@ describe("issue thread interaction routes", () => {
     mockReviewTransition.value = {
       actorType: "user",
       actorId: "local-board",
-      details: { status: "in_review", _previous: { status: "in_progress" } },
+      details: { status: "ready_for_review", _previous: { status: "in_progress" } },
     };
     mockIssueService.getById.mockResolvedValueOnce(createIssue({
-      status: "in_review",
+      status: "ready_for_review",
       reviewPolicy: "human_only",
       createdByAgentId: null,
       createdByUserId: "local-board",
@@ -2775,10 +2775,10 @@ describe("issue thread interaction routes", () => {
     mockReviewTransition.value = {
       actorType: "user",
       actorId: "local-board",
-      details: { status: "in_review", _previous: { status: "in_progress" } },
+      details: { status: "ready_for_review", _previous: { status: "in_progress" } },
     };
     mockIssueService.getById.mockResolvedValueOnce(createIssue({
-      status: "in_review",
+      status: "ready_for_review",
       reviewPolicy: "human_only",
       createdByAgentId: null,
       createdByUserId: "local-board",
@@ -2850,9 +2850,9 @@ describe("issue thread interaction routes", () => {
       .mockResolvedValueOnce(addressed)
       .mockResolvedValueOnce(addressed);
     mockIssueService.getById
-      .mockResolvedValueOnce(createIssue({ status: "todo" }))
-      .mockResolvedValueOnce(createIssue({ status: "todo" }))
-      .mockResolvedValueOnce(createIssue({ status: "todo" }));
+      .mockResolvedValueOnce(createIssue({ status: "up_next" }))
+      .mockResolvedValueOnce(createIssue({ status: "up_next" }))
+      .mockResolvedValueOnce(createIssue({ status: "up_next" }));
 
     const addresseeApp = await createApp({
       type: "agent",
@@ -2898,7 +2898,7 @@ describe("issue thread interaction routes", () => {
       payload: { version: 1, questions: [] },
     });
     mockIssueService.getById.mockResolvedValueOnce(createIssue({
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: CREATED_AGENT_ID,
     }));
     const app = await createApp({
@@ -2974,7 +2974,7 @@ describe("issue thread interaction routes", () => {
       payload,
     });
     mockIssueService.getById.mockResolvedValueOnce(createIssue({
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: CREATED_AGENT_ID,
     }));
     const app = await createApp({
@@ -3007,7 +3007,7 @@ describe("issue thread interaction routes", () => {
       effectiveResolverPolicy: "not_creator",
       payload: { version: 1, questions: [] },
     });
-    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "todo" }));
+    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "up_next" }));
     const sameRunApp = await createApp({
       type: "agent",
       agentId: ASSIGNEE_AGENT_ID,
@@ -3020,7 +3020,7 @@ describe("issue thread interaction routes", () => {
     expect(sameRun.status).toBe(403);
     expect(sameRun.body).toMatchObject({ code: "interaction_creator_excluded" });
 
-    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "todo" }));
+    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "up_next" }));
     const missingRunApp = await createApp({
       type: "agent",
       agentId: ASSIGNEE_AGENT_ID,
@@ -3183,8 +3183,8 @@ describe("issue thread interaction routes", () => {
         payload: { version: 1, prompt: "Run?", toolAction: { actionRequestId: "action-1" } },
       });
     mockIssueService.getById
-      .mockResolvedValueOnce(createIssue({ status: "todo" }))
-      .mockResolvedValueOnce(createIssue({ status: "todo" }));
+      .mockResolvedValueOnce(createIssue({ status: "up_next" }))
+      .mockResolvedValueOnce(createIssue({ status: "up_next" }));
     const app = await createApp({
       type: "agent",
       agentId: ASSIGNEE_AGENT_ID,
@@ -3206,7 +3206,7 @@ describe("issue thread interaction routes", () => {
   });
 
   it("lets watchdog-scoped agents use the ordinary resolver and contains low-trust agents", async () => {
-    mockIssueService.getById.mockResolvedValue(createIssue({ status: "todo" }));
+    mockIssueService.getById.mockResolvedValue(createIssue({ status: "up_next" }));
     const actor = {
       type: "agent",
       agentId: ASSIGNEE_AGENT_ID,
@@ -3280,7 +3280,7 @@ describe("issue thread interaction routes", () => {
   ) {
     // The run authenticated below is working OTHER_ISSUE_ID, so resolving this
     // card is a cross-issue mutation even though the audience is open.
-    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "todo" }));
+    mockIssueService.getById.mockResolvedValueOnce(createIssue({ status: "up_next" }));
     mockInteractionService.getForIssue.mockResolvedValueOnce({
       id: `interaction-cross-${kind}`,
       kind,

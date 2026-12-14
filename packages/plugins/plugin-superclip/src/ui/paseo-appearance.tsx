@@ -55,13 +55,13 @@ export function PaseoAppearance() {
   --superclip-task-blue: var(--paseo-status-running);
   --superclip-task-amber: var(--paseo-status-warning);
   --superclip-task-green: var(--paseo-status-success);
-  --status-task-icon-backlog: var(--muted-foreground);
-  --status-task-icon-todo: var(--muted-foreground);
+  --status-task-icon-inbox: var(--muted-foreground);
+  --status-task-icon-up_next: var(--muted-foreground);
   --status-task-icon-in_progress: var(--paseo-status-running);
   --status-task-icon-in_queue: var(--paseo-status-warning);
   --status-task-icon-blocked: var(--paseo-status-warning);
-  --status-task-icon-in_review: var(--paseo-status-success);
-  --status-task-icon-done: var(--paseo-status-success);
+  --status-task-icon-ready_for_review: var(--paseo-status-success);
+  --status-task-icon-complete: var(--paseo-status-success);
   --status-task-icon-cancelled: var(--muted-foreground);
   --status-agent-running: var(--paseo-status-running);
   --status-agent-paused: var(--paseo-status-warning);

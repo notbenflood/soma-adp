@@ -98,7 +98,7 @@ const support = await getEmbeddedPostgresTestSupport();
   it("permits existing owner conversations without backfilling authority from historical attribution", async () => {
     const f = await seed();
     const [issue] = await db.insert(issues).values({ companyId: f.companyId, title: "Owner chat",
-      assigneeAgentId: f.agent.id, conversationAgentId: f.agent.id, conversationUserId: "owner", conversationState: "waiting", status: "in_review" }).returning();
+      assigneeAgentId: f.agent.id, conversationAgentId: f.agent.id, conversationUserId: "owner", conversationState: "waiting", status: "ready_for_review" }).returning();
     const result = await launch(f, issue as Awaited<ReturnType<typeof task>>);
     expect(result.trustPreset).toMatchObject({ humanDirectedIssueId: issue.id });
   });
@@ -212,7 +212,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const issue = await task(f);
     const first = await execution(f, issue, { human: true });
     await db.update(agentWakeupRequests).set({ status: "cancelled" }).where(eq(agentWakeupRequests.id, first.wake.id));
-    const completed = (await issueService(db).update(issue.id, { status: "done" }))!;
+    const completed = (await issueService(db).update(issue.id, { status: "complete" }))!;
     const watchdog = createPostgresWatchdogAdapter(db);
     expect(await watchdog.foldSourceResolvedRun(f.companyId, {
       run: { ...first.run, sourceIssueId: issue.id },
@@ -226,21 +226,21 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(retry.trustPreset).not.toHaveProperty("humanDirectedIssueId");
   });
 
-  it("retains backlog direction for a genuine later activation and rejects stale or nonhuman callbacks", async () => {
+  it("retains inbox direction for a genuine later activation and rejects stale or nonhuman callbacks", async () => {
     const f = await seed();
     const issue = await task(f);
     await retainBacklogHumanAssignment(db, issue, { actorType: "agent", actorId: "owner" });
     const earlier = await execution(f, issue);
     expect(await resolve(f, issue, earlier.run.id)).not.toHaveProperty("humanDirectedIssueId");
     await retainBacklogHumanAssignment(db, issue, { actorType: "user", actorId: "owner" });
-    const promoted = (await issueService(db).update(issue.id, { status: "todo" }))!;
+    const promoted = (await issueService(db).update(issue.id, { status: "up_next" }))!;
     const active = await execution(f, promoted);
     await db.update(agentWakeupRequests).set({
       reason: "issue_ready", payload: { issueId: issue.id, _paperclipWakeContext: { source: "automatic_promotion" } },
     }).where(eq(agentWakeupRequests.id, active.wake.id));
     expect(await resolve(f, promoted, active.run.id)).toHaveProperty("humanDirectedIssueId", issue.id);
     expect(await resolve(f, promoted, earlier.run.id)).not.toHaveProperty("humanDirectedIssueId");
-    await issueService(db).update(issue.id, { status: "backlog" });
+    await issueService(db).update(issue.id, { status: "inbox" });
     await retainBacklogHumanAssignment(db, issue, { actorType: "user", actorId: "owner" });
     expect((await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.reason, "issue_human_assignment")))
       .filter(wake => wake.companyId === f.companyId)).toHaveLength(1);

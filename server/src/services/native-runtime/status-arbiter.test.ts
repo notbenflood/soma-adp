@@ -74,11 +74,11 @@ describe("native status authority", () => {
     });
     expect(arbitrate({ assessment: passive, planWaitAuthorized: true, terminalState: "failed" }).reasonCode).not.toBe("native_plan_accepted_waiting_for_continuation");
     expect(arbitrate({ assessment: passive, planWaitAuthorized: true, priorIssueStatus: "cancelled" }).toStatus).toBe("cancelled");
-    expect(arbitrate({ assessment: passive, planWaitAuthorized: true, governanceGate: { kind: "interaction", id: "pending" } }).toStatus).toBe("in_review");
+    expect(arbitrate({ assessment: passive, planWaitAuthorized: true, governanceGate: { kind: "interaction", id: "pending" } }).toStatus).toBe("ready_for_review");
   });
 
   it("a reviewer finishes its decision without completing rejected or still-reviewed work", () => {
-    for (const priorIssueStatus of ["in_progress", "in_review"] as const) {
+    for (const priorIssueStatus of ["in_progress", "ready_for_review"] as const) {
       const decision = arbitrate({ priorIssueStatus, nativeReviewOutcome: "resolved" });
       expect(decision).toMatchObject({ statusAction: "preserve", toStatus: priorIssueStatus });
       expect(decision.effects).not.toContainEqual(expect.objectContaining({ kind: "enqueue_continuation" }));
@@ -86,8 +86,8 @@ describe("native status authority", () => {
   });
 
   it("routes an unfinished reviewer action to bounded recovery instead of retrying the worker task", () => {
-    const decision = arbitrate({ priorIssueStatus: "in_review", nativeReviewOutcome: "pending" });
-    expect(decision).toMatchObject({ statusAction: "preserve", toStatus: "in_review" });
+    const decision = arbitrate({ priorIssueStatus: "ready_for_review", nativeReviewOutcome: "pending" });
+    expect(decision).toMatchObject({ statusAction: "preserve", toStatus: "ready_for_review" });
     expect(decision.effects).toContainEqual(expect.objectContaining({
       kind: "record_recovery", cause: "native_review_unresolved", agentId: "agent",
     }));
@@ -129,7 +129,7 @@ describe("native status authority", () => {
       }),
     ).toMatchObject({
       reasonCode: "governed_response_waiting",
-      toStatus: "in_review",
+      toStatus: "ready_for_review",
       effects: [expect.objectContaining({ kind: "create_interaction" })],
     });
     for (const kind of ["same_agent", "retry"] as const) {
@@ -184,15 +184,15 @@ describe("native status authority", () => {
   it("marks done only from successful finalization and complete durable evidence", () => {
     expect(arbitrate()).toEqual(
       expect.objectContaining({
-        statusAction: "done",
-        toStatus: "done",
+        statusAction: "complete",
+        toStatus: "complete",
         reasonCode: "completion_contract_satisfied",
         effects: [{ kind: "release_checkout" }],
       }),
     );
     expect(arbitrate({ completionClaimPolicyAccepted: true })).toEqual(
       expect.objectContaining({
-        statusAction: "done",
+        statusAction: "complete",
         reasonCode: "completion_claim_policy_accepted",
       }),
     );
@@ -248,7 +248,7 @@ describe("native status authority", () => {
       arbitrate({ assessment: claimOnly, completionClaimPolicyAccepted: true }),
     ).toEqual(
       expect.objectContaining({
-        toStatus: "done",
+        toStatus: "complete",
         reasonCode: "completion_claim_policy_accepted",
       }),
     );
@@ -347,7 +347,7 @@ describe("native status authority", () => {
       arbitrate({ governanceGate: { kind: "interaction", id: "interaction" } }),
     ).toEqual(
       expect.objectContaining({
-        toStatus: "in_review",
+        toStatus: "ready_for_review",
         reasonCode: "governed_gate_pending",
         effects: [
           {
@@ -376,7 +376,7 @@ describe("native status authority", () => {
       }),
     ).toEqual(
       expect.objectContaining({
-        toStatus: "in_review",
+        toStatus: "ready_for_review",
         reasonCode: "governed_response_waiting",
         effects: [
           {
@@ -427,7 +427,7 @@ describe("native status authority", () => {
       }),
     ).toEqual(
       expect.objectContaining({
-        toStatus: "done",
+        toStatus: "complete",
         reasonCode: "completion_claim_policy_accepted",
       }),
     );
@@ -488,7 +488,7 @@ describe("native status authority", () => {
       }),
     ).toEqual(
       expect.objectContaining({
-        toStatus: "in_review",
+        toStatus: "ready_for_review",
         reasonCode: "actionable_attention_pending",
       }),
     );
@@ -628,7 +628,7 @@ describe("native status authority", () => {
       }),
     ).toEqual(
       expect.objectContaining({
-        statusAction: "in_review",
+        statusAction: "ready_for_review",
         reasonCode: "governance_response_continuation_queued",
         effects: [],
       }),
@@ -656,7 +656,7 @@ describe("native status authority", () => {
       }),
     ).toEqual(
       expect.objectContaining({
-        statusAction: "in_review",
+        statusAction: "ready_for_review",
         reasonCode: "governance_response_continuation_queued",
         effects: [],
       }),
@@ -664,9 +664,9 @@ describe("native status authority", () => {
   });
 
   it("preserves authoritative terminal statuses", () => {
-    expect(arbitrate({ priorIssueStatus: "done" })).toEqual(
+    expect(arbitrate({ priorIssueStatus: "complete" })).toEqual(
       expect.objectContaining({
-        toStatus: "done",
+        toStatus: "complete",
         reasonCode: "terminal_status_preserved",
         effects: [],
       }),

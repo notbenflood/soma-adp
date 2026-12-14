@@ -266,7 +266,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
       id: rowId,
       companyId,
       title,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       responsibleUserId: "responsible-user",
       assigneeAgentId,
@@ -496,7 +496,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
       id: issueId,
       companyId,
       title: "Resume handed-back work",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       responsibleUserId: "responsible-user",
       assigneeAgentId: agentId,
@@ -726,7 +726,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
 
   it("cancels an empty deferred comment wake instead of promoting deleted input", async () => {
     const gateway = await createControlledGatewayServer(async turn => {
-      if (turn === 1) await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      if (turn === 1) await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
     });
     const companyId = randomUUID();
     const agentId = randomUUID();
@@ -860,7 +860,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         id: issueId,
         companyId,
         title: "Interrupt queued comment",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         responsibleUserId: "responsible-user",
         assigneeAgentId: agentId,
@@ -1039,7 +1039,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
       await db
         .update(issues)
         .set({
-          status: "done",
+          status: "complete",
           completedAt: new Date(),
           executionRunId: null,
           executionAgentNameKey: null,
@@ -1086,7 +1086,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         .then((rows) => rows[0] ?? null);
 
       expect(closedIssue).toMatchObject({
-        status: "done",
+        status: "complete",
         completedAt: expect.any(Date),
         assigneeAgentId: agentId,
         executionRunId: null,
@@ -1103,7 +1103,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
           id: issueId,
           identifier: `${issuePrefix}-1`,
           title: "Answer queued comment on completed task",
-          status: "done",
+          status: "complete",
         },
       });
       expect(String(secondPayload.message ?? "")).toContain(
@@ -1116,8 +1116,8 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
   }, 120_000);
 
   it.each([
-    { caseName: "delivers explicit agent feedback after completion", targetAssignee: true, terminalStatus: "done", explicitResume: true },
-    { caseName: "cancels an assignee continuation without resume intent on completed work", targetAssignee: true, terminalStatus: "done", explicitResume: false },
+    { caseName: "delivers explicit agent feedback after completion", targetAssignee: true, terminalStatus: "complete", explicitResume: true },
+    { caseName: "cancels an assignee continuation without resume intent on completed work", targetAssignee: true, terminalStatus: "complete", explicitResume: false },
     { caseName: "cancels an assignee continuation on cancelled work", targetAssignee: true, terminalStatus: "cancelled", explicitResume: true },
   ] as const)("$caseName", async ({ targetAssignee, terminalStatus, explicitResume }) => {
     const gateway = await createControlledGatewayServer();
@@ -1128,7 +1128,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
     const issuePrefix = `T${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
     const heartbeat = heartbeatService(db);
     const targetAgentId = targetAssignee ? assigneeAgentId : mentionedAgentId;
-    const shouldReopen = targetAssignee && terminalStatus === "done" && explicitResume;
+    const shouldReopen = targetAssignee && terminalStatus === "complete" && explicitResume;
     const commentingAgentId = targetAssignee ? mentionedAgentId : assigneeAgentId;
     const wakeReason = "issue_commented";
 
@@ -1311,7 +1311,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         .then((rows) => rows[0] ?? null);
 
       expect(issueAfterPromotion).toMatchObject({
-        status: shouldReopen ? "todo" : "done",
+        status: shouldReopen ? "up_next" : "complete",
         assigneeAgentId,
       });
       if (shouldReopen) expect(issueAfterPromotion?.completedAt).toBeNull();
@@ -1328,7 +1328,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
           id: issueId,
           identifier: `${issuePrefix}-1`,
           title: "Agent feedback at completion boundary",
-          status: shouldReopen ? "in_progress" : "done",
+          status: shouldReopen ? "in_progress" : "complete",
         },
       });
       expect(String(secondPayload.message ?? "")).toContain(
@@ -1344,7 +1344,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
 
   it("promotes an interaction continuation with its full authoritative source comment after removing a coalesced self-comment", async () => {
     const gateway = await createControlledGatewayServer(async turn => {
-      if (turn === 2) await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      if (turn === 2) await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
     });
     const companyId = randomUUID();
     const agentId = randomUUID();
@@ -2098,7 +2098,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
       await db
         .update(issues)
         .set({
-          status: "done",
+          status: "complete",
           completedAt: new Date(),
           executionRunId: null,
           executionAgentNameKey: null,
@@ -2158,7 +2158,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         .then((rows) => rows[0] ?? null);
 
       expect(issueAfterPromotion).toMatchObject({
-        status: "done",
+        status: "complete",
         completedAt: expect.any(Date),
         assigneeAgentId: agentId,
         executionRunId: null,
@@ -2175,7 +2175,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
           id: issueId,
           identifier: `${issuePrefix}-1`,
           title: "Human follow-up must survive mixed deferred batches",
-          status: "done",
+          status: "complete",
         },
       });
       expect(String(secondPayload.message ?? "")).toContain(
@@ -2282,7 +2282,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
       await db
         .update(issues)
         .set({
-          status: "done",
+          status: "complete",
           completedAt: new Date(),
           executionRunId: null,
           executionAgentNameKey: null,
@@ -2318,7 +2318,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         .from(issues)
         .where(eq(issues.id, issueId))
         .then((rows) => rows[0] ?? null);
-      expect(issueAfterCompletion).toMatchObject({ status: "done" });
+      expect(issueAfterCompletion).toMatchObject({ status: "complete" });
       expect(issueAfterCompletion?.completedAt).not.toBeNull();
     } finally {
       gateway.releaseFirstWait();
@@ -2420,7 +2420,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
       await db
         .update(issues)
         .set({
-          status: "done",
+          status: "complete",
           completedAt: new Date(),
           executionRunId: null,
           executionAgentNameKey: null,
@@ -2468,7 +2468,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         .from(issues)
         .where(eq(issues.id, issueId))
         .then((rows) => rows[0] ?? null);
-      expect(issueAfterCompletion).toMatchObject({ status: "done" });
+      expect(issueAfterCompletion).toMatchObject({ status: "complete" });
       expect(issueAfterCompletion?.completedAt).not.toBeNull();
     } finally {
       gateway.releaseFirstWait();
@@ -2478,7 +2478,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
 
   it("promotes an interaction continuation after removing a coalesced self-authored comment", async () => {
     const gateway = await createControlledGatewayServer(async turn => {
-      if (turn === 2) await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      if (turn === 2) await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
     });
     const companyId = randomUUID();
     const agentId = randomUUID();
@@ -2769,7 +2769,7 @@ describeEmbeddedPostgres("heartbeat comment wake batching", () => {
         id: issueId,
         companyId,
         title: "Prevent concurrent mention execution",
-        status: "todo",
+        status: "up_next",
         priority: "high",
         responsibleUserId: "responsible-user",
         assigneeAgentId: primaryAgentId,

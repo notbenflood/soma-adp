@@ -105,6 +105,21 @@ test("projects only isolated recorded messages and bounded tool facts", () => {
   }
 });
 
+test("projects legacy task status from recorded evidence without changing the recording", () => {
+  const source = artifact();
+  for (const [recorded, expected] of [
+    ["backlog", "inbox"],
+    ["todo", "up_next"],
+    ["in_review", "ready_for_review"],
+    ["done", "complete"],
+    ["failed", "failed"],
+  ]) {
+    source.issueThread.issue.status = recorded;
+    assert.equal(publicChatView(source, { id: "recorded" }).issue.status, expected);
+    assert.equal(source.issueThread.issue.status, recorded);
+  }
+});
+
 test("scrubs credentials and private references before truncating text", () => {
   for (const secret of [
     "sk-" + "a".repeat(32),

@@ -131,7 +131,7 @@ describeEmbeddedPostgres("issue comment attribution and patch audit routes", () 
         companyId: company.id,
         identifier: `${company.issuePrefix}-2`,
         title: "Foreign issue",
-        status: "done" as const,
+        status: "complete" as const,
         priority: "medium" as const,
         assigneeAgentId: targetAgent.id,
       },
@@ -171,7 +171,7 @@ describeEmbeddedPostgres("issue comment attribution and patch audit routes", () 
       [`/api/issues/${fixture.sourceIssue.id}/children`, "issue.child_created"],
     ]) {
       const response = await request(app).post(path!).send({
-        title: "Task for the human", status: "todo", assigneeUserId: fixture.responsibleUserId,
+        title: "Task for the human", status: "up_next", assigneeUserId: fixture.responsibleUserId,
       });
       expect(response.status, JSON.stringify(response.body)).toBe(201);
       expect(response.body.parentId).toBe(fixture.sourceIssue.id);
@@ -189,7 +189,7 @@ describeEmbeddedPostgres("issue comment attribution and patch audit routes", () 
     const fixture = await seed();
     const app = await createApp(db, agentActor(fixture));
     const response = await request(app).post(`/api/issues/${fixture.issue.id}/children`).send({
-      title: "Invalid foreign delegation", status: "todo", assigneeUserId: fixture.responsibleUserId,
+      title: "Invalid foreign delegation", status: "up_next", assigneeUserId: fixture.responsibleUserId,
     });
     expect(response.status).toBe(403);
     expect(response.body.error).toBe("Delegate implementation beneath the current execution task");

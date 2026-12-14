@@ -151,7 +151,7 @@ async function finish(work: Json, summary: string): Promise<void> {
   const runId = string(object(work.binding).runId);
   const run = await until("server native finalization", async () => object(await board(`/api/heartbeat-runs/${runId}`)), value =>
     value.status === "succeeded" && object(value.resultJson).finalizationPhase === "committed");
-  const issue = object(await board(`/api/issues/${issueId}`)); assert.equal(issue.status, "done"); assert.equal(issue.executionRunId, null);
+  const issue = object(await board(`/api/issues/${issueId}`)); assert.equal(issue.status, "complete"); assert.equal(issue.executionRunId, null);
   await until("released Muse assignment", async () => object(object(await board(bindingPath)).binding), value =>
     value.liveAssignments === 0 && value.uncertainOperations === 0 && object(value.stop).status === "none");
   (evidence.assertions as Json[]).push({ assertion: "native-server-finalization", runId, status: run.status,
@@ -229,7 +229,7 @@ try {
   step("synthetic-readiness-verified");
   const created = object(await board(`/api/companies/${companyId}/issues`, "POST", {
     title: `Synthetic Muse native smoke ${marker}`, description: "A deterministic two-turn operator smoke. Write the synthetic report, ask its native question, finish, then apply the synthetic follow-up.",
-    status: "todo", assigneeAgentId: agentId, responsibleUserId: operator.userId, reviewPolicy: null, priority: "low",
+    status: "up_next", assigneeAgentId: agentId, responsibleUserId: operator.userId, reviewPolicy: null, priority: "low",
   }));
   issueId = string(created.id); evidence.issueId = issueId;
   const first = await assignment(); await accept(first);

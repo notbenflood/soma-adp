@@ -60,7 +60,7 @@ function createIssue(overrides: Partial<Issue> = {}): Issue {
     parentId: null,
     title: "Inbox item",
     description: null,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     reviewPolicy: null,
     assigneeAgentId: null,
@@ -333,7 +333,7 @@ describe("IssueRow", () => {
       root.render(
         <IssueRow
           issue={createIssue()}
-          desktopMetaLeading={<StatusIcon status="todo" onChange={() => undefined} />}
+          desktopMetaLeading={<StatusIcon status="up_next" onChange={() => undefined} />}
         />,
       );
     });
@@ -622,7 +622,7 @@ describe("IssueRow", () => {
           id: "blocker-1",
           identifier: "PAP-2",
           title: "Parked child",
-          status: "backlog",
+          status: "inbox",
           priority: "high",
           assigneeAgentId: "agent-99",
           assigneeUserId: null,

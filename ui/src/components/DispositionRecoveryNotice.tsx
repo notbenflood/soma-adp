@@ -49,7 +49,7 @@ export function dispositionRetryUnavailableReason(snapshot: DispositionRecoveryS
   if (context.hasPendingInteraction) return "Respond to the pending question or confirmation before retrying.";
   if (issue.executionRunId || issue.checkoutRunId) return "The task already has an active run. Wait for it to finish.";
   if (issue.executionState?.status === "pending") return "The task is waiting for a review or approval.";
-  if (issue.blockedBy?.some(blocker => blocker.status !== "done" && blocker.status !== "cancelled")) return "Resolve the task’s blockers before retrying.";
+  if (issue.blockedBy?.some(blocker => blocker.status !== "complete" && blocker.status !== "cancelled")) return "Resolve the task’s blockers before retrying.";
   const agent = context.agentMap?.get(snapshot.assigneeAgentId);
   if (agent?.status === "paused") return "The assigned agent is paused. Resume the agent before retrying.";
   if (agent?.status === "terminated") return "The assigned agent is no longer available.";
@@ -105,7 +105,7 @@ export function DispositionRecoveryNotice({ snapshot, createdAt, defaultExpanded
 
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 gap-2.5 py-3" data-testid="disposition-recovery-notice">
-      <HeadingIcon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", requested || historical ? "text-muted-foreground" : "text-(--status-task-icon-todo)")} />
+      <HeadingIcon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", requested || historical ? "text-muted-foreground" : "text-(--status-task-icon-up_next)")} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-col gap-1" role="status" aria-live="polite">
           <h2 id={titleId} className="break-words text-sm font-medium text-foreground">

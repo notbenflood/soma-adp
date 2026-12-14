@@ -31,7 +31,7 @@ function fixture(adapter = "acpx-runtime-sidecar") {
     return row;
   };
   function finish(answer = "hidden") {
-    state.issue.status = "done"; state.runs[0]!.status = "succeeded";
+    state.issue.status = "complete"; state.runs[0]!.status = "succeeded";
     Object.assign(state.interactions[0]!, { status: "answered", result: { answers: [{ questionId: "answer", optionIds: [], otherText: answer }] } });
     const validated = validatePrpStructuredRunResult({ summary: "Restart question answered", reportedWorkDisposition: "done",
       completionClaim: { contractRevision: "1", objectiveSatisfied: true, criteria: [{ criterionId: "objective", status: "satisfied", evidenceRefs: [] }], remainingWork: [] }, evidence: [], verification: [] });

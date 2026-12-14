@@ -3,7 +3,7 @@ import { Check, Circle, Loader2 } from "lucide-react";
 import type { TaskChatPlan, TaskChatPlanEntryStatus } from "./task-chat-model";
 
 const STATUS_ICON: Record<TaskChatPlanEntryStatus, { Icon: typeof Check; spin: boolean; tone: string }> = {
-  completed: { Icon: Check, spin: false, tone: "text-(--status-task-icon-done)" },
+  completed: { Icon: Check, spin: false, tone: "text-(--status-task-icon-complete)" },
   in_progress: { Icon: Loader2, spin: true, tone: "text-(--status-agent-running)" },
   pending: { Icon: Circle, spin: false, tone: "text-muted-foreground" },
 };

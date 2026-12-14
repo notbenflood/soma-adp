@@ -5,6 +5,7 @@ import {
   TaskCollectionToolbar,
   TaskToolbarControl,
 } from "./TaskCollectionToolbar";
+import { normalizeSavedTaskStatuses } from "../lib/saved-task-status";
 import { saveSharedTaskView, sharedIssueViewPatch, sharesTaskCollectionView, useSharedTaskView } from "../lib/task-collection-preferences";
 import { useShowAgentCreatedTasks } from "../hooks/useShowAgentCreatedTasks";
 import { useIssueHierarchyContext } from "../hooks/useIssueHierarchyContext";
@@ -146,11 +147,11 @@ function findIssuesScrollContainer(element: HTMLElement | null): HTMLElement | n
 }
 const boardIssueStatuses = ISSUE_STATUSES;
 const progressSegmentClasses: Record<IssueStatus, string> = {
-  backlog: "bg-muted-foreground/40",
-  todo: "bg-blue-500",
+  inbox: "bg-muted-foreground/40",
+  up_next: "bg-blue-500",
   in_progress: "bg-yellow-500",
-  in_review: "bg-violet-500",
-  done: "bg-green-500",
+  ready_for_review: "bg-violet-500",
+  complete: "bg-green-500",
   blocked: "bg-red-500",
   cancelled: "bg-neutral-400",
   failed: "bg-destructive",
@@ -227,7 +228,9 @@ function normalizeIssueViewState(value: unknown): IssueViewState {
     nestingEnabled: parsed.nestingEnabled !== false,
     showDateGroupSeparators: parsed.showDateGroupSeparators !== false,
     collapsedGroups: Array.isArray(parsed.collapsedGroups)
-      ? parsed.collapsedGroups.filter((entry): entry is string => typeof entry === "string")
+      ? parsed.groupBy === "status"
+        ? normalizeSavedTaskStatuses(parsed.collapsedGroups)
+        : parsed.collapsedGroups.filter((entry): entry is string => typeof entry === "string")
       : [],
     collapsedParents: Array.isArray(parsed.collapsedParents)
       ? parsed.collapsedParents.filter((entry): entry is string => typeof entry === "string")
@@ -377,7 +380,7 @@ function issueMatchesLocalSearch(issue: Issue, normalizedSearch: string): boolea
 }
 
 function isActionableWorkflowStatus(status: IssueStatus): boolean {
-  return status !== "done" && status !== "cancelled" && status !== "failed" && status !== "blocked";
+  return status !== "complete" && status !== "cancelled" && status !== "failed" && status !== "blocked";
 }
 
 function buildChecklistStepNumberMap(issues: Issue[], nestingEnabled: boolean): Map<string, string> {
@@ -1214,7 +1217,7 @@ function StreamlinedIssuesList({
           if (!visibleIssueIds.has(blockerId)) return false;
           const blockerIssue = issueById.get(blockerId);
           if (!blockerIssue) return false;
-          return blockerIssue.status !== "done" && blockerIssue.status !== "cancelled";
+          return blockerIssue.status !== "complete" && blockerIssue.status !== "cancelled";
         });
       const shouldSuppressChip = shouldSuppressSinglePreviousSiblingBlockerChip(
         issue,
@@ -2067,7 +2070,7 @@ function StreamlinedIssuesList({
                   const checklistStepNumber = checklistMeta?.stepNumberByIssueId.get(issue.id) ?? null;
                   const unresolvedVisibleBlockers = checklistMeta?.unresolvedVisibleBlockersByIssueId.get(issue.id) ?? [];
                   const checklistRowId = checklistMeta ? `issue-workflow-row-${issue.id}` : undefined;
-                  const doneRowTitleClass = checklistMeta && issue.status === "done"
+                  const doneRowTitleClass = checklistMeta && issue.status === "complete"
                     ? "text-muted-foreground"
                     : undefined;
                   const visibleBlockerChips = unresolvedVisibleBlockers

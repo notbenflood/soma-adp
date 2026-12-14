@@ -8,6 +8,7 @@ import {
   resolveInitialTaskView,
   taskView,
   taskViewPath,
+  taskViewPreferenceKey,
 } from "./task-views";
 
 describe("task views registry (PAP-670)", () => {
@@ -32,9 +33,9 @@ describe("task views registry (PAP-670)", () => {
       expect(Array.isArray(view.statuses)).toBe(true);
     }
     expect(taskView("all").statuses).toEqual([]);
-    expect(taskView("active").statuses).toEqual(["todo", "in_progress", "in_review", "blocked"]);
-    expect(taskView("backlog").statuses).toEqual(["backlog"]);
-    expect(taskView("done").statuses).toEqual(["done", "cancelled"]);
+    expect(taskView("active").statuses).toEqual(["up_next", "in_progress", "ready_for_review", "blocked"]);
+    expect(taskView("inbox").statuses).toEqual(["inbox"]);
+    expect(taskView("complete").statuses).toEqual(["complete", "cancelled"]);
   });
 
   it("every view carries a label and a hint for the Views menu", () => {
@@ -56,18 +57,22 @@ describe("task views registry (PAP-670)", () => {
 
   it("addresses views on the Tasks route", () => {
     expect(taskViewPath("everything")).toBe("/issues?view=everything");
+    expect(taskViewPath(normalizeTaskViewKey("backlog")!)).toBe("/issues?view=inbox");
+    expect(taskViewPath(normalizeTaskViewKey("done")!)).toBe("/issues?view=complete");
+    expect(taskViewPreferenceKey("inbox")).toBe("paperclip:issues-view:backlog");
+    expect(taskViewPreferenceKey("complete")).toBe("paperclip:issues-view:done");
   });
 });
 
 describe("resolveInitialTaskView", () => {
   it("prefers an explicit ?view=", () => {
-    expect(resolveInitialTaskView("blocked", false, "done")).toBe("blocked");
-    expect(resolveInitialTaskView("backlog", true, "done")).toBe("backlog");
+    expect(resolveInitialTaskView("blocked", false, "complete")).toBe("blocked");
+    expect(resolveInitialTaskView("inbox", true, "complete")).toBe("inbox");
   });
 
   it("falls back to the last-used view on a bare /issues", () => {
-    expect(resolveInitialTaskView(null, false, "backlog")).toBe("backlog");
-    expect(resolveInitialTaskView("nonsense", false, "backlog")).toBe("backlog");
+    expect(resolveInitialTaskView(null, false, "inbox")).toBe("inbox");
+    expect(resolveInitialTaskView("nonsense", false, "inbox")).toBe("inbox");
     expect(resolveInitialTaskView(null, false, DEFAULT_TASK_VIEW)).toBe("mine");
   });
 

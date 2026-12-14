@@ -2,7 +2,7 @@ import type { Issue, IssueThreadInteraction } from "@soma-adp/shared";
 import { describe, expect, it } from "vitest";
 import { taskNeedsViewerDecision } from "./task-human-attention";
 const interaction = { id: "question", status: "pending", addresseeAgentId: null, addresseeUserId: "viewer-1", effectiveResolverPolicy: "human_only" } as IssueThreadInteraction;
-const issue = { status: "in_review", blockedInboxAttention: { state: "awaiting_decision", owner: { type: "user", userId: "viewer-1" }, interactionId: "question" } } as Issue;
+const issue = { status: "ready_for_review", blockedInboxAttention: { state: "awaiting_decision", owner: { type: "user", userId: "viewer-1" }, interactionId: "question" } } as Issue;
 describe("taskNeedsViewerDecision", () => {
   it("distinguishes the current viewer's pending decision", () => {
     expect(taskNeedsViewerDecision(issue, [interaction], "viewer-1")).toBe(true);
@@ -38,6 +38,6 @@ describe("taskNeedsViewerDecision", () => {
     expect(taskNeedsViewerDecision(issue, [{ ...interaction, status: "answered" }], "viewer-1")).toBe(false);
     expect(taskNeedsViewerDecision(issue, [{ ...interaction, addresseeAgentId: "manager" }], "viewer-1")).toBe(false);
     expect(taskNeedsViewerDecision({ ...issue, status: "in_progress" }, [interaction], "viewer-1")).toBe(false);
-    expect(taskNeedsViewerDecision({ ...issue, status: "done" }, [interaction], "viewer-1")).toBe(false);
+    expect(taskNeedsViewerDecision({ ...issue, status: "complete" }, [interaction], "viewer-1")).toBe(false);
   });
 });

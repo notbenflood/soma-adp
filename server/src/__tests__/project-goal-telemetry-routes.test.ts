@@ -135,7 +135,7 @@ describe("project and goal telemetry routes", () => {
       companyId: "company-1",
       name: "Telemetry project",
       description: null,
-      status: "backlog",
+      status: "inbox",
     });
     mockGoalService.create.mockResolvedValue({
       id: "goal-1",

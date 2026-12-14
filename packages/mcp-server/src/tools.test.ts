@@ -39,7 +39,7 @@ describe("paperclip MCP tools", () => {
     const tool = getTool("paperclipUpdateIssue");
     await tool.execute({
       issueId: "PAP-1135",
-      status: "done",
+      status: "complete",
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -100,13 +100,13 @@ describe("paperclip MCP tools", () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({
       agentId: "22222222-2222-2222-2222-222222222222",
-      expectedStatuses: ["todo", "backlog", "blocked"],
+      expectedStatuses: ["up_next", "inbox", "blocked"],
     });
   });
 
   it("allows create issue requests to omit status so the API applies assignee defaults", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      mockJsonResponse({ id: "issue-1", status: "todo" }),
+      mockJsonResponse({ id: "issue-1", status: "up_next" }),
     );
     vi.stubGlobal("fetch", fetchMock);
 

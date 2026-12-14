@@ -15,15 +15,15 @@ it("delivers one legacy Ready for Review checkpoint with its exact run and resul
   const actor = await fixture.seedRun(child);
 
   const submitted = await fixture.request("PATCH", `/issues/${child.id}`, {
-    actor, body: { status: "in_review", comment: "Legacy fixture checked one export." },
+    actor, body: { status: "ready_for_review", comment: "Legacy fixture checked one export." },
   });
   expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
-  const retry = await fixture.request("PATCH", `/issues/${child.id}`, { actor, body: { status: "in_review" } });
+  const retry = await fixture.request("PATCH", `/issues/${child.id}`, { actor, body: { status: "ready_for_review" } });
   expect(retry.status, JSON.stringify(retry.body)).toBe(200);
   await fixture.drain();
 
   const updated = await fixture.issue(child.id);
-  expect(updated).toMatchObject({ status: "in_review", completedAt: null, assigneeAgentId: engineer.id });
+  expect(updated).toMatchObject({ status: "ready_for_review", completedAt: null, assigneeAgentId: engineer.id });
   const receipts = await fixture.events(companyId, child.id, "issue.result_ready");
   expect(receipts).toMatchObject([{ runId: actor.runId, details: { statusVersion: updated.statusVersion } }]);
   const wakes = await fixture.wakes(companyId, manager.id);

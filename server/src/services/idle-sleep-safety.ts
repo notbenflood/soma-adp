@@ -72,7 +72,7 @@ const WORK_CHECKS = [
       SELECT 1 FROM heartbeat_runs r WHERE r.id = w.run_id
         AND r.company_id = w.company_id AND r.agent_id = w.agent_id
         AND ${finishedRun("r")})))`,
-  `SELECT 1 FROM issues WHERE status NOT IN ('done', 'cancelled')`,
+  `SELECT 1 FROM issues WHERE status NOT IN ('complete', 'cancelled')`,
   // A completed issue can still need its first watchdog review, including a
   // retry after immediate evaluation failed before creating a review/run.
   `SELECT 1 FROM issue_watchdogs WHERE status <> 'disabled'`,
@@ -85,7 +85,7 @@ const WORK_CHECKS = [
     w.provider_type IN ('local_fs', 'git_worktree')
     AND w.strategy_type IN ('project_primary', 'git_worktree')
     AND w.mode IN ('inherit', 'shared_workspace', 'isolated_workspace', 'operator_branch', 'reuse_existing', 'agent_default')
-    AND w.status IN ('active', 'idle', 'in_review', 'archived')
+    AND w.status IN ('active', 'idle', 'ready_for_review', 'archived')
     AND (w.metadata IS NULL OR jsonb_typeof(w.metadata) = 'object')
     -- A shared workspace can inherit runtime configuration from its project.
     AND (w.mode <> 'shared_workspace' OR w.project_workspace_id IS NULL)
@@ -279,7 +279,7 @@ export async function readIdleSleepSafety(
       await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
       const checks = WORK_CHECKS.filter(query =>
         (!scheduledRoutines || query !== `SELECT 1 FROM routines WHERE status NOT IN ('paused', 'archived')`)
-        && (!scheduledIssueMonitors || query !== `SELECT 1 FROM issues WHERE status NOT IN ('done', 'cancelled')`))
+        && (!scheduledIssueMonitors || query !== `SELECT 1 FROM issues WHERE status NOT IN ('complete', 'cancelled')`))
         .map((query) => sql`EXISTS (${sql.raw(query)})`);
       checks.push(sql`EXISTS (SELECT 1 FROM agents JOIN companies ON companies.id = agents.company_id
         WHERE ${companyHoldMismatch()})`);

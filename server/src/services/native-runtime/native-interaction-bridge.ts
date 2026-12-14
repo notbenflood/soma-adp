@@ -906,8 +906,8 @@ export function resolveNativeAttentionStatus(input: {
   if (input.facts.governanceGate) {
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-      statusAction: "in_review",
-      toStatus: "in_review",
+      statusAction: "ready_for_review",
+      toStatus: "ready_for_review",
       reasonCode: "governed_gate_pending",
       unblockDescriptor: null,
       effects: [
@@ -943,8 +943,8 @@ export function resolveNativeAttentionStatus(input: {
   if (input.facts.route === "human") {
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-      statusAction: "in_review",
-      toStatus: "in_review",
+      statusAction: "ready_for_review",
+      toStatus: "ready_for_review",
       reasonCode: "attention_requires_human_authority",
       unblockDescriptor: null,
       effects: [

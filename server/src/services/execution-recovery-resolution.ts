@@ -280,7 +280,7 @@ export async function deliverReconciledExecutions(
       if (
         !task ||
         task.assigneeAgentId !== action.returnOwnerAgentId ||
-        ["done", "cancelled"].includes(task.status)
+        ["complete", "cancelled"].includes(task.status)
       ) {
         await db
           .update(issueRecoveryActions)
@@ -532,7 +532,7 @@ export async function settleUnrecoverableExecutions(
           !isSupersededConversationRun(task, run) &&
           action.returnOwnerAgentId !== null &&
           task.assigneeAgentId === action.returnOwnerAgentId &&
-          !["done", "cancelled"].includes(task.status) &&
+          !["complete", "cancelled"].includes(task.status) &&
           (!task.executionRunId || task.executionRunId === run.id) &&
           (!task.checkoutRunId || task.checkoutRunId === run.id);
         const note = current

@@ -51,7 +51,7 @@ describe.skipIf(!support.supported)("Agent Roles with persisted task identity", 
     .where(eq(issueAgentRolePins.issueId, issueId)).then(rows => rows[0] ?? null);
 
   const task = (companyId: string, assigneeAgentId?: string) => issueService(db).create(companyId, {
-    title: randomUUID(), status: "todo", assigneeAgentId,
+    title: randomUUID(), status: "up_next", assigneeAgentId,
   });
 
   async function run(companyId: string, agentId: string, issueId: string): Promise<AuthorizationActor> {
@@ -140,7 +140,7 @@ describe.skipIf(!support.supported)("Agent Roles with persisted task identity", 
     const svc = issueService(db);
     const winners = await Promise.allSettled([
       svc.update(fresh.id, { assigneeAgentId: first }),
-      svc.checkout(fresh.id, second, ["todo"], null),
+      svc.checkout(fresh.id, second, ["up_next"], null),
     ]);
     expect(winners.filter(outcome => outcome.status === "fulfilled")).toHaveLength(1);
     const current = await svc.getById(fresh.id);
@@ -149,12 +149,12 @@ describe.skipIf(!support.supported)("Agent Roles with persisted task identity", 
     await svc.update(fresh.id, { assigneeAgentId: current!.assigneeAgentId });
     expect(await getPin(fresh.id)).toEqual(settled);
 
-    const [oldTask] = await db.insert(issues).values({ companyId, title: "Old", status: "todo" }).returning();
+    const [oldTask] = await db.insert(issues).values({ companyId, title: "Old", status: "up_next" }).returning();
     await svc.update(oldTask.id, { assigneeAgentId: first });
     expect(await getPin(oldTask.id)).toBeNull();
 
     const conversation = { title: "Chat", assigneeAgentId: first, conversationAgentId: first,
-      conversationState: "waiting" as const, status: "in_review" as const };
+      conversationState: "waiting" as const, status: "ready_for_review" as const };
     const legacyInput = { ...conversation, conversationUserId: "someone-else" };
     const [legacyChat] = await db.insert(issues).values({ ...legacyInput, companyId }).returning();
     expect((await svc.create(companyId, legacyInput)).id).toBe(legacyChat.id);
@@ -283,7 +283,7 @@ describe.skipIf(!support.supported)("Agent Roles with persisted task identity", 
     } });
     const normalTask = await task(companyId, standard);
     const lowTask = await issueService(db).create(companyId, {
-      id: lowIssueId, title: "Contained", status: "todo", assigneeAgentId: low,
+      id: lowIssueId, title: "Contained", status: "up_next", assigneeAgentId: low,
     });
     await db.insert(companySkillPolicies).values({
       companyId, revision: 1, defaultEffect: "deny",

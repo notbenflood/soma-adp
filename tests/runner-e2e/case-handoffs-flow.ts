@@ -96,7 +96,7 @@ export async function runCaseHandoffsFlow(input: {
     await input.capture("case-kickoff", "Case created with its primary task", "case-kickoff.png");
     await pollUntil({ label: "same-task case handoff roundtrip", deadlineAt: input.deadlineAt, intervalMs: 1000,
       load: async () => { await refresh(); await save("running"); return { issue, runs, caseRecord, handoffs }; },
-      accept: state => state.issue?.status === "done" && state.runs.length >= 4 && state.runs.every(run => run.status === "succeeded")
+      accept: state => state.issue?.status === "complete" && state.runs.length >= 4 && state.runs.every(run => run.status === "succeeded")
         && state.caseRecord !== null && !state.caseRecord.pendingHandoff,
       reject: state => state.runs.length > CASE_HANDOFF_MAX_TURNS ? "Provider turn cap exceeded"
         : caseHandoffRunFailure(state.runs)
@@ -125,7 +125,7 @@ export async function runCaseHandoffsFlow(input: {
     await expect(history).toContainText(`Delivery ${nonce} · implementation → Research ${nonce} · verification`);
     await input.capture("case-final", "Persistent case and handoff history after verification", "case-final.png");
     await page.goto(`/${encodeURIComponent(fixtures.company.issuePrefix!)}/issues/${encodeURIComponent(issue!.identifier ?? issue!.id)}`);
-    await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: "Change status (current: Done)", exact: true })).toBeVisible();
+    await expect(page.getByTestId("issue-detail-header").getByRole("button", { name: "Change status (current: Complete)", exact: true })).toBeVisible();
     await expect(page.getByTestId("task-chat-agent-bubble").filter({ hasText: `CASE-HANDOFF-DONE-${nonce}` }).last()).toBeVisible();
     await input.capture("task-final", "The original task completed by the returning implementation agent", "task-final.png");
     return { issue: issue!, runs, checks };

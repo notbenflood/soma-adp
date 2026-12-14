@@ -76,7 +76,7 @@ describeEmbeddedPostgres("changeConsentGateService", () => {
       id: proposalIssueId,
       companyId,
       title: "Review Reflection Coach proposal",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       identifier: "PAP-1",
       issueNumber: 1,

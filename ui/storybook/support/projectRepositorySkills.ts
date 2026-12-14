@@ -169,7 +169,7 @@ export function installProjectSkillFixtures(scenario: Scenario, client: QueryCli
     project: { id: project.id, name: project.name, description: null, status: 'in_progress' },
     description: `Use [/code-review](${buildSkillMentionHref(skillId, 'code-review')}) to review the project changes and report your findings.`, triggers: [], recentRuns: [] as RoutineRunSummary[] };
   let executionIssues: Issue[] = [storybookIssues[0]!].map(issue => ({ ...issue, id: 'project-review-before', projectId: project.id,
-    originKind: 'routine_execution' as const, originId: ROUTINE_ID, title: 'Review project changes', status: 'done' as const,
+    originKind: 'routine_execution' as const, originId: ROUTINE_ID, title: 'Review project changes', status: 'complete' as const,
     executionWorkspaceId: null, projectWorkspaceId: null, currentExecutionWorkspace: null, labels: [],
     description: 'Completed using the installed code review checklist.' }));
   routinesApi.get = async () => structuredClone(routine);
@@ -185,7 +185,7 @@ export function installProjectSkillFixtures(scenario: Scenario, client: QueryCli
     const run: RoutineRunSummary = { id: `review-run-${routine.recentRuns.length}`, companyId: COMPANY_ID, routineId: ROUTINE_ID,
       triggerId: null, source: 'manual', status: 'completed', idempotencyKey: null, triggerPayload: null, dispatchFingerprint: null,
       linkedIssueId: executionId, coalescedIntoRunId: null, failureReason: null, triggeredAt: now, completedAt: now, createdAt: now, updatedAt: now,
-      trigger: null, linkedIssue: { id: executionId, identifier: `PAP-${124 + routine.recentRuns.length}`, title: 'Review project changes', status: 'done', priority: 'medium', updatedAt: now } };
+      trigger: null, linkedIssue: { id: executionId, identifier: `PAP-${124 + routine.recentRuns.length}`, title: 'Review project changes', status: 'complete', priority: 'medium', updatedAt: now } };
     routine = { ...routine, recentRuns: [run, ...routine.recentRuns] };
     executionIssues = [{ ...executionIssues[0]!, id: executionId, identifier: run.linkedIssue!.identifier,
       description: `Completed using code review version ${resolvedSkill.currentVersionId} at commit ${resolvedSkill.sourceRef}.`,

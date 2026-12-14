@@ -20,7 +20,7 @@ vi.mock("@/api/issues", () => ({ issuesApi: { get: getIssue, summaries } }));
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
-const task = (updatedAt: number, title: string, status: "todo" | "done" = "todo") => ({
+const task = (updatedAt: number, title: string, status: "up_next" | "complete" = "up_next") => ({
   id: "issue-1", companyId: "company-1", identifier: "TASK-1", title, status,
   updatedAt: new Date(updatedAt), hiddenAt: null, projectId: null,
 });
@@ -88,7 +88,7 @@ describe("recent task synchronization", () => {
 
   it("settles independent stale and fresh query caches and displays the newer snapshot in both", async () => {
     const older = task(10, "Old title");
-    const newer = task(20, "New title", "done");
+    const newer = task(20, "New title", "complete");
     recordRecentTask(older, "user-1");
     const staleClient = client(older);
     const freshClient = client(newer);
@@ -98,8 +98,8 @@ describe("recent task synchronization", () => {
       <QueryClientProvider client={freshClient}><RecentTasks name="fresh" /></QueryClientProvider>
     </>));
     await flush();
-    expect(container.querySelector('[data-tab="stale"]')?.textContent).toBe("New title:done");
-    expect(container.querySelector('[data-tab="fresh"]')?.textContent).toBe("New title:done");
+    expect(container.querySelector('[data-tab="stale"]')?.textContent).toBe("New title:complete");
+    expect(container.querySelector('[data-tab="fresh"]')?.textContent).toBe("New title:complete");
     expect(setItem).toHaveBeenCalledTimes(1);
     expect(getIssue).not.toHaveBeenCalled();
     const settledRenders = renders;
@@ -108,16 +108,16 @@ describe("recent task synchronization", () => {
 
     // A real query update still propagates after the two caches settle.
     await act(async () => {
-      freshClient.setQueryData(queryKeys.issues.detail(newer.id), task(30, "Renamed", "done"));
+      freshClient.setQueryData(queryKeys.issues.detail(newer.id), task(30, "Renamed", "complete"));
     });
     await flush();
-    expect(container.querySelector('[data-tab="stale"]')?.textContent).toBe("Renamed:done");
+    expect(container.querySelector('[data-tab="stale"]')?.textContent).toBe("Renamed:complete");
     expect(readRecentTasks(storageKey, "company-1")[0]?.snapshotUpdatedAt).toBe(30);
     expect(setItem).toHaveBeenCalledTimes(2);
   });
 
   it("receives storage updates without republishing cached data", async () => {
-    const cached = task(20, "Cached", "done");
+    const cached = task(20, "Cached", "complete");
     recordRecentTask(cached, "user-1");
     await act(async () => root.render(
       <QueryClientProvider client={client(cached)}><RecentTasks name="receiver" /></QueryClientProvider>,
@@ -132,7 +132,7 @@ describe("recent task synchronization", () => {
     try {
       await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: storageKey })); });
       await flush();
-      expect(container.textContent).toBe("Cached:done");
+      expect(container.textContent).toBe("Cached:complete");
       expect(setItem).not.toHaveBeenCalled();
       expect(publish).not.toHaveBeenCalled();
     } finally {
@@ -144,10 +144,10 @@ describe("recent task synchronization", () => {
     const legacyKey = "paperclip.recentTasks:company-1:user-1";
     localStorage.setItem(legacyKey, JSON.stringify([{ ...task(10, "Legacy"), recordedAt: 100 }]));
     await act(async () => root.render(
-      <QueryClientProvider client={client(task(20, "Current", "done"))}><RecentTasks name="current" /></QueryClientProvider>,
+      <QueryClientProvider client={client(task(20, "Current", "complete"))}><RecentTasks name="current" /></QueryClientProvider>,
     ));
     await flush();
-    expect(container.textContent).toBe("Current:done");
+    expect(container.textContent).toBe("Current:complete");
     const settledRenders = renders;
     await act(async () => {
       localStorage.setItem(legacyKey, "[]");
@@ -156,7 +156,7 @@ describe("recent task synchronization", () => {
     });
     await flush();
     expect(renders).toBe(settledRenders);
-    expect(container.textContent).toBe("Current:done");
+    expect(container.textContent).toBe("Current:complete");
     expect(readRecentTasks(storageKey, "company-1")[0]?.recordedAt).toBe(100);
   });
 
@@ -176,7 +176,7 @@ describe("recent task synchronization", () => {
       queryClient.setQueryData(queryKeys.issues.detail(snapshot.id), { ...snapshot, archivedAt: null });
     });
     await flush();
-    expect(container.textContent).toBe("Archived task:todo");
+    expect(container.textContent).toBe("Archived task:up_next");
     await act(async () => {
       queryClient.setQueryData(queryKeys.issues.detail(snapshot.id), { ...snapshot, archivedAt: new Date(20) });
     });
@@ -186,7 +186,7 @@ describe("recent task synchronization", () => {
       queryClient.setQueryData(queryKeys.issues.detail(snapshot.id), task(30, "New activity"));
     });
     await flush();
-    expect(container.textContent).toBe("New activity:todo");
+    expect(container.textContent).toBe("New activity:up_next");
   });
 
   it("hides an in-flight inbox archive immediately and restores it after failure", async () => {
@@ -200,9 +200,9 @@ describe("recent task synchronization", () => {
       await act(async () => beginLocalInboxArchive("company-1", snapshot.id));
       expect(container.textContent).toBe("");
       await act(async () => clearLocalInboxArchive("company-1", snapshot.id));
-      expect(container.textContent).toBe("Pending archive:todo");
+      expect(container.textContent).toBe("Pending archive:up_next");
       await act(async () => beginLocalInboxArchive("other-company", snapshot.id));
-      expect(container.textContent).toBe("Pending archive:todo");
+      expect(container.textContent).toBe("Pending archive:up_next");
     } finally {
       await act(async () => {
         clearLocalInboxArchive("company-1", snapshot.id);
@@ -219,7 +219,7 @@ describe("recent task synchronization", () => {
     ));
     await flush();
     expect(readRecentTasks(storageKey, "company-1")).toHaveLength(1);
-    expect(container.textContent).toBe("Unavailable:todo");
+    expect(container.textContent).toBe("Unavailable:up_next");
     expect(summaries).toHaveBeenCalledTimes(1);
     expect(getIssue).not.toHaveBeenCalled();
   });
@@ -280,7 +280,7 @@ describe("recent task synchronization", () => {
     await act(async () => root.render(<QueryClientProvider client={cache}><RecentTasks name="account" userId="user-2" /></QueryClientProvider>));
     await act(async () => { resolveOld([task(30, "Old response")]); });
     await flush();
-    expect(container.textContent).toBe("New account task:todo");
+    expect(container.textContent).toBe("New account task:up_next");
     expect(readRecentTasks(getRecentTasksStorageKey("company-1", "user-2"), "company-1")[0]?.id).toBe("issue-2");
     expect(summaries.mock.calls.map(call => call[1])).toEqual([["issue-1"], ["issue-2"]]);
   });

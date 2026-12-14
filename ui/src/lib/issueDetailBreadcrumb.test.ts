@@ -42,7 +42,7 @@ describe("issueDetailBreadcrumb", () => {
       parentId: null,
       title: "Prefilled issue title",
       description: null,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       reviewPolicy: null,
       assigneeAgentId: null,
@@ -179,7 +179,7 @@ describe("issueDetailBreadcrumb", () => {
       id: "11111111-1111-4111-8111-111111111111",
       identifier: "PAP-42",
       title: "Prefilled issue title",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       projectId: "project-1",
       projectName: "Paperclip App",
@@ -197,12 +197,16 @@ describe("issueDetailBreadcrumb", () => {
     sessionStorageMock.clear();
     rememberIssueDetailLocationState("PAP-42", seededState);
 
+    const stored = JSON.parse(sessionStorageMock.getItem("paperclip:issue-detail-breadcrumb:PAP-42")!);
+    stored.issueDetailHeaderSeed.status = "todo";
+    sessionStorageMock.setItem("paperclip:issue-detail-breadcrumb:PAP-42", JSON.stringify(stored));
+
     const restoredState = readIssueDetailLocationState("PAP-42", null);
     expect(readIssueDetailHeaderSeed(restoredState)).toEqual({
       id: "11111111-1111-4111-8111-111111111111",
       identifier: "PAP-42",
       title: "Prefilled issue title",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       projectId: "project-1",
       projectName: "Paperclip App",

@@ -106,7 +106,7 @@ export function hasCursorDenialBoundary(input: {
 export const cursorNativeTasks: readonly (Omit<RunnerTaskFixture, "flow"> & { flow: "cursor_native" })[] = cursorNativeCaseDesigns.map(design => ({
   id: design.id, label: `Cursor ${design.id}`, groups: [], workMode: "standard", flow: "cursor_native",
   expectedRunCount: 1, attemptTimeoutMs: { local: 300_000, daytona: 300_000 }, turnTimeoutMs: 120_000,
-  expectedTerminalState: design.id === "native-write-deny-reconnect" ? { issue: "in_progress", run: "failed" } : design.id === "native-plan-reject-revise-accept" ? { issue: "in_progress", run: "succeeded" } : { issue: "done", run: "succeeded" },
+  expectedTerminalState: design.id === "native-write-deny-reconnect" ? { issue: "in_progress", run: "failed" } : design.id === "native-plan-reject-revise-accept" ? { issue: "in_progress", run: "succeeded" } : { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Cursor ${design.id} ${nonce}`,
   buildPrompt: nonce => cursorNativePrompt(design.id, nonce),
   buildVisibleMarker: nonce => `CURSOR-NATIVE-${nonce}`,

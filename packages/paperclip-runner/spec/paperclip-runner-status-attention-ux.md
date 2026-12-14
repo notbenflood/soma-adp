@@ -17,14 +17,14 @@ The contract yields four independent facts. A single status badge collapses them
 | **Turn outcome** | Harness driver | completed / failed / interrupted / cancelled | "Turn completed" — always the noun *turn* | Tiny mono-caption chip on the run row; never colored green |
 | **Run outcome** | Runner / finalizer | succeeded / failed / cancelled | "Run succeeded" — always the noun *run* | Small neutral chip on the run row (existing `IssueRunLedger` liveness copy) |
 | **Agent report** | Model claim (`ReportedWorkDisposition`) | done / blocked / needs_review / yielded | "reported done", "claimed complete" — always claim verbs, never bare "done" | **Claim chip**: outlined, `border-dashed`, `text-muted-foreground`, quote glyph. Never status-colored fill |
-| **Issue status** | Status arbiter only (`StatusDecision`) | backlog … done / cancelled | The only element allowed to say "Done" plainly | Existing `StatusBadge` / `StatusIcon`, unchanged — remains the single authoritative badge |
+| **Issue status** | Status arbiter only (`StatusDecision`) | inbox … complete / cancelled / failed | The only element allowed to say "Complete" plainly | Existing `StatusBadge` / `StatusIcon`, unchanged — remains the single authoritative badge |
 
 Copy laws (enforceable in review):
 
 1. Never compose "agent" + a success verb. Banned: "Agent succeeded", "Agent completed the task". Allowed: "Run succeeded", "UXDesigner reported done".
 2. A claim is always attributed and past-tense: "*UXDesigner reported done · 12m ago*".
 3. The arbiter is always the subject of status sentences: "*Paperclip kept In Progress — evidence incomplete*".
-4. Filled status colors (green done, violet review, red blocked) are reserved for arbiter output. Claims and process outcomes use neutral/outline treatments. This makes disagreement visible pre-attentively (Selective Attention; color-independence: shape differs too — dashed vs solid).
+4. Filled status colors (green complete, violet review, red blocked) are reserved for arbiter output. Claims and process outcomes use neutral/outline treatments. This makes disagreement visible pre-attentively (Selective Attention; color-independence: shape differs too — dashed vs solid).
 
 ---
 
@@ -106,7 +106,7 @@ Anatomy top-to-bottom:
 
 ### Flow B — Real human-needed interaction (`attention_requires_human_authority`)
 
-> Subjective judgment routed to the board; issue in_progress with a response wake (or in_review for contract review).
+> Subjective judgment routed to the board; issue in_progress with a response wake (or ready_for_review for contract review).
 
 1. Attention inbox: one `AttentionQueueRow` — "UXDesigner needs a decision on TASK-16712 · expires in 3h · attempt 1". Issues board shows the violet `Needs you` chip.
 2. Task page card shows the full anatomy: owner **you**, authority "needs a board decision", scope "blocks this turn only", attempts history proving context/agent routes were tried or skipped-by-classification, expiry, and the typed answer control.
@@ -136,7 +136,7 @@ Anatomy top-to-bottom:
 1. Board: issue status unchanged; cyan `Reconciliation` chip on the row.
 2. Task page run row: `Turn completed · Run failed` (run failure text in red-400) + `“reported done”` claim chip still visible — the work report is preserved and must not disappear (spec §18.5).
 3. `FinalizationErrorCard`: "**Finalization failed — completion claim preserved, not accepted.** Reconciliation scheduled · owner: Paperclip recovery · retry 1 of 3." For `result_schema_rejected`: "Agent report couldn't be read — status unchanged" + preserved raw payload link.
-4. Explicit anti-copy: never "Agent failed" (the agent may have done the work) and never auto-"Done" (the claim is unverified). This row is the clearest case for the four-layer vocabulary.
+4. Explicit anti-copy: never "Agent failed" (the agent may have done the work) and never auto-"Complete" (the claim is unverified). This row is the clearest case for the four-layer vocabulary.
 
 ---
 
@@ -176,7 +176,7 @@ New reason codes added to the v1 enum after this document's approval MUST land w
 
 **No new raw values.** Everything maps to existing tokens; two small semantic proposals.
 
-1. **Decision tone map** (CVA variant on `StatusDecisionCard` glyph/border) reuses the TASK-75 status palette + `BlockedReasonChip` variants: accepted → `--status-task-done` (#22c55e); review → `--status-task-in_review` (#7c3aed); progress → `--status-task-in_progress` (#2563eb); downgraded → amber-500 family (BlockedReasonChip `stalled`); recovery → cyan family (BlockedReasonChip `recovery_required`); preserved → slate family (`external_wait`); blocked → `--status-task-blocked` (#dc2626).
+1. **Decision tone map** (CVA variant on `StatusDecisionCard` glyph/border) reuses the TASK-75 status palette + `BlockedReasonChip` variants: accepted → `--status-task-complete` (#22c55e); review → `--status-task-ready_for_review` (#7c3aed); progress → `--status-task-in_progress` (#2563eb); downgraded → amber-500 family (BlockedReasonChip `stalled`); recovery → cyan family (BlockedReasonChip `recovery_required`); preserved → slate family (`external_wait`); blocked → `--status-task-blocked` (#dc2626).
 2. **Claim treatment is a pattern, not a color:** `border border-dashed border-border rounded-full text-muted-foreground` + quote glyph. Document it as a named pattern ("claim chip") in `/design-guide` so it is reused for any future agent-asserted-but-unverified value. Color-independent by construction (dashed ≠ solid).
 3. **Proposed semantic tokens** (only if implementation finds repeated inline pairs): `--tone-recovery` → cyan-500-based bg/fg pair and `--tone-downgraded` → amber-500-based pair, defined like the existing `--status-*` vars with `.status-chip` color-mix derivation. If declined, components use the BlockedReasonChip literal classes, which already pass AA in both modes.
 4. Typography/spacing: entirely from the existing scale — card title `text-sm font-medium`, meta `text-xs text-muted-foreground`, audit `text-xs font-mono`, chips `rounded-full`, cards `rounded-lg border-border`, `space-y-1` property rows. Shadows ≤ `shadow-sm`.

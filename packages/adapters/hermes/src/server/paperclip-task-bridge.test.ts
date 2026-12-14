@@ -74,7 +74,7 @@ describe("paperclip-task-bridge helper", () => {
             id: "33333333-3333-4333-8333-333333333333",
             identifier: "PAP-123",
             title: "Existing task",
-            status: "todo",
+            status: "up_next",
             priority: "medium",
             assigneeAgentId: "11111111-1111-4111-8111-111111111111",
             updatedAt: "2026-06-26T00:00:00.000Z",
@@ -88,7 +88,7 @@ describe("paperclip-task-bridge helper", () => {
           id: "44444444-4444-4444-8444-444444444444",
           identifier: "PAP-124",
           title: body.title,
-          status: body.status ?? "todo",
+          status: body.status ?? "up_next",
           priority: body.priority,
           assigneeAgentId: body.assigneeAgentId ?? null,
         }));
@@ -171,14 +171,14 @@ describe("paperclip-task-bridge helper", () => {
 
   it("comments and updates status through direct issue identifier routes", async () => {
     const comment = await runHelper(["comment", "--issue", "PAP-123", "--body", "Progress from Hermes"], env());
-    const update = await runHelper(["update-status", "--issue", "PAP-123", "--status", "in_review", "--comment", "Ready"], env());
+    const update = await runHelper(["update-status", "--issue", "PAP-123", "--status", "ready_for_review", "--comment", "Ready"], env());
 
     expect(comment.code).toBe(0);
     expect(update.code).toBe(0);
     const commentRequest = requests.find((request) => request.method === "POST" && request.url.includes("/comments"));
     const patchRequest = requests.find((request) => request.method === "PATCH");
     expect(commentRequest?.body).toMatchObject({ body: "Progress from Hermes" });
-    expect(patchRequest?.body).toMatchObject({ status: "in_review", comment: "Ready" });
+    expect(patchRequest?.body).toMatchObject({ status: "ready_for_review", comment: "Ready" });
     expect(comment.stdout + update.stdout).not.toContain(apiKey);
   });
 });

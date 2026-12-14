@@ -31,7 +31,7 @@ describe("resolveLatestRunNavigation", () => {
   });
 
   it("falls back to contextSnapshot.taskId when issueId is absent (older snapshots)", () => {
-    const issue: LatestRunIssue = { id: "issue-9", title: "Legacy", status: "todo", identifier: "PAP-9" };
+    const issue: LatestRunIssue = { id: "issue-9", title: "Legacy", status: "up_next", identifier: "PAP-9" };
     const run = makeRun({ contextSnapshot: { taskId: "issue-9" } as HeartbeatRun["contextSnapshot"] });
 
     const nav = resolveLatestRunNavigation(run, AGENT_ID, issuesMap(issue));

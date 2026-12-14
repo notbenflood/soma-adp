@@ -115,7 +115,7 @@ const support = await getEmbeddedPostgresTestSupport();
         conversationAgentId: agentId,
         conversationUserId: user,
         assigneeAgentId: agentId,
-        status: "in_review",
+        status: "ready_for_review",
         conversationState: "waiting",
       });
     async function runFor(issueId: string, commentId: string, overrides = {}) {
@@ -161,7 +161,7 @@ const support = await getEmbeddedPostgresTestSupport();
         (await issueService(db).getById(results[0].id))?.conversationUserId,
       ).toBe(user);
       await expect(
-        issueService(db).update(results[0].id, { status: "done" }),
+        issueService(db).update(results[0].id, { status: "complete" }),
       ).rejects.toThrow(/conversation/i);
       await expect(
         issueService(db).update(results[0].id, { assigneeAgentId: null }),
@@ -476,7 +476,7 @@ const support = await getEmbeddedPostgresTestSupport();
       const task = await issueService(db).create(companyId, {
         title: "Execute handed-off work",
         assigneeAgentId: agentId,
-        status: "todo",
+        status: "up_next",
         initialPlan: "Write an output document containing HANDOFF_ACCEPTANCE_PHRASE.",
       });
       const initial = await getTaskPlanContext({ db, companyId, issueId: task.id });
@@ -669,7 +669,7 @@ const support = await getEmbeddedPostgresTestSupport();
         conversationUserId: "local-board",
         assigneeAgentId: runtimeAgent,
         conversationState: "waiting",
-        status: "in_review",
+        status: "ready_for_review",
       });
       const heartbeat = heartbeatService(db);
       const send = async (body: string) => {
@@ -823,16 +823,16 @@ const support = await getEmbeddedPostgresTestSupport();
     it("ignores execution dependency wakes during active and idle chat turns", async () => {
       const chat = await create();
       const heartbeat = heartbeatService(db);
-      const blocker = await issueService(db).create(companyId, { title: "Linked execution", status: "done" });
+      const blocker = await issueService(db).create(companyId, { title: "Linked execution", status: "complete" });
       await issueService(db).update(chat.id, { blockedByIssueIds: [blocker.id] });
       const ordinary = await issueService(db).create(companyId, {
         title: "Ordinary dependent",
-        status: "in_review",
+        status: "ready_for_review",
         assigneeAgentId: agentId,
         blockedByIssueIds: [blocker.id],
       });
       for (const state of [
-        { status: "in_review", conversationState: "waiting" },
+        { status: "ready_for_review", conversationState: "waiting" },
         { status: "blocked", conversationState: "active" },
       ]) {
         await db.update(issues).set(state).where(eq(issues.id, chat.id));
@@ -858,9 +858,9 @@ const support = await getEmbeddedPostgresTestSupport();
       { name: "ordinary review task", generation: 0, sourceGeneration: 0, waiting: true, ordinary: true, superseded: false },
     ])("guards delayed cancelled-run recovery for $name", async (scenario) => {
       const task = scenario.ordinary
-        ? await issueService(db).create(companyId, { title: "Ordinary review", status: "in_review", assigneeAgentId: agentId })
+        ? await issueService(db).create(companyId, { title: "Ordinary review", status: "ready_for_review", assigneeAgentId: agentId })
         : await create();
-      const status = scenario.waiting ? "in_review" : "in_progress";
+      const status = scenario.waiting ? "ready_for_review" : "in_progress";
       await db.update(issues).set({
         status,
         ...(scenario.ordinary ? {} : {
@@ -989,7 +989,7 @@ const support = await getEmbeddedPostgresTestSupport();
       await instanceSettingsService(db).updateExperimental({
         enableAgentChat: true,
       });
-      const child = await issueService(db).create(companyId, { title: "Execute work", status: "done" });
+      const child = await issueService(db).create(companyId, { title: "Execute work", status: "complete" });
       await db.update(issues).set({ parentId: issue.id }).where(eq(issues.id, child.id));
       expect(
         await issueService(db).getWakeableParentAfterChildCompletion(issue.id, {

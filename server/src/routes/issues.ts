@@ -555,9 +555,9 @@ function applyCreateIssueStatusDefault(
   const resolution = resolveCreateIssueStatusDefault(
     req.body as Record<string, unknown>,
   );
-  if (req.actor?.type === "agent" && resolution.status === "backlog") {
+  if (req.actor?.type === "agent" && resolution.status === "inbox") {
     if (!resolution.defaulted) throw unprocessable("Inbox is reserved for user ideas; agents create Up Next work");
-    resolution.status = "todo";
+    resolution.status = "up_next";
   }
   res.locals.createIssueStatusDefault = resolution;
   if (resolution.defaulted) {
@@ -684,7 +684,7 @@ function buildCreateIssueActivityStatusDetails(
   const statusDefault = res.locals.createIssueStatusDefault as
     ReturnType<typeof resolveCreateIssueStatusDefault> | undefined;
   const assignmentWakeSkipped =
-    !issue.assigneeAgentId || issue.status === "backlog";
+    !issue.assigneeAgentId || issue.status === "inbox";
   return {
     assigneeAgentId: issue.assigneeAgentId,
     assigneeUserId: issue.assigneeUserId,
@@ -1321,7 +1321,7 @@ function buildIssueBlockerDiagnosticsResponse(input: {
       const isPendingFinalize = pendingFinalizeIds.has(blocker.id);
       const isUnresolved = unresolvedIds.has(blocker.id);
       const flags: IssueBlockerDiagnosticFlag[] = [];
-      if (issue.status === "blocked" && blocker.status === "done")
+      if (issue.status === "blocked" && blocker.status === "complete")
         flags.push("done_but_blocking");
       if (blocker.status === "cancelled")
         flags.push("cancelled_blocker_in_set");
@@ -1331,7 +1331,7 @@ function buildIssueBlockerDiagnosticsResponse(input: {
         ...blocker,
         isUnresolved,
         isPendingFinalize,
-        isDependencyReady: blocker.status === "done" && !isPendingFinalize,
+        isDependencyReady: blocker.status === "complete" && !isPendingFinalize,
         flags,
       };
     },
@@ -2067,8 +2067,8 @@ const ACTIVE_REVIEW_APPROVAL_STATUSES = new Set([
 ]);
 
 const INVALID_AGENT_IN_REVIEW_DISPOSITION_MESSAGE =
-  "invalid_issue_disposition: Agent-authored updates that move an issue to in_review must include a real review path. " +
-  "This request would leave the issue in_review without anyone or anything owning the next action. " +
+  "invalid_issue_disposition: Agent-authored updates that move an issue to ready_for_review must include a real review path. " +
+  "This request would leave the issue ready_for_review without anyone or anything owning the next action. " +
   "Keep working instead of moving to review, create a request_confirmation or ask_user_questions interaction, " +
   "link or request a pending approval, assign a human reviewer with assigneeUserId, set a typed executionState.currentParticipant through an execution policy, " +
   "or schedule an issue monitor for an external review/check. After creating one of those review paths, retry the status update.";
@@ -2226,8 +2226,8 @@ function summarizeExecutionParticipants(
 
 function isClosedIssueStatus(
   status: string | null | undefined,
-): status is "done" | "cancelled" | "failed" {
-  return status === "done" || status === "cancelled" || status === "failed";
+): status is "complete" | "cancelled" | "failed" {
+  return status === "complete" || status === "cancelled" || status === "failed";
 }
 
 
@@ -2248,15 +2248,15 @@ function shouldHumanCommentResumeInProgressScheduledRetry(input: {
 
 function isExplicitResumeCapableStatus(status: string | null | undefined) {
   return (
-    status === "done" ||
+    status === "complete" ||
     status === "cancelled" ||
     status === "blocked" ||
-    status === "todo" ||
+    status === "up_next" ||
     status === "in_progress"
   );
 }
 
-// Log-class comment from the assignee agent on a terminal (done/cancelled)
+// Log-class comment from the assignee agent on a terminal (complete/cancelled)
 // issue is not a reopen signal. When the caller did not pass `resume: true`,
 // this forces the reopen path off even if `reopen: true` was sent.
 function isAssigneeSelfCommentOnTerminalIssue(input: {
@@ -2324,7 +2324,7 @@ function readToolActionContinuationContext(interaction: {
       decision: "rejected",
       executionStatus: "rejected",
       ...(declineReason ? { declineReason } : {}),
-      instructions: `the action was declined${declineReason ? `: ${declineReason}` : ""}; do not retry the same call — adjust your approach or mark the task blocked/in_review with the decline reason.`,
+      instructions: `the action was declined${declineReason ? `: ${declineReason}` : ""}; do not retry the same call — adjust your approach or mark the task blocked/ready_for_review with the decline reason.`,
     };
   }
 
@@ -2475,7 +2475,7 @@ async function queueResolvedInteractionContinuationWakeup(input: {
     return;
 
   const reviewPathLost =
-    input.issue.status === "in_review" &&
+    input.issue.status === "ready_for_review" &&
     (await issueService(input.db)
       .listReviewAttention(input.issue.companyId, [input.issue])
       .then((attention) => attention.get(input.issue.id)?.state === "stalled")
@@ -4175,11 +4175,11 @@ export function issueRoutes(
     blockedToTodoRecovery?: boolean;
   }): Promise<string | null> {
     const { issue } = input;
-    if (issue.status === "done" || issue.status === "cancelled") {
+    if (issue.status === "complete" || issue.status === "cancelled") {
       return `Recovery action became stale because the source issue reached ${issue.status}.`;
     }
     if (input.blockedToTodoRecovery === true) {
-      return "Recovery action became stale because the source issue was manually moved from blocked to todo.";
+      return "Recovery action became stale because the source issue was manually moved from blocked to up_next.";
     }
 
     if (input.trigger === "read_projection") return null;
@@ -4214,20 +4214,20 @@ export function issueRoutes(
 
     if (
       issue.assigneeUserId &&
-      issue.status !== "done" &&
+      issue.status !== "complete" &&
       issue.status !== "cancelled"
     ) {
       return "Recovery action became stale because the source issue now has a human owner.";
     }
 
     if (
-      (issue.status === "todo" || issue.status === "in_progress") &&
+      (issue.status === "up_next" || issue.status === "in_progress") &&
       issue.assigneeAgentId
     ) {
       return `Recovery action became stale because the source issue is ${issue.status} with an agent owner.`;
     }
 
-    if (issue.status === "in_review") {
+    if (issue.status === "ready_for_review") {
       const executionState = parseIssueExecutionState(issue.executionState);
       const participant =
         executionState?.status === "pending"
@@ -4536,7 +4536,7 @@ export function issueRoutes(
     // Conversations wait for the next message; successful run finalization owns
     // the waiting state. They do not need an execution-task review assignment.
     if (isConversation(input.existing) && !input.reviewInteractionId) return null;
-    if (input.existing.status === "in_review" || nextStatus !== "in_review") return null;
+    if (input.existing.status === "ready_for_review" || nextStatus !== "ready_for_review") return null;
     if (input.actorType !== "agent" && !input.reviewInteractionId) return null;
 
     const interactions = await issueThreadInteractionService(db).listForIssue(
@@ -4690,7 +4690,7 @@ export function issueRoutes(
   }) {
     if (
       input.interactions.length === 0 ||
-      input.issue.status !== "in_review" ||
+      input.issue.status !== "ready_for_review" ||
       !input.issue.assigneeAgentId
     ) {
       return null;
@@ -5999,7 +5999,7 @@ export function issueRoutes(
     binding: "explicit" | "legacy";
   } | null> {
     if (
-      issue.status !== "in_review" ||
+      issue.status !== "ready_for_review" ||
       interaction.status !== "pending" ||
       (interaction.kind !== "request_confirmation" &&
         interaction.kind !== "request_checkbox_confirmation")
@@ -6050,7 +6050,7 @@ export function issueRoutes(
     },
   ) {
     if (
-      issue.status !== "in_review" ||
+      issue.status !== "ready_for_review" ||
       interaction.status !== "pending" ||
       (interaction.kind !== "request_confirmation" &&
         interaction.kind !== "request_checkbox_confirmation") ||
@@ -6219,9 +6219,9 @@ export function issueRoutes(
           eq(issueRows.companyId, parent.companyId),
           eq(issueRows.parentId, parent.id),
           inArray(issueRows.status, [
-            "todo",
+            "up_next",
             "in_progress",
-            "in_review",
+            "ready_for_review",
             "blocked",
           ]),
           isNull(issueRows.hiddenAt),
@@ -9627,7 +9627,7 @@ export function issueRoutes(
               assertBoard(req);
               if (
                 activeRecoveryAction ||
-                sourceIssueStatus !== "todo" ||
+                sourceIssueStatus !== "up_next" ||
                 outcome !== "restored"
               ) {
                 throw conflict(
@@ -9662,7 +9662,7 @@ export function issueRoutes(
           { source: "recovery_action_resolution" },
         );
 
-        const workspaceRetry = outcome === "restored" && sourceIssueStatus === "todo"
+        const workspaceRetry = outcome === "restored" && sourceIssueStatus === "up_next"
           ? await prepareRestrictedWorkspaceRetry(tx as unknown as Db, lockedIssue, activeRecoveryAction)
           : null;
         if (workspaceRetry) assertBoard(req);
@@ -9729,7 +9729,7 @@ export function issueRoutes(
         // below still apply, even for a board operator.
         if (
           outcome === "restored" &&
-          sourceIssueStatus === "todo" &&
+          sourceIssueStatus === "up_next" &&
           (activeRecoveryAction.kind === "deliberate_wait_without_target" || workspaceBaseRef || workspaceRetry)
         ) {
           if (
@@ -9784,7 +9784,7 @@ export function issueRoutes(
         }
 
         if (
-          sourceIssueStatus === "todo" &&
+          sourceIssueStatus === "up_next" &&
           requiresExecutionReconciliation(activeRecoveryAction.cause)
         ) {
           assertBoard(req);
@@ -9805,7 +9805,7 @@ export function issueRoutes(
         }
 
         let chatRetry: { actionId: string; issueId: string } | null = null;
-        if (outcome === "restored" && sourceIssueStatus === "todo") {
+        if (outcome === "restored" && sourceIssueStatus === "up_next") {
           const [chatBinding] = await tx
             .select({ id: chatConversations.id })
             .from(chatConversations)
@@ -9874,7 +9874,7 @@ export function issueRoutes(
                 eq(issueRelations.companyId, existing.companyId),
                 eq(issueRelations.relatedIssueId, existing.id),
                 eq(issueRelations.type, "blocks"),
-                notInArray(issueRows.status, ["done", "cancelled"]),
+                notInArray(issueRows.status, ["complete", "cancelled"]),
               ),
             )
             .limit(1);
@@ -9886,12 +9886,12 @@ export function issueRoutes(
         }
 
         if (sourceStatusChanged) {
-          if (sourceIssueStatus === "done" && await getManagedTaskParent(tx, lockedIssue)) {
+          if (sourceIssueStatus === "complete" && await getManagedTaskParent(tx, lockedIssue)) {
             throw conflict("Accept a managed Worker result through manager-review.");
           }
           const safeHandBack =
             outcome === "restored" &&
-            sourceIssueStatus === "todo" &&
+            sourceIssueStatus === "up_next" &&
             activeRecoveryAction.returnOwnerAgentId != null &&
             lockedIssue.assigneeAgentId ===
               activeRecoveryAction.returnOwnerAgentId;
@@ -9914,8 +9914,8 @@ export function issueRoutes(
           }
 
           if (
-            lockedIssue.status === "in_review" &&
-            (sourceIssueStatus === "done" ||
+            lockedIssue.status === "ready_for_review" &&
+            (sourceIssueStatus === "complete" ||
               sourceIssueStatus === "cancelled") &&
             lockedIssue.reviewPolicy != null &&
             lockedIssue.reviewPolicy !== "anyone"
@@ -9926,11 +9926,11 @@ export function issueRoutes(
             });
           }
 
-          // The ordinary Done route owns the completion checks and notifications.
+          // The ordinary completion route owns the completion checks and notifications.
           if (req.actor.type === "agent" && !lockedIssue.parentId &&
-              !lockedIssue.conversationAgentId && sourceIssueStatus === "done") {
+              !lockedIssue.conversationAgentId && sourceIssueStatus === "complete") {
             throw unprocessable(
-              'Complete this task with PATCH /api/issues/{issueId} and status "done".',
+              'Complete this task with PATCH /api/issues/{issueId} and status "complete".',
               { code: "root_completion_requires_task_update" },
             );
           }
@@ -10002,7 +10002,7 @@ export function issueRoutes(
             actorUserId: actor.actorType === "user" ? actor.actorId : null,
           };
           const updatedIssue =
-            sourceIssueStatus === "done" || sourceIssueStatus === "cancelled"
+            sourceIssueStatus === "complete" || sourceIssueStatus === "cancelled"
               ? await svc.update(
                   id,
                   issueUpdate,
@@ -10022,11 +10022,11 @@ export function issueRoutes(
 
         const recordedOutcome =
           outcome === "restored" &&
-          issue.status === "todo" &&
+          issue.status === "up_next" &&
           activeRecoveryAction.returnOwnerAgentId != null &&
           issue.assigneeAgentId === activeRecoveryAction.returnOwnerAgentId
             ? "handed_back"
-            : outcome === "restored" && issue.status === "done"
+            : outcome === "restored" && issue.status === "complete"
               ? "owner_completed"
               : outcome;
 
@@ -10119,7 +10119,7 @@ export function issueRoutes(
         }
       } else if (
         !executionReconciliation &&
-        sourceIssueStatus === "todo" &&
+        sourceIssueStatus === "up_next" &&
         result.issue.assigneeAgentId &&
         (existing.status !== result.issue.status ||
           existing.assigneeAgentId !== result.issue.assigneeAgentId)
@@ -12050,17 +12050,17 @@ export function issueRoutes(
         closeTaskTree: canCloseTaskTree ? async (tx, { status, subtreeIds }) => {
           const root = await svc.getByIdForUpdate(issue.id, tx);
           if (!root || !isManualTaskRoot(root)) throw conflict("Task moved while archiving. Try again.");
-          const targetStatus = status === "cancelled" ? "cancelled" : "done";
+          const targetStatus = status === "cancelled" ? "cancelled" : "complete";
           const openTasks = await tx.select().from(issueRows).where(and(
             eq(issueRows.companyId, issue.companyId),
             inArray(issueRows.id, subtreeIds),
-            notInArray(issueRows.status, ["done", "cancelled", "failed"]),
+            notInArray(issueRows.status, ["complete", "cancelled", "failed"]),
           ));
           for (const task of openTasks) {
-            if (targetStatus === "done" && await getManagedTaskParent(tx, task)) {
+            if (targetStatus === "complete" && await getManagedTaskParent(tx, task)) {
               throw conflict("Review the open Worker tasks before completing the task tree.");
             }
-            if (task.status === "in_review" && task.reviewPolicy && task.reviewPolicy !== "anyone") {
+            if (task.status === "ready_for_review" && task.reviewPolicy && task.reviewPolicy !== "anyone") {
               await assertIssueReviewVerdictActorAllowed(tx, {
                 issue: task,
                 actor: { type: "user", id: actor.actorId },
@@ -12074,7 +12074,7 @@ export function issueRoutes(
               entityId: task.id, details: { status: targetStatus, previousStatus: task.status, source: "issue.archive_task_tree" },
             }, publications);
           }
-          if (targetStatus === "done") {
+          if (targetStatus === "complete") {
             await persistCompletionDependencyWakes(tx, issue.companyId, openTasks.map(task => task.id), wakeKeys);
           }
         } : undefined,
@@ -12120,6 +12120,7 @@ export function issueRoutes(
         issue.companyId,
         issue.id,
         target.userId,
+        req.actor.type === "agent" ? "agent" : "user",
       );
       const actor = getActorInfo(req);
       await logActivity(db, {
@@ -12489,7 +12490,7 @@ export function issueRoutes(
       if (initialRunnerGoal) {
         assertBoard(req);
         if (!createBody.idempotencyKey || !createBody.assigneeAgentId || rawOnboardingFirstTask ||
-            createBody.status !== "todo" || createBody.workMode !== "standard") {
+            createBody.status !== "up_next" || createBody.workMode !== "standard") {
           throw unprocessable("An initial Goal requires a creation key and an assigned Up Next task in Auto mode.", {
             code: "invalid_initial_goal_task",
           });
@@ -12550,7 +12551,7 @@ export function issueRoutes(
         },
       };
       const createAcceptedIssue = (data: typeof createInput) => {
-        if (actor.actorType !== "user" || isOnboardingFirstTask || !data.assigneeAgentId || ["backlog", "done", "cancelled"].includes(data.status ?? "")) {
+        if (actor.actorType !== "user" || isOnboardingFirstTask || !data.assigneeAgentId || ["inbox", "complete", "cancelled"].includes(data.status ?? "")) {
           return svc.create(companyId, data);
         }
         return db.transaction(async tx => {
@@ -12562,7 +12563,7 @@ export function issueRoutes(
             await runnerGoalService(tx as unknown as Db).stageInitialGoal(
               companyId, created.id, data.assigneeAgentId!, initialRunnerGoal, deduplicationReason === "idempotency_key",
             );
-          } else if (!deduplicationReason && created.assigneeAgentId && !["backlog", "done", "cancelled"].includes(created.status)) {
+          } else if (!deduplicationReason && created.assigneeAgentId && !["inbox", "complete", "cancelled"].includes(created.status)) {
             await enqueueFastResponse(tx as unknown as Db, { companyId, issueId: created.id, agentId: created.assigneeAgentId,
               responsibleUserId: actor.actorId, sourceKey: `issue:${created.id}`, acceptedAt: new Date(created.createdAt) });
           }
@@ -13070,7 +13071,7 @@ export function issueRoutes(
           children: req.body.children.map((child: unknown) =>
             child && typeof child === "object" && !Array.isArray(child)
               && (child as Record<string, unknown>).status === undefined
-              ? { ...child, status: "todo" }
+              ? { ...child, status: "up_next" }
               : child,
           ),
         };
@@ -13124,7 +13125,7 @@ export function issueRoutes(
         };
         // Reject an invalid child before the resumable decomposition claim is
         // saved; otherwise a corrected request conflicts with that failed claim.
-        if (req.actor.type === "agent" && childBody.status === "backlog") {
+        if (req.actor.type === "agent" && childBody.status === "inbox") {
           throw unprocessable("Agents cannot create Inbox ideas");
         }
         requestedChildren.push(childBody);
@@ -13471,17 +13472,17 @@ export function issueRoutes(
       // The decision transaction has already committed the status change. The
       // remaining side effects (comment sync, resume wake) are best-effort: a
       // transient failure must not fail the request, because the decision
-      // cannot be retried once the issue has left `in_review`, which would
+      // cannot be retried once the issue has left `ready_for_review`, which would
       // permanently strand the resume signal. This mirrors the issue-update
-      // wake dispatch, and the issue lands durably in `todo`/`done` regardless.
+      // wake dispatch, and the issue lands durably in `up_next`/`complete` regardless.
       //
       // Reviewed and accepted as best-effort rather than transactional (PAP-16101):
       // `enqueueWakeup` writes a durable `agent_wakeup_requests` row, so the wake
       // is scheduler-driven the moment that insert lands, and the catch below only
       // covers a transient insert failure. In that narrow window the issue is in
-      // `todo` *still assigned* — an active status the normal liveness sweep picks
+      // `up_next` *still assigned* — an active status the normal liveness sweep picks
       // up — so the worst case is a delayed resume, not the invisible
-      // `in_review`-with-zero-paths zombie this contract exists to kill. Making
+      // `ready_for_review`-with-zero-paths zombie this contract exists to kill. Making
       // only this path transactional would also diverge from every other route's
       // post-commit dispatch. `wakeQueued` is returned so callers can see the
       // difference.
@@ -13572,7 +13573,7 @@ export function issueRoutes(
   });
 
   async function assertMcpTaskParticipation(query: IssueQueueDb, issue: { id: string; companyId: string; checkoutRunId?: string | null; executionRunId?: string | null; status: string; executionState?: { status?: string } | null }) {
-    if (issue.status === "in_review" || issue.executionState?.status === "pending") {
+    if (issue.status === "ready_for_review" || issue.executionState?.status === "pending") {
       throw forbidden("Review decisions must be made in Paperclip", { code: "MCP_REVIEW_REQUIRED" });
     }
     const [active] = await query.select({ id: heartbeatRuns.id }).from(heartbeatRuns).where(and(
@@ -13701,7 +13702,7 @@ export function issueRoutes(
         allowedActions.push("return_for_correction");
       }
     }
-    if (writeAccess.allowed && issue.status !== "in_review" && !isClosedIssueStatus(issue.status) &&
+    if (writeAccess.allowed && issue.status !== "ready_for_review" && !isClosedIssueStatus(issue.status) &&
       actor.agentId === issue.assigneeAgentId && actor.runId &&
       actor.runId === (issue.executionRunId ?? issue.checkoutRunId) &&
       (!issue.checkoutRunId || actor.runId === issue.checkoutRunId) && assignment &&
@@ -13816,7 +13817,7 @@ export function issueRoutes(
       }
       const targetStatus = {
         start: null,
-        accept: "done",
+        accept: "complete",
         return_for_correction: "in_progress",
         cancel: "cancelled",
         fail: "failed",
@@ -13986,7 +13987,7 @@ export function issueRoutes(
         id: investigationId,
         title: `Investigate ${issue.identifier ?? "Worker task"}`,
         description,
-        status: "todo",
+        status: "up_next",
         assigneeAgentId: architect.id,
         originKind: "manager_task_investigation",
         originId: flag.id,
@@ -14038,10 +14039,10 @@ export function issueRoutes(
     "/issues/:id",
     (req, _res, next) => {
       if (req.body?.expectedStatusVersion !== undefined && (
-        req.body.status !== "todo" ||
+        req.body.status !== "up_next" ||
         Object.keys(req.body).some(key => key !== "status" && key !== "expectedStatusVersion")
       )) {
-        throw unprocessable("expectedStatusVersion requires a status-only backlog-to-todo promotion");
+        throw unprocessable("expectedStatusVersion requires a status-only promotion from inbox to up_next");
       }
       next();
     },
@@ -14065,7 +14066,7 @@ export function issueRoutes(
       if (!existing) return;
       if (!(await assertIssueReadAllowed(req, res, existing))) return;
       if (req.body.expectedStatusVersion !== undefined && (
-        existing.statusVersion !== req.body.expectedStatusVersion || existing.status !== "backlog"
+        existing.statusVersion !== req.body.expectedStatusVersion || existing.status !== "inbox"
       )) {
         throw conflict("The task status or assignment changed. Read the task again before starting work.", {
           code: "issue_status_version_changed",
@@ -14127,16 +14128,16 @@ export function issueRoutes(
       const isClosed = isClosedIssueStatus(existing.status);
       const isBlocked = existing.status === "blocked";
       const submission = req.body.submission as ManagerTaskSubmission | undefined;
-      const managedParent = req.body.status !== undefined || submission || existing.status === "in_review"
+      const managedParent = req.body.status !== undefined || submission || existing.status === "ready_for_review"
         ? await getManagedTaskParent(db, existing)
         : null;
-      const parkedForManagerReview = Boolean(managedParent && existing.status === "in_review" &&
+      const parkedForManagerReview = Boolean(managedParent && existing.status === "ready_for_review" &&
         await getCurrentManagerTaskSubmission(db, existing));
       if (managedParent && req.body.status !== undefined && req.body.parentId !== undefined &&
         req.body.parentId !== existing.parentId) {
         throw unprocessable("Move the Worker task separately from changing its status.");
       }
-      if (submission && (!managedParent || req.body.status !== "in_review" ||
+      if (submission && (!managedParent || req.body.status !== "ready_for_review" ||
         actor.agentId !== existing.assigneeAgentId)) {
         throw forbidden("Only the assigned Worker can submit a managed task result.");
       }
@@ -14144,9 +14145,9 @@ export function issueRoutes(
         throw unprocessable("Send a managed result submission as a status-only task action.");
       }
       if (managedParent && (
-        req.body.status === "done" || req.body.status === "cancelled" || req.body.status === "failed" ||
+        req.body.status === "complete" || req.body.status === "cancelled" || req.body.status === "failed" ||
         (parkedForManagerReview && (
-          (req.body.status !== undefined && req.body.status !== "in_review") ||
+          (req.body.status !== undefined && req.body.status !== "ready_for_review") ||
           req.body.resume === true || req.body.reopen === true || req.body.interrupt === true
         ))
       )) {
@@ -14199,12 +14200,12 @@ export function issueRoutes(
         req.body.reviewPolicy !== undefined &&
         req.body.reviewPolicy !== existing.reviewPolicy;
       const reviewVerdictRequested =
-        existing.status === "in_review" &&
-        (updateFields.status === "done" || updateFields.status === "cancelled");
+        existing.status === "ready_for_review" &&
+        (updateFields.status === "complete" || updateFields.status === "cancelled");
       const mcpReviewSensitiveMutation = mcpParticipationChange;
       const reviewPolicySensitiveMutationRequested =
         mcpReviewSensitiveMutation || req.body.reviewPolicy !== undefined ||
-        updateFields.status === "done" ||
+        updateFields.status === "complete" ||
         updateFields.status === "cancelled";
       if (
         (reviewVerdictRequested || reviewPolicyChangeRequested) &&
@@ -14284,7 +14285,7 @@ export function issueRoutes(
         );
         const recoveryRestrictedSourceMutationRequested =
           activeRecoveryActionBeforeUpdate != null &&
-          (updateFields.status === "done" ||
+          (updateFields.status === "complete" ||
             updateFields.status === "cancelled" ||
             (activeExecutionParticipantAgentId(existing) != null &&
               typeof updateFields.status === "string" &&
@@ -14432,13 +14433,13 @@ export function issueRoutes(
           shouldResumeInProgressScheduledRetry) &&
         updateFields.status === undefined
       ) {
-        updateFields.status = "todo";
+        updateFields.status = "up_next";
       }
       let cancelledScheduledRetryRunId: string | null = null;
       if (
         commentBody &&
         shouldResumeInProgressScheduledRetry &&
-        updateFields.status === "todo"
+        updateFields.status === "up_next"
       ) {
         cancelledScheduledRetryRunId =
           await cancelScheduledRetrySupersededByComment({
@@ -14520,24 +14521,24 @@ export function issueRoutes(
       Object.assign(updateFields, transition.patch);
       // A governed stage verdict leaves ordinary task completion to its owner.
       if (actor.agentId && !existing.parentId && !existing.conversationAgentId &&
-          updateFields.status === "done" && transition.decision?.outcome === "approved") {
-        updateFields.status = "todo";
+          updateFields.status === "complete" && transition.decision?.outcome === "approved") {
+        updateFields.status = "up_next";
       }
       // A conversation's waiting status is projected by successful turn
       // finalization. A progress PATCH must not put an active turn in review.
       if (req.actor.type === "agent" && isConversation(existing) &&
           existing.conversationState === "active" && existing.status === "in_progress" &&
-          updateFields.status === "in_review") updateFields.status = "in_progress";
+          updateFields.status === "ready_for_review") updateFields.status = "in_progress";
 
 
       const agentReportingManualResult = actor.agentId && existing.originKind === "manual" && !isConversation(existing);
-      const explicitPeerVerdict = existing.status === "in_review" && existing.assigneeAgentId !== actor.agentId &&
+      const explicitPeerVerdict = existing.status === "ready_for_review" && existing.assigneeAgentId !== actor.agentId &&
         existing.reviewPolicy && existing.reviewPolicy !== "anyone";
-      const legacyResultReport = agentReportingManualResult && updateFields.status === "done" &&
-        existing.status !== "done" && existing.status !== "cancelled" && !explicitPeerVerdict;
+      const legacyResultReport = agentReportingManualResult && updateFields.status === "complete" &&
+        existing.status !== "complete" && existing.status !== "cancelled" && !explicitPeerVerdict;
       const assignedResultReporter = actor.agentId === existing.assigneeAgentId &&
         (updateFields.assigneeAgentId === undefined || updateFields.assigneeAgentId === actor.agentId);
-      if (agentReportingManualResult && existing.status === "cancelled" && updateFields.status === "done") {
+      if (agentReportingManualResult && existing.status === "cancelled" && updateFields.status === "complete") {
         throw conflict("Reopen the cancelled task before submitting a result.");
       }
       if (legacyResultReport && !assignedResultReporter) {
@@ -14545,8 +14546,8 @@ export function issueRoutes(
       }
       const agentResultRequested = Boolean(legacyResultReport || (
         agentReportingManualResult && assignedResultReporter &&
-        !isClosedIssueStatus(existing.status) && req.body.status === "in_review" &&
-        updateFields.status === "in_review" && !transition.decision && !requestedReviewInteractionId &&
+        !isClosedIssueStatus(existing.status) && req.body.status === "ready_for_review" &&
+        updateFields.status === "ready_for_review" && !transition.decision && !requestedReviewInteractionId &&
         !hasExecutionParticipant(updateFields.executionState ?? existing.executionState) &&
         !hasScheduledMonitor({
           existingMonitorNextCheckAt: existing.monitorNextCheckAt,
@@ -14561,7 +14562,7 @@ export function issueRoutes(
       if (submission && !agentResultRequested) {
         throw conflict("This task cannot submit a result while a separate decision is pending.");
       }
-      if (agentResultRequested) updateFields.status = "in_review";
+      if (agentResultRequested) updateFields.status = "ready_for_review";
       const nextStatus = updateFields.status ?? existing.status;
       if (updateFields.unblockDescriptor && nextStatus !== "blocked") {
         throw unprocessable("unblockDescriptor requires blocked status");
@@ -14642,7 +14643,7 @@ export function issueRoutes(
                 and(
                   eq(issueRows.companyId, existing.companyId),
                   inArray(issueRows.id, requestedBlockerIds),
-                  notInArray(issueRows.status, ["done", "cancelled"]),
+                  notInArray(issueRows.status, ["complete", "cancelled"]),
                 ),
               )
               .limit(1)
@@ -14726,12 +14727,12 @@ export function issueRoutes(
         reviewInteractionId: requestedReviewInteractionId,
       });
       const enteringReviewRequested =
-        existing.status !== "in_review" && updateFields.status === "in_review";
+        existing.status !== "ready_for_review" && updateFields.status === "ready_for_review";
       const persistReviewActivityTransactionally =
         enteringReviewRequested || Boolean(reviewInteractionId);
 
       const rootCompletionRequested = !existing.parentId && !existing.conversationAgentId &&
-        updateFields.status === "done";
+        updateFields.status === "complete";
       const assertAgentWorkComplete = async (taskDb: Db) => {
         const goal = await runnerGoalService(taskDb).projection(existing.companyId, id, actor.agentId ?? undefined);
         if (!isTaskGoalComplete(goal)) throw conflict("Finish the task goal before submitting a result.");
@@ -14743,7 +14744,7 @@ export function issueRoutes(
           throw conflict("A newer user message is queued. Review it before submitting a result.");
         }
       };
-      if ((agentResultRequested || rootCompletionRequested) && actor.agentId && existing.status !== "done") {
+      if ((agentResultRequested || rootCompletionRequested) && actor.agentId && existing.status !== "complete") {
         await assertAgentWorkComplete(db);
       }
 
@@ -14824,7 +14825,7 @@ export function issueRoutes(
       const postCommitActivityPublications: ActivityPublication[] = [];
       const postCommitIssueActions: IssuePostCommitAction[] = [];
       const completionDependencyWakeKeys = new Set<string>();
-      const archiveOnManualDone = req.body.status === "done" && req.actor.type === "board" &&
+      const archiveOnManualDone = req.body.status === "complete" && req.actor.type === "board" &&
         (req.actor.source === "session" || req.actor.source === "local_implicit" || req.actor.source === "cloud_tenant");
       const issueUpdateData = {
         ...updateFields,
@@ -14838,9 +14839,9 @@ export function issueRoutes(
         actorUserId: actor.actorType === "user" ? actor.actorId : null,
       };
       const shouldCollectCompletionPublication =
-        actor.actorType === "user" && updateFields.status === "done";
+        actor.actorType === "user" && updateFields.status === "complete";
       const shouldCollectTerminalIssueActions =
-        updateFields.status === "done" || updateFields.status === "cancelled";
+        updateFields.status === "complete" || updateFields.status === "cancelled";
       const updateIssueBase = (tx?: Parameters<typeof svc.update>[2], data = issueUpdateData) => {
         if (tx) {
           if (shouldCollectCompletionPublication) {
@@ -14939,7 +14940,7 @@ export function issueRoutes(
                 replayedTaskCheckpoint = true;
                 return { ...locked, changes: {} } as NonNullable<Awaited<ReturnType<typeof svc.update>>>;
               }
-              if (locked.status === "in_review" || locked.statusVersion !== submission.expectedStatusVersion) {
+              if (locked.status === "ready_for_review" || locked.statusVersion !== submission.expectedStatusVersion) {
                 throw conflict("Task changed before the result could be submitted.");
               }
               const executionRunId = locked.executionRunId ?? locked.checkoutRunId;
@@ -14956,7 +14957,7 @@ export function issueRoutes(
               ? await resolveManagedSubmissionDetails(taskDb, locked, submission, actor.runId)
               : null;
             const updated = await updateIssueBase(transaction);
-            if (updated?.status === "in_review" && (submission || !previousResult?.ready)) {
+            if (updated?.status === "ready_for_review" && (submission || !previousResult?.ready)) {
               const resultActivity = await logActivity(taskDb, {
                 companyId: updated.companyId, actorType: "agent", actorId: actor.actorId,
                 agentId: actor.agentId, runId: actor.runId, action: TASK_RESULT_READY_ACTION,
@@ -15011,14 +15012,14 @@ export function issueRoutes(
             }
             return updated;
           }
-          if (!locked || locked.status === "done") return updateIssueBase(transaction);
+          if (!locked || locked.status === "complete") return updateIssueBase(transaction);
           if (req.actor.type === "board") {
             await assertTaskCompletionAllowed(taskDb, existing.companyId, existing.id);
           } else if (actor.agentId) {
             await assertAgentWorkComplete(taskDb);
           }
           const updated = await updateIssueBase(transaction);
-          if (updated?.status !== "done") return updated;
+          if (updated?.status !== "complete") return updated;
           // Record readiness in the completion transaction so a restart cannot
           // lose the wake for another task blocked on this result.
           await persistCompletionDependencyWakes(taskDb, updated.companyId, [id], completionDependencyWakeKeys);
@@ -15031,7 +15032,7 @@ export function issueRoutes(
       ) => {
         const lockedExisting = await svc.getByIdForUpdate(id, tx);
         if (!lockedExisting) return false;
-        if ((updateFields.status === "done" || updateFields.status === "cancelled" || updateFields.status === "failed") &&
+        if ((updateFields.status === "complete" || updateFields.status === "cancelled" || updateFields.status === "failed") &&
           await getManagedTaskParent(tx ?? db, lockedExisting)) {
           throw conflict("Use the manager-review action to change the disposition of a Worker submission.");
         }
@@ -15040,8 +15041,8 @@ export function issueRoutes(
           req.body.reviewPolicy !== undefined &&
           req.body.reviewPolicy !== lockedExisting.reviewPolicy;
         const lockedReviewVerdictRequested =
-          lockedExisting.status === "in_review" &&
-          (updateFields.status === "done" ||
+          lockedExisting.status === "ready_for_review" &&
+          (updateFields.status === "complete" ||
             updateFields.status === "cancelled");
         if (
           (lockedReviewVerdictRequested || lockedPolicyChangeRequested) &&
@@ -15193,7 +15194,7 @@ export function issueRoutes(
                 tx,
               );
               if (!parkedForManagerReview && actor.actorType === "user" && updated.assigneeAgentId &&
-                updated.status !== "backlog" && !isClosedIssueStatus(updated.status)) await enqueueFastResponse(tx as unknown as Db, {
+                updated.status !== "inbox" && !isClosedIssueStatus(updated.status)) await enqueueFastResponse(tx as unknown as Db, {
                 companyId: updated.companyId, issueId: updated.id, agentId: updated.assigneeAgentId, responsibleUserId: actor.actorId,
                 sourceCommentId: transactionalComment.id, sourceKey: `comment:${transactionalComment.id}`, acceptedAt: new Date(transactionalComment.createdAt),
               });
@@ -15430,16 +15431,16 @@ export function issueRoutes(
         effectiveMoveToTodoRequested &&
         (isClosed || (isBlocked && !hasUnresolvedFirstClassBlockers)) &&
         previous.status !== undefined &&
-        issue.status === "todo";
+        issue.status === "up_next";
       const reopenFromStatus = reopened ? existing.status : null;
       const scheduledRetrySupersededByComment =
         shouldResumeInProgressScheduledRetry &&
         previous.status !== undefined &&
         existing.status === "in_progress" &&
-        issue.status === "todo";
+        issue.status === "up_next";
       const statusChangedFromBlockedToTodo =
         existing.status === "blocked" &&
-        issue.status === "todo" &&
+        issue.status === "up_next" &&
         (req.body.status !== undefined || reopened);
       const revalidatedRecoveryAction =
         await revalidateActiveSourceRecoveryAfterCommittedWrite({
@@ -15728,7 +15729,7 @@ export function issueRoutes(
         });
       }
 
-      if (issue.status === "done" && existing.status !== "done") {
+      if (issue.status === "complete" && existing.status !== "complete") {
         const tc = getTelemetryClient();
         if (tc && actor.agentId) {
           const actorAgent = await agentsSvc.getById(actor.agentId);
@@ -15751,12 +15752,12 @@ export function issueRoutes(
       if (
         issue.harnessKind === "skill_test" &&
         existing.status !== issue.status &&
-        (issue.status === "done" || issue.status === "cancelled")
+        (issue.status === "complete" || issue.status === "cancelled")
       ) {
         const completedRun = await companySkillsSvc.completeTestRunForIssue({
           companyId: issue.companyId,
           issueId: issue.id,
-          outcome: issue.status === "done" ? "succeeded" : "cancelled",
+          outcome: issue.status === "complete" ? "succeeded" : "cancelled",
           error:
             issue.status === "cancelled" ? "Harness issue was cancelled" : null,
         });
@@ -15808,14 +15809,14 @@ export function issueRoutes(
           tx as unknown as Db,
         );
           if (!parkedForManagerReview && actor.actorType === "user" && issue.assigneeAgentId &&
-            issue.status !== "backlog" && !isClosedIssueStatus(issue.status)) await enqueueFastResponse(tx as unknown as Db, {
+            issue.status !== "inbox" && !isClosedIssueStatus(issue.status)) await enqueueFastResponse(tx as unknown as Db, {
             companyId: issue.companyId, issueId: issue.id, agentId: issue.assigneeAgentId, responsibleUserId: actor.actorId,
             sourceCommentId: saved.id, sourceKey: `comment:${saved.id}`, acceptedAt: new Date(saved.createdAt),
           });
           return saved;
         };
         comment ??= !parkedForManagerReview && actor.actorType === "user" && issue.assigneeAgentId &&
-          issue.status !== "backlog" && !isClosedIssueStatus(issue.status)
+          issue.status !== "inbox" && !isClosedIssueStatus(issue.status)
           ? await db.transaction(tx => addCommentAndReceipt(tx as unknown as Db))
           : await addCommentAndReceipt(db);
         await issueReferencesSvc.syncComment(comment.id);
@@ -15952,7 +15953,7 @@ export function issueRoutes(
           actor,
           source: "issue.comment",
         });
-        if (issue.status === "in_review" && expiredInteractions.length > 0) {
+        if (issue.status === "ready_for_review" && expiredInteractions.length > 0) {
           const reviewAttention = await svc
             .listReviewAttention(issue.companyId, [issue])
             .then((map) => map.get(issue.id));
@@ -15985,17 +15986,17 @@ export function issueRoutes(
         issue.assigneeAgentId !== existing.assigneeAgentId ||
         issue.assigneeUserId !== existing.assigneeUserId;
       const statusChangedFromBacklog =
-        existing.status === "backlog" &&
-        issue.status !== "backlog" &&
+        existing.status === "inbox" &&
+        issue.status !== "inbox" &&
         req.body.status !== undefined;
       const statusChangedFromClosedToTodo =
         isClosedIssueStatus(existing.status) &&
-        issue.status === "todo" &&
+        issue.status === "up_next" &&
         req.body.status !== undefined;
       const userResumedFromReviewToTodo =
         actor.actorType === "user" &&
-        existing.status === "in_review" &&
-        issue.status === "todo" &&
+        existing.status === "ready_for_review" &&
+        issue.status === "up_next" &&
         req.body.status !== undefined;
       const previousExecutionState = parseIssueExecutionState(
         existing.executionState,
@@ -16097,7 +16098,7 @@ export function issueRoutes(
         } else if (
           assigneeChanged &&
           issue.assigneeAgentId &&
-          issue.status !== "backlog" &&
+          issue.status !== "inbox" &&
           // Restoring an assignee on completed work is not a reopen request.
           // Explicit reopen/resume transitions are already reflected in issue.status.
           !isClosedIssueStatus(issue.status)
@@ -16175,7 +16176,7 @@ export function issueRoutes(
             (actorIsAgent && actor.actorId === assigneeId) ||
             commentIsFromAssigneeRun;
           // Re-derive closed-ness from the post-update issue so a status change
-          // like in_progress -> done with a closure comment does not enqueue a
+          // like in_progress -> complete with a closure comment does not enqueue a
           // stale issue_commented wake for an already-completed issue.
           // A completed prior run may explicitly resume, but the run that still
           // owns this issue is already executing the comment's work.
@@ -16186,7 +16187,7 @@ export function issueRoutes(
               resumeRequested: resumeRequested === true,
               commentCreatedByRunId: comment.createdByRunId,
               issueAtCommentStart: existing,
-              humanFollowUpOnDoneIssue: actor.actorType === "user" && existing.status === "done",
+              humanFollowUpOnDoneIssue: actor.actorType === "user" && existing.status === "complete",
               reopened,
               currentStatus: issue.status,
             });
@@ -16251,7 +16252,7 @@ export function issueRoutes(
         }
 
         const becameDone =
-          existing.status !== "done" && issue.status === "done";
+          existing.status !== "complete" && issue.status === "complete";
         if (becameDone && !rootCompletionRequested) {
           const dependents = await svc.listWakeableBlockedDependents(issue.id);
           for (const dependent of dependents) {
@@ -16351,8 +16352,8 @@ export function issueRoutes(
         }
 
         const becameTerminal =
-          !["done", "cancelled"].includes(existing.status) &&
-          ["done", "cancelled"].includes(issue.status);
+          !["complete", "cancelled"].includes(existing.status) &&
+          ["complete", "cancelled"].includes(issue.status);
         if (becameTerminal) {
           const expiredInteractions = await issueThreadInteractionService(
             db,
@@ -16535,9 +16536,9 @@ export function issueRoutes(
       if (!issue) return;
       const managed = await getManagedTaskParent(db, issue);
       const expectedStatuses = managed
-        ? (req.body.expectedStatuses as string[]).filter(status => status !== "in_review")
+        ? (req.body.expectedStatuses as string[]).filter(status => status !== "ready_for_review")
         : req.body.expectedStatuses;
-      if (managed && issue.status === "in_review") {
+      if (managed && issue.status === "ready_for_review") {
         throw conflict("Return the Worker result through manager-review before checking out this task.");
       }
 
@@ -18812,7 +18813,7 @@ export function issueRoutes(
       const issue = await svc.create(companyId, {
         title: `Chat with ${agent.name}`, assigneeAgentId: agent.id,
         conversationAgentId: agent.id, conversationUserId: req.actor.userId,
-        conversationState: "waiting", status: "in_review", createdByUserId: req.actor.userId,
+        conversationState: "waiting", status: "ready_for_review", createdByUserId: req.actor.userId,
       });
       await logActivity(db, { companyId, actorType: "user", actorId: req.actor.userId,
         action: "issue.conversation_opened", entityType: "issue", entityId: issue.id,
@@ -18917,7 +18918,7 @@ export function issueRoutes(
       const reopenRequested = req.body.reopen === true;
       const resumeRequested = req.body.resume === true;
       const interruptRequested = req.body.interrupt === true;
-      const parkedForManagerReview = issue.status === "in_review" && Boolean(
+      const parkedForManagerReview = issue.status === "ready_for_review" && Boolean(
         await getManagedTaskParent(db, issue) && await getCurrentManagerTaskSubmission(db, issue),
       );
       if (parkedForManagerReview && (reopenRequested || resumeRequested || interruptRequested)) {
@@ -19027,7 +19028,7 @@ export function issueRoutes(
           childId && childId !== issue.id) {
           const child = await svc.getById(childId);
           if (child?.companyId === issue.companyId && child.parentId === issue.id &&
-            child.assigneeAgentId === actor.agentId && child.status === "done") {
+            child.assigneeAgentId === actor.agentId && child.status === "complete") {
             throw unprocessable("Keep the result on the child task. Its completion already notifies the parent.");
           }
         }
@@ -19101,7 +19102,7 @@ export function issueRoutes(
         scheduledRetrySupersededByComment =
           shouldResumeInProgressScheduledRetry &&
           issue.status === "in_progress";
-        const reopenedIssue = await svc.update(id, { status: "todo" });
+        const reopenedIssue = await svc.update(id, { status: "up_next" });
         if (!reopenedIssue) {
           res.status(404).json({ error: "Issue not found" });
           return;
@@ -19121,7 +19122,7 @@ export function issueRoutes(
           entityType: "issue",
           entityId: currentIssue.id,
           details: {
-            status: "todo",
+            status: "up_next",
             ...(reopened
               ? { reopened: true, reopenedFrom: reopenFromStatus }
               : {}),
@@ -19192,7 +19193,7 @@ export function issueRoutes(
         currentIssue.executionPolicy ?? null,
       );
       const shouldAutoApproveReviewComment =
-        currentIssue.status === "in_review" &&
+        currentIssue.status === "ready_for_review" &&
         currentExecutionState?.status === "pending" &&
         actorMatchesExecutionParticipant(
           actor,
@@ -19211,7 +19212,7 @@ export function issueRoutes(
         const transition = applyIssueExecutionPolicyTransition({
           issue: currentIssue,
           policy: currentExecutionPolicy,
-          requestedStatus: "done",
+          requestedStatus: "complete",
           requestedAssigneePatch: {},
           actor: {
             agentId: actor.agentId ?? null,
@@ -19239,7 +19240,7 @@ export function issueRoutes(
           status:
             typeof transition.patch.status === "string"
               ? transition.patch.status
-              : "done",
+              : "complete",
           actorAgentId: actor.agentId ?? null,
           actorUserId: actor.actorType === "user" ? actor.actorId : null,
         };
@@ -19280,7 +19281,7 @@ export function issueRoutes(
               tx,
             );
             const updated =
-              actor.actorType === "user" && currentIssue.status !== "done"
+              actor.actorType === "user" && currentIssue.status !== "complete"
                 ? await svc.update(
                     id,
                     updatePatch,
@@ -19328,7 +19329,7 @@ export function issueRoutes(
         await flushIssuePostCommitActions(postCommitIssueActions);
         comment = txResult.comment;
         currentIssue = txResult.issue;
-        // Mirror the normal status-change audit trail: every other in_review -> done path
+        // Mirror the normal status-change audit trail: every other ready_for_review -> complete path
         // emits an `issue.updated` activity, so emit one here too for the auto-approval path.
         if (issueBeforeCommentDecision.status !== currentIssue.status) {
           await logActivity(db, {
@@ -19386,10 +19387,10 @@ export function issueRoutes(
             dbOrTx,
           );
         const needsFastResponse = !parkedForManagerReview && actor.actorType === "user" &&
-          currentIssue.assigneeAgentId && currentIssue.status !== "backlog" && !isClosedIssueStatus(currentIssue.status);
+          currentIssue.assigneeAgentId && currentIssue.status !== "inbox" && !isClosedIssueStatus(currentIssue.status);
         comment = needsFastResponse ? await db.transaction(async tx => {
           const saved = await add(tx as unknown as Db);
-          if (actor.actorType === "user" && currentIssue.assigneeAgentId && !["done", "cancelled", "backlog"].includes(currentIssue.status)) {
+          if (actor.actorType === "user" && currentIssue.assigneeAgentId && !["complete", "cancelled", "inbox"].includes(currentIssue.status)) {
             await enqueueFastResponse(tx as unknown as Db, { companyId: currentIssue.companyId, issueId: currentIssue.id, agentId: currentIssue.assigneeAgentId,
               responsibleUserId: actor.actorId, sourceCommentId: saved.id, sourceKey: `comment:${saved.id}`, acceptedAt: new Date(saved.createdAt) });
             fastResponseEnqueued = true;
@@ -19399,7 +19400,7 @@ export function issueRoutes(
       }
 
       if (!parkedForManagerReview && !fastResponseEnqueued && actor.actorType === "user" &&
-        currentIssue.assigneeAgentId && currentIssue.status !== "backlog" && !isClosedIssueStatus(currentIssue.status)) {
+        currentIssue.assigneeAgentId && currentIssue.status !== "inbox" && !isClosedIssueStatus(currentIssue.status)) {
         await db.transaction(tx => enqueueFastResponse(tx as unknown as Db, { companyId: currentIssue.companyId, issueId: currentIssue.id, agentId: currentIssue.assigneeAgentId,
           responsibleUserId: actor.actorId, sourceCommentId: comment.id, sourceKey: `comment:${comment.id}`, acceptedAt: new Date(comment.createdAt) }))
           .catch(() => logger.warn({ issueId: currentIssue.id }, "fast response admission unavailable"));
@@ -19544,7 +19545,7 @@ export function issueRoutes(
       });
       let lostReviewPathRef: string | null = null;
       if (
-        currentIssue.status === "in_review" &&
+        currentIssue.status === "ready_for_review" &&
         expiredInteractions.length > 0
       ) {
         const reviewAttention = await svc
@@ -19576,7 +19577,7 @@ export function issueRoutes(
         blockedToTodoRecovery:
           reopened &&
           reopenFromStatus === "blocked" &&
-          currentIssue.status === "todo",
+          currentIssue.status === "up_next",
       });
 
       // Merge all wakeups from this comment into one enqueue per agent to avoid duplicate runs.
@@ -19681,7 +19682,7 @@ export function issueRoutes(
           (actorIsAgent && actor.actorId === assigneeId) ||
           commentIsFromAssigneeRun;
         // Re-derive closed-ness from the post-mutation issue so the auto-approval
-        // transition (in_review -> done) suppresses a stale `issue_commented` wake
+        // transition (ready_for_review -> complete) suppresses a stale `issue_commented` wake
         // to the returnAssignee for an already-completed issue.
         // An explicit resume from the run that still owns this issue is redundant;
         // explicit resume from a completed prior run remains a valid new turn.
@@ -19691,7 +19692,7 @@ export function issueRoutes(
           resumeRequested: resumeRequested === true,
           commentCreatedByRunId: comment.createdByRunId,
           issueAtCommentStart: issue,
-          humanFollowUpOnDoneIssue: actor.actorType === "user" && issue.status === "done",
+          humanFollowUpOnDoneIssue: actor.actorType === "user" && issue.status === "complete",
           reopened,
           currentStatus: wakeIssueSnapshot.status,
         });
@@ -19775,8 +19776,8 @@ export function issueRoutes(
         }
 
         const becameDone =
-          issueBeforeCommentDecision.status !== "done" &&
-          currentIssue.status === "done";
+          issueBeforeCommentDecision.status !== "complete" &&
+          currentIssue.status === "complete";
         if (becameDone) {
           const dependents = await svc.listWakeableBlockedDependents(
             currentIssue.id,
@@ -19793,8 +19794,8 @@ export function issueRoutes(
         }
 
         const becameTerminal =
-          !["done", "cancelled"].includes(issueBeforeCommentDecision.status) &&
-          ["done", "cancelled"].includes(currentIssue.status);
+          !["complete", "cancelled"].includes(issueBeforeCommentDecision.status) &&
+          ["complete", "cancelled"].includes(currentIssue.status);
         if (becameTerminal) {
           const expiredInteractions = await issueThreadInteractionService(
             db,
@@ -19990,7 +19991,7 @@ export function issueRoutes(
       }
 
       // saveIssueVote has committed the export and notified its worker.
-      // Return the saved vote without waiting for an upload or backlog.
+      // Return the saved vote without waiting for an upload or inbox.
       res.status(201).json(result.vote);
     },
   );

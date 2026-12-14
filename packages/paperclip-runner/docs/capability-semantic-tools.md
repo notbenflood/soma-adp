@@ -107,7 +107,7 @@ stable `idempotencyKey`. It requires `delegation:tasks:assign` and production
 documents, dependencies, scope, priority, and history.
 
 The old execution and any live goal must stop before ownership changes. Active
-work returns to todo; backlog and blocked work retain their status and are not
+work returns to up_next; inbox and blocked work retain their status and are not
 started. An audited reassignment stop does not create a recovery blocker or
 retry the outgoing run when it ends without a semantic completion result.
 Assignment changes advance the observed version, including ordinary

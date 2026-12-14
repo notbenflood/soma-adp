@@ -29,7 +29,7 @@ function makeIssue(overrides: Partial<Issue> = {}): Issue {
     parentId: null,
     title: "Issue title",
     description: null,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     reviewPolicy: null,
     assigneeAgentId: null,

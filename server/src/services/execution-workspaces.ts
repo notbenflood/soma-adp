@@ -109,9 +109,9 @@ type WorkspaceRuntimeServiceRow = typeof workspaceRuntimeServices.$inferSelect;
 type RuntimeServiceReadDb = Pick<Db, "select">;
 type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 const execFileAsync = promisify(execFile);
-const TERMINAL_ISSUE_STATUSES = new Set(["done", "cancelled"]);
+const TERMINAL_ISSUE_STATUSES = new Set(["complete", "cancelled"]);
 
-// Return the timestamp when an issue became terminal. A `done` issue uses
+// Return the timestamp when an issue became terminal. A `complete` issue uses
 // `completedAt`. A `cancelled` issue uses `cancelledAt`. The reaper cooldown
 // measures the age of the terminal transition from this timestamp. Fall back to
 // `updatedAt` when the terminal timestamp is null, so an old issue that lacks a
@@ -123,7 +123,7 @@ function issueTerminalTimestamp(issue: {
   cancelledAt: Date | null;
   updatedAt: Date;
 }): Date | null {
-  if (issue.status === "done") return issue.completedAt ?? issue.updatedAt;
+  if (issue.status === "complete") return issue.completedAt ?? issue.updatedAt;
   if (issue.status === "cancelled") return issue.cancelledAt ?? issue.updatedAt;
   return null;
 }
@@ -450,7 +450,7 @@ function quarantineRestoreRequestedSourceStatus(input: {
   assigneeAgentId: string | null;
   assigneeUserId: string | null;
   executionState: unknown;
-}): "todo" | undefined {
+}): "up_next" | undefined {
   const state = parseIssueExecutionState(input.executionState);
   if (
     state?.status === "pending" &&
@@ -458,7 +458,7 @@ function quarantineRestoreRequestedSourceStatus(input: {
   ) {
     return undefined;
   }
-  return "todo";
+  return "up_next";
 }
 
 function readDesiredState(value: unknown): WorkspaceRuntimeDesiredState | null {
@@ -2131,7 +2131,7 @@ export function executionWorkspaceService(db: Db, opts: ExecutionWorkspaceServic
       )
       SELECT (
         EXISTS (SELECT 1 FROM issue_tree)
-        AND NOT EXISTS (SELECT 1 FROM issue_tree WHERE status NOT IN ('done', 'cancelled'))
+        AND NOT EXISTS (SELECT 1 FROM issue_tree WHERE status NOT IN ('complete', 'cancelled'))
         AND NOT EXISTS (
           SELECT 1
           FROM ${issues} linked_issue
@@ -2500,7 +2500,7 @@ export function executionWorkspaceService(db: Db, opts: ExecutionWorkspaceServic
     }
     if (filters?.selectableForTask) conditions.push(taskWorkspaceSelectableCondition());
     if (filters?.reuseEligible) {
-      conditions.push(inArray(executionWorkspaces.status, ["active", "idle", "in_review"]));
+      conditions.push(inArray(executionWorkspaces.status, ["active", "idle", "ready_for_review"]));
       conditions.push(isNull(executionWorkspaces.closedAt));
       conditions.push(inArray(executionWorkspaces.mode, ["isolated_workspace", "operator_branch", "adapter_managed", "cloud_sandbox"]));
     }
@@ -3240,7 +3240,7 @@ export function executionWorkspaceService(db: Db, opts: ExecutionWorkspaceServic
       if (options.compact !== false) await purgeDeferredCompactionTrash(signal);
       const baseCandidateFilter = and(
         sql<boolean>`${executionWorkspaces.sourceIssueId} IS NOT NULL`,
-        or(and(inArray(executionWorkspaces.status, ["active", "idle", "in_review"]), isNull(executionWorkspaces.closedAt)),
+        or(and(inArray(executionWorkspaces.status, ["active", "idle", "ready_for_review"]), isNull(executionWorkspaces.closedAt)),
           and(eq(executionWorkspaces.providerType, "plugin"), inArray(executionWorkspaces.status, ["archived", "cleanup_failed"]),
             sql`(${executionWorkspaces.metadata}->>'workspaceProviderRemoved') IS DISTINCT FROM 'true'`),
           opts.gitCacheExpirationEnabled ? and(inArray(executionWorkspaces.status, ["archived", "cleanup_failed"]),
@@ -3601,7 +3601,7 @@ export function executionWorkspaceService(db: Db, opts: ExecutionWorkspaceServic
             .where(and(
               eq(executionWorkspaces.id, workspace.id),
               eq(executionWorkspaces.companyId, workspace.companyId),
-              inArray(executionWorkspaces.status, ["active", "idle", "in_review"]),
+              inArray(executionWorkspaces.status, ["active", "idle", "ready_for_review"]),
               isNull(executionWorkspaces.closedAt),
               sql<boolean>`(${executionWorkspaces.metadata} ->> ${EXECUTION_WORKSPACE_REOPEN_PENDING_METADATA_KEY}) IS DISTINCT FROM 'true'`,
               sql<boolean>`EXISTS (
@@ -3609,7 +3609,7 @@ export function executionWorkspaceService(db: Db, opts: ExecutionWorkspaceServic
                 FROM ${issues} source_issue
                 WHERE source_issue.company_id = ${workspace.companyId}
                   AND source_issue.id = ${workspace.sourceIssueId}
-                  AND source_issue.status IN ('done', 'cancelled')
+                  AND source_issue.status IN ('complete', 'cancelled')
               )`,
               sql<boolean>`NOT EXISTS (
                 SELECT 1
@@ -3637,7 +3637,7 @@ export function executionWorkspaceService(db: Db, opts: ExecutionWorkspaceServic
                   JOIN issue_tree parent ON child.parent_id = parent.id
                   WHERE child.company_id = ${workspace.companyId}
                 )
-                SELECT 1 FROM issue_tree WHERE status NOT IN ('done', 'cancelled')
+                SELECT 1 FROM issue_tree WHERE status NOT IN ('complete', 'cancelled')
               )`,
               // Re-check the cooldown under the lifecycle lock. This predicate
               // matches the loop check above: block the archive when any issue in
@@ -3660,7 +3660,7 @@ export function executionWorkspaceService(db: Db, opts: ExecutionWorkspaceServic
                 SELECT 1 FROM cooldown_tree
                 WHERE COALESCE(
                   CASE
-                    WHEN status = 'done' THEN completed_at
+                    WHEN status = 'complete' THEN completed_at
                     WHEN status = 'cancelled' THEN cancelled_at
                   END,
                   updated_at

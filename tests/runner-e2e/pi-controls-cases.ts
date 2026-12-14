@@ -4,7 +4,7 @@ export const piControlTasks: readonly RunnerTaskFixture[] = ["pending-permission
   id, label: id === "pending-permission-stop" ? "Stop Pi while permission is unanswered" : "Steer Pi through a pending native write",
   groups: [], workMode: "standard", flow: "pi_controls", expectedRunCount: 1,
   attemptTimeoutMs: { local: 300_000, daytona: 300_000 }, turnTimeoutMs: 120_000,
-  expectedTerminalState: id === "pending-permission-stop" ? { issue: "in_progress", run: "cancelled" } : { issue: "done", run: "succeeded" },
+  expectedTerminalState: id === "pending-permission-stop" ? { issue: "in_progress", run: "cancelled" } : { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Pi ${id} ${nonce}`,
   buildVisibleMarker: nonce => `PI-CONTROL-${nonce}`,
   buildPrompt: () => [

@@ -70,7 +70,7 @@ describe("remote restart lifecycle evidence", () => {
     const { evidence } = fixture();
     const replacement = { ...evidence.final.run, id: "replacement", runnerInstanceId: "replacement-runner" };
     evidence.final.run = replacement;
-    const checks = storyLifecycleChecks({ issues: [{ id: "task", companyId: "company", title: "task", status: "done" }],
+    const checks = storyLifecycleChecks({ issues: [{ id: "task", companyId: "company", title: "task", status: "complete" }],
       runs: [replacement], parentId: "task", leadId: "lead", requireRemoteRestart: true, remoteRestart: evidence,
     } as Parameters<typeof storyLifecycleChecks>[0]);
     expect(checks.every(check => check.passed)).toBe(false);
@@ -79,7 +79,7 @@ describe("remote restart lifecycle evidence", () => {
   it("does not accept a terminal native result without its workspace finalization receipt", () => {
     const { evidence } = fixture();
     evidence.final.operations = [];
-    const checks = storyLifecycleChecks({ issues: [{ id: "task", companyId: "company", title: "task", status: "done" }],
+    const checks = storyLifecycleChecks({ issues: [{ id: "task", companyId: "company", title: "task", status: "complete" }],
       runs: [evidence.final.run], parentId: "task", leadId: "lead", requireRemoteRestart: true, remoteRestart: evidence,
     } as Parameters<typeof storyLifecycleChecks>[0]);
     expect(checks.every(check => check.passed)).toBe(false);
@@ -87,7 +87,7 @@ describe("remote restart lifecycle evidence", () => {
 
   it("accepts the original live process and lease followed by committed native and workspace receipts", () => {
     const { evidence } = fixture();
-    expect(storyLifecycleChecks({ issues: [{ id: "task", companyId: "company", title: "task", status: "done" }],
+    expect(storyLifecycleChecks({ issues: [{ id: "task", companyId: "company", title: "task", status: "complete" }],
       runs: [evidence.final.run], parentId: "task", leadId: "lead", requireRemoteRestart: true, remoteRestart: evidence,
     }).every(check => check.passed)).toBe(true);
   });

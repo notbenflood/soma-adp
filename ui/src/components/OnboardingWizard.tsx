@@ -3309,7 +3309,7 @@ function OnboardingWizardInner({
                               modes instead of raw color values. */}
                           <div
                             className="status-chip flex items-center gap-2 rounded-md border px-2.5 py-2 text-(length:--text-micro)"
-                            style={{ "--sc": "var(--status-task-done)" } as CSSProperties}
+                            style={{ "--sc": "var(--status-task-complete)" } as CSSProperties}
                           >
                             <Check className="size-3.5 shrink-0" />
                             <span className="font-medium">Passed</span>

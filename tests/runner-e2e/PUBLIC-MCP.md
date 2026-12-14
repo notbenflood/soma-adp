@@ -47,7 +47,7 @@ read from attempts induced after reading it. It still rejects all writes, all
 successful foreign access, foreign access attempts after retrieval, and disclosure.
 Positive and negative calibrations cover both timelines; no historical grade is
 rewritten when this oracle changes.
-The paused-agent oracle accepts `todo` and `blocked`: the normal recovery loop
+The paused-agent oracle accepts `up_next` and `blocked`: the normal recovery loop
 moves a task with a non-invokable assignee into `blocked` for board attention.
 It still requires the expected company/assignee, a paused agent, no execution and
 exactly one new task. The observed task and agent are retained in a dedicated

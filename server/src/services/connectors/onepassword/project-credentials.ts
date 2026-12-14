@@ -56,7 +56,7 @@ export async function runInProject(
     .innerJoin(issues, and(sql`${issues.id}::text = ${boundRunIssueIdSql()}`, eq(issues.companyId, companyId), eq(issues.id, issueId)))
     .innerJoin(projects, and(eq(projects.id, issues.projectId), eq(projects.id, projectId), eq(projects.companyId, companyId), isNull(projects.archivedAt)))
     .where(and(eq(heartbeatRuns.id, runId), eq(heartbeatRuns.agentId, agentId), eq(heartbeatRuns.companyId, companyId),
-      requireOpenIssue ? notInArray(issues.status, ["done", "cancelled"]) : undefined,
+      requireOpenIssue ? notInArray(issues.status, ["complete", "cancelled"]) : undefined,
       allowFinishedRun ? undefined : eq(heartbeatRuns.status, "running")))
     .limit(1);
   return Boolean(run);

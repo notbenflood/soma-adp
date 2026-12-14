@@ -179,7 +179,7 @@ describeEmbeddedPostgres("workspace runtime service authz helper", () => {
       projectId,
       projectWorkspaceId,
       title: "Low-trust workspace",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: ceoAgentId,
     });
@@ -211,7 +211,7 @@ describeEmbeddedPostgres("workspace runtime service authz helper", () => {
       projectId,
       projectWorkspaceId,
       title: "Issue-scoped low-trust workspace",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: ceoAgentId,
       executionPolicy: {
@@ -302,7 +302,7 @@ describeEmbeddedPostgres("workspace runtime service authz helper", () => {
       projectId,
       projectWorkspaceId,
       title: "Use this workspace",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: agentId,
     });
@@ -370,7 +370,7 @@ describeEmbeddedPostgres("workspace runtime service authz helper", () => {
       projectWorkspaceId,
       executionWorkspaceId,
       title: "Assigned issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: assignedAgentId,
     });
@@ -402,7 +402,7 @@ describeEmbeddedPostgres("workspace runtime service authz helper", () => {
       projectId,
       projectWorkspaceId,
       title: "Completed issue",
-      status: "done",
+      status: "complete",
       priority: "medium",
       assigneeAgentId: agentId,
     });

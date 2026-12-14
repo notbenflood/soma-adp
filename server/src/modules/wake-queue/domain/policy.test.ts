@@ -49,8 +49,8 @@ describe("decidePreDrain", () => {
       expected: { kind: "released" },
     },
     {
-      name: "blocked: a workspace-validation failure on an eligible todo issue",
-      facts: { ...basePreDrainFacts, isWorkspaceValidationFailedRun: true, issueStatus: "todo" },
+      name: "blocked: a workspace-validation failure on an eligible up_next issue",
+      facts: { ...basePreDrainFacts, isWorkspaceValidationFailedRun: true, issueStatus: "up_next" },
       expected: { kind: "blocked", noticeKind: "workspace_validation" },
     },
     {
@@ -59,8 +59,8 @@ describe("decidePreDrain", () => {
       expected: { kind: "blocked", noticeKind: "configuration_incomplete" },
     },
     {
-      name: "proceed: a workspace-validation failure on an issue that is not todo or in_progress",
-      facts: { ...basePreDrainFacts, isWorkspaceValidationFailedRun: true, issueStatus: "in_review" },
+      name: "proceed: a workspace-validation failure on an issue that is not up_next or in_progress",
+      facts: { ...basePreDrainFacts, isWorkspaceValidationFailedRun: true, issueStatus: "ready_for_review" },
       expected: { kind: "proceed" },
     },
     {
@@ -68,7 +68,7 @@ describe("decidePreDrain", () => {
       facts: {
         ...basePreDrainFacts,
         isWorkspaceValidationFailedRun: true,
-        issueStatus: "todo",
+        issueStatus: "up_next",
         hasAssigneeUser: true,
       },
       expected: { kind: "proceed" },
@@ -78,7 +78,7 @@ describe("decidePreDrain", () => {
       facts: {
         ...basePreDrainFacts,
         isWorkspaceValidationFailedRun: true,
-        issueStatus: "todo",
+        issueStatus: "up_next",
         assigneeAgentMatchesRunAgent: false,
       },
       expected: { kind: "proceed" },
@@ -103,7 +103,7 @@ describe("decidePreDrain", () => {
       facts: {
         ...basePreDrainFacts,
         isWorkspaceValidationFailedRun: true,
-        issueStatus: "todo",
+        issueStatus: "up_next",
         // If reconciliation were checked first, this would force a "released"
         // outcome; the expected "blocked" here proves the blocked-notice
         // check, evaluated first, decides the outcome.
@@ -116,7 +116,7 @@ describe("decidePreDrain", () => {
       facts: {
         ...basePreDrainFacts,
         isConfigurationIncompleteFailedRun: true,
-        issueStatus: "todo",
+        issueStatus: "up_next",
         // If the cancellation check were checked first, this would force a
         // "released" outcome; the expected "blocked" here proves the
         // blocked-notice check, evaluated first, decides the outcome.
@@ -491,8 +491,8 @@ describe("deriveImmediateRecoveryContextLabels", () => {
     expected: ImmediateRecoveryContextLabels;
   }> = [
     {
-      name: "todo: the issue lost its assignment",
-      issueStatus: "todo",
+      name: "up_next: the issue lost its assignment",
+      issueStatus: "up_next",
       expected: {
         retryReason: "assignment_recovery",
         recoveryReason: "issue_assignment_recovery",
@@ -500,7 +500,7 @@ describe("deriveImmediateRecoveryContextLabels", () => {
       },
     },
     {
-      name: "not todo: an in_progress issue is a stalled continuation",
+      name: "not up_next: an in_progress issue is a stalled continuation",
       issueStatus: "in_progress",
       expected: {
         retryReason: "issue_continuation_needed",
@@ -509,8 +509,8 @@ describe("deriveImmediateRecoveryContextLabels", () => {
       },
     },
     {
-      name: "not todo: any other status also derives the stalled-continuation labels",
-      issueStatus: "in_review",
+      name: "not up_next: any other status also derives the stalled-continuation labels",
+      issueStatus: "ready_for_review",
       expected: {
         retryReason: "issue_continuation_needed",
         recoveryReason: "issue_continuation_needed",

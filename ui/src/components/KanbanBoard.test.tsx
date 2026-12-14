@@ -92,7 +92,7 @@ function renderBoard(
       root.render(
         <KanbanBoard
           agents={[{ id: "agent-1", name: "Codex" }]}
-          liveIssueIds={new Set(["issue-todo-1"])}
+          liveIssueIds={new Set(["issue-up_next-1"])}
           onUpdateIssue={vi.fn()}
           {...nextProps}
         />,
@@ -122,7 +122,7 @@ describe("KanbanBoard", () => {
 
   it("limits visible cards and reveals more cards per column", () => {
     const { container } = renderBoard({
-      issues: createIssues(60, "todo"),
+      issues: createIssues(60, "up_next"),
       compactCards: true,
       initialVisibleCount: 50,
       revealIncrement: 50,
@@ -147,7 +147,7 @@ describe("KanbanBoard", () => {
   });
 
   it("resets visible counts when the column page size changes", () => {
-    const issues = createIssues(60, "todo");
+    const issues = createIssues(60, "up_next");
     const { container, render } = renderBoard({
       issues,
       initialVisibleCount: 50,
@@ -179,22 +179,22 @@ describe("KanbanBoard", () => {
 
   it("renders collapsed statuses as rails without cards", () => {
     const { container } = renderBoard({
-      issues: createIssues(3, "done"),
-      collapsedStatuses: ["done"],
+      issues: createIssues(3, "complete"),
+      collapsedStatuses: ["complete"],
     });
 
-    expect(container.textContent).toContain("Done");
+    expect(container.textContent).toContain("Complete");
     expect(container.textContent).toContain("3");
     expect(container.textContent).not.toContain("Issue 1");
   });
 
   it("gives every column a status-hued tone", () => {
-    expect(getKanbanColumnTone("backlog").body).toContain("bg-muted/30");
-    expect(getKanbanColumnTone("todo").body).toContain("amber");
+    expect(getKanbanColumnTone("inbox").body).toContain("bg-muted/30");
+    expect(getKanbanColumnTone("up_next").body).toContain("amber");
     expect(getKanbanColumnTone("in_progress").body).toContain("blue");
-    expect(getKanbanColumnTone("in_review").body).toContain("violet");
+    expect(getKanbanColumnTone("ready_for_review").body).toContain("violet");
     expect(getKanbanColumnTone("blocked").body).toContain("red");
-    expect(getKanbanColumnTone("done").body).toContain("green");
+    expect(getKanbanColumnTone("complete").body).toContain("green");
     expect(getKanbanColumnTone("cancelled").body).toContain("bg-muted/25");
     expect(getKanbanColumnTone("cancelled").card).toContain("opacity-80");
   });
@@ -212,7 +212,7 @@ describe("KanbanBoard", () => {
 
   it("keeps core issue signals in compact cards", () => {
     const { container } = renderBoard({
-      issues: createIssues(1, "todo"),
+      issues: createIssues(1, "up_next"),
       compactCards: true,
     });
 
@@ -224,11 +224,11 @@ describe("KanbanBoard", () => {
 
   it("resolves drop targets from status rails and cards", () => {
     const issues = [
-      createIssue(1, "todo"),
+      createIssue(1, "up_next"),
       createIssue(2, "blocked"),
     ];
 
-    expect(resolveKanbanTargetStatus("done", issues)).toBe("done");
+    expect(resolveKanbanTargetStatus("complete", issues)).toBe("complete");
     expect(resolveKanbanTargetStatus("issue-blocked-2", issues)).toBe("blocked");
     expect(resolveKanbanTargetStatus("missing", issues)).toBeNull();
   });

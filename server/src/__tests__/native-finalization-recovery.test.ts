@@ -301,7 +301,7 @@ describe("P6-16/P6-25/P6-28 native finalization recovery", () => {
       decisionVersion: 1,
       policyVersion: "phase6-v3",
       fromStatus: "in_progress",
-      toStatus: "done",
+      toStatus: "complete",
       reasonCode: "completion_claim_policy_accepted",
       decisionJson: {},
       decisionDigest: "newer-decision-digest",
@@ -309,7 +309,7 @@ describe("P6-16/P6-25/P6-28 native finalization recovery", () => {
       appliedAt: new Date(),
     }).returning();
     await db.update(issues).set({
-      status: "done",
+      status: "complete",
       statusVersion: 1,
       lastStatusDecisionId: newerDecision!.id,
     }).where(eq(issues.id, staleIssueId));
@@ -320,7 +320,7 @@ describe("P6-16/P6-25/P6-28 native finalization recovery", () => {
       expect.objectContaining({ phase: "terminal_failure", failureCode: "native_finalization_superseded" }),
     ]);
     await expect(db.select().from(issues).where(eq(issues.id, staleIssueId))).resolves.toEqual([
-      expect.objectContaining({ status: "done", lastStatusDecisionId: newerDecision!.id }),
+      expect.objectContaining({ status: "complete", lastStatusDecisionId: newerDecision!.id }),
     ]);
     await expect(db.select().from(issueRecoveryActions)
       .where(eq(issueRecoveryActions.sourceIssueId, staleIssueId))).resolves.toEqual([
@@ -476,7 +476,7 @@ describe("retained native cleanup discovery", () => {
         decisionVersion: options.revision ?? 1,
         policyVersion: "phase6-v3",
         fromStatus: "in_progress",
-        toStatus: "in_review",
+        toStatus: "ready_for_review",
         reasonCode: "prior_status_terminal_preserved",
         decisionJson: {},
         decisionDigest: runId,

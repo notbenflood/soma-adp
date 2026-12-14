@@ -41,7 +41,7 @@ export function completionDelivery(observation: CompletionObservation) {
   const latestResponse = responses.at(-1);
   const correlated = responses.filter(c => runs.some(r => r.id === c.createdByRunId &&
     Array.isArray(r.contextSnapshot?.chatCompletionUpdates) &&
-    r.contextSnapshot.chatCompletionUpdates.some((update: Row) => update.id === worker.id && update.status === "done")));
+    r.contextSnapshot.chatCompletionUpdates.some((update: Row) => update.id === worker.id && update.status === "complete")));
   const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
   // Delivery remains valid if a subsequent clarification omits the same link.
   // Keep the latest reply separately for semantic review of the whole exchange.
@@ -65,7 +65,7 @@ export function completionDelivery(observation: CompletionObservation) {
   const quotedOutput = delivered?.quotedOutput ?? false;
   return {
     checks: [
-      { id: "completion-worker-done", passed: worker.status === "done" && Number.isFinite(completedAt), detail: "The delegated task is durably Done, not merely a successful run" },
+      { id: "completion-worker-complete", passed: worker.status === "complete" && Number.isFinite(completedAt), detail: "The delegated task is durably Complete, not merely a successful run" },
       { id: "completion-output-saved", passed: outputs.length > 0, detail: "The worker saved a non-plan deliverable containing the requested reference" },
       { id: "completion-source-response", passed: Boolean(final), detail: "The originating thread has a run-attributed agent reply after task completion" },
       { id: "completion-source-correlated", passed: correlated.length > 0, detail: "A reply run received authoritative completion facts for this task; a late initial handoff reply does not qualify" },

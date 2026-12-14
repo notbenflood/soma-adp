@@ -201,7 +201,7 @@ export function isOpenRouterDeepSeekHelloTerminalVariance(
     observation.suiteId === "openrouter-model-breadth" &&
     observation.profileId === "openrouter-deepseek-deepseek-v4-flash-0731" &&
     observation.taskId === "hello-complete" &&
-    observation.issueStatus === "done" &&
+    observation.issueStatus === "complete" &&
     observation.runStatuses.length === 1 &&
     observation.runStatuses[0] === "succeeded" &&
     observation.semanticSummary === observation.expectedMarker &&

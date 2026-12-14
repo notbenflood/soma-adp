@@ -200,13 +200,13 @@ describeEmbeddedPostgres("issue queued-comment routes", () => {
     // the service after the run lost its authority. Recovery may have released
     // checkout and changed the task to Blocked in the meantime.
     await db.update(issues).set({ status: "blocked", executionRunId: null }).where(eq(issues.id, seeded.issueId));
-    await expect(issueService(db).update(seeded.issueId, { status: "done",
+    await expect(issueService(db).update(seeded.issueId, { status: "complete",
       actorAgentId: seeded.agentId, actorRunId: seeded.runId,
     })).rejects.toMatchObject({ status: 403, details: { code: "agent_run_cancelled" } });
     expect((await db.select().from(issues).where(eq(issues.id, seeded.issueId)))[0].status).toBe("blocked");
     // A board disposition remains authoritative.
-    expect(await issueService(db).update(seeded.issueId, { status: "done", actorUserId: "queue-owner" }))
-      .toMatchObject({ status: "done" });
+    expect(await issueService(db).update(seeded.issueId, { status: "complete", actorUserId: "queue-owner" }))
+      .toMatchObject({ status: "complete" });
   });
 
   it("delivers a saved Grok interrupt exactly once after remote cleanup, including concurrent restart sweeps", async () => {
@@ -267,12 +267,12 @@ describeEmbeddedPostgres("issue queued-comment routes", () => {
     await db.update(heartbeatRuns).set({ status: "cancelled", errorCode: "issue_reassigned",
       resultJson: { reassignmentStopConfirmed: true, issueMutationStopId: stopId },
     }).where(eq(heartbeatRuns.id, seeded.runId));
-    const data = { status: "todo", actorAgentId: seeded.agentId, actorRunId: seeded.runId };
+    const data = { status: "up_next", actorAgentId: seeded.agentId, actorRunId: seeded.runId };
     await expect(issueService(db).update(seeded.issueId, { ...data, actorRunStopId: randomUUID() }))
       .rejects.toMatchObject({ status: 403, details: { code: "agent_run_cancelled" } });
     expect(await issueService(db).update(seeded.issueId, { ...data, actorRunStopId: stopId }))
-      .toMatchObject({ status: "todo" });
-    await expect(issueService(db).update(seeded.issueId, { ...data, status: "done" }))
+      .toMatchObject({ status: "up_next" });
+    await expect(issueService(db).update(seeded.issueId, { ...data, status: "complete" }))
       .rejects.toMatchObject({ status: 403, details: { code: "agent_run_cancelled" } });
   });
 
@@ -479,7 +479,7 @@ describeEmbeddedPostgres("issue queued-comment routes", () => {
     const seeded = await seedResponseQueue();
     if (beforeWake) await db.delete(agentWakeupRequests).where(eq(agentWakeupRequests.id, seeded.wakeId));
     const client = app(seeded.companyId, "queue-owner", { agentId: seeded.agentId, runId: seeded.runId });
-    const result = await request(client).patch(`/api/issues/${seeded.issueId}`).send({ status: "in_review", reviewInteractionId: seeded.interactionId });
+    const result = await request(client).patch(`/api/issues/${seeded.issueId}`).send({ status: "ready_for_review", reviewInteractionId: seeded.interactionId });
     expect(result.status, JSON.stringify(result.body)).toBe(200);
     const [task] = await db.select().from(issues).where(eq(issues.id, seeded.issueId));
     expect(task.assigneeAgentId).toBe(seeded.agentId);
@@ -567,7 +567,7 @@ describeEmbeddedPostgres("issue queued-comment routes", () => {
     // the route schema, before the queued-interaction conflict check would
     // even run, and the accepted proposal's run is never touched either way.
     await request(client).patch(`/api/issues/${seeded.issueId}`)
-      .send({ status: "in_review", assigneeAgentId: null, assigneeUserId: "queue-owner" }).expect(400);
+      .send({ status: "ready_for_review", assigneeAgentId: null, assigneeUserId: "queue-owner" }).expect(400);
     expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, seeded.runId)))[0].status).toBe("running");
   });
 

@@ -44,7 +44,7 @@ const completedRun: RoutineRunSummary = {
   failureReason: null, trigger: { id: "webhook-1", kind: "webhook", label: "Deployment completed" },
   linkedIssue: {
     id: "storybook-task", identifier: "PAP-123", title: "Verify the production deployment",
-    status: "done", priority: "medium", updatedAt: now,
+    status: "complete", priority: "medium", updatedAt: now,
   },
 };
 
@@ -64,8 +64,8 @@ export const baseRoutine: RoutineDetailData = {
 
 const executionIssues: Issue[] = [
   { title: "Verify production deployment v2.8.4", status: "in_progress", priority: "high" },
-  { title: "Verify staging deployment v2.8.4", status: "in_review", priority: "medium" },
-  { title: "Verify production deployment v2.8.3", status: "done", priority: "medium" },
+  { title: "Verify staging deployment v2.8.4", status: "ready_for_review", priority: "medium" },
+  { title: "Verify production deployment v2.8.3", status: "complete", priority: "medium" },
   { title: "Verify rollback health checks", status: "blocked", priority: "high" },
 ].map((entry, index) => ({
   ...storybookIssues[0], ...entry,

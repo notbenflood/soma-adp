@@ -15,7 +15,7 @@ export async function currentNativeWorkspaceRecoveryResult(db: Db, input: {
     || run.nativeIssueId !== issue.id || coordinator.issueId !== issue.id || coordinator.runId !== run.id
     || run.runtimeMode !== "native" || run.status !== "running"
     || !["result_accepted", "workspace_finalizing", "retryable_failure"].includes(coordinator.phase)
-    || !coordinator.resultId || ["done", "cancelled"].includes(issue.status)
+    || !coordinator.resultId || ["complete", "cancelled"].includes(issue.status)
     || issue.executionRunId !== run.id || (issue.checkoutRunId && issue.checkoutRunId !== run.id)) return null;
   if (issue.assigneeAgentId !== run.agentId && !await getNativeReviewAssignment(db, {
     companyId, issueId: issue.id, agentId: run.agentId,

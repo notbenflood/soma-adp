@@ -182,7 +182,7 @@ function makeIssue() {
   return {
     id: "11111111-1111-4111-8111-111111111111",
     companyId: "company-1",
-    status: "todo",
+    status: "up_next",
     assigneeAgentId: "22222222-2222-4222-8222-222222222222",
     assigneeUserId: null,
     createdByUserId: "local-board",
@@ -294,7 +294,7 @@ describe("issue activity event routes", () => {
         id,
         identifier: "PAP-10",
         title: "Blocker",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeAgentId: null,
         assigneeUserId: null,
@@ -418,7 +418,7 @@ describe("issue activity event routes", () => {
         "id": "11111111-1111-4111-8111-111111111111",
         "identifier": "PAP-580",
         "priority": "high",
-        "status": "todo",
+        "status": "up_next",
         "title": "Activity event issue",
         "updatedAt": "2026-07-30T12:01:00.000Z",
       }
@@ -434,7 +434,7 @@ describe("issue activity event routes", () => {
           id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           identifier: "PAP-10",
           title: "Old blocker",
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           assigneeAgentId: null,
           assigneeUserId: null,
@@ -448,7 +448,7 @@ describe("issue activity event routes", () => {
           id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
           identifier: "PAP-11",
           title: "New blocker",
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           assigneeAgentId: null,
           assigneeUserId: null,
@@ -609,7 +609,7 @@ describe("issue activity event routes", () => {
 
     const res = await request(await createApp(dbMock))
       .patch(`/api/issues/${issue.id}`)
-      .send({ status: "done" });
+      .send({ status: "complete" });
 
     expect(res.status).toBe(200);
     expect(mockTaskCompletion.assertAllowed).toHaveBeenCalled();
@@ -623,7 +623,7 @@ describe("issue activity event routes", () => {
             identifier: "PAP-580",
             sourceRunId: "run-1",
             correctiveRunId: "run-2",
-            resolvedByStatus: "done",
+            resolvedByStatus: "complete",
           }),
         }),
       );

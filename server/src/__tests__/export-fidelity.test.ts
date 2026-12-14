@@ -118,7 +118,7 @@ describeEmbeddedPostgres("export fidelity counts", () => {
   function issueRow(overrides: { id: string; companyId: string; identifier: string; monitorScheduledBy?: string }) {
     return {
       description: "",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       title: overrides.identifier,
       ...overrides,

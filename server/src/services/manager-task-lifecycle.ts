@@ -151,7 +151,7 @@ export async function getCurrentManagerTaskSubmission(
   db: Db,
   task: Pick<Task, "id" | "companyId" | "status" | "statusVersion" | "assigneeAgentId" | "parentId">,
 ) {
-  if (task.status !== "in_review" || !task.assigneeAgentId || !task.parentId) return null;
+  if (task.status !== "ready_for_review" || !task.assigneeAgentId || !task.parentId) return null;
   const [receipt] = await db.select().from(activityLog).where(and(
     eq(activityLog.companyId, task.companyId),
     eq(activityLog.entityType, "issue"),
@@ -189,7 +189,7 @@ export async function getManagerTaskInvestigationSource(db: Db, task: Task) {
   if (submission) return { submissionActivityId: submission.id, sourceRunId: submission.runId };
   const closingAction = task.status === "failed" ? managerTaskReviewActions.fail
     : task.status === "cancelled" ? managerTaskReviewActions.cancel
-    : task.status === "done" ? managerTaskReviewActions.accept : null;
+    : task.status === "complete" ? managerTaskReviewActions.accept : null;
   const [verdict] = closingAction ? await db.select({ details: activityLog.details }).from(activityLog).where(and(
     eq(activityLog.companyId, task.companyId),
     eq(activityLog.entityType, "issue"),

@@ -1341,7 +1341,7 @@ describe.each(["unchanged", "newer_active", "stale_idle"] as const)(
       expect(decisions).toEqual([
         expect.objectContaining({
           reasonCode: "completion_contract_satisfied",
-          toStatus: "done",
+          toStatus: "complete",
           applicationState: "applied",
         }),
       ]);
@@ -1360,7 +1360,7 @@ describe.each(["unchanged", "newer_active", "stale_idle"] as const)(
         db.select().from(issues).where(eq(issues.id, issueId)),
       ).resolves.toEqual([
         expect.objectContaining({
-          status: "done",
+          status: "complete",
           statusVersion: 1,
           lastStatusDecisionId: decisions[0]!.id,
           executionWorkspaceId: newerExecutionWorkspaceId,
@@ -1454,7 +1454,7 @@ describe.each(["unchanged", "newer_active", "stale_idle"] as const)(
       });
       const directExecute = legacyAdapterExecute.getMockImplementation()!;
       legacyAdapterExecute.mockImplementationOnce(async () => {
-        await db.update(issues).set({ status: "done" }).where(eq(issues.id, freshIssueId));
+        await db.update(issues).set({ status: "complete" }).where(eq(issues.id, freshIssueId));
         return directExecute();
       });
       const fresh = await heartbeat.wakeup(agentId, {

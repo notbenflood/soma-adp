@@ -126,7 +126,7 @@ describe("historical task questions", () => {
 
   it.each(["request_confirmation", "request_checkbox_confirmation"])("enforces the current issue review policy when dismissing a %s", async kind => {
     const f = await fixture();
-    await db.update(issues).set({ status: "in_review", reviewPolicy: "not_creator", createdByUserId: "original-author" })
+    await db.update(issues).set({ status: "ready_for_review", reviewPolicy: "not_creator", createdByUserId: "original-author" })
       .where(eq(issues.id, f.issueId));
     await db.update(issueThreadInteractions).set({ kind, createdByAgentId: null, createdByUserId: "review-requester",
       payload: kind === "request_confirmation"
@@ -135,7 +135,7 @@ describe("historical task questions", () => {
     }).where(eq(issueThreadInteractions.id, f.question.id));
     await db.insert(activityLog).values({ companyId: f.companyId, actorType: "user", actorId: "review-requester",
       action: "issue.updated", entityType: "issue", entityId: f.issueId,
-      details: { status: "in_review", _previous: { status: "in_progress" }, reviewInteractionId: f.question.id },
+      details: { status: "ready_for_review", _previous: { status: "in_progress" }, reviewInteractionId: f.question.id },
     });
     const service = issueThreadInteractionService(db);
     const staleTask = { id: f.issueId, companyId: f.companyId, status: "in_progress", reviewPolicy: "anyone" };
@@ -195,7 +195,7 @@ describe("historical task questions", () => {
       callerResultId: randomUUID() });
     await finalizeNativeRun({ db, runId: f.runId, workspaceFinalizeStatus: "succeeded", projectRunStatus: true });
     const [waiting] = await db.select().from(issues).where(eq(issues.id, f.issueId));
-    expect(waiting).toMatchObject({ status: historical ? "done" : "in_review", assigneeAgentId: f.agentId });
+    expect(waiting).toMatchObject({ status: historical ? "complete" : "ready_for_review", assigneeAgentId: f.agentId });
     expect(await db.select().from(statusDecisions).where(eq(statusDecisions.issueId, f.issueId)))
       .toEqual([expect.objectContaining({ reasonCode: historical ? "completion_contract_satisfied" : "governed_gate_pending" })]);
     const cards = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, f.issueId));
@@ -207,11 +207,11 @@ describe("historical task questions", () => {
       expect(await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, f.question.id)))
         .toEqual([expect.objectContaining({ status: "pending", result: null, resolvedAt: null })]);
       const answered = await issueThreadInteractionService(db).answerQuestions(
-        { id: f.issueId, companyId: f.companyId, status: "done" }, f.question.id,
+        { id: f.issueId, companyId: f.companyId, status: "complete" }, f.question.id,
         { answers: [{ questionId: "configuration", optionIds: ["configured"] }] }, { userId: "board-user" });
       expect(answered).toMatchObject({ status: "answered", resolvedByUserId: "board-user",
         result: { answers: [{ questionId: "configuration", optionIds: ["configured"] }] } });
-      expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0].status).toBe("done");
+      expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0].status).toBe("complete");
       expect(await db.select().from(issueQuestionResponseDeliveries).where(eq(issueQuestionResponseDeliveries.issueId, f.issueId)))
         .toEqual([]);
       expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.companyId, f.companyId)))
@@ -325,12 +325,12 @@ describe("historical task questions", () => {
     const [confirmation] = await db.insert(issueThreadInteractions).values({ companyId: f.companyId, issueId: f.issueId,
       kind: "request_confirmation", status: "pending", payload: { version: 1, prompt: "Approve publication?",
         target: { type: "custom", key: "publish" }, supersedeOnUserComment: false, rejectRequiresReason: false } }).returning();
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, f.issueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, f.issueId));
     const service = issueThreadInteractionService(db);
     await expect(service.answerQuestions({ id: f.issueId, companyId: f.companyId, status: "in_progress" },
       f.question.id, { answers: [{ questionId: "configuration", optionIds: ["configured"] }] },
       { userId: "board-user" })).rejects.toMatchObject({ status: 409, details: { code: "interaction_issue_closed" } });
-    expect(await service.expirePendingInteractionsForTerminalIssue({ id: f.issueId, companyId: f.companyId, status: "done" }))
+    expect(await service.expirePendingInteractionsForTerminalIssue({ id: f.issueId, companyId: f.companyId, status: "complete" }))
       .toEqual(expect.arrayContaining([
         expect.objectContaining({ id: f.question.id, status: "expired" }),
         expect.objectContaining({ id: confirmation.id, status: "expired" }),

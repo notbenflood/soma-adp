@@ -81,7 +81,7 @@ export async function settleExternalConversation(db: Db, companyId: string, issu
       and not exists (select 1 from issue_approvals ia join approvals a on a.id = ia.approval_id and a.company_id = ia.company_id
         where ia.company_id = ${companyId} and ia.issue_id = ${issueId} and a.status in ('pending', 'revision_requested'))
       and not exists (select 1 from issue_relations edge join issues blocker on blocker.id = edge.issue_id and blocker.company_id = edge.company_id
-        where edge.company_id = ${companyId} and edge.related_issue_id = ${issueId} and edge.type = 'blocks' and blocker.status <> 'done')
+        where edge.company_id = ${companyId} and edge.related_issue_id = ${issueId} and edge.type = 'blocks' and blocker.status <> 'complete')
       and not exists (select 1 from chat_publications p where p.company_id = ${companyId} and p.conversation_id = ${binding.conversation.id}
         and p.state in ('pending', 'streaming', 'retry', 'delivery_unknown', 'failed', 'awaiting_consent'))
       as ready`);
@@ -90,12 +90,12 @@ export async function settleExternalConversation(db: Db, companyId: string, issu
       .where(and(eq(chatConversations.id, binding.conversation.id), eq(chatConversations.companyId, companyId), eq(chatConversations.state, "active")))
       .returning({ id: chatConversations.id });
     if (!changed.length) return false;
-    await tx.update(issues).set({ status: "in_review", updatedAt: new Date() })
+    await tx.update(issues).set({ status: "ready_for_review", updatedAt: new Date() })
       .where(and(eq(issues.id, issueId), eq(issues.companyId, companyId)));
     activity = (await persistActivity(tx as unknown as Db, {
       companyId, actorType: "system", actorId: `${binding.endpoint.provider}-conversation`, action: "issue.updated",
       entityType: "issue", entityId: issueId, runId: run.id,
-      details: { status: "in_review", externalConversationState: "waiting", conversationId: binding.conversation.id,
+      details: { status: "ready_for_review", externalConversationState: "waiting", conversationId: binding.conversation.id,
         issueTitle: issue.title, issueIdentifier: issue.identifier },
     })).publication;
     return true;

@@ -126,7 +126,7 @@ describe("plugin SDK test harness", () => {
         id: "issue-1",
         companyId: "company-1",
         title: "Comment redaction",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       }],
       issueComments: [{
@@ -179,7 +179,7 @@ describe("plugin SDK test harness", () => {
         id: "issue-1",
         companyId: "company-1",
         title: "Human attribution",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       }],
       // A suspended member must not satisfy the active-human-member check —
@@ -224,7 +224,7 @@ describe("plugin SDK test harness", () => {
         id: "issue-1",
         companyId: "company-1",
         title: "Human attribution",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       }],
       accessMembers: [{
@@ -263,7 +263,7 @@ describe("plugin SDK test harness", () => {
         id: "issue-1",
         companyId: "company-1",
         title: "Human attribution",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       }],
       accessMembers: [{

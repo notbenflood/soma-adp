@@ -5875,7 +5875,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
             icon: normalizeProjectAppearance(manifestProject.icon),
             status: manifestProject.status && PROJECT_STATUSES.includes(manifestProject.status as any)
               ? manifestProject.status as typeof PROJECT_STATUSES[number]
-              : "backlog",
+              : "inbox",
             env: normalizedProjectEnv,
             executionWorkspacePolicy: stripPortableProjectExecutionWorkspaceRefs(manifestProject.executionWorkspacePolicy),
           };
@@ -6150,10 +6150,10 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
           }
           let issueStatus = manifestIssue.status && ISSUE_STATUSES.includes(manifestIssue.status as any)
             ? manifestIssue.status as typeof ISSUE_STATUSES[number]
-            : "backlog";
+            : "inbox";
           if (!assigneeAgentId && issueStatus === "in_progress") {
-            warnings.push(`Task ${manifestIssue.slug} was downgraded to todo because its assignee could not be imported as assignable work.`);
-            issueStatus = "todo";
+            warnings.push(`Task ${manifestIssue.slug} was downgraded to up_next because its assignee could not be imported as assignable work.`);
+            issueStatus = "up_next";
           }
           const resolvedLabelIds: string[] = [];
           for (const name of manifestIssue.labelNames ?? []) {

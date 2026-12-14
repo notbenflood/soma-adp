@@ -170,7 +170,7 @@ function TruncatedCopyable({ value, icon: Icon }: { value: string; icon: Compone
         )}
       </button>
       {copied && (
-        <span className={cn("inline-flex items-center gap-1 text-xs shrink-0", issueStatusText.done)} role="status">
+        <span className={cn("inline-flex items-center gap-1 text-xs shrink-0", issueStatusText.complete)} role="status">
           <Check className="h-3 w-3 shrink-0" />
           Copied
         </span>
@@ -928,7 +928,7 @@ export function IssueProperties({
     originatingActor?.kind === "user" && originatingActor.viaAgentId
       ? agentName(originatingActor.viaAgentId) ?? originatingActor.viaAgentId.slice(0, 8)
       : null;
-  // PAP-16506 P4: who may give the `in_review` verdict. Only an agent sets this,
+  // PAP-16506 P4: who may give the `ready_for_review` verdict. Only an agent sets this,
   // and only the two opt-in constraints are worth a row — the default (`null` ≡
   // "anyone can approve") is what every issue already does, so it shows nothing.
   const reviewPolicyBadge = issueReviewPolicyBadge(issue.reviewPolicy);

@@ -672,7 +672,7 @@ wait_for_issue_terminal() {
 
   while true; do
     status="$(get_issue_status "$issue_id")"
-    if [[ "$status" == "done" || "$status" == "blocked" || "$status" == "cancelled" ]]; then
+    if [[ "$status" == "complete" || "$status" == "blocked" || "$status" == "cancelled" ]]; then
       echo "$status"
       return 0
     fi
@@ -708,7 +708,7 @@ create_issue_for_case() {
     --arg description "$description" \
     --arg assignee "$AGENT_ID" \
     --arg priority "$priority" \
-    '{title:$title,description:$description,status:"todo",priority:$priority,assigneeAgentId:$assignee}')"
+    '{title:$title,description:$description,status:"up_next",priority:$priority,assigneeAgentId:$assignee}')"
 
   api_request "POST" "/companies/${COMPANY_ID}/issues" "$payload"
   assert_status "201"
@@ -768,7 +768,7 @@ run_case_a() {
   marker_found="$(issue_comments_contain "$CASE_A_ISSUE_ID" "$marker")"
   log "case A issue_status=${issue_status} marker_found=${marker_found}"
 
-  if [[ "$issue_status" != "done" || "$marker_found" != "true" ]]; then
+  if [[ "$issue_status" != "complete" || "$marker_found" != "true" ]]; then
     capture_issue_diagnostics "$CASE_A_ISSUE_ID" "case-a"
     if [[ -n "$RUN_ID" ]]; then
       capture_run_diagnostics "$RUN_ID" "case-a"
@@ -778,7 +778,7 @@ run_case_a() {
 
   if [[ "$STRICT_CASES" == "1" ]]; then
     [[ "$run_status" == "succeeded" ]] || fail "case A run did not succeed"
-    [[ "$issue_status" == "done" ]] || fail "case A issue did not reach done"
+    [[ "$issue_status" == "complete" ]] || fail "case A issue did not reach Complete"
     [[ "$marker_found" == "true" ]] || fail "case A marker not found in comments"
   fi
 }
@@ -809,7 +809,7 @@ run_case_b() {
   marker_found="$(issue_comments_contain "$CASE_B_ISSUE_ID" "$marker")"
   log "case B issue_status=${issue_status} marker_found=${marker_found}"
 
-  if [[ "$issue_status" != "done" || "$marker_found" != "true" ]]; then
+  if [[ "$issue_status" != "complete" || "$marker_found" != "true" ]]; then
     capture_issue_diagnostics "$CASE_B_ISSUE_ID" "case-b"
     if [[ -n "$RUN_ID" ]]; then
       capture_run_diagnostics "$RUN_ID" "case-b"
@@ -821,7 +821,7 @@ run_case_b() {
 
   if [[ "$STRICT_CASES" == "1" ]]; then
     [[ "$run_status" == "succeeded" ]] || fail "case B run did not succeed"
-    [[ "$issue_status" == "done" ]] || fail "case B issue did not reach done"
+    [[ "$issue_status" == "complete" ]] || fail "case B issue did not reach Complete"
     [[ "$marker_found" == "true" ]] || fail "case B marker not found in comments"
   fi
 }
@@ -860,7 +860,7 @@ run_case_c() {
   CASE_C_CREATED_ISSUE_ID="$created_issue"
   log "case C issue_status=${issue_status} marker_found=${marker_found} created_issue_id=${CASE_C_CREATED_ISSUE_ID:-none}"
 
-  if [[ "$issue_status" != "done" || "$marker_found" != "true" || -z "$CASE_C_CREATED_ISSUE_ID" ]]; then
+  if [[ "$issue_status" != "complete" || "$marker_found" != "true" || -z "$CASE_C_CREATED_ISSUE_ID" ]]; then
     capture_issue_diagnostics "$CASE_C_ISSUE_ID" "case-c"
     if [[ -n "$CASE_C_CREATED_ISSUE_ID" ]]; then
       capture_issue_diagnostics "$CASE_C_CREATED_ISSUE_ID" "case-c-created"
@@ -873,7 +873,7 @@ run_case_c() {
 
   if [[ "$STRICT_CASES" == "1" ]]; then
     [[ "$run_status" == "succeeded" ]] || fail "case C run did not succeed"
-    [[ "$issue_status" == "done" ]] || fail "case C issue did not reach done"
+    [[ "$issue_status" == "complete" ]] || fail "case C issue did not reach Complete"
     [[ "$marker_found" == "true" ]] || fail "case C ack marker not found in comments"
     [[ -n "$CASE_C_CREATED_ISSUE_ID" ]] || fail "case C did not create the expected new issue"
   fi

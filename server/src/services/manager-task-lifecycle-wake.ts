@@ -14,7 +14,7 @@ export async function persistManagerTaskCheckpoint(input: {
 }) {
   const { tx, task, parent, activityId, kind } = input;
   if (!parent.assigneeAgentId || !["manager", "ceo"].includes(parent.ownerRole ?? "") ||
-      ["backlog", "done", "cancelled", "failed"].includes(parent.status)) return null;
+      ["inbox", "complete", "cancelled", "failed"].includes(parent.status)) return null;
   const idempotencyKey = `manager-task-checkpoint:${parent.id}:${task.id}:${task.statusVersion}:${kind}`;
   const taskRecord = { kind, issueId: task.id, activityId };
   await persistNativeStatusWakeIntent({

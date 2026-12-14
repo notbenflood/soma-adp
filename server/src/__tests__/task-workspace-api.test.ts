@@ -51,7 +51,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const create = (parentId: string) => fetch(`${server.apiUrl}/api/companies/${f.companyId}/issues`, {
       method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ title: `Review child ${randomUUID()}`, parentId, projectId: f.projectId,
-        assigneeAgentId: f.agentId, status: "todo", workspaceSelection: { kind: "existing", workspaceId: workspace.id } }),
+        assigneeAgentId: f.agentId, status: "up_next", workspaceSelection: { kind: "existing", workspaceId: workspace.id } }),
     });
     const response = await create(f.issueId), body = await response.json();
     expect({ status: response.status, body }).toMatchObject({ status: 201, body: {
@@ -143,7 +143,7 @@ const support = await getEmbeddedPostgresTestSupport();
       { name: "Shared active", mode: "shared_workspace", status: "active", closedAt: null },
       { name: "Shared idle", mode: "shared_workspace", status: "idle", closedAt: null },
       { name: "Isolated idle", mode: "isolated_workspace", status: "idle", closedAt: null },
-      { name: "In review", mode: "isolated_workspace", status: "in_review", closedAt: null },
+      { name: "In review", mode: "isolated_workspace", status: "ready_for_review", closedAt: null },
       { name: "Archived", mode: "shared_workspace", status: "archived", closedAt: null },
       { name: "Closed", mode: "shared_workspace", status: "active", closedAt: new Date() },
     ];

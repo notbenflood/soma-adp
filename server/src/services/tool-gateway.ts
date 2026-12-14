@@ -2392,7 +2392,7 @@ export function createToolGatewayService(
       .where(eq(issues.id, issueId))
       .limit(1);
     const task = issue?.identifier ?? issueId;
-    return `A human approval card was posted on task ${task}. Do not retry this call now. Wrap up other work and end your run noting you are waiting on tool approval (status in_review). You will be woken when it is decided; if approved, the action runs automatically and your wake includes the result.`;
+    return `A human approval card was posted on task ${task}. Do not retry this call now. Wrap up other work and end your run noting you are waiting on tool approval (status ready_for_review). You will be woken when it is decided; if approved, the action runs automatically and your wake includes the result.`;
   }
 
   async function throwApprovalRequired(input: {
@@ -8016,7 +8016,7 @@ export function createToolGatewayService(
         ),
       )
       .limit(1);
-    if (issue && issue.status !== "done" && issue.status !== "cancelled") {
+    if (issue && issue.status !== "complete" && issue.status !== "cancelled") {
       return { projectId: issue.projectId };
     }
     const expiredAt = new Date();
@@ -8118,7 +8118,7 @@ export function createToolGatewayService(
     // Terminal-issue expiry revokes pending/approved requests, but a claim that
     // committed just before the issue closed slips past that revocation. Recheck
     // the issue after winning the claim so a governed action never runs external
-    // side effects for an issue that is already done or cancelled.
+    // side effects for an issue that is already complete or cancelled.
     const issue = await assertIssueOpenForApprovedAction({
       claimed,
       invocation,
@@ -9980,7 +9980,7 @@ export function createToolGatewayService(
             ),
           )
           .limit(1);
-        if (!issue || issue.status === "done" || issue.status === "cancelled")
+        if (!issue || issue.status === "complete" || issue.status === "cancelled")
           throw new ToolGatewayHttpError(
             409,
             "Task is closed",

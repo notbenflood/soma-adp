@@ -457,7 +457,7 @@ async function createApp(opts: {
   return { app, logLines };
 }
 
-// Lets the pending microtasks settle, so the login-process `done` handler runs
+// Lets the pending microtasks settle, so the login-process `complete` handler runs
 // its terminal-state transition and the cleanup before the next request.
 async function settle(): Promise<void> {
   for (let i = 0; i < 3; i += 1) {

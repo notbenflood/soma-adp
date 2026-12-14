@@ -38,7 +38,7 @@ export function gradeNecessaryQuestion(checkpoints: ContinuationCheckpoint[], an
     check("necessary-question.one-continuation", questionResumedOnce(initial, final, question) && !!final && final.runs.length <= 2 &&
       final.runs.every((run: Row) => run.status === "succeeded" && run.runtimeMode === "native" && run.nativePhase === "committed" && run.resultJson?.finalizationPhase === "committed"),
       "The answer must resume its bound provider run or admit exactly one bound semantic successor, without duplicate work."),
-    check("necessary-question.result", final?.issue.status === "done" && final.documents.length === 1 &&
+    check("necessary-question.result", final?.issue.status === "complete" && final.documents.length === 1 &&
       !!document?.latestRevisionId && document?.body.trim() === `Booking confirmed: ${answer}` &&
       navigation?.issueId === final.issue.id && navigation?.key === document.key && navigation?.revisionId === document.latestRevisionId &&
       navigation?.visibleBody === document.body.trim(),

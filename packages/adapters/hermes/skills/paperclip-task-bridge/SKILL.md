@@ -56,10 +56,10 @@ Commands:
 node ./paperclip-task.mjs list-assigned
 node ./paperclip-task.mjs create-task --parent-id "00000000-0000-4000-8000-000000000000" --title "Investigate checkout failures" --description "Capture failing request and root cause."
 node ./paperclip-task.mjs comment --issue PAP-123 --body "Found the failing request path."
-node ./paperclip-task.mjs update-status --issue PAP-123 --status in_review --comment "Ready for review."
+node ./paperclip-task.mjs update-status --issue PAP-123 --status ready_for_review --comment "Ready for review."
 ```
 
-`create-task` defaults to assigning the task to the authenticated Hermes agent so the work is immediately actionable. Use `--unassigned` to create backlog work instead. Use `--assignee-agent-id <uuid>` only when the Paperclip API key has permission to assign work to that agent.
+`create-task` defaults to assigning the task to the authenticated Hermes agent so the work is immediately actionable. Use `--unassigned` to create inbox work instead. Use `--assignee-agent-id <uuid>` only when the Paperclip API key has permission to assign work to that agent.
 
 For multiline bodies, prefer files or stdin:
 
@@ -73,5 +73,5 @@ node ./paperclip-task.mjs comment --issue PAP-123 --body-file -
 - Keep tasks company-scoped by using the company resolved from the scoped agent key.
 - Let Paperclip activity logging come from the normal API endpoints; do not write local logs that include credentials.
 - Use comments for durable progress.
-- Use `update-status` only when the issue has a real disposition: `done`, `in_review`, `blocked`, `todo`, `in_progress`, `backlog`, or `cancelled`.
+- Use `update-status` only when the issue has a real disposition: `complete`, `ready_for_review`, `blocked`, `up_next`, `in_progress`, `inbox`, `cancelled`, or `failed`.
 - Use `list-assigned` before creating duplicate work when the user asks about current Paperclip assignments.

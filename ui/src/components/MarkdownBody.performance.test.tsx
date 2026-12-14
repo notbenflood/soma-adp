@@ -21,7 +21,7 @@ it.each(["pointerover", "focusin"])("fetches mentioned task details only on %s",
   document.body.append(container);
   const root = createRoot(container);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  getIssue.mockResolvedValue({ id: "task-72", identifier: "PAP-72", title: "Mentioned task", status: "done" });
+  getIssue.mockResolvedValue({ id: "task-72", identifier: "PAP-72", title: "Mentioned task", status: "complete" });
   try {
     await act(async () => root.render(
       <QueryClientProvider client={client}><ThemeProvider>

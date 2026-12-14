@@ -148,7 +148,7 @@ export function projectFirstTaskResult(result: RunnerE2EResult): RunnerE2EResult
 
 export function managedFirstTaskFileCheck(e: FirstTaskEvidence) {
   const last = e.checkpoints.at(-1);
-  const children = last?.tasks.filter(task => task.parentId === e.onboardingIssueId && task.status === "done") ?? [];
+  const children = last?.tasks.filter(task => task.parentId === e.onboardingIssueId && task.status === "complete") ?? [];
   const marker = firstTaskScenario(e.caseId, e.nonce).marker;
   const passed = children.length === 1 && (last?.attachments ?? []).some(attachment =>
     attachment.issueId === children[0]!.id && attachment.originalFilename === "garden-welcome.txt"

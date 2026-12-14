@@ -164,7 +164,7 @@ describe("legacy continuation persisted authority", () => {
     if (mutation === "foreign-source") {
       const foreign = await fixture();
       context.dispositionRepairSourceRunId = foreign.runId;
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, foreign.issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, foreign.issueId));
     }
     if (mutation === "changed-episode") context.legacyDispositionEpisode.id = randomUUID();
     if (mutation === "exhausted-slot") context.legacyDispositionEpisode.attempt = 3;
@@ -193,7 +193,7 @@ describe("legacy continuation persisted authority", () => {
     expect(await f.createRecovery().reconcileLegacyContinuation(f.runId)).toBe("escalated");
     expect(await f.runs()).toHaveLength(1);
   });
-  it.each(["done", "cancelled", "blocked", "in_review"])("honors durable %s instead of the final summary", async status => {
+  it.each(["complete", "cancelled", "blocked", "ready_for_review"])("honors durable %s instead of the final summary", async status => {
     const f = await fixture();
     await db.update(issues).set({ status }).where(eq(issues.id, f.issueId));
     expect(await f.createRecovery().reconcileLegacyContinuation(f.runId)).toBe("skipped");
@@ -233,11 +233,11 @@ describe("legacy continuation persisted authority", () => {
   // unreachable (see the note on ACCT-03 above); the shared owner_changed
   // guard stays covered by "skips continuation when the issue owner does
   // not match the run's agent".
-  it.each(["done", "paused", "stopped"])("suppresses a queued repair after %s", async gate => {
+  it.each(["complete", "paused", "stopped"])("suppresses a queued repair after %s", async gate => {
     const f = await fixture();
     await f.createRecovery().reconcileLegacyContinuation(f.runId);
     const repair = (await f.runs()).find(r => r.id !== f.runId)!;
-    if (gate === "done") await db.update(issues).set({ status: "done" }).where(eq(issues.id, f.issueId));
+    if (gate === "complete") await db.update(issues).set({ status: "complete" }).where(eq(issues.id, f.issueId));
     if (gate === "paused") await db.update(agents).set({ status: "paused" }).where(eq(agents.id, f.agentId));
     if (gate === "stopped") await db.update(heartbeatRuns).set({ status: "cancelled", errorCode: "operator_cancelled" }).where(eq(heartbeatRuns.id, repair.id));
     expect(await f.createRecovery().legacyRepairDispatchBlock(repair.id)).not.toBeNull();

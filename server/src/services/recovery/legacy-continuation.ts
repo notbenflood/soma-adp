@@ -27,7 +27,7 @@ export const LEGACY_DISPOSITION_REPAIR_INSTRUCTION =
   "The previous task run ended without a recorded disposition or an owned next execution path. " +
   "Re-read the current task state. Use Paperclip tools/API to record completion, a real blocker, " +
   "a question or approval request, or a supported next execution path. " +
-  "For a completed ordinary task, PATCH /api/issues/{issueId} with status done and a verified-result comment for either a root task or a subtask. " +
+  "For a completed ordinary task, PATCH /api/issues/{issueId} with status complete and a verified-result comment for either a root task or a subtask. " +
   "Keep the current task owner. " +
   "The recovery-actions/resolve endpoint is only for an existing board-escalated recovery action, not this automatic repair. " +
   "A final message alone does not record disposition. Respect Stop, pause, budget and approval gates.";
@@ -71,7 +71,7 @@ export function decideLegacyContinuation(input: LegacyContinuationInput):
   if (run.status !== "succeeded") return { kind: "skip", reason: "run_not_successful" };
   if (!issue || !agent || issue.companyId !== run.companyId || agent.companyId !== run.companyId || agent.id !== run.agentId) return { kind: "skip", reason: "invalid_binding" };
   if (issue.assigneeAgentId !== run.agentId || issue.assigneeUserId) return { kind: "skip", reason: "owner_changed" };
-  if (!["todo", "in_progress"].includes(issue.status)) return { kind: "skip", reason: "recorded_disposition" };
+  if (!["up_next", "in_progress"].includes(issue.status)) return { kind: "skip", reason: "recorded_disposition" };
   for (const [blocked, reason] of [
     [gates.stopped, "stopped"], [gates.paused, "paused"],
     [gates.budgetBlocked, "budget_blocked"], [gates.pendingWait, "durable_wait"],

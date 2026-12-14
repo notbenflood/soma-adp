@@ -846,7 +846,7 @@ describe("New agent setup", () => {
     await click("Assign Atlas a Task");
     expect(state.openNewIssue).toHaveBeenCalledWith({
       assigneeAgentId: "saved-agent",
-      status: "todo",
+      status: "up_next",
     });
   });
   it("does not advance connection after a timed-out provider probe", async () => {
@@ -890,7 +890,7 @@ describe("New agent setup", () => {
       await click("Assign Atlas a Task");
       expect(state.openNewIssue).toHaveBeenCalledWith({
         assigneeAgentId: api.create.mock.calls[0][1].setupId,
-        status: "todo",
+        status: "up_next",
       });
     },
   );

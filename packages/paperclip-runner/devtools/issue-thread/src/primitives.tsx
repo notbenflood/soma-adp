@@ -9,13 +9,14 @@ import type { CapabilityTaskStatus } from "../../../src/mock-core/capability-con
  */
 
 const STATUS_COPY: Record<CapabilityTaskStatus, { label: string; glyph: string }> = {
-  backlog: { label: "Backlog", glyph: "○" },
-  todo: { label: "Todo", glyph: "○" },
-  in_progress: { label: "In progress", glyph: "◐" },
-  in_review: { label: "In review", glyph: "◑" },
-  done: { label: "Done", glyph: "✓" },
+  inbox: { label: "Inbox", glyph: "○" },
+  up_next: { label: "Up Next", glyph: "○" },
+  in_progress: { label: "In Progress", glyph: "◐" },
+  ready_for_review: { label: "Ready for Review", glyph: "◑" },
+  complete: { label: "Complete", glyph: "✓" },
   blocked: { label: "Blocked", glyph: "✕" },
   cancelled: { label: "Cancelled", glyph: "–" },
+  failed: { label: "Failed", glyph: "✕" },
 };
 
 const PRIORITY_GLYPH: Record<string, string> = {

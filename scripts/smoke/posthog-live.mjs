@@ -902,7 +902,7 @@ async function runSmoke({ config, chromium }) {
           "Then post exactly one JSON object with keys `projectId`, `projectName`, and `invocationId` (the Paperclip invocation ID), and mark this issue done.",
           "Do not report tokens, cookies, authorization data, request headers, raw tool payloads, or any other fields.",
         ].join("\n\n"),
-        status: "todo",
+        status: "up_next",
         workMode: "standard",
         priority: "medium",
         assigneeAgentId: agent.id,
@@ -915,14 +915,14 @@ async function runSmoke({ config, chromium }) {
       "E.create-proof-issue",
       [201],
     );
-    if (child.status !== "todo") fail("E.create-proof-issue", "child_not_created_todo");
+    if (child.status !== "up_next") fail("E.create-proof-issue", "child_not_created_up_next");
     activeCheckpoint = "E.fresh-agent-run";
-    const observedStatuses = new Set(["todo"]);
+    const observedStatuses = new Set(["up_next"]);
     const finishedChild = await waitFor("E.fresh-agent-run", async () => {
       const issue = await apiJson(context.request, config.baseUrl, "GET", `/api/issues/${child.id}`, undefined, "E.fresh-agent-run");
       observedStatuses.add(issue.status);
       if (["blocked", "cancelled"].includes(issue.status)) fail("E.fresh-agent-run", `child_${issue.status}`);
-      return issue.status === "done" ? issue : null;
+      return issue.status === "complete" ? issue : null;
     }, {
       timeoutMs: Number(process.env.POSTHOG_AGENT_TIMEOUT_MS || DEFAULT_AGENT_TIMEOUT_MS),
       intervalMs: 3_000,
@@ -996,9 +996,9 @@ async function runSmoke({ config, chromium }) {
       issueId: child.id,
       issueIdentifier: child.identifier,
       transition: {
-        created: "todo",
+        created: "up_next",
         enteredInProgress: observedStatuses.has("in_progress") || Boolean(finishedChild.startedAt),
-        completed: "done",
+        completed: "complete",
       },
       runId: agentEvent.runId,
       runStatus: agentRun.status,

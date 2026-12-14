@@ -29,6 +29,7 @@ import { useProjectOrder } from "../hooks/useProjectOrder";
 import { getRecentAssigneeIds, getRecentAssigneeSelectionIds, sortAgentsByRecency, trackRecentAssignee, trackRecentAssigneeUser } from "../lib/recent-assignees";
 import { getLastProjectId, getRecentProjectIds, trackRecentProject } from "../lib/recent-projects";
 import { recordRecentTask } from "../lib/recent-tasks";
+import { normalizeSavedTaskStatus } from "../lib/saved-task-status";
 import { createUuid } from "../lib/uuid";
 import { isIssueWorkMode, nextWorkMode } from "../lib/work-mode-meta";
 import { useToastActions } from "../context/ToastContext";
@@ -91,11 +92,36 @@ type StagedIssueFile = {
 import { Badge } from "@/components/ui/badge";
 import { buildAssigneeAdapterOverrides, type IssueModelLane } from "../lib/issue-assignee-overrides";
 
+function migrateSavedDraftFingerprint(fingerprint: string): string {
+  try {
+    const payload = JSON.parse(fingerprint);
+    const status = normalizeSavedTaskStatus(payload?.status);
+    return status && payload.status !== status ? JSON.stringify({ ...payload, status }) : fingerprint;
+  } catch {
+    return fingerprint;
+  }
+}
+
 function loadDraft(draftKey: string): IssueDraft | null {
   try {
     const raw = localStorage.getItem(draftKey);
     if (!raw) return null;
-    return JSON.parse(raw) as IssueDraft;
+    const draft = JSON.parse(raw) as IssueDraft | null;
+    if (!draft) return null;
+    const status = normalizeSavedTaskStatus(draft.status) ?? "up_next";
+    // Preserve the create key if the task was already sent before the rename.
+    const submission = draft.submission;
+    return {
+      ...draft,
+      status,
+      ...(submission && {
+        submission: {
+          ...submission,
+          fingerprint: migrateSavedDraftFingerprint(submission.fingerprint),
+          draftFingerprint: migrateSavedDraftFingerprint(submission.draftFingerprint),
+        },
+      }),
+    };
   } catch {
     return null;
   }
@@ -199,7 +225,7 @@ function uniqueRequiredUserSecretKeys(
 }
 
 function shouldWarnAboutRunUserSecrets(status: string, assigneeAgentId: string | null | undefined) {
-  return Boolean(assigneeAgentId) && (status === "todo" || status === "in_progress");
+  return Boolean(assigneeAgentId) && (status === "up_next" || status === "in_progress");
 }
 
 function defaultExecutionWorkspaceModeForIssueDefaults(
@@ -242,7 +268,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
   const [description, setDescription] = useState("");
   const titleRef = useRef("");
   const descriptionRef = useRef("");
-  const [status, setStatus] = useState("todo");
+  const [status, setStatus] = useState("up_next");
   const [priority, setPriority] = useState("");
   const [assigneeValue, setAssigneeValue] = useState("");
   const [watchdogAgentId, setWatchdogAgentId] = useState("");
@@ -566,7 +592,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
       const restoredProject = orderedProjects.find((project) => project.id === restoredProjectId);
       setIssueText(draft.title, draft.description);
       setComposerSettings(draft.composerSettings ?? null);
-      setStatus(draft.status || "todo");
+      setStatus(draft.status);
       setPriority(draft.priority);
       setAssigneeValue(draft.assigneeValue ?? draft.assigneeId ?? assigneeValueFromSelection(newIssueDefaults));
 
@@ -603,7 +629,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
         defaultProject,
       );
       setIssueText(newIssueDefaults.title ?? "", newIssueDefaults.description ?? "");
-      setStatus(newIssueDefaults.status ?? "todo");
+      setStatus(newIssueDefaults.status ?? "up_next");
       setPriority(newIssueDefaults.priority ?? "");
       setProjectId(defaultProjectId);
       setProjectWorkspaceId(defaultProjectWorkspaceId);
@@ -620,7 +646,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
     } else if (newIssueDefaults.title || newIssueDefaults.description) {
       const nextWorkMode = isIssueWorkMode(newIssueDefaults.workMode) ? newIssueDefaults.workMode : "standard";
       setIssueText(newIssueDefaults.title ?? "", newIssueDefaults.description ?? "");
-      setStatus(newIssueDefaults.status ?? "todo");
+      setStatus(newIssueDefaults.status ?? "up_next");
       setPriority(newIssueDefaults.priority ?? "");
       const defaultProjectId = newIssueDefaults.projectId ?? "";
       const defaultProject = orderedProjects.find((project) => project.id === defaultProjectId);
@@ -648,7 +674,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
       const defaultProject = orderedProjects.find((project) => project.id === defaultProjectId);
       const hasExplicitProjectWorkspaceId = newIssueDefaults.projectWorkspaceId !== undefined;
       setIssueText("", "");
-      setStatus(newIssueDefaults.status ?? "todo");
+      setStatus(newIssueDefaults.status ?? "up_next");
       setPriority(newIssueDefaults.priority ?? "");
       setProjectId(defaultProjectId);
       setProjectWorkspaceId(newIssueDefaults.projectWorkspaceId ?? defaultProjectWorkspaceIdForProject(defaultProject));
@@ -699,7 +725,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
       pushToast({ title: "Remove pending files", body: "Start the goal without staged files, or create a task first and attach them before starting the goal.", tone: "warn" });
       return;
     }
-    if (initialRunnerGoal && (!selectedAssigneeAgentId || status !== "todo" || mode !== "standard")) {
+    if (initialRunnerGoal && (!selectedAssigneeAgentId || status !== "up_next" || mode !== "standard")) {
       pushToast({ title: "Choose an agent for your goal", body: "Goals need an assigned agent, Up Next status, and standard work mode.", tone: "warn" });
       return;
     }
@@ -1082,7 +1108,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
                 setAssigneeModelOverride("");
                 setAssigneeThinkingEffort("");
                 setAssigneeChrome(false);
-                if (value && status === "backlog") setStatus("todo");
+                if (value && status === "inbox") setStatus("up_next");
               }}
               creation={{
                 value: description,
@@ -1090,9 +1116,9 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
                 onSubmit: handleSubmit,
                 submitLabel: isSubIssueMode ? "Create sub-task" : "Create task",
                 canSubmitWithoutBody: Boolean(title.trim()),
-                allowGoal: Boolean(supportsInitialGoal && stagedFiles.length === 0 && status === "todo" && workMode === "standard"),
+                allowGoal: Boolean(supportsInitialGoal && stagedFiles.length === 0 && status === "up_next" && workMode === "standard"),
                 goalUnavailableReason: stagedFiles.length > 0 ? "Remove pending files before starting a goal."
-                  : status !== "todo" ? "Set the task to Up Next to start a goal."
+                  : status !== "up_next" ? "Set the task to Up Next to start a goal."
                   : workMode !== "standard" ? "Choose standard mode to start a goal."
                   : supportsInitialGoal ? undefined : !selectedAssigneeAgentId ? "Choose an agent that supports goals."
                   : goalCapability.isPending ? "Checking Goal support…"
@@ -1227,7 +1253,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
                         ) : null}
                       </div>
                     ) : null}
-                    {assigneeValue && status === "backlog" ? (
+                    {assigneeValue && status === "inbox" ? (
                       <div
                         data-testid="new-issue-assigned-backlog-note"
                         className="mx-4 mb-2 flex items-start gap-2 rounded-md border border-amber-300/70 bg-amber-50/90 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100"

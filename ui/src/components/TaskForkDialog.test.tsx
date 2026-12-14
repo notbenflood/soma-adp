@@ -23,7 +23,7 @@ async function submit() { await act(async () => { host.querySelector("form")!.di
 it("creates an explicitly private unassigned backlog snapshot without session reuse", async () => {
  vi.mocked(issuesApi.get).mockResolvedValue({ ...issue, projectId: "source-project", priority: "high" }); vi.mocked(issuesApi.listComments).mockResolvedValue([comment("Visible conversation")]); vi.mocked(issuesApi.create).mockResolvedValue({ ...issue, id: "fork" });
  await render(); await submit(); expect(issuesApi.listComments).toHaveBeenCalledWith("source", { order: "desc", limit: 51 });
- expect(issuesApi.create).toHaveBeenCalledWith("company", expect.objectContaining({ status: "backlog", visibility: "private", projectId: "source-project", priority: "high", parentId: null, assigneeAgentId: null, assigneeUserId: null, idempotencyKey: expect.stringContaining("task-snapshot-fork:"), description: expect.stringContaining("Visible conversation") }));
+ expect(issuesApi.create).toHaveBeenCalledWith("company", expect.objectContaining({ status: "inbox", visibility: "private", projectId: "source-project", priority: "high", parentId: null, assigneeAgentId: null, assigneeUserId: null, idempotencyKey: expect.stringContaining("task-snapshot-fork:"), description: expect.stringContaining("Visible conversation") }));
 });
 it("does not create a partial fork when source context cannot be read", async () => {
  vi.mocked(issuesApi.get).mockRejectedValueOnce(new Error("Source unavailable")); await render(); await submit();

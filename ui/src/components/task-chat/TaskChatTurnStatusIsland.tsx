@@ -94,7 +94,7 @@ export function taskChatTurnStatusModel(items: readonly TaskChatItem[]): TaskCha
 
 function planIcon(plan: Extract<TaskChatTurnStatusSegment, { kind: "plan" }>) {
   const status = plan.steps[plan.currentStepIndex]?.status;
-  if (plan.complete) return <CheckCircle2 className="size-4 text-(--status-task-icon-done)" aria-hidden />;
+  if (plan.complete) return <CheckCircle2 className="size-4 text-(--status-task-icon-complete)" aria-hidden />;
   if (status === "blocked" || status === "failed") {
     return <CircleAlert className="size-4 text-(--status-task-icon-blocked)" aria-hidden />;
   }
@@ -103,7 +103,7 @@ function planIcon(plan: Extract<TaskChatTurnStatusSegment, { kind: "plan" }>) {
 
 function checklistIcon(step: TaskChatProtocolStep) {
   if (step.status === "completed") {
-    return <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-(--status-task-icon-done)" aria-hidden />;
+    return <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-(--status-task-icon-complete)" aria-hidden />;
   }
   if (step.status === "in_progress") {
     return <LoaderCircle className="mt-0.5 size-4 shrink-0 text-(--status-agent-running) motion-safe:animate-spin" aria-hidden />;
@@ -143,7 +143,7 @@ function IslandBody({ model }: { model: TaskChatTurnStatusModel }) {
             {fileCountLabel(workspace.files)}
           </span>
           {workspace.additions != null ? (
-            <span className="shrink-0 font-mono text-sm tabular-nums text-(--status-task-icon-done)">
+            <span className="shrink-0 font-mono text-sm tabular-nums text-(--status-task-icon-complete)">
               +{workspace.additions}
             </span>
           ) : null}

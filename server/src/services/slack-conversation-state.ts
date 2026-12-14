@@ -4,7 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 /** Read-only projection; External chat threads do not acquire Agent Chat identities. */
 export function externalConversationStateSql() {
   return sql<"active" | "waiting" | null>`(
-    select case when c.state = 'waiting' and "issues"."status" = 'in_review'
+    select case when c.state = 'waiting' and "issues"."status" = 'ready_for_review'
       and "issues"."execution_run_id" is null
       and "issues"."monitor_next_check_at" is null
       and coalesce("issues"."execution_state"->>'status', '') not in ('pending', 'changes_requested')
@@ -27,7 +27,7 @@ export function externalConversationStateSql() {
       and not exists (select 1 from agent_task_sessions session where session.company_id = c.company_id
         and session.task_key = c.issue_id::text and session.goal_status is not null and session.goal_status <> 'complete')
       and not exists (select 1 from issue_relations edge join issues blocker on blocker.id = edge.issue_id and blocker.company_id = edge.company_id
-        where edge.company_id = c.company_id and edge.related_issue_id = c.issue_id and edge.type = 'blocks' and blocker.status <> 'done')
+        where edge.company_id = c.company_id and edge.related_issue_id = c.issue_id and edge.type = 'blocks' and blocker.status <> 'complete')
       then 'waiting' else 'active' end
     from chat_conversations c join chat_endpoints e on e.id = c.endpoint_id and e.company_id = c.company_id
     where c.company_id = "issues"."company_id" and c.issue_id = "issues"."id"
@@ -43,9 +43,9 @@ export function nonIdleSlackIssueCondition() {
 
 /** Called inside message admission while its transaction owns the issue lock. */
 export async function resumeExternalConversation(tx: Db, companyId: string, issueId: string) {
-  // Only the verified idle convention may leave In Review automatically.
+  // Only the verified idle convention may leave Ready for Review automatically.
   // A real decision or delivery problem keeps the existing review semantics.
-  await tx.update(issues).set({ status: "todo", updatedAt: new Date() })
+  await tx.update(issues).set({ status: "up_next", updatedAt: new Date() })
     .where(and(eq(issues.companyId, companyId), eq(issues.id, issueId),
       sql`${externalConversationStateSql()} = 'waiting'`));
   await tx.update(chatConversations).set({ state: "active", updatedAt: new Date() })

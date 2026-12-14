@@ -33,7 +33,7 @@ import { issueService } from "./issues.js";
 export const SUMMARIZER_BUILT_IN_KEY = "summarizer";
 
 /** Generation issues in these statuses are no longer active and can be superseded. */
-const TERMINAL_ISSUE_STATUSES = new Set<IssueStatus>(["done", "cancelled"]);
+const TERMINAL_ISSUE_STATUSES = new Set<IssueStatus>(["complete", "cancelled"]);
 
 const DEFAULT_SUMMARY_FORMAT = "markdown";
 const SUMMARY_SLOT_REVISION_LIMIT = 20;
@@ -374,7 +374,7 @@ export function summarySlotService(db: Db) {
         .where(and(...commonConditions, eq(issues.status, "blocked")))
         .orderBy(desc(issues.updatedAt)).limit(SUMMARY_SNAPSHOT_GROUP_LIMIT),
       db.select(selectFields).from(issues)
-        .where(and(...commonConditions, eq(issues.status, "in_review")))
+        .where(and(...commonConditions, eq(issues.status, "ready_for_review")))
         .orderBy(desc(issues.updatedAt)).limit(SUMMARY_SNAPSHOT_GROUP_LIMIT),
       db.select(selectFields).from(issues)
         .where(and(...commonConditions, eq(issues.status, "in_progress")))
@@ -382,7 +382,7 @@ export function summarySlotService(db: Db) {
       db.select(selectFields).from(issues)
         .where(and(
           ...commonConditions,
-          inArray(issues.status, ["done"]),
+          inArray(issues.status, ["complete"]),
           gte(issues.updatedAt, recentlyDoneSince),
         ))
         .orderBy(desc(issues.updatedAt)).limit(SUMMARY_SNAPSHOT_GROUP_LIMIT),
@@ -408,7 +408,7 @@ export function summarySlotService(db: Db) {
     return [
       "## Prebuilt scope snapshot",
       "",
-      `Snapshot generated at ${new Date().toISOString()}. Recently done means updated since ${recentlyDoneSince.toISOString()}.`,
+      `Snapshot generated at ${new Date().toISOString()}. Recently completed means updated since ${recentlyDoneSince.toISOString()}.`,
       "Use this bounded, company-scoped snapshot as the issue source of truth for this run. Do not call issue-list endpoints.",
       "",
       ...formatGroup("Blocked", blocked),
@@ -417,7 +417,7 @@ export function summarySlotService(db: Db) {
       "",
       ...formatGroup("In progress", inProgress),
       "",
-      ...formatGroup("Recently done", recentlyDone),
+      ...formatGroup("Recently completed", recentlyDone),
     ].join("\n");
   }
 
@@ -508,7 +508,7 @@ export function summarySlotService(db: Db) {
       executionWorkspaceId,
       title: generationIssueTitle(sel, createdAt),
       description: generationIssueDescription(sel, scopeSnapshot),
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: summarizerAgentId,
       createdByAgentId: actor.agentId ?? null,

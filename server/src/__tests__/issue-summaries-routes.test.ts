@@ -23,8 +23,8 @@ describeEmbeddedPostgres("bounded issue summaries", () => {
   async function fixture() {
     const company = await seedCompanyWithBoardAccess(ctx.db, "Summaries");
     const rows = await ctx.db.insert(issues).values([
-      { companyId: company.companyId, title: "First", description: "Do not serialize this".repeat(100), status: "todo" },
-      { companyId: company.companyId, title: "Second", status: "done" },
+      { companyId: company.companyId, title: "First", description: "Do not serialize this".repeat(100), status: "up_next" },
+      { companyId: company.companyId, title: "Second", status: "complete" },
     ]).returning();
     return { ...company, rows };
   }
@@ -94,7 +94,7 @@ describeEmbeddedPostgres("bounded issue summaries", () => {
     const f = await fixture();
     const [agent] = await ctx.db.insert(agents).values({ companyId: f.companyId, name: "Chat", role: "general", adapterType: "process" }).returning();
     const issue = f.rows[0]!;
-    await ctx.db.update(issues).set({ status: "in_review", assigneeAgentId: agent!.id }).where(eq(issues.id, issue.id));
+    await ctx.db.update(issues).set({ status: "ready_for_review", assigneeAgentId: agent!.id }).where(eq(issues.id, issue.id));
     const [application] = await ctx.db.insert(toolApplications).values({ companyId: f.companyId, name: "Slack", type: "native" }).returning();
     const connectionId = randomUUID();
     await ctx.db.insert(toolConnections).values({ id: connectionId, companyId: f.companyId, applicationId: application!.id, uid: connectionId, name: "Slack", transport: "chat_sdk", connectionPurpose: "channel" });

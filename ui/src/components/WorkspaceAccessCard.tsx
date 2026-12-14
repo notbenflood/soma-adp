@@ -15,8 +15,8 @@ import type { WorkspaceAccessState } from "../lib/workspace-access-state";
 
 /**
  * Badge tones come from the semantic status token layer, so a theme change moves
- * these states with every other status surface. `ready` reuses the "done" tone
- * and `degraded` the "todo" (amber) tone; the icon variants are the contrast-
+ * these states with every other status surface. `ready` reuses the "complete" tone
+ * and `degraded` the "up_next" (amber) tone; the icon variants are the contrast-
  * corrected pair the token layer already tunes per mode.
  */
 type ActiveWorkspaceAccessState = Exclude<WorkspaceAccessState["state"], "stopped">;
@@ -24,8 +24,8 @@ type ActiveWorkspaceAccessState = Exclude<WorkspaceAccessState["state"], "stoppe
 const STATE_BADGE_CLASSES: Record<ActiveWorkspaceAccessState, string> = {
   provisioning: "border-border text-muted-foreground",
   validating: "border-border text-muted-foreground",
-  ready: "border-(--status-task-done) text-(--status-task-icon-done)",
-  degraded: "border-(--status-task-todo) text-(--status-task-icon-todo)",
+  ready: "border-(--status-task-complete) text-(--status-task-icon-complete)",
+  degraded: "border-(--status-task-up_next) text-(--status-task-icon-up_next)",
   repairing: "border-border text-muted-foreground",
   failed: "border-destructive/50 text-destructive",
 };

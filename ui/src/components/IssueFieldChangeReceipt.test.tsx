@@ -21,7 +21,7 @@ describe("IssueFieldChangeReceipt", () => {
         event={event({
           details: {
             changes: {
-              status: { from: "todo", to: "in_progress" },
+              status: { from: "up_next", to: "in_progress" },
               priority: { from: "medium", to: "high" },
             },
           },
@@ -30,8 +30,8 @@ describe("IssueFieldChangeReceipt", () => {
     );
 
     expect(html).toContain("Status");
-    expect(html).toContain("todo");
-    expect(html).toContain("in progress");
+    expect(html).toContain("Up Next");
+    expect(html).toContain("In Progress");
     expect(html).toContain("Priority");
     expect(html).toContain("high");
     expect(html).toContain('data-testid="issue-change-row-status"');
@@ -43,7 +43,7 @@ describe("IssueFieldChangeReceipt", () => {
         event={event({
           responsibleUserId: "user-1",
           details: {
-            changes: { status: { from: "todo", to: "done" } },
+            changes: { status: { from: "up_next", to: "complete" } },
             authorizationReason: "allow_visible_issue_write",
           },
         })}
@@ -114,7 +114,7 @@ describe("IssueFieldChangeReceipt", () => {
     expect(renderToStaticMarkup(<IssueFieldChangeReceipt event={event()} />)).toBe("");
     // Pre-receipt rows carried loose fields but no `changes` receipt.
     expect(renderToStaticMarkup(
-      <IssueFieldChangeReceipt event={event({ details: { status: "done" } })} />,
+      <IssueFieldChangeReceipt event={event({ details: { status: "complete" } })} />,
     )).toBe("");
   });
 

@@ -258,7 +258,7 @@ export function buildPaperclipTaskMarkdownParts(input: {
         `- Work mode: ${quoteTaskScalar("skill_test")}`,
         "",
         "Skill test mode directive:",
-        "You are testing a pinned skill revision. Make no durable changes outside this issue. Do not push, publish, send external messages, or mutate other issues. Write your final output as issue document `output`, then finish by marking this issue done.",
+        "You are testing a pinned skill revision. Make no durable changes outside this issue. Do not push, publish, send external messages, or mutate other issues. Write your final output as issue document `output`, then finish by marking this issue Complete.",
       );
     } else if (acceptedPlanContinuation) {
       lines.push(

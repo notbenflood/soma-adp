@@ -156,7 +156,7 @@ function makeIssue(input: {
     identifier: input.id === "child-1" ? "PAP-3701" : "PAP-3700",
     title: input.title,
     description: null,
-    status: input.status ?? "todo",
+    status: input.status ?? "up_next",
     priority: "medium",
     parentId: input.parentId ?? null,
     assigneeAgentId: input.assigneeAgentId ?? null,
@@ -171,10 +171,10 @@ function makeIssue(input: {
 
 function expectClearAssignedStatusValidation(res: request.Response) {
   expect([400, 422]).toContain(res.status);
-  expect(String(res.body?.error ?? res.text)).toMatch(/assign|assignee|status|backlog|todo/i);
+  expect(String(res.body?.error ?? res.text)).toMatch(/assign|assignee|status|inbox|up_next/i);
 }
 
-describe("assigned backlog creation contract", () => {
+describe("assigned inbox creation contract", () => {
   // Load the real route and middleware modules once before the tests run. The
   // first import transforms a large module graph. Under the loaded serial shard
   // (maxWorkers=1) that cold cost crossed the 5s testTimeout of the first test.
@@ -214,7 +214,7 @@ describe("assigned backlog creation contract", () => {
     mockIssueService.getWakeableParentAfterChildCompletion.mockResolvedValue(null);
   });
 
-  it("does not silently create a top-level assigned issue as backlog when status is omitted", async () => {
+  it("does not silently create a top-level assigned issue as inbox when status is omitted", async () => {
     const res = await request(await createApp())
       .post("/api/companies/company-1/issues")
       .send({
@@ -234,13 +234,13 @@ describe("assigned backlog creation contract", () => {
       expect.objectContaining({
         title: "Assigned executable work",
         assigneeAgentId,
-        status: "todo",
+        status: "up_next",
       }),
       expect.anything(),
     );
     expect(res.body).toEqual(expect.objectContaining({
       assigneeAgentId,
-      status: "todo",
+      status: "up_next",
     }));
     expect(mockWakeup).toHaveBeenCalledWith(
       assigneeAgentId,
@@ -255,7 +255,7 @@ describe("assigned backlog creation contract", () => {
       expect.objectContaining({
         action: "issue.created",
         details: expect.objectContaining({
-          status: "todo",
+          status: "up_next",
           statusDefaulted: true,
           statusDefaultReason: "assigned_omitted_status",
           assignmentWakeSkipped: false,
@@ -264,7 +264,7 @@ describe("assigned backlog creation contract", () => {
     );
   });
 
-  it("does not let a parent-blocking assigned child become an unwoken backlog leaf by default", async () => {
+  it("does not let a parent-blocking assigned child become an unwoken inbox leaf by default", async () => {
     const res = await request(await createApp())
       .post("/api/issues/parent-1/children")
       .send({
@@ -286,20 +286,20 @@ describe("assigned backlog creation contract", () => {
         title: "Assigned child blocker",
         assigneeAgentId,
         blockParentUntilDone: true,
-        status: "todo",
+        status: "up_next",
       }),
     );
     expect(res.body).toEqual(expect.objectContaining({
       assigneeAgentId,
       parentId: "parent-1",
-      status: "todo",
+      status: "up_next",
     }));
     expect(mockLogActivity).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         action: "issue.child_created",
         details: expect.objectContaining({
-          status: "todo",
+          status: "up_next",
           statusDefaulted: true,
           statusDefaultReason: "assigned_omitted_status",
           assignmentWakeSkipped: false,
@@ -317,13 +317,13 @@ describe("assigned backlog creation contract", () => {
     );
   });
 
-  it("preserves deliberate assigned backlog as parked work without assignment wakeup", async () => {
+  it("preserves deliberate assigned inbox as parked work without assignment wakeup", async () => {
     const res = await request(await createApp())
       .post("/api/companies/company-1/issues")
       .send({
         title: "Parked assigned work",
         assigneeAgentId,
-        status: "backlog",
+        status: "inbox",
       });
 
     expect(res.status).toBe(201);
@@ -332,15 +332,15 @@ describe("assigned backlog creation contract", () => {
       expect.objectContaining({
         title: "Parked assigned work",
         assigneeAgentId,
-        status: "backlog",
+        status: "inbox",
       }),
     );
     expect(res.body).toEqual(expect.objectContaining({
       assigneeAgentId,
-      status: "backlog",
+      status: "inbox",
     }));
     expect(mockRetainBacklogAssignment).toHaveBeenCalledWith(
-      expect.anything(), expect.objectContaining({ assigneeAgentId, status: "backlog" }),
+      expect.anything(), expect.objectContaining({ assigneeAgentId, status: "inbox" }),
       expect.objectContaining({ actorType: "user", actorId: "local-board" }),
     );
     expect(mockLogActivity).toHaveBeenCalledWith(
@@ -349,7 +349,7 @@ describe("assigned backlog creation contract", () => {
         action: "issue.created",
         entityId: expect.any(String),
         details: expect.objectContaining({
-          status: "backlog",
+          status: "inbox",
           statusDefaulted: false,
           statusDefaultReason: "explicit",
           assignmentWakeSkipped: true,

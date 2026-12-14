@@ -156,7 +156,7 @@ open a second PR for the same connection accidentally.
    document's latest revision. Use a revision-specific idempotency key and a
    `wake_assignee` continuation policy so either acceptance or rejection wakes
    the assignee. Ask the reviewer to include revision notes when rejecting.
-3. Put the issue in `in_review` and stop. Do not prepare App worktrees or code
+3. Put the issue in `ready_for_review` and stop. Do not prepare App worktrees or code
    while the interaction is pending.
 4. On rejection, use the interaction response and any revision notes to revise
    Phase A only and present a new revision. If the research PR head, gate
@@ -224,7 +224,7 @@ At both phases, compare new evidence with the two canonical playbooks.
 
 Before marking the issue done, report the exact research PR and head, accepted
 gate revision, every connector/prerequisite PR and head, focused verification,
-CI/review state, and any upstream playbook changes. Leave the issue `in_review`
+CI/review state, and any upstream playbook changes. Leave the issue `ready_for_review`
 only for a real pending interaction/reviewer/monitor path, `blocked` only for a
-named owner and concrete unblock action, and `done` only when every approved
+named owner and concrete unblock action, and `complete` only when every approved
 connection has a merge-ready PR and no required follow-up remains on the issue.

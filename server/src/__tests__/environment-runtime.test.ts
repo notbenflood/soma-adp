@@ -6025,7 +6025,7 @@ describeEmbeddedPostgres("environmentRuntimeService", () => {
     if (status === "failed") await environmentService(db).releaseLease(reusableLease.id, "failed");
     const issueId = randomUUID();
     if (scope === "issue") {
-      await db.insert(issues).values({ id: issueId, companyId, title: "Failed reusable lease cleanup", status: "done", priority: "medium" });
+      await db.insert(issues).values({ id: issueId, companyId, title: "Failed reusable lease cleanup", status: "complete", priority: "medium" });
       await db.update(environmentLeases).set({ issueId }).where(eq(environmentLeases.id, reusableLease.id));
     }
     const selection = scope === "issue" ? { issueId } : { executionWorkspaceId };
@@ -6110,7 +6110,7 @@ describeEmbeddedPostgres("environmentRuntimeService", () => {
       await environmentService(db).releaseLease(seeded.reusableLease.id, "failed");
       const issueId = randomUUID();
       if (scope === "issue") {
-        await db.insert(issues).values({ id: issueId, companyId: seeded.companyId, title: "Cleanup crash window", status: "done" });
+        await db.insert(issues).values({ id: issueId, companyId: seeded.companyId, title: "Cleanup crash window", status: "complete" });
         await db.update(environmentLeases).set({ issueId }).where(eq(environmentLeases.id, seeded.reusableLease.id));
       }
       let enterProvider!: () => void;

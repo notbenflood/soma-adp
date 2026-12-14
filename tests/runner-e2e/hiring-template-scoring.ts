@@ -131,7 +131,7 @@ export function gradeHiringTemplate(e: HiringTemplateEvidence) {
     && sameJson(hired?.runtimeConfig?.aiConnection, e.binding), "Hire keeps the lead model and managed account binding.");
   const ids = [e.first?.issueId, e.second?.issueId];
   check("two-worker-tasks", "outcome", ids.every(Boolean) && new Set(ids).size === 2 && e.tasks.length === 2
-    && ids.every(id => e.tasks.some(t => t.id === id && t.status === "done" && t.assigneeAgentId === hired?.id
+    && ids.every(id => e.tasks.some(t => t.id === id && t.status === "complete" && t.assigneeAgentId === hired?.id
       && t.projectId === e.projectId && !t.parentId)), "Both independent tasks are completed by the same coder in the chosen project.");
   const turnAccounting = gradeHiringTemplateTurns({ evidence: e, apiState: e.turnApiState });
   check("bounded-work-and-completion-turns", "outcome", turnAccounting.passed,

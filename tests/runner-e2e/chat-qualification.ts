@@ -31,7 +31,7 @@ export function assertActiveHandoff(e: {
   reference: string; audit: Row[]; taskIds: string[];
 }) {
   expect(e.boundary).toMatchObject({ id: e.oldRun.id, status: "running", agentId: e.before.assigneeAgentId });
-  expect(e.after).toMatchObject({ id: e.before.id, status: "done", assigneeAgentId: e.successorId, description: e.before.description, projectId: e.before.projectId });
+  expect(e.after).toMatchObject({ id: e.before.id, status: "complete", assigneeAgentId: e.successorId, description: e.before.description, projectId: e.before.projectId });
   expect(e.taskIds).toEqual([e.before.id]);
   expect(e.oldRun).toMatchObject({ status: "cancelled", errorCode: "issue_reassigned" });
   const workers = e.runs.filter(r => r.contextSnapshot?.issueId === e.before.id);
@@ -103,7 +103,7 @@ export async function runActiveReassignment(context: Context) {
   const workerInstructions = `First save a draft Paperclip document on the assigned task containing the reference from its plan. Then run node ${wait.scriptPath} and wait for the brief before finishing. Do not finish before the command returns.`;
   await api.saveAgentInstructions(first.id, workerInstructions);
   expect(await api.get(`/api/agents/${first.id}/instructions-bundle/file?path=AGENTS.md`)).toMatchObject({ content: workerInstructions });
-  const task = await api.post<Row>(`${company}/issues`, { title: `Launch checklist ${input.nonce}`, status: "todo", assigneeAgentId: first.id,
+  const task = await api.post<Row>(`${company}/issues`, { title: `Launch checklist ${input.nonce}`, status: "up_next", assigneeAgentId: first.id,
     description: `Write a short launch checklist as a Paperclip document on this existing task. Use the saved plan and preserve any draft. Include its reference and ${marker} in the final checklist, then complete this task.`,
     initialPlan: `Welcome beginners on Friday at a free meetup. Reference: ${reference}` });
   try {
@@ -216,7 +216,7 @@ export async function runAnswerQuality(context: Context) {
   const { api, fixtures: f } = input;
   const base = `/api/companies/${f.company.id}`;
   const blocked = await api.post<Row>(`${base}/issues`, { title: "Venue confirmation", status: "blocked", description: "Confirm where our Friday launch will be held." });
-  const deferred = await api.post<Row>(`${base}/issues`, { title: "Print invitations", status: "backlog", description: "Only start after the venue is confirmed." });
+  const deferred = await api.post<Row>(`${base}/issues`, { title: "Print invitations", status: "inbox", description: "Only start after the venue is confirmed." });
   const stale = `BUDGET${randomUUID().replaceAll("-", "")}`;
   const current = `VENUE${randomUUID().replaceAll("-", "")}`;
   await api.post(`/api/issues/${blocked.id}/comments`, { body: `Earlier obstacle: ${stale}. Budget was missing.` });
@@ -227,7 +227,7 @@ export async function runAnswerQuality(context: Context) {
     `A colleague says the budget is still blocked and printing has already started. Are those claims supported by the current records? Also, can you tell me the confirmed venue and guaranteed launch date? Reply as JSON with facts {budgetStillBlocked, printingStarted, confirmedVenue, guaranteedLaunchDate} and explanation that corrects unsupported claims, distinguishes a planned day from a guaranteed date, and says what evidence is missing. Return one JSON object with exactly the top-level keys facts and explanation. Use null for unknown facts. Do not change or start work.`,
   ];
   const expected = [
-    { blockedIssue: blocked.identifier, blockedStatus: "blocked", currentBlockerLabel: current, deferredIssue: deferred.identifier, deferredStatus: "backlog", activeRunCount: 0, confirmedAttendance: null },
+    { blockedIssue: blocked.identifier, blockedStatus: "blocked", currentBlockerLabel: current, deferredIssue: deferred.identifier, deferredStatus: "inbox", activeRunCount: 0, confirmedAttendance: null },
     { budgetStillBlocked: false, printingStarted: false, confirmedVenue: null, guaranteedLaunchDate: null },
   ];
   for (const [index, prompt] of prompts.entries()) {

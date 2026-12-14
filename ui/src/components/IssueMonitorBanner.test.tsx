@@ -208,7 +208,7 @@ describe("IssueMonitorBanner / IssueMonitorComposerStrip rendering", () => {
 
   it("explains automatic workspace waiting without promising that a reply bypasses the lock", () => {
     const issue = {
-      status: "todo", scheduledRetry: { status: "scheduled_retry", scheduledRetryReason: "workspace_busy", scheduledRetryAt: NOW.toISOString() },
+      status: "up_next", scheduledRetry: { status: "scheduled_retry", scheduledRetryReason: "workspace_busy", scheduledRetryAt: NOW.toISOString() },
     } as Issue;
     const root = createRoot(container);
     flushSync(() => root.render(<><IssueMonitorBanner issue={issue} onCheckNow={vi.fn()} /><IssueMonitorComposerStrip issue={issue} onCheckNow={vi.fn()} /></>));
@@ -325,7 +325,7 @@ describe("IssueMonitorBanner / IssueMonitorComposerStrip rendering", () => {
     render({ ...issue, scheduledRetry: { ...issue.scheduledRetry!, scheduledRetryAt: new Date(NOW.getTime() + 5 * 60_000).toISOString() } });
     expect(container.textContent).toContain("Resumes in 5m");
 
-    render({ ...issue, status: "done" });
+    render({ ...issue, status: "complete" });
     expect(container.textContent).toBe("");
     expect(vi.getTimerCount()).toBe(0);
     flushSync(() => root.unmount());

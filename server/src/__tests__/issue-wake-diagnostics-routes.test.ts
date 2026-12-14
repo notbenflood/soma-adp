@@ -120,7 +120,7 @@ async function seedIssue(
     projectId: input.projectId ?? null,
     parentId: input.parentId ?? null,
     title: input.title,
-    status: input.status ?? "todo",
+    status: input.status ?? "up_next",
     priority: "medium",
     assigneeAgentId: input.assigneeAgentId ?? null,
     responsibleUserId: "board-user",
@@ -217,7 +217,7 @@ describeEmbeddedPostgres("issue wake diagnostics route", () => {
       companyId: company.id,
       projectId: project.id,
       title: "Wake target",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agent.id,
     });
     const wakeRunId = randomUUID();
@@ -287,7 +287,7 @@ describeEmbeddedPostgres("issue wake diagnostics route", () => {
       companyId: company.id,
       projectId: project.id,
       title: "Quiet issue",
-      status: "todo",
+      status: "up_next",
     });
 
     const res = await request(createApp(db, boardActor(company)))
@@ -471,7 +471,7 @@ describeEmbeddedPostgres("issue wake diagnostics route", () => {
       companyId: company.id,
       projectId: project.id,
       title: "Held issue",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agent.id,
     });
     const rawMarker = `RAW-DETAIL-${randomUUID()}`;
@@ -550,7 +550,7 @@ describeEmbeddedPostgres("issue wake diagnostics route", () => {
       companyId: company.id,
       projectId: project.id,
       title: "Noisy issue",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agent.id,
     });
     const wakeRows = [];

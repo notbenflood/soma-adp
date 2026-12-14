@@ -200,11 +200,11 @@ describe("native final-response feedback", () => {
     } } } } }).where(eq(heartbeatRuns.id, value.runId));
     await expect(nativeCompletionFeedback(db, value.runId, done)).rejects.toThrow("write_document");
   });
-  it.each(["in_progress", "done"])("accepts a saved document without asking for a routine self-link (%s)", async (status) => {
+  it.each(["in_progress", "complete"])("accepts a saved document without asking for a routine self-link (%s)", async (status) => {
     const value = await fixture();
     await db.update(issues).set({ status }).where(eq(issues.id, value.issueId));
     const feedback = await nativeCompletionFeedback(db, value.runId, done);
-    expect(feedback).toContain(status === "done" ? "Report accepted; task is already done" : "Completion report accepted");
+    expect(feedback).toContain(status === "complete" ? "Report accepted; task is already complete" : "Completion report accepted");
     expect(feedback).not.toContain("#document-");
     expect(value.saved.documentHref).toContain("#document-output");
   });

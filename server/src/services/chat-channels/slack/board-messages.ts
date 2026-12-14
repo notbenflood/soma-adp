@@ -68,9 +68,9 @@ export function createSlackBoardMessages(db: Db, options: BoardMessageOptions) {
             if (!current) throw forbidden("The task is no longer assigned to the Slack agent");
             await assertSlackBoardWorkAllowed(tx as unknown as Db, current);
             if (action.result?.resumeApplied !== true) {
-              if (["done", "blocked"].includes(current.status)) {
-                await issueService(tx as unknown as Db).update(current.id, { status: "todo", actorUserId: userId });
-                await logActivity(tx as unknown as Db, { companyId: current.companyId, actorType: "user", actorId: userId, action: "issue.updated", entityType: "issue", entityId: current.id, details: { status: "todo", source: "slack_board_message" } });
+              if (["complete", "blocked"].includes(current.status)) {
+                await issueService(tx as unknown as Db).update(current.id, { status: "up_next", actorUserId: userId });
+                await logActivity(tx as unknown as Db, { companyId: current.companyId, actorType: "user", actorId: userId, action: "issue.updated", entityType: "issue", entityId: current.id, details: { status: "up_next", source: "slack_board_message" } });
               }
               await notifyChatActionWork(tx, "slack_board_message");
               await tx.update(chatActions).set({ result: { resumeApplied: true }, updatedAt: new Date() }).where(eq(chatActions.id, action.id));

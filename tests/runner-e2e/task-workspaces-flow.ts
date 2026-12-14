@@ -82,7 +82,7 @@ export async function runTaskWorkspacesFlow(input: {
           && ["active", "pending"].includes(row.status) && row.wakePolicy?.kind === "resume_native_run");
         return { issue, runs };
       },
-      accept: state => state.runs.length === turn && state.issue?.status === "done" && state.runs.every(run => run.status === "succeeded"
+      accept: state => state.runs.length === turn && state.issue?.status === "complete" && state.runs.every(run => run.status === "succeeded"
         && (!native || (run.nativePhase === "committed" && run.resultJson?.finalizationPhase === "committed")))
         && evidence.pendingInteractions === 0 && evidence.activeOperations === 0 && !evidence.activeRecovery,
       reject: state => state.runs.length > turn ? "Unexpected extra provider run" : state.runs.some(run => terminal.has(run.status) && run.status !== "succeeded") ? "A requested turn failed" : undefined,
@@ -171,7 +171,7 @@ export async function runTaskWorkspacesFlow(input: {
     ]);
     await input.evidence("api-state.json", { issue, runs, comments, interactions, checks });
     await expect(page.getByTestId("task-chat-thread-header").getByTestId("issue-detail-header")
-      .getByRole("button", { name: "Change status (current: Done)", exact: true })).toBeVisible();
+      .getByRole("button", { name: "Change status (current: Complete)", exact: true })).toBeVisible();
     await input.capture("final-state", "Final visible task state", "final-state.png");
     return { issue, runs, checks };
   } catch (error) {

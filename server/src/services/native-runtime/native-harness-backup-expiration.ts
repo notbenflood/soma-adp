@@ -26,7 +26,7 @@ const RETIRING_PREFIX = ".retiring-";
 const LIVE_RUN_STATUSES = ["queued", "scheduled_retry", "running"];
 const SETTLED_FINALIZATION_PHASES = ["committed", "terminal_failure"];
 const LIVE_LEASE_STATUSES = ["active", "released", "retained", "pending_cleanup"];
-const CLOSED_ISSUE_STATUSES = ["done", "cancelled"];
+const CLOSED_ISSUE_STATUSES = ["complete", "cancelled"];
 const MAX_CONTROL_PLANE_STATE_BYTES = 4 * 1024 * 1024;
 
 export type NativeHarnessBackupExpirationOptions = {

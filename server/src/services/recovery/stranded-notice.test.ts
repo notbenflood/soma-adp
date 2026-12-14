@@ -16,7 +16,7 @@ function allRows(metadata: { sections: Array<{ rows: unknown[] }> }) {
 
 describe("stranded recovery notice seeds", () => {
   it.each([
-    ["todo dispatch", buildImmediateExecutionPathRecoveryNoticeSeed({ status: "todo" }), "No live execution path"],
+    ["up_next dispatch", buildImmediateExecutionPathRecoveryNoticeSeed({ status: "up_next" }), "No live execution path"],
     ["in_progress continuation", buildImmediateExecutionPathRecoveryNoticeSeed({ status: "in_progress" }), "No live execution path"],
     ["workspace validation", buildWorkspaceValidationRecoveryNoticeSeed(), "Workspace validation failed"],
     ["configuration incomplete", buildConfigurationIncompleteRecoveryNoticeSeed(), "Configuration incomplete"],
@@ -115,8 +115,8 @@ describe("stranded recovery notice seeds", () => {
     });
   });
 
-  it("distinguishes todo dispatch from in_progress continuation copy", () => {
-    expect(buildImmediateExecutionPathRecoveryNoticeSeed({ status: "todo" }).body).toContain("retried dispatch");
+  it("distinguishes up_next dispatch from in_progress continuation copy", () => {
+    expect(buildImmediateExecutionPathRecoveryNoticeSeed({ status: "up_next" }).body).toContain("retried dispatch");
     expect(buildImmediateExecutionPathRecoveryNoticeSeed({ status: "in_progress" }).body).toContain(
       "retried continuation",
     );
@@ -275,7 +275,7 @@ describe("buildStrandedRecoveryEscalationNotice", () => {
   it("titles auth-required run failures as a login error", () => {
     expect(
       buildStrandedRecoveryEscalationNotice({
-        seed: buildImmediateExecutionPathRecoveryNoticeSeed({ status: "todo" }),
+        seed: buildImmediateExecutionPathRecoveryNoticeSeed({ status: "up_next" }),
         recoveryActionId: actionId,
         recoveryOwner: null,
         sourceRun: { ...sourceRun, errorCode: "claude_auth_required" },
@@ -285,7 +285,7 @@ describe("buildStrandedRecoveryEscalationNotice", () => {
 
   it("is matched by the metadata-based escalation dedupe matcher", () => {
     const notice = buildStrandedRecoveryEscalationNotice({
-      seed: buildImmediateExecutionPathRecoveryNoticeSeed({ status: "todo" }),
+      seed: buildImmediateExecutionPathRecoveryNoticeSeed({ status: "up_next" }),
       recoveryActionId: actionId,
       recoveryOwner: owner,
       sourceRun,

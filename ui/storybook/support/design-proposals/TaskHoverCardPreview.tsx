@@ -11,7 +11,7 @@ import { queryKeys } from "@/lib/queryKeys";
 import { createIssue, storybookActivityEvents, storybookAgentMap, storybookProjects } from "../../fixtures/paperclipData";
 
 const task = createIssue({
-  id: "design-task-hover-card", identifier: "PAP-173", status: "done",
+  id: "design-task-hover-card", identifier: "PAP-173", status: "complete",
   title: "Artifact Review: Finish the remaining approved wireframe gaps",
   description: "Followup on PAP-717 (wireframes approved Oct 13, card f47824d1). Same worktree/branch as PAP-717; build on commits 11410df47 through 61c81e105. Review the remaining wireframe gaps with the team.",
   project: { ...storybookProjects[0]!, name: "Design system" },

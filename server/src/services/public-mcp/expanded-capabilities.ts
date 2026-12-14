@@ -63,9 +63,9 @@ export const expandedMcpCapabilities: Capability[] = [
   },
   {
     name: "paperclip_finish_task", write: true, destructive: true,
-    description: "Mark a task done as the connected person. This is not an agent run finalization or an approval decision. Review gates and existing execution controls still apply.",
+    description: "Mark a task Complete as the connected person. This is not an agent run finalization or an approval decision. Review gates and existing execution controls still apply.",
     schema: z.object({ ...task, requestId }).strict(),
-    run: async (p, a, api) => ({ task: pick(await api(p, "PATCH", `/issues/${pathId(a.taskId)}`, { status: "done" }), taskFields) }),
+    run: async (p, a, api) => ({ task: pick(await api(p, "PATCH", `/issues/${pathId(a.taskId)}`, { status: "complete" }), taskFields) }),
   },
   {
     name: "paperclip_block_task", write: true, destructive: true,

@@ -411,7 +411,7 @@ export async function authorizeNativeChatReviewPresentation(
     !run ||
     run.status !== "succeeded" ||
     isNativeRunnerOwnershipHeld(run) ||
-    issue.status !== "in_review" ||
+    issue.status !== "ready_for_review" ||
     issue.assigneeAgentId !== run.agentId ||
     presentationContextSha256(run.contextSnapshot) !== marker.contextSha256
   )

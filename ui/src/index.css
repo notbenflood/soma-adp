@@ -344,11 +344,11 @@
   --dashboard-list-time-width: calc(var(--spacing) * 16);
   --dashboard-task-list-columns: var(--dashboard-list-leading-width) minmax(0, 1fr) calc(var(--spacing) * 36) var(--dashboard-list-id-width) var(--dashboard-list-time-width);
   --dashboard-activity-list-columns: var(--dashboard-list-leading-width) minmax(0, 1fr) var(--dashboard-list-id-width) var(--dashboard-list-time-width);
-  --status-task-backlog: #a8aeb2;
-  --status-task-todo: #f59e0b;
+  --status-task-inbox: #a8aeb2;
+  --status-task-up_next: #f59e0b;
   --status-task-in_progress: #2563eb;
-  --status-task-in_review: #7c3aed;
-  --status-task-done: #22c55e;
+  --status-task-ready_for_review: #7c3aed;
+  --status-task-complete: #22c55e;
   --status-task-blocked: #dc2626;
   --status-task-cancelled: #a8aeb2;
   --status-task-failed: var(--destructive);
@@ -364,11 +364,11 @@
      (replaces the bespoke teal "covered" state). Light values here; the
      `.dark` block below overrides the hues that need a mode-specific value. */
   --sz-protocol-notice-icon: calc(var(--spacing) * 3.5);
-  --status-task-icon-backlog: #52585d;   /* gray darkened — 7.21:1 on paper */
-  --status-task-icon-todo: #cc7a00;       /* amber darkened — clears 3:1 */
+  --status-task-icon-inbox: #52585d;   /* gray darkened — 7.21:1 on paper */
+  --status-task-icon-up_next: #cc7a00;       /* amber darkened — clears 3:1 */
   --status-task-icon-in_progress: var(--color-blue-600); /* matches nav dots and live labels */
-  --status-task-icon-in_review: var(--status-task-in_review);     /* #7c3aed (light) */
-  --status-task-icon-done: #16a34a;       /* green darkened — clears 3:1 */
+  --status-task-icon-ready_for_review: var(--status-task-ready_for_review);     /* #7c3aed (light) */
+  --status-task-icon-complete: #16a34a;       /* green darkened — clears 3:1 */
   --status-task-icon-blocked: var(--status-task-blocked);         /* #dc2626 both modes */
   --status-task-icon-cancelled: #52585d;
   --status-task-icon-failed: var(--destructive);
@@ -546,8 +546,8 @@
   /* Composer mode-chip hues (v5–v7 decisions): agent + plan reuse the task
      status hues; ask is the v5 blue. Consumed as `--sc` seeds through the
      .status-chip color-mix recipe. */
-  --tc-mode-agent: var(--status-task-backlog);
-  --tc-mode-plan: var(--status-task-todo);
+  --tc-mode-agent: var(--status-task-inbox);
+  --tc-mode-plan: var(--status-task-up_next);
   --tc-mode-ask: #3b82f6;
 
   /* Agent-comment comparison fill used by TaskChatLab. The chosen production
@@ -649,11 +649,11 @@
   /* Dark-mode status-icon hues. The lighter progress blue gives bare glyphs
      contrast comparable to the neighboring gray, purple, and green icons.
      Blocked retains its base red; in_queue follows the progress icon blue. */
-  --status-task-icon-backlog: #9a958a;
-  --status-task-icon-todo: #fbbf24;
+  --status-task-icon-inbox: #9a958a;
+  --status-task-icon-up_next: #fbbf24;
   --status-task-icon-in_progress: var(--color-blue-400); /* matches nav dots and live labels */
-  --status-task-icon-in_review: #9474f0;  /* deeper than violet-400, reads purple */
-  --status-task-icon-done: #34d06f;
+  --status-task-icon-ready_for_review: #9474f0;  /* deeper than violet-400, reads purple */
+  --status-task-icon-complete: #34d06f;
   --status-task-icon-cancelled: #9a958a;
 }
 
@@ -2688,7 +2688,7 @@ span.paperclip-mention-chip[data-mention-kind="external-object"] {
 /* ── Extracted verbatim tokens (Phase 2, design/token-extraction) ── */
 /* Batch 1/4: color literals only. Reused-from-existing-token sites (see
    TOKEN-AUDIT.md section 1.1) are NOT duplicated here — they reference
-   --status-task-in_progress / --status-task-done directly at the call site.
+   --status-task-in_progress / --status-task-complete directly at the call site.
 
    Allowlist (sites intentionally left as hardcoded / functional literals,
    NOT converted to tokens — each also carries an inline
@@ -2716,7 +2716,7 @@ span.paperclip-mention-chip[data-mention-kind="external-object"] {
   --hex-6b7280: #6b7280; /* ActivityCharts.tsx — priority 'low' + unknown-status statusColors fallback. */
   --hex-10b981: #10b981; /* ActivityCharts.tsx — >=0.8 success-rate bar tint; also the run-activity 'succeeded' segment. */
   --hex-737373: #737373; /* ActivityCharts.tsx — run activity 'other' segment tint. */
-  --project-none: #64748b; /* Semantic rename of --hex-64748b (DECISION-SHEET.md A3, value unchanged). 'No project assigned' muted-slate fallback (TOKEN-AUDIT.md 1.3) across Routines/MarkdownEditor/RoutineRunVariablesDialog/RoutineList/IssueColumns/editable-sections; also ActivityCharts.tsx status 'backlog'. */
+  --project-none: #64748b; /* Semantic rename of --hex-64748b (DECISION-SHEET.md A3, value unchanged). 'No project assigned' muted-slate fallback (TOKEN-AUDIT.md 1.3) across Routines/MarkdownEditor/RoutineRunVariablesDialog/RoutineList/IssueColumns/editable-sections; also ActivityCharts.tsx status 'inbox'. */
   --project-seed: #6366f1; /* Semantic rename of --hex-6366f1 (DECISION-SHEET.md A3, value unchanged). Project-color-fallback indigo seed default (ProjectDetail/IssueProperties/NewIssueDialog) — new-project-color-picker-seed family per TOKEN-AUDIT.md 1.3. */
   --liveness-blue: #2563eb; /* DECISION-SHEET.md A6: IssueChatThread.tsx human-message 'liveness blue' bubble (PAP-95 rev 5). Same value as --status-task-in_progress by coincidence, decoupled on purpose so a future status-hue change doesn't drag the chat bubble along. */
   --app-logo-tile-1: #ff4f00;

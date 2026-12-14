@@ -139,7 +139,7 @@ describeEmbeddedPostgres("heartbeat lock release on cross-agent reassignment", (
       id: issueId,
       companyId,
       title: "Cross-agent reassignment race",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       assigneeAgentId: reviewerAgentId,
       executionRunId: holderRunId,

@@ -44,7 +44,7 @@ describe("native status wake context provenance", () => {
     wakeCommentIds: ["comment-1"],
     paperclipExternalChatExecutionBound: true,
     paperclipWake: {
-      issue: { id: "issue-1", status: "in_review" },
+      issue: { id: "issue-1", status: "ready_for_review" },
       commentIds: ["comment-1"],
       externalChatProvider: "telegram",
       externalChatExecutionBound: true,

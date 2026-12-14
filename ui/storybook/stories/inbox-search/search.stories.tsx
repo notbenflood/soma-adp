@@ -102,7 +102,7 @@ const fixtureResults: CompanySearchResult[] = [
       id: "issue-2",
       identifier: "PAP-3091",
       title: "Audit auth flake telemetry from last quarter",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: storybookAgents[1]?.id ?? null,
     },
     matchedFields: ["title", "document"],
@@ -131,7 +131,7 @@ const fixtureResults: CompanySearchResult[] = [
       id: "issue-3",
       identifier: "PAP-2748",
       title: "Pin worker registration to a single auth backend",
-      status: "done",
+      status: "complete",
       assigneeAgentId: null,
     },
     matchedFields: ["title", "identifier"],
@@ -515,7 +515,7 @@ function CommandPaletteWithSearchAll({
 const noop = () => {};
 
 const searchFilterCounts: CompanySearchFilterOptionCounts = {
-  status: { in_progress: 4, todo: 3, backlog: 2, in_review: 1, blocked: 1, done: 8 },
+  status: { in_progress: 4, up_next: 3, inbox: 2, ready_for_review: 1, blocked: 1, complete: 8 },
   priority: { critical: 1, high: 3, medium: 5, low: 2 },
   assigneeAgentId: storybookAgents[0]?.id ? { [storybookAgents[0].id]: 4 } : {},
   assigneeUserId: {},
@@ -536,7 +536,7 @@ const searchFilterData: SearchFilterDataProps = {
 };
 
 const activeSearchFilters: SearchFilters = {
-  status: ["in_progress", "todo"],
+  status: ["in_progress", "up_next"],
   priority: ["high"],
   projectId: storybookProjects[0]?.id,
   updatedWithin: "7d",
@@ -553,7 +553,7 @@ const searchFilterLookups: FilterChipLookups = {
 const zeroResultsFixture: CompanySearchZeroResults = {
   unfilteredTotal: 42,
   loosenSuggestions: [
-    { filter: "status", values: ["in_progress", "todo"], resultCount: 30, additionalCount: 30 },
+    { filter: "status", values: ["in_progress", "up_next"], resultCount: 30, additionalCount: 30 },
     { filter: "priority", values: ["high"], resultCount: 12, additionalCount: 12 },
     { filter: "updatedWithin", values: ["7d"], resultCount: 6, additionalCount: 6 },
   ],

@@ -246,7 +246,7 @@ export async function fastResponseSourceCurrent(tx: Db, request: Request) {
     !issue ||
     issue.hiddenAt ||
     (request.agentId && issue.assigneeAgentId !== request.agentId) ||
-    ["done", "cancelled"].includes(issue.status) ||
+    ["complete", "cancelled"].includes(issue.status) ||
     (request.sessionGeneration !== null &&
       issue.conversationSessionGeneration !== request.sessionGeneration)
   )

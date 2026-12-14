@@ -23,10 +23,10 @@ export function TaskStatusAppearance() {
 [data-slot="task-status-glyph"]:is([data-task-status="blocked"], [data-task-status="in_queue"]) {
   --superclip-task-mark: var(--superclip-task-amber);
 }
-[data-slot="task-status-glyph"]:is([data-task-status="in_review"], [data-task-status="done"]) {
+[data-slot="task-status-glyph"]:is([data-task-status="ready_for_review"], [data-task-status="complete"]) {
   --superclip-task-mark: var(--superclip-task-green);
 }
-[data-slot="task-status-glyph"][data-task-status="done"] {
+[data-slot="task-status-glyph"][data-task-status="complete"] {
   --superclip-task-ring-size: 75%;
 }
 [data-slot="task-status-glyph"][data-task-status="in_progress"] {
@@ -35,7 +35,7 @@ export function TaskStatusAppearance() {
 [data-slot="task-status-glyph"]:not([data-task-status="cancelled"]) > svg {
   display: none;
 }
-[data-slot="task-status-glyph"]:is([data-task-status="idle"], [data-task-status="backlog"])::before {
+[data-slot="task-status-glyph"]:is([data-task-status="idle"], [data-task-status="inbox"])::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -43,13 +43,13 @@ export function TaskStatusAppearance() {
   border-radius: 50%;
   pointer-events: none;
 }
-[data-slot="task-status-glyph"]:is([data-task-status="idle"], [data-task-status="backlog"])::before {
+[data-slot="task-status-glyph"]:is([data-task-status="idle"], [data-task-status="inbox"])::before {
   width: var(--superclip-task-inbox-size);
   height: var(--superclip-task-inbox-size);
   border: var(--sz-1px) solid var(--superclip-task-mark);
   background: none;
 }
-[data-slot="task-status-glyph"]:is([data-task-status="idle"], [data-task-status="backlog"])[data-task-unread="true"]::before {
+[data-slot="task-status-glyph"]:is([data-task-status="idle"], [data-task-status="inbox"])[data-task-unread="true"]::before {
   background: var(--superclip-task-mark);
 }
 [data-slot="task-status-glyph"] > svg[data-slot="task-status-ring"] {
@@ -65,11 +65,11 @@ export function TaskStatusAppearance() {
 [data-slot="task-status-glyph"][data-task-working="true"] > [data-slot="task-status-ring"] > [data-part="ring"] {
   stroke: var(--superclip-task-blue-base);
 }
-[data-slot="task-status-glyph"][data-task-unread="true"]:not(:is([data-task-status="done"], [data-task-working="true"])) > [data-slot="task-status-ring"] > [data-part="ring"] {
+[data-slot="task-status-glyph"][data-task-unread="true"]:not(:is([data-task-status="complete"], [data-task-working="true"])) > [data-slot="task-status-ring"] > [data-part="ring"] {
   fill: currentColor;
 }
-[data-slot="task-status-glyph"]:not([data-task-status="done"]) > [data-slot="task-status-ring"] > circle:not([data-part]),
-[data-slot="task-status-glyph"]:not(:is([data-task-status="done"], [data-task-status="cancelled"])) > [data-slot="task-status-unread"] {
+[data-slot="task-status-glyph"]:not([data-task-status="complete"]) > [data-slot="task-status-ring"] > circle:not([data-part]),
+[data-slot="task-status-glyph"]:not(:is([data-task-status="complete"], [data-task-status="cancelled"])) > [data-slot="task-status-unread"] {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {

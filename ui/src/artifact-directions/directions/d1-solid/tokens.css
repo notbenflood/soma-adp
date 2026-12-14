@@ -57,7 +57,7 @@
   --solid-sheet-text: oklch(0.37 0 0);
 
   /* State dots: the product's status hues. */
-  --solid-state-review: var(--status-task-icon-in_review);
+  --solid-state-review: var(--status-task-icon-ready_for_review);
   --solid-state-changes: var(--status-task-icon-blocked);
 
   /* Geometry */

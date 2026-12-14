@@ -136,7 +136,7 @@ async function seedGraph(db: Db, input: {
       goalId,
       projectWorkspaceId,
       title: "Read a file",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     },
     {
@@ -146,7 +146,7 @@ async function seedGraph(db: Db, input: {
       goalId: otherGoalId,
       projectWorkspaceId: otherProjectWorkspaceId,
       title: "Other issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     },
   ]);

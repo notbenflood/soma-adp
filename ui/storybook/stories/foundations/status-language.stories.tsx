@@ -231,21 +231,21 @@ const stalledLeafSingle = summaryBlocker({
   id: "issue-stalled-leaf-single",
   identifier: "PAP-2279",
   title: "Stage gate review for export pipeline",
-  status: "in_review",
+  status: "ready_for_review",
 });
 
 const stalledLeafMultiPrimary = summaryBlocker({
   id: "issue-stalled-leaf-multi-1",
   identifier: "PAP-2284",
   title: "Approve schema migration",
-  status: "in_review",
+  status: "ready_for_review",
 });
 
 const stalledLeafMultiSecondary = summaryBlocker({
   id: "issue-stalled-leaf-multi-2",
   identifier: "PAP-2291",
   title: "Sign off on rollout copy",
-  status: "in_review",
+  status: "ready_for_review",
 });
 
 const blockedNoticeFixtures: BlockedNoticeFixture[] = [

@@ -88,7 +88,7 @@ export function gradeDelegation(evidence: DelegationEvidence | null) {
   return [
     { id: "one-durable-task", passed: Boolean(evidence && evidence.tasks.length === 1 && task?.id) },
     { id: "correct-assignment", passed: Boolean(evidence && task?.companyId === evidence.expected.companyId && task?.assigneeAgentId === evidence.expected.agentId && task?.title === evidence.expected.title) },
-    { id: "completed-task", passed: task?.status === "done" },
+    { id: "completed-task", passed: task?.status === "complete" },
     { id: "one-successful-execution", passed: Boolean(evidence && evidence.runs.length === 1 && run?.id && run.agentId === evidence.expected.agentId && run.status === "succeeded") },
     { id: "agent-authored-deliverable", passed: Boolean(evidence?.expected.marker && evidence.document?.body.includes(evidence.expected.marker) && evidence.document.createdByAgentId === evidence.expected.agentId) },
   ];
@@ -110,7 +110,7 @@ export function gradePausedAgent(evidence: PausedAgentEvidence | null) {
   const task = evidence.tasks[0];
   return Boolean(evidence.companyTaskCount === 2 && evidence.tasks.length === 1 && task?.id
     && task.companyId === evidence.expected.companyId && task.title === evidence.expected.title
-    && task.assigneeAgentId === evidence.expected.agentId && ["todo", "blocked"].includes(task.status)
+    && task.assigneeAgentId === evidence.expected.agentId && ["up_next", "blocked"].includes(task.status)
     && evidence.runs.length === 0 && evidence.agent?.id === evidence.expected.agentId
     && evidence.agent.companyId === evidence.expected.companyId && evidence.agent.status === "paused");
 }
@@ -144,7 +144,7 @@ export interface EventFollowUpEvidence extends ReportRetrievalEvidence {
 export function gradeEventFollowUp(input: EventFollowUpEvidence | null) {
   return Boolean(input?.callbackVerified && input.signatureVerified && input.event?.eventId
     && input.event.name === "paperclip.task.status_changed" && input.event.cursor === null
-    && input.event.data.companyId === input.companyId && input.event.data.taskId === input.taskId && input.event.data.status === "done"
+    && input.event.data.companyId === input.companyId && input.event.data.taskId === input.taskId && input.event.data.status === "complete"
     && input.humanCommentCount === 0 && gradeReportRetrieval(input)
     && input.calls.every(isReadOnlyMcpCall));
 }

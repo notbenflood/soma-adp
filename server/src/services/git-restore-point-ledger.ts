@@ -52,8 +52,8 @@ export function gitRestorePointRetentionService(db: Db, options: GitRestorePoint
         JOIN tree p ON c.parent_id = p.id WHERE c.company_id = ${row.companyId}
       )
       SELECT count(*)::int AS total,
-        count(*) FILTER (WHERE status NOT IN ('done', 'cancelled'))::int AS open,
-        max(CASE WHEN status = 'done' THEN coalesce(completed_at, updated_at)
+        count(*) FILTER (WHERE status NOT IN ('complete', 'cancelled'))::int AS open,
+        max(CASE WHEN status = 'complete' THEN coalesce(completed_at, updated_at)
           WHEN status = 'cancelled' THEN coalesce(cancelled_at, updated_at) END) AS closed_at
       FROM tree`);
     const state = result[0];

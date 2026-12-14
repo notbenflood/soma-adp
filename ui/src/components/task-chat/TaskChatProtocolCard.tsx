@@ -87,7 +87,7 @@ function statusTone(status: string): string {
   if (["running", "pending", "in_progress", "waiting"].includes(status))
     return "text-(--status-agent-running)";
   if (["completed", "done", "succeeded", "passed", "resolved"].includes(status))
-    return "text-(--status-task-icon-done)";
+    return "text-(--status-task-icon-complete)";
   return "text-muted-foreground";
 }
 

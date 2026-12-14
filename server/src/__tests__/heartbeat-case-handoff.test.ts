@@ -44,7 +44,7 @@ describe("durable case handoff queue admission", () => {
     await db.insert(heartbeatRuns).values({ id: occupyingRunId, companyId, agentId, status: "running", responsibleUserId: userId,
       contextSnapshot: { issueId: randomUUID() }, resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } } });
     runningProcesses.set(occupyingRunId, { child: {} as never, graceSec: 0, processGroupId: null }); heldRuns.add(occupyingRunId);
-    await db.insert(issues).values({ id: issueId, companyId, title: "Build", status: "todo", assigneeAgentId: agentId, responsibleUserId: userId });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Build", status: "up_next", assigneeAgentId: agentId, responsibleUserId: userId });
     await db.insert(cases).values({ id: caseId, companyId, caseNumber: 1, identifier: `CASE-${caseId}`, caseType: "work", title: "Build",
       workIssueId: issueId, handoffVersion: 1, phase: "implementation" });
     await db.insert(caseHandoffs).values({ id: handoffId, companyId, caseId, issueId, version: 1, toAgentId: agentId, phase: "implementation",
@@ -84,9 +84,9 @@ describe("durable case handoff queue admission", () => {
       const f = await fixture();
       let clear!: () => Promise<void>;
       if (hold === "dependencies") {
-        const [blocker] = await db.insert(issues).values({ companyId: f.companyId, title: "Late blocker", status: "todo" }).returning();
+        const [blocker] = await db.insert(issues).values({ companyId: f.companyId, title: "Late blocker", status: "up_next" }).returning();
         await db.insert(issueRelations).values({ companyId: f.companyId, issueId: blocker.id, relatedIssueId: f.issueId, type: "blocks" });
-        clear = async () => { await db.update(issues).set({ status: "done" }).where(eq(issues.id, blocker.id)); };
+        clear = async () => { await db.update(issues).set({ status: "complete" }).where(eq(issues.id, blocker.id)); };
       } else if (hold === "workspace") {
         await instanceSettingsService(db).updateExperimental({ enableIsolatedWorkspaces: true });
         await db.update(issues).set({ executionWorkspaceSettings: { mode: "isolated_workspace", workspaceStrategy: { type: "git_worktree" } } })
@@ -106,7 +106,7 @@ describe("durable case handoff queue admission", () => {
       expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.handoffId)))[0])
         .toMatchObject({ state: "pending_dispatch", wakeupRequestId: f.wakeupRequestId, leaseExpiresAt: null });
       expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0])
-        .toMatchObject({ status: "todo", assigneeAgentId: f.agentId });
+        .toMatchObject({ status: "up_next", assigneeAgentId: f.agentId });
       expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, f.wakeupRequestId))).toHaveLength(0);
       expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.wakeupRequestId, f.wakeupRequestId))).toHaveLength(0);
       await clear();
@@ -168,7 +168,7 @@ describe("durable case handoff queue admission", () => {
       lastError: "Handoff original actor context is unavailable", assignmentAppliedAt: null, appliedIssueStatusVersion: null,
     });
     expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0])
-      .toMatchObject({ status: "todo", statusVersion: 0, assigneeAgentId: f.agentId, executionRunId: sourceRunId });
+      .toMatchObject({ status: "up_next", statusVersion: 0, assigneeAgentId: f.agentId, executionRunId: sourceRunId });
     expect((await db.select().from(cases).where(eq(cases.id, f.caseId)))[0]!.phase).toBe("implementation");
     expect(await db.select().from(caseEvents).where(and(eq(caseEvents.caseId, f.caseId), eq(caseEvents.kind, "handoff_applied")))).toHaveLength(0);
     expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, f.wakeupRequestId))).toHaveLength(0);

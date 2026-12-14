@@ -13,7 +13,7 @@ export const caseReceiptTask: RunnerTaskFixture = {
   flow: "case_handoff", workMode: "standard", expectedRunCount: CASE_RECEIPT_MAX_TURNS, minimumExpectedRunCount: CASE_RECEIPT_MAX_TURNS,
   automaticRetryPolicy: "single_attempt", turnTimeoutMs: CASE_RECEIPT_RUN_TIMEOUT_MS,
   attemptTimeoutMs: { local: 5 * 60_000, daytona: 5 * 60_000 },
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Receipt case smoke ${nonce}`,
   buildPrompt: () => "Build a receipt from the case inputs, persist a review, and correct the receipt on this same task.",
   buildVisibleMarker: nonce => `CASE-RECEIPT-DONE-${nonce}`,

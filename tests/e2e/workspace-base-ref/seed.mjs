@@ -33,7 +33,7 @@ export async function seedBranchRepair(base, { inheritAgentStrategy = false } = 
       ...(inheritAgentStrategy ? { workspaceStrategy: { type: "git_worktree", baseRef: "main", branchTemplate: "agent/{{issue.identifier}}", worktreeParentDir: ".agent-worktrees", provisionCommand: `node -e "require('node:fs').writeFileSync('setup-proof.txt', 'ready')"` } } : {}) },
     runtimeConfig: { heartbeat: { enabled: false, wakeOnDemand: true } },
   });
-  const issue = await api(`/companies/${company.id}/issues`, "POST", { title: "Repair the missing starting branch", status: "todo", projectId: project.id, assigneeAgentId: agent.id,
+  const issue = await api(`/companies/${company.id}/issues`, "POST", { title: "Repair the missing starting branch", status: "up_next", projectId: project.id, assigneeAgentId: agent.id,
     executionWorkspacePreference: "isolated_workspace", executionWorkspaceSettings: { mode: "isolated_workspace", ...(inheritAgentStrategy ? {} : { workspaceStrategy: { type: "git_worktree", baseRef: "main" } }) },
   });
   return { base, companyId: company.id, issueId: issue.id, identifier: issue.identifier, prefix: company.issuePrefix, agentId: agent.id, projectId: project.id, root, checkout };

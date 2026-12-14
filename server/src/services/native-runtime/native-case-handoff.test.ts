@@ -124,7 +124,7 @@ describe("native persisted case handoff runtime", () => {
   });
   it("marking the task done invalidates pending intent and appends case history", async () => {
     const f = await fixture();
-    await issueService(db).update(f.issueId, { status: "done" });
+    await issueService(db).update(f.issueId, { status: "complete" });
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.handoffId)))[0]?.state).toBe("cancelled");
     expect(await db.select().from(caseEvents).where(eq(caseEvents.caseId, (await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.handoffId)))[0]!.caseId))).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "handoff_cancelled" })]));
   });

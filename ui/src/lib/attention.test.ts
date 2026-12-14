@@ -240,9 +240,9 @@ describe("attentionKind + attentionStatus (flattened decision types)", () => {
       summaryExcerpt: null,
       images: [],
     });
-    expect(attentionStatus(buildItem({ sourceKind: "approval", detail: planApproval() }))).toBe("in_review");
+    expect(attentionStatus(buildItem({ sourceKind: "approval", detail: planApproval() }))).toBe("ready_for_review");
     expect(attentionStatus(buildItem({ sourceKind: "issue_thread_interaction", detail: planApproval() }))).toBe(
-      "in_review",
+      "ready_for_review",
     );
   });
 
@@ -254,7 +254,7 @@ describe("attentionKind + attentionStatus (flattened decision types)", () => {
 
   it("borrows exactly two task statuses — and never keys colour off severity", () => {
     expect(attentionStatus(buildItem({ sourceKind: "agent_error_alert" }))).toBe("blocked");
-    expect(attentionStatus(buildItem({ sourceKind: "approval" }))).toBe("in_review");
+    expect(attentionStatus(buildItem({ sourceKind: "approval" }))).toBe("ready_for_review");
     // Same source, opposite severities → identical status (colour ≠ severity).
     expect(attentionStatus(buildItem({ sourceKind: "failed_run", severity: "critical" }))).toBe(
       attentionStatus(buildItem({ sourceKind: "failed_run", severity: "low" })),
@@ -301,7 +301,7 @@ describe("attentionTaskRef", () => {
         companyId: "c1",
         title: "Produce launch video",
         identifier: "PAP-20",
-        status: "in_review",
+        status: "ready_for_review",
         href: "/PAP/issues/PAP-20",
       },
     });
@@ -316,7 +316,7 @@ describe("attentionTaskRef", () => {
         companyId: "c1",
         title: "Subject task",
         identifier: "PAP-1",
-        status: "todo",
+        status: "up_next",
         href: "/PAP/issues/PAP-1",
       },
       relatedIssue: {
@@ -325,7 +325,7 @@ describe("attentionTaskRef", () => {
         companyId: "c1",
         title: "Related task",
         identifier: "PAP-2",
-        status: "todo",
+        status: "up_next",
         href: "/PAP/issues/PAP-2",
       },
     });

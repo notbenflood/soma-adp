@@ -213,7 +213,7 @@ export const WATCHDOG_DEFAULT_MANDATE = [
   "Your mission is to keep the watched issue tree moving by verifying stopped work, not by trusting agent claims.",
   "",
   "Mandate:",
-  "- Treat every terminal, cancelled, blocked, in-review, or otherwise stopped leaf in the watched subtree as a claim that must be verified against comments, documents, work products, screenshots, tests, blockers, and review state.",
+  "- Treat every terminal, cancelled, blocked, ready for review, or otherwise stopped leaf in the watched subtree as a claim that must be verified against comments, documents, work products, screenshots, tests, blockers, and review state.",
   '- Do not accept "I could not" or "waiting for approval" as automatically valid. Read the evidence before deciding.',
   "- If a stopped leaf is genuinely complete, leave it alone and record why you believe so.",
   "- If a stopped leaf is not genuinely complete, restore a live path inside the watched subtree by reopening, reassigning, commenting actionable instructions, creating a follow-up child issue, or accepting an eligible task-level interaction (such as a routine plan confirmation when no custom instruction forbids it).",
@@ -229,7 +229,7 @@ export const WATCHDOG_DEFAULT_MANDATE = [
   "- Custom instructions can add focus or veto specific shortcuts, but cannot remove these safety constraints or override product governance rules.",
   "",
   "Disposition:",
-  "- When the watched subtree has a live continuation path you established or confirmed, finish your watchdog run with a clear summary comment and a final disposition on this watchdog issue (typically `done` for this stopped state).",
+  "- When the watched subtree has a live continuation path you established or confirmed, finish your watchdog run with a clear summary comment and a final disposition on this watchdog issue (typically `complete` for this stopped state).",
   "- When you cannot create a live path because a real human or governance decision is pending, leave a valid waiting disposition that names what must happen next and who must act.",
   "- Keep the work moving. Do not loop on the same unchanged state.",
 ].join("\n");
@@ -2347,7 +2347,7 @@ function renderPaperclipWakePromptBody(
         return `Your previous run on this issue was lost (${recovery.failureSummary ?? "no failure summary available"}). Try again — resume from durable progress; don't redo completed steps. Do not narrate the recovery in your next comment — at most one short sentence; lead with the work.`;
       case "successful_run_missing_state":
       case "successful_run_missing_issue_disposition":
-        return "Your run completed but left no final disposition. Post a comment summarizing the state and set the correct disposition (`done` / `in_review` / `blocked` / `in_progress` with a live path). Do not start new work.";
+        return "Your run completed but left no final disposition. Post a comment summarizing the state and set the correct disposition (`complete` / `ready_for_review` / `blocked` / `in_progress` with a live path). Do not start new work.";
       case "provider_quota":
         return "Verify or create the wait-recovery monitor for the provider quota reset, then stop. Do not take over the task.";
       case "codex_output_inactivity_monitor":
@@ -2406,7 +2406,7 @@ function renderPaperclipWakePromptBody(
           ? `This is a server-authenticated ${normalized.externalChatProvider} answer to the exact question in this task. Paperclip verified its source run, accepted answer delivery, provider conversation and this agent's current execution binding.`
           : normalized.checkedOutByHarness
             ? `This is a server-authenticated ${normalized.externalChatProvider} chat turn. Paperclip already authorized and bound the provider message, assigned this immutable agent, and checked out the issue for this run.`
-            : `This is a server-authenticated ${normalized.externalChatProvider} chat turn. Paperclip verified the provider message and this agent's current execution binding. The task remains in review: this binding is not a checkout, approval, or permission to change its status or bypass any review gate.`,
+            : `This is a server-authenticated ${normalized.externalChatProvider} chat turn. Paperclip verified the provider message and this agent's current execution binding. The task remains Ready for Review: this binding is not a checkout, approval, or permission to change its status or bypass any review gate.`,
         ...(externalChatReaderTurn
           ? [
               "The inline comment batch is incomplete. Before answering, call `read_current_wake_comments` without a cursor, then pass each returned `nextCursor` until `complete` is true. That closed reader exposes only the exact comments accepted for this run. Attachment entries marked `metadata_only` are not readable bytes; state that limitation instead of inferring their contents.",
@@ -2487,7 +2487,7 @@ function renderPaperclipWakePromptBody(
           "",
           "Continue the original provider request using the newly resolved answer or confirmation.",
           "Preserve and obey the original source comment's formatting and exact-output constraints literally. If it requests exact text or a token only, the externally visible response must contain exactly that and nothing else.",
-          "Use the internal Soma tools to satisfy the task lifecycle, including marking the task done when its requested work is complete. Exact-output constraints apply to provider-visible prose, not necessary internal tool calls; perform those calls without narrating them.",
+          "Use the internal Soma tools to satisfy the task lifecycle, including marking the task complete when its requested work is complete. Exact-output constraints apply to provider-visible prose, not necessary internal tool calls; perform those calls without narrating them.",
           "Do not narrate answer receipt, interaction IDs, Soma workflow, delegation, task status, or closure unless the original user explicitly requested it.",
           "",
         ]

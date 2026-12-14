@@ -1054,7 +1054,7 @@ function Setup({
                         disabled={created.status === "pending_approval"}
                         onClick={() => isDot
                           ? navigate(`${agentUrl(created)}/runtime`)
-                          : openNewIssue({ assigneeAgentId: created.id, status: "todo" })
+                          : openNewIssue({ assigneeAgentId: created.id, status: "up_next" })
                         }
                       >
                         {isDot ? "Pair Dot" : `Assign ${created.name} a Task`}

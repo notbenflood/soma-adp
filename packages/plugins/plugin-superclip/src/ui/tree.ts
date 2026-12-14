@@ -8,7 +8,7 @@ export function taskSignals(task: Task) {
   const waiting = task.blockedInboxAttention?.state === "awaiting_decision";
   const attention: string[] = [];
   if (waiting) attention.push(task.blockedInboxAttention?.approvalId ? "approval" : task.blockedInboxAttention?.interactionId ? "input" : "decision");
-  if (task.status === "in_review" && task.reviewAttention?.state === "covered") {
+  if (task.status === "ready_for_review" && task.reviewAttention?.state === "covered") {
     for (const path of task.reviewAttention.paths) {
       const label = path.kind === "approval" ? "approval" : path.kind === "human_reviewer" ? "review" : null;
       if (label && !attention.includes(label)) attention.push(label);
@@ -40,20 +40,32 @@ export function countTasks(tasks: Task[]): Counts {
   const counts = emptyCounts();
   for (const task of tasks) {
     const signals = taskSignals(task); counts.total++;
-    if (task.status === "done") counts.done++;
+    if (task.status === "complete") counts.done++;
     if (!signals.paused && (task.activeRun?.status === "running" || task.activeRun?.status === "queued")) counts.running++;
     if (task.status === "blocked") counts.blocked++;
-    if (task.status === "in_review") counts.review++;
+    if (task.status === "ready_for_review") counts.review++;
     if (signals.unread) counts.unread++;
     if (signals.waiting) counts.attention++;
     if (signals.failed) counts.failed++;
   }
   return counts;
 }
+// Preserve the ordering of the saved "Status" sort across the rename.
+const statusSortOrder: Record<Task["status"], number> = {
+  inbox: 0,
+  blocked: 1,
+  cancelled: 2,
+  complete: 3,
+  failed: 4,
+  in_progress: 5,
+  ready_for_review: 6,
+  up_next: 7,
+};
+
 export function sortProjectTasks(tasks: readonly Task[], sort: string): Task[] {
   return [...tasks].sort((a, b) => {
     const order = sort === "name" ? a.title.localeCompare(b.title)
-      : sort === "status" ? a.status.localeCompare(b.status)
+      : sort === "status" ? statusSortOrder[a.status] - statusSortOrder[b.status]
       : new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
     return order || a.id.localeCompare(b.id);
   });

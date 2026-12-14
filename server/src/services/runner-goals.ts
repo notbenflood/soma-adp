@@ -387,7 +387,7 @@ export function runnerGoalService(
         : null
     );
     const initialGoalRetryable = binding.agent.id === binding.issue.assigneeAgentId &&
-      !["done", "cancelled"].includes(binding.issue.status) &&
+      !["complete", "cancelled"].includes(binding.issue.status) &&
       pending?.requestId === `initial_goal:${issueId}` && pending.status !== "delivered"
       ? pending.status === "pending" || pending.updatedAt.getTime() < Date.now() - INITIAL_GOAL_LEASE_MS
       : undefined;

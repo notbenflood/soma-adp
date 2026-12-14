@@ -843,7 +843,7 @@ export function companySkillRoutes(db: Db) {
         if (issue.executionRunId) {
           await heartbeat.cancelRun(issue.executionRunId, "Cancelled by skill test run request");
         }
-        if (issue.status !== "done" && issue.status !== "cancelled") {
+        if (issue.status !== "complete" && issue.status !== "cancelled") {
           await issues.update(issueId, {
             status: "cancelled",
             actorAgentId: actor.agentId ?? null,

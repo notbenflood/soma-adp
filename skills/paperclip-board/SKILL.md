@@ -34,7 +34,7 @@ Every time you begin a new conversation with the user:
 2. Check if `PAPERCLIP_COMPANY_ID` is set.
    - If set: fetch the dashboard to understand current state.
    - If not set: list companies to see if any exist, or guide through company creation.
-3. Check if a decision log exists: `GET $PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/issues?q=board+operations&status=todo,in_progress` — look for the standing "Board Operations" issue. If found, read its `decision-log` document to rebuild context from prior sessions.
+3. Check if a decision log exists: `GET $PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/issues?q=board+operations&status=up_next,in_progress` — look for the standing "Board Operations" issue. If found, read its `decision-log` document to rebuild context from prior sessions.
 4. Greet the user with a brief status summary.
 
 ```bash
@@ -367,7 +367,7 @@ For batch approval: list all pending, let the user approve all or review individ
 
 ```bash
 # List open tasks
-curl -sS "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/issues?status=todo,in_progress,blocked"
+curl -sS "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/issues?status=up_next,in_progress,blocked"
 
 # Get task detail
 curl -sS "$PAPERCLIP_API_URL/api/issues/{issueId}"
@@ -381,7 +381,7 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/issues"
   -d '{
     "title": "Task title",
     "description": "What needs to be done",
-    "status": "todo",
+    "status": "up_next",
     "priority": "medium",
     "assigneeAgentId": "{agent-id}",
     "projectId": "{project-id}",
@@ -391,7 +391,7 @@ curl -sS -X POST "$PAPERCLIP_API_URL/api/companies/$PAPERCLIP_COMPANY_ID/issues"
 # Mark completed work Done (board action)
 curl -sS -X PATCH "$PAPERCLIP_API_URL/api/issues/{issueId}" \
   -H "Content-Type: application/json" \
-  -d '{"status": "done", "comment": "Completed"}'
+  -d '{"status": "complete", "comment": "Completed"}'
 
 # Add a comment
 curl -sS -X POST "$PAPERCLIP_API_URL/api/issues/{issueId}/comments" \

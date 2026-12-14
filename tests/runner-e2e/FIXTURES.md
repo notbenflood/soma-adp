@@ -195,7 +195,7 @@ provider retirement before collection. Pi's separate `agent-files-fresh-run`
 case retains changed-home save and fresh-task restoration coverage. This split
 does not weaken the stable-process oracle or change the Codex checkpoint fixture.
 
-Native turns 1 and 2 include an actionable human review in the completion report's `attentionRequests`. Paperclip creates the review gate from that report. An explicit question-tool wait yields the turn and suppresses its final prose, so it is not interchangeable with this completion-review fixture. Turn 3 reports Done without another review.
+Native turns 1 and 2 include an actionable human review in the completion report's `attentionRequests`. Paperclip creates the review gate from that report. An explicit question-tool wait yields the turn and suppresses its final prose, so it is not interchangeable with this completion-review fixture. Turn 3 reports Complete without another review.
 
 Every selected case runs in its own isolated Paperclip process, and independent
 cases may run concurrently. Follow-up turns inside one case retain their shared
@@ -208,7 +208,7 @@ native semantic operation or break task correlation. Command, permission,
 receipt, ordering and cleanup assertions remain unchanged. The current plan case
 proves three runs on the same issue: publish a two-step Plan,
 request a three-step revision through the UI, and accept the exact new revision
-through the UI before verifying implementation and Done.
+through the UI before verifying implementation and Complete.
 
 The matcher union supports message exact/contains/regex/ordered checks, issue
 and run state, runtime/environment metadata, files, artifacts, JSON paths, and
@@ -595,7 +595,7 @@ Rust `acpx-control-*` transport echo is suppressed by the facade;
 acknowledges. A deterministic calibration invokes that actual producer. The
 browser denies the original write only after acknowledgment while the request
 still remains pending. Success requires correlated native denial, the random
-marker as the persisted and visible final response, Done, and one succeeded
+marker as the persisted and visible final response, Complete, and one succeeded
 run. Merely echoing the comment in the transcript or scheduling another turn
 cannot pass. Native `pi/follow_up` and durable native queue state are not tested.
 

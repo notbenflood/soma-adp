@@ -397,7 +397,7 @@ describeEmbeddedPostgres("routine service live-execution coalescing", () => {
       ?.transientFailure?.clearedAt;
     expect(clearedAt).toEqual(expect.any(String));
 
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, executionIssue.id));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, executionIssue.id));
     await svc.syncRunStatusForIssue(executionIssue.id);
 
     const [completedRun] = await db.select().from(routineRuns).where(eq(routineRuns.id, runId));
@@ -447,7 +447,7 @@ describeEmbeddedPostgres("routine service live-execution coalescing", () => {
       status: "failed",
       failureReason: "Execution issue moved to blocked",
     });
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, executionIssue.id));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, executionIssue.id));
     await svc.syncRunStatusForIssue(executionIssue.id);
 
     const [run] = await db.select().from(routineRuns).where(eq(routineRuns.id, runId));
@@ -777,7 +777,7 @@ describeEmbeddedPostgres("routine service live-execution coalescing", () => {
       projectId: routine.projectId,
       title: routine.title,
       description: routine.description,
-      status: "todo",
+      status: "up_next",
       priority: routine.priority,
       assigneeAgentId: routine.assigneeAgentId,
       originKind: "routine_execution",
@@ -2926,7 +2926,7 @@ describeEmbeddedPostgres("routine service live-execution coalescing", () => {
       entityId: firstRun!.linkedIssueId!,
       createdAt: activityAt,
     });
-    await db.update(issues).set({ status: "done", completedAt: activityAt }).where(eq(issues.id, firstRun!.linkedIssueId!));
+    await db.update(issues).set({ status: "complete", completedAt: activityAt }).where(eq(issues.id, firstRun!.linkedIssueId!));
     const resumedTick = new Date(quietTick.getTime() + 60_000);
     await db.update(routineTriggers).set({ nextRunAt: new Date(resumedTick.getTime() - 1_000) }).where(eq(routineTriggers.id, trigger.id));
 

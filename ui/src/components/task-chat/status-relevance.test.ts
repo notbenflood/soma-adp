@@ -60,7 +60,7 @@ describe("task chat status relevance", () => {
     expect(taskChatStatusRelevance("blocked", [held, nextRun]).isHistoricalRun("old")).toBe(false);
     expect(taskChatStatusRelevance("blocked", [held, oldRun, nextRun]).isHistoricalRun("old")).toBe(false);
     expect(taskChatStatusRelevance("blocked", [{ ...held, execution: { ...hold, successorRunId: "next" } }]).isHistoricalRun("old")).toBe(true);
-    expect(taskChatStatusRelevance("done", [held]).isHistoricalRun("old")).toBe(true);
+    expect(taskChatStatusRelevance("complete", [held]).isHistoricalRun("old")).toBe(true);
   });
 
   it("uses resolved recovery evidence even without a successor run", () => {
@@ -88,14 +88,14 @@ describe("task chat status relevance", () => {
     expect(policy.isHistoricalNotice({ ...notice, conversationSessionGeneration: 1 })).toBe(false);
   });
 
-  it.each(["done", "cancelled"])("hides obsolete notices on %s tasks even without loaded runs", (status) => {
+  it.each(["complete", "cancelled"])("hides obsolete notices on %s tasks even without loaded runs", (status) => {
     const policy = taskChatStatusRelevance(status, []);
     expect(policy.isHistoricalRun("unloaded")).toBe(true);
     expect(policy.isHistoricalNotice(notice)).toBe(true);
     expect(policy.isHistoricalNotice({ ...notice, authorType: "agent" })).toBe(false);
   });
 
-  it.each(["in_progress", "done", "cancelled"])("preserves unrelated system updates on %s tasks after later work", (status) => {
+  it.each(["in_progress", "complete", "cancelled"])("preserves unrelated system updates on %s tasks after later work", (status) => {
     const policy = taskChatStatusRelevance(status, [oldRun, nextRun]);
     const relay = { ...notice, metadata: null, body: "A child task is still blocked." };
     expect(policy.isHistoricalNotice(relay)).toBe(false);

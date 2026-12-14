@@ -203,7 +203,7 @@ describe("domain", () => {
 
   describe("isTerminalIssueStatus", () => {
     it.each([
-      { status: "done", expected: true },
+      { status: "complete", expected: true },
       { status: "cancelled", expected: true },
       { status: "in_progress", expected: false },
       { status: "blocked", expected: false },
@@ -217,13 +217,13 @@ describe("domain", () => {
   describe("shouldFoldTerminalSource", () => {
     it("folds a terminal source only with same-run terminal evidence", () => {
       expect(
-        shouldFoldTerminalSource({ sourceIssueStatus: "done", hasSameRunTerminalEvidence: true }),
+        shouldFoldTerminalSource({ sourceIssueStatus: "complete", hasSameRunTerminalEvidence: true }),
       ).toBe(true);
     });
 
     it("does not fold a terminal source without same-run terminal evidence", () => {
       expect(
-        shouldFoldTerminalSource({ sourceIssueStatus: "done", hasSameRunTerminalEvidence: false }),
+        shouldFoldTerminalSource({ sourceIssueStatus: "complete", hasSameRunTerminalEvidence: false }),
       ).toBe(false);
     });
 

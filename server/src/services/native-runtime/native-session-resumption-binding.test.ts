@@ -64,7 +64,7 @@ describe("native recovery execution binding", () => {
     expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, f.runId)))[0].status).toBe("failed");
   });
 
-  it.each(["done", "cancelled", "blocked"])("preserves a task moved to %s", async status => {
+  it.each(["complete", "cancelled", "blocked"])("preserves a task moved to %s", async status => {
     const f = await fixture();
     await db.update(issues).set({ status }).where(eq(issues.id, f.issueId));
     expect(await claimNativeSessionResumptions({ db, runnerInstanceId: "stale", runIds: [f.runId] })).toEqual([]);
@@ -86,7 +86,7 @@ describe("native recovery execution binding", () => {
   it("waits for a first-class dependency", async () => {
     const f = await fixture();
     const blocker = randomUUID();
-    await db.insert(issues).values({ id: blocker, companyId: f.companyId, title: "Unfinished prerequisite", status: "todo" });
+    await db.insert(issues).values({ id: blocker, companyId: f.companyId, title: "Unfinished prerequisite", status: "up_next" });
     await db.insert(issueRelations).values({ companyId: f.companyId, issueId: blocker, relatedIssueId: f.issueId, type: "blocks" });
     expect(await claimNativeSessionResumptions({ db, runnerInstanceId: "stale", runIds: [f.runId] })).toEqual([]);
   });
@@ -130,7 +130,7 @@ describe("native recovery execution binding", () => {
       await db.update(agents).set({ status: "paused" }).where(eq(agents.id, held.agentId));
     } else {
       const blocker = randomUUID();
-      await db.insert(issues).values({ id: blocker, companyId: held.companyId, title: "Waiting prerequisite", status: "todo" });
+      await db.insert(issues).values({ id: blocker, companyId: held.companyId, title: "Waiting prerequisite", status: "up_next" });
       await db.insert(issueRelations).values({ companyId: held.companyId, issueId: blocker, relatedIssueId: held.issueId, type: "blocks" });
     }
     const now = new Date();
@@ -178,7 +178,7 @@ describe("native recovery execution binding", () => {
       await db.update(agents).set({ status: "paused" }).where(eq(agents.id, held.agentId));
     } else {
       const blocker = randomUUID();
-      await db.insert(issues).values({ id: blocker, companyId: held.companyId, title: "Waiting prerequisite", status: "todo" });
+      await db.insert(issues).values({ id: blocker, companyId: held.companyId, title: "Waiting prerequisite", status: "up_next" });
       await db.insert(issueRelations).values({ companyId: held.companyId, issueId: blocker, relatedIssueId: held.issueId, type: "blocks" });
     }
     await db.update(nativeRunFinalizations).set({ nextAttemptAt: null })

@@ -31,7 +31,7 @@ export function gradeTaskWorkspaces(value: TaskWorkspaceObservation) {
   const [first, second, third] = value.checkpoints;
   const complete = value.checkpoints.length === 3 && value.checkpoints.every((p, i) => p.turn === i + 1);
   check("three-attributed-turns", complete && value.runCount === 3 && new Set(value.checkpoints.map(p => p.run.id)).size === 3
-    && value.checkpoints.every(p => p.run.status === "succeeded" && p.issue.status === "done" && p.issue.scheduledRetry == null),
+    && value.checkpoints.every(p => p.run.status === "succeeded" && p.issue.status === "complete" && p.issue.scheduledRetry == null),
   "Exactly three successful requested turns with no hidden retries or unfinished tasks.");
   check("projectless-task-owned-root", complete && value.projectCount === 0 && value.checkpoints.every(p =>
     p.issue.projectId === null && p.workspace.projectId === null && p.confinedTaskRoot && p.issue.executionWorkspaceId === p.workspace.id),

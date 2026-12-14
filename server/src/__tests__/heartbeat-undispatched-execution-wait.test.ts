@@ -26,7 +26,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const runId = randomUUID(), actionId = randomUUID(), originalActionId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Admission wait", defaultResponsibleUserId: "board", issuePrefix: "W" + companyId.replaceAll("-", "") });
     await db.insert(agents).values({ id: agentId, companyId, name: "Worker", role: "worker", adapterType: "paperclip_runner", status: "idle", runtimeConfig: { heartbeat: { maxConcurrentRuns: 1 } } });
-    await db.insert(issues).values({ id: issueId, companyId, title: "Continue saved work", status: "todo", assigneeAgentId: unassigned ? null : agentId });
+    await db.insert(issues).values({ id: issueId, companyId, title: "Continue saved work", status: "up_next", assigneeAgentId: unassigned ? null : agentId });
     const [run] = await db.insert(heartbeatRuns).values({
       id: runId, companyId, agentId, runtimeMode: "legacy", status: "cancelled",
       errorCode: "execution_reconciliation_required", finishedAt: new Date(Date.now() - 60_000),
@@ -95,7 +95,7 @@ const support = await getEmbeddedPostgresTestSupport();
       if (gate === "pause") {
         const holdId = randomUUID();
         await db.insert(issueTreeHolds).values({ id: holdId, companyId: f.companyId, rootIssueId: f.issueId, mode: "pause", status: "active" });
-        await db.insert(issueTreeHoldMembers).values({ companyId: f.companyId, holdId, issueId: f.issueId, depth: 0, issueTitle: "Continue saved work", issueStatus: "todo" });
+        await db.insert(issueTreeHoldMembers).values({ companyId: f.companyId, holdId, issueId: f.issueId, depth: 0, issueTitle: "Continue saved work", issueStatus: "up_next" });
       } else if (gate === "daily_limit") {
         await db.update(agents).set({ runtimeConfig: { heartbeat: { maxConcurrentRuns: 1, maxDailyRuns: 0 } } }).where(eq(agents.id, f.agentId));
       } else if (gate === "company_inactive") {
@@ -123,7 +123,7 @@ const support = await getEmbeddedPostgresTestSupport();
       let issueId = f.issueId;
       if (kind === "wrong_issue") {
         issueId = randomUUID();
-        await db.insert(issues).values({ id: issueId, companyId: f.companyId, title: "Different source", status: "todo", assigneeAgentId: f.agentId });
+        await db.insert(issues).values({ id: issueId, companyId: f.companyId, title: "Different source", status: "up_next", assigneeAgentId: f.agentId });
         await db.update(issueRecoveryActions).set({ sourceIssueId: issueId }).where(eq(issueRecoveryActions.id, f.actionId));
       } else {
         const evidence = { runId: kind === "foreign_run" ? (await seed()).runId : kind === "malformed_run" ? "invalid-uuid" : f.runId,

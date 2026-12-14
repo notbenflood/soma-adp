@@ -1,3 +1,4 @@
+import { issueStatusLabel } from "../lib/issue-status";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ActivityEvent, Issue, Agent, ProviderTraceMetadata } from "@soma-adp/shared";
 import {
@@ -147,7 +148,7 @@ const MISSING_LIVENESS_COPY: LivenessCopy = {
   description: "This run has no persisted liveness classification.",
 };
 
-const TERMINAL_CHILD_STATUSES = new Set<Issue["status"]>(["done", "cancelled"]);
+const TERMINAL_CHILD_STATUSES = new Set<Issue["status"]>(["complete", "cancelled"]);
 const ACTIVE_RUN_STATUSES = new Set(["queued", "running"]);
 
 type RunOutputSilenceLevel = NonNullable<
@@ -372,7 +373,7 @@ function childIssueSummary(childIssues: Issue[]) {
   const active = childIssues.filter(
     (issue) => !TERMINAL_CHILD_STATUSES.has(issue.status),
   );
-  const done = childIssues.filter((issue) => issue.status === "done").length;
+  const done = childIssues.filter((issue) => issue.status === "complete").length;
   const cancelled = childIssues.filter(
     (issue) => issue.status === "cancelled",
   ).length;
@@ -694,8 +695,8 @@ export function IssueRunLedgerContent({
             <span className="font-medium text-foreground">Child work</span>
             <span className="text-muted-foreground">
               {children.active.length > 0
-                ? `${children.active.length} active, ${children.done} done, ${children.cancelled} cancelled`
-                : `all ${children.total} terminal (${children.done} done, ${children.cancelled} cancelled)`}
+                ? `${children.active.length} active, ${children.done} complete, ${children.cancelled} cancelled`
+                : `all ${children.total} terminal (${children.done} complete, ${children.cancelled} cancelled)`}
             </span>
           </div>
           {children.active.length > 0 ? (
@@ -711,7 +712,7 @@ export function IssueRunLedgerContent({
                   </span>
                   <span className="truncate">{child.title}</span>
                   <span className="shrink-0 text-muted-foreground">
-                    {statusLabel(child.status)}
+                    {issueStatusLabel(child.status)}
                   </span>
                 </Link>
               ))}

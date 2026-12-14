@@ -140,7 +140,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Initial title",
       identifier: "PAP-1",
-      status: "todo",
+      status: "up_next",
       updatedAt: new Date(1),
     }, "user-1");
     mockIssuesApi.get.mockResolvedValue({
@@ -184,7 +184,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: `Task ${id}`,
       identifier: `PAP-${id}`,
-      status: "done" as const,
+      status: "complete" as const,
       hiddenAt: null,
       projectId: null,
       updatedAt: new Date(id),
@@ -222,7 +222,7 @@ describe("SidebarRecentTasks", () => {
   it("adds and removes tasks immediately while an activity reorder is pending", async () => {
     const task = (id: string, recordedAt: number) => ({
       id, companyId: "company-1", title: id, identifier: id,
-      status: "todo" as const, updatedAt: new Date(recordedAt),
+      status: "up_next" as const, updatedAt: new Date(recordedAt),
     });
     recordRecentTask(task("first", 1), "user-1");
     recordRecentTask(task("second", 2), "user-1");
@@ -249,7 +249,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Menu task",
       identifier: "PAP-1",
-      status: "todo",
+      status: "up_next",
       updatedAt: new Date(1),
     }, "user-1");
     mockIssuesApi.get.mockResolvedValue({
@@ -257,7 +257,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Menu task",
       identifier: "PAP-1",
-      status: "todo",
+      status: "up_next",
       hiddenAt: null,
       updatedAt: new Date(1),
     });
@@ -282,7 +282,7 @@ describe("SidebarRecentTasks", () => {
   it("keeps an idle Slack conversation in recent history and labels it Idle", async () => {
     const issue = {
       id: "issue-1", companyId: "company-1", title: "Slack conversation", identifier: "PAP-1",
-      status: "in_review" as const, externalConversationState: "waiting" as const,
+      status: "ready_for_review" as const, externalConversationState: "waiting" as const,
       updatedAt: new Date(1), hiddenAt: null,
     };
     recordRecentTask(issue, "user-1");
@@ -298,7 +298,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Archive me",
       identifier: "PAP-1",
-      status: "todo" as const,
+      status: "up_next" as const,
       hiddenAt: null,
       updatedAt: new Date(1),
     };
@@ -335,7 +335,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Old title",
       identifier: "PAP-1",
-      status: "todo" as const,
+      status: "up_next" as const,
       hiddenAt: null,
       updatedAt: new Date(1),
     };
@@ -508,7 +508,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Cross-tab task",
       identifier: "PAP-2",
-      status: "todo" as const,
+      status: "up_next" as const,
       recordedAt: 2,
     }];
 
@@ -554,7 +554,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Hidden task",
       identifier: "PAP-3",
-      status: "todo",
+      status: "up_next",
       updatedAt: new Date(3),
     }, "user-1");
     mockIssuesApi.get.mockResolvedValue({
@@ -562,7 +562,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Hidden task",
       identifier: "PAP-3",
-      status: "todo",
+      status: "up_next",
       hiddenAt: new Date(),
       updatedAt: new Date(4),
     });

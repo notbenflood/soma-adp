@@ -185,7 +185,7 @@ export async function admitExplicitNativeContinuation(input: {
   const [task] = await db.select().from(issues).where(and(
     eq(issues.companyId, companyId), eq(issues.id, issueId),
   ));
-  if (!task || task.assigneeAgentId !== agentId || ["done", "cancelled"].includes(task.status)) return null;
+  if (!task || task.assigneeAgentId !== agentId || ["complete", "cancelled"].includes(task.status)) return null;
   const [retryWake] = input.taskRetryRequestId ? await db.select().from(agentWakeupRequests).where(and(
     eq(agentWakeupRequests.companyId, companyId), eq(agentWakeupRequests.id, input.taskRetryRequestId),
     eq(agentWakeupRequests.agentId, agentId), eq(agentWakeupRequests.status, "deferred_issue_execution"),
@@ -532,7 +532,7 @@ export async function admitExplicitContinuationRetry(input: {
     eq(heartbeatRuns.agentId, agentId),
   )).for("update");
   if (!task || task.assigneeAgentId !== agentId || task.executionRunId !== input.parentRunId ||
-      ["done", "cancelled"].includes(task.status) || !parent ||
+      ["complete", "cancelled"].includes(task.status) || !parent ||
       !["failed", "timed_out"].includes(parent.status) || !parent.finishedAt ||
       parent.runtimeMode !== "legacy" || parent.contextSnapshot?.issueId !== issueId ||
       (parent.nativeIssueId !== null && parent.nativeIssueId !== issueId) ||

@@ -94,7 +94,7 @@ describeEmbedded("Paperclip semantic mock/production conformance", () => {
     expect(report.rows.find((row) => row.vectorId === "continuation-request")?.observation.state)
       .toMatchObject({ interactions: [{ continuationPolicy: "wake_assignee" }] });
     expect(report.rows.find((row) => row.vectorId === "terminal-finish")?.observation.state)
-      .toMatchObject({ task: { status: "done" } });
+      .toMatchObject({ task: { status: "complete" } });
     expect(report.rows.every((row) => row.observation.receipt?.operationReceiptPresent === true))
       .toBe(true);
   }, 30_000);

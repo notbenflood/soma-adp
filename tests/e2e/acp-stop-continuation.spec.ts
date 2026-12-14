@@ -28,9 +28,9 @@ for (const { unfinishedWrite, stopResponse } of [{ unfinishedWrite: false, stopR
       await expect.poll(async () => (await json(await request.get(`/api/agents/${owner.id}`))).lifecycleState,
         { timeout: 45_000 }).toBe("ready");
       const issue = await json(await request.post(`/api/companies/${company.id}/issues`, { data: {
-        title: "ACP Stop continuation", status: "backlog", assigneeAgentId: owner.id,
+        title: "ACP Stop continuation", status: "inbox", assigneeAgentId: owner.id,
       } }));
-      await json(await request.patch(`/api/issues/${issue.id}`, { data: { status: "todo" } }));
+      await json(await request.patch(`/api/issues/${issue.id}`, { data: { status: "up_next" } }));
       await expect.poll(async () => (await readFile(path.join(root, "prompts"), "utf8").catch(() => "")).trim().split("\n").filter(Boolean).length, { timeout: 45_000 }).toBe(1);
       const [active] = await json(await request.get(`/api/issues/${issue.id}/live-runs`));
       expect(active).toBeTruthy();
@@ -78,7 +78,7 @@ for (const { unfinishedWrite, stopResponse } of [{ unfinishedWrite: false, stopR
       expect(await readFile(path.join(root, "completed"), "utf8")).toBe("follow-up\n");
       const completedIssue = await json(await request.get(`/api/issues/${issue.id}`));
       expect(completedIssue.executionBlocker).toBeNull();
-      expect(completedIssue.status).toBe("done");
+      expect(completedIssue.status).toBe("complete");
       if (unfinishedWrite) expect(await readFile(path.join(root, "writes"), "utf8")).toBe(writesAtStop);
       await expect(page.getByRole("dialog")).toHaveCount(0);
     } finally {

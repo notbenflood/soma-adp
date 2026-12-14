@@ -45,14 +45,14 @@ describe("company search query validation", () => {
       limit: "50",
       offset: "200",
       scope: "all",
-      status: "todo,blocked",
+      status: "up_next,blocked",
       priority: ["critical", "low"],
       sort: "priority",
       updatedWithin: "7d",
     });
 
     expect(parsed.q).toHaveLength(COMPANY_SEARCH_MAX_QUERY_LENGTH);
-    expect(parsed.status).toEqual(["todo", "blocked"]);
+    expect(parsed.status).toEqual(["up_next", "blocked"]);
     expect(parsed.priority).toEqual(["critical", "low"]);
     expect(parsed.sort).toBe("priority");
     expect(parsed.updatedWithin).toBe("7d");
@@ -124,7 +124,7 @@ describeEmbeddedPostgres("companySearchService", () => {
       companyId,
       title: values.title ?? "Search target",
       description: values.description ?? null,
-      status: values.status ?? "todo",
+      status: values.status ?? "up_next",
       priority: values.priority ?? "medium",
       identifier: values.identifier ?? null,
       hiddenAt: values.hiddenAt ?? null,
@@ -347,7 +347,7 @@ describeEmbeddedPostgres("companySearchService", () => {
     const newestMatch = await createIssue(companyId, {
       identifier: "TST-30",
       title: "Needle newest",
-      status: "todo",
+      status: "up_next",
       priority: "high",
       assigneeAgentId: agentId,
       projectId,
@@ -356,7 +356,7 @@ describeEmbeddedPostgres("companySearchService", () => {
     const olderMatch = await createIssue(companyId, {
       identifier: "TST-31",
       title: "Needle older",
-      status: "todo",
+      status: "up_next",
       priority: "high",
       assigneeAgentId: agentId,
       projectId,
@@ -365,7 +365,7 @@ describeEmbeddedPostgres("companySearchService", () => {
     const statusDecoy = await createIssue(companyId, {
       identifier: "TST-32",
       title: "Needle done",
-      status: "done",
+      status: "complete",
       priority: "high",
       assigneeAgentId: agentId,
       projectId,
@@ -379,7 +379,7 @@ describeEmbeddedPostgres("companySearchService", () => {
 
     const result = await svc.search(companyId, companySearchQuerySchema.parse({
       q: "needle",
-      status: "todo",
+      status: "up_next",
       priority: "high",
       assigneeAgentId: agentId,
       projectId,
@@ -394,8 +394,8 @@ describeEmbeddedPostgres("companySearchService", () => {
     expect(result.countsByType.issue).toBe(2);
     expect(result.countsByType.agent).toBe(0);
     expect(result.countsByType.project).toBe(0);
-    expect(result.filterOptionCounts.status.todo).toBe(2);
-    expect(result.filterOptionCounts.status.done).toBe(1);
+    expect(result.filterOptionCounts.status.up_next).toBe(2);
+    expect(result.filterOptionCounts.status.complete).toBe(1);
     expect(result.hasMore).toBe(false);
   });
 
@@ -405,13 +405,13 @@ describeEmbeddedPostgres("companySearchService", () => {
     const matchingIssue = await createIssue(companyId, {
       identifier: "TST-34",
       title: "Filtered task",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     await createIssue(companyId, {
       identifier: "TST-35",
       title: "Filtered decoy",
-      status: "done",
+      status: "complete",
       assigneeAgentId: agentId,
     });
     await createAgent(companyId, { name: "Todo" });
@@ -419,7 +419,7 @@ describeEmbeddedPostgres("companySearchService", () => {
 
     const result = await svc.search(companyId, companySearchQuerySchema.parse({
       q: "",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     }));
 
@@ -435,7 +435,7 @@ describeEmbeddedPostgres("companySearchService", () => {
     await createAgent(companyId, { name: "Needle agent", capabilities: "Needle capabilities" });
     await createProject(companyId, { name: "Needle project", description: "Needle roadmap" });
 
-    const result = await svc.search(companyId, companySearchQuerySchema.parse({ q: "needle", status: "todo" }));
+    const result = await svc.search(companyId, companySearchQuerySchema.parse({ q: "needle", status: "up_next" }));
 
     expect(result.results).toEqual([]);
     expect(result.countsByType.agent).toBe(0);
@@ -443,7 +443,7 @@ describeEmbeddedPostgres("companySearchService", () => {
     expect(result.zeroResults).toMatchObject({
       unfilteredTotal: 2,
       loosenSuggestions: [
-        { filter: "status", values: ["todo"], resultCount: 2, additionalCount: 2 },
+        { filter: "status", values: ["up_next"], resultCount: 2, additionalCount: 2 },
       ],
     });
   });
@@ -714,9 +714,9 @@ describeEmbeddedPostgres("companySearchService", () => {
 
   it("keeps typo fallback inside the requested filters", async () => {
     const companyId = await createCompany();
-    await createIssue(companyId, { title: "Mibile API", status: "done" });
-    const target = await createIssue(companyId, { title: "Mobile API", status: "todo" });
-    const result = await svc.search(companyId, companySearchQuerySchema.parse({ q: "mibile api", status: "todo" }));
+    await createIssue(companyId, { title: "Mibile API", status: "complete" });
+    const target = await createIssue(companyId, { title: "Mobile API", status: "up_next" });
+    const result = await svc.search(companyId, companySearchQuerySchema.parse({ q: "mibile api", status: "up_next" }));
     expect(result.results.map((row) => row.id)).toEqual([target]);
   });
 

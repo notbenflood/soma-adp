@@ -156,7 +156,7 @@ describe("IssueBlockedNotice", () => {
     expect(node.textContent).toContain(
       "A run finished successfully, but the task is still open. Paperclip needs someone to choose what happens next.",
     );
-    expect(node.textContent).toContain("Mark it done or cancelled.");
+    expect(node.textContent).toContain("Mark it Complete or Cancelled.");
     expect(node.textContent).toContain("Send it for review or ask for input.");
     expect(node.textContent).toContain("Record what is blocking it and who owns that blocker.");
     expect(node.textContent).toContain("Delegate follow-up work or queue a continuation.");
@@ -227,7 +227,7 @@ describe("IssueBlockedNotice", () => {
     // The amber alarm and every remediation bullet are gone...
     expect(node.querySelector('[data-successful-run-handoff="required"]')).toBeNull();
     expect(node.textContent).not.toContain("This task still needs a next step.");
-    expect(node.textContent).not.toContain("Mark it done or cancelled.");
+    expect(node.textContent).not.toContain("Mark it Complete or Cancelled.");
     expect(node.querySelector(".bg-amber-50\\/90")).toBeNull();
 
     // ...replaced by one quiet line that links the live run.
@@ -353,7 +353,7 @@ describe("IssueBlockedNotice", () => {
   it("does not render when the issue is done even if a stale handoff state is required", () => {
     const node = render(
       <IssueBlockedNotice
-        issueStatus="done"
+        issueStatus="complete"
         blockers={[]}
         agentName="CodexCoder"
         successfulRunHandoff={{
@@ -471,7 +471,7 @@ describe("IssueBlockedNotice", () => {
             id: "blocker-10",
             identifier: "TASK-10",
             title: "Tenth done step",
-            status: "done",
+            status: "complete",
             priority: "medium",
             assigneeAgentId: "agent-1",
             assigneeUserId: null,
@@ -480,7 +480,7 @@ describe("IssueBlockedNotice", () => {
             id: "blocker-9",
             identifier: "TASK-9",
             title: "Ninth done step",
-            status: "done",
+            status: "complete",
             priority: "medium",
             assigneeAgentId: "agent-1",
             assigneeUserId: null,
@@ -554,7 +554,7 @@ describe("IssueBlockedNotice", () => {
             id: "blocker-1",
             identifier: "PAP-600",
             title: "Waiting in review",
-            status: "in_review",
+            status: "ready_for_review",
             priority: "medium",
             assigneeAgentId: "agent-1",
             assigneeUserId: null,
@@ -598,7 +598,7 @@ describe("IssueBlockedNotice", () => {
             id: "blocker-2",
             identifier: "PAP-502",
             title: "Second",
-            status: "todo",
+            status: "up_next",
             priority: "medium",
             assigneeAgentId: "agent-1",
             assigneeUserId: null,
@@ -641,7 +641,7 @@ describe("IssueBlockedNotice", () => {
             id: "blocker-1",
             identifier: "TASK-1",
             title: "Queued dependency",
-            status: "todo",
+            status: "up_next",
             priority: "medium",
             assigneeAgentId: "agent-1",
             assigneeUserId: null,
@@ -663,7 +663,7 @@ describe("IssueBlockedNotice", () => {
             id: "blocker-1",
             identifier: "TASK-1",
             title: "Queued dependency",
-            status: "todo",
+            status: "up_next",
             priority: "medium",
             assigneeAgentId: "agent-1",
             assigneeUserId: null,

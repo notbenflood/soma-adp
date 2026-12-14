@@ -120,7 +120,7 @@ export async function nativeCompletionFeedback(
       "The done report includes unfinished work, failed verification, or an outstanding decision. Finish the work or report the concrete blocker/reviewer request.",
     );
   }
-  if (["done", "cancelled"].includes(issue.status)) {
+  if (["complete", "cancelled"].includes(issue.status)) {
     return `Report accepted; task is already ${issue.status}. This report will not reopen it.`;
   }
   if (issue.executionRunId && issue.executionRunId !== runId) {
@@ -254,7 +254,7 @@ export async function nativeCompletionFeedback(
     }
   }
   if (result.reportedWorkDisposition === "yielded" && result.continuation?.kind === "monitor") {
-    return `Monitor wait accepted. The task remains active and Paperclip will wake its assignee at or after ${issue.monitorNextCheckAt!.toISOString()} with issue_monitor_due. End this turn; do not poll or mark the task done.`;
+    return `Monitor wait accepted. The task remains active and Paperclip will wake its assignee at or after ${issue.monitorNextCheckAt!.toISOString()} with issue_monitor_due. End this turn; do not poll or mark the task Complete.`;
   }
   if (
     !isConversation(issue) &&
@@ -310,14 +310,14 @@ export async function nativeCompletionFeedback(
   }
   const finishesOrdinaryRoot = result.reportedWorkDisposition === "done"
     && issue.originKind === "manual" && !issue.parentId && !isConversation(issue)
-    && !isExternalChatPresentationContext(run.contextSnapshot) && !["done", "cancelled"].includes(issue.status);
+    && !isExternalChatPresentationContext(run.contextSnapshot) && !["complete", "cancelled"].includes(issue.status);
   if (finishesOrdinaryRoot) {
     const goal = await runnerGoalService(db).projection(run.companyId, issue.id, run.agentId);
-    if (!isTaskGoalComplete(goal)) throw new Error("Complete the active task goal before marking this task Done.");
+    if (!isTaskGoalComplete(goal)) throw new Error("Complete the active task goal before marking this task Complete.");
     await assertNoUnfinishedDescendants(db, run.companyId, issue.id);
   }
-  if (issue.status === "done") {
-    return "Follow-up report accepted. The task stays Done. Answer the latest user message in the requested format.";
+  if (issue.status === "complete") {
+    return "Follow-up report accepted. The task stays Complete. Answer the latest user message in the requested format.";
   }
   return "Completion report accepted. Task status will be committed after this turn and workspace finalization finish. Follow the user's explicitly requested final-response format, including an exact response when requested. Otherwise describe the completed work and any explicitly requested reviewer action. Do not claim an approval is needed unless one was requested.";
 }

@@ -108,7 +108,7 @@ describe.skipIf(!support.supported)("MCP event committed work", () => {
     expect(calls).toEqual(baseline); expect(received).toHaveLength(deliveries);
   }
   async function activity(database = db, matching = true) {
-    return logActivity(database, { companyId, actorType: "user", actorId: userId, entityType: "issue", entityId: taskId, action: matching ? "issue.updated" : "issue.unrelated", details: { status: "done", _previous: { status: "todo" } } });
+    return logActivity(database, { companyId, actorType: "user", actorId: userId, entityType: "issue", entityId: taskId, action: matching ? "issue.updated" : "issue.unrelated", details: { status: "complete", _previous: { status: "up_next" } } });
   }
   async function delivered(count: number) { await vi.waitFor(() => expect(received).toHaveLength(count), { timeout: 8_000 }); await settle(); }
 
@@ -199,6 +199,28 @@ describe.skipIf(!support.supported)("MCP event committed work", () => {
     status = 204; await vi.advanceTimersByTimeAsync(4_000); await delivered(4);
     expect((await db.select().from(mcpEventSubscriptions)).every(s => s.scannedAt.getTime() === 0)).toBe(true);
     await quiet();
+  });
+
+  it("refreshes and unsubscribes migrated status filters using their original subscription IDs", async () => {
+    const f = await fixture();
+    const input = { ...f.input, arguments: { ...f.input.arguments, statuses: ["up_next", "complete", "complete"] } };
+    const otherCallback = { ...input, delivery: { ...input.delivery, url: "https://receiver.example/other" } };
+    const rows = await Promise.all([
+      service.subscribe(f.principal, input),
+      service.subscribe(f.principal, otherCallback),
+    ]);
+    const migratedId = "sub_" + "a".repeat(64);
+    const otherId = "sub_" + "b".repeat(64);
+    // The database migration preserves IDs hashed from the former filters.
+    await db.update(mcpEventSubscriptions).set({ id: migratedId }).where(eq(mcpEventSubscriptions.id, rows[0].id));
+    await db.update(mcpEventSubscriptions).set({ id: otherId }).where(eq(mcpEventSubscriptions.id, rows[1].id));
+    const normalizedInput = { ...input, delivery: { ...input.delivery, url: "https://receiver.example:443/events" } };
+
+    await expect(service.subscribe(f.principal, normalizedInput)).resolves.toMatchObject({ id: migratedId });
+    expect(await db.select().from(mcpEventSubscriptions)).toHaveLength(2);
+    await service.unsubscribe(f.principal, normalizedInput);
+
+    expect(await db.select({ id: mcpEventSubscriptions.id }).from(mcpEventSubscriptions)).toEqual([{ id: otherId }]);
   });
 
   it.each([false, true])("keeps tenant content wakes scoped with Dot=%s", async dot => {

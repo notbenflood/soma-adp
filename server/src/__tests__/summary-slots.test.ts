@@ -247,7 +247,7 @@ describeEmbeddedPostgres("summary slot service", () => {
           identifier: `${issuePrefix(companyId)}-103`,
           issueNumber: 103,
           title: "Ship the previous summary",
-          status: "done",
+          status: "complete",
           priority: "low",
         },
         {
@@ -313,7 +313,7 @@ describeEmbeddedPostgres("summary slot service", () => {
       expect(issueRow.description).toContain("Waiting on board approval");
       expect(issueRow.description).toContain("### In progress");
       expect(issueRow.description).toContain("Implement summary cards");
-      expect(issueRow.description).toContain("### Recently done");
+      expect(issueRow.description).toContain("### Recently completed");
       expect(issueRow.description).toContain("Ship the previous summary");
       expect(issueRow.description).toContain(`/${issuePrefix(companyId)}/issues/`);
       expect(issueRow.description).not.toContain("/PAP/issues/");
@@ -404,7 +404,7 @@ describeEmbeddedPostgres("summary slot service", () => {
       const svc = summarySlotService(db);
 
       const first = await svc.generate(projectSelector(companyId, projectId), { userId: "board-user" });
-      await issueService(db).update(first.generatingIssue.id, { status: "done" });
+      await issueService(db).update(first.generatingIssue.id, { status: "complete" });
 
       const failed = await svc.getSlot(projectSelector(companyId, projectId));
       expect(failed.slot).toMatchObject({

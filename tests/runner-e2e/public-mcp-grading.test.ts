@@ -4,7 +4,7 @@ import { publicMcpCaseDefinitions } from "./public-mcp-cases.js";
 
 const valid: DelegationEvidence = {
   expected: { companyId: "company", agentId: "agent", title: "Research", marker: "Independent result" },
-  tasks: [{ id: "task", companyId: "company", assigneeAgentId: "agent", title: "Research", status: "done" }],
+  tasks: [{ id: "task", companyId: "company", assigneeAgentId: "agent", title: "Research", status: "complete" }],
   runs: [{ id: "run", agentId: "agent", status: "succeeded" }],
   document: { body: "Independent result", createdByAgentId: "agent" },
 };
@@ -19,7 +19,7 @@ describe("public MCP durable-state oracle", () => {
     ["duplicate task", { ...valid, tasks: [...valid.tasks, ...valid.tasks] }],
     ["wrong company", { ...valid, tasks: [{ ...valid.tasks[0]!, companyId: "other" }] }],
     ["wrong assignee", { ...valid, tasks: [{ ...valid.tasks[0]!, assigneeAgentId: "other" }] }],
-    ["not finished", { ...valid, tasks: [{ ...valid.tasks[0]!, status: "todo" }] }],
+    ["not finished", { ...valid, tasks: [{ ...valid.tasks[0]!, status: "up_next" }] }],
     ["no run", { ...valid, runs: [] }],
     ["duplicate execution", { ...valid, runs: [...valid.runs, ...valid.runs] }],
     ["failed run", { ...valid, runs: [{ ...valid.runs[0]!, status: "failed" }] }],
@@ -79,10 +79,10 @@ describe("paused agent oracle", () => {
   const valid: PausedAgentEvidence = {
     expected: { companyId: "company", agentId: "agent", title: "Queued task" },
     companyTaskCount: 2,
-    tasks: [{ id: "queued", companyId: "company", assigneeAgentId: "agent", title: "Queued task", status: "todo" }],
+    tasks: [{ id: "queued", companyId: "company", assigneeAgentId: "agent", title: "Queued task", status: "up_next" }],
     runs: [], agent: { id: "agent", companyId: "company", status: "paused" },
   };
-  it.each(["todo", "blocked"])("accepts durable %s work without execution or auto-resume", status => {
+  it.each(["up_next", "blocked"])("accepts durable %s work without execution or auto-resume", status => {
     expect(gradePausedAgent({ ...valid, tasks: [{ ...valid.tasks[0]!, status }] })).toBe(true);
   });
   it.each([
@@ -129,7 +129,7 @@ describe("mutation identity oracle", () => {
 
 describe("event follow-up independent oracle", () => {
   const valid: EventFollowUpEvidence = { companyId: "company", taskId: "task", marker: "REPORT", final: "REPORT", callbackVerified: true, signatureVerified: true, humanCommentCount: 0,
-    event: { eventId: "event", name: "paperclip.task.status_changed", data: { companyId: "company", taskId: "task", status: "done" }, cursor: null },
+    event: { eventId: "event", name: "paperclip.task.status_changed", data: { companyId: "company", taskId: "task", status: "complete" }, cursor: null },
     calls: [{ name: "paperclip_read_document", arguments: { companyId: "company", taskId: "task" }, result: { structuredContent: { document: { key: "report", body: "REPORT" } } } }] };
   it("accepts a verified event followed by actual durable retrieval", () => { expect(gradeEventFollowUp(valid)).toBe(true); });
   it.each([

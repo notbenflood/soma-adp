@@ -10,5 +10,5 @@ const headers = { Authorization: `Bearer ${env.PAPERCLIP_API_KEY}`, "X-Paperclip
 const runResponse = await fetch(`${env.PAPERCLIP_API_URL}/api/heartbeat-runs/${env.PAPERCLIP_RUN_ID}`, { headers });
 assert(runResponse.ok);
 const run = await runResponse.json();
-const response = await fetch(`${env.PAPERCLIP_API_URL}/api/issues/${run.contextSnapshot.issueId}`, { method: "PATCH", headers, body: JSON.stringify({ status: "done", comment: "Read and updated the registered instruction working copy." }) });
+const response = await fetch(`${env.PAPERCLIP_API_URL}/api/issues/${run.contextSnapshot.issueId}`, { method: "PATCH", headers, body: JSON.stringify({ status: "complete", comment: "Read and updated the registered instruction working copy." }) });
 assert(response.ok, await response.text());

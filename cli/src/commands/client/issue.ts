@@ -13,6 +13,7 @@ import {
   createIssueWorkProductSchema,
   type FeedbackTrace,
   type HeartbeatRun,
+  issueStatusLabel,
   linkIssueApprovalSchema,
   previewIssueTreeControlSchema,
   rejectIssueThreadInteractionSchema,
@@ -169,6 +170,13 @@ interface TreeHoldListOptions extends BaseClientOptions {
   includeMembers?: boolean;
 }
 
+function printIssue(issue: Issue | null | undefined, json: boolean): void {
+  const data = !json && typeof issue?.status === "string"
+    ? { ...issue, status: issueStatusLabel(issue.status) }
+    : issue;
+  printOutput(data, { json });
+}
+
 export function registerIssueCommands(program: Command): void {
   const issue = program.command("issue").description("Issue operations");
 
@@ -209,7 +217,7 @@ export function registerIssueCommands(program: Command): void {
               formatInlineRecord({
                 identifier: item.identifier,
                 id: item.id,
-                status: item.status,
+                status: issueStatusLabel(item.status),
                 priority: item.priority,
                 assigneeAgentId: item.assigneeAgentId,
                 title: item.title,
@@ -233,7 +241,7 @@ export function registerIssueCommands(program: Command): void {
         try {
           const ctx = resolveCommandContext(opts);
           const row = await ctx.api.get<Issue>(apiPath`/api/issues/${idOrIdentifier}`);
-          printOutput(row, { json: ctx.json });
+          printIssue(row, ctx.json);
         } catch (err) {
           handleCommandError(err);
         }
@@ -251,7 +259,7 @@ export function registerIssueCommands(program: Command): void {
           if (!opts.yes) throw new Error("Refusing to delete without --yes");
           const ctx = resolveCommandContext(opts);
           const deleted = await ctx.api.delete<Issue>(apiPath`/api/issues/${issueId}`);
-          printOutput(deleted, { json: ctx.json });
+          printIssue(deleted, ctx.json);
         } catch (err) {
           handleCommandError(err);
         }
@@ -313,7 +321,7 @@ export function registerIssueCommands(program: Command): void {
           });
 
           const created = await ctx.api.post<Issue>(apiPath`/api/companies/${ctx.companyId}/issues`, payload);
-          printOutput(created, { json: ctx.json });
+          printIssue(created, ctx.json);
         } catch (err) {
           handleCommandError(err);
         }
@@ -357,7 +365,7 @@ export function registerIssueCommands(program: Command): void {
           });
 
           const updated = await ctx.api.patch<Issue & { comment?: IssueComment | null }>(apiPath`/api/issues/${issueId}`, payload);
-          printOutput(updated, { json: ctx.json });
+          printIssue(updated, ctx.json);
         } catch (err) {
           handleCommandError(err);
         }
@@ -531,7 +539,7 @@ export function registerIssueCommands(program: Command): void {
       .description("Resolve an issue recovery action")
       .argument("<issueId>", "Issue ID")
       .requiredOption("--outcome <outcome>", "restored, false_positive, blocked, or cancelled")
-      .requiredOption("--source-issue-status <status>", "todo, done, or in_review for restored outcomes; blocked is only valid for blocked outcomes")
+      .requiredOption("--source-issue-status <status>", "API status for the source task. Restored accepts Up Next (up_next), Complete (complete), or Ready for Review (ready_for_review). Blocked accepts blocked.")
       .option("--action-id <id>", "Specific recovery action ID")
       .option("--resolution-note <text>", "Resolution note")
       .action(async (issueId: string, opts: IssueRecoveryResolveOptions) => {
@@ -562,7 +570,7 @@ export function registerIssueCommands(program: Command): void {
           const ctx = resolveCommandContext(opts);
           const payload = createChildIssueSchema.parse(parseJson(opts.payloadJson));
           const child = await ctx.api.post<Issue>(apiPath`/api/issues/${issueId}/children`, payload);
-          printOutput(child, { json: ctx.json });
+          printIssue(child, ctx.json);
         } catch (err) {
           handleCommandError(err);
         }
@@ -1302,7 +1310,7 @@ export function registerIssueCommands(program: Command): void {
       .option(
         "--expected-statuses <csv>",
         "Expected current statuses",
-        "todo,backlog,blocked",
+        "up_next,inbox,blocked",
       )
       .action(async (issueId: string, opts: IssueCheckoutOptions) => {
         try {
@@ -1312,7 +1320,7 @@ export function registerIssueCommands(program: Command): void {
             expectedStatuses: parseCsv(opts.expectedStatuses),
           });
           const updated = await ctx.api.post<Issue>(apiPath`/api/issues/${issueId}/checkout`, payload);
-          printOutput(updated, { json: ctx.json });
+          printIssue(updated, ctx.json);
         } catch (err) {
           handleCommandError(err);
         }
@@ -1328,7 +1336,7 @@ export function registerIssueCommands(program: Command): void {
         try {
           const ctx = resolveCommandContext(opts);
           const updated = await ctx.api.post<Issue>(apiPath`/api/issues/${issueId}/release`, {});
-          printOutput(updated, { json: ctx.json });
+          printIssue(updated, ctx.json);
         } catch (err) {
           handleCommandError(err);
         }

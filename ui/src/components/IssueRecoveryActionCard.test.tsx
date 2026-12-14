@@ -180,7 +180,7 @@ describe("IssueRecoveryActionCard", () => {
     expect(node.textContent).toContain("RECOVERY NEEDED");
     expect(node.textContent).toContain("Missing Disposition");
     expect(node.textContent).toContain(
-      "This task's run finished, but no next step was chosen. Choose what happens next — try the task again, mark it done, or send it for review.",
+      "This task's run finished, but no next step was chosen. Choose what happens next — try the task again, mark it Complete, or send it for review.",
     );
     expect(node.textContent).toContain("An agent will be asked to choose the next step");
     expect(node.textContent).toContain("ClaudeCoder");
@@ -255,7 +255,7 @@ describe("IssueRecoveryActionCard", () => {
         button.textContent?.includes("Try again"),
       ) ?? null,
     );
-    expect(onResolve).toHaveBeenCalledExactlyOnceWith("todo");
+    expect(onResolve).toHaveBeenCalledExactlyOnceWith("up_next");
   });
 
   it("explains issue_graph_liveness in plain language", () => {
@@ -266,7 +266,7 @@ describe("IssueRecoveryActionCard", () => {
     );
     expect(node.textContent).toContain("Task Needs Next Step");
     expect(node.textContent).toContain(
-      "Paperclip could not find a clear next step for this open task. Choose whether to continue work, send it for review, mark it done, or record what is blocking it.",
+      "Paperclip could not find a clear next step for this open task. Choose whether to continue work, send it for review, mark it Complete, or record what is blocking it.",
     );
   });
 
@@ -322,7 +322,7 @@ describe("IssueRecoveryActionCard", () => {
     expect(summary?.className).toContain("text-xs");
     expect(summary?.className).not.toContain("font-mono");
     expect(node.textContent).toContain(
-      "To get it moving, choose what happens next — try the task again, mark it done, or send it for review.",
+      "To get it moving, choose what happens next — try the task again, mark it Complete, or send it for review.",
     );
   });
 
@@ -356,7 +356,7 @@ describe("IssueRecoveryActionCard", () => {
     expect(node.textContent).toContain("Resolved as restored");
   });
 
-  it("calls resolve with todo and does not offer delegated recovery", () => {
+  it("calls resolve with up_next and does not offer delegated recovery", () => {
     const onResolve = vi.fn();
     const node = render(
       <IssueRecoveryActionCard action={buildAction()} onResolve={onResolve} />,
@@ -364,12 +364,12 @@ describe("IssueRecoveryActionCard", () => {
     click(node.querySelector("[data-testid='recovery-action-resolve-trigger']"));
 
     expect(document.body.textContent).toContain("Try again");
-    expect(document.body.textContent).toContain("Mark task done");
+    expect(document.body.textContent).toContain("Mark task Complete");
     expect(document.body.textContent).not.toContain("Mark blocked");
     expect(document.body.textContent).not.toContain("Delegate follow-up issue");
     click([...document.body.querySelectorAll("button")].find((button) => button.textContent?.includes("Try again")) ?? null);
 
-    expect(onResolve).toHaveBeenCalledWith("todo");
+    expect(onResolve).toHaveBeenCalledWith("up_next");
   });
 
   it("does not offer blocked recovery resolution without a blocker selection flow", () => {
@@ -379,10 +379,10 @@ describe("IssueRecoveryActionCard", () => {
     click(node.querySelector("[data-testid='recovery-action-resolve-trigger']"));
 
     expect(document.body.textContent).toContain("Try again");
-    expect(document.body.textContent).toContain("Mark task done");
+    expect(document.body.textContent).toContain("Mark task Complete");
     expect(document.body.textContent).toContain("Send for review");
-    expect(document.body.textContent).toContain("False positive, done");
-    expect(document.body.textContent).toContain("False positive, review");
+    expect(document.body.textContent).toContain("False positive, Complete");
+    expect(document.body.textContent).toContain("False positive, Ready for Review");
     expect(document.body.textContent).not.toContain("Mark blocked");
   });
 
@@ -403,10 +403,10 @@ describe("IssueRecoveryActionCard", () => {
       <IssueRecoveryActionCard action={buildAction()} onResolve={onResolve} canFalsePositive />,
     );
     click(second.querySelector("[data-testid='recovery-action-resolve-trigger']"));
-    expect(document.body.textContent).toContain("False positive, done");
-    expect(document.body.textContent).toContain("False positive, review");
-    click([...document.body.querySelectorAll("button")].find((button) => button.textContent?.includes("False positive, done")) ?? null);
-    expect(onResolve).toHaveBeenCalledWith("false_positive_done");
+    expect(document.body.textContent).toContain("False positive, Complete");
+    expect(document.body.textContent).toContain("False positive, Ready for Review");
+    click([...document.body.querySelectorAll("button")].find((button) => button.textContent?.includes("False positive, Complete")) ?? null);
+    expect(onResolve).toHaveBeenCalledWith("false_positive_complete");
   });
 });
 
@@ -1157,9 +1157,9 @@ it("requires export retry for ordinary restoration while keeping explicit board 
     cause: "native_workspace_sync_out_retry_exhausted" })} onResolve={() => {}} canFalsePositive />);
   click(node.querySelector("[data-testid='recovery-action-resolve-trigger']"));
   expect(document.body.textContent).not.toContain("Try again");
-  expect(document.body.textContent).not.toContain("Mark task done");
+  expect(document.body.textContent).not.toContain("Mark task Complete");
   expect(document.body.textContent).not.toContain("Send for review");
-  expect(document.body.textContent).toContain("False positive, done");
+  expect(document.body.textContent).toContain("False positive, Complete");
 });
 
 it("requires owner-stop recovery even for board false-positive dispositions", () => {

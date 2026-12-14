@@ -36,6 +36,7 @@ import { runBlockerFlow } from "./blocker-flow.js";
 import { largeJournalEvidence } from "./journal-evidence.js";
 import { observeBrowserBootstrap } from "./browser-bootstrap-diagnostics.js";
 import { runAccountingFlow } from "./accounting-flow.js";
+import { issueStatusLabel } from "../../packages/shared/src/constants.js";
 import type { Issue } from "../../packages/shared/src/types/issue.js";
 import { lifecycleLiveCase, gradeLifecycleRepair } from "./lifecycle-live-cases.js";
 import { runContinuationFlow } from "./continuation-flow.js";
@@ -969,7 +970,7 @@ for (const execution of executions) {
       if (execution.suite.id === "api-response-reading") {
         const source = await api.post<{ id: string }>(`/api/companies/${fixtures.company.id}/issues`, {
           title: `Synthetic diagnostic evidence ${nonce}`,
-          description: responseEvidenceDescription(nonce), status: "backlog",
+          description: responseEvidenceDescription(nonce), status: "inbox",
         });
         apiResponseSourceId = source.id;
         prompt = prompt.replaceAll("{{API_RESPONSE_SOURCE_ID}}", source.id);
@@ -979,7 +980,7 @@ for (const execution of executions) {
         const prerequisite = await api.post<{ id: string }>(`/api/companies/${fixtures.company.id}/issues`, {
           title: `Supply dataset ${nonce}`,
           description: "Fixture operator prerequisite: dataset has not been supplied.",
-          status: "backlog",
+          status: "inbox",
         });
         lifecycleBlockerId = prerequisite.id;
         prompt = prompt.replaceAll("{{LIFECYCLE_BLOCKER_ID}}", prerequisite.id);
@@ -1247,7 +1248,7 @@ for (const execution of executions) {
           check: (id, passed, detail) => matcherResults.push({ matcher: { kind: "json_path", path: `chat.${id}`, expected: true }, passed, detail }),
         });
         issue = chat.issue; selectedRuns = chat.runs;
-        if (matcherResults.length === 0) matcherResults = [{ matcher: { kind: "issue_status", expected: "in_review" }, passed: true, detail: "Chat workflow and durable handoff/session assertions passed" }];
+        if (matcherResults.length === 0) matcherResults = [{ matcher: { kind: "issue_status", expected: "ready_for_review" }, passed: true, detail: "Chat workflow and durable handoff/session assertions passed" }];
       } else if (execution.task.flow === "first_task") {
         const firstTask = await runFirstTaskFlow({
           page, api, fixtures, execution, nonce, deadlineAt: startedAtMs + deadlineMs, secrets,
@@ -1828,7 +1829,7 @@ for (const execution of executions) {
                 isPendingWarmConfirmation,
               );
               return (
-                currentIssue.status === "in_review" &&
+                currentIssue.status === "ready_for_review" &&
                 taskRuns.length === completedTurn &&
                 taskRuns.every((run) => run.status === "succeeded") &&
                 pendingConfirmations.length === 1 &&
@@ -1986,7 +1987,7 @@ for (const execution of executions) {
             return Math.min(30_000, remaining);
           };
           await expect(page.getByTestId("issue-detail-header").getByRole("button", {
-            name: "Change status (current: In Review)", exact: true,
+            name: "Change status (current: Ready for Review)", exact: true,
           })).toBeVisible({ timeout: reviewUiTimeout() });
           const turnReply = page.getByTestId("task-chat-thread")
             .getByTestId("task-chat-agent-bubble")
@@ -2069,7 +2070,7 @@ for (const execution of executions) {
       if (lifecycleBlockerId && execution.profile.expectedRuntimeMode === "legacy") {
         const blockedIssue = await api.get<Pick<Issue, "blockedBy">>(`/api/issues/${issue.id}`);
         expect(blockedIssue.blockedBy?.map((blocker) => blocker.id)).toEqual([lifecycleBlockerId]);
-        expect((await api.get<{ status: string }>(`/api/issues/${lifecycleBlockerId}`)).status).toBe("backlog");
+        expect((await api.get<{ status: string }>(`/api/issues/${lifecycleBlockerId}`)).status).toBe("inbox");
       }
       if (reviewProvider) {
         expect(reviewProvider.invocationCount()).toBe(execution.task.toolReviewDecision === "decline" ? 0 : execution.task.toolReviewDecision === "always" ? 2 : 1);
@@ -2481,7 +2482,7 @@ for (const execution of executions) {
         retryInteractiveTerminalProviderVariance &&
         exactMessageMatcher?.kind === "message_exact" &&
         selectedRuns.every((candidate) => candidate.status === "succeeded") &&
-        issue.status === "done" &&
+        issue.status === "complete" &&
         finalRunMessage !== exactMessageMatcher.expected &&
         record(finalRun.resultJson).summary === exactMessageMatcher.expected
       ) {
@@ -2943,9 +2944,9 @@ for (const execution of executions) {
         });
       }
       // The fixture owns the expected disposition; blocked workflows must prove
-      // their Blocked UI rather than inheriting the completion-only Done check.
+      // their Blocked UI rather than inheriting the completion-only Complete check.
       const expectedStatus = execution.task.expectedTerminalState.issue;
-      const expectedStatusLabel = expectedStatus.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+      const expectedStatusLabel = issueStatusLabel(expectedStatus);
       await expect(
         page.getByTestId("issue-detail-header").getByRole("button", {
           // Blocked includes the live blocker-attention explanation in its

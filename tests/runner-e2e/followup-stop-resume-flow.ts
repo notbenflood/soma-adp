@@ -141,7 +141,7 @@ export async function runFollowupStopResumeFlow(input: {
     observation.stop.resumeSubmittedAt = resumed.submittedAt;
     await pollUntil({ label: "one explicit resumed admission with verified output", deadlineAt: input.deadlineAt, intervalMs: 500,
       load: async () => { await refresh(); return runs.filter(run => run.id !== active.id); },
-      accept: rows => rows.length === 1 && rows[0]!.status === "succeeded" && rows[0]!.nativePhase === "committed" && issue!.status === "done",
+      accept: rows => rows.length === 1 && rows[0]!.status === "succeeded" && rows[0]!.nativePhase === "committed" && issue!.status === "complete",
       reject: rows => rows.length > 1 ? "Explicit resumption duplicated work" : rows.some(run => ["failed", "cancelled", "timed_out"].includes(run.status)) ? "Explicit resumption failed" : undefined });
     const resumedRun = runs.find(run => run.id !== active.id)!;
     const delivered = await waitForRunDelivery({ binding: { companyId: fixtures.company.id, issueId: issue.id, runId: resumedRun.id },
@@ -163,7 +163,7 @@ export async function runFollowupStopResumeFlow(input: {
     observation.final = { runIds: runs.map(run => run.id), resumedRunId: resumedRun.id, workspaceId: issue.executionWorkspaceId,
       sourceUnchanged: (await readFile(contextPath, "utf8")) === source,
       resultVerified: Boolean(artifact && exactSyntheticJson(artifact.content, { reference: source.trimEnd(), label: files.finalLabel })),
-      issueDone: issue.status === "done", resumeCommentBound: storyRepliesConsumed([delivered.run as any], resumed.commentIds), originalStillCancelled: runs.find(run => run.id === active.id)?.status === "cancelled",
+      issueDone: issue.status === "complete", resumeCommentBound: storyRepliesConsumed([delivered.run as any], resumed.commentIds), originalStillCancelled: runs.find(run => run.id === active.id)?.status === "cancelled",
       committed: delivered.run.nativePhase === "committed" && delivered.run.runtimeMode === "native", startedAt: resumedRun.startedAt,
       ...retainedRuntime(delivered.run), ...delivered.delivery, visibleDelivery: true,
       pendingInteractions: interactions.filter(row => row.status === "pending").length };

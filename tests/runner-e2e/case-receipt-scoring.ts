@@ -244,7 +244,7 @@ export function gradeCaseReceipt(input: CaseReceiptObservation) {
   add("persisted-document-read-receipts", input.verifierReadReceipt === true && input.builderReadReview === true,
     "Correlated successful native API receipts prove the verifier read receipt and the returning builder read review.");
   const terminal = handoffs[4];
-  add("explicit-terminal-case-completion", validRuns && validHandoffs && issue.status === "done"
+  add("explicit-terminal-case-completion", validRuns && validHandoffs && issue.status === "complete"
     && issue.assigneeAgentId === input.agents.implementation && workflow.status === "done"
     && workflow.phase === "done" && workflow.handoffVersion === 5 && workflow.pendingHandoff == null
     && input.pendingInteractions === 0 && Number.isFinite(timestamp(workflow.completedAt))

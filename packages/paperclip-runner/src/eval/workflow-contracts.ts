@@ -1,3 +1,4 @@
+import type { CapabilityTaskStatus } from "../mock-core/capability-control-plane-types.js";
 import type { EvalObservation } from "./eval-scoring.js";
 
 export const RUNNER_WORKFLOW_EVAL_CASE_SCHEMA = "paperclip.runner.workflow-eval-case.v1" as const;
@@ -46,7 +47,7 @@ export interface RunnerWorkflowTraceExpectation {
 }
 
 export interface RunnerWorkflowAssertions {
-  issueStatus?: "todo" | "in_progress" | "blocked" | "in_review" | "done" | "cancelled";
+  issueStatus?: CapabilityTaskStatus;
   runStatus?: "succeeded" | "failed" | "cancelled" | "yielded";
   semanticDisposition?: "done" | "needs_review" | "blocked" | "yielded";
   maxAttempts?: number;

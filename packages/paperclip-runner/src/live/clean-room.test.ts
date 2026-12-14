@@ -53,7 +53,7 @@ describe("Capability clean-room seed", () => {
     expect(state.actors).toHaveLength(1);
     expect(state.tasks).toHaveLength(1);
     expect(state.tasks[0]?.identifier).toBe("MCK-4242");
-    expect(state.tasks[0]?.status).toBe("todo");
+    expect(state.tasks[0]?.status).toBe("up_next");
     expect(state.tasks[0]?.description).toBeNull();
     expect(state.comments).toEqual([]);
     expect(state.documents).toEqual([]);

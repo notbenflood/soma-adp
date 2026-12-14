@@ -91,7 +91,7 @@ describe.each(["slack", "discord"] as const)("reviewed %s execution binding", (p
         title: "Reviewed conversation",
         issueNumber: 1,
         identifier: "RCB-1",
-        status: "in_review",
+        status: "ready_for_review",
         workMode: "standard",
         assigneeAgentId: agentId,
       });
@@ -101,7 +101,7 @@ describe.each(["slack", "discord"] as const)("reviewed %s execution binding", (p
       title: "Unrelated conversation",
       issueNumber: 2,
       identifier: "RCB-2",
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: agentId,
     });
     await db
@@ -291,7 +291,7 @@ describe.each(["slack", "discord"] as const)("reviewed %s execution binding", (p
       )[0],
     ).toEqual(gateBefore);
     expect(before).toMatchObject({
-      status: "in_review",
+      status: "ready_for_review",
       checkoutRunId: null,
       executionRunId: runId,
     });

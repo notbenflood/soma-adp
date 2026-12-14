@@ -10,7 +10,7 @@ export function chatMarker(
 }
 
 export const CHAT_CASES = [
-  ["create-backlog", "Save a planned task without starting work", 2],
+  ["create-inbox", "Save a planned task without starting work", 2],
   ["reassign-task", "Reassign existing work and preserve queued context", 2],
   ["continuity-restart", "Conversation continuity across restart", 3],
   ["new-session", "Fresh context within preserved history", 2],
@@ -37,11 +37,11 @@ function buildChatTasks(definitions: readonly (readonly [string, string, number]
     workMode: "standard",
     expectedRunCount, // Provider turns, including cancelled turns and handed-off work; reset runs are separate.
     attemptTimeoutMs: { local: 15 * 60_000, daytona: 15 * 60_000 },
-    expectedTerminalState: { issue: "in_review", run: "succeeded" },
+    expectedTerminalState: { issue: "ready_for_review", run: "succeeded" },
     buildTitle: (nonce) => `Chat acceptance ${id} ${nonce}`,
     buildPrompt: (nonce) => `Let's discuss ${nonce}.`,
     buildVisibleMarker: (nonce) => chatMarker("CHAT", nonce),
-    buildMatchers: () => [{ kind: "issue_status", expected: "in_review" }],
+    buildMatchers: () => [{ kind: "issue_status", expected: "ready_for_review" }],
   }),
   );
 }

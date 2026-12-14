@@ -428,7 +428,7 @@ function buildTransaction(tx: Db, deps: WakeQueuePostgresAdapterDeps, db: Db, ru
       const parent = await tx.select({ status: issues.status, assigneeAgentId: issues.assigneeAgentId, identifier: issues.identifier })
         .from(issues).where(and(eq(issues.companyId, companyId), eq(issues.id, issueId)))
         .then((rows) => rows[0]);
-      if (parent?.status !== "done" || parent.assigneeAgentId !== run.agentId) return false;
+      if (parent?.status !== "complete" || parent.assigneeAgentId !== run.agentId) return false;
 
       const comments = await tx.select({ body: issueComments.body, createdByRunId: issueComments.createdByRunId,
         authorAgentId: issueComments.authorAgentId })
@@ -452,7 +452,7 @@ function buildTransaction(tx: Db, deps: WakeQueuePostgresAdapterDeps, db: Db, ru
         ));
       return referencesByComment.every((references) => {
         const referencedChildren = children.filter((child) => child.identifier !== null && references.includes(child.identifier));
-        return referencedChildren.length === 1 && referencedChildren[0].status === "done";
+        return referencedChildren.length === 1 && referencedChildren[0].status === "complete";
       });
     },
 
@@ -461,7 +461,7 @@ function buildTransaction(tx: Db, deps: WakeQueuePostgresAdapterDeps, db: Db, ru
     },
 
     async reopenIssue({ companyId, issueId }) {
-      const updated = await issuesSvc.updateForCompany(issueId, companyId, { status: "todo", executionState: null }, tx);
+      const updated = await issuesSvc.updateForCompany(issueId, companyId, { status: "up_next", executionState: null }, tx);
       return updated ? toIssueSnapshot(updated as unknown as IssueRow) : null;
     },
 
@@ -576,7 +576,7 @@ function buildTransaction(tx: Db, deps: WakeQueuePostgresAdapterDeps, db: Db, ru
             eq(issueRelations.relatedIssueId, issueId),
             eq(issueRelations.type, "blocks"),
             eq(issues.companyId, companyId),
-            notInArray(issues.status, ["done", "cancelled"]),
+            notInArray(issues.status, ["complete", "cancelled"]),
             isNull(issues.hiddenAt),
           ),
         )
@@ -764,7 +764,7 @@ async function recordNativeTerminalRecoveryIfNeeded(tx: Db, run: HeartbeatRunRow
     run.runtimeMode === "native" &&
     ["failed", "timed_out", "interrupted", "cancelled"].includes(run.status) &&
     issue.assigneeAgentId === run.agentId &&
-    !["done", "cancelled"].includes(issue.status);
+    !["complete", "cancelled"].includes(issue.status);
   if (!applies || isAcknowledgedNativeStop(run) || isAcknowledgedNativeReassignmentStop(run)) return false;
 
   const existing = await tx
@@ -1217,7 +1217,7 @@ export function createPostgresWakeQueueAdapter(db: Db, deps: WakeQueuePostgresAd
             outcome: {
               kind: "blocked",
               issue: toIssueSnapshot(issueRow),
-              previousStatus: issueRow.status as "todo" | "in_progress",
+              previousStatus: issueRow.status as "up_next" | "in_progress",
               noticeKind: preDrain.noticeKind,
             },
             postCommitEffects: [],

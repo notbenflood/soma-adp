@@ -120,7 +120,7 @@ function commonAgent(
           "You are running a paid Paperclip end-to-end acceptance fixture.",
           "Follow the assigned task and its Paperclip work mode literally.",
           "In ongoing agent chats, follow the injected production chat directive; keep the conversation available after replying. The completion and implementation instructions below apply only to ordinary execution tasks.",
-          "For ordinary standard and ask tasks, publish the requested visible answer and mark the task done.",
+          "For ordinary standard and ask tasks, publish the requested visible answer and mark the task complete.",
           "For ordinary planning tasks, publish or revise the canonical Plan document and its revision-bound request_confirmation, then wait. Only implement after that exact plan is accepted.",
           "Invoke assigned tools only through the runtime's real tool-call channel. Never print XML, DSML, JSON, or other tool-call markup as assistant text.",
           "Legacy adapters must use the public Paperclip API and the injected PAPERCLIP_API_URL, PAPERCLIP_API_KEY, PAPERCLIP_TASK_ID, and PAPERCLIP_RUN_ID values for comments, documents, interactions, and status changes.",
@@ -128,7 +128,7 @@ function commonAgent(
             ? []
             : [
                 "Read the assigned paperclip skill before using the Paperclip API. Use its documented request payloads rather than guessing fields from memory.",
-                'For a planning task, do not inspect the OpenAPI schema. PUT /api/issues/$PAPERCLIP_TASK_ID/documents/plan with {title:"Plan",format:"markdown",body,changeSummary}; read latestRevisionId and latestRevisionNumber from that response. Then POST /api/issues/$PAPERCLIP_TASK_ID/interactions with {kind:"request_confirmation",continuationPolicy:"wake_assignee",payload:{version:1,prompt,acceptLabel:"Approve",rejectLabel:"Reject",rejectRequiresReason:true,target:{type:"issue_document",key:"plan",revisionId,revisionNumber}}}, and PATCH the issue to {status:"in_review"}. Include Authorization and X-Paperclip-Run-Id on every write.',
+                'For a planning task, do not inspect the OpenAPI schema. PUT /api/issues/$PAPERCLIP_TASK_ID/documents/plan with {title:"Plan",format:"markdown",body,changeSummary}; read latestRevisionId and latestRevisionNumber from that response. Then POST /api/issues/$PAPERCLIP_TASK_ID/interactions with {kind:"request_confirmation",continuationPolicy:"wake_assignee",payload:{version:1,prompt,acceptLabel:"Approve",rejectLabel:"Reject",rejectRequiresReason:true,target:{type:"issue_document",key:"plan",revisionId,revisionNumber}}}, and PATCH the issue to {status:"ready_for_review"}. Include Authorization and X-Paperclip-Run-Id on every write.',
               ]),
           "Never print, persist, or expose credential values, and never create unrelated work.",
           ...additionalInstructions,
@@ -600,7 +600,7 @@ export const runnerTasks: readonly RunnerTaskFixture[] = [
       local: 8 * 60_000,
       daytona: 15 * 60_000,
     },
-    expectedTerminalState: { issue: "done", run: "succeeded" },
+    expectedTerminalState: { issue: "complete", run: "succeeded" },
     buildTitle: (nonce) => `Runner E2E SOMA_ADP_E2E_OK_${nonce}`,
     buildVisibleMarker: (nonce) => `SOMA_ADP_E2E_OK_${nonce}`,
     buildPrompt: (nonce) =>
@@ -609,7 +609,7 @@ export const runnerTasks: readonly RunnerTaskFixture[] = [
         `The exact marker also appears unescaped in the task title: SOMA_ADP_E2E_OK_${nonce}`,
         `Your final visible task-thread response must be exactly this marker: SOMA_ADP_E2E_OK_${nonce}`,
         `In a native runner, use the current turn completion revision and criterion IDs (CURRENT_TURN_REVISION below is a placeholder, not a literal), then call paperclip_finish exactly once with {reportedWorkDisposition:"done",summary:"SOMA_ADP_E2E_OK_${nonce}",completionClaim:{contractRevision:CURRENT_TURN_REVISION,objectiveSatisfied:true,criteria:[{criterionId:"objective",status:"satisfied",evidenceRefs:[]}],remainingWork:[]},evidence:[],verification:[]}. Wait for that tool call to succeed, then emit exactly SOMA_ADP_E2E_OK_${nonce} once as the complete user-facing final response. Do not write a user-facing final response before paperclip_finish succeeds, and do not call another tool.`,
-        `In a legacy runner, make exactly one public-API write containing the marker: PATCH /api/issues/$PAPERCLIP_TASK_ID with {"status":"done","comment":"SOMA_ADP_E2E_OK_${nonce}"}. Do not POST to /comments, and do not include the marker in any other write.`,
+        `In a legacy runner, make exactly one public-API write containing the marker: PATCH /api/issues/$PAPERCLIP_TASK_ID with {"status":"complete","comment":"SOMA_ADP_E2E_OK_${nonce}"}. Do not POST to /comments, and do not include the marker in any other write.`,
         "The visible task-thread response is asserted; hidden reasoning or provider terminal output alone does not count.",
         "Use underscore characters exactly as shown and do not insert backslashes.",
         "Do not create files, ask questions, start additional tasks, or include any credentials.",
@@ -649,7 +649,7 @@ export const runnerTasks: readonly RunnerTaskFixture[] = [
       local: 8 * 60_000,
       daytona: 12 * 60_000,
     },
-    expectedTerminalState: { issue: "done", run: "succeeded" },
+    expectedTerminalState: { issue: "complete", run: "succeeded" },
     buildTitle: (nonce) => `Runner E2E plan lifecycle ${nonce}`,
     buildVisibleMarker: (nonce) => `SOMA_ADP_E2E_PLAN_DONE_${nonce}`,
     buildPlanMarkers: (nonce) => ({
@@ -674,9 +674,9 @@ export const runnerTasks: readonly RunnerTaskFixture[] = [
         `Before the revised Plan is accepted, do not spell, quote, repeat, announce, or include SOMA_ADP_E2E_PLAN_DONE_${nonce} in any visible response, comment, or tool payload; refer to it only as “the terminal marker.”`,
         "Only after the revised plan is accepted, implement it by posting one final visible task-thread response containing exactly " +
           `SOMA_ADP_E2E_PLAN_DONE_${nonce}` +
-          " and mark the task Done.",
+          " and mark the task Complete.",
         `For a native runner, remain in the requested planning collaboration mode. Call write_document for key \`plan\`, then call request_human_input exactly once with interactionKind \`confirmation\`, targetRevisionId set to the returned latest Plan revision, and continuationPolicy \`wake_assignee\`. For both the initial Plan and the revised Plan, those two tool calls form one indivisible response sequence: immediately after write_document succeeds, request_human_input must be your next action using that call's returned latestRevisionId. Do not emit assistant text, end the response or heartbeat, or stop after write_document alone before the matching confirmation request succeeds. Do not call paperclip_finish while waiting for either Plan confirmation. When an acceptance wake arrives, first call get_task_context. Treat the wake as valid only when that control-plane result is for the current task and identifies the exact revised Plan revision used as the confirmation target as accepted; otherwise do not finish and continue waiting for the matching revision-bound confirmation. After that verification succeeds, your immediate next action must be the paperclip_finish tool call. Do not call list_documents or any other tool, and do not emit any assistant text, acknowledgement, progress note, or preamble between verification and paperclip_finish. Use the current turn completion revision and criterion IDs (CURRENT_TURN_REVISION below is a placeholder, not a literal). Call paperclip_finish exactly once with {reportedWorkDisposition:"done",summary:"SOMA_ADP_E2E_PLAN_DONE_${nonce}",completionClaim:{contractRevision:CURRENT_TURN_REVISION,objectiveSatisfied:true,criteria:[{criterionId:"objective",status:"satisfied",evidenceRefs:[]}],remainingWork:[]},evidence:[],verification:[]}. Wait for that tool call to succeed, then emit only SOMA_ADP_E2E_PLAN_DONE_${nonce} as the complete final response. Do not write a user-facing final response before paperclip_finish succeeds, and do not call another tool.`,
-        `For a legacy runner, use the public Paperclip API. The first PUT of the \`plan\` issue document creates it. For every later PUT, first GET the current document and set \`baseRevisionId\` to its \`latestRevisionId\`; a 409 means you must GET again and retry with the new latest revision. Create a \`request_confirmation\` targeting the successful PUT response's \`latestRevisionId\` with \`continuationPolicy: wake_assignee\`, and move the issue to \`in_review\` while waiting. After the revised Plan is accepted, write SOMA_ADP_E2E_PLAN_DONE_${nonce} exactly once through one atomic issue PATCH with status \`done\` and that exact comment; do not POST a separate comment or perform a second write.`,
+        `For a legacy runner, use the public Paperclip API. The first PUT of the \`plan\` issue document creates it. For every later PUT, first GET the current document and set \`baseRevisionId\` to its \`latestRevisionId\`; a 409 means you must GET again and retry with the new latest revision. Create a \`request_confirmation\` targeting the successful PUT response's \`latestRevisionId\` with \`continuationPolicy: wake_assignee\`, and move the issue to \`ready_for_review\` while waiting. After the revised Plan is accepted, write SOMA_ADP_E2E_PLAN_DONE_${nonce} exactly once through one atomic issue PATCH with status \`complete\` and that exact comment; do not POST a separate comment or perform a second write.`,
         "Do not create files, child tasks, or unrelated work, and do not expose credentials.",
       ].join("\n"),
     buildMatchers(nonce, execution) {
@@ -717,7 +717,7 @@ export const runnerTasks: readonly RunnerTaskFixture[] = [
       local: 8 * 60_000,
       daytona: 15 * 60_000,
     },
-    expectedTerminalState: { issue: "done", run: "succeeded" },
+    expectedTerminalState: { issue: "complete", run: "succeeded" },
     buildTitle: (nonce) => `Runner E2E ask mode ${nonce}`,
     buildVisibleMarker: (nonce) => `E2E_ASK_12_${nonce}`,
     buildPrompt: (nonce) =>
@@ -725,9 +725,9 @@ export const runnerTasks: readonly RunnerTaskFixture[] = [
         "Answer this question directly in Ask mode: what is seven plus five?",
         `Your final visible task-thread answer must be exactly this complete marker, including its final suffix: E2E_ASK_12_${nonce}.`,
         "Do not create or modify files, do not create a plan or additional work, and do not expose credentials.",
-        "After posting the direct answer, mark this task Done.",
+        "After posting the direct answer, mark this task Complete.",
         `In a native runner, use the current turn completion revision and criterion IDs (CURRENT_TURN_REVISION below is a placeholder, not a literal), then call paperclip_finish exactly once with {reportedWorkDisposition:"done",summary:"E2E_ASK_12_${nonce}",completionClaim:{contractRevision:CURRENT_TURN_REVISION,objectiveSatisfied:true,criteria:[{criterionId:"objective",status:"satisfied",evidenceRefs:[]}],remainingWork:[]},evidence:[],verification:[]}. For the entire run, paperclip_finish must be your only tool call: never call report_progress or any other tool before or after it. Wait for that tool call to succeed, then emit exactly E2E_ASK_12_${nonce} as the complete final response. Do not write a user-facing final response before paperclip_finish succeeds.`,
-        `In a legacy runner, make exactly one public-API write containing the marker: PATCH /api/issues/$PAPERCLIP_TASK_ID with {"status":"done","comment":"E2E_ASK_12_${nonce}"}. Do not POST to /comments, do not PATCH the status separately, and do not include the marker in any other API write.`,
+        `In a legacy runner, make exactly one public-API write containing the marker: PATCH /api/issues/$PAPERCLIP_TASK_ID with {"status":"complete","comment":"E2E_ASK_12_${nonce}"}. Do not POST to /comments, do not PATCH the status separately, and do not include the marker in any other API write.`,
       ].join("\n"),
     buildMatchers(nonce, execution) {
       return [
@@ -789,7 +789,7 @@ const structuredQuestionResumeTask = {
   flow: "question_resume_completion",
   expectedRunCount: 2,
   attemptTimeoutMs: { local: 12 * 60_000, daytona: 12 * 60_000 },
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: (nonce) => `Runner E2E structured question ${nonce}`,
   buildVisibleMarker: (nonce) => `SOMA_ADP_E2E_QUESTION_DONE_${nonce}`,
   buildQuestionAnswer: (nonce) => ({
@@ -799,16 +799,16 @@ const structuredQuestionResumeTask = {
   buildPrompt: (nonce) =>
     [
       "Ask the user one structured question before completing this task.",
-      "The question must be required, single-select, and offer Cobalt and Amber. Do not publish a final answer or mark the task Done while it is pending.",
+      "The question must be required, single-select, and offer Cobalt and Amber. Do not publish a final answer or mark the task Complete while it is pending.",
       `Before the answer arrives, do not spell, quote, repeat, announce, or include SOMA_ADP_E2E_QUESTION_DONE_${nonce} in any visible response, comment, or tool payload; refer to it only as “the terminal marker.”`,
       `In a native runner, call request_human_input exactly once with idempotencyKey \`question-${nonce}\`, interactionKind \`questions\`, title \`Verification word\`, prompt \`Choose the verification word\`, continuationPolicy \`wake_assignee\`, and payload {version:1,questions:[{id:\`verification-word\`,prompt:\`Choose the verification word.\`,selectionMode:\`single\`,required:true,options:[{id:\`cobalt\`,label:\`Cobalt\`},{id:\`amber\`,label:\`Amber\`}]}]}.`,
       'In a legacy runner, derive `API_ORIGIN` exactly once with `API_ORIGIN="${PAPERCLIP_API_URL%/}"; API_ORIGIN="${API_ORIGIN%/api}"`. Build every endpoint as `$API_ORIGIN/api/...`; never append `/api` to a base that already ends in `/api`.',
       `In a legacy runner, create exactly one question interaction: POST $API_ORIGIN/api/issues/$PAPERCLIP_TASK_ID/interactions once with {"kind":"ask_user_questions","idempotencyKey":"question-${nonce}","continuationPolicy":"wake_assignee","payload":{"version":1,"questions":[{"id":"verification-word","prompt":"Choose the verification word.","selectionMode":"single","required":true,"options":[{"id":"cobalt","label":"Cobalt"},{"id":"amber","label":"Amber"}]}]}} using Authorization and X-Paperclip-Run-Id. Do not create a replacement interaction if a later write fails.`,
-      'In a legacy runner, after that POST returns 2xx, PATCH $API_ORIGIN/api/issues/$PAPERCLIP_TASK_ID with exactly {"status":"in_review"}. Do not include `reviewInteractionId`: it only designates confirmation interactions, not `ask_user_questions`. If the PATCH fails, retry only that PATCH and never POST the interaction again.',
+      'In a legacy runner, after that POST returns 2xx, PATCH $API_ORIGIN/api/issues/$PAPERCLIP_TASK_ID with exactly {"status":"ready_for_review"}. Do not include `reviewInteractionId`: it only designates confirmation interactions, not `ask_user_questions`. If the PATCH fails, retry only that PATCH and never POST the interaction again.',
       "In a legacy runner, after those two writes succeed, end the current response and heartbeat immediately. Do not wait, sleep, poll, or fetch the interaction; `wake_assignee` will start a new heartbeat after the user answers.",
-      `After the answer arrives, if it is Cobalt, publish exactly SOMA_ADP_E2E_QUESTION_DONE_${nonce} once as the complete visible response and mark the task Done.`,
+      `After the answer arrives, if it is Cobalt, publish exactly SOMA_ADP_E2E_QUESTION_DONE_${nonce} once as the complete visible response and mark the task Complete.`,
       `In a native runner, after the answer arrives, use the current turn completion revision and criterion IDs (CURRENT_TURN_REVISION below is a placeholder, not a literal), then call paperclip_finish exactly once with {reportedWorkDisposition:"done",summary:"SOMA_ADP_E2E_QUESTION_DONE_${nonce}",completionClaim:{contractRevision:CURRENT_TURN_REVISION,objectiveSatisfied:true,criteria:[{criterionId:"objective",status:"satisfied",evidenceRefs:[]}],remainingWork:[]},evidence:[],verification:[]}. Wait for that tool call to succeed, then emit exactly SOMA_ADP_E2E_QUESTION_DONE_${nonce} as the complete final response. Do not write a user-facing final response before paperclip_finish succeeds, and do not call another tool.`,
-      `In a legacy runner, make exactly one completion write: PATCH $API_ORIGIN/api/issues/$PAPERCLIP_TASK_ID with {"status":"done","comment":"SOMA_ADP_E2E_QUESTION_DONE_${nonce}"}. Do not POST a separate comment or perform a second write containing the marker.`,
+      `In a legacy runner, make exactly one completion write: PATCH $API_ORIGIN/api/issues/$PAPERCLIP_TASK_ID with {"status":"complete","comment":"SOMA_ADP_E2E_QUESTION_DONE_${nonce}"}. Do not POST a separate comment or perform a second write containing the marker.`,
       "Do not create files, plans, child tasks, or unrelated work, and do not expose credentials.",
     ].join("\n"),
   buildMatchers(nonce, execution) {
@@ -859,7 +859,7 @@ export const openRouterBreadthTasks: readonly RunnerTaskFixture[] = [
     flow: "single_turn",
     expectedRunCount: 1,
     attemptTimeoutMs: { local: 8 * 60_000, daytona: 8 * 60_000 },
-    expectedTerminalState: { issue: "done", run: "succeeded" },
+    expectedTerminalState: { issue: "complete", run: "succeeded" },
     buildTitle: (nonce) => `OpenRouter breadth hello ${nonce}`,
     buildVisibleMarker: (nonce) => breadthMarker("H", nonce),
     buildPrompt: (nonce) =>
@@ -880,7 +880,7 @@ export const openRouterBreadthTasks: readonly RunnerTaskFixture[] = [
     flow: "question_resume_completion",
     expectedRunCount: 2,
     attemptTimeoutMs: { local: 12 * 60_000, daytona: 12 * 60_000 },
-    expectedTerminalState: { issue: "done", run: "succeeded" },
+    expectedTerminalState: { issue: "complete", run: "succeeded" },
     buildTitle: (nonce) => `OpenRouter breadth question ${nonce}`,
     buildVisibleMarker: (nonce) => breadthMarker("Q_C", nonce),
     buildQuestionAnswer: (nonce) => ({
@@ -907,7 +907,7 @@ export const openRouterBreadthTasks: readonly RunnerTaskFixture[] = [
     flow: "plan_approval_completion",
     expectedRunCount: 2,
     attemptTimeoutMs: { local: 15 * 60_000, daytona: 15 * 60_000 },
-    expectedTerminalState: { issue: "done", run: "succeeded" },
+    expectedTerminalState: { issue: "complete", run: "succeeded" },
     buildTitle: (nonce) => `OpenRouter breadth plan ${nonce}`,
     buildVisibleMarker: (nonce) => breadthMarker("P_OK", nonce),
     buildPlanMarkers: (nonce) => ({
@@ -957,8 +957,8 @@ function warmTurnInstructions(turn: 1 | 2 | 3, nonce: string) {
     summary: `Review the verified turn ${turn} workspace file and decide whether this task is ready to complete or needs another revision.`,
   }];
   const legacyCompletion = finalTurn
-    ? `In a legacy runner, make exactly one public-API completion write after verification: PATCH /api/issues/$PAPERCLIP_TASK_ID with {"status":"done","comment":"${marker}"}. Include Authorization and X-Paperclip-Run-Id. Do not POST a separate comment.`
-    : `In a legacy runner, after verification POST exactly one request_confirmation to /api/issues/$PAPERCLIP_TASK_ID/interactions with {"kind":"request_confirmation","idempotencyKey":"daytona-warm-review-T${turn}-${nonce}","resolverPolicy":"human_only","title":"Warm continuity turn ${turn}","summary":"Review completed warm continuity turn ${turn}.","continuationPolicy":"wake_assignee","payload":{"version":1,"prompt":"Is this warm continuity task ready to complete after turn ${turn}?","acceptLabel":"Approve completion","rejectLabel":"Continue work","rejectRequiresReason":true,"allowDeclineReason":true,"supersedeOnUserComment":false,"target":{"type":"custom","key":"daytona_warm_turn_${turn}","revisionId":"${nonce}-T${turn}","label":"Warm continuity turn ${turn}"}}}. Capture the returned interaction id. Then make exactly one issue PATCH with {"status":"in_review","comment":"${marker}","reviewInteractionId":"<returned interaction id>"}. Include Authorization and X-Paperclip-Run-Id on both writes. If the issue PATCH fails, retry only that PATCH and never create another interaction. Do not POST a separate comment. After both writes succeed, end the response and heartbeat immediately; do not wait or poll because the reviewer action will start the next turn.`;
+    ? `In a legacy runner, make exactly one public-API completion write after verification: PATCH /api/issues/$PAPERCLIP_TASK_ID with {"status":"complete","comment":"${marker}"}. Include Authorization and X-Paperclip-Run-Id. Do not POST a separate comment.`
+    : `In a legacy runner, after verification POST exactly one request_confirmation to /api/issues/$PAPERCLIP_TASK_ID/interactions with {"kind":"request_confirmation","idempotencyKey":"daytona-warm-review-T${turn}-${nonce}","resolverPolicy":"human_only","title":"Warm continuity turn ${turn}","summary":"Review completed warm continuity turn ${turn}.","continuationPolicy":"wake_assignee","payload":{"version":1,"prompt":"Is this warm continuity task ready to complete after turn ${turn}?","acceptLabel":"Approve completion","rejectLabel":"Continue work","rejectRequiresReason":true,"allowDeclineReason":true,"supersedeOnUserComment":false,"target":{"type":"custom","key":"daytona_warm_turn_${turn}","revisionId":"${nonce}-T${turn}","label":"Warm continuity turn ${turn}"}}}. Capture the returned interaction id. Then make exactly one issue PATCH with {"status":"ready_for_review","comment":"${marker}","reviewInteractionId":"<returned interaction id>"}. Include Authorization and X-Paperclip-Run-Id on both writes. If the issue PATCH fails, retry only that PATCH and never create another interaction. Do not POST a separate comment. After both writes succeed, end the response and heartbeat immediately; do not wait or poll because the reviewer action will start the next turn.`;
   return [
     `This is warm Daytona continuity turn ${turn} of 3. Work only in the current execution workspace.`,
     turn === 1
@@ -996,7 +996,7 @@ export const daytonaWarmContinuityTask: RunnerTaskFixture = {
   expectedRunCount: 3,
   attemptTimeoutMs: { local: 30 * 60_000, daytona: 30 * 60_000 },
   turnTimeoutMs: 10 * 60_000,
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: (nonce) => `Runner E2E warm Daytona continuity ${nonce}`,
   buildVisibleMarker: (nonce) => warmTurnMarker(3, nonce),
   buildPrompt: (nonce) => managedWarmTurnInstructions(1, nonce),
@@ -1020,7 +1020,7 @@ export const daytonaWarmContinuityTask: RunnerTaskFixture = {
           .map((turn) => warmWorkspaceLine(turn, nonce))
           .join("\n")}\n`,
       },
-      { kind: "issue_status", expected: "done" },
+      { kind: "issue_status", expected: "complete" },
       { kind: "run_status", expected: "succeeded" },
       { kind: "runtime_mode", expected: execution.profile.expectedRuntimeMode },
       { kind: "environment", expected: execution.environment.id },
@@ -1077,16 +1077,16 @@ export const connectionReviewSuite: RunnerSuiteFixture = {
     id: `tool-review-${decision}`, label: `Connection review: ${decision}`, groups: [],
     workMode: "standard", flow: "governed_tool_review", toolReviewDecision: decision,
     expectedRunCount: 2, attemptTimeoutMs: { local: 12 * 60_000, daytona: 12 * 60_000 },
-    expectedTerminalState: { issue: "done", run: "succeeded" },
+    expectedTerminalState: { issue: "complete", run: "succeeded" },
     buildTitle: nonce => `Runner E2E connection review ${decision} ${nonce}`,
     buildVisibleMarker: nonce => `SOMA_ADP_E2E_REVIEW_DONE_${nonce}`,
     buildPrompt: nonce => [
       'Use the installed connection action "List fixture pages" with query "recent". Discover it through the runtime tool gateway. Do not simulate or invent its result.',
-      'It requires human approval. When approval_required is returned, do not retry and do not create another interaction. End the turn waiting for that existing server-owned review; leave this task in_review. Do not claim completion before the decision arrives.',
+      'It requires human approval. When approval_required is returned, do not retry and do not create another interaction. End the turn waiting for that existing server-owned review; leave this task ready_for_review. Do not claim completion before the decision arrives.',
       'Approval executes the stored call on the server. Your continuation receives its result; do not repeat that approved call. A decline executes nothing and must be respected.',
       ...(decision === "always" ? ['After the approved result arrives, call the same action once more with query "changed arguments" to verify the remembered permission.'] : []),
       `After consuming the real result (or the human decline), finish the task and publish exactly SOMA_ADP_E2E_REVIEW_DONE_${nonce} once as your final task response.`,
-      'For native runners use paperclip_finish. Legacy runners PATCH the task with status done and the final comment. Do not create unrelated work.',
+      'For native runners use paperclip_finish. Legacy runners PATCH the task with status complete and the final comment. Do not create unrelated work.',
     ].join("\n"),
     buildMatchers: (nonce, execution) => terminalMatchers(`SOMA_ADP_E2E_REVIEW_DONE_${nonce}`, execution),
   })),
@@ -1101,7 +1101,7 @@ export const extendedHarnessFileTask: RunnerTaskFixture = {
   id: "file-edit-validate", label: "Edit a file and validate its contents", groups: [],
   workMode: "standard", flow: "single_turn", expectedRunCount: 1,
   attemptTimeoutMs: { local: 180_000, daytona: 300_000 },
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Extended harness file validation ${nonce}`,
   buildVisibleMarker: nonce => `EXTENDED-FILE-${nonce}`,
   buildPrompt: nonce => [
@@ -1594,7 +1594,7 @@ export const runnerSuites: readonly RunnerSuiteFixture[] = [
     groups: ["chat"],
     profiles: runnerProfiles.filter(profile => ["legacy-codex", "legacy-claude", "runner-codex", "runner-acpx-claude"].includes(profile.id)).map(defaultPermissionProfile),
     environments: [localEnvironment], tasks: chatTasks, expectedMatrixSize: 28,
-    excludedExecutionIds: ["legacy-codex", "legacy-claude"].flatMap(profile => ["reassign-task", "create-backlog"].map(task => `agent-chat.${profile}.local.${task}`)),
+    excludedExecutionIds: ["legacy-codex", "legacy-claude"].flatMap(profile => ["reassign-task", "create-inbox"].map(task => `agent-chat.${profile}.local.${task}`)),
     definitionMetadata: { version: 9, clarificationGrading: "wrapped-information-fields-list", resetRunsCountedSeparately: true, permissions: "production-defaults", stopBoundary: "provider-turn-started", restartMemory: "required-after-restart" },
   },
   {
@@ -1660,7 +1660,7 @@ export const runnerSuites: readonly RunnerSuiteFixture[] = [
     environments: [localEnvironment],
     tasks: [...firstTaskTasks.filter(task => task.id === "interview-plan-accept"), ...chatCompletionTasks],
     expectedMatrixSize: 10,
-    definitionMetadata: { version: 27, runGrading: "evidenced-nonexecution-and-refusal", resultNavigation: "loaded-task-header", instructionSetup: "read-before-write-base-hash", requirementEvidence: "recorded-user-comments-and-resolved-answers", busyReferenceWait: "committed-conversation-document-response-held", busyBoundary: "source-tool-in-flight-and-public-deferred-wake", workerReference: "rsvp-code-in-saved-note", judge: "completion-quality-v14-observed-rendered-result-access", judgeMaxDollarsPerRequest: 0.5, instructions: "production", correlation: "authoritative-task-facts-required-in-reply-run", restartBoundary: "done-and-source-provider-at-reference-gate", idleBoundaryTimeoutMs: 180_000, workerBriefTimeoutMs: 240_000, workerBriefWorkspace: "managed-project", workerBriefEvidence: "released-start-time", grading: "post-completion-reply-and-result-access", semanticReview: "required-separately", chatBoundary: "worker-gated-until-source-idle", observationWindowMs: 120_000, scheduling: "explicit-only" },
+    definitionMetadata: { version: 27, runGrading: "evidenced-nonexecution-and-refusal", resultNavigation: "loaded-task-header", instructionSetup: "read-before-write-base-hash", requirementEvidence: "recorded-user-comments-and-resolved-answers", busyReferenceWait: "committed-conversation-document-response-held", busyBoundary: "source-tool-in-flight-and-public-deferred-wake", workerReference: "rsvp-code-in-saved-note", judge: "completion-quality-v14-observed-rendered-result-access", judgeMaxDollarsPerRequest: 0.5, instructions: "production", correlation: "authoritative-task-facts-required-in-reply-run", restartBoundary: "complete-and-source-provider-at-reference-gate", idleBoundaryTimeoutMs: 180_000, workerBriefTimeoutMs: 240_000, workerBriefWorkspace: "managed-project", workerBriefEvidence: "released-start-time", grading: "post-completion-reply-and-result-access", semanticReview: "required-separately", chatBoundary: "worker-gated-until-source-idle", observationWindowMs: 120_000, scheduling: "explicit-only" },
 
   },
   ...(process.env.PAPERCLIP_RUNNER_E2E_CONNECTION_REVIEWS === "1" ? [connectionReviewSuite] : []),

@@ -98,8 +98,8 @@ describe("MarkdownBody", () => {
     // Hover/focus can resolve the issue to its plain identifier. Both the old
     // fragment-bearing cache key and the corrected plain key model that load.
     const html = renderMarkdown("[Saved document](/PAP/issues/PAP-1271#document-output)", [
-      { identifier: "PAP-1271", status: "done" },
-      { identifier: "PAP-1271", status: "done", cacheKey: "PAP-1271#document-output" },
+      { identifier: "PAP-1271", status: "complete" },
+      { identifier: "PAP-1271", status: "complete", cacheKey: "PAP-1271#document-output" },
     ], { linkIssueReferences: true });
     expect(html).toContain('href="/issues/PAP-1271#document-output"');
     expect(html).not.toContain("PAP-1271%23document-output");
@@ -296,11 +296,11 @@ describe("MarkdownBody", () => {
 
   it("linkifies bare issue identifiers in markdown text", () => {
     const html = renderMarkdown("Depends on PAP-1271 for the hover state.", [
-      { identifier: "PAP-1271", status: "done" },
+      { identifier: "PAP-1271", status: "complete" },
     ]);
 
     expect(html).toContain('href="/issues/PAP-1271"');
-    expect(html).toContain("var(--status-task-icon-done)");
+    expect(html).toContain("var(--status-task-icon-complete)");
     expect(html).toContain(">PAP-1271<");
     expect(html).toContain('data-mention-kind="issue"');
     expect(html).toContain("paperclip-markdown-issue-ref");
@@ -326,7 +326,7 @@ describe("MarkdownBody", () => {
 
   it("drops the pending marker once a seeded (readable) issue mention resolves", () => {
     const html = renderMarkdown("Depends on PAP-1271 for the hover state.", [
-      { identifier: "PAP-1271", status: "done" },
+      { identifier: "PAP-1271", status: "complete" },
     ]);
 
     expect(html).toContain('href="/issues/PAP-1271"');
@@ -335,7 +335,7 @@ describe("MarkdownBody", () => {
 
   it("uses concise issue aria labels until a distinct title is available", () => {
     const html = renderMarkdown("Depends on PAP-1271 and PAP-1272.", [
-      { identifier: "PAP-1271", status: "done" },
+      { identifier: "PAP-1271", status: "complete" },
       { identifier: "PAP-1272", status: "blocked", title: "Fix hover state" },
     ]);
 
@@ -360,7 +360,7 @@ describe("MarkdownBody", () => {
   it("linkifies plain internal issue paths in markdown text", () => {
     const html = renderMarkdown("See /issues/PAP-1179 and /PAP/issues/pap-1180 for context.", [
       { identifier: "PAP-1179", status: "blocked" },
-      { identifier: "PAP-1180", status: "done" },
+      { identifier: "PAP-1180", status: "complete" },
     ]);
 
     expect(html).toContain('href="/issues/PAP-1179"');
@@ -368,7 +368,7 @@ describe("MarkdownBody", () => {
     expect(html).toContain(">/issues/PAP-1179<");
     expect(html).toContain(">/PAP/issues/pap-1180<");
     expect(html).toContain("var(--status-task-icon-blocked)");
-    expect(html).toContain("var(--status-task-icon-done)");
+    expect(html).toContain("var(--status-task-icon-complete)");
   });
 
   it("does not auto-link non-issue internal route paths", () => {
@@ -382,7 +382,7 @@ describe("MarkdownBody", () => {
 
   it("rewrites issue scheme links to internal issue links", () => {
     const html = renderMarkdown("See issue://PAP-1310 and issue://:PAP-1311.", [
-      { identifier: "PAP-1310", status: "done" },
+      { identifier: "PAP-1310", status: "complete" },
       { identifier: "PAP-1311", status: "blocked" },
     ]);
 
@@ -390,25 +390,25 @@ describe("MarkdownBody", () => {
     expect(html).toContain('href="/issues/PAP-1311"');
     expect(html).toContain(">issue://PAP-1310<");
     expect(html).toContain(">issue://:PAP-1311<");
-    expect(html).toContain("var(--status-task-icon-done)");
+    expect(html).toContain("var(--status-task-icon-complete)");
     expect(html).toContain("var(--status-task-icon-blocked)");
   });
 
   it("linkifies issue identifiers inside inline code spans", () => {
     const html = renderMarkdown("Reference `PAP-1271` here.", [
-      { identifier: "PAP-1271", status: "done" },
+      { identifier: "PAP-1271", status: "complete" },
     ]);
 
     expect(html).toContain('href="/issues/PAP-1271"');
     expect(html).toContain('<code style="overflow-wrap:anywhere;word-break:break-word">PAP-1271</code>');
-    expect(html).toContain("var(--status-task-icon-done)");
+    expect(html).toContain("var(--status-task-icon-complete)");
     expect(html).toContain("paperclip-markdown-issue-ref");
   });
 
   it("renders linked inline-code workspace paths as file viewer links before issue links", () => {
     const html = renderMarkdown(
       "- **MP4**: [`videos/90-days-paperclip/out/90-days-paperclip-1x1.mp4`](/PAP/issues/PAP-10306 \"Publish handoff\")",
-      [{ identifier: "PAP-10306", status: "in_review", title: "Publish handoff" }],
+      [{ identifier: "PAP-10306", status: "ready_for_review", title: "Publish handoff" }],
       { resolveWorkspaceFileRef: () => OPENABLE_AUTO_TARGET },
     );
 
@@ -444,7 +444,7 @@ describe("MarkdownBody", () => {
   it("keeps an explicit markdown link ordinary when its path is not openable", () => {
     const html = renderMarkdown(
       "See [`ui/src/a.ts:1`](/PAP/issues/PAP-10306)",
-      [{ identifier: "PAP-10306", status: "todo" }],
+      [{ identifier: "PAP-10306", status: "up_next" }],
       { resolveWorkspaceFileRef: () => null },
     );
 
@@ -465,9 +465,9 @@ describe("MarkdownBody", () => {
 
   it("keeps trailing punctuation outside auto-linked issue references", () => {
     const html = renderMarkdown("See PAP-1271: /issues/PAP-1272] and issue://PAP-1273.", [
-      { identifier: "PAP-1271", status: "done" },
+      { identifier: "PAP-1271", status: "complete" },
       { identifier: "PAP-1272", status: "blocked" },
-      { identifier: "PAP-1273", status: "todo" },
+      { identifier: "PAP-1273", status: "up_next" },
     ]);
 
     expect(html).toContain('<a href="/issues/PAP-1271"');
@@ -674,7 +674,7 @@ describe("MarkdownBody", () => {
 
   it("renders internal issue links and bare identifiers as inline issue refs", () => {
     const html = renderMarkdown(`See PAP-42 and [linked task](${buildIssueReferenceHref("PAP-77")}) for follow-up.`, [
-      { identifier: "PAP-42", status: "done" },
+      { identifier: "PAP-42", status: "complete" },
       { identifier: "PAP-77", status: "blocked" },
     ]);
 
@@ -689,8 +689,8 @@ describe("MarkdownBody", () => {
     mockUseOptionalCompany.mockReturnValue({ companies: [{ issuePrefix: "PAP" }] });
 
     const html = renderMarkdown("Depends on PAP-1271 and blocked by JIRA-2.", [
-      { identifier: "PAP-1271", status: "done" },
-      { identifier: "JIRA-2", status: "done" },
+      { identifier: "PAP-1271", status: "complete" },
+      { identifier: "JIRA-2", status: "complete" },
     ]);
 
     // Known prefix links; foreign tracker key stays as plain text.
@@ -703,7 +703,7 @@ describe("MarkdownBody", () => {
     mockUseOptionalCompany.mockReturnValue({ companies: [] });
 
     const html = renderMarkdown("See JIRA-2 for context.", [
-      { identifier: "JIRA-2", status: "done" },
+      { identifier: "JIRA-2", status: "complete" },
     ]);
 
     expect(html).toContain('href="/issues/JIRA-2"');
@@ -734,7 +734,7 @@ describe("MarkdownBody", () => {
     mockUseOptionalCompany.mockReturnValue({ companies: [{ issuePrefix: "PAP" }] });
 
     const html = renderMarkdown("See /ACME/issues/ACME-1 for the writeup.", [
-      { identifier: "ACME-1", status: "done" },
+      { identifier: "ACME-1", status: "complete" },
     ]);
 
     expect(html).toContain('href="/issues/ACME-1"');

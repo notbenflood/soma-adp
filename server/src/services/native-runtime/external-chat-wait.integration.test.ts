@@ -1344,7 +1344,7 @@ describe("native external-chat response wait", () => {
         .from(issueThreadInteractions)
         .where(eq(issueThreadInteractions.issueId, fixture.issueId));
       expect(issue).toMatchObject({
-        status: "in_review",
+        status: "ready_for_review",
         assigneeAgentId: fixture.agentId,
         executionRunId: fixture.runId,
       });
@@ -2892,7 +2892,7 @@ describe("native external-chat response wait", () => {
       ]);
       expect(
         await db.select().from(issues).where(eq(issues.id, fixture.issueId)),
-      ).toEqual([expect.objectContaining({ status: "in_review" })]);
+      ).toEqual([expect.objectContaining({ status: "ready_for_review" })]);
       expect(
         await db
           .select()

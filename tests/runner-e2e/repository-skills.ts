@@ -19,7 +19,7 @@ export const repositorySkillsTask: RunnerTaskFixture = {
   groups: [], requiredCredentials: ["GITHUB_TOKEN"], workMode: "standard",
   expectedRunCount: 1, automaticRetryPolicy: "single_attempt",
   attemptTimeoutMs: { local: 600_000, daytona: 900_000 },
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Verify Poteto skill delivery ${nonce}`,
   buildPrompt: () => "Read the assigned Poteto repository skills and verify their delivered files.",
   buildVisibleMarker: nonce => `POTETO-VERIFIED-${nonce}`,
@@ -159,7 +159,7 @@ export async function runRepositorySkillsFlow(input: {
   await input.evidence("repository-runtime-files.json", { commit, bundles, checks });
   expect(checks.filter(check => !check.passed)).toEqual([]);
   await pollUntil({ label: "repository task completes", deadlineAt: input.deadlineAt, load: async () => { await refresh(); return { issue, runs }; },
-    accept: state => state.issue.status === "done" && state.runs.length === 1 && state.runs[0]!.status === "succeeded",
+    accept: state => state.issue.status === "complete" && state.runs.length === 1 && state.runs[0]!.status === "succeeded",
     reject: state => state.runs.some(run => ["failed", "cancelled", "timed_out"].includes(run.status)) ? "Repository task failed" : undefined });
   await input.evidence("api-state.json", { issue, run: runs[0], runs, comments: await api.get<Row[]>(`/api/issues/${created.issueId}/comments`), checks });
   await page.goto(`/${fixtures.company.issuePrefix}/issues/${issue.identifier ?? issue.id}`);

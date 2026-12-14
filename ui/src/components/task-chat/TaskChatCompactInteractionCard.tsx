@@ -125,7 +125,7 @@ function statusLabel(status: IssueThreadInteraction["status"]): string {
 function statusTone(status: IssueThreadInteraction["status"]): string {
   if (status === "pending") return "text-(--status-agent-running)";
   if (status === "accepted" || status === "answered")
-    return "text-(--status-task-icon-done)";
+    return "text-(--status-task-icon-complete)";
   if (status === "rejected" || status === "failed") return "text-destructive";
   return "text-muted-foreground";
 }

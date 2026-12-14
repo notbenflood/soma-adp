@@ -138,7 +138,7 @@ function makeIssue(id: string, isUnreadForMe: boolean): Issue {
     parentId: null,
     title: `Issue ${id}`,
     description: null,
-    status: "todo",
+    status: "up_next",
     workMode: "standard",
     priority: "medium",
     reviewPolicy: null,
@@ -1038,7 +1038,7 @@ describe("inbox helpers", () => {
       allCategoryFilter: "approvals",
       allApprovalFilter: "resolved",
       issueFilters: {
-        statuses: ["todo"],
+        statuses: ["up_next"],
         priorities: ["high"],
         assignees: ["agent-1"],
         creators: ["user:user-1"],
@@ -1054,7 +1054,7 @@ describe("inbox helpers", () => {
       allCategoryFilter: "join_requests",
       allApprovalFilter: "actionable",
       issueFilters: {
-        statuses: ["done"],
+        statuses: ["complete"],
         priorities: [],
         assignees: [],
         creators: [],
@@ -1074,7 +1074,7 @@ describe("inbox helpers", () => {
       allCategoryFilter: "approvals",
       allApprovalFilter: "resolved",
       issueFilters: {
-        statuses: ["todo"],
+        statuses: ["up_next"],
         priorities: ["high"],
         assignees: ["agent-1"],
         creators: [],
@@ -1092,7 +1092,7 @@ describe("inbox helpers", () => {
       allCategoryFilter: "join_requests",
       allApprovalFilter: "actionable",
       issueFilters: {
-        statuses: ["done"],
+        statuses: ["complete"],
         priorities: [],
         assignees: [],
         creators: [],
@@ -1108,12 +1108,12 @@ describe("inbox helpers", () => {
     });
   });
 
-  it("migrates persisted archive-only inbox filters to include archived chats", () => {
+  it("migrates persisted archive scope and task status filters", () => {
     localStorage.setItem("paperclip:inbox:filters:company-1", JSON.stringify({issueFilters: {archiveState: "archived", statuses: ["todo"]}}));
     const loaded = loadInboxFilterPreferences("company-1");
-    expect(loaded.issueFilters).toMatchObject({archiveState: "all", statuses: ["todo"]});
+    expect(loaded.issueFilters).toMatchObject({archiveState: "all", statuses: ["up_next"]});
     saveInboxFilterPreferences("company-1", loaded);
-    expect(loadInboxFilterPreferences("company-1").issueFilters).toMatchObject({archiveState: "all", statuses: ["todo"]});
+    expect(loadInboxFilterPreferences("company-1").issueFilters).toMatchObject({archiveState: "all", statuses: ["up_next"]});
   });
 
   it("normalizes invalid inbox filter storage back to safe defaults", () => {
@@ -1121,7 +1121,7 @@ describe("inbox helpers", () => {
       allCategoryFilter: "bogus",
       allApprovalFilter: "bogus",
       issueFilters: {
-        statuses: ["todo", 123],
+        statuses: ["up_next", 123],
         priorities: "high",
         assignees: ["agent-1"],
         creators: ["user:user-1", 42],
@@ -1137,7 +1137,7 @@ describe("inbox helpers", () => {
       allCategoryFilter: "everything",
       allApprovalFilter: "all",
       issueFilters: {
-        statuses: ["todo"],
+        statuses: ["up_next"],
         priorities: [],
         assignees: ["agent-1"],
         creators: [],

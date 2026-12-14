@@ -128,7 +128,7 @@ export function validateNativeReviewAssignmentFacts(input: NativeReviewAssignmen
   );
   if (policy === "human_only") return false;
   if (interaction.status === "pending") {
-    if (input.issueStatus !== "in_review") return false;
+    if (input.issueStatus !== "ready_for_review") return false;
     if (input.issueLastStatusDecisionId !== decision.id) return false;
     const projected = Number(decision.decisionJson?.projectedStatusVersion);
     return Number.isFinite(projected) && input.issueStatusVersion === projected;

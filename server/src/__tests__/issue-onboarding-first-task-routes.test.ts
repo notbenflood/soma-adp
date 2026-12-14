@@ -261,7 +261,7 @@ describeEmbeddedPostgres("issue create onboarding first-task routes", () => {
     await db.insert(issues).values({
       companyId,
       title: "Race winner",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       originKind: ONBOARDING_FIRST_TASK_ORIGIN_KIND,
       hiddenAt: new Date(),

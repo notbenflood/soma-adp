@@ -1,17 +1,10 @@
+import type { IssueStatus } from "@soma-adp/shared";
 import type { NativeEvidenceAssessment } from "./evidence-classifier.js";
 import { NATIVE_MODEL_REJECTION_MESSAGE, NATIVE_PROVIDER_CAPACITY_MAX_RETRIES, NATIVE_PROVIDER_OVERLOADED_CODE, NATIVE_PROVIDER_OVERLOADED_MESSAGE } from "./native-provider-failure.js";
 
 export const NATIVE_STATUS_ARBITER_POLICY_VERSION = "phase6-v11";
 
-export type NativeAuthoritativeIssueStatus =
-  | "backlog"
-  | "todo"
-  | "in_progress"
-  | "in_review"
-  | "blocked"
-  | "done"
-  | "cancelled"
-  | "failed";
+export type NativeAuthoritativeIssueStatus = IssueStatus;
 
 export type NativeGovernanceGate = {
   kind: "approval" | "interaction" | "execution_stage";
@@ -133,7 +126,7 @@ export function arbitrateNativeStatus(input: {
   agentId: string;
   priorIssueStatus: NativeAuthoritativeIssueStatus;
 }): NativeStatusDecision {
-  if (["done", "cancelled", "failed"].includes(input.priorIssueStatus)) {
+  if (["complete", "cancelled", "failed"].includes(input.priorIssueStatus)) {
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
       statusAction: "preserve",
@@ -277,8 +270,8 @@ export function arbitrateNativeStatus(input: {
     ) {
       return {
         policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-        statusAction: "in_review",
-        toStatus: "in_review",
+        statusAction: "ready_for_review",
+        toStatus: "ready_for_review",
         reasonCode: "governed_response_waiting",
         unblockDescriptor: null,
         // The existing interaction is the liveness path. Its authoritative
@@ -289,8 +282,8 @@ export function arbitrateNativeStatus(input: {
     }
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-      statusAction: "in_review",
-      toStatus: "in_review",
+      statusAction: "ready_for_review",
+      toStatus: "ready_for_review",
       reasonCode: "governed_gate_pending",
       unblockDescriptor: null,
       effects: [
@@ -317,8 +310,8 @@ export function arbitrateNativeStatus(input: {
   ) {
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-      statusAction: "in_review",
-      toStatus: "in_review",
+      statusAction: "ready_for_review",
+      toStatus: "ready_for_review",
       reasonCode: "governance_response_continuation_queued",
       unblockDescriptor: null,
       // The accepted interaction already queued the response wake. Creating a
@@ -392,8 +385,8 @@ export function arbitrateNativeStatus(input: {
   if (complete) {
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-      statusAction: "done",
-      toStatus: "done",
+      statusAction: "complete",
+      toStatus: "complete",
       reasonCode: input.completionClaimPolicyAccepted
         ? "completion_claim_policy_accepted"
         : "completion_contract_satisfied",
@@ -406,8 +399,8 @@ export function arbitrateNativeStatus(input: {
   if (input.assessment.attentionRequests.length > 0) {
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-      statusAction: "in_review",
-      toStatus: "in_review",
+      statusAction: "ready_for_review",
+      toStatus: "ready_for_review",
       reasonCode: "actionable_attention_pending",
       unblockDescriptor: null,
       effects: input.assessment.attentionRequests.map((request, index) => ({

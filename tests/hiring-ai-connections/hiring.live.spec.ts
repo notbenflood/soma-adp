@@ -84,7 +84,7 @@ for (const source of ["anthropic", "openai"] as const) {
     const title = `Hire both providers ${nonce}`;
     const child = native
       ? `Use create_task with idempotencyKey self-${nonce}, title ${JSON.stringify(selfTitle)}, assigneeActorId ${manager.id}, and description ${JSON.stringify(simplePrompt("SELF"))}.`
-      : `Create a subtask with title ${JSON.stringify(selfTitle)}, parentId equal to PAPERCLIP_TASK_ID, assigneeAgentId ${manager.id}, status todo, and description ${JSON.stringify(simplePrompt("SELF"))}.`;
+      : `Create a subtask with title ${JSON.stringify(selfTitle)}, parentId equal to PAPERCLIP_TASK_ID, assigneeAgentId ${manager.id}, status up_next, and description ${JSON.stringify(simplePrompt("SELF"))}.`;
     const prompt = `${coordination}\nPerform exactly these three operations, then mark this manager task done with links. Do not wait for the child and do not configure AI connections.\n1. POST /api/companies/${company.id}/agent-hires with ${JSON.stringify(hire(source, sameName))}.\n2. POST the same endpoint with ${JSON.stringify(hire(target, crossName))}. It is expected that ${providers[target].label} has no connection yet; hiring must still succeed. Do not provide runtimeConfig.aiConnection or credentials for either hire; the server must select defaults.\n3. ${child} The board will assign tasks to the two hires separately.`;
     const evidence: Record<string, unknown> = { companyId: company.id, prefix: company.issuePrefix, managerId: manager.id, account, source, target, runner, environment, environmentId };
     console.log(`Fixture ${JSON.stringify(evidence)}`);
@@ -92,7 +92,7 @@ for (const source of ["anthropic", "openai"] as const) {
       await createTask(page, company.issuePrefix, manager.name, title, prompt);
       const findIssue = async (name: string) => (await api(`/companies/${company.id}/issues`)).find((issue: any) => issue.title === name);
       let hiringIssue: any;
-      await expect.poll(async () => { hiringIssue = await findIssue(title); return hiringIssue?.status; }, { timeout: 300_000, intervals: [1500, 3000] }).toBe("done");
+      await expect.poll(async () => { hiringIssue = await findIssue(title); return hiringIssue?.status; }, { timeout: 300_000, intervals: [1500, 3000] }).toBe("complete");
       evidence.hiringIssueId = hiringIssue.id;
       const agents = await api(`/companies/${company.id}/agents`);
       const same = agents.find((agent: any) => agent.name === sameName);
@@ -103,7 +103,7 @@ for (const source of ["anthropic", "openai"] as const) {
       const activity = await api(`/companies/${company.id}/activity`);
       for (const agent of [same, cross]) expect(activity.some((entry: any) => entry.action === "agent.hire_created" && entry.entityId === agent.id && entry.actorType === "agent" && entry.agentId === manager.id)).toBe(true);
       const completed = async (issue: any, kind: string, agentId: string, connectionId?: string) => {
-        await expect.poll(async () => (await api(`/issues/${issue.id}`)).status, { timeout: 300_000, intervals: [2000, 3000] }).toBe("done");
+        await expect.poll(async () => (await api(`/issues/${issue.id}`)).status, { timeout: 300_000, intervals: [2000, 3000] }).toBe("complete");
         const comments = await api(`/issues/${issue.id}/comments`);
         expect(comments.some((comment: any) => comment.authorAgentId === agentId && comment.body.includes(proof(kind)))).toBe(true);
         let successful: any;

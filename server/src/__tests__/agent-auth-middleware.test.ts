@@ -199,7 +199,7 @@ describe("agent auth middleware", () => {
     const token = createLocalAgentJwt(agentId, companyId, "grok_local", runId, null);
     const client = createApp(db);
     const endpoint = `/companies/${companyId}/issues/${randomUUID()}`;
-    const write = await request(client).patch(endpoint).set("Authorization", `Bearer ${token}`).send({ status: "done" });
+    const write = await request(client).patch(endpoint).set("Authorization", `Bearer ${token}`).send({ status: "complete" });
     expect(write.status).toBe(403);
     expect(write.body.code).toBe(conversationMode ? "conversation_turn_cancelled" : "agent_run_cancelled");
     const read = await request(client).get(endpoint).set("Authorization", `Bearer ${token}`);

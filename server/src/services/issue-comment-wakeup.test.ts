@@ -56,7 +56,7 @@ describe("shouldWakeAssigneeForIssueComment", () => {
       selfComment: false,
       resumeRequested: false,
       issueAtCommentStart: {},
-      currentStatus: "done",
+      currentStatus: "complete",
     };
     expect(
       shouldWakeAssigneeForIssueComment({ ...base, reopened: false }),

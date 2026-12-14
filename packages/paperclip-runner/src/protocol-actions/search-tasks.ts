@@ -74,16 +74,17 @@ export const searchTasksAction = {
             "type": "array",
             "items": {
               "enum": [
-                "backlog",
-                "todo",
+                "inbox",
+                "up_next",
                 "in_progress",
-                "in_review",
-                "done",
+                "ready_for_review",
+                "complete",
                 "blocked",
-                "cancelled"
+                "cancelled",
+                "failed"
               ]
             },
-            "maxItems": 7,
+            "maxItems": 8,
             "uniqueItems": true
           },
           "limit": {

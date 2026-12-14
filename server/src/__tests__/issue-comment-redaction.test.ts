@@ -101,7 +101,7 @@ describeEmbeddedPostgres("deleted issue comment redaction", () => {
       companyId,
       identifier: "RED-1",
       title: "Deleted comment redaction",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
     await db.insert(companyMemberships).values({
@@ -238,7 +238,7 @@ describeEmbeddedPostgres("deleted issue comment redaction", () => {
       companyId,
       identifier: "RED-2",
       title: "Foreign issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
     });
     const [sourceComment, foreignComment] = await db
@@ -303,7 +303,7 @@ describeEmbeddedPostgres("deleted issue comment redaction", () => {
         companyId,
         identifier: "RED-ATT-2",
         title: "Other attachment issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
@@ -311,7 +311,7 @@ describeEmbeddedPostgres("deleted issue comment redaction", () => {
         companyId: otherCompanyId,
         identifier: "OAT-1",
         title: "Other company attachment issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);
@@ -541,7 +541,7 @@ describeEmbeddedPostgres("deleted issue comment redaction", () => {
         companyId,
         identifier: "REF-1",
         title: "Source issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
       {
@@ -549,7 +549,7 @@ describeEmbeddedPostgres("deleted issue comment redaction", () => {
         companyId,
         identifier: "REF-2",
         title: "Target issue",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);

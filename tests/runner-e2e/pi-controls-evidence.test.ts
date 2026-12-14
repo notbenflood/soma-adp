@@ -82,7 +82,7 @@ describe("Pi active Stop settlement", () => {
     ["another intent", s => { s.f.run.resultJson.nativeCancellation.intentId = "native-cancellation:other"; }],
     ["extra cancellation effect", s => { s.f.run.resultJson.nativeCancellation.effects.push("pause_agent"); }],
     ["same intent and ack audit", s => { s.f.run.resultJson.nativeCancellation.acknowledgementAuditId = "intent-audit"; }],
-    ["completed task", s => { s.f.issue.status = "done"; }],
+    ["completed task", s => { s.f.issue.status = "complete"; }],
     ["foreign run", s => { s.f.run.id = "other"; }],
   ] satisfies Array<[string, (s: ReturnType<typeof cancelled>) => void]>)("rejects %s", (_name, mutate) => { const s = cancelled(); mutate(s); expect(s.read).toThrow(); });
   it("retains and rereads the boundary before dispatching one caller UUID", async () => {
@@ -204,7 +204,7 @@ describe("Pi controls catalog admission", () => {
     expect(hashes).toEqual({
       "pi-native": "914b35a061fe7e0fbd7a288bfb970ba1a73f9ed725667a7edf81cfdee33ab5df",
       "native-active-stop": "4654a2169bff96cf8377fdd62441f5cabea5c613f447e518830f6b1efd82c051",
-      "rich-acp-warm-continuity": "7e8a0012f2f67fba03cd94403b096a07cfc95cdb7aa568b4c3fd18b852d735f3",
+      "rich-acp-warm-continuity": "38be9ecf00e9aab9f2a2d03b112c42be4b4f4c3ef739f9985874c95f9282b7be",
       "extended-harnesses": "d5bcf5de0ade3a54e4e1560e76feb5d8a787039d56d2379cd501626d85ed7418",
     });
     expect(runnerMatrix.filter(c => c.profile.qualificationCandidate === "pi" && c.suite.id !== "pi-controls")).toHaveLength(22);

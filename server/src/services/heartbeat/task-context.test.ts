@@ -169,7 +169,7 @@ async function startContextDatabase() {
     const handoff = await writeDocument(childId, "result", "## What changed\n\nApplied the fix.\n## Submitted revision\n\nverified-revision-B\n## Checks and evidence\n\nOriginal check passed.");
     const evidence = await writeDocument(childId, "check", "Original check recorded.");
     await writeDocument(childId, "result", "Replacement draft cannot replace the submission.", handoff.revisionId);
-    const [submittedTask] = await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, childId))
+    const [submittedTask] = await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, childId))
       .returning({ statusVersion: issues.statusVersion });
     const [receipt] = await db.insert(activityLog).values({
       companyId, action: "issue.result_ready", actorType: "agent", actorId: workerId, agentId: workerId, runId,
@@ -243,7 +243,7 @@ async function startContextDatabase() {
       { companyId, assigneeAgentId: workerId, title: "Prerequisite", status: "in_progress", parentId },
       { companyId, assigneeAgentId: workerId, title: "First dependent", status: "blocked", parentId },
       { companyId, assigneeAgentId: workerId, title: "Second dependent", status: "blocked", parentId },
-      { companyId, assigneeAgentId: workerId, title: "Extra prerequisite", status: "todo" },
+      { companyId, assigneeAgentId: workerId, title: "Extra prerequisite", status: "up_next" },
     ]).returning({ id: issues.id });
     await db.insert(issueRelations).values([
       { companyId, issueId: blocker.id, relatedIssueId: first.id, type: "blocks" },
@@ -252,7 +252,7 @@ async function startContextDatabase() {
     ]);
     const input = { db, companyId, issueId: parentId, impactIssueId: blocker.id };
     expect((await getTaskDependencyContext(input)).wouldUnlock.map(task => task.id)).toEqual([first.id]);
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, blocker.id));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, blocker.id));
     const context = await getTaskDependencyContext(input);
     expect(context.canStart.map(task => task.id)).toContain(first.id);
     expect(context.held.find(task => task.id === second.id)?.waitingOn).toEqual([extra.id]);

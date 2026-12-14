@@ -45,7 +45,7 @@ its existing omitted/`"exact"` mode continues to bind exact argument values.
 ## Governed waiting and recovery
 
 The gateway returns `approval_required` with the linked request/interaction IDs
-and instructions to finish unrelated work, then yield `in_review` without retrying
+and instructions to finish unrelated work, then yield `ready_for_review` without retrying
 or claiming completion. Agent task completion is rejected while a linked action
 is pending, approved, or executing. Provider execution is server-owned.
 

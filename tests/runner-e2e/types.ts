@@ -163,7 +163,7 @@ export interface RunnerTaskFixture {
   automaticRetryPolicy?: "single_attempt";
   attemptTimeoutMs: Readonly<Record<RunnerEnvironmentId, number>>;
   expectedTerminalState: {
-    issue: "done" | "in_review" | "blocked" | "in_progress";
+    issue: "complete" | "ready_for_review" | "blocked" | "in_progress";
     /** Only the Copilot denial flow admits this with a verified recovery settlement. */
     alternativeIssue?: "blocked";
     run: "succeeded" | "failed" | "cancelled";

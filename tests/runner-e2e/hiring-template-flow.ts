@@ -90,7 +90,7 @@ export async function waitForSettledHiringObservation(
       const stable = before && after && JSON.stringify(before) === JSON.stringify(after)
         && JSON.stringify(observation.runs) === JSON.stringify(after.runs);
       const completionRuns = observation.runs.filter(run => run.contextSnapshot?.wakeReason === "chat_task_completed");
-      const completionsObserved = observation.tasks.filter(task => task.status === "done").every(task => {
+      const completionsObserved = observation.tasks.filter(task => task.status === "complete").every(task => {
         const callbacks = completionRuns.filter(run => Array.isArray(run.contextSnapshot?.chatCompletionUpdates)
           && run.contextSnapshot.chatCompletionUpdates.filter((update: { id?: string }) => update.id === task.id).length === 1);
         return callbacks.length === 1 && after?.comments.some(value => {

@@ -1,6 +1,7 @@
 export const GLOBAL_TASK_SURFACE_LABEL = "Tasks";
 
 import type { InboxTab } from "./inbox";
+import { issueStatusLabel } from "./issue-status";
 
 /**
  * View registry for the global Tasks surface (PAP-670).
@@ -23,8 +24,8 @@ export const TASK_VIEW_KEYS = [
   "everything",
   "all",
   "active",
-  "backlog",
-  "done",
+  "inbox",
+  "complete",
 ] as const;
 
 export type TaskViewKey = (typeof TASK_VIEW_KEYS)[number];
@@ -61,9 +62,9 @@ export const TASK_VIEW_GROUPS: TaskViewGroup[] = [
     label: "Organization",
     views: [
       { key: "all", label: "All tasks", surface: "issues", statuses: [], hint: "Every task in the organization" },
-      { key: "active", label: "Active", surface: "issues", statuses: ["todo", "in_progress", "in_review", "blocked"], hint: "Open tasks, running or not" },
-      { key: "backlog", label: "Backlog", surface: "issues", statuses: ["backlog"], hint: "Not started yet" },
-      { key: "done", label: "Done", surface: "issues", statuses: ["done", "cancelled"], hint: "Completed and cancelled" },
+      { key: "active", label: "Active", surface: "issues", statuses: ["up_next", "in_progress", "ready_for_review", "blocked"], hint: "Open tasks, running or not" },
+      { key: "inbox", label: issueStatusLabel("inbox"), surface: "issues", statuses: ["inbox"], hint: "Not started yet" },
+      { key: "complete", label: "Complete & Cancelled", surface: "issues", statuses: ["complete", "cancelled"], hint: "Completed and cancelled" },
     ],
   },
 ];
@@ -87,11 +88,21 @@ export function taskView(key: TaskViewKey): TaskView {
 /** Resolves a `?view=` value, falling back to `null` so callers can pick a default. */
 export function normalizeTaskViewKey(value: string | null | undefined): TaskViewKey | null {
   if (value === "unread") return "mine";
+  if (value === "backlog") return "inbox";
+  if (value === "done") return "complete";
   return isTaskViewKey(value) ? value : null;
 }
 
 export function taskViewPath(key: TaskViewKey): string {
   return `/issues?${TASK_VIEW_PARAM}=${key}`;
+}
+
+/** Keep the original preference and preset collection IDs bound to their views. */
+export function taskViewPreferenceKey(key: TaskViewKey): string {
+  if (key === "all") return "paperclip:issues-view";
+  if (key === "inbox") return "paperclip:issues-view:backlog";
+  if (key === "complete") return "paperclip:issues-view:done";
+  return `paperclip:issues-view:${key}`;
 }
 
 export function loadLastTaskView(): TaskViewKey {

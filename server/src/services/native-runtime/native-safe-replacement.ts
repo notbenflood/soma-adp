@@ -295,7 +295,7 @@ export async function reconcileSafeNativeReplacements(
           if (
             !task ||
             task.assigneeAgentId !== run.agentId ||
-            ["done", "cancelled"].includes(task.status)
+            ["complete", "cancelled"].includes(task.status)
           )
             return;
           await issueRecoveryActionService(
@@ -340,7 +340,7 @@ export async function reconcileSafeNativeReplacements(
         if (
           !task ||
           task.assigneeAgentId !== run.agentId ||
-          !["todo", "in_progress", "in_review", "blocked"].includes(task.status) ||
+          !["up_next", "in_progress", "ready_for_review", "blocked"].includes(task.status) ||
           (task.executionRunId !== null && task.executionRunId !== run.id) ||
           (task.checkoutRunId !== null && task.checkoutRunId !== run.id) ||
           !current ||

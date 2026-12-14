@@ -455,13 +455,13 @@ async function createAndWaitForProofIssue(request, config, input, checkpoint) {
     `${checkpoint}.create`,
     [201],
   );
-  if (child.status !== "todo") fail(`${checkpoint}.create`, "child_not_created_todo");
-  const observedStatuses = new Set(["todo"]);
+  if (child.status !== "up_next") fail(`${checkpoint}.create`, "child_not_created_up_next");
+  const observedStatuses = new Set(["up_next"]);
   const finished = await waitFor(`${checkpoint}.run`, async () => {
     const issue = await apiJson(request, config, "GET", `/api/issues/${child.id}`, undefined, `${checkpoint}.run`);
     observedStatuses.add(issue.status);
     if (["blocked", "cancelled"].includes(issue.status)) fail(`${checkpoint}.run`, `child_${issue.status}`);
-    return issue.status === "done" ? issue : null;
+    return issue.status === "complete" ? issue : null;
   }, {
     timeoutMs: Number(process.env.NOTION_AGENT_TIMEOUT_MS || DEFAULT_AGENT_TIMEOUT_MS),
     intervalMs: 3_000,
@@ -987,7 +987,7 @@ async function runSmoke({ config, chromium }) {
         "Post exactly one JSON object with keys `workspaceId`, `workspaceName`, and `invocationId` (the Paperclip invocation ID), then mark this issue done.",
         "Do not report tokens, cookies, headers, authorization data, raw payloads, or any other fields.",
       ].join("\n\n"),
-      status: "todo",
+      status: "up_next",
       workMode: "standard",
       priority: "medium",
       assigneeAgentId: agent.id,
@@ -1041,9 +1041,9 @@ async function runSmoke({ config, chromium }) {
       issueId: proofIssue.child.id,
       issueIdentifier: proofIssue.child.identifier,
       transition: {
-        created: "todo",
+        created: "up_next",
         enteredInProgress: proofIssue.observedStatuses.has("in_progress") || Boolean(proofIssue.finished.startedAt),
-        completed: "done",
+        completed: "complete",
       },
       runId: agentEvent.runId,
       runStatus: agentRun.status,
@@ -1087,7 +1087,7 @@ async function runSmoke({ config, chromium }) {
         `Post exactly {\"connectionId\":\"${connectionId}\",\"toolPresent\":false} and mark this issue done.`,
         "Do not report any other fields or credential material.",
       ].join("\n\n"),
-      status: "todo",
+      status: "up_next",
       workMode: "standard",
       priority: "medium",
       assigneeAgentId: agent.id,
@@ -1118,7 +1118,7 @@ async function runSmoke({ config, chromium }) {
       connectionId,
       toolPresent: false,
       invocationCount: 0,
-      completed: "done",
+      completed: "complete",
     };
     summary.passed = true;
   } catch (error) {

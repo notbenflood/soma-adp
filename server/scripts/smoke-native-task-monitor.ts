@@ -84,7 +84,7 @@ try {
   const wakes = await db.select().from(agentWakeupRequests).where(and(eq(agentWakeupRequests.companyId, companyId), eq(agentWakeupRequests.reason, "issue_monitor_due")));
   assert.equal(wakes.length, 1);
   assert.equal(runs[1].contextSnapshot?.wakeReason, "issue_monitor_due");
-  assert.equal(issue.status, "done");
+  assert.equal(issue.status, "complete");
   assert.equal(issue.monitorNextCheckAt, null);
   assert.ok(firstReleasedAt && runs[1].createdAt.getTime() - firstReleasedAt < 300_000, "wake must arrive within the configured warm window");
   const results = await db.select().from(nativeRunResults).where(eq(nativeRunResults.companyId, companyId));

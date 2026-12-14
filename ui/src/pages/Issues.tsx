@@ -29,10 +29,10 @@ import {
   ORGANIZATION_SCOPED_PARAMS,
   TASK_VIEW_PARAM,
   loadLastTaskView,
-  normalizeTaskViewKey,
   resolveInitialTaskView,
   saveLastTaskView,
   taskView,
+  taskViewPreferenceKey,
   type TaskViewKey,
 } from "../lib/task-views";
 
@@ -126,7 +126,7 @@ function StreamlinedTasks() {
   // brought the user here — and correct a requested view that was overridden
   // (an inbox view carrying an organization filter opens All tasks).
   useEffect(() => {
-    if (normalizeTaskViewKey(requestedView) === view) return;
+    if (requestedView === view) return;
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       next.set(TASK_VIEW_PARAM, view);
@@ -158,7 +158,7 @@ function StreamlinedTasks() {
     <OrganizationIssues
       toolbarContext={viewsMenu}
       initialStatuses={definition.statuses}
-      viewStateKey={view === "all" ? "paperclip:issues-view" : `paperclip:issues-view:${view}`}
+      viewStateKey={taskViewPreferenceKey(view)}
     />
   );
 }

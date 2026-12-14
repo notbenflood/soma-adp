@@ -31,7 +31,7 @@ if (!task.conversationAgentId) {
     body: `Execution received plan: ${plan.body}`,
   });
   await api(`/issues/${task.id}`, "PATCH", {
-    status: "done",
+    status: "complete",
     comment: "Execution finished with its initial plan.",
   });
   process.exit(0);

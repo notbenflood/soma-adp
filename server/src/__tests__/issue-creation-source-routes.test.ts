@@ -45,7 +45,7 @@ describePostgres("agent-created follow-ups: parent links and creation source", (
     ]);
     await db.insert(issues).values([
       { id: sourceId, companyId, title: "Verify Tailscale fix", identifier: "PAP-168", issueNumber: 168, status: "in_progress", assigneeAgentId: qaAgentId, createdByAgentId: engineerAgentId },
-      { id: conversationId, companyId, title: "Chat with QA", identifier: "PAP-170", issueNumber: 170, status: "in_review", assigneeAgentId: qaAgentId, conversationAgentId: qaAgentId, conversationUserId: "board-user", conversationState: "waiting" },
+      { id: conversationId, companyId, title: "Chat with QA", identifier: "PAP-170", issueNumber: 170, status: "ready_for_review", assigneeAgentId: qaAgentId, conversationAgentId: qaAgentId, conversationUserId: "board-user", conversationState: "waiting" },
       { id: privateSourceId, companyId, title: "Private finding", identifier: "PAP-171", issueNumber: 171, status: "in_progress", visibility: "private", privacyRootIssueId: privateSourceId, assigneeAgentId: qaAgentId },
       { id: protectedSourceId, companyId, title: "Protected task", identifier: "PAP-172", issueNumber: 172, status: "in_progress", assigneeAgentId: qaAgentId, executionPolicy: { authorizationPolicy: { assignmentPolicy: { mode: "protected" } } } },
       { id: foreignSourceId, companyId: otherCompanyId, title: "Foreign source", identifier: "OTH-1", issueNumber: 1 },
@@ -140,7 +140,7 @@ describePostgres("agent-created follow-ups: parent links and creation source", (
   });
 
   it("rejects alternate parents through both create endpoints", async () => {
-    const [other] = await db.insert(issues).values({ companyId, title: "Another parent", status: "todo" }).returning();
+    const [other] = await db.insert(issues).values({ companyId, title: "Another parent", status: "up_next" }).returning();
     const actor = agentActor(qaAgentId, runOnSource);
     const ordinary = await request(app(actor)).post(`/api/companies/${companyId}/issues`)
       .send({ title: "Alternate parent", parentId: other!.id });
@@ -178,7 +178,7 @@ describePostgres("agent-created follow-ups: parent links and creation source", (
     expect(cycle.status, JSON.stringify(cycle.body)).toBe(409);
     const valid = await request(app(agentActor(qaAgentId, runOnSource)))
       .post(`/api/issues/${sourceId}/accepted-plan-decompositions`)
-      .send({ acceptedPlanRevisionId, children: [{ title: "Valid implementation from accepted plan", status: "todo" }] }); // an agent must ask for Up Next explicitly here; see the status table test below
+      .send({ acceptedPlanRevisionId, children: [{ title: "Valid implementation from accepted plan", status: "up_next" }] }); // an agent must ask for Up Next explicitly here; see the status table test below
     expect(valid.status, JSON.stringify(valid.body)).toBe(200);
     const [created] = await db.select().from(issues).where(and(eq(issues.companyId, companyId), eq(issues.title, "Valid implementation from accepted plan")));
     expect(created?.parentId).toBe(sourceId);
@@ -196,7 +196,7 @@ describePostgres("agent-created follow-ups: parent links and creation source", (
   });
 
   it("blocks agent detach/reparent while preserving ordinary metadata updates and board organization", async () => {
-    const [child] = await db.insert(issues).values({ companyId, title: "Implementation child", parentId: sourceId, status: "todo", assigneeAgentId: qaAgentId }).returning();
+    const [child] = await db.insert(issues).values({ companyId, title: "Implementation child", parentId: sourceId, status: "up_next", assigneeAgentId: qaAgentId }).returning();
     const actor = agentActor(qaAgentId, runOnSource);
     for (const parentId of [null, protectedSourceId]) {
       const changed = await request(app(actor)).patch(`/api/issues/${child!.id}`).send({ parentId });
@@ -211,7 +211,7 @@ describePostgres("agent-created follow-ups: parent links and creation source", (
 
   it("resolves historical provenance from the creation activity's run", async () => {
     const historicalId = randomUUID();
-    await db.insert(issues).values({ id: historicalId, companyId, title: "Historical follow-up", status: "todo", createdByAgentId: qaAgentId });
+    await db.insert(issues).values({ id: historicalId, companyId, title: "Historical follow-up", status: "up_next", createdByAgentId: qaAgentId });
     await db.insert(activityLog).values({ companyId, actorType: "agent", actorId: qaAgentId, runId: legacyRun, action: "issue.created", entityType: "issue", entityId: historicalId });
     const detail = await request(app(boardActor)).get(`/api/issues/${historicalId}`);
     expect(detail.status).toBe(200);
@@ -223,9 +223,9 @@ describePostgres("agent-created follow-ups: parent links and creation source", (
     const fromPrivateId = randomUUID();
     const fromForeignId = randomUUID();
     await db.insert(issues).values([
-      { id: orphanId, companyId, title: "No provenance", status: "todo", createdByAgentId: qaAgentId },
-      { id: fromPrivateId, companyId, title: "Created from a private task", status: "todo", originRunId: runOnPrivate, createdByAgentId: qaAgentId },
-      { id: fromForeignId, companyId, title: "Origin run in another company", status: "todo", originRunId: foreignRun },
+      { id: orphanId, companyId, title: "No provenance", status: "up_next", createdByAgentId: qaAgentId },
+      { id: fromPrivateId, companyId, title: "Created from a private task", status: "up_next", originRunId: runOnPrivate, createdByAgentId: qaAgentId },
+      { id: fromForeignId, companyId, title: "Origin run in another company", status: "up_next", originRunId: foreignRun },
     ]);
     await db.insert(activityLog).values({ companyId, actorType: "agent", actorId: qaAgentId, runId: null, action: "issue.created", entityType: "issue", entityId: orphanId });
 
@@ -245,7 +245,7 @@ describePostgres("agent-created follow-ups: parent links and creation source", (
     expect(asParticipant.body.createdFrom).toMatchObject({ issue: { id: privateSourceId, identifier: "PAP-171" } });
   });
 
-  // Inbox (`backlog`) is reserved for user ideas; agents create Up Next (`todo`) work.
+  // Inbox (`inbox`) is reserved for user ideas; agents create Up Next (`up_next`) work.
   describe("initial status: Inbox for user ideas, Up Next for agent work", () => {
     const statusOf = async (id: string) => (await db.select({ status: issues.status }).from(issues).where(eq(issues.id, id)))[0]?.status;
     const inboxRejection = /Inbox is reserved for user ideas|Agents cannot create Inbox ideas/;
@@ -253,26 +253,26 @@ describePostgres("agent-created follow-ups: parent links and creation source", (
     it("board create: unassigned defaults to Inbox, assigned to Up Next, explicit status is kept", async () => {
       const unassigned = await request(app(boardActor)).post(`/api/companies/${companyId}/issues`).send({ title: "Board idea" });
       expect(unassigned.status, JSON.stringify(unassigned.body)).toBe(201);
-      expect(unassigned.body.status).toBe("backlog");
+      expect(unassigned.body.status).toBe("inbox");
       const assigned = await request(app(boardActor)).post(`/api/companies/${companyId}/issues`)
         .send({ title: "Board work", assigneeAgentId: engineerAgentId });
-      expect(assigned.body.status).toBe("todo");
+      expect(assigned.body.status).toBe("up_next");
       const explicit = await request(app(boardActor)).post(`/api/companies/${companyId}/issues`)
-        .send({ title: "Board explicit inbox", status: "backlog", assigneeAgentId: engineerAgentId });
+        .send({ title: "Board explicit inbox", status: "inbox", assigneeAgentId: engineerAgentId });
       expect(explicit.status, JSON.stringify(explicit.body)).toBe(201);
-      expect(explicit.body.status).toBe("backlog");
+      expect(explicit.body.status).toBe("inbox");
     });
 
     it("agent create: omitted status is Up Next with or without an assignee; explicit Inbox is a 422", async () => {
       const unassigned = await request(app(agentActor(qaAgentId, runOnSource))).post(`/api/companies/${companyId}/issues`)
         .send({ title: "Agent unassigned default" });
       expect(unassigned.status, JSON.stringify(unassigned.body)).toBe(201);
-      expect(unassigned.body.status).toBe("todo");
+      expect(unassigned.body.status).toBe("up_next");
       const assigned = await request(app(agentActor(qaAgentId, runOnSource))).post(`/api/companies/${companyId}/issues`)
         .send({ title: "Agent assigned default", assigneeAgentId: qaAgentId });
-      expect(assigned.body.status).toBe("todo");
+      expect(assigned.body.status).toBe("up_next");
       const explicit = await request(app(agentActor(qaAgentId, runOnSource))).post(`/api/companies/${companyId}/issues`)
-        .send({ title: "Agent asks for Inbox", status: "backlog" });
+        .send({ title: "Agent asks for Inbox", status: "inbox" });
       expect(explicit.status).toBe(422);
       expect(JSON.stringify(explicit.body)).toMatch(inboxRejection);
       expect(await db.select({ id: issues.id }).from(issues).where(eq(issues.title, "Agent asks for Inbox"))).toHaveLength(0);
@@ -281,13 +281,13 @@ describePostgres("agent-created follow-ups: parent links and creation source", (
     it("children: board default follows the assignee, agent default is Up Next, agent explicit Inbox is a 422", async () => {
       const board = await request(app(boardActor)).post(`/api/issues/${sourceId}/children`).send({ title: "Board child idea" });
       expect(board.status, JSON.stringify(board.body)).toBe(201);
-      expect(board.body.status).toBe("backlog");
+      expect(board.body.status).toBe("inbox");
       const agent = await request(app(agentActor(qaAgentId, runOnSource))).post(`/api/issues/${sourceId}/children`)
         .send({ title: "Agent child default" });
       expect(agent.status, JSON.stringify(agent.body)).toBe(201);
-      expect(agent.body.status).toBe("todo");
+      expect(agent.body.status).toBe("up_next");
       const explicit = await request(app(agentActor(qaAgentId, runOnSource))).post(`/api/issues/${sourceId}/children`)
-        .send({ title: "Agent child asks for Inbox", status: "backlog" });
+        .send({ title: "Agent child asks for Inbox", status: "inbox" });
       expect(explicit.status).toBe(422);
     });
 
@@ -315,20 +315,20 @@ describePostgres("agent-created follow-ups: parent links and creation source", (
         return { http: response.status, status: row?.status ?? null, error: response.body?.error as string | undefined };
       };
       // Observed behavior, identical to the previous build's code path.
-      expect(await decompose("agent", { title: "Plan child unassigned" })).toMatchObject({ http: 200, status: "todo" });
-      expect(await decompose("agent", { title: "Plan child assigned", assigneeAgentId: engineerAgentId })).toMatchObject({ http: 200, status: "todo" });
-      expect(await decompose("agent", { title: "Plan child explicit inbox", status: "backlog", assigneeAgentId: engineerAgentId })).toMatchObject({ http: 422, status: null, error: "Agents cannot create Inbox ideas" });
-      expect(await decompose("board", { title: "Board plan child unassigned" })).toMatchObject({ http: 200, status: "backlog" });
+      expect(await decompose("agent", { title: "Plan child unassigned" })).toMatchObject({ http: 200, status: "up_next" });
+      expect(await decompose("agent", { title: "Plan child assigned", assigneeAgentId: engineerAgentId })).toMatchObject({ http: 200, status: "up_next" });
+      expect(await decompose("agent", { title: "Plan child explicit inbox", status: "inbox", assigneeAgentId: engineerAgentId })).toMatchObject({ http: 422, status: null, error: "Agents cannot create Inbox ideas" });
+      expect(await decompose("board", { title: "Board plan child unassigned" })).toMatchObject({ http: 200, status: "inbox" });
     });
 
     it("the service itself defaults agent-created work to Up Next and rejects explicit Inbox", async () => {
       const { issueService } = await import("../services/issues.js");
       const svc = issueService(db);
       const created = await svc.create(companyId, { title: "Service agent default", createdByAgentId: qaAgentId });
-      expect(await statusOf(created.id)).toBe("todo");
-      await expect(svc.create(companyId, { title: "Service agent inbox", createdByAgentId: qaAgentId, status: "backlog" })).rejects.toThrow("Agents cannot create Inbox ideas");
+      expect(await statusOf(created.id)).toBe("up_next");
+      await expect(svc.create(companyId, { title: "Service agent inbox", createdByAgentId: qaAgentId, status: "inbox" })).rejects.toThrow("Agents cannot create Inbox ideas");
       const userIdea = await svc.create(companyId, { title: "Service user idea", createdByUserId: "board-user" });
-      expect(await statusOf(userIdea.id)).toBe("backlog");
+      expect(await statusOf(userIdea.id)).toBe("inbox");
     });
   });
 });

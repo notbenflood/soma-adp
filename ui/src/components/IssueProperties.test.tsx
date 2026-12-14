@@ -249,7 +249,7 @@ function createIssue(overrides: Partial<Issue> = {}): Issue {
     parentId: null,
     title: "Parent issue",
     description: null,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     reviewPolicy: null,
     assigneeAgentId: null,
@@ -449,7 +449,7 @@ function createExecutionState(overrides: Partial<IssueExecutionState> = {}): Iss
   };
 }
 
-function createRelation(id: string, identifier: string, title: string, status: Issue["status"] = "todo") {
+function createRelation(id: string, identifier: string, title: string, status: Issue["status"] = "up_next") {
   return {
     id,
     identifier,
@@ -1411,11 +1411,11 @@ describe("IssueProperties", () => {
     const onUpdate = vi.fn();
     const blockers = [
       createIssue({ id: "issue-2", identifier: "PAP-2", title: "Existing blocker", status: "in_progress" }),
-      createIssue({ id: "issue-3", identifier: "PAP-3", title: "Keep blocker", status: "todo" }),
+      createIssue({ id: "issue-3", identifier: "PAP-3", title: "Keep blocker", status: "up_next" }),
     ];
     const root = renderProperties(container, {
       issue: createIssue({ blockedBy: blockers }),
-      childIssues: [createIssue({ id: "child-1", identifier: "PAP-4", status: "done" })],
+      childIssues: [createIssue({ id: "child-1", identifier: "PAP-4", status: "complete" })],
       onUpdate,
       inline: true,
     });
@@ -1433,14 +1433,14 @@ describe("IssueProperties", () => {
     expect(remove.closest("a")).toBeNull();
     await act(async () => remove.click());
     expect(onUpdate).toHaveBeenCalledExactlyOnceWith({ blockedByIssueIds: ["issue-3"] });
-    expect(container.querySelector('a[href="/issues/PAP-4"]')?.textContent).toContain("done");
+    expect(container.querySelector('a[href="/issues/PAP-4"]')?.textContent).toContain("complete");
     act(() => root.unmount());
   });
 
   it("edits blockers from the blocked-by relationship flyout", async () => {
     const onUpdate = vi.fn();
     mockIssuesApi.list.mockResolvedValue([
-      createIssue({ id: "issue-3", identifier: "PAP-3", title: "New blocker", status: "todo" }),
+      createIssue({ id: "issue-3", identifier: "PAP-3", title: "New blocker", status: "up_next" }),
     ]);
 
     const root = renderProperties(container, {
@@ -1482,7 +1482,7 @@ describe("IssueProperties", () => {
 
   it("searches all company issues when adding a blocker", async () => {
     const onUpdate = vi.fn();
-    const loadedIssue = createIssue({ id: "issue-3", identifier: "PAP-3", title: "Loaded issue", status: "todo" });
+    const loadedIssue = createIssue({ id: "issue-3", identifier: "PAP-3", title: "Loaded issue", status: "up_next" });
     const remoteIssue = createIssue({ id: "issue-99", identifier: "PAP-99", title: "Remote blocker", status: "in_progress" });
     mockIssuesApi.list.mockImplementation((_companyId: string, filters?: { q?: string; limit?: number }) => {
       if (filters?.q === "remote") return Promise.resolve([remoteIssue]);
@@ -1757,7 +1757,7 @@ describe("IssueProperties", () => {
       id: "next-blocker",
       identifier: "NEXT-1",
       title: "Next blocker",
-      status: "todo" as const,
+      status: "up_next" as const,
       priority: "medium" as const,
       assigneeAgentId: null,
       assigneeUserId: null,
@@ -2566,7 +2566,7 @@ describe("IssueProperties", () => {
       id: "issue-900",
       identifier: "PAP-900",
       title: "Low priority needle",
-      status: "todo",
+      status: "up_next",
       priority: "low",
     });
     mockIssuesApi.list.mockImplementation((_companyId: string, filters?: { q?: string; limit?: number }) => {

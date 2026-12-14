@@ -37,10 +37,10 @@ vi.mock("@/lib/router", () => ({
 
 const task = {
   id: "worker-task", parentId: "manager-task", assigneeAgentId: "worker",
-  statusVersion: 9, status: "in_review", workMode: "standard",
+  statusVersion: 9, status: "ready_for_review", workMode: "standard",
 } as Issue;
 const review: TaskReviewSnapshot = {
-  status: "in_review",
+  status: "ready_for_review",
   statusVersion: 9,
   issuedAssignmentRevisionId: "assignment",
   allowedActions: ["start", "accept", "return_for_correction", "cancel", "fail", "investigate"],
@@ -215,7 +215,7 @@ describe("managed task review", () => {
       { key: "checks", title: "Checks", latestRevisionId: "checks-2", latestRevisionNumber: 2 },
       { key: "handoff", title: "Result handoff", latestRevisionId: "handoff-2", latestRevisionNumber: 2 },
     ]);
-    api.submitTaskResult.mockResolvedValue({ status: "in_review" });
+    api.submitTaskResult.mockResolvedValue({ status: "ready_for_review" });
     await render(<TaskReviewPanel
       issue={{ ...task, status: "in_progress" }}
       review={{ ...review, status: "in_progress", submission: null, allowedActions: ["submit"] }} />);
@@ -241,7 +241,7 @@ describe("managed task review", () => {
       { key: "artifact", title: "Artifact", latestRevisionId: "artifact-2", latestRevisionNumber: 2 },
       { key: "checks", title: "Execution output", latestRevisionId: "checks-2", latestRevisionNumber: 2 },
     ]);
-    api.submitTaskResult.mockResolvedValue({ status: "in_review" });
+    api.submitTaskResult.mockResolvedValue({ status: "ready_for_review" });
     await render(<TaskReviewPanel issue={{ ...task, status: "in_progress" }}
       review={{
         ...review, status: "in_progress", submission: null, allowedActions: ["submit"],

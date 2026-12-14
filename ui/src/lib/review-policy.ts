@@ -4,7 +4,7 @@ import { ISSUE_REVIEW_POLICIES, type IssueReviewPolicy } from "@soma-adp/shared"
 /**
  * Copy for an issue's `reviewPolicy` (PAP-16506 P4).
  *
- * `in_review` means the work needs a verdict, and by default anyone with write
+ * `ready_for_review` means the work needs a verdict, and by default anyone with write
  * access can give it — people and agents alike, including the agent that did the
  * work. That default needs no UI at all: it is what every issue already does,
  * and there is no control for changing it. Only an agent sets the column, and

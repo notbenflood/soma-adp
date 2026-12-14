@@ -74,7 +74,7 @@ describe("production hiring template oracle", () => {
     }
     fails({ ...e, agents: [e.agents[0]!, { ...e.agents[1]!, adapterConfig: { model: "different" } }] }, "execution-account");
     fails({ ...e, agents: [e.agents[0]!, { ...e.agents[1]!, runtimeConfig: { aiConnection: { ...binding, mode: "company" } } }] }, "execution-account");
-    for (const patch of [{ assigneeAgentId: "lead" }, { parentId: "chat" }, { projectId: "other" }, { status: "backlog" }]) {
+    for (const patch of [{ assigneeAgentId: "lead" }, { parentId: "chat" }, { projectId: "other" }, { status: "inbox" }]) {
       fails({ ...e, tasks: [e.tasks[0]!, { ...e.tasks[1]!, ...patch }] }, "two-worker-tasks");
     }
     fails({ ...e, runs: e.runs.slice(1) }, "bounded-work-and-completion-turns");
@@ -287,7 +287,7 @@ describe("production hiring fixture wiring and source observations", () => {
 describe("settled hiring observation", () => {
   function observation(count = 2) {
     const f = createHiringTemplateTurnFixture(count);
-    const apiState = { ...f.apiState, issue: { ...f.apiState.issue, title: "Hiring fixture", status: "in_review", conversationState: "waiting" },
+    const apiState = { ...f.apiState, issue: { ...f.apiState.issue, title: "Hiring fixture", status: "ready_for_review", conversationState: "waiting" },
       wakes: { events: [], truncated: false } };
     return { agents: f.evidence.agents, tasks: f.evidence.tasks, runs: f.evidence.runs,
       readRuns: [], apiState, finalApiState: structuredClone(apiState) };
@@ -333,7 +333,7 @@ describe("settled hiring observation", () => {
 
 it("requires attributable callback replies and does not ignore unresolved coalesced or unknown wakes", async () => {
   const f = createHiringTemplateTurnFixture(2);
-  const state = { ...f.apiState, issue: { ...f.apiState.issue, title: "Fixture", status: "in_review", conversationState: "waiting" },
+  const state = { ...f.apiState, issue: { ...f.apiState.issue, title: "Fixture", status: "ready_for_review", conversationState: "waiting" },
     wakes: { events: [] as Array<{ kind: string; status: string; runId?: string }>, truncated: false } };
   const valid = { agents: f.evidence.agents, tasks: f.evidence.tasks, runs: f.evidence.runs,
     readRuns: f.evidence.readRuns, apiState: state, finalApiState: structuredClone(state) };
@@ -351,7 +351,7 @@ it("requires attributable callback replies and does not ignore unresolved coales
 
 it("admits completed and accounted coalesced wake bookkeeping after callbacks", async () => {
   const f = createHiringTemplateTurnFixture(2);
-  const state = { ...f.apiState, issue: { ...f.apiState.issue, title: "Fixture", status: "in_review", conversationState: "waiting" },
+  const state = { ...f.apiState, issue: { ...f.apiState.issue, title: "Fixture", status: "ready_for_review", conversationState: "waiting" },
     wakes: { events: [{ kind: "wake_request", status: "completed", runId: "notify-1" },
       { kind: "wake_request", status: "coalesced", runId: "notify-2" }], truncated: false } };
   const observation = { agents: f.evidence.agents, tasks: f.evidence.tasks, runs: f.evidence.runs,

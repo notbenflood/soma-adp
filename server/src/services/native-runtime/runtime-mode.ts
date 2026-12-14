@@ -404,7 +404,7 @@ export function inspectNativeMigrationState(input: {
   hasPendingReview: boolean;
 }) {
   const effects = input.resolution.kind === "legacy"
-    ? input.issueStatusBefore === "done"
+    ? input.issueStatusBefore === "complete"
       ? ["retain_legacy_mode", "retain_audit_lineage"]
       : ["return_native_false"]
     : input.nativeRecordCount === 0 && input.hasPendingReview && input.statusVersion > 0
@@ -537,8 +537,8 @@ export function resolveNativeMigrationStatus(input: {
   if (input.facts.policyPinned) {
     return {
       policyVersion: NATIVE_STATUS_ARBITER_POLICY_VERSION,
-      statusAction: "done",
-      toStatus: "done",
+      statusAction: "complete",
+      toStatus: "complete",
       reasonCode: "completion_contract_satisfied",
       unblockDescriptor: null,
       effects: [{ kind: "record_mode_native" }, { kind: "record_policy_version" }],

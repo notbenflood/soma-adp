@@ -243,7 +243,7 @@ export function storyUnexercisedReviewBoundary(
 ): string | undefined {
   if (issues.length === 0 || runs.length === 0) return;
   if (!issues.every((issue) =>
-    issue.status === "done" && !issue.scheduledRetry && !issue.activeRecoveryAction,
+    issue.status === "complete" && !issue.scheduledRetry && !issue.activeRecoveryAction,
   )) return;
   if (!runs.every((run) => run.status === "succeeded")) return;
   const child = issues.find((issue) => issue.parentId === parentId);
@@ -287,9 +287,9 @@ export function storyLifecycleChecks(input: {
   return [
     ...(input.requireRemoteRestart ? gradeRemoteRestart(input.remoteRestart) : []),
     check(
-      "tasks-done",
-      input.issues.length > 0 && input.issues.every((i) => i.status === "done"),
-      "Every story task must reach Done.",
+      "tasks-complete",
+      input.issues.length > 0 && input.issues.every((i) => i.status === "complete"),
+      "Every story task must reach Complete.",
     ),
     check(
       "settled",
@@ -425,7 +425,7 @@ export function storyHasDurableAgentReviewContinuation(
   if (terminalWake) return false;
   return issues.some((child) =>
     child.parentId === parentId &&
-    child.status === "done" &&
+    child.status === "complete" &&
     (child.interactions?.some((interaction) => {
       const target = interaction.payload?.target as
         | Record<string, unknown>

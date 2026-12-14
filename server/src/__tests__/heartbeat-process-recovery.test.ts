@@ -1063,7 +1063,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
   });
 
   async function seedStrandedIssueFixture(input: {
-    status: "todo" | "in_progress";
+    status: "up_next" | "in_progress";
     runStatus: "failed" | "timed_out" | "cancelled" | "succeeded";
     retryReason?:
       | "assignment_recovery"
@@ -1171,7 +1171,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
               id: rootIssueId,
               companyId,
               title: "Paused recovery root",
-              status: "todo",
+              status: "up_next",
               priority: "medium",
               responsibleUserId: "responsible-user",
               issueNumber: 1,
@@ -1326,7 +1326,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       id: issueId,
       companyId,
       title: "Review participant stayed pending",
-      status: "in_review",
+      status: "ready_for_review",
       priority: "medium",
       assigneeAgentId: sourceAssigneeAgentId,
       assigneeUserId: null,
@@ -1378,8 +1378,8 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     await db.insert(issues).values({
       id: issueId,
       companyId,
-      title: "Assigned todo work that never received a heartbeat",
-      status: "todo",
+      title: "Assigned up_next work that never received a heartbeat",
+      status: "up_next",
       priority: "medium",
       assigneeAgentId: agentId,
       assigneeUserId: null,
@@ -1430,7 +1430,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     agentId: string;
     issueId: string;
     runId: string;
-    previousStatus: "todo" | "in_progress" | "in_review";
+    previousStatus: "up_next" | "in_progress" | "ready_for_review";
     retryReason?:
       | "assignment_recovery"
       | "issue_continuation_needed"
@@ -1840,7 +1840,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
           summary: "Stopped turn", provider: "test", model: "test-model" };
       });
       mockAdapterExecute.mockImplementation(async () => {
-        await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+        await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
         return { exitCode: 0, signal: null, timedOut: false, errorMessage: null,
           summary: "New message handled.", provider: "test", model: "test-model" };
       });
@@ -1932,7 +1932,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       explicitUserContinuation: { previousRunId: sourceRunId, commentId },
     } }).where(eq(heartbeatRuns.id, runId));
     mockAdapterExecute.mockImplementationOnce(async () => {
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
       return { exitCode: 0, signal: null, timedOut: false, errorMessage: null,
         summary: "Task completed.", provider: "test", model: "test-model" };
     });
@@ -2117,7 +2117,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         .from(issues)
         .where(eq(issues.id, issueId))
         .then((rows) => rows[0]?.status),
-    ).toBe("todo");
+    ).toBe("up_next");
     await expect(
       db
         .select({ status: agents.status, errorReason: agents.errorReason })
@@ -2167,7 +2167,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       expect(
         await db.select({ status: issues.status }).from(issues).where(eq(issues.id, issueId))
           .then((rows) => rows[0]?.status),
-      ).toBe("todo");
+      ).toBe("up_next");
       expect(
         await db.select({ status: agents.status }).from(agents).where(eq(agents.id, agentId))
           .then((rows) => rows[0]?.status),
@@ -2253,7 +2253,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       expect(
         await db.select({ status: issues.status }).from(issues).where(eq(issues.id, issueId))
           .then((rows) => rows[0]?.status),
-      ).toBe("todo"); // Task status follows active work: a scheduled retry is Up Next until a run is running.
+      ).toBe("up_next"); // Task status follows active work: a scheduled retry is Up Next until a run is running.
     } finally {
       await heartbeat.drainActiveRunExecutions().catch(() => undefined);
       watcher.mockRestore();
@@ -2634,12 +2634,12 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     const heartbeat = heartbeatService(db);
     await heartbeat.recoverNativeRunsAfterRestart();
     const [hold] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.sourceIssueId, f.issueId));
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, f.issueId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, f.issueId));
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await heartbeat.reconcileStrandedAssignedIssues();
       expect((await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, hold.id)))[0])
         .toEqual(hold);
-      expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0].status).toBe("done");
+      expect((await db.select().from(issues).where(eq(issues.id, f.issueId)))[0].status).toBe("complete");
     }
     await db.update(heartbeatRuns).set({ runnerProfileJson: {} }).where(eq(heartbeatRuns.id, f.runId));
     await heartbeat.reconcileStrandedAssignedIssues();
@@ -2724,7 +2724,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
             projectRunStatus: true,
           }),
         ).resolves.toMatchObject({ phase: "committed" });
-        expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]!.status).toBe("done");
+        expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]!.status).toBe("complete");
         expect(await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, issueId)))
           .toHaveLength(0);
         // The visible successful result was already repaired. This private
@@ -2987,7 +2987,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         .where(eq(heartbeatRuns.id, runId));
       await db
         .update(issues)
-        .set({ status: "in_review" })
+        .set({ status: "ready_for_review" })
         .where(eq(issues.id, issueId));
       const { leaseId } = await seedEnvironmentLeaseFixture({
         companyId,
@@ -3081,7 +3081,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         await db.select().from(issues).where(eq(issues.id, issueId)),
       ).toMatchObject([
         {
-          status: "in_review",
+          status: "ready_for_review",
           executionRunId: runId,
           checkoutRunId: runId,
         },
@@ -3113,7 +3113,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       // Even a later Board task-status change cannot prove this process stopped.
       await db
         .update(issues)
-        .set({ status: "done" })
+        .set({ status: "complete" })
         .where(eq(issues.id, issueId));
       expect(
         (await recovery.sweepStaleIssueLocks()).terminalizedRunIds,
@@ -5127,7 +5127,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     expect(runs[0]?.status).toBe("failed");
 
     const issue = await selectRecoveryIssueById(issueId);
-    expect(issue?.status).toBe("todo"); // Task status follows active work: a scheduled retry is Up Next until a run is running.
+    expect(issue?.status).toBe("up_next"); // Task status follows active work: a scheduled retry is Up Next until a run is running.
     expect(issue?.executionRunId).toBeNull();
     // Terminal run cleanup releases the checkout lock even when paused-tree recovery is suppressed.
     expect(issue?.checkoutRunId).toBeNull();
@@ -5327,7 +5327,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       .where(eq(issues.id, issueId))
       .then((rows) => rows[0] ?? null);
     expect(issue).toEqual({
-      status: "todo", // Task status follows active work: a scheduled retry is Up Next until a run is running.
+      status: "up_next", // Task status follows active work: a scheduled retry is Up Next until a run is running.
       executionRunId: retryRun?.id ?? null,
     });
 
@@ -5530,7 +5530,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       .where(eq(issues.id, issueId))
       .then((rows) => rows[0] ?? null);
     // Up Next while the retry is parked, In Progress once the retry run is claimed.
-    expect(["todo", "in_progress"]).toContain(issue?.status);
+    expect(["up_next", "in_progress"]).toContain(issue?.status);
     expect(issue?.executionRunId).toBe(retryRun?.id ?? null);
 
     mockAdapterExecute.mockClear();
@@ -5930,7 +5930,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       .where(eq(heartbeatRuns.id, runId));
     await db
       .update(issues)
-      .set({ status: "in_review", executionRunId: runId })
+      .set({ status: "ready_for_review", executionRunId: runId })
       .where(eq(issues.id, issueId));
 
     const heartbeat = heartbeatService(db);
@@ -6072,7 +6072,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       .where(eq(heartbeatRuns.id, runId));
     await db
       .update(issues)
-      .set({ status: "in_review" })
+      .set({ status: "ready_for_review" })
       .where(eq(issues.id, issueId));
 
     const heartbeat = heartbeatService(db);
@@ -6468,7 +6468,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       expect(run.error).toContain("Could not resolve hostname");
       expect(mockAdapterExecute).not.toHaveBeenCalled();
       const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
-      expect(issue).toMatchObject({ status: "todo", executionRunId: null, projectId, projectWorkspaceId: workspaceId });
+      expect(issue).toMatchObject({ status: "up_next", executionRunId: null, projectId, projectWorkspaceId: workspaceId });
       const [action] = await db.select().from(issueRecoveryActions).where(and(
         eq(issueRecoveryActions.companyId, companyId), eq(issueRecoveryActions.sourceIssueId, issueId),
       ));
@@ -6667,7 +6667,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     expect(wakes.filter(w => w.reason === "issue_disposition_repair")).toEqual([]);
     expect((await heartbeat.getRun(runId))?.status).toBe("succeeded");
     expect(await selectRecoveryIssueById(issueId)).toMatchObject({
-      status: "todo", assigneeAgentId: agentId, executionRunId: null,
+      status: "up_next", assigneeAgentId: agentId, executionRunId: null,
     });
     expect(mockAdapterExecute).toHaveBeenCalledTimes(1);
     const comments = await selectRecoveryCommentsForIssue(issueId);
@@ -6728,7 +6728,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     expect(wakes.filter(w => w.reason === "issue_disposition_repair")).toEqual([]);
     expect((await heartbeat.getRun(runId))?.status).toBe("succeeded");
     expect(await selectRecoveryIssueById(issueId)).toMatchObject({
-      status: "todo", assigneeAgentId: agentId, executionRunId: null,
+      status: "up_next", assigneeAgentId: agentId, executionRunId: null,
     });
     expect(mockAdapterExecute).toHaveBeenCalledTimes(1);
     const comments = await selectRecoveryCommentsForIssue(issueId);
@@ -6813,7 +6813,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     expect(wakes.filter(w => w.reason === "issue_disposition_repair")).toEqual([]);
     expect((await heartbeat.getRun(runId))?.status).toBe("succeeded");
     expect(await selectRecoveryIssueById(issueId)).toMatchObject({
-      status: "todo", assigneeAgentId: agentId, executionRunId: null,
+      status: "up_next", assigneeAgentId: agentId, executionRunId: null,
     });
     expect(mockAdapterExecute).toHaveBeenCalledTimes(1);
     const comments = await selectRecoveryCommentsForIssue(issueId);
@@ -6863,7 +6863,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     expect(wakes.filter(w => w.reason === "issue_disposition_repair")).toEqual([]);
     expect((await heartbeat.getRun(runId))?.status).toBe("succeeded");
     expect(await selectRecoveryIssueById(issueId)).toMatchObject({
-      status: "todo", assigneeAgentId: agentId, executionRunId: null,
+      status: "up_next", assigneeAgentId: agentId, executionRunId: null,
     });
     expect(mockAdapterExecute).toHaveBeenCalledTimes(1);
     const comments = await selectRecoveryCommentsForIssue(issueId);
@@ -7270,9 +7270,9 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     expect(sourceIssue?.status).toBe("in_progress");
   });
 
-  it("escalates an assigned todo issue whose lost dispatch has spent its transient retry budget", async () => {
+  it("escalates an assigned up_next issue whose lost dispatch has spent its transient retry budget", async () => {
     const { agentId, runId, issueId } = await seedStrandedIssueFixture({
-      status: "todo",
+      status: "up_next",
       runStatus: "failed",
       runErrorCode: "server_shutdown_interrupted",
       runError: "Interrupted by graceful server shutdown (SIGTERM)",
@@ -7376,7 +7376,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         companyId,
         parentId: issueId,
         title: "Sub-task still to do",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         issueNumber: 10,
         identifier: `${issuePrefix}-10`,
@@ -7396,7 +7396,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         companyId,
         parentId: issueId,
         title: "Sub-task already finished",
-        status: "done",
+        status: "complete",
         priority: "medium",
         issueNumber: 12,
         identifier: `${issuePrefix}-12`,
@@ -7506,7 +7506,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         id: doneBlockerId,
         companyId,
         title: "Blocking issue already finished",
-        status: "done",
+        status: "complete",
         priority: "medium",
         issueNumber: 21,
         identifier: `${issuePrefix}-21`,
@@ -7675,7 +7675,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       .then((rows) => rows[0]!);
     await db
       .update(issues)
-      .set({ status: "in_review" })
+      .set({ status: "ready_for_review" })
       .where(eq(issues.id, issueId));
     await db.insert(issueThreadInteractions).values({
       id: randomUUID(),
@@ -8205,7 +8205,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     mockAdapterExecute.mockImplementationOnce((async () => {
       await db.insert(issueThreadInteractions).values({ id: interactionId, companyId, issueId, sourceRunId: runId,
         kind: "request_confirmation", title: "Approve the saved plan", payload: { version: 1, prompt: "Accept the plan?" } });
-      await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, issueId));
       await db.insert(issueComments).values({ companyId, issueId, authorAgentId: agentId, createdByRunId: runId, body: "Plan saved; awaiting approval." });
       if (providerOutcome === "throws") throw new Error("Original provider failure");
       return { exitCode: providerOutcome === "succeeded" ? 0 : 1, signal: null, timedOut: false,
@@ -8278,7 +8278,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
   it("stops controller renewal and releases execution controls when teardown deadline cleanup throws", async () => {
     const { runId, issueId } = await seedRunFixture({ runtimeMode: "legacy", agentStatus: "idle", runStatus: "queued" });
     mockAdapterExecute.mockImplementationOnce(async () => {
-      await db.update(issues).set({ status: "done", completedAt: new Date() }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete", completedAt: new Date() }).where(eq(issues.id, issueId));
       return { exitCode: 0, signal: null, timedOut: false, errorMessage: null, summary: "Completed the turn.", provider: "test", model: "test-model" };
     });
     const originalWatch = controllerLeases.watchLegacyControllerLease;
@@ -8359,7 +8359,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       runtimeMode: "legacy", adapterType: "codex_local", agentStatus: "idle", runStatus: "cancelled",
     });
     mockAdapterExecute.mockImplementation(async () => {
-      await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+      await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
       return { exitCode: 0, summary: "Recorded completion", provider: "test", model: "test-model" };
     });
     const [comment] = await db.insert(issueComments).values({ companyId, issueId, authorUserId: "responsible-user", body: "retry this input" }).returning();
@@ -8398,7 +8398,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         runtimeMode: "legacy", adapterType: "codex_local", agentStatus: "running",
       });
       mockAdapterExecute.mockImplementation(async () => {
-        await db.update(issues).set({ status: "done" }).where(eq(issues.id, issueId));
+        await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issueId));
         return { exitCode: 0, summary: "Recorded completion", provider: "test", model: "test-model" };
       });
       const heartbeat = heartbeatService(db);
@@ -9611,7 +9611,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     });
   });
 
-  it("dispatches assigned todo work with no prior run as a normal assignment wake", async () => {
+  it("dispatches assigned up_next work with no prior run as a normal assignment wake", async () => {
     const { companyId, agentId, issueId } =
       await seedAssignedTodoNoRunFixture();
     const heartbeat = heartbeatService(db);
@@ -9828,7 +9828,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     }
   });
 
-  it("does not duplicate initial assigned todo dispatch when a queued wake already exists", async () => {
+  it("does not duplicate initial assigned up_next dispatch when a queued wake already exists", async () => {
     const { companyId, agentId, issueId } =
       await seedAssignedTodoNoRunFixture();
     await db.insert(agentWakeupRequests).values({
@@ -10090,10 +10090,10 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     expect(wakes).toHaveLength(0);
   });
 
-  it("re-enqueues assigned todo work when the last issue run died and no wake remains", async () => {
+  it("re-enqueues assigned up_next work when the last issue run died and no wake remains", async () => {
     const { companyId, agentId, issueId, runId } =
       await seedStrandedIssueFixture({
-        status: "todo",
+        status: "up_next",
         runStatus: "failed",
       });
     const heartbeat = heartbeatService(db);
@@ -10122,10 +10122,10 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     });
   });
 
-  it("re-enqueues handed-back todo work when its resolving run succeeded but the wake was lost", async () => {
+  it("re-enqueues handed-back up_next work when its resolving run succeeded but the wake was lost", async () => {
     const { companyId, agentId, issueId, runId } =
       await seedStrandedIssueFixture({
-        status: "todo",
+        status: "up_next",
         runStatus: "succeeded",
       });
     const resolvedAt = new Date("2026-03-19T00:04:00.000Z");
@@ -10356,13 +10356,13 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       .from(issues)
       .where(eq(issues.id, issueId))
       .then((rows) => rows[0] ?? null);
-    expect(sourceIssue?.status).toBe("in_review");
+    expect(sourceIssue?.status).toBe("ready_for_review");
     expect(
       await selectRecoveryActionsForIssue(issueId),
     ).toEqual([]);
   });
 
-  it.each(["in_review", "todo", "in_progress", "blocked"] as const)("re-enqueues an internal reviewer in %s when another agent has the latest issue run", async status => {
+  it.each(["ready_for_review", "up_next", "in_progress", "blocked"] as const)("re-enqueues an internal reviewer in %s when another agent has the latest issue run", async status => {
     const { companyId, agentId, issueId, runId, wakeupRequestId, stageId } =
       await seedInReviewParticipantRunFixture();
     await db.update(issues).set({ status }).where(eq(issues.id, issueId));
@@ -10545,7 +10545,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     ).toBe(false);
 
     const issue = await selectRecoveryIssueById(issueId);
-    expect(issue?.status).toBe("in_review");
+    expect(issue?.status).toBe("ready_for_review");
     expect(issue?.assigneeAgentId).toBe(agentId);
   });
 
@@ -10560,7 +10560,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     const runs = await selectRecoveryRunsByAgent(agentId);
     expect(runs).toEqual([expect.objectContaining({ id: runId, status: "succeeded" })]);
     expect(await selectRecoveryIssueById(issueId)).toMatchObject({
-      status: "in_review", assigneeAgentId: agentId, executionRunId: null,
+      status: "ready_for_review", assigneeAgentId: agentId, executionRunId: null,
       executionState: {
         status: "pending", currentStageId: stageId, currentStageType: "review",
         currentParticipant: { type: "agent", agentId },
@@ -10610,7 +10610,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       .from(issues)
       .where(eq(issues.id, issueId));
     expect(sourceIssue).toMatchObject({
-      status: "in_review",
+      status: "ready_for_review",
       assigneeAgentId: sourceAssigneeAgentId,
     });
     const [recoveryAction] = await selectRecoveryActionsForIssue(issueId);
@@ -10717,7 +10717,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
   async function seedResolvedInteractionRecoveryFixture(input: {
     title: string;
     kind?: "request_confirmation" | "ask_user_questions";
-    issueStatus?: "in_review" | "in_progress";
+    issueStatus?: "ready_for_review" | "in_progress";
     agentName?: string;
   }) {
     const companyId = randomUUID(), agentId = randomUUID(), issueId = randomUUID(), interactionId = randomUUID();
@@ -10729,7 +10729,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       runtimeConfig: { heartbeat: { wakeOnDemand: true, maxConcurrentRuns: 1 } }, permissions: {},
     });
     await db.insert(issues).values({
-      id: issueId, companyId, title: input.title, status: input.issueStatus ?? "in_review", priority: "medium", assigneeAgentId: agentId,
+      id: issueId, companyId, title: input.title, status: input.issueStatus ?? "ready_for_review", priority: "medium", assigneeAgentId: agentId,
       responsibleUserId: "responsible-user", issueNumber: 1, identifier: `${issuePrefix}-1`,
     });
     const kind = input.kind ?? "request_confirmation";
@@ -10780,7 +10780,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     const resolvedAt = new Date("2026-03-19T00:04:00.000Z");
     await db
       .update(issues)
-      .set({ status: "in_review", checkoutRunId: null })
+      .set({ status: "ready_for_review", checkoutRunId: null })
       .where(eq(issues.id, issueId));
     await db.insert(issueThreadInteractions).values({
       id: interactionId,
@@ -10842,7 +10842,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         .where(eq(issueRecoveryActions.id, action!.id))
         .then((rows) => rows[0] ?? null),
     ]);
-    expect(issue?.status).toBe("in_review");
+    expect(issue?.status).toBe("ready_for_review");
     expect(runs).toHaveLength(1);
     expect(persistedAction).toMatchObject({
       status: "active",
@@ -11016,8 +11016,8 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
 
   // Scenario 5: enqueue-failure at accept time is no longer a silent permanent
   // stall. When the accept-time continuation wake is dropped (routes/issues.ts fire-and-forget
-  // enqueue swallowed the error), the issue is left in_review with an accepted interaction but
-  // *no* wake request and *no* run at all. Pre-P1 the recovery sweep skipped in_review issues
+  // enqueue swallowed the error), the issue is left ready_for_review with an accepted interaction but
+  // *no* wake request and *no* run at all. Pre-P1 the recovery sweep skipped ready_for_review issues
   // lacking an execution policy, so this limbo persisted forever. The sweep now requeues it.
   it("recovers a plan approval whose accept-time continuation wake enqueue was silently dropped", async () => {
     const { companyId, agentId, issueId, interactionId, resolvedAt } =
@@ -11132,7 +11132,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       .where(eq(heartbeatRuns.id, runId));
     await db
       .update(issues)
-      .set({ status: "in_review", executionRunId: runId })
+      .set({ status: "ready_for_review", executionRunId: runId })
       .where(eq(issues.id, issueId));
 
     // Service instance that scheduled the retry (pre-restart).
@@ -11172,10 +11172,10 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     expect(promoted).toMatchObject({ status: "queued", retryOfRunId: runId });
   });
 
-  it("still re-enqueues stranded assigned todo recovery when an old queued wake exists", async () => {
+  it("still re-enqueues stranded assigned up_next recovery when an old queued wake exists", async () => {
     const { companyId, agentId, issueId, runId } =
       await seedStrandedIssueFixture({
-        status: "todo",
+        status: "up_next",
         runStatus: "failed",
       });
     await db.insert(agentWakeupRequests).values({
@@ -11212,10 +11212,10 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     });
   });
 
-  it("blocks assigned todo work after the one automatic dispatch recovery was already used", async () => {
+  it("blocks assigned up_next work after the one automatic dispatch recovery was already used", async () => {
     const { companyId, agentId, issueId, runId } =
       await seedStrandedIssueFixture({
-        status: "todo",
+        status: "up_next",
         runStatus: "failed",
         retryReason: "assignment_recovery",
         runErrorCode: "process_lost",
@@ -11241,7 +11241,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       agentId,
       issueId,
       runId,
-      previousStatus: "todo",
+      previousStatus: "up_next",
       retryReason: "assignment_recovery",
       cause: "process_lost",
     });
@@ -11288,7 +11288,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
 
   it("blocks an already stranded recovery issue without creating a recovery child", async () => {
     const { companyId, issueId } = await seedStrandedIssueFixture({
-      status: "todo",
+      status: "up_next",
       runStatus: "failed",
       retryReason: "assignment_recovery",
     });
@@ -11410,7 +11410,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         id: blockerIssueId,
         companyId,
         title: "Fix blocker",
-        status: "todo",
+        status: "up_next",
         priority: "high",
         createdByAgentId: creatorAgentId,
         responsibleUserId: "responsible-user",
@@ -11552,7 +11552,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         companyId,
         title: "Historical productivity review",
         description: "Keep this review and its existing ownership unchanged.",
-        status: "todo",
+        status: "up_next",
         assigneeUserId: "responsible-user",
         parentId: issueId,
         originKind: "issue_productivity_review",
@@ -12692,7 +12692,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     async (mode) => {
       const source = await seedCommittedChatControlStop();
       mockAdapterExecute.mockImplementation(async () => {
-        await db.update(issues).set({ status: "done" }).where(eq(issues.id, source.issueId));
+        await db.update(issues).set({ status: "complete" }).where(eq(issues.id, source.issueId));
         return { exitCode: 0, summary: "Recorded completion", provider: "test", model: "test-model" };
       });
       await db.update(chatPublications).set({ state: "pending" })
@@ -12884,7 +12884,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     async (mode) => {
       const source = await seedCommittedChatControlStop();
       mockAdapterExecute.mockImplementation(async () => {
-        await db.update(issues).set({ status: "done" }).where(eq(issues.id, source.issueId));
+        await db.update(issues).set({ status: "complete" }).where(eq(issues.id, source.issueId));
         return { exitCode: 0, summary: "Recorded completion", provider: "test", model: "test-model" };
       });
       await db
@@ -12899,7 +12899,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
           .from(heartbeatRuns)
           .where(eq(heartbeatRuns.id, child.runId));
         expect(readChatControlRecoveryAdmission(row!)).toBe("admitted");
-        await db.update(issues).set({ status: "done" }).where(eq(issues.id, source.issueId));
+        await db.update(issues).set({ status: "complete" }).where(eq(issues.id, source.issueId));
         return {
           exitCode: 0,
           signal: null,
@@ -13643,10 +13643,10 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       await db.insert(agents).values(recoveryAgentRow(ceoId, companyId, "CEO", "ceo", "idle"));
       await db.insert(agents).values(recoveryAgentRow(workerId, companyId, "Worker", "engineer", "idle"));
       await db.insert(issues).values({
-        id: parentId, companyId, title: "Parent task", status: "todo", assigneeAgentId: ceoId,
+        id: parentId, companyId, title: "Parent task", status: "up_next", assigneeAgentId: ceoId,
       });
       await db.insert(issues).values({
-        id: issueId, companyId, parentId, title: "Child task", status: "todo", assigneeAgentId: workerId,
+        id: issueId, companyId, parentId, title: "Child task", status: "up_next", assigneeAgentId: workerId,
       });
 
       const workerStarted = Promise.withResolvers<void>();
@@ -13780,7 +13780,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       companyId,
       title: "Start work from the native task form",
       description: "Review a fictional task.",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: managerId,
       createdByUserId: userId,
       responsibleUserId: userId,
@@ -13805,7 +13805,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       companyId,
       parentId: parent!.id,
       title: "Review assigned fixture",
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: workerId,
       createdByAgentId: managerId,
       responsibleUserId: userId,
@@ -13845,7 +13845,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     await heartbeat.drainActiveRunExecutions();
   });
 
-  it.each(["done", "open"] as const)("delivers child evidence to the CEO through native %s handoff", async (mode) => {
+  it.each(["complete", "open"] as const)("delivers child evidence to the CEO through native %s handoff", async (mode) => {
     const companyId = randomUUID();
     const ceoId = randomUUID();
     const workerId = randomUUID();
@@ -13856,7 +13856,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     await db.insert(agents).values(recoveryAgentRow(workerId, companyId, "Worker", "engineer", "idle"));
     await db.insert(issues).values([
       { id: parentId, companyId, title: "Board request", status: "blocked", assigneeAgentId: ceoId },
-      { id: issueId, companyId, parentId, title: "Collect evidence", status: "todo", assigneeAgentId: workerId },
+      { id: issueId, companyId, parentId, title: "Collect evidence", status: "up_next", assigneeAgentId: workerId },
     ]);
     await db.insert(issueRelations).values({ companyId, issueId, relatedIssueId: parentId, type: "blocks" });
     await db.insert(issueComments).values({
@@ -13881,7 +13881,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         await client.put(`/api/issues/${issueId}/documents/report`).send({
           title: "Child evidence", body: "Evidence belongs on the worker task.", format: "markdown", baseRevisionId: null,
         }).expect(201);
-        if (mode === "done") await client.patch(`/api/issues/${issueId}`).send({ status: "done" }).expect(200);
+        if (mode === "complete") await client.patch(`/api/issues/${issueId}`).send({ status: "complete" }).expect(200);
       } else if (agent.id === ceoId) {
         const { body } = await client.get(`/api/issues/${issueId}/documents/report`).expect(200);
         reads(runId, body.latestRevisionId);
@@ -13896,7 +13896,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     await expect.poll(async () => (await heartbeat.getRun(childRun!.id))?.status).toBe("succeeded");
     await heartbeat.waitForRunExecutionDrain(childRun!.id);
     const resultWake = await waitForValue(async () => (await selectRecoveryWakesByAgent(ceoId)).find(wake =>
-      Boolean(wake.runId) && (mode === "done" ?
+      Boolean(wake.runId) && (mode === "complete" ?
         ["issue_children_completed", "issue_blockers_resolved"].includes(wake.reason ?? "") :
         wake.idempotencyKey === `child-run-handback:${childRun!.id}`)), 5000);
     expect(resultWake?.payload).toMatchObject({ issueId: parentId });
@@ -13932,7 +13932,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     expect(result.continuationRequeued).toBe(0);
     expect(await selectRecoveryRunsByAgent(agentId)).toHaveLength(1);
     // Once the child finishes, normal recovery can continue the lead.
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, childId));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, childId));
     expect((await heartbeat.reconcileStrandedAssignedIssues()).continuationRequeued).toBe(1);
     const next = (await selectRecoveryRunsByAgent(agentId)).find((r) => r.id !== runId);
     if (next) await waitForRunToSettle(heartbeat, next.id);
@@ -13946,7 +13946,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     await db.insert(projectWorkspaces).values({ id: workspaceId, companyId, projectId, name: "Primary", sourceType: "local_path", cwd: "/tmp/recovery-shared", isPrimary: true });
     await db.update(issues).set({ projectId, projectWorkspaceId: workspaceId }).where(eq(issues.id, issueId));
     await db.insert(agents).values({ id: workerId, companyId, name: "Worker", role: "worker", status: "idle", adapterType: "codex_local", adapterConfig: {} });
-    await db.insert(issues).values({ id: childId, companyId, parentId: issueId, title: "Review the project", status: "in_review", assigneeAgentId: workerId, projectId, projectWorkspaceId: workspaceId });
+    await db.insert(issues).values({ id: childId, companyId, parentId: issueId, title: "Review the project", status: "ready_for_review", assigneeAgentId: workerId, projectId, projectWorkspaceId: workspaceId });
     await db.insert(issueThreadInteractions).values({ companyId, issueId: childId, kind: "request_confirmation", status: "pending", addresseeAgentId: agentId, payload: { prompt: "Review this delivery" } });
     const heartbeat = heartbeatService(db);
     const result = await heartbeat.reconcileStrandedAssignedIssues();
@@ -14319,7 +14319,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       companyId,
       parentId: issueId,
       title: "Check external account approval",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       assigneeUserId: "external-owner",
       responsibleUserId: "responsible-user",
@@ -14606,7 +14606,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         await db.insert(issueApprovals).values({ companyId: fixture.companyId, issueId: fixture.issueId, approvalId: approval!.id });
       }
       if (gate === "dependency") {
-        const [dependency] = await db.insert(issues).values({ companyId: fixture.companyId, title: "Required dependency", status: "todo" }).returning();
+        const [dependency] = await db.insert(issues).values({ companyId: fixture.companyId, title: "Required dependency", status: "up_next" }).returning();
         await db.insert(issueRelations).values({ companyId: fixture.companyId, issueId: dependency!.id, relatedIssueId: fixture.issueId, type: "blocks" });
       }
       if (gate === "pause") await db.insert(issueTreeHolds).values({ companyId: fixture.companyId, rootIssueId: fixture.issueId,
@@ -15375,7 +15375,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       });
       const agentId = fixture.agentId;
       mockAdapterExecute.mockImplementation(async () => {
-        await db.update(issues).set({ status: "done" }).where(eq(issues.id, fixture.issueId));
+        await db.update(issues).set({ status: "complete" }).where(eq(issues.id, fixture.issueId));
         return { exitCode: 0, summary: "Recorded completion", provider: "test", model: "test-model" };
       });
       const commentId = randomUUID();
@@ -15738,7 +15738,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
         if (change === "status")
           await tx
             .update(issues)
-            .set({ status: "done" })
+            .set({ status: "complete" })
             .where(eq(issues.id, issueId));
         if (change === "comment")
           await tx.insert(issueComments).values({
@@ -16169,7 +16169,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
 
   it("does not reconcile user-assigned work through the agent stranded-work recovery path", async () => {
     const { issueId, runId } = await seedStrandedIssueFixture({
-      status: "todo",
+      status: "up_next",
       runStatus: "failed",
       assignToUser: true,
     });
@@ -16181,7 +16181,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     expect(result.escalated).toBe(0);
 
     const issue = await selectRecoveryIssueById(issueId);
-    expect(issue?.status).toBe("todo");
+    expect(issue?.status).toBe("up_next");
 
     const runs = await db
       .select()

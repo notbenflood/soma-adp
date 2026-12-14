@@ -50,7 +50,7 @@ export const planTaskCases: readonly RunnerTaskFixture[] = PLAN_VARIANTS.flatMap
   id: `${variant}-${caseId}`, label: `${variant} planning guidance: ${caseId}`, groups: [], workMode: "standard" as const,
   flow: "plan_task_guidance" as const, expectedRunCount: PLAN_MAX_RUNS, minimumExpectedRunCount: 1,
   automaticRetryPolicy: "single_attempt" as const, attemptTimeoutMs: { local: 12 * 60_000, daytona: 12 * 60_000 },
-  expectedTerminalState: { issue: "done" as const, run: "succeeded" as const },
+  expectedTerminalState: { issue: "complete" as const, run: "succeeded" as const },
   buildTitle: (nonce: string) => `Planning ${caseId} ${nonce}`,
   buildPrompt: (nonce: string) => planScenario(caseId, nonce).prompt,
   buildVisibleMarker: (nonce: string) => planScenario(caseId, nonce).marker,

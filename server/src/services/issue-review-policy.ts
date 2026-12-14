@@ -38,15 +38,15 @@ export async function resolveIssueReviewRequester(
       eq(activityLog.action, "issue.updated"),
       sql`(
         (
-          ${activityLog.details} ->> 'status' = 'in_review'
+          ${activityLog.details} ->> 'status' = 'ready_for_review'
           AND ${activityLog.details} -> '_previous' ->> 'status' IS NOT NULL
-          AND ${activityLog.details} -> '_previous' ->> 'status' <> 'in_review'
+          AND ${activityLog.details} -> '_previous' ->> 'status' <> 'ready_for_review'
         )
         OR
         (
-          ${activityLog.details} -> 'changes' -> 'status' ->> 'to' = 'in_review'
+          ${activityLog.details} -> 'changes' -> 'status' ->> 'to' = 'ready_for_review'
           AND ${activityLog.details} -> 'changes' -> 'status' ->> 'from' IS NOT NULL
-          AND ${activityLog.details} -> 'changes' -> 'status' ->> 'from' <> 'in_review'
+          AND ${activityLog.details} -> 'changes' -> 'status' ->> 'from' <> 'ready_for_review'
         )
       )`,
     ))
@@ -129,14 +129,14 @@ export async function assertIssueReviewVerdictActorAllowed(
         code: "review_policy_denied",
         policy,
         allowedActor: "writer_other_than_review_requester",
-        remediation: "Move the issue out of and back into `in_review` to record a requester before another writer submits the verdict.",
+        remediation: "Move the issue out of and back into `ready_for_review` to record a requester before another writer submits the verdict.",
       },
     );
   }
   if (requester.type !== input.actor.type || requester.id !== input.actor.id) return;
 
   throw forbidden(
-    "Review policy `not_creator` requires someone other than the writer who moved the issue into `in_review` to approve or reject it.",
+    "Review policy `not_creator` requires someone other than the writer who moved the issue into `ready_for_review` to approve or reject it.",
     {
       code: "review_policy_denied",
       policy,

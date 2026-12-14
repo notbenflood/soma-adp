@@ -62,7 +62,7 @@ export function GrokWorkJourney() {
       <div className="flex h-screen flex-col rounded-lg border bg-background text-foreground">
         <TaskChatThread key={stage === 3 ? proactiveTaskId : taskId} conversationMode={false} comments={comments}
           interactions={stage >= 1 && stage <= 2 ? [answered ?? question] : []} attachments={stage === 2 ? [file] : []}
-          issueId={stage === 3 ? proactiveTaskId : taskId} issueStatus={stage === 2 ? "in_review" : "in_progress"}
+          issueId={stage === 3 ? proactiveTaskId : taskId} issueStatus={stage === 2 ? "ready_for_review" : "in_progress"}
           issueAssigneeAgentId={agent.id} currentUserId="user-board" agentMap={agentMap} enableLiveTranscriptPolling={false} showComposer={stage === 1}
           threadHeader={<div className="p-4"><h3 className="text-lg font-semibold">{stage === 3 ? "Track the competitor investigation" : "Research three competitors and write a comparison"}</h3></div>}
           onAdd={async () => {}} onSubmitInteractionAnswers={async (interaction, answers) => {

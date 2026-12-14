@@ -11,7 +11,7 @@ export const followupStopTask: RunnerTaskFixture = {
   id: "followup-stop-resume", label: "Follow-up during work, Stop, and resume retained context", groups: [], flow: "followup_stop_resume",
   workMode: "standard", expectedRunCount: 2, automaticRetryPolicy: "single_attempt",
   attemptTimeoutMs: { local: 12 * 60_000, daytona: 15 * 60_000 }, turnTimeoutMs: 5 * 60_000,
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Retain my working context ${nonce}`,
   buildVisibleMarker: nonce => followupStopFiles(nonce).result,
   buildPrompt(nonce) {

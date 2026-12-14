@@ -329,7 +329,7 @@ if (!mismatchFailedClosed) {
 
 const normalized = {
   authorization: { outcome: "allowed" },
-  state: { status: "done" },
+  state: { status: "complete" },
   effects: [],
   audit: [],
 };
@@ -337,7 +337,7 @@ const semanticConformance = await testing.runSemanticConformanceKit({
   vectors: [{ id: "finish", operationId: "finish_task", input: {} }],
   adapters: [
     { id: "mock", execute: async () => normalized },
-    { id: "real", execute: async () => ({ audit: [], effects: [], state: { status: "done" }, authorization: { outcome: "allowed" } }) },
+    { id: "real", execute: async () => ({ audit: [], effects: [], state: { status: "complete" }, authorization: { outcome: "allowed" } }) },
   ],
 });
 

@@ -106,7 +106,7 @@ describeEmbeddedPostgres("heartbeat terminalizeRunOnLeaseRelease", () => {
   it("forces a still-running run to succeeded when the issue already reached done", async () => {
     // This reproduces the defect: the agent PATCHed the issue to done, but the
     // teardown released the environment lease before the run-terminal write.
-    const { issueId, runId, run } = await seed({ issueStatus: "done", runStatus: "running" });
+    const { issueId, runId, run } = await seed({ issueStatus: "complete", runStatus: "running" });
 
     const heartbeat = heartbeatService(db);
     const terminal = await heartbeat.terminalizeRunOnLeaseRelease(run);
@@ -125,7 +125,7 @@ describeEmbeddedPostgres("heartbeat terminalizeRunOnLeaseRelease", () => {
       .from(issues)
       .where(eq(issues.id, issueId))
       .then((rows) => rows[0]?.status);
-    expect(issueStatus).toBe("done");
+    expect(issueStatus).toBe("complete");
 
     const event = await db
       .select({ message: heartbeatRunEvents.message, payload: heartbeatRunEvents.payload })
@@ -153,7 +153,7 @@ describeEmbeddedPostgres("heartbeat terminalizeRunOnLeaseRelease", () => {
     expect(row?.errorCode).toBe("lease_released_before_terminal");
   });
 
-  it.each(["in_progress", "done"])("preserves acknowledged Stop when teardown wins the finalizer race (%s)", async (issueStatus) => {
+  it.each(["in_progress", "complete"])("preserves acknowledged Stop when teardown wins the finalizer race (%s)", async (issueStatus) => {
     const { companyId, issueId, runId } = await seed({ issueStatus, runStatus: "running" });
     const [run] = await db.update(heartbeatRuns).set({
       nativeIssueId: issueId,
@@ -188,7 +188,7 @@ describeEmbeddedPostgres("heartbeat terminalizeRunOnLeaseRelease", () => {
   });
 
   it("forces a still-queued run to succeeded when the issue already reached done", async () => {
-    const { runId, run } = await seed({ issueStatus: "done", runStatus: "queued" });
+    const { runId, run } = await seed({ issueStatus: "complete", runStatus: "queued" });
 
     const heartbeat = heartbeatService(db);
     const terminal = await heartbeat.terminalizeRunOnLeaseRelease(run);
@@ -204,7 +204,7 @@ describeEmbeddedPostgres("heartbeat terminalizeRunOnLeaseRelease", () => {
   });
 
   it("keeps an already-terminal run authoritative and records no new event", async () => {
-    const { runId, run } = await seed({ issueStatus: "done", runStatus: "failed" });
+    const { runId, run } = await seed({ issueStatus: "complete", runStatus: "failed" });
 
     const heartbeat = heartbeatService(db);
     const terminal = await heartbeat.terminalizeRunOnLeaseRelease(run);

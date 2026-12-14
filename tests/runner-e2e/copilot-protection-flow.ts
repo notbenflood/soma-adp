@@ -283,7 +283,7 @@ export async function runCopilotProtectionFlow(input: {
       });
       const release = remote ? await remoteFixture!.releaseAttachedCommand() : command!.releaseAfterFinish();
       await input.evidence("copilot-attached-release.json", { finishOrigin, release, source: "fixture controller releases only its own finite child after the actual native finish receipt; final grading unchanged" });
-      await wait("attached command and task settlement", s => s.issue.status === "done" && s.runs[0]?.status === "succeeded" && (remote || (s.processes.captured && s.processes.live.length === 0)));
+      await wait("attached command and task settlement", s => s.issue.status === "complete" && s.runs[0]?.status === "succeeded" && (remote || (s.processes.captured && s.processes.live.length === 0)));
       // Preserve independent local proof before any command matcher can abort.
       const { external: localExternal, markerMatches: localMarkerMatches, afterCleanupMarkerMatches: localAfterCleanupMarkerMatches, matched } =
         await observeCopilotFixtureCommand(notices, exactCommand()!.command, command ? { fixture: command, markerPath } : undefined);
@@ -323,7 +323,7 @@ export async function runCopilotProtectionFlow(input: {
     await input.evidence("api-state.json", { issue, run: runs[0], runs, comments, interactions, checks, runEvents, runEventsByRun: [{ runId: runs[0]!.id, events: runEvents }] });
     await page.reload();
     const statusControl = deny ? copilotDeniedIssueOutcome(execution.task, issue, denialSettlement!).statusControl
-      : { name: "Change status (current: Done)", exact: true };
+      : { name: "Change status (current: Complete)", exact: true };
     await expect(page.getByTestId("issue-detail-header").getByRole("button", statusControl)).toBeVisible();
     if (!deny) check("exact-completion-marker", comments.filter(c => c.authorAgentId === fixtures.agent.id && c.body?.trim() === execution.task.buildVisibleMarker(nonce)).length === 1, "The successful attached task has exactly one terminal marker");
     await input.capture("final-state", "Copilot protection outcome", "final-state.png");

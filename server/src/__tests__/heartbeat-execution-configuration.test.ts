@@ -86,7 +86,7 @@ describePostgres("heartbeat execution configuration through adapter dispatch", (
       type: adapterType, supportsLocalAgentJwt: false,
       execute: async input => {
         captured.set(input.runId, input);
-        await db.update(issues).set({ status: "in_review" }).where(eq(issues.id, String(input.context.issueId)));
+        await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, String(input.context.issueId)));
         await inspect.get(input.agent.id)?.(input);
         return { exitCode: 0, signal: null, timedOut: false, resultJson: {} };
       },
@@ -119,7 +119,7 @@ describePostgres("heartbeat execution configuration through adapter dispatch", (
       adapterConfig: { model: "agent-model", env: { SHARED_VALUE: "agent", AGENT_ONLY: "agent-only", ...(managed ? { OPENAI_API_KEY: "stale-agent-key" } : {}) } },
       runtimeConfig: account ? { aiConnection: { provider: "openai", method: "api_key", mode: "delegated", connectionId: account.connectionId, grantId: account.grantId } } : {},
     });
-    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Configuration fixture", status: "todo", assigneeAgentId: agentId, responsibleUserId: userId, issueNumber: 1, assigneeAdapterOverrides: { adapterConfig: { model: "issue-model" } } });
+    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Configuration fixture", status: "up_next", assigneeAgentId: agentId, responsibleUserId: userId, issueNumber: 1, assigneeAdapterOverrides: { adapterConfig: { model: "issue-model" } } });
     return { companyId, agentId, issueId, userId, credential };
   }
 

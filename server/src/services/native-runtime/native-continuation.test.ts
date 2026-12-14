@@ -36,7 +36,7 @@ describe("native continuation event projection", () => {
     expect(JSON.parse(text).humanResponses[0].resolvedByUserId).toBe("board");
   });
   it("includes external child completion and actual brief edits", () => {
-    const text = build({ ...wake, reason: "issue_children_completed", childIssueSummaries: [{ id: "child", status: "done", summary: "CHILD_RESULT" }] }, { ...issue, description: "old brief" })!;
+    const text = build({ ...wake, reason: "issue_children_completed", childIssueSummaries: [{ id: "child", status: "complete", summary: "CHILD_RESULT" }] }, { ...issue, description: "old brief" })!;
     expect(JSON.parse(text).taskChanges).toEqual({ description: issue.description });
     expect(text).toContain("CHILD_RESULT");
   });

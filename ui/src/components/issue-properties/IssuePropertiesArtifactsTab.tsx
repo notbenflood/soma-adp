@@ -66,12 +66,12 @@ function workProductStatusBadge(
     case "draft":
       return { label: "In progress", cssVar: "--status-task-in_progress" };
     case "ready_for_review":
-      return { label: "For review", cssVar: "--status-task-in_review" };
+      return { label: "For review", cssVar: "--status-task-ready_for_review" };
     case "approved":
     case "merged":
-      return { label: "Done", cssVar: "--status-task-done" };
+      return { label: "Done", cssVar: "--status-task-complete" };
     case "changes_requested":
-      return { label: "Changes requested", cssVar: "--status-task-todo" };
+      return { label: "Changes requested", cssVar: "--status-task-up_next" };
     case "failed":
       return { label: "Failed", cssVar: "--status-task-blocked" };
     default:

@@ -283,7 +283,7 @@ const support = externalDatabaseUrl
       if (mode === "manual_reblock") await issueService(db).update(source.issueId, { status: "blocked", actorUserId: "operator" });
       if (mode === "dependency_edit") {
         const blockerId = randomUUID();
-        await db.insert(issues).values({ id: blockerId, companyId: source.companyId, title: "Human dependency", status: "todo" });
+        await db.insert(issues).values({ id: blockerId, companyId: source.companyId, title: "Human dependency", status: "up_next" });
         await issueService(db).update(source.issueId, { blockedByIssueIds: [blockerId], actorUserId: "operator" });
       }
       const comment = mode === "queued_comment" ? await issueService(db).addComment(source.issueId, "Also explain the result", { userId: "operator" }) : null;
@@ -373,7 +373,7 @@ const support = externalDatabaseUrl
       await reconcileSafeNativeReplacements(db);
       const nextRun = randomUUID();
       if (change === "new_execution") await db.insert(heartbeatRuns).values({ id: nextRun, companyId: source.companyId, agentId: source.agentId, status: "running" });
-      const patch = change === "closed" ? { status: "done" } : change === "historical_owner_mismatch" ? { assigneeAgentId: source.agentId } : { executionRunId: nextRun };
+      const patch = change === "closed" ? { status: "complete" } : change === "historical_owner_mismatch" ? { assigneeAgentId: source.agentId } : { executionRunId: nextRun };
       if (change === "historical_owner_mismatch") {
         await db.update(issueRecoveryActions).set({ returnOwnerAgentId: await seedPreviousOwner(source.companyId) }).where(eq(issueRecoveryActions.sourceIssueId, source.issueId));
       } else {
@@ -504,7 +504,7 @@ const support = externalDatabaseUrl
       const source = await seed();
       const reviewerId = randomUUID();
       await db.insert(agents).values({ id: reviewerId, companyId: source.companyId, name: "Reviewer", role: "worker", adapterType: "process" });
-      await db.update(issues).set({ status: "in_review", executionState: {
+      await db.update(issues).set({ status: "ready_for_review", executionState: {
         status: "pending", currentStageId: randomUUID(), currentStageIndex: 0, currentStageType: "review",
         currentParticipant: { type: "agent", agentId: reviewerId, userId: null },
         returnAssignee: { type: "agent", agentId: source.agentId, userId: null },
@@ -552,7 +552,7 @@ const support = externalDatabaseUrl
         "provider_failure_meaning_unverified",
       );
     });
-    it.each(["done", "cancelled", "review"])("does not reuse consumed wake authority after a later %s transition", async transition => {
+    it.each(["complete", "cancelled", "review"])("does not reuse consumed wake authority after a later %s transition", async transition => {
       const source = await seed();
       const previousRunId = randomUUID(), commentId = randomUUID();
       await db.insert(heartbeatRuns).values({ id: previousRunId, companyId: source.companyId,
@@ -582,7 +582,7 @@ const support = externalDatabaseUrl
       expect(envelope.trigger.sourceRunId).toBe(source.runId);
       expect(envelope.objective).toBe("Continue");
       if (transition === "review") {
-        await db.update(issues).set({ status: "in_review", executionState: {
+        await db.update(issues).set({ status: "ready_for_review", executionState: {
           status: "pending", currentStageId: randomUUID(), currentStageIndex: 0, currentStageType: "review",
           currentParticipant: { type: "agent", agentId: randomUUID(), userId: null },
           returnAssignee: { type: "agent", agentId: source.agentId, userId: null },
@@ -755,7 +755,7 @@ const support = externalDatabaseUrl
           id: otherIssueId,
           companyId: source.companyId,
           title: "Other task",
-          status: "backlog",
+          status: "inbox",
         });
         const foreign =
           association === "foreign" || association === "native_foreign"
@@ -982,7 +982,7 @@ const support = externalDatabaseUrl
       const source = await seed();
       const reviewerId = randomUUID();
       await db.insert(agents).values({ id: reviewerId, companyId: source.companyId, name: "Reviewer", role: "worker", adapterType: "process" });
-      await db.update(issues).set({ status: "in_review", executionRunId: source.runId, executionState: {
+      await db.update(issues).set({ status: "ready_for_review", executionRunId: source.runId, executionState: {
         status: "pending", currentStageId: randomUUID(), currentStageIndex: 0, currentStageType: "review",
         currentParticipant: { type: "agent", agentId: reviewerId, userId: null },
         returnAssignee: { type: "agent", agentId: source.agentId, userId: null },

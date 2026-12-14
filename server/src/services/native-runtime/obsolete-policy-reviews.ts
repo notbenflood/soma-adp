@@ -44,7 +44,7 @@ export async function dismissObsoleteNativePolicyReviews(db: Db, runIds?: string
       isNull(issueThreadInteractions.createdByUserId),
       eq(statusDecisions.applicationState, "applied"),
       eq(statusDecisions.reasonCode, "completion_review_required"),
-      eq(statusDecisions.toStatus, "in_review"),
+      eq(statusDecisions.toStatus, "ready_for_review"),
       sql`${issueThreadInteractions.idempotencyKey} = 'native-review:' || ${statusDecisions.id}::text`,
       sql`${issueThreadInteractions.payload}->>'prompt' = ${obsoletePrompt}`,
       // Match the complete old decision, including its unique assessment-only effect.
@@ -96,10 +96,10 @@ export async function dismissObsoleteNativePolicyReviews(db: Db, runIds?: string
             eq(approvals.companyId, issue.companyId)))
           .where(and(eq(issueApprovals.companyId, issue.companyId), eq(issueApprovals.issueId, issue.id),
             inArray(approvals.status, ["pending", "revision_requested"]))).limit(1);
-        const restoreStatus = issue.status === "in_review"
+        const restoreStatus = issue.status === "ready_for_review"
           && issue.lastStatusDecisionId === decision.id
           && issue.statusVersion === Number(decision.decisionJson.projectedStatusVersion ?? decision.decisionVersion)
-          && ["backlog", "todo", "in_progress", "blocked"].includes(decision.fromStatus)
+          && ["inbox", "up_next", "in_progress", "blocked"].includes(decision.fromStatus)
           && pendingInteraction.length === 0 && pendingApproval.length === 0
           && issue.executionState?.status !== "pending";
         if (restoreStatus) {

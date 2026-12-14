@@ -38,15 +38,15 @@ export type KanbanColumnPageSize = (typeof KANBAN_COLUMN_PAGE_SIZE_OPTIONS)[numb
 export const KANBAN_COLUMN_DEFAULT_PAGE_SIZE: KanbanColumnPageSize = 10;
 export const KANBAN_COLUMN_INITIAL_VISIBLE_LIMIT = KANBAN_COLUMN_DEFAULT_PAGE_SIZE;
 export const KANBAN_COLUMN_REVEAL_INCREMENT = KANBAN_COLUMN_DEFAULT_PAGE_SIZE;
-export const KANBAN_COLD_STATUSES = ["backlog", "done", "cancelled"] as const;
+export const KANBAN_COLD_STATUSES = ["inbox", "complete", "cancelled"] as const;
 
 export const boardStatuses = [
-  "backlog",
-  "todo",
+  "inbox",
+  "up_next",
   "in_progress",
-  "in_review",
+  "ready_for_review",
   "blocked",
-  "done",
+  "complete",
   "cancelled",
 ] as const satisfies readonly IssueStatus[];
 
@@ -61,10 +61,10 @@ const defaultKanbanColumnTone = {
 };
 
 // Every column carries a status-hued tint (matching the app-wide status
-// vocabulary: gray backlog, amber todo, blue in-progress, violet review,
-// red blocked, green done) so no column reads as accidentally unstyled.
+// vocabulary: gray Inbox, amber Up Next, blue In Progress, violet Ready for Review,
+// red Blocked, green Complete) so no column reads as accidentally unstyled.
 export const kanbanColumnTones: Partial<Record<IssueStatus, typeof defaultKanbanColumnTone>> = {
-  backlog: {
+  inbox: {
     rail: "border-border bg-muted/30",
     railOver: "bg-muted/50 ring-1 ring-neutral-400/25",
     header: "text-muted-foreground",
@@ -73,7 +73,7 @@ export const kanbanColumnTones: Partial<Record<IssueStatus, typeof defaultKanban
     bodyOver: "bg-muted/50 ring-1 ring-inset ring-neutral-400/25",
     card: "",
   },
-  todo: {
+  up_next: {
     rail: "border-amber-500/25 bg-amber-50/60 dark:bg-amber-950/20",
     railOver: "bg-amber-100/70 ring-1 ring-amber-500/25 dark:bg-amber-950/35",
     header: "text-amber-700 dark:text-amber-300",
@@ -100,7 +100,7 @@ export const kanbanColumnTones: Partial<Record<IssueStatus, typeof defaultKanban
     bodyOver: "bg-red-100/70 ring-1 ring-inset ring-red-500/25 dark:bg-red-950/30",
     card: "",
   },
-  in_review: {
+  ready_for_review: {
     rail: "border-violet-500/25 bg-violet-50/60 dark:bg-violet-950/20",
     railOver: "bg-violet-100/70 ring-1 ring-violet-500/25 dark:bg-violet-950/35",
     header: "text-violet-700 dark:text-violet-300",
@@ -109,7 +109,7 @@ export const kanbanColumnTones: Partial<Record<IssueStatus, typeof defaultKanban
     bodyOver: "bg-violet-100/70 ring-1 ring-inset ring-violet-500/25 dark:bg-violet-950/30",
     card: "",
   },
-  done: {
+  complete: {
     rail: "border-green-500/25 bg-green-50/60 dark:bg-green-950/20",
     railOver: "bg-green-100/70 ring-1 ring-green-500/25 dark:bg-green-950/35",
     header: "text-green-700 dark:text-green-300",

@@ -98,7 +98,7 @@ describe.skipIf(!support.supported)("heartbeat queue database wiring", () => {
   async function fixture(status = "running") {
     const [company] = await db.insert(companies).values({ name: "Queue module", issuePrefix: "QM" }).returning();
     const [agent] = await db.insert(agents).values({ companyId: company.id, name: "Queue agent", role: "worker", status: "idle", adapterType: "process", adapterConfig: {} }).returning();
-    const [issue] = await db.insert(issues).values({ companyId: company.id, title: "Queue task", status: "todo", assigneeAgentId: agent.id }).returning();
+    const [issue] = await db.insert(issues).values({ companyId: company.id, title: "Queue task", status: "up_next", assigneeAgentId: agent.id }).returning();
     const [wake] = await db.insert(agentWakeupRequests).values({ companyId: company.id, agentId: agent.id, source: "assignment", status: "claimed", claimedAt: new Date() }).returning();
     const [run] = await db.insert(heartbeatRuns).values({ companyId: company.id, agentId: agent.id, status, invocationSource: "assignment", wakeupRequestId: wake.id, startedAt: status === "running" ? new Date() : null, contextSnapshot: { issueId: issue.id } }).returning();
     await db.update(issues).set({ executionRunId: run.id, executionAgentNameKey: agent.name, executionLockedAt: new Date() }).where(eq(issues.id, issue.id));
@@ -349,7 +349,7 @@ describe.skipIf(!support.supported)("heartbeat queue database wiring", () => {
     }
     expect((await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, run.id)))[0]).toMatchObject({ status: "queued", startedAt: null });
     expect((await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, wake.id)))[0].status).toBe(wake.status);
-    expect((await db.select().from(issues).where(eq(issues.id, issue.id)))[0].status).toBe("todo");
+    expect((await db.select().from(issues).where(eq(issues.id, issue.id)))[0].status).toBe("up_next");
     expect(deps.executeRun).not.toHaveBeenCalled();
     expect(deps.setRunStatus).not.toHaveBeenCalled();
   });

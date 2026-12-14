@@ -25,7 +25,7 @@ export function codexHistoryPointerRepair(db: Db, options: {
     const [agent] = await tx.select().from(agents).where(and(eq(agents.id, input.agentId), eq(agents.companyId, input.companyId))).for("update");
     if (!issue || !agent || issue.assigneeAgentId !== agent.id || issue.assigneeUserId || issue.conversationAgentId ||
         agent.adapterType !== "codex_local" || object(agent.adapterConfig).engine !== "cli" ||
-        !["todo", "in_progress", "blocked", "in_review"].includes(issue.status)) throw refuse();
+        !["up_next", "in_progress", "blocked", "ready_for_review"].includes(issue.status)) throw refuse();
     const overrides = object(issue.assigneeAdapterOverrides);
     if (Object.keys(overrides).length || paramsRemoteConfig(agent.adapterConfig)) throw refuse();
     if ((overrides.engine !== undefined && overrides.engine !== "cli") ||

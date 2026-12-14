@@ -351,7 +351,7 @@ export function voiceSessionStore(db: Db, options: { allowLocalBoard: boolean; n
       if (replay) throw conflict("Voice webhook id was already used for a different tool call");
       let deliveryId: string | null = null, response: Record<string, unknown>;
       if (input.envelope.tool === "submit_request") {
-        if (context.task.status === "backlog") throw conflict("Move this task to Up Next in Paperclip before requesting voice work.");
+        if (context.task.status === "inbox") throw conflict("Move this task to Up Next in Paperclip before requesting voice work.");
         if (session.callerAuthority === "guest_intake") {
           const requests = await tx.select({id: chatVoiceToolCalls.id}).from(chatVoiceToolCalls).where(and(eq(chatVoiceToolCalls.sessionId, session.id), eq(chatVoiceToolCalls.tool, "submit_request"))).limit(20);
           if (requests.length >= 20) throw conflict("This call has reached its message limit. Continue in Paperclip.");

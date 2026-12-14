@@ -13,7 +13,7 @@ export const piNativeTasks: readonly RunnerTaskFixture[] = [
 ].map(([id, label, turns]) => ({
   id: String(id), label: String(label), groups: [], workMode: "standard", flow: "pi_native",
   expectedRunCount: Number(turns), attemptTimeoutMs: { local: 5 * 60_000, daytona: 5 * 60_000 },
-  expectedTerminalState: id === "native-pending-provider-death" ? { issue: "blocked", run: "failed" } : { issue: "done", run: "succeeded" },
+  expectedTerminalState: id === "native-pending-provider-death" ? { issue: "blocked", run: "failed" } : { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Pi ${id} ${nonce}`,
   buildVisibleMarker: nonce => `PI-NATIVE-${id}-${nonce}`,
   buildPrompt: nonce => piNativePrompt(String(id), nonce),

@@ -110,7 +110,7 @@ describe("Board upload receipt to native wake staging", () => {
       title: "Inspect the exact new file and keep this task open",
       issueNumber: 1,
       identifier: `UPL${fixtureNumber}-1`,
-      status: "todo",
+      status: "up_next",
       assigneeAgentId: agentId,
     });
     app = express();
@@ -180,7 +180,7 @@ describe("Board upload receipt to native wake staging", () => {
         .from(issues)
         .where(eq(issues.id, issueId));
       expect(issue!.assigneeAgentId).toBe(agentId);
-      expect(issue!.status).toBe("todo");
+      expect(issue!.status).toBe("up_next");
       await vi.waitFor(() => expect(wakeup).toHaveBeenCalled());
 
       const runId = randomUUID();
@@ -299,7 +299,7 @@ describe("Board upload receipt to native wake staging", () => {
           title: "Other task",
           issueNumber: 2,
           identifier: `UPL${fixtureNumber}-2`,
-          status: "todo",
+          status: "up_next",
           assigneeAgentId: agentId,
         });
         selected = (await upload("other.txt", foreignIssueId)).attachment.id;
@@ -317,7 +317,7 @@ describe("Board upload receipt to native wake staging", () => {
           title: "Private other task",
           issueNumber: 1,
           identifier: `FR${fixtureNumber}-1`,
-          status: "todo",
+          status: "up_next",
         });
         const stored = await storage.putFile({
           companyId: foreignCompanyId,

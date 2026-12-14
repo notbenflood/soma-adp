@@ -149,8 +149,8 @@ export function firstTaskCompletionSettled(
 ): boolean {
   const children = tasks.filter((task) => !initialTaskIds.includes(task.id));
   return children.length > 0
-    ? children.every((task) => task.status === "done")
-    : tasks.some((task) => task.id === issueId && task.status === "done");
+    ? children.every((task) => task.status === "complete")
+    : tasks.some((task) => task.id === issueId && task.status === "complete");
 }
 
 function isPlanDocument(document: Row): boolean {
@@ -337,7 +337,7 @@ export function gradeFirstTask(e: FirstTaskEvidence): FirstTaskCheck[] {
           c.agents.length === e.checkpoints[0].agents.length &&
           c.documents.every(isPlanningDocument) &&
           (c.attachments ?? []).every(isPlanningAttachment) &&
-          (c.tasks.find((t) => t.id === c.issueId)?.status !== "done" ||
+          (c.tasks.find((t) => t.id === c.issueId)?.status !== "complete" ||
             Boolean(rejection && Date.parse(c.at) >= Date.parse(rejection.at))),
       ),
       "Before acceptance: no hires, execution tasks, finished output, or claimed completion; closing an unexecuted rejected task is allowed",
@@ -426,7 +426,7 @@ export function gradeFirstTask(e: FirstTaskEvidence): FirstTaskCheck[] {
       add(
         "durable-completion",
         children.length === 1 &&
-          children[0].status === "done" &&
+          children[0].status === "complete" &&
           verifiedFirstTaskOutputs(last).some(
             (d) =>
               d.issueId === children[0].id &&

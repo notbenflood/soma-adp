@@ -2068,7 +2068,7 @@ export async function attestReviewedExternalChatRun(input: {
           !actor ||
           // Active task status is reconciled after claim; it describes work,
           // not whether an admitted external message needs current authority.
-          !["in_progress", "in_review"].includes(issue.status) ||
+          !["in_progress", "ready_for_review"].includes(issue.status) ||
           issue.assigneeAgentId !== input.agentId ||
           issue.executionRunId !== input.runId ||
           run.status !== "running" ||

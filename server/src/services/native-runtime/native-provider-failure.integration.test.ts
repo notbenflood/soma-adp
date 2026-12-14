@@ -79,8 +79,8 @@ describe("native completed failure diagnostics", () => {
         await db.insert(heartbeatRuns).values({ id: sourceRunId, companyId, agentId: workerId, nativeIssueId: issueId, runtimeMode: "native", status: "succeeded", completionContractId: contract.id, completionContractSha256: contract.canonicalSha256 });
         await db.insert(nativeRunResults).values({ id: sourceResultId, companyId, issueId, runId: sourceRunId, completionContractId: contract.id, serverFingerprint: sourceResultId, schemaStatus: "accepted", resultJson: {}, canonicalSha256: sourceResultId });
         await db.insert(workAssessments).values({ id: assessmentId, companyId, issueId, runId: sourceRunId, contractId: contract.id, resultId: sourceResultId, triggerKind: "native_result", triggerActorCompanyId: companyId, priorIssueStatus: "in_progress", priorStatusVersion: 0, policyVersion: "fixture", assessmentJson: {}, inputDigest: assessmentId });
-        const [reviewIssue] = await db.update(issues).set({ status: "in_review", assigneeAgentId: workerId }).where(eq(issues.id, issueId)).returning();
-        await db.insert(statusDecisions).values({ id: decisionId, companyId, issueId, runId: sourceRunId, assessmentId, decisionVersion: 1, policyVersion: "fixture", fromStatus: "in_progress", toStatus: "in_review", reasonCode: "explicit_review", decisionJson: { projectedStatusVersion: reviewIssue.statusVersion }, decisionDigest: decisionId, applicationState: "applied" });
+        const [reviewIssue] = await db.update(issues).set({ status: "ready_for_review", assigneeAgentId: workerId }).where(eq(issues.id, issueId)).returning();
+        await db.insert(statusDecisions).values({ id: decisionId, companyId, issueId, runId: sourceRunId, assessmentId, decisionVersion: 1, policyVersion: "fixture", fromStatus: "in_progress", toStatus: "ready_for_review", reasonCode: "explicit_review", decisionJson: { projectedStatusVersion: reviewIssue.statusVersion }, decisionDigest: decisionId, applicationState: "applied" });
         await db.update(issues).set({ lastStatusDecisionId: decisionId }).where(eq(issues.id, issueId));
         await db.insert(issueThreadInteractions).values({ id: interactionId, companyId, issueId, kind: "request_confirmation", sourceRunId, addresseeAgentId: agentId, createdByAgentId: workerId,
           continuationPolicy: "wake_assignee",
@@ -213,7 +213,7 @@ describe("native completed failure diagnostics", () => {
         expect(finalRun).toMatchObject({ status: "failed", errorCode: "native_provider_model_rejected", error: NATIVE_MODEL_REJECTION_MESSAGE });
         expect(finalRun.resultJson?.nativeTurnFailure).toBeUndefined();
         const [finalIssue] = await db.select().from(issues).where(eq(issues.id, issueId));
-        expect(finalIssue.status).toBe(scenario.endsWith("-review") ? "in_review" : ownerChanged ? "in_progress" : "blocked");
+        expect(finalIssue.status).toBe(scenario.endsWith("-review") ? "ready_for_review" : ownerChanged ? "in_progress" : "blocked");
         const decisions = await db.select().from(statusDecisions).where(eq(statusDecisions.runId, runId));
         expect(decisions).toHaveLength(1);
         expect(decisions[0].reasonCode).toBe(reviewAuthorityEnded ? "native_review_action_finished" : ownerChanged ? "run_failed_partial_evidence_preserved" : "native_provider_model_rejected");
@@ -242,7 +242,7 @@ describe("native completed failure diagnostics", () => {
           expect(await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.sourceIssueId, issueId))).toHaveLength(0);
           expect((await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.companyId, companyId))).filter(wake => wake.payload?.issueId === issueId)).toHaveLength(0);
           const [afterRecovery] = await db.select().from(issues).where(eq(issues.id, issueId));
-          expect(afterRecovery).toMatchObject({ status: "in_review", statusVersion: finalIssue.statusVersion, lastStatusDecisionId: finalIssue.lastStatusDecisionId });
+          expect(afterRecovery).toMatchObject({ status: "ready_for_review", statusVersion: finalIssue.statusVersion, lastStatusDecisionId: finalIssue.lastStatusDecisionId });
 
           // The operator repairs configuration and explicitly retries the
           // assigned reviewer. No review rebinding or status reset is needed.
@@ -263,12 +263,12 @@ describe("native completed failure diagnostics", () => {
             .toMatchObject({ id: retryRunId, status: "running" });
           expect(await getNativeReviewAssignment(db, { companyId, issueId, agentId, contextSnapshot: reviewContext, actingRunId: retryRunId, issueExecutionRunId: retryRunId })).not.toBeNull();
           await issueThreadInteractionService(db).acceptInteraction(
-            { id: issueId, companyId, projectId: null, goalId: null, status: "in_review" },
+            { id: issueId, companyId, projectId: null, goalId: null, status: "ready_for_review" },
             reviewContext.nativeReviewInteractionId, {}, { agentId, runId: retryRunId },
           );
           const [resolved] = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, reviewContext.nativeReviewInteractionId));
           expect(resolved).toMatchObject({ status: "accepted", resolvedByAgentId: agentId, resolvedByRunId: retryRunId });
-          expect(await db.select().from(issues).where(eq(issues.id, issueId))).toMatchObject([{ status: "done", assigneeAgentId: workerId }]);
+          expect(await db.select().from(issues).where(eq(issues.id, issueId))).toMatchObject([{ status: "complete", assigneeAgentId: workerId }]);
           expect(await db.select().from(nativeRunResults).where(eq(nativeRunResults.runId, runId))).toEqual(acceptedBefore);
           expect(provider.execute).toHaveBeenCalledTimes(1);
           await db.update(agents).set({ adapterConfig: { provider: "codex", model } }).where(eq(agents.id, agentId));

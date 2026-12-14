@@ -9,7 +9,7 @@ The issue must be checked out before you work. If the runtime's **Soma Wake Payl
 ```
 POST /api/issues/{issueId}/checkout
 Headers: Authorization: Bearer $PAPERCLIP_API_KEY, X-Paperclip-Run-Id: $PAPERCLIP_RUN_ID
-{ "agentId": "{your-agent-id}", "expectedStatuses": ["todo", "backlog", "blocked", "in_review"] }
+{ "agentId": "{your-agent-id}", "expectedStatuses": ["up_next", "inbox", "blocked", "ready_for_review"] }
 ```
 
 If already checked out by you, returns normally. If owned by another agent: `409 Conflict` — stop, pick a different task. **Never retry a 409.**
@@ -113,11 +113,11 @@ the routine server-verified external-chat handoff described above.
 
 **Verify writes — never infer them.** A successful `PATCH /api/issues/{id}` always returns the updated issue JSON. An empty response body means the write FAILED, even if the command exited 0. Never pipe a disposition write through `head`/`tail` and never rely on `curl -f` inside a pipeline — the pipe swallows curl's exit status, and a lost connection then looks identical to success. Use the bundled `scripts/paperclip-issue-update.sh`, resolved relative to this installed `SKILL.md`, not the task workspace (it checks the HTTP status, retries connection-level failures, and confirms the echoed `status`); if you must hand-roll curl, capture `-w '%{http_code}'` and check the response echoes your update. When a status write cannot be confirmed, your final report must say the write FAILED — not that it "was sent" — so the recovery path gets accurate context.
 
-Set `paperclip_skill_dir` from your harness’s installed skill path. If that path or the helper is unavailable, use a verified PATCH with the run ID header; do not search the filesystem for it. For a child result ready for review, pass a multiline comment on standard input:
+Set `paperclip_skill_dir` from your harness’s installed skill path. If that path or the helper is unavailable, use a verified PATCH with the run ID header; do not search the filesystem for it. For a manual task outside the managed Worker loop, pass a multiline result comment on standard input. Managed Workers use the [managed Worker result](api-reference.md#managed-worker-result) payload instead.
 
 ```bash
-bash "$paperclip_skill_dir/scripts/paperclip-issue-update.sh" --issue-id "$PAPERCLIP_TASK_ID" --status in_review <<'MD'
-Completed the delegated work and verified the result.
+bash "$paperclip_skill_dir/scripts/paperclip-issue-update.sh" --issue-id "$PAPERCLIP_TASK_ID" --status ready_for_review <<'MD'
+Completed the assigned work and verified the result.
 MD
 ```
 
@@ -125,9 +125,9 @@ Before exiting, persist the appropriate waiting path: a saved interaction for hu
 
 Before ending any heartbeat, apply this final-disposition checklist:
 
-- Ready for Review (`in_review`): submit the verified result, or record a pending review decision or governed stage.
-- Complete (`done`): the operator archived the task as complete.
-- Needs Input (`blocked`): a pending interaction, unresolved dependency, or concrete human action prevents progress. Record the dependency or request on the task.
+- Ready for Review (`ready_for_review`): submit the verified result, or record a pending review decision or governed stage.
+- Complete (`complete`): the authorized reviewer accepted the result or the operator closed the reviewed work.
+- Blocked (`blocked`): a pending interaction, unresolved dependency, or concrete human action prevents progress. Record the dependency or request on the task.
 - Delegation: use the role's authorized task creation path for distinct work and keep the original owner. Use dependency links when the parent must wait for the child.
 - Continuation: queued work, explicit resume, and dependency events can start another run. End the turn when the queue is empty. Use scheduled monitors only to check real external work.
 
@@ -138,16 +138,16 @@ PATCH /api/issues/{issueId}
 X-Paperclip-Run-Id: $PAPERCLIP_RUN_ID
 Content-Type: application/json
 
-{ "status": "in_review", "comment": "<verified result for each goal>" }
+{ "status": "ready_for_review", "comment": "<verified result for each goal>" }
 ```
 
 ### Monitors and Watchers (say only what you actually scheduled)
 
-A "watcher" or "monitor" is not something that lives inside a run. A run/heartbeat is an ephemeral execution window; nothing keeps watching after it exits. For authorized checks of real external work, use a persisted **issue monitor**: durable state on the issue (`monitorNextCheckAt`, `monitorScheduledBy`, plus an execution-policy `monitor` block with `kind`, `serviceName`, `externalRef`, `timeoutAt`, `maxAttempts`). A server scheduler (`tickDueIssueMonitors`) polls for **eligible** issues whose `monitorNextCheckAt` has passed and re-wakes the assignee agent with `PAPERCLIP_WAKE_REASON=issue_monitor_due`. Eligibility is enforced: the issue must be assigned to an agent (`assigneeAgentId` set) with **no** user assignee (`assigneeUserId` null) and be in `in_progress` or `in_review`. The on-demand `monitor/check-now` trigger enforces the same conditions, so a monitor stored on a user-assigned, `backlog`, `blocked`, or closed issue never fires — the timestamp is necessary but not sufficient. It is timer-based polling, not an event subscription — Soma ADP is not notified the instant CI/Greptile/an external check finishes; the monitor just wakes you on a schedule so you can look again.
+A "watcher" or "monitor" is not something that lives inside a run. A run/heartbeat is an ephemeral execution window; nothing keeps watching after it exits. For authorized checks of real external work, use a persisted **issue monitor**: durable state on the issue (`monitorNextCheckAt`, `monitorScheduledBy`, plus an execution-policy `monitor` block with `kind`, `serviceName`, `externalRef`, `timeoutAt`, `maxAttempts`). A server scheduler (`tickDueIssueMonitors`) polls for **eligible** issues whose `monitorNextCheckAt` has passed and re-wakes the assignee agent with `PAPERCLIP_WAKE_REASON=issue_monitor_due`. Eligibility is enforced: the issue must be assigned to an agent (`assigneeAgentId` set) with **no** user assignee (`assigneeUserId` null) and be in `in_progress` or `ready_for_review`. The on-demand `monitor/check-now` trigger enforces the same conditions, so a monitor stored on a user-assigned, `inbox`, `blocked`, or closed issue never fires — the timestamp is necessary but not sufficient. It is timer-based polling, not an event subscription — Soma ADP is not notified the instant CI/Greptile/an external check finishes; the monitor just wakes you on a schedule so you can look again.
 
 Use native events for agent work and dependencies. Reserve timers for intentional external monitoring.
 
-- **Only claim a watcher/monitor exists after you have actually scheduled one.** Describing a watcher in a comment does not create it. Schedule it by setting `executionPolicy.monitor.nextCheckAt` (with `kind`/`serviceName`/`externalRef`/`timeoutAt`/`maxAttempts`) via `PATCH /api/issues/{id}`. Use that request's default full response (not `Prefer: return=minimal`) to confirm `monitorNextCheckAt` is non-null, `assigneeAgentId` is set, `assigneeUserId` is null, and `status` is `in_progress` or `in_review` — do not issue a confirming GET. The stored timestamp only fires under those conditions. Run a check on demand with `POST /api/issues/{id}/monitor/check-now`.
+- **Only claim a watcher/monitor exists after you have actually scheduled one.** Describing a watcher in a comment does not create it. Schedule it by setting `executionPolicy.monitor.nextCheckAt` (with `kind`/`serviceName`/`externalRef`/`timeoutAt`/`maxAttempts`) via `PATCH /api/issues/{id}`. Use that request's default full response (not `Prefer: return=minimal`) to confirm `monitorNextCheckAt` is non-null, `assigneeAgentId` is set, `assigneeUserId` is null, and `status` is `in_progress` or `ready_for_review` — do not issue a confirming GET. The stored timestamp only fires under those conditions. Run a check on demand with `POST /api/issues/{id}/monitor/check-now`.
 - **Describe it in checkable terms.** State the monitor's kind, next check time, and attempt/timeout bounds — not vague "a watcher will wake me" background magic. If you cannot name those, you have not scheduled one and must not imply that you have.
 - This is enforced by state, not by narration: a task waiting on someone else needs a real review path — interaction, approval, human reviewer, typed participant, or an actually-scheduled monitor with a real `monitorNextCheckAt` — and the recovery classifier flags `in_review_without_action_path` for anything parked with no live wake path. Keep your comments consistent with that real state.
 
@@ -325,7 +325,7 @@ If the issue identifier is available, prefer the document deep link over a plain
 
 If you're asked to make a plan, _do not mark the issue as done_. When the plan needs a decision, save it on the current task and make the reviewer and decision path explicit. Keep the original owner so the accepted confirmation can wake the right agent.
 
-If the plan needs explicit approval before implementation, update the `plan` document, create a `request_confirmation` issue-thread interaction bound to the latest plan revision, then add a comment linking the plan and naming the pending confirmation. Pending input displays as Needs Input. This is a deliberate waiting path, not an abandoned productive run. Wait for acceptance before creating implementation subtasks. See `references/api-reference.md` for the interaction payload.
+If the plan needs explicit approval before implementation, update the `plan` document, create a `request_confirmation` issue-thread interaction bound to the latest plan revision, then add a comment linking the plan and naming the pending confirmation. Pending input displays as Blocked. This is a deliberate waiting path, not an abandoned productive run. Wait for acceptance before creating implementation subtasks. See `references/api-reference.md` for the interaction payload.
 
 When asked to convert a plan into executable Soma ADP tasks — depth, assignment, dependencies, parallelization — use the companion skill `paperclip-converting-plans-to-tasks`.
 

@@ -192,11 +192,11 @@ export async function runChatCompletionUpdate(context: {
     }
     await writeFile(wait.gate, brief);
     await pollUntil({ label: "delegated welcome note completed", deadlineAt: Date.now() + 180_000, intervalMs: 1000,
-      load: () => api.get<Row>(`/api/issues/${task!.id}`), accept: t => t.status === "done" });
+      load: () => api.get<Row>(`/api/issues/${task!.id}`), accept: t => t.status === "complete" });
     if (busyRun) {
       const boundary = (await context.allRuns()).find(r => r.id === busyRun!.id);
       await input.evidence("completion-busy-boundary.json", { sourceRun: boundary, worker: await api.get(`/api/issues/${task!.id}`) });
-      expect(boundary?.status, "Fixture boundary missed: source reply must remain active until worker Done").toBe("running");
+      expect(boundary?.status, "Fixture boundary missed: source reply must remain active until the worker task reaches Complete").toBe("running");
       // Admission labels a parked wake issue_execution_deferred and retains the
       // original completion context internally. The subsequent reply must still
       // correlate to this completed task; the queue check only proves ordering.
@@ -222,7 +222,7 @@ export async function runChatCompletionUpdate(context: {
       const beforeRestart = await api.get<Row[]>(`/api/issues/${context.issue().id}/comments?order=asc`);
       const workerState = await api.get<Row>(`/api/issues/${task!.id}`);
       expect(beforeRestart.filter(c => c.authorAgentId && c.createdAt >= workerState.completedAt), "restart must precede completion publication").toEqual([]);
-      // The worker committed Done and the source's provider is running at a
+      // The worker task reached Complete and the source's provider is running at a
       // reference gate. Restart the real server at that observable boundary;
       // neither task records nor completion events are fabricated by the fixture.
       await input.evidence("completion-restart-boundary.json", { worker: await api.get(`/api/issues/${task!.id}`), runs: reportingRun.runs, sourceReferenceGateReady: true });
@@ -232,7 +232,7 @@ export async function runChatCompletionUpdate(context: {
     }
     for (const [index, item] of delegated.entries()) {
       await pollUntil({ label: "delegated note completed", deadlineAt: Date.now() + 180_000, intervalMs: 1000,
-        load: () => api.get<Row>(`/api/issues/${item.id}`), accept: t => t.status === "done" });
+        load: () => api.get<Row>(`/api/issues/${item.id}`), accept: t => t.status === "complete" });
       await observeCompletionUpdate({ ...input, sourceId: context.issue().id, workerId: item.id, marker, allRuns: context.allRuns,
         fixtureRequest: `${userMessages.join("\n\n")}\nOrganizer's brief: ${brief}`,
         relatedWorkerIds: delegated.filter(other => other.id !== item.id).map(other => other.id),

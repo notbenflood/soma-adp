@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CapabilityMockControlPlaneAdapter } from "./capability-mock-control-plane-adapter.js";
 
-async function fixture(status: "todo" | "blocked" | "done" = "todo", claims = ["delegation:tasks:assign"]) {
+async function fixture(status: "up_next" | "blocked" | "complete" = "up_next", claims = ["delegation:tasks:assign"]) {
   const base = new CapabilityMockControlPlaneAdapter().snapshot();
   const adapter = new CapabilityMockControlPlaneAdapter({
     actors: [...base.actors, { ...base.actors[0]!, id: "recipient", name: "Recipient" }],
@@ -20,7 +20,7 @@ describe("mock task reassignment conformance", () => {
     await adapter.applyCommand(call);
     const state = adapter.snapshot();
     expect(state.tasks).toHaveLength(2);
-    expect(state.tasks.find(task => task.id === "target")).toMatchObject({ assigneeActorId: "recipient", statusVersion: 1, status: "todo" });
+    expect(state.tasks.find(task => task.id === "target")).toMatchObject({ assigneeActorId: "recipient", statusVersion: 1, status: "up_next" });
     expect(state.wakes).toHaveLength(1);
     expect(result.scheduledWakeIds).toEqual([state.wakes[0]!.id]);
     expect(state.comments.filter(comment => comment.taskId === "target")).toHaveLength(1);
@@ -32,7 +32,7 @@ describe("mock task reassignment conformance", () => {
     expect(adapter.snapshot().wakes).toHaveLength(0);
   });
   it.each(["claim", "owner", "version", "self", "terminal", "key-conflict"])("rejects %s without a second ownership effect", async kind => {
-    const { adapter, call, base } = await fixture(kind === "terminal" ? "done" : "todo", kind === "claim" ? [] : undefined);
+    const { adapter, call, base } = await fixture(kind === "terminal" ? "complete" : "up_next", kind === "claim" ? [] : undefined);
     if (kind === "owner") call.command.expectedAssigneeActorId = "someone-else";
     if (kind === "version") call.command.expectedStatusVersion = 99;
     if (kind === "self") call.command.targetTaskId = base.tasks[0]!.id;

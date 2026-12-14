@@ -2143,7 +2143,7 @@ describe("agent permission routes", () => {
         id: "issue-1",
         identifier: "PAP-910",
         title: "Inbox follow-up",
-        status: "todo",
+        status: "up_next",
       },
     ]);
 
@@ -2165,13 +2165,13 @@ describe("agent permission routes", () => {
         id: "issue-1",
         identifier: "PAP-910",
         title: "Inbox follow-up",
-        status: "todo",
+        status: "up_next",
       },
     ]);
     expect(mockIssueService.list).toHaveBeenCalledWith(companyId, {
       touchedByUserId: "board-user",
       inboxArchivedByUserId: "board-user",
-      status: "backlog,todo,in_progress,in_review,blocked,done",
+      status: "inbox,up_next,in_progress,ready_for_review,blocked,complete",
       limit: 500,
     });
   });

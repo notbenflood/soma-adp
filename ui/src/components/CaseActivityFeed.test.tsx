@@ -85,7 +85,7 @@ describe("CaseActivityFeed", () => {
       event({
         kind: "issue_linked",
         actorType: "system",
-        issue: { id: "i2", identifier: "PAP-9", title: "Auto", status: "todo" },
+        issue: { id: "i2", identifier: "PAP-9", title: "Auto", status: "up_next" },
       }),
     ]);
     const text = container.textContent ?? "";

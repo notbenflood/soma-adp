@@ -25,7 +25,7 @@ test("saves stopped-process edits, shows completed tasks, and restores saved byt
       runtimeConfig: { heartbeat: { enabled: false, wakeOnDemand: true } },
     });
     for (const turn of [0, 1]) {
-      const issue = await api(`/companies/${company.id}/issues`, "POST", { title: `Persist instructions turn ${turn}`, status: "todo", assigneeAgentId: agent.id });
+      const issue = await api(`/companies/${company.id}/issues`, "POST", { title: `Persist instructions turn ${turn}`, status: "up_next", assigneeAgentId: agent.id });
       await page.goto(`${base}/${company.issuePrefix}/issues/${issue.identifier}`);
       const runs = async () => (await api(`/companies/${company.id}/heartbeat-runs`)).filter((run: { contextSnapshot: { issueId?: string } }) => run.contextSnapshot?.issueId === issue.id);
       await expect.poll(async () => (await runs()).some((run: { status: string }) => run.status === "succeeded"), { timeout: 45_000 }).toBe(true);

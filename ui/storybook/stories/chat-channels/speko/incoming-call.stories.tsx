@@ -36,7 +36,7 @@ function TaskRequestFailure() {
     voicePhoneApi.incoming = async () => [call];
     issuesApi.list = async () => {
       if (!requests++) throw new Error("Fixture unavailable");
-      return [{...storybookIssues[0]!, id: "ready-task", status: "todo" as const, identifier: "PAP-42", title: "Ready existing conversation"}];
+      return [{...storybookIssues[0]!, id: "ready-task", status: "up_next" as const, identifier: "PAP-42", title: "Ready existing conversation"}];
     };
     setReady(true);
     return () => { voicePhoneApi.incoming = originalIncoming; issuesApi.list = originalTasks; };

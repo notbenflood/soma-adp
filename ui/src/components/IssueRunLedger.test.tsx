@@ -89,7 +89,7 @@ function createIssue(overrides: Partial<Issue> = {}): Issue {
     parentId: null,
     title: "Child issue",
     description: null,
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     reviewPolicy: null,
     assigneeAgentId: null,
@@ -400,24 +400,24 @@ describe("IssueRunLedger", () => {
     renderLedger({
       childIssues: [
         createIssue({ id: "child-1", identifier: "PAP-2", title: "Implement worker handoff", status: "in_progress" }),
-        createIssue({ id: "child-2", identifier: "PAP-3", title: "Verify final report", status: "done" }),
+        createIssue({ id: "child-2", identifier: "PAP-3", title: "Verify final report", status: "complete" }),
         createIssue({ id: "child-3", identifier: "PAP-4", title: "Cancelled experiment", status: "cancelled" }),
       ],
     });
 
     expect(container.textContent).toContain("Child work");
-    expect(container.textContent).toContain("1 active, 1 done, 1 cancelled");
+    expect(container.textContent).toContain("1 active, 1 complete, 1 cancelled");
     expect(container.textContent).toContain("PAP-2");
     expect(container.textContent).toContain("Implement worker handoff");
 
     renderLedger({
       childIssues: [
-        createIssue({ id: "child-2", identifier: "PAP-3", title: "Verify final report", status: "done" }),
+        createIssue({ id: "child-2", identifier: "PAP-3", title: "Verify final report", status: "complete" }),
         createIssue({ id: "child-3", identifier: "PAP-4", title: "Cancelled experiment", status: "cancelled" }),
       ],
     });
 
-    expect(container.textContent).toContain("all 2 terminal (1 done, 1 cancelled)");
+    expect(container.textContent).toContain("all 2 terminal (1 complete, 1 cancelled)");
   });
 
   it("uses wrapping-friendly markup for long next action text", () => {

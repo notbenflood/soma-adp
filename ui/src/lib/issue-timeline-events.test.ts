@@ -43,7 +43,7 @@ describe("extractIssueTimelineEvents", () => {
         details: {
           status: "in_progress",
           _previous: {
-            status: "todo",
+            status: "up_next",
           },
         },
       },
@@ -72,7 +72,7 @@ describe("extractIssueTimelineEvents", () => {
         actorId: "local-board",
         runId: null,
         statusChange: {
-          from: "todo",
+          from: "up_next",
           to: "in_progress",
         },
       },
@@ -110,9 +110,9 @@ describe("extractIssueTimelineEvents", () => {
         runId: "run-1",
         createdAt: new Date("2026-03-31T12:01:00.000Z"),
         details: {
-          status: "todo",
+          status: "up_next",
           reopened: true,
-          reopenedFrom: "done",
+          reopenedFrom: "complete",
           source: "comment",
         },
       },
@@ -126,8 +126,8 @@ describe("extractIssueTimelineEvents", () => {
         actorId: "agent-1",
         runId: "run-1",
         statusChange: {
-          from: "done",
-          to: "todo",
+          from: "complete",
+          to: "up_next",
         },
       },
     ]);
@@ -147,9 +147,9 @@ describe("extractIssueTimelineEvents", () => {
         runId: "run-1",
         createdAt: new Date("2026-03-31T12:01:00.000Z"),
         details: {
-          status: "todo",
+          status: "up_next",
           reopened: true,
-          reopenedFrom: "done",
+          reopenedFrom: "complete",
           source: "comment",
           commentId: "comment-1",
           resumeIntent: true,
@@ -168,8 +168,8 @@ describe("extractIssueTimelineEvents", () => {
         commentId: "comment-1",
         followUpRequested: true,
         statusChange: {
-          from: "done",
-          to: "todo",
+          from: "complete",
+          to: "up_next",
         },
       },
     ]);
@@ -358,12 +358,12 @@ describe("extractIssueWorkModeChanges", () => {
       workModeEvent({
         id: "evt-other-field",
         createdAt: "2026-03-31T12:02:00.000Z",
-        details: { workMode: "ask", _previous: { status: "todo" } },
+        details: { workMode: "ask", _previous: { status: "up_next" } },
       }),
       workModeEvent({
         id: "evt-status-only",
         createdAt: "2026-03-31T12:03:00.000Z",
-        details: { status: "done", _previous: { status: "in_progress" } },
+        details: { status: "complete", _previous: { status: "in_progress" } },
       }),
     ]);
 

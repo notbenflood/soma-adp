@@ -10,7 +10,7 @@ for (const cloudOrigin of ["https://my.paperclip.app", "https://my-staging.paper
       expect(companyResponse.ok()).toBe(true);
       const company = await companyResponse.json();
       const issueResponse = await request.post(`/api/companies/${company.id}/issues`, {
-        data: { title: "Return here after Cloud sign-in", status: "backlog" },
+        data: { title: "Return here after Cloud sign-in", status: "inbox" },
       });
       expect(issueResponse.ok()).toBe(true);
       const issue = await issueResponse.json();

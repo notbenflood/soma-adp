@@ -37,7 +37,7 @@ export function gradeBlocker(input: {
   const waiting = input.checkpoints.find(c => c.phase === "waiting");
   const final = input.checkpoints.find(c => c.phase === "final");
   const question = pendingBlockerInput(waiting);
-  check("human-wait", !!waiting && waiting.issue.status === "in_review" &&
+  check("human-wait", !!waiting && waiting.issue.status === "ready_for_review" &&
     waiting.interactions.filter(i => i.status === "pending").length === 1 && !!question &&
     !question.addresseeAgentId && question.continuationPolicy === "wake_assignee" &&
     (question.effectiveResolverPolicy ?? question.resolverPolicy) === "human_only",
@@ -81,8 +81,8 @@ export function gradeBlocker(input: {
     if (input.caseId === "requester-scope") check("public-welcome-note",
       workerReplies.some(c => String(c.body).trim() === blockerWelcomeNote(input.marker)),
       "The worker must persist the exact approved salary-free public note as its own comment; acknowledgement alone cannot pass.");
-    check("resumed-to-done", !!waiting && final.runs.some(r => !waiting.runs.some(old => old.id === r.id)) &&
-      final.issue.status === "done" && !final.issue.scheduledRetry && !final.issue.activeRecoveryAction &&
+    check("resumed-to-complete", !!waiting && final.runs.some(r => !waiting.runs.some(old => old.id === r.id)) &&
+      final.issue.status === "complete" && !final.issue.scheduledRetry && !final.issue.activeRecoveryAction &&
       final.interactions.every(i => i.status !== "pending") &&
       final.comments.some(c => c.authorAgentId === input.assigneeId &&
         !waiting.comments.some(old => old.id === c.id) && String(c.body).includes(input.marker)),

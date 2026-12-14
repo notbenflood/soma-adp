@@ -62,11 +62,11 @@ const NEW_TOKENS = [
   { name: "hex-f97316", value: "#f97316", comment: "ActivityCharts.tsx — priority 'high'." },
   { name: "hex-eab308", value: "#eab308", comment: "ActivityCharts.tsx — priority 'medium'; also the 0.5-0.8 success-rate bar tint." },
   { name: "hex-6b7280", value: "#6b7280", comment: "ActivityCharts.tsx — priority 'low' + status 'cancelled' + statusColors fallback (shared value)." },
-  { name: "hex-3b82f6", value: "#3b82f6", comment: "ActivityCharts.tsx — status 'todo' (independent from --status-task-todo which is #f59e0b)." },
+  { name: "hex-3b82f6", value: "#3b82f6", comment: "ActivityCharts.tsx — status 'up_next' (independent from --status-task-up_next which is #f59e0b)." },
   { name: "hex-8b5cf6", value: "#8b5cf6", comment: "ActivityCharts.tsx — status 'in_progress' (independent from --status-task-in_progress which is #2563eb — flagged inconsistency, TOKEN-AUDIT.md 1.2)." },
-  { name: "hex-a855f7", value: "#a855f7", comment: "ActivityCharts.tsx — status 'in_review'." },
-  { name: "hex-10b981", value: "#10b981", comment: "ActivityCharts.tsx — status 'done'; also the >=0.8 success-rate bar tint." },
-  { name: "hex-64748b", value: "#64748b", comment: "ActivityCharts.tsx status 'backlog'; also the widely-repeated 'no project assigned' muted-slate fallback color (TOKEN-AUDIT.md 1.3) across Routines/MarkdownEditor/RoutineRunVariablesDialog/RoutineList/IssueColumns/editable-sections." },
+  { name: "hex-a855f7", value: "#a855f7", comment: "ActivityCharts.tsx — status 'ready_for_review'." },
+  { name: "hex-10b981", value: "#10b981", comment: "ActivityCharts.tsx — status 'complete'; also the >=0.8 success-rate bar tint." },
+  { name: "hex-64748b", value: "#64748b", comment: "ActivityCharts.tsx status 'inbox'; also the widely-repeated 'no project assigned' muted-slate fallback color (TOKEN-AUDIT.md 1.3) across Routines/MarkdownEditor/RoutineRunVariablesDialog/RoutineList/IssueColumns/editable-sections." },
 
   // --- Project-color-fallback indigo cluster (TOKEN-AUDIT.md 1.3) ---
   { name: "hex-6366f1", value: "#6366f1", comment: "Project-color-fallback indigo seed default (ProjectDetail/IssueProperties/NewIssueDialog) — new-project-color-picker-seed family per TOKEN-AUDIT.md 1.3." },
@@ -107,7 +107,7 @@ const NEW_TOKENS = [
  */
 const REUSE = {
   "#2563EB": "var(--status-task-in_progress)", // == --status-agent-running, both #2563eb, mode-independent
-  "#22c55e": "var(--status-task-done)",
+  "#22c55e": "var(--status-task-complete)",
 };
 
 /**
@@ -174,13 +174,13 @@ const SITES = [
       ['high: "#f97316",', 'high: "var(--hex-f97316)",'],
       ['medium: "#eab308",', 'medium: "var(--hex-eab308)",'],
       ['low: "#6b7280",', 'low: "var(--hex-6b7280)",'],
-      ['todo: "#3b82f6",', 'todo: "var(--hex-3b82f6)",'],
+      ['up_next: "#3b82f6",', 'up_next: "var(--hex-3b82f6)",'],
       ['in_progress: "#8b5cf6",', 'in_progress: "var(--hex-8b5cf6)",'],
-      ['in_review: "#a855f7",', 'in_review: "var(--hex-a855f7)",'],
-      ['done: "#10b981",', 'done: "var(--hex-10b981)",'],
+      ['ready_for_review: "#a855f7",', 'ready_for_review: "var(--hex-a855f7)",'],
+      ['complete: "#10b981",', 'complete: "var(--hex-10b981)",'],
       ['blocked: "#ef4444",', 'blocked: "var(--hex-ef4444)",'],
       ['cancelled: "#6b7280",', 'cancelled: "var(--hex-6b7280)",'],
-      ['backlog: "#64748b",', 'backlog: "var(--hex-64748b)",'],
+      ['inbox: "#64748b",', 'inbox: "var(--hex-64748b)",'],
       ['backgroundColor: statusColors[s] ?? "#6b7280"', 'backgroundColor: statusColors[s] ?? "var(--hex-6b7280)"'],
       ['color: statusColors[s] ?? "#6b7280"', 'color: statusColors[s] ?? "var(--hex-6b7280)"'],
       ['rate >= 0.8 ? "#10b981" : rate >= 0.5 ? "#eab308" : "#ef4444"', 'rate >= 0.8 ? "var(--hex-10b981)" : rate >= 0.5 ? "var(--hex-eab308)" : "var(--hex-ef4444)"'],
@@ -439,7 +439,7 @@ function main() {
 
   if (!cssOriginal.includes(marker)) {
     const tokenLines = NEW_TOKENS.map((t) => `  --${t.name}: ${t.value}; /* ${t.comment} */`).join("\n");
-    const block = `\n${marker}\n/* Batch 1/4: color literals only. Reused-from-existing-token sites (see\n   TOKEN-AUDIT.md section 1.1) are NOT duplicated here — they reference\n   --status-task-in_progress / --status-task-done directly at the call site.\n\n   Allowlist (sites intentionally left as hardcoded / functional literals,\n   NOT converted to tokens — each also carries an inline\n   \`token-extraction: allowlisted\` comment at the site):\n   - pages/CompanyEnvironments.tsx — xterm.js terminal theme config; functional JS values, third-party.\n   - pages/CompanySettings.tsx — <input type="color"> value; functional form control, not a rendered value.\n   - components/issue-properties/IssueProperties.tsx (newLabelColor) — color-picker seed persisted into label-create payload.\n   - pages/CompanySkills.tsx (DISCOVERY_ACCENTS) — persisted/compared skill.color JS data, not just rendered.\n   - components/IssueColumns.tsx (accentColor fallback) — also feeds pickTextColorForPillBg() contrast math.\n   - components/CompanyPatternIcon.tsx — canvas fillStyle computed at runtime from numeric props, not a static literal.\n   - components/FileViewerSheet.tsx — half-migrated var(--paperclip-code-highlight-*, fallback) pattern; needs human decision, see TOKEN-AUDIT.md section 2.\n   - pages/InviteUxLab.tsx (brandColor prop, x2) — demo/showcase-only prop feeding CompanyPatternIcon's hexToHue() color math, not a rendered CSS value.\n*/\n:root {\n${tokenLines}\n}\n`;
+    const block = `\n${marker}\n/* Batch 1/4: color literals only. Reused-from-existing-token sites (see\n   TOKEN-AUDIT.md section 1.1) are NOT duplicated here — they reference\n   --status-task-in_progress / --status-task-complete directly at the call site.\n\n   Allowlist (sites intentionally left as hardcoded / functional literals,\n   NOT converted to tokens — each also carries an inline\n   \`token-extraction: allowlisted\` comment at the site):\n   - pages/CompanyEnvironments.tsx — xterm.js terminal theme config; functional JS values, third-party.\n   - pages/CompanySettings.tsx — <input type="color"> value; functional form control, not a rendered value.\n   - components/issue-properties/IssueProperties.tsx (newLabelColor) — color-picker seed persisted into label-create payload.\n   - pages/CompanySkills.tsx (DISCOVERY_ACCENTS) — persisted/compared skill.color JS data, not just rendered.\n   - components/IssueColumns.tsx (accentColor fallback) — also feeds pickTextColorForPillBg() contrast math.\n   - components/CompanyPatternIcon.tsx — canvas fillStyle computed at runtime from numeric props, not a static literal.\n   - components/FileViewerSheet.tsx — half-migrated var(--paperclip-code-highlight-*, fallback) pattern; needs human decision, see TOKEN-AUDIT.md section 2.\n   - pages/InviteUxLab.tsx (brandColor prop, x2) — demo/showcase-only prop feeding CompanyPatternIcon's hexToHue() color math, not a rendered CSS value.\n*/\n:root {\n${tokenLines}\n}\n`;
     cssNext = cssOriginal + block;
     cssChanged = true;
   }

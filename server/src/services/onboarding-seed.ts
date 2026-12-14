@@ -299,7 +299,7 @@ export function onboardingSeedService(db: Db) {
           ...(agentId ? { assigneeAgentId: agentId } : {}),
           projectId,
           ...(goalId ? { goalId } : {}),
-          status: "todo",
+          status: "up_next",
           idempotencyKey: `onboarding-seed:${companyId}`,
         });
         issueId = created.id;

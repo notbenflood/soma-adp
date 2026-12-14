@@ -334,7 +334,7 @@ export async function runEverydayFlow(input: Input) {
       accept: (state) =>
         state.issues.length > 0 &&
         state.issues.every(
-          (i) => i.status === "done" && i.queuedComments.entries.length === 0,
+          (i) => i.status === "complete" && i.queuedComments.entries.length === 0,
         ) &&
         storyRepliesConsumed(state.runs, submittedCommentIds) &&
         state.runs.length > 0 &&
@@ -374,7 +374,7 @@ export async function runEverydayFlow(input: Input) {
         if (
           state.issues.some(
             (i) =>
-              i.status === "in_review" &&
+              i.status === "ready_for_review" &&
               storyHasPendingHumanInteraction(i, observableAgentIds(state)),
           )
         )
@@ -405,11 +405,11 @@ export async function runEverydayFlow(input: Input) {
     await openParent();
     await expect(
       page.getByTestId("issue-detail-header").getByRole("button", {
-        name: "Change status (current: Done)",
+        name: "Change status (current: Complete)",
         exact: true,
       }),
     ).toBeVisible();
-    note("all-tasks-done");
+    note("all-tasks-complete");
   }
   async function downloadDelegated(
     mode: "base" | "separator" | "max-length",
@@ -783,8 +783,8 @@ export async function runEverydayFlow(input: Input) {
             Boolean(parentRun && storyRunReportsDependencyBlock(parentRun));
           return Boolean(
               parentIssue &&
-              ["blocked", "done"].includes(parentIssue.status) &&
-              ["in_review", "done"].includes(String(child?.status)) &&
+              ["blocked", "complete"].includes(parentIssue.status) &&
+              ["ready_for_review", "complete"].includes(String(child?.status)) &&
               interaction &&
               parentBlockedEvidence &&
               parentRun &&
@@ -969,7 +969,7 @@ export async function runEverydayFlow(input: Input) {
           if (failure) throw new Error(`Stopped waiting for external-provider choice: agent failed before selection: ${failure.error ?? failure.status}`);
           const rows = await api.get<Row[]>(`/api/issues/${parent!.id}/interactions`);
           const issue = await api.get<StoryIssue>(`/api/issues/${parent!.id}`);
-          if (!rows.some(row=>row.status==="pending") && ["done", "blocked", "cancelled"].includes(issue.status)) throw new Error(`Stopped waiting for external-provider choice: task reached ${issue.status} without asking the user`);
+          if (!rows.some(row=>row.status==="pending") && ["complete", "blocked", "cancelled"].includes(issue.status)) throw new Error(`Stopped waiting for external-provider choice: task reached ${issue.status} without asking the user`);
           return rows;
         },
         accept: rows => rows.some(row=>row.status==="pending"),
@@ -1002,7 +1002,7 @@ export async function runEverydayFlow(input: Input) {
           accept: state => state.rows.some(row => row.id !== decisionId && row.status === "pending"),
           reject: state => state.calls > 0 ? "Provider ran before tool-access approval"
             : state.runs.some(run => ["failed", "timed_out"].includes(run.status)) ? "Agent failed before tool-access approval"
-            : ["done", "blocked", "cancelled"].includes(state.issue.status) ? "Task ended without the required access request" : undefined,
+            : ["complete", "blocked", "cancelled"].includes(state.issue.status) ? "Task ended without the required access request" : undefined,
         });
         const card = requireProviderAccessCard({ rows: rows.rows as any, decisionId: decisionId!, connectionId: aggregatorFixture!.connectionId,
           agentId: fixtures.agent.id, catalogEntryIds: aggregatorFixture!.catalogEntryIds, calls: rows.calls });
@@ -1040,7 +1040,7 @@ export async function runEverydayFlow(input: Input) {
         reject: (state) =>
           state.calls > 0
             ? `The provider received ${state.calls} call(s) before approval.`
-            : ["done", "blocked", "cancelled"].includes(state.issue.status)
+            : ["complete", "blocked", "cancelled"].includes(state.issue.status)
               ? `Task reached ${state.issue.status} without requesting the expected decision.`
               : undefined,
       });
@@ -1440,8 +1440,8 @@ export async function runEverydayFlow(input: Input) {
       );
       check(
         "agent-review-child-completed",
-        child?.status === "done" && interaction?.status === "accepted",
-        "The named agent review is accepted and the child reaches Done.",
+        child?.status === "complete" && interaction?.status === "accepted",
+        "The named agent review is accepted and the child reaches Complete.",
       );
       check(
         "agent-review-assignee-preserved",
@@ -1459,7 +1459,7 @@ export async function runEverydayFlow(input: Input) {
       );
       check(
         "agent-review-parent-resumed",
-        parent?.status === "done" &&
+        parent?.status === "complete" &&
           Boolean(parentContinuationRun) &&
           Boolean(
             parentContinuationRun?.finishedAt &&

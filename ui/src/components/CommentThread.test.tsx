@@ -280,7 +280,7 @@ describe("CommentThread", () => {
         <MemoryRouter>
           <CommentThread
             comments={[]}
-            issueStatus="done"
+            issueStatus="complete"
             currentAssigneeValue="agent:agent-1"
             onAdd={onAdd}
           />

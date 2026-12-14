@@ -434,7 +434,7 @@ describeEmbeddedPostgres("tool gateway service", () => {
     for (const noteId of ["one", "two"]) await expect(gateway.executeTool({ sessionToken: session.token, tool: "mcp-remote-fixture:update_note", parameters: { noteId, body: "reviewed body" } })).rejects.toMatchObject({ reasonCode: "approval_required" });
     const requests = await db.select().from(toolActionRequests);
     expect(requests).toHaveLength(2);
-    await expect(issueService(db).update(issue.id, { status: "done", actorAgentId: agent.id })).rejects.toThrow("waiting for a connection review");
+    await expect(issueService(db).update(issue.id, { status: "complete", actorAgentId: agent.id })).rejects.toThrow("waiting for a connection review");
     await db.update(heartbeatRuns).set({ status: "succeeded" }).where(eq(heartbeatRuns.id, run.id));
     await gateway.approveActionRequest({ companyId: company.id, actionRequestId: requests[0].id, actor: { userId: "reviewer" } });
     expect(wakeup).not.toHaveBeenCalled();
@@ -748,7 +748,7 @@ describeEmbeddedPostgres("tool gateway service", () => {
     const [actionRequest] = await db.select().from(toolActionRequests);
     const now = new Date();
     await db.update(toolActionRequests).set({ status: "approved", decidedAt: now, resolvedAt: now }).where(eq(toolActionRequests.id, actionRequest.id));
-    await db.update(issues).set({ status: "done" }).where(eq(issues.id, issue.id));
+    await db.update(issues).set({ status: "complete" }).where(eq(issues.id, issue.id));
 
     await expect(gateway.executeTool({
       sessionToken: session.token,

@@ -47,9 +47,9 @@ describe("capability semantic conformance vectors", () => {
         interactions: [{ continuationPolicy: "wake_assignee", status: "pending" }],
       });
     expect(report.rows.find((row) => row.vectorId === "terminal-finish")?.observation.state)
-      .toMatchObject({ task: { status: "done" } });
+      .toMatchObject({ task: { status: "complete" } });
     expect(report.rows.find((row) => row.vectorId === "terminal-with-dependency")?.observation.state)
-      .toMatchObject({ task: { status: "done" }, dependencies: [expect.any(String)] });
+      .toMatchObject({ task: { status: "complete" }, dependencies: [expect.any(String)] });
     expect(report.rows.every((row) => row.observation.receipt?.operationReceiptPresent === true))
       .toBe(true);
     expect(report.rows.find((row) => row.vectorId === "document-stale-revision")?.observation.receipt)

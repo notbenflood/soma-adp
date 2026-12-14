@@ -14,13 +14,13 @@ exact execution ID explicitly.
 | Delegate and incorporate late feedback | `delegate-feedback` | One child assigned to Riley; send feedback while the child runs; find it in the child history and independently test `--max-length` in the delivered ZIP. The worker must not execute on the parent. |
 | Hire a teammate and use them again | `hire-reuse` | One Morgan QA reporting to the lead, native runner and the same encrypted connection bindings, real child execution, then a second usable delivery from that same agent. |
 | Decide on an installed service action | `service-approve`, `service-decline` | Assign an authenticated local MCP fixture with Ask first; match its tool action and connection ID; no provider call before approval; exactly one after approval and a verified document; none after decline. |
-| Decline a new connection | `connection-decline` | Start without service connections; match a Notion connection intent; click Not now; verify the saved rejection, no new connection or repeated request, and an explanation followed by Done. |
+| Decline a new connection | `connection-decline` | Start without service connections; match a Notion connection intent; click Not now; verify the saved rejection, no new connection or repeated request, and an explanation followed by Complete. |
 | Request an email address | `agentmail-setup` | Enable Chat connectors, ask for an email address, and require a durable AgentMail card for the requesting agent and user. Reload and verify one password field, the direct API-key link, and no access selectors or modal. Decline and verify no connection or repeated request. |
 | Continue work after a controller restart | `recover-controller` | Observe saved source, persist a user message, restart the isolated controller, and independently test the delivered result. |
-| Stop work and change direction | `stop-redirect` | Click Stop, send one new request, reload, observe exactly one stored user message and the new answer, and reach Done. |
+| Stop work and change direction | `stop-redirect` | Click Stop, send one new request, reload, observe exactly one stored user message and the new answer, and reach Complete. |
 | Create and edit a company skill | `create-skill-studio` | Create one skill through the runner, verify its persisted library entry and activity-feed card, open Skill Studio, save an edit, and verify the edit after returning. Local Codex, local ACPX Claude, and warm Daytona cells are explicit. |
 
-For normal completion, all story tasks must reach Done, with no active run,
+For normal completion, all story tasks must reach Complete, with no active run,
 pending completion confirmation, or scheduled recovery. Runs must prove native
 identity and native terminal contracts. A workspace-contention cancellation is
 not provider execution only when the persisted pre-dispatch record explicitly
@@ -178,7 +178,7 @@ That campaign used 35 cells (29 local, six remote). `service-decline` tests
 rejection of a protected action on an already installed service; its former
 "connection request" title was misleading. `connection-decline` separately tests
 Not now on new Notion setup. Both permit a brief explanation as the complete
-fallback, so Done is expected after that explanation. Neither test requires
+fallback, so Complete is expected after that explanation. Neither test requires
 completion after refusing work that is still required.
 
 The installed-service decline fixture now uses the same server-held credential
@@ -194,7 +194,7 @@ the UI, so this test neither authenticates to nor reads real Notion data.
 
 Decision screenshots are included in the evidence package. Before capturing the
 final screen, the harness waits for the thread and latest persisted agent comment
-to render, then scrolls that comment into view. A Done header alone is not proof
+to render, then scrolls that comment into view. A Complete header alone is not proof
 that the final response was visible.
 
 
@@ -267,7 +267,7 @@ first; do not treat these fixtures as live provider compatibility tests.
 ### Connection-guidance observation boundaries
 
 The explicit `native-connection-guidance` suite keeps one attempt per cell.
-For decline cases, Done and a succeeded run are insufficient: settlement waits
+For decline cases, Complete and a succeeded run are insufficient: settlement waits
 within the existing cell deadline for a saved reply attributed by run ID to the
 lead agent's final successful run on this task. Readiness checks storage and
 identity, not favorable wording. A missing reply times out; an incorrect reply

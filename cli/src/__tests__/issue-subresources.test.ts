@@ -62,6 +62,21 @@ describe("issue subresource commands", () => {
     ]);
   });
 
+  it("prints Soma task status labels in human output and retains API codes in JSON", async () => {
+    const task = { id: ISSUE_ID, identifier: "VAR-1", title: "Review", status: "up_next" };
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => Promise.resolve(jsonResponse([task])))
+      .mockImplementation(() => Promise.resolve(jsonResponse(task)));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await run(["issue", "list", "--company-id", COMPANY_ID]);
+    expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining("Up Next"));
+    await run(["issue", "get", ISSUE_ID]);
+    expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining('"status": "Up Next"'));
+    await run(["issue", "get", ISSUE_ID, "--json"]);
+    expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining('"status": "up_next"'));
+  });
+
   it("binds explicit uploaded attachments when adding a comment", async () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse()));
     vi.stubGlobal("fetch", fetchMock);
@@ -100,7 +115,7 @@ describe("issue subresource commands", () => {
     await run([
       "issue", "recovery:resolve", ISSUE_ID,
       "--outcome", "restored",
-      "--source-issue-status", "todo",
+      "--source-issue-status", "up_next",
       "--action-id", APPROVAL_ID,
     ]);
 

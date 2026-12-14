@@ -36,7 +36,7 @@ describe("extract-search query validation", () => {
       contains: "github.com/paperclipai/paperclip/pull",
       kind: "url",
       scope: "comments",
-      status: "in_progress,in_review",
+      status: "in_progress,ready_for_review",
       limit: "200",
       offset: "5000",
       matchesPerIssue: "200",
@@ -45,7 +45,7 @@ describe("extract-search query validation", () => {
 
     expect(parsed.kind).toBe("url");
     expect(parsed.scope).toBe("comments");
-    expect(parsed.status).toEqual(["in_progress", "in_review"]);
+    expect(parsed.status).toEqual(["in_progress", "ready_for_review"]);
     expect(parsed.matchesPerIssue).toBe(COMPANY_SEARCH_EXTRACT_MAX_MATCHES_PER_ISSUE);
     expect(() => companySearchExtractQuerySchema.parse({ contains: ".*", kind: "regex" })).toThrow();
     expect(() => companySearchExtractQuerySchema.parse({ contains: "x" })).toThrow();
@@ -196,26 +196,26 @@ describeEmbeddedPostgres("companySearchExtractService", () => {
     const recentId = await createIssue(companyId, {
       identifier: "EXT-RECENT",
       description: "needle",
-      status: "in_review",
+      status: "ready_for_review",
       updatedAt: new Date(now - 24 * 60 * 60 * 1000),
     });
     await createIssue(companyId, {
       identifier: "EXT-OLD",
       description: "needle",
-      status: "in_review",
+      status: "ready_for_review",
       updatedAt: new Date(now - 60 * 24 * 60 * 60 * 1000),
     });
     await createIssue(companyId, {
       identifier: "EXT-DONE",
       description: "needle",
-      status: "done",
+      status: "complete",
       updatedAt: new Date(now - 24 * 60 * 60 * 1000),
     });
 
     const result = await svc.extract(companyId, companySearchExtractQuerySchema.parse({
       contains: "needle",
       updatedWithin: "30d",
-      status: "in_review",
+      status: "ready_for_review",
     }));
 
     expect(result.results.map((row) => row.issueId)).toEqual([recentId]);

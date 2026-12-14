@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { issueStatusLabel } from "@soma-adp/shared";
 import { useHostLocation, useHostNavigation, useTaskNavigation, type NavigationMenuItem } from "@soma-adp/plugin-sdk/ui";
 import { sortProjectTasks, taskSignals, taskDot, type Task } from "./tree.js";
 
@@ -85,15 +86,11 @@ function activityAge(value: Date | string): string {
   if (elapsed < 2592000) return `${Math.floor(elapsed / 604800)}w`;
   return `${Math.floor(elapsed / 2592000)}mo`;
 }
-function sidebarStatusLabel(task: Task) {
-  return task.status === "done" ? "Ready for Review" : task.status.replaceAll("_", " ");
-}
 function Signals({ task, renderGlyph }: { task: Task; renderGlyph?: ReturnType<typeof useTaskNavigation>["taskStatusGlyph"] }) {
   const signals = taskSignals(task);
-  const detail = [`Task: ${sidebarStatusLabel(task)}`, signals.execution ? `Execution: ${signals.execution}` : null, signals.attention.length ? `Waiting for ${signals.attention.join(", ")}` : null, signals.failed ? "Execution failed" : null].filter(Boolean).join(" · ");
-  const displayTask = task.status === "done" ? { ...task, status: "in_review" as const } : task;
-  if (renderGlyph) return renderGlyph(displayTask, detail);
-  const dot = taskDot(displayTask);
+  const detail = [`Task: ${issueStatusLabel(task.status)}`, signals.execution ? `Execution: ${signals.execution}` : null, signals.attention.length ? `Waiting for ${signals.attention.join(", ")}` : null, signals.failed ? "Execution failed" : null].filter(Boolean).join(" · ");
+  if (renderGlyph) return renderGlyph(task, detail);
+  const dot = taskDot(task);
   return <span className="pct-status-dot" data-task-status={dot.state} role="img" aria-label={detail} title={detail} style={{ backgroundColor: dot.color }} />;
 }
 
@@ -308,7 +305,7 @@ function Navigation({ model, navigation, pathname, storageKey }: { model: Return
           const index = first + offset, project = row.kind === "project", key = project ? groupKey : row.id, open = expanded.has(key), active = project ? !!row.project && selectedProject?.id === row.id : selected?.id === row.id;
           const element = <div key={key} data-tree-index={index} data-item-actions role="treeitem" tabIndex={index === focusIndex ? 0 : -1} aria-level={project ? 1 : 2} aria-expanded={project ? open : undefined} aria-selected={active} className="pct-row transition-colors text-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" style={{ position: "absolute", top: (index - group.start) * rowStride, left: 0, right: 0 }} onClick={event => { if (!project || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (event.target as Element).closest("button,input,select,[role=menuitem]")) return; event.preventDefault(); toggleProject(key); }} onFocus={event => { if (event.target === event.currentTarget) { lastFocusedIndex.current = index; setFocusedId(row.id); } }} onKeyDown={event => keyboard(event, index)}>
 
-            <a draggable={project ? false : undefined} {...(project ? { href: navigation.resolveHref(row.project ? `/projects/${row.id}` : "/issues") } : navigation.linkProps(`/issues/${row.task.identifier ?? row.id}`))} tabIndex={-1} title={project ? row.name : `${row.task.identifier ?? ""} ${row.task.title}\n${sidebarStatusLabel(row.task)} · ${model.assignees[row.task.assigneeAgentId ?? row.task.assigneeUserId ?? ""] ?? (row.task.assigneeUserId ? "Assigned person" : row.task.assigneeAgentId ? "Assigned agent" : "Unassigned")}\nUpdated ${row.task.updatedAt}`}>
+            <a draggable={project ? false : undefined} {...(project ? { href: navigation.resolveHref(row.project ? `/projects/${row.id}` : "/issues") } : navigation.linkProps(`/issues/${row.task.identifier ?? row.id}`))} tabIndex={-1} title={project ? row.name : `${row.task.identifier ?? ""} ${row.task.title}\n${issueStatusLabel(row.task.status)} · ${model.assignees[row.task.assigneeAgentId ?? row.task.assigneeUserId ?? ""] ?? (row.task.assigneeUserId ? "Assigned person" : row.task.assigneeAgentId ? "Assigned agent" : "Unassigned")}\nUpdated ${row.task.updatedAt}`}>
               <span className="pct-title">
                 <span className="pct-row-icon">
                   {project ? (

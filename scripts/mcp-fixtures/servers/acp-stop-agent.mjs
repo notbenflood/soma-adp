@@ -38,7 +38,7 @@ async function request(message) {
             const response = await fetch(`${base}/api/issues/${process.env.PAPERCLIP_TASK_ID}`, {
               method: 'PATCH',
               headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.PAPERCLIP_API_KEY}`, 'X-Paperclip-Run-Id': process.env.PAPERCLIP_RUN_ID },
-              body: JSON.stringify({ status: 'done' }),
+              body: JSON.stringify({ status: 'complete' }),
             });
             if (!response.ok) throw new Error(`Task completion failed: ${response.status} ${await response.text()}`);
           }

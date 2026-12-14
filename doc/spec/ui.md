@@ -255,7 +255,7 @@ The issue list is the default view when clicking "Issues" in the sidebar.
 ```
 
 **Top toolbar:**
-- **Status tabs:** `All Issues`, `Active` (todo + in_progress + in_review + blocked), `Backlog`. Each tab shows a status icon and count. Active tab is filled, others outlined.
+- **Status tabs:** `All Issues`, `Active` (Up Next, In Progress, Ready for Review, and Blocked), `Inbox`. Each tab shows a status icon and count. Active tab is filled, others outlined.
 - **Settings gear:** Configure issue display defaults, custom fields.
 - **Filter button:** Opens a filter bar below the toolbar.
 - **Display dropdown:** Toggle between grouping modes (by status, by priority, by assignee, by project, none) and layout modes (list, board/kanban).
@@ -826,7 +826,7 @@ Items are grouped by category, with the most actionable items first:
 
 **Alerts.** Agent errors (failed heartbeats, error status) and budget alerts (agents or company approaching 80% or 100% limits). Each links to the relevant agent or cost page.
 
-**Stale work.** Tasks in `in_progress` or `todo` with no activity (no comments, no status changes) beyond a configurable threshold (default: 24h). Each shows issue key, title, and time since last activity. Clicking navigates to the issue.
+**Stale work.** Tasks in `in_progress` or `up_next` with no activity (no comments, no status changes) beyond a configurable threshold (default: 24h). Each shows issue key, title, and time since last activity. Clicking navigates to the issue.
 
 ### 14.3 Inbox Behavior
 

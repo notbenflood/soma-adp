@@ -28,7 +28,7 @@ export function shouldWakeAssigneeForIssueComment(input: {
   }
   return (
     input.reopened ||
-    (input.humanFollowUpOnDoneIssue === true && input.currentStatus === "done" && !sourceRunId) ||
-    (input.currentStatus !== "done" && input.currentStatus !== "cancelled")
+    (input.humanFollowUpOnDoneIssue === true && input.currentStatus === "complete" && !sourceRunId) ||
+    (input.currentStatus !== "complete" && input.currentStatus !== "cancelled")
   );
 }

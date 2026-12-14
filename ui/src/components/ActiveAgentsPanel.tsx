@@ -7,6 +7,7 @@ import { heartbeatsApi, type LiveRunForIssue } from "../api/heartbeats";
 import type { TranscriptEntry } from "../adapters";
 import { issuesApi } from "../api/issues";
 import { queryKeys } from "../lib/queryKeys";
+import { issueStatusLabel } from "../lib/issue-status";
 import { cn, relativeTime } from "../lib/utils";
 import { Clock3 } from "lucide-react";
 import { StatusGlyph } from "./StatusGlyph";
@@ -192,7 +193,7 @@ export const AgentRunCard = memo(function AgentRunCard({
   const timestamp = run.finishedAt
     ? `Finished ${relativeTime(run.finishedAt)}`
     : run.startedAt ? `Started ${relativeTime(run.startedAt)}` : `Queued ${relativeTime(run.createdAt)}`;
-  const taskStatus = issue?.status === "in_review" && issue.externalConversationState === "waiting" ? "idle" : issue?.status ?? "backlog";
+  const taskStatus = issue?.status === "ready_for_review" && issue.externalConversationState === "waiting" ? "idle" : issue?.status ?? "inbox";
   const taskTitle = issue?.title ?? (issueLoadFailed ? "Task unavailable" : "Loading task…");
 
   return (
@@ -226,7 +227,7 @@ export const AgentRunCard = memo(function AgentRunCard({
                   status={taskStatus}
                   size="md"
                   className="self-center"
-                  title={issue ? `Task ${taskStatus.replace(/_/g, " ")}` : undefined}
+                  title={issue ? `Task ${issueStatusLabel(taskStatus)}` : undefined}
                 />
                 <span className="truncate">{taskTitle}</span>
               </span>

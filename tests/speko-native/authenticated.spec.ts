@@ -31,7 +31,7 @@ test("E03/E14: real signed-in callers cannot substitute companies, private tasks
     const endpoint = await request(memberContext.request, "POST", `/companies/${company.id}/chat-endpoints`, { provider: "speko", assignedAgentId: agent.id });
     const configured = await request(memberContext.request, "POST", `/chat-endpoints/${endpoint.id}/setup`, { action: "configure", credentials: { apiKey: "fixture-speko-key", agentId: "agent_member", signingSecret: `whsec_${randomBytes(32).toString("base64")}` } });
     expect(configured.setup.step).toBe("test");
-    const privateTask = await request(page.request, "POST", `/companies/${company.id}/issues`, { title: "Private task", status: "backlog", assigneeAgentId: agent.id, visibility: "private" });
+    const privateTask = await request(page.request, "POST", `/companies/${company.id}/issues`, { title: "Private task", status: "inbox", assigneeAgentId: agent.id, visibility: "private" });
     const start = (api: APIRequestContext, companyId = company.id, issueId?: string) => api.post(`${origin}/api/companies/${companyId}/voice-sessions`, { headers: { Origin: origin }, data: { endpointId: endpoint.id, ...(issueId ? { issueId } : {}), idempotencyKey: randomUUID() } });
     expect([401, 403]).toContain((await start(anonymousContext.request)).status());
     expect((await start(outsiderContext.request)).status()).toBe(403);

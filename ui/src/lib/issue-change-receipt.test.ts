@@ -33,6 +33,7 @@ describe("formatIssueChangeValue", () => {
 
   it("humanizes enum-ish values", () => {
     expect(formatIssueChangeValue("in_progress")).toBe("in progress");
+    expect(formatIssueChangeValue("up_next", { field: "status" })).toBe("Up Next");
     expect(formatIssueChangeValue("high")).toBe("high");
   });
 
@@ -91,7 +92,7 @@ describe("readIssueChangeReceipt", () => {
   it("turns a change receipt into sorted display rows", () => {
     const rows = readIssueChangeReceipt({
       changes: {
-        status: { from: "todo", to: "in_progress" },
+        status: { from: "up_next", to: "in_progress" },
         priority: { from: "medium", to: "high" },
       },
     });
@@ -99,8 +100,8 @@ describe("readIssueChangeReceipt", () => {
     expect(rows.map((row) => row.label)).toEqual(["Priority", "Status"]);
     expect(rows[1]).toMatchObject({
       field: "status",
-      from: "todo",
-      to: "in progress",
+      from: "Up Next",
+      to: "In Progress",
       truncated: false,
     });
   });
@@ -117,13 +118,13 @@ describe("readIssueChangeReceipt", () => {
     expect(readIssueChangeReceipt(undefined)).toEqual([]);
     expect(readIssueChangeReceipt({})).toEqual([]);
     // Older activity rows carried no `changes` key at all.
-    expect(readIssueChangeReceipt({ status: "done" })).toEqual([]);
+    expect(readIssueChangeReceipt({ status: "complete" })).toEqual([]);
   });
 
   it("ignores malformed change entries instead of throwing", () => {
     const rows = readIssueChangeReceipt({
       changes: {
-        status: { from: "todo", to: "done" },
+        status: { from: "up_next", to: "complete" },
         bogus: "not-an-entry",
         alsoBogus: { from: "only-from" },
       },

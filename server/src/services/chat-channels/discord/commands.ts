@@ -503,7 +503,7 @@ export function createDiscordCommands(db: Db, options: DiscordCommandsOptions) {
             issue &&
             ["active", "waiting"].includes(conversation.state) &&
             (invocation.sourceKind !== "direct_message" ||
-              !["done", "cancelled"].includes(issue.status));
+              !["complete", "cancelled"].includes(issue.status));
           let content: string;
           let publicationId: string | null = null;
           if (invocation.command === "status") {

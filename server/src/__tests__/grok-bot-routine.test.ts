@@ -136,7 +136,7 @@ describe("durable Grok routine qualification", () => {
     await db.update(grokBotRoutines).set({ recoveryRequiredAt: new Date(), recoveryReason: "work_session" })
       .where(eq(grokBotRoutines.bindingId, f.pairing.bindingId));
     const [task] = await db.insert(issues).values({ companyId: f.company.id, title: "Wait for Grok inspection",
-      status: "todo", assigneeAgentId: f.agent.id, responsibleUserId: f.principal.grant.userId }).returning();
+      status: "up_next", assigneeAgentId: f.agent.id, responsibleUserId: f.principal.grant.userId }).returning();
     const runtime = environmentRuntimeService(db);
     const acquire = vi.spyOn(runtime, "acquireRunLease").mockRejectedValue(new Error("Unexpected provider allocation"));
     const heartbeat = heartbeatService(db, { environmentRuntime: runtime });
@@ -154,7 +154,7 @@ describe("durable Grok routine qualification", () => {
       expect(await db.select().from(grokBotDispatches).where(eq(grokBotDispatches.bindingId, f.pairing.bindingId)))
         .toEqual([expect.objectContaining({ id: row.id, status: "acknowledged" })]);
       expect(acquire).not.toHaveBeenCalled();
-      expect((await db.select().from(issues).where(eq(issues.id, task.id)))[0].status).toBe("todo");
+      expect((await db.select().from(issues).where(eq(issues.id, task.id)))[0].status).toBe("up_next");
     } finally {
       await db.update(agents).set({ status: "paused" }).where(eq(agents.id, f.agent.id));
       await heartbeat.drainActiveRunExecutions();
@@ -194,8 +194,8 @@ describe("durable Grok routine qualification", () => {
     const reader = randomUUID();
     await db.insert(authUsers).values({ id: reader, name: "Reader", email: `${reader}@example.test`, createdAt: new Date(), updatedAt: new Date() });
     await db.insert(companyMemberships).values({ companyId: f.company.id, principalType: "user", principalId: reader, membershipRole: "member", status: "active" });
-    const [privateTask] = await db.insert(issues).values({ companyId: f.company.id, title: "Private strategy", visibility: "private", createdByUserId: f.principal.grant.userId, assigneeAgentId: f.agent.id, status: "todo" }).returning();
-    await db.insert(issues).values({ companyId: f.company.id, title: "Visible task", assigneeAgentId: f.agent.id, status: "todo" });
+    const [privateTask] = await db.insert(issues).values({ companyId: f.company.id, title: "Private strategy", visibility: "private", createdByUserId: f.principal.grant.userId, assigneeAgentId: f.agent.id, status: "up_next" }).returning();
+    await db.insert(issues).values({ companyId: f.company.id, title: "Visible task", assigneeAgentId: f.agent.id, status: "up_next" });
     const [run] = await db.insert(heartbeatRuns).values({ companyId: f.company.id, agentId: f.agent.id, status: "running", invocationSource: "assignment", triggerDetail: "system", nativeIssueId: privateTask!.id }).returning();
     await db.insert(dotRunnerAssignments).values({ companyId: f.company.id, agentId: f.agent.id, bindingId: f.pairing.bindingId, bindingGeneration: 1,
       runId: run!.id, normalizedSessionId: randomUUID(), turnId: randomUUID(), controllerGeneration: 1, catalogDigest: "fixture", projection: {},

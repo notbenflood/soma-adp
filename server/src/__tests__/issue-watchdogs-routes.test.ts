@@ -174,7 +174,7 @@ describeEmbeddedPostgres("issue watchdog routes", () => {
       id,
       companyId,
       title: overrides.title ?? "Watched task",
-      status: overrides.status ?? "todo",
+      status: overrides.status ?? "up_next",
       priority: overrides.priority ?? "medium",
       identifier: overrides.identifier,
       issueNumber: overrides.issueNumber,

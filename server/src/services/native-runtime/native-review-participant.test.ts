@@ -12,7 +12,7 @@ function facts(overrides: object = {}): NativeReviewAssignmentFacts {
     companyId: "11111111-1111-4111-8111-111111111111",
     issueId: "33333333-3333-4333-8333-333333333333",
     agentId: "55555555-5555-4555-8555-555555555555",
-    issueStatus: "in_review",
+    issueStatus: "ready_for_review",
     issueStatusVersion: 3,
     issueLastStatusDecisionId: ids.nativeReviewDecisionId,
     issueAssigneeAgentId: "worker-1",
@@ -60,7 +60,7 @@ describe("native review participant", () => {
   });
 
   it("allows only the run that resolved the review to finish a resolved card", () => {
-    const base = facts({ interaction: { ...facts().interaction, status: "accepted", resolvedByAgentId: "55555555-5555-4555-8555-555555555555", resolvedByRunId: "review-run" }, issueStatus: "done" });
+    const base = facts({ interaction: { ...facts().interaction, status: "accepted", resolvedByAgentId: "55555555-5555-4555-8555-555555555555", resolvedByRunId: "review-run" }, issueStatus: "complete" });
     expect(validateNativeReviewAssignmentFacts({ ...base, allowResolvedByRunId: "other-run" })).toBe(false);
     expect(validateNativeReviewAssignmentFacts({ ...base, allowResolvedByRunId: "review-run" })).toBe(true);
   });

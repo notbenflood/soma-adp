@@ -28,7 +28,7 @@ interface StalledReviewActionsProps {
 }
 
 const ACTION_PAST_TENSE: Record<StalledReviewDecisionAction, string> = {
-  approve: "Review approved — issue marked done.",
+  approve: "Review approved. Task marked Complete.",
   request_changes: "Changes requested — issue returned to the assignee.",
   send_back: "Sent back to work — issue returned to the assignee.",
 };
@@ -39,8 +39,8 @@ const ACTION_PAST_TENSE: Record<StalledReviewDecisionAction, string> = {
  * §4.4). The issue review panel submits these through the stalled-review endpoint.
  *
  * `request_changes` requires a note (mirrors `stalledReviewDecisionSchema`);
- * `approve` and `send_back` take the note optionally. Approve → `done`; the
- * other two → `todo` and dispatch the assignee a resume wake carrying the note.
+ * `approve` and `send_back` take the note optionally. Approve → `complete`; the
+ * other two → `up_next` and dispatch the assignee a resume wake carrying the note.
  */
 export function StalledReviewActions({
   issueId,

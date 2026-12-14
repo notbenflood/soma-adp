@@ -73,9 +73,9 @@ describe("durable parent-relative issue numbering", () => {
     const importedChild = randomUUID();
     const importedGrandchild = randomUUID();
     await service.importIssues(companyId, [
-      { id: importedRoot, title: "Imported root", status: "todo", priority: "medium" },
-      { id: importedChild, parentId: importedRoot, title: "Imported child", status: "todo", priority: "medium" },
-      { id: importedGrandchild, parentId: importedChild, title: "Imported grandchild", status: "todo", priority: "medium" },
+      { id: importedRoot, title: "Imported root", status: "up_next", priority: "medium" },
+      { id: importedChild, parentId: importedRoot, title: "Imported child", status: "up_next", priority: "medium" },
+      { id: importedGrandchild, parentId: importedChild, title: "Imported grandchild", status: "up_next", priority: "medium" },
     ]);
     const rows = await db.select().from(issues).where(eq(issues.companyId, companyId));
     const imported = rows.find((row) => row.id === importedRoot)!;
@@ -102,9 +102,9 @@ describe("durable parent-relative issue numbering", () => {
       importedRoots.push(rootId);
       importedNested.set(nestedId, rootId);
       return service.importIssues(companyId, [
-        { id: rootId, title: `Concurrent imported root ${rootId}`, status: "todo", priority: "medium" },
-        { id: nestedId, parentId: rootId, title: `Concurrent imported nested ${nestedId}`, status: "todo", priority: "medium" },
-        { id: siblingId, parentId: root.id, title: `Concurrent imported sibling ${siblingId}`, status: "todo", priority: "medium" },
+        { id: rootId, title: `Concurrent imported root ${rootId}`, status: "up_next", priority: "medium" },
+        { id: nestedId, parentId: rootId, title: `Concurrent imported nested ${nestedId}`, status: "up_next", priority: "medium" },
+        { id: siblingId, parentId: root.id, title: `Concurrent imported sibling ${siblingId}`, status: "up_next", priority: "medium" },
       ]);
     });
     const normalChildren = Array.from({ length: 8 }, () => service.create(companyId, {

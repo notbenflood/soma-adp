@@ -168,7 +168,7 @@ describeEmbeddedPostgres("activity service", () => {
         id: privateIssueId,
         companyId,
         title: "Confidential activity",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         visibility: "private",
         privacyRootIssueId: privateIssueId,
@@ -178,7 +178,7 @@ describeEmbeddedPostgres("activity service", () => {
         id: openIssueId,
         companyId,
         title: "Open activity",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       },
     ]);
@@ -239,7 +239,7 @@ describeEmbeddedPostgres("activity service", () => {
       id: issueId,
       companyId,
       title: "Summarize a completed run",
-      status: "done",
+      status: "complete",
       priority: "medium",
       assigneeAgentId: agentId,
     });
@@ -401,7 +401,7 @@ describeEmbeddedPostgres("activity service", () => {
       companyId,
       title: "Fix run ledger",
       description: "Make the run ledger answer whether a run advanced.",
-      status: "done",
+      status: "complete",
       priority: "medium",
       assigneeAgentId: agentId,
       completedAt,
@@ -448,7 +448,7 @@ describeEmbeddedPostgres("activity service", () => {
     expect(run).toMatchObject({
       runId,
       livenessState: "completed",
-      livenessReason: "Issue is done",
+      livenessReason: "Issue is complete",
       continuationAttempt: 0,
       lastUsefulActionAt: completedAt,
     });
@@ -457,7 +457,7 @@ describeEmbeddedPostgres("activity service", () => {
     expect(persisted).toMatchObject({
       id: runId,
       livenessState: "completed",
-      livenessReason: "Issue is done",
+      livenessReason: "Issue is complete",
       continuationAttempt: 0,
       lastUsefulActionAt: completedAt,
     });

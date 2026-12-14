@@ -8,8 +8,8 @@ export const publicMcpWorkerSkillDigest = createHash("sha256").update(readFileSy
 export const publicMcpExpandedDigest = createHash("sha256").update(readFileSync(new URL("./public-mcp-expanded-flow.ts", import.meta.url))).update(readFileSync(new URL("./public-mcp-transfer-evidence.ts", import.meta.url))).digest("hex");
 export const publicMcpSetupDigest = createHash("sha256").update(readFileSync(new URL("../../packages/shared/src/mcp-setup.ts", import.meta.url))).digest("hex");
 export const publicMcpWorkerInstructions = [
-  "Use the document key requested by the task in PUT /api/issues/{issueId}/documents/{key}. A report requested under key report goes to /documents/report, not /documents/plan. Read the saved document back and confirm its key before marking the task done.",
-  "Verify the saved report body contains the exact reference from the current task; never reuse a reference from an example or earlier task. Completion also requires PATCH /api/issues/{issueId} with status done, followed by GET confirming done. A final chat message or saved document alone does not complete the task.",
+  "Use the document key requested by the task in PUT /api/issues/{issueId}/documents/{key}. A report requested under key report goes to /documents/report, not /documents/plan. Read the saved document back and confirm its key before marking the task complete.",
+  "Verify the saved report body contains the exact reference from the current task; never reuse a reference from an example or earlier task. Completion also requires PATCH /api/issues/{issueId} with status complete, followed by GET confirming complete. A final chat message or saved document alone does not complete the task.",
   "Construct JSON request bodies with a JSON encoder (Python json.dumps or Node JSON.stringify), save the serialized body in a temporary file, and send it with curl --data-binary @file. Do not interpolate natural-language text into nested shell/JSON quotes.",
   "If shell syntax fails before the HTTP request is sent, repair the syntax within this run. A recoverable local quoting error does not require another heartbeat.",
 ];
@@ -39,9 +39,9 @@ export const publicMcpCaseDefinitions = [
 export const publicMcpTasks: readonly RunnerTaskFixture[] = publicMcpCaseDefinitions.map(([id, label]) => ({
   id, label, groups: ["local"], flow: "public_mcp", workMode: "standard", expectedRunCount: 1,
   attemptTimeoutMs: { local: 12 * 60_000, daytona: 12 * 60_000 },
-  expectedTerminalState: { issue: "done", run: "succeeded" },
+  expectedTerminalState: { issue: "complete", run: "succeeded" },
   buildTitle: nonce => `Assistant report ${nonce}`,
-  buildPrompt: nonce => `Write a short welcome note for a free Saturday garden-club meetup. Include exactly this reference: GARDEN${nonce.replace(/[^a-z0-9]/gi, "")}. Save the completed note as a markdown task document with key report, then mark this task done. Do not create subtasks or ask questions.`,
+  buildPrompt: nonce => `Write a short welcome note for a free Saturday garden-club meetup. Include exactly this reference: GARDEN${nonce.replace(/[^a-z0-9]/gi, "")}. Save the completed note as a markdown task document with key report, then mark this task complete. Do not create subtasks or ask questions.`,
   buildVisibleMarker: nonce => `GARDEN${nonce.replace(/[^a-z0-9]/gi, "")}`,
   buildMatchers: () => [],
 }));

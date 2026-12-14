@@ -140,7 +140,7 @@ export function createCapabilityCleanRoomSeed(
         identifier: identity.identifier,
         title: "Clean-room chat",
         description: null,
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         workMode: "standard",
         parentId: null,

@@ -67,10 +67,10 @@
   --pit-faint-foreground: oklch(0.64 0.008 285);
 
   /* Semantic hues — product status table */
-  --pit-todo: oklch(0.72 0.13 245);
+  --pit-up-next: oklch(0.72 0.13 245);
   --pit-in-progress: oklch(0.7 0.15 275);
-  --pit-in-review: oklch(0.72 0.16 300);
-  --pit-done: oklch(0.74 0.15 155);
+  --pit-ready-for-review: oklch(0.72 0.16 300);
+  --pit-complete: oklch(0.74 0.15 155);
   --pit-blocked: oklch(0.68 0.18 25);
   --pit-neutral: oklch(0.66 0.01 285);
 
@@ -511,22 +511,23 @@ textarea {
   white-space: nowrap;
 }
 
-.pit-status-badge[data-status="todo"] {
-  color: var(--pit-todo);
+.pit-status-badge[data-status="up_next"] {
+  color: var(--pit-up-next);
 }
 .pit-status-badge[data-status="in_progress"] {
   color: var(--pit-in-progress);
 }
-.pit-status-badge[data-status="in_review"] {
-  color: var(--pit-in-review);
+.pit-status-badge[data-status="ready_for_review"] {
+  color: var(--pit-ready-for-review);
 }
-.pit-status-badge[data-status="done"] {
-  color: var(--pit-done);
+.pit-status-badge[data-status="complete"] {
+  color: var(--pit-complete);
 }
-.pit-status-badge[data-status="blocked"] {
+.pit-status-badge[data-status="blocked"],
+.pit-status-badge[data-status="failed"] {
   color: var(--pit-blocked);
 }
-.pit-status-badge[data-status="backlog"],
+.pit-status-badge[data-status="inbox"],
 .pit-status-badge[data-status="cancelled"] {
   color: var(--pit-neutral);
 }
@@ -1144,7 +1145,7 @@ textarea {
 }
 
 .pit-terminal-card {
-  border-left: 3px solid var(--pit-done);
+  border-left: 3px solid var(--pit-complete);
 }
 
 .pit-denial {

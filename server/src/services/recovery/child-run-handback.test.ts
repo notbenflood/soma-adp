@@ -41,12 +41,12 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(x.enqueue.mock.calls[0][1].contextSnapshot).toMatchObject({childIssueId:x.childId, childRunId:x.runId, childRunStatus:status});
     expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.companyId, x.companyId))).toHaveLength(1);
   });
-  it.each(["done", "cancelled"])("does not notify for a %s child", async status => {
+  it.each(["complete", "cancelled"])("does not notify for a %s child", async status => {
     const x=await seed(); await db.update(issues).set({status}).where(eq(issues.id,x.childId));
     expect(await handBackChildRun(db,{runId:x.runId,enqueueWakeup:x.enqueue})).toBe("handled");
     expect(x.enqueue).not.toHaveBeenCalled(); expect(await db.select().from(issueComments)).toHaveLength(0);
   });
-  it.each(["todo", "blocked", "in_progress"])("hands back a settled legacy success from a %s child", async status => {
+  it.each(["up_next", "blocked", "in_progress"])("hands back a settled legacy success from a %s child", async status => {
     const x = await seed();
     await db.update(issues).set({ status }).where(eq(issues.id, x.childId));
     await handBackChildRun(db, { runId: x.runId, enqueueWakeup: x.enqueue, atTerminal: true });

@@ -597,7 +597,7 @@ describeEmbeddedPostgres("native question bridge", () => {
     await db.transaction(async (tx) => {
       await issueService(db).update(
         issueId,
-        { status: "done" },
+        { status: "complete" },
         tx,
         undefined,
         postCommitActions,
@@ -618,10 +618,10 @@ describeEmbeddedPostgres("native question bridge", () => {
       .where(eq(issueThreadInteractions.id, interaction!.id));
     expect(question.status).toBe(historical ? "pending" : "expired");
     if (historical) {
-      await issueThreadInteractionService(db).answerQuestions({ id: issueId, companyId, status: "done" }, interaction!.id,
+      await issueThreadInteractionService(db).answerQuestions({ id: issueId, companyId, status: "complete" }, interaction!.id,
         { answers: [{ questionId: "color", optionIds: ["green"] }] }, { userId: "operator-1" });
       expect(await db.select().from(issueQuestionResponseDeliveries)).toEqual([]);
-      expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0].status).toBe("done");
+      expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0].status).toBe("complete");
     }
   });
 
@@ -637,7 +637,7 @@ describeEmbeddedPostgres("native question bridge", () => {
     await db.transaction(async (tx) => {
       await issueService(db).update(
         issueId,
-        { status: "done" },
+        { status: "complete" },
         tx,
         undefined,
         postCommitActions,
@@ -654,7 +654,7 @@ describeEmbeddedPostgres("native question bridge", () => {
         nativeQuestionCancellation: {
           version: 1,
           issueId,
-          issueStatus: "done",
+          issueStatus: "complete",
         },
       },
     });
@@ -669,7 +669,7 @@ describeEmbeddedPostgres("native question bridge", () => {
     expect(persistedRun).toMatchObject({
       status: "cancelled",
       resultJson: {
-        cancelledByIssueStatus: "done",
+        cancelledByIssueStatus: "complete",
         cancelledIssueId: issueId,
       },
     });

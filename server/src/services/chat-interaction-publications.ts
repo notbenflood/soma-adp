@@ -662,7 +662,7 @@ export async function enqueueTerminalIssueInteractionChatPublications(
     const wakeBinding = currentOriginals[0]!;
     if (
       issue?.assigneeAgentId &&
-      issue.status !== "done" &&
+      issue.status !== "complete" &&
       issue.status !== "cancelled" &&
       !(
         resolutionOutcome === "withdrawn" &&

@@ -255,7 +255,7 @@ describe.each(["legacy", "native"] as const)("historical %s system status", (run
     ]);
   };
 
-  it.each([true, false].flatMap(streamlined => ["done", "cancelled"].map(issueStatus => ({ streamlined, issueStatus }))))("removes failures, stops, waits and stored notices on $issueStatus tasks (streamlined=$streamlined)", ({ streamlined, issueStatus }) => {
+  it.each([true, false].flatMap(streamlined => ["complete", "cancelled"].map(issueStatus => ({ streamlined, issueStatus }))))("removes failures, stops, waits and stored notices on $issueStatus tasks (streamlined=$streamlined)", ({ streamlined, issueStatus }) => {
     streamlinedState.enabled = streamlined;
     setTranscript("failed");
     const pausedAgent = { id: "agent", name: "Assistant", status: "paused", pauseReason: "manual" } as Agent;
@@ -296,7 +296,7 @@ describe.each(["legacy", "native"] as const)("historical %s system status", (run
     }
     expect(props.linkedRuns[0].status).toBe("failed");
     expect(props.comments).toHaveLength(4);
-    render(<TaskChatThread {...props} issueStatus="todo" />);
+    render(<TaskChatThread {...props} issueStatus="up_next" />);
     expect(container.querySelector('[data-testid="issue-assignee-paused-notice"]')).not.toBeNull();
     expect(pausedAgent.status).toBe("paused");
     expect(props.onResumeAssignee).not.toHaveBeenCalled();
@@ -333,7 +333,7 @@ describe.each(["legacy", "native"] as const)("historical %s system status", (run
     expect(retry).toHaveBeenCalledExactlyOnceWith("new-failure");
   });
 
-  it.each(["in_progress", "done"])("preserves a child's stop relay after parent work (%s)", (issueStatus) => {
+  it.each(["in_progress", "complete"])("preserves a child's stop relay after parent work (%s)", (issueStatus) => {
     const relay = { ...comment("child-relay", "System relay: [Child task](/issues/child) transitioned to `blocked`."),
       authorType: "system" as const, authorAgentId: null };
     render(<TaskChatThread comments={[relay]} onAdd={async () => {}} issueStatus={issueStatus}
@@ -463,7 +463,7 @@ it.each((["task", "legacy"] as const).flatMap(surface =>
   const refresh = vi.fn();
   const Component = surface === "task" ? TaskChatThread : IssueChatThread;
   render(<Component comments={[]} issueId="issue" issueAssigneeAgentId="agent"
-    issueStatus="todo" onAdd={onAdd} onRefreshLatestComments={refresh}
+    issueStatus="up_next" onAdd={onAdd} onRefreshLatestComments={refresh}
     interruption={previousState ? { intentId: "previous-intent", responsibility: "system", state: previousState,
       nextRetryAt: null, canRetry: previousState === "failed", userAction: null,
       sourceRunIds: ["previous-run"], observedRunId: "previous-run" } : null}
@@ -1411,12 +1411,12 @@ describe("TaskChatThread runtime transcript selection", () => {
       payload: { version: 1, prompt: "Approve completion?",
         target: { type: "custom", key: "native_completion_review", revisionId: "decision-1" } },
     } as IssueThreadInteraction;
-    renderThread({ comments: [], issueStatus: "in_review", onAdd: vi.fn(), interactions: [review] });
+    renderThread({ comments: [], issueStatus: "ready_for_review", onAdd: vi.fn(), interactions: [review] });
     expect(container.querySelector('a[href="/apps/review"]')).toBeNull();
     expect(container.querySelector('[data-testid="task-chat-composer-takeover"]')).toBeNull();
     expect(container.textContent).not.toContain("Approve completion");
     renderThread({
-      comments: [], issueStatus: "in_review", onAdd: vi.fn(),
+      comments: [], issueStatus: "ready_for_review", onAdd: vi.fn(),
       interactions: [{ ...review, addresseeAgentId: "assigned-reviewer" }],
     });
     expect(container.querySelector('a[href="/apps/review"]')).toBeNull();
@@ -1684,7 +1684,7 @@ describe("TaskChatThread runtime transcript selection", () => {
     renderThread({
       comments: [],
       onAdd: async () => {},
-      issueStatus: "done",
+      issueStatus: "complete",
       activeRun: {
         ...run,
         status: "succeeded",
@@ -2975,7 +2975,7 @@ describe("TaskChatThread runtime transcript selection", () => {
           updatedAt: new Date("2026-08-25T18:01:02.000Z"),
         }],
         onAdd: async () => {},
-        issueStatus: "todo",
+        issueStatus: "up_next",
         onRetryFailedRun: onRetryFailedRun,
         linkedRuns: [
           { ...run, runId: "original-failure", status: "failed",
@@ -3727,7 +3727,7 @@ describe("TaskChatThread no-live-execution-path recovery", () => {
     await Promise.resolve();
     expect(onTryAgain).toHaveBeenCalledTimes(1);
 
-    render(<TaskChatThread {...props} issueStatus="todo" />);
+    render(<TaskChatThread {...props} issueStatus="up_next" />);
     expect(
       container.querySelector(
         '[data-testid="task-chat-no-live-path-try-again"]',
@@ -3751,7 +3751,7 @@ describe("TaskChatThread blocker links", () => {
       id: "direct-2",
       identifier: "PAP-600",
       title: "Waiting in review",
-      status: "in_review" as const,
+      status: "ready_for_review" as const,
       priority: "medium" as const,
       assigneeAgentId: "agent-1",
       assigneeUserId: null,
@@ -3767,7 +3767,7 @@ describe("TaskChatThread blocker links", () => {
           id: "direct-1",
           identifier: "PAP-500",
           title: "Different dependency",
-          status: "todo",
+          status: "up_next",
           priority: "low",
           assigneeAgentId: null,
           assigneeUserId: null,
@@ -3848,7 +3848,7 @@ describe("TaskChatThread blocker links", () => {
           id: "direct-queued",
           identifier: "PAP-17427",
           title: "Verify the completed projection",
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           assigneeAgentId: "agent-4",
           assigneeUserId: null,
@@ -3867,7 +3867,7 @@ describe("TaskChatThread blocker links", () => {
           id: "direct-done",
           identifier: "PAP-17424",
           title: "Run the guarded cutover",
-          status: "done",
+          status: "complete",
           priority: "medium",
           assigneeAgentId: "agent-1",
           assigneeUserId: null,
@@ -3890,7 +3890,7 @@ describe("TaskChatThread blocker links", () => {
         ),
       ].map((link) => link.textContent);
       expect(orderedLinks).toEqual([
-        "PAP-17424Run the guarded cutover",
+        "CompletePAP-17424Run the guarded cutover",
         "PAP-17425Verify the live projection",
         "PAP-17427Verify the completed projection",
       ]);
@@ -3934,7 +3934,7 @@ describe("TaskChatThread blocker links", () => {
           id: "direct-1",
           identifier: "PAP-500",
           title: "Direct dependency",
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           assigneeAgentId: "agent-1",
           assigneeUserId: null,
@@ -3997,7 +3997,7 @@ describe("TaskChatThread blocker links", () => {
           id: "leaf-2",
           identifier: "PAP-700",
           title: "Deeper structural leaf",
-          status: "todo" as const,
+          status: "up_next" as const,
           priority: "medium" as const,
           assigneeAgentId: "agent-2",
           assigneeUserId: null,
@@ -4014,7 +4014,7 @@ describe("TaskChatThread blocker links", () => {
           id: "direct-1",
           identifier: "PAP-500",
           title: "Unrelated dependency",
-          status: "todo",
+          status: "up_next",
           priority: "low",
           assigneeAgentId: null,
           assigneeUserId: null,
@@ -4092,7 +4092,7 @@ describe("TaskChatThread blocker links", () => {
           id: "direct-1",
           identifier: "PAP-500",
           title: "Direct dependency",
-          status: "todo",
+          status: "up_next",
           priority: "medium",
           assigneeAgentId: null,
           assigneeUserId: null,
@@ -4992,7 +4992,7 @@ describe("TaskChatThread live transcript", () => {
     render(
       <TaskChatThread
         {...liveProps}
-        issueStatus="done"
+        issueStatus="complete"
         activeRun={{
           ...liveProps.activeRun,
           status: "succeeded",
@@ -5028,7 +5028,7 @@ describe("TaskChatThread composer execution controls", () => {
     expect(container.querySelector<HTMLButtonElement>('[data-testid="task-chat-composer-stop"]')?.disabled).toBe(true);
   });
   it("does not offer Stop for settled work even when a callback is available", () => {
-    render(<TaskChatThread comments={[]} onAdd={async () => {}} issueStatus="todo" onCancelRun={vi.fn()} />);
+    render(<TaskChatThread comments={[]} onAdd={async () => {}} issueStatus="up_next" onCancelRun={vi.fn()} />);
     expect(container.querySelector('[data-testid="task-chat-composer-stop"]')).toBeNull();
   });
 });

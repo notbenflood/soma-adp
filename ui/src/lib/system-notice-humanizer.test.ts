@@ -58,7 +58,7 @@ describe("humanizeSystemNotice", () => {
   it("names the recovery owner from the markdown link for generic no-live-execution-path notices", () => {
     const result = humanizeSystemNotice({
       body:
-        "Paperclip automatically retried dispatch for this assigned `todo` issue during terminal run recovery, " +
+        "Paperclip automatically retried dispatch for this assigned `up_next` issue during terminal run recovery, " +
         "but it still has no live execution path. Moving it to `blocked` so it is visible for intervention.\n\n" +
         "- Recovery action: `ra-123`\n" +
         "- Recovery owner: [Dana the Manager](/PAP/agents/agent-9)\n" +

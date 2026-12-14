@@ -117,7 +117,7 @@ describeEmbeddedPostgres("multilingual issue routes", () => {
       .send({
         title,
         description,
-        status: "todo",
+        status: "up_next",
         priority: "medium",
       });
 
@@ -125,7 +125,7 @@ describeEmbeddedPostgres("multilingual issue routes", () => {
     expect(createRes.body).toMatchObject({
       title,
       description,
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       identifier: "LNG-1",
     });
@@ -167,9 +167,9 @@ describeEmbeddedPostgres("multilingual issue routes", () => {
   it("preserves multilingual completion comments", async () => {
     const completeRes = await request(app)
       .patch("/api/issues/LNG-1")
-      .send({ status: "done", comment: completionNote });
+      .send({ status: "complete", comment: completionNote });
     expect(completeRes.status, JSON.stringify(completeRes.body)).toBe(200);
-    expect(completeRes.body.status).toBe("done");
+    expect(completeRes.body.status).toBe("complete");
     expect(completeRes.body.comment.body).toBe(completionNote);
   });
 

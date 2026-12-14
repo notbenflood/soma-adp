@@ -134,7 +134,7 @@ describe("activity routes", () => {
   it("lets an agent read activity for an authorized issue", async () => {
     mockIssueService.getByIdentifier.mockResolvedValue({
       id: "issue-1", companyId: "company-1", projectId: null, parentId: null,
-      assigneeAgentId: "agent-1", assigneeUserId: null, status: "done",
+      assigneeAgentId: "agent-1", assigneeUserId: null, status: "complete",
     });
     mockActivityService.forIssue.mockResolvedValue([{ action: "issue.recovery_action_resolved", actorType: "system" }]);
     const app = await createApp({ type: "agent", companyId: "company-1", agentId: "agent-1" });

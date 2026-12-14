@@ -95,7 +95,7 @@ async function seed(request: Page["request"]): Promise<Seed> {
       title,
       description: "A seeded issue description used to measure the first meaningful issue-detail content paint.\n\n".repeat(12),
       priority: "high",
-      status: "todo",
+      status: "up_next",
     },
   });
   expect(issueResponse.ok(), await issueResponse.text()).toBe(true);

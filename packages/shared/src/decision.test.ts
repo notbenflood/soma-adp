@@ -28,7 +28,7 @@ describe("decision validators", () => {
         type: "update_issue_status",
         targetIssueId,
         staleness: "strict",
-        status: "done",
+        status: "complete",
         comment: "Decision approved",
       },
       {

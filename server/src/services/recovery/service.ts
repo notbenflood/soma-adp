@@ -289,7 +289,7 @@ export function shouldRouteRecoveryToOriginalAgent(
   );
 }
 
-type StrandedPreviousStatus = "todo" | "in_progress" | "in_review" | "blocked";
+type StrandedPreviousStatus = "up_next" | "in_progress" | "ready_for_review" | "blocked";
 
 type SuccessfulRunHandoffRecoveryEvidence = {
   sourceRunId: string | null;
@@ -1507,7 +1507,7 @@ export function recoveryService(
           eq(issueRelations.relatedIssueId, issue.id),
           eq(issueRelations.type, "blocks"),
           eq(issues.companyId, issue.companyId),
-          notInArray(issues.status, ["done", "cancelled"]),
+          notInArray(issues.status, ["complete", "cancelled"]),
           isNull(issues.hiddenAt),
         ),
       )
@@ -1790,7 +1790,7 @@ export function recoveryService(
     issue: typeof issues.$inferSelect,
     latestRun: LatestIssueRun,
   ) {
-    if (issue.status !== "todo" || latestRun?.status !== "succeeded")
+    if (issue.status !== "up_next" || latestRun?.status !== "succeeded")
       return false;
     const runBeganAt = latestRun.startedAt ?? latestRun.createdAt;
 
@@ -2188,7 +2188,7 @@ export function recoveryService(
       .where(
         and(
           eq(issueRelations.type, "blocks"),
-          inArray(issues.status, ["todo", "blocked"]),
+          inArray(issues.status, ["up_next", "blocked"]),
           isNull(issues.assigneeAgentId),
           isNull(issues.assigneeUserId),
           sql`${issues.createdByAgentId} is not null`,
@@ -2197,7 +2197,7 @@ export function recoveryService(
             from issues blocked_issue
             where blocked_issue.id = ${issueRelations.relatedIssueId}
               and blocked_issue.company_id = ${issues.companyId}
-              and blocked_issue.status not in ('done', 'cancelled')
+              and blocked_issue.status not in ('complete', 'cancelled')
           )`,
         ),
       );
@@ -2425,7 +2425,7 @@ export function recoveryService(
       "",
       "- Nested recovery: suppressed because this issue is already a `stranded_issue_recovery` issue.",
       sourceLine,
-      "- Next action: the assigned recovery owner or board operator should fix the runtime/adapter problem, resolve or reassign the original source issue, then mark this recovery issue done or cancelled.",
+      "- Next action: the assigned recovery owner or board operator should fix the runtime/adapter problem, resolve or reassign the original source issue, then mark this recovery issue Complete or Cancelled.",
     ].join("\n");
   }
 
@@ -2924,7 +2924,7 @@ export function recoveryService(
           eq(issueRelations.companyId, companyId),
           eq(issueRelations.relatedIssueId, issueId),
           eq(issueRelations.type, "blocks"),
-          notInArray(issues.status, ["done", "cancelled"]),
+          notInArray(issues.status, ["complete", "cancelled"]),
         ),
       );
   }
@@ -2948,7 +2948,7 @@ export function recoveryService(
           eq(issues.companyId, issue.companyId),
           eq(issues.parentId, issue.id),
           visibleIssueCondition(),
-          notInArray(issues.status, ["done", "cancelled"]),
+          notInArray(issues.status, ["complete", "cancelled"]),
         ),
       );
   }
@@ -2964,7 +2964,7 @@ export function recoveryService(
           eq(issues.parentId, issue.id),
           ...(sameWorkspaceOnly ? [eq(issues.projectWorkspaceId, issue.projectWorkspaceId!)] : []),
           visibleIssueCondition(),
-          notInArray(issues.status, ["done", "cancelled"]),
+          notInArray(issues.status, ["complete", "cancelled"]),
         ),
       );
     const openChildren = [] as Array<{ id: string; identifier: string | null }>;
@@ -3503,7 +3503,7 @@ export function recoveryService(
         continue;
       }
 
-      if (issue.status === "done" || issue.status === "cancelled") {
+      if (issue.status === "complete" || issue.status === "cancelled") {
         const resolved = await recoveryActionsSvc.resolveActiveForIssue({
           companyId: action.companyId,
           sourceIssueId: action.sourceIssueId,
@@ -3859,7 +3859,7 @@ export function recoveryService(
       )
       .limit(1)
       .then((rows) => rows[0] ?? null);
-    if (!current || current.status === "done" || current.status === "cancelled")
+    if (!current || current.status === "complete" || current.status === "cancelled")
       return "skipped";
 
     if (latestRun && await handBackChildRun(db, { issueId: current.id, runId: latestRun.id, enqueueWakeup: deps.enqueueWakeup }) === "handled") {
@@ -4019,7 +4019,7 @@ export function recoveryService(
       )).for("update").limit(1).then((rows) => rows[0] ?? null);
       if (!current || current.hiddenAt
         || current.status !== input.issue.status
-        || ["done", "cancelled"].includes(current.status)
+        || ["complete", "cancelled"].includes(current.status)
         || current.statusVersion !== input.issue.statusVersion
         || current.lastStatusDecisionId !== input.issue.lastStatusDecisionId
         || current.assigneeAgentId !== input.issue.assigneeAgentId
@@ -4451,7 +4451,7 @@ export function recoveryService(
   function getAdapterFailureRecoveryTargetAgentId(
     issue: typeof issues.$inferSelect,
   ) {
-    if (!hasPendingAgentReview(issue.executionState)) return issue.status === "in_review" ? null : issue.assigneeAgentId;
+    if (!hasPendingAgentReview(issue.executionState)) return issue.status === "ready_for_review" ? null : issue.assigneeAgentId;
 
     const pendingExecutionState = parseIssueExecutionState(
       issue.executionState,
@@ -4491,10 +4491,10 @@ export function recoveryService(
       .where(
         and(
           isNull(issues.assigneeUserId),
-          inArray(issues.status, ["todo", "in_progress", "in_review", "blocked"]),
+          inArray(issues.status, ["up_next", "in_progress", "ready_for_review", "blocked"]),
           or(
             sql`${issues.assigneeAgentId} is not null`,
-            eq(issues.status, "in_review"),
+            eq(issues.status, "ready_for_review"),
           ),
           opts?.issueCreatedAtGte
             ? gte(issues.createdAt, opts.issueCreatedAtGte)
@@ -4590,7 +4590,7 @@ export function recoveryService(
       }
       if (isWaitingConversation(issue)) { result.skipped += 1; continue; }
       const internalAgentReview = hasPendingAgentReview(issue.executionState);
-      const reviewWorkflow = issue.status === "in_review" || internalAgentReview;
+      const reviewWorkflow = issue.status === "ready_for_review" || internalAgentReview;
       if (issue.status === "blocked" && !internalAgentReview) { result.skipped += 1; continue; }
       const executionState = internalAgentReview ? parseIssueExecutionState(issue.executionState) : null;
       const pendingExecutionState = executionState?.status === "pending" ? executionState : null;
@@ -5311,7 +5311,7 @@ export function recoveryService(
         continue;
       }
 
-      if (issue.status === "todo") {
+      if (issue.status === "up_next") {
         if (!latestRun) {
           // The onboarding first task is deliberately created without a wake:
           // nothing runs and no token is spent until the user types. It is not
@@ -5358,11 +5358,11 @@ export function recoveryService(
         if (didAutomaticRecoveryFail(latestRun, "assignment_recovery")) {
           const updated = await escalateStrandedAssignedIssue({
             issue,
-            previousStatus: "todo",
+            previousStatus: "up_next",
             latestRun,
             notice: {
               body:
-                "Paperclip automatically retried dispatch for this assigned `todo` issue after a lost wake/run, " +
+                "Paperclip automatically retried dispatch for this assigned `up_next` issue after a lost wake/run, " +
                 "but it still has no live execution path. " +
                 "Moving it to `blocked` so it is visible for intervention.",
               title: "No live execution path",
@@ -5407,11 +5407,11 @@ export function recoveryService(
           // loop's check.
           const updated = await escalateStrandedAssignedIssue({
             issue,
-            previousStatus: "todo",
+            previousStatus: "up_next",
             latestRun,
             notice: {
               body:
-                "Paperclip automatically retried dispatch for this assigned `todo` issue after a lost wake/run, " +
+                "Paperclip automatically retried dispatch for this assigned `up_next` issue after a lost wake/run, " +
                 "but the bounded retry budget is spent and it still has no live execution path. " +
                 "Moving it to `blocked` so it is visible for intervention.",
               title: "No live execution path",
@@ -6033,7 +6033,7 @@ export function recoveryService(
 
   // Backstop reconciler: terminalizes a "running" run that can no longer reach a
   // terminal status on its own. The run finalizer writes the terminal status in
-  // a step that is separate from the agent status=done PATCH. When the teardown
+  // a step that is separate from the agent status=complete PATCH. When the teardown
   // stops between the two steps, heartbeat_runs.status stays "running" forever.
   // The UI reads liveness from that row, so the task shows "Live" forever. This
   // function forces the run to a terminal status and records a run event, so the
@@ -6045,7 +6045,7 @@ export function recoveryService(
   // terminalize the run:
   //
   // - Issue-terminal authority: the run's issue already reached a terminal
-  //   status (done or cancelled), but the run row is still "running". A healthy
+  //   status (complete or cancelled), but the run row is still "running". A healthy
   //   run always terminalizes its own row before or just after the issue reaches
   //   a terminal status, so a lasting "running" row under a terminal issue is
   //   orphaned. This authority does not depend on process death. It is the only
@@ -6060,7 +6060,7 @@ export function recoveryService(
     options?: {
       // The terminal run status implied by a referencing issue. The caller
       // passes it when it already knows the issue that holds the run in a lock
-      // column. It maps issue "done" to "succeeded" and issue "cancelled" to
+      // column. It maps issue "complete" to "succeeded" and issue "cancelled" to
       // "cancelled". A null value means the referencing issue is not terminal.
       referencingIssueTerminalStatus?: "succeeded" | "cancelled" | null;
       // True when an active (non-terminal) issue still holds this run in a lock
@@ -6126,7 +6126,7 @@ export function recoveryService(
         .from(issues)
         .where(eq(issues.id, issueId))
         .then((rows) => rows[0]?.status ?? null);
-      if (issueStatus === "done") issueTerminalStatus = "succeeded";
+      if (issueStatus === "complete") issueTerminalStatus = "succeeded";
       else if (issueStatus === "cancelled") issueTerminalStatus = "cancelled";
     }
 
@@ -6336,7 +6336,7 @@ export function recoveryService(
     // runs from the issue-terminal authority below.
     const runIdsReferencedByActiveIssue = new Set<string>();
     for (const issue of candidates) {
-      if (issue.status === "done" || issue.status === "cancelled") continue;
+      if (issue.status === "complete" || issue.status === "cancelled") continue;
       for (const runId of [issue.checkoutRunId, issue.executionRunId]) {
         if (runId) runIdsReferencedByActiveIssue.add(runId);
       }
@@ -6345,7 +6345,7 @@ export function recoveryService(
     // Map each referenced run to the terminal run status implied by its
     // referencing issue. When a terminal issue still holds the run in a lock
     // column, that run is orphaned: the issue is the stuck "Live" task the UI
-    // shows. A "done" issue implies "succeeded"; a "cancelled" issue implies
+    // shows. A "complete" issue implies "succeeded"; a "cancelled" issue implies
     // "cancelled". Skip a run that an active issue also references, because that
     // run is still live for the active issue.
     const issueTerminalStatusByRunId = new Map<
@@ -6354,7 +6354,7 @@ export function recoveryService(
     >();
     for (const issue of candidates) {
       const implied =
-        issue.status === "done"
+        issue.status === "complete"
           ? "succeeded"
           : issue.status === "cancelled"
             ? "cancelled"

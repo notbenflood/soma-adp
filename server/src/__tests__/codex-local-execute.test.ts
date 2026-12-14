@@ -1113,7 +1113,7 @@ process.exit(1);
               id: "issue-1",
               identifier: "PAP-1207",
               title: "implement the plan of PAP-1200",
-              status: "in_review",
+              status: "ready_for_review",
               priority: "medium",
             },
             executionStage: {

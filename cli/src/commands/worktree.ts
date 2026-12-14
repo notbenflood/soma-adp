@@ -260,7 +260,7 @@ export type SeededWorktreeExecutionQuarantineSummary = {
   disabledTimerHeartbeats: number;
   resetRunningAgents: number;
   quarantinedInProgressIssues: number;
-  quarantinedTodoIssues: number;
+  quarantinedUpNextIssues: number;
   quarantinedReviewIssues: number;
   stoppedProjectWorkspaceRuntimes: number;
   stoppedExecutionWorkspaceRuntimes: number;
@@ -286,7 +286,7 @@ function formatSeededWorktreeExecutionQuarantineSummary(
     `disabled timer heartbeats: ${summary.disabledTimerHeartbeats}`,
     `reset running agents: ${summary.resetRunningAgents}`,
     `quarantined in-progress issues: ${summary.quarantinedInProgressIssues}`,
-    `quarantined todo issues: ${summary.quarantinedTodoIssues}`,
+    `quarantined Up Next tasks: ${summary.quarantinedUpNextIssues}`,
     `quarantined review issues: ${summary.quarantinedReviewIssues}`,
     `stopped project workspace runtimes: ${summary.stoppedProjectWorkspaceRuntimes}`,
     `stopped execution workspace runtimes: ${summary.stoppedExecutionWorkspaceRuntimes}`,
@@ -1213,7 +1213,7 @@ const EMPTY_SEEDED_WORKTREE_EXECUTION_QUARANTINE_SUMMARY: SeededWorktreeExecutio
   disabledTimerHeartbeats: 0,
   resetRunningAgents: 0,
   quarantinedInProgressIssues: 0,
-  quarantinedTodoIssues: 0,
+  quarantinedUpNextIssues: 0,
   quarantinedReviewIssues: 0,
   stoppedProjectWorkspaceRuntimes: 0,
   stoppedExecutionWorkspaceRuntimes: 0,
@@ -1327,7 +1327,7 @@ export async function quarantineSeededWorktreeExecutionState(
           and(
             sql`${issues.assigneeAgentId} is not null`,
             sql`${issues.assigneeUserId} is null`,
-            inArray(issues.status, ["todo", "in_progress", "in_review"]),
+            inArray(issues.status, ["up_next", "in_progress", "ready_for_review"]),
           ),
         );
 
@@ -1355,9 +1355,9 @@ export async function quarantineSeededWorktreeExecutionState(
               "Quarantined during worktree seed so copied in-flight work does not auto-run in this isolated instance. " +
               "Resume this task here only if you intend the original owner to continue in this worktree.",
           });
-        } else if (issue.status === "todo") {
-          summary.quarantinedTodoIssues += 1;
-        } else if (issue.status === "in_review") {
+        } else if (issue.status === "up_next") {
+          summary.quarantinedUpNextIssues += 1;
+        } else if (issue.status === "ready_for_review") {
           summary.quarantinedReviewIssues += 1;
         }
       }
@@ -3271,7 +3271,7 @@ function renderMergePlan(plan: Awaited<ReturnType<typeof collectMergePlan>>["pla
   lines.push(`- cleared document agents: ${plan.adjustments.clear_document_agent}`);
   lines.push(`- cleared document revision agents: ${plan.adjustments.clear_document_revision_agent}`);
   lines.push(`- cleared attachment author agents: ${plan.adjustments.clear_attachment_agent}`);
-  lines.push(`- coerced in_progress to todo: ${plan.adjustments.coerce_in_progress_to_todo}`);
+  lines.push(`- moved from In Progress to Up Next: ${plan.adjustments.coerce_in_progress_to_up_next}`);
 
   lines.push("");
   lines.push("Not imported in this phase");

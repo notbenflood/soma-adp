@@ -53,7 +53,7 @@ export function GitHubConnectionComplete({
         <div className="@container space-y-6">
           <header className="space-y-5">
             <div className="flex items-center gap-3">
-              <CheckCircle2 className="size-6 shrink-0 text-(--status-task-done)" />
+              <CheckCircle2 className="size-6 shrink-0 text-(--status-task-complete)" />
               <DialogTitle className="text-xl leading-normal">GitHub connected</DialogTitle>
             </div>
             <div className="flex items-center gap-3">

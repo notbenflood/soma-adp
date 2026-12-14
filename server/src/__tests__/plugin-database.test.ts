@@ -563,7 +563,7 @@ describeEmbeddedPostgres("plugin database namespaces", () => {
       id: issueId,
       companyId,
       title: "Joined issue",
-      status: "todo",
+      status: "up_next",
       priority: "medium",
       identifier: "TST-1",
     });

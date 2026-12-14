@@ -43,7 +43,7 @@ test(`${"task chat"}: paused assignee warnings follow the task's current status 
   } }));
   await json(await request.post(`/api/agents/${agent.id}/pause`));
   const task = await json(await request.post(`/api/companies/${company.id}/issues`, { data: {
-    title: "Receipt corrected and reviewed", status: "done", assigneeAgentId: agent.id,
+    title: "Receipt corrected and reviewed", status: "complete", assigneeAgentId: agent.id,
     description: "Browser fixture: the saved receipt total is 6 USD. No provider or agent execution is used in this test.",
   } }));
   const initialAgent = await json(await request.get(`/api/agents/${agent.id}`));
@@ -90,11 +90,11 @@ test(`${"task chat"}: paused assignee warnings follow the task's current status 
     expect(currentTask).toMatchObject({ id: task.id, status, assigneeAgentId: agent.id });
     states.push({ requested: status, observed: currentTask.status, warningVisible });
   };
-  await observe("done", false);
+  await observe("complete", false);
   await capture("completed-task-paused-agent");
 
   // Use an explicit Needs Input status to exercise the paused-agent warning.
-  for (const status of ["blocked", "cancelled", "blocked", "done"]) {
+  for (const status of ["blocked", "cancelled", "blocked", "complete"]) {
     await json(await request.patch(`/api/issues/${task.id}`, { data: {
       status,
       ...(status === "blocked" ? {
@@ -112,7 +112,7 @@ test(`${"task chat"}: paused assignee warnings follow the task's current status 
   const finalTask = await json(await request.get(`/api/issues/${task.id}`));
   const runs = await json<unknown[]>(await request.get(`/api/companies/${company.id}/heartbeat-runs?limit=100`));
   expect(finalAgent).toMatchObject({ id: agent.id, status: "paused", pauseReason: "manual" });
-  expect(finalTask).toMatchObject({ id: task.id, status: "done", assigneeAgentId: agent.id });
+  expect(finalTask).toMatchObject({ id: task.id, status: "complete", assigneeAgentId: agent.id });
   expect(runs).toEqual([]);
   expect(lifecycleWrites).toEqual([]);
   await testInfo.attach("task-status-persistence-proof", {

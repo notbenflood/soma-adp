@@ -724,7 +724,7 @@ describe("NewTaskDraft", () => {
 
   it("ignores the privacy flag in a saved draft while preserving the draft title", async () => {
     localStorage.setItem("paperclip:issue-draft", JSON.stringify({
-      title: "Saved draft", description: "", status: "todo", priority: "", projectId: "project-1", isPrivate: true,
+      title: "Saved draft", description: "", status: "up_next", priority: "", projectId: "project-1", isPrivate: true,
     }));
     const { root } = renderDialog(container);
     await flush();
@@ -979,7 +979,7 @@ describe("NewTaskDraft", () => {
       executionWorkspacePolicy: { enabled: true, defaultMode: "isolated_workspace" },
     }]);
     localStorage.setItem("paperclip:issue-draft", JSON.stringify({
-      title: "Draft task", description: "", status: "todo", priority: "medium", assigneeValue: "",
+      title: "Draft task", description: "", status: "up_next", priority: "medium", assigneeValue: "",
       reviewerValue: "", approverValue: "", projectId: "project-1",
       projectWorkspaceId: "stale-source", selectedExecutionWorkspaceId: "stale-workspace", executionWorkspaceMode: "reuse_existing",
       assigneeModelOverride: "", assigneeThinkingEffort: "", assigneeChrome: false, workMode: "standard",
@@ -1250,7 +1250,7 @@ describe("NewTaskDraft", () => {
 
   it("restores a description-only draft", async () => {
     localStorage.setItem("paperclip:issue-draft", JSON.stringify({
-      title: "", description: "Keep the request without a title", status: "todo", priority: "medium",
+      title: "", description: "Keep the request without a title", status: "up_next", priority: "medium",
       assigneeValue: "", reviewerValue: "", approverValue: "", projectId: "",
       assigneeModelOverride: "", assigneeThinkingEffort: "", assigneeChrome: false,
     }));
@@ -1448,6 +1448,36 @@ describe("NewTaskDraft", () => {
       .find((button) => button.getAttribute("aria-label") === "Create task")!.click());
     await waitForAssertion(() => expect(navigateMock).toHaveBeenCalledExactlyOnceWith("/PAP/issues/created-task", { replace: true }));
     act(() => root.unmount());
+  });
+
+  it("reuses a create request key after reopening a pre-rename draft", async () => {
+    dialogState.newIssueDefaults = { title: "Retry a saved task" };
+    mockIssuesApi.create.mockRejectedValueOnce(new Error("Request failed"));
+    const first = renderDialog(container);
+    await flush();
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click());
+    await waitForAssertion(() => expect(container.textContent).toContain("Request failed"));
+    const firstPayload = mockIssuesApi.create.mock.calls[0][1];
+    act(() => first.root.unmount());
+
+    const key = "paperclip:issue-draft";
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    saved.status = "todo";
+    for (const field of ["fingerprint", "draftFingerprint"]) {
+      saved.submission[field] = JSON.stringify({ ...JSON.parse(saved.submission[field]), status: "todo" });
+    }
+    localStorage.setItem(key, JSON.stringify(saved));
+
+    const second = renderDialog(container);
+    await flush();
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Create task"]')!.click());
+    await waitForAssertion(() => expect(mockIssuesApi.create).toHaveBeenCalledTimes(2));
+    expect(mockIssuesApi.create.mock.calls[1][1]).toMatchObject({
+      status: "up_next",
+      idempotencyKey: firstPayload.idempotencyKey,
+    });
+    await waitForAssertion(() => expect(navigateMock).toHaveBeenCalledTimes(1));
+    act(() => second.root.unmount());
   });
 
   it("reuses a create request key after a failure until the submitted draft changes", async () => {
@@ -1764,7 +1794,7 @@ describe("NewTaskDraft", () => {
       branchName: "fix/saved", cwd: "/tmp/worktree-1", projectWorkspaceId: "source-1", lastUsedAt: new Date(),
     }]);
     localStorage.setItem("paperclip:issue-draft", JSON.stringify({
-      title: "", description: "Keep this request", status: "todo", priority: "medium",
+      title: "", description: "Keep this request", status: "up_next", priority: "medium",
       projectId: "project-1", assigneeValue: "agent:ceo", projectWorkspaceId: "source-1",
       executionWorkspaceMode: "reuse_existing", selectedExecutionWorkspaceId: "worktree-1",
     }));
@@ -1859,7 +1889,7 @@ describe("NewTaskDraft", () => {
       JSON.stringify({
         title: "Watched task",
         description: "",
-        status: "todo",
+        status: "up_next",
         priority: "medium",
         assigneeValue: "",
         reviewerValue: "",
@@ -1970,7 +2000,7 @@ describe("NewTaskDraft", () => {
 
   it.each([
     [{ workMode: "planning" as const }, "Choose standard mode to start a goal."],
-    [{ status: "backlog" }, "Set the task to Up Next to start a goal."],
+    [{ status: "inbox" }, "Set the task to Up Next to start a goal."],
   ])("explains why Goal is unavailable for %j", async (defaults, reason) => {
     mockAgentsApi.list.mockResolvedValue(defaultAgents.map(agent => agent.id === "ceo"
       ? { ...agent, adapterType: "paperclip_runner", adapterConfig: { provider: "codex" } } : agent));
@@ -2000,7 +2030,7 @@ describe("NewTaskDraft", () => {
   it("restores shared model, effort, and fast settings into the created task", async () => {
     mockAgentsApi.list.mockResolvedValue([{ id: "agent-1", name: "Coder", status: "active", adapterType: "codex_local", adapterConfig: {}, runtimeConfig: {}, permissions: {} }]);
     localStorage.setItem("paperclip:issue-draft", JSON.stringify({
-      title: "", description: "Use the saved run settings", status: "todo", priority: "medium",
+      title: "", description: "Use the saved run settings", status: "up_next", priority: "medium",
       assigneeValue: "agent:agent-1", projectId: "", workMode: "planning",
       composerSettings: { model: "gpt-6-astra", effort: "ultra", fast: true },
     }));

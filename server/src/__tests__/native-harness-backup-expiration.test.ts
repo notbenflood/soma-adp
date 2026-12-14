@@ -75,13 +75,13 @@ describeEmbeddedPostgres("native harness backup expiration", () => {
     const companyId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Backups", issuePrefix: `B${companyId.slice(0, 6)}` });
     const [agent] = await db.insert(agents).values({ companyId, name: "Coder" }).returning();
-    const issueStatus = input.issueStatus ?? "done";
+    const issueStatus = input.issueStatus ?? "complete";
     const closedAt = new Date(now.getTime() - (input.closedDaysAgo ?? 10) * DAY_MS);
     const [issue] = await db.insert(issues).values({
       companyId,
       title: "Closed work",
       status: issueStatus,
-      completedAt: issueStatus === "done" ? closedAt : null,
+      completedAt: issueStatus === "complete" ? closedAt : null,
       cancelledAt: issueStatus === "cancelled" ? closedAt : null,
     }).returning();
     const sessionId = randomUUID();

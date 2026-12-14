@@ -39,7 +39,7 @@ function createIssue(overrides: Partial<Issue> = {}): Issue {
     parentId: null,
     title: "Fast link target",
     description: "A complete snapshot.",
-    status: "todo",
+    status: "up_next",
     priority: "medium",
     assigneeAgentId: null,
     assigneeUserId: null,

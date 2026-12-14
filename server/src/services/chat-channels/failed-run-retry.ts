@@ -718,7 +718,7 @@ export function createChatFailedRunRetry(db: Db, options: ChatFailedRunRetryOpti
           (await isPreProviderReviewedChatFailure(tx, failedRun))
         )) ||
       (!input.publication &&
-        ["backlog", "done", "cancelled"].includes(issue.status))
+        ["inbox", "complete", "cancelled"].includes(issue.status))
     )
       throw failedChatRetryDenied();
     if (input.taskRetryIntentId && !await readTaskChatRetryIntent(tx as unknown as Db, {

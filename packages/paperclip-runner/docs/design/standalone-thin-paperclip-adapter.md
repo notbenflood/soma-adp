@@ -379,7 +379,7 @@ Rollout can then be disabled again; already-selected native rows still reconcile
 as native. If the complete corpus or application gate cannot pass, Standalone stays
 blocked rather than shipping a contradictory shadow-only substitute.
 
-The arbiter may choose `done`, `in_review`, `blocked`, continued `in_progress`,
+The arbiter may choose `complete`, `ready_for_review`, `blocked`, continued `in_progress`,
 or preserve-on-finalization-failure. Non-terminal decisions atomically create
 the named reviewer/approval/interaction/delegated-review/monitor, blocker owner
 and action, continuation, or recovery action required by Section 18. A reported
@@ -551,13 +551,13 @@ Required shared cases:
 | P6-17 | Canonical allocator concurrency | yes | yes | Lifecycle/cancel/native/log writers produce unique `(run_id, seq)` and stable replay |
 | P6-18 | Migration/backfill | — | yes | Legacy duplicate repair, `next_event_seq`, bigint, uniqueness, and null native fields proven |
 | P6-19 | Terminal result idempotency/conflict | yes | yes | One canonical result/finalization; changed bytes fail closed |
-| P6-20 | Reported `done` with satisfied contract | yes | yes | Claim stored; server assessment/arbiter/committer applies authoritative `done` once |
+| P6-20 | Reported `done` with satisfied contract | yes | yes | Claim stored; server assessment/arbiter/committer applies authoritative `complete` once |
 | P6-21 | Incomplete/rejected evidence | yes | yes | Arbiter preserves or creates a valid blocker/review/continuation path; never trusts prose |
 | P6-22 | Governance/status forgery | yes | yes | Caller status/policy/approval fields rejected; zero authoritative effects |
 | P6-23 | Native interaction bridge | yes | yes | Durable materialization/typed response, no invalid issue status or credential exposure |
 | P6-24 | Board/cancel/dependency race | yes | yes | `status_version` CAS and superseding assessment; no reopen/duplicate effect |
 | P6-25 | Missing/invalid native finalization | yes | yes | Native run fails with named recovery; no legacy heuristic |
-| P6-26 | Workspace finalization ordering | yes | yes | Workspace success precedes assessment; failure prevents `done` and preserves claim |
+| P6-26 | Workspace finalization ordering | yes | yes | Workspace success precedes assessment; failure prevents `complete` and preserves claim |
 | P6-27 | Non-terminal liveness effects | yes | yes | Reviewer/blocker/continuation/recovery entity commits atomically with status |
 | P6-28 | Kill switch during arbitration | yes | yes | Existing native coordinator finishes/reconciles; new run selects legacy |
 | P6-29 | Cost/usage/session projection | yes | yes | Existing field meanings unchanged |
