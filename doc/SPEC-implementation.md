@@ -423,7 +423,7 @@ retain their titles and default to no generation request.
 - `created_by_agent_id` uuid fk `agents.id` null
 - `created_by_user_id` uuid fk `users.id` null
 - identifier fields: `issue_number`, `identifier`
-- New child tasks receive a stable parent-relative identifier (`VAR-2.1`, then `VAR-2.1.1`) and do not consume the company root sequence. `child_counter` on the parent advances atomically in the creation transaction and is retained after deletion or reparenting. Existing identifiers are never rewritten, so legacy links remain valid. Explicit standalone tasks (`parentId: null`) use the root sequence; existing authorized run-parent defaults continue to distinguish delegation from standalone work. Imported trees allocate root numbers only for roots and child ordinals in parent-first order.
+- New child tasks receive a stable parent-relative identifier (`DEMO-2.1`, then `DEMO-2.1.1`) and do not consume the company root sequence. `child_counter` on the parent advances atomically in the creation transaction and is retained after deletion or reparenting. Existing identifiers are never rewritten, so legacy links remain valid. Explicit standalone tasks (`parentId: null`) use the root sequence; existing authorized run-parent defaults continue to distinguish delegation from standalone work. Imported trees allocate root numbers only for roots and child ordinals in parent-first order.
 - origin fields: `origin_kind`, `origin_id`, `origin_run_id`, `origin_fingerprint`
 - Creation stores the actor run in `origin_run_id` unless an explicit origin run is supplied. `GET /api/companies/:companyId/issues?createdFromIssueId=<uuid>` selects tasks created by runs bound to that source task, using native run issue identity or persisted legacy task context. Historical rows without an origin run may use their recorded creation activity; comments and shared creators do not establish provenance. Source, run, activity and result are company-scoped.
 - Delegated follow-ups keep their structural parent. When an agent run bound to an ordinary execution task creates an issue and omits `parentId`, the server defaults `parentId` to that run's task and records `parentDefaultedFromRunIssue: true` on the `issue.created` activity. An explicit `parentId: null` keeps the task standalone. The default never applies to conversation runs (chat handoffs stay top-level), to watchdog follow-ups, to board/user creates, to a run task the agent may not mutate, when the default parent would create a delegation cycle with the requested assignee, or when the agent may not create a child under the default parent (for example a protected assignment policy without a grant); those requests stay standalone instead of failing. An explicitly requested parent is still subject to the ordinary assignment check. Structural parentage, creation provenance and blockers stay distinct: the default adds no blocker.
@@ -1246,7 +1246,7 @@ Paperclip EE owns the detailed editor, presets, protected-skill management, poli
 - Legacy `skills:create` and `skills:suggest-changes` positive grants remain accepted in APIs and portability packages. Historically either positive grant authorized the broad company-skill mutation surface, so in an explicit restricted policy either grant remains a compatibility allow fallback for all eight canonical skill actions only when no explicit rule matched. They never override an explicit deny or a platform invariant. With no explicit policy they are redundant because the default already allows the action.
 - Legacy `skills:suggest-changes` consent state is not a platform invariant for company skills and does not add a second mutation gate under the open-default policy. Companies that require approval or consent before skill changes must express that restriction through explicit skill-policy rules; authentication, company boundaries, source containment, validation, auditability, and runtime safety remain non-configurable invariants.
 - Import preview MUST report whether a package contains an explicit skill policy or legacy grants and how each will map. Import apply MUST preserve explicit policies, normalize supported legacy grants, and reject unknown policy versions rather than silently weakening them.
-- Export MUST include explicit skill policy configuration and retained legacy grants in `.paperclip.yaml`, never secret values or environment-specific paths. An unconfigured company exports no synthetic restriction.
+- Export MUST include explicit skill policy configuration and retained legacy grants in `.soma-adp.yaml`, never secret values or environment-specific paths. An unconfigured company exports no synthetic restriction.
 - If Paperclip EE is unavailable or removed, core continues to enforce stored policies and expose the policy API. Normal skill work remains available under the open default; explicit denials use core remediation text rather than a broken EE-only link.
 
 ### Required regression tests
@@ -2061,7 +2061,7 @@ V1 supports company import/export using a portable package contract:
 
 - markdown-first package rooted at `COMPANY.md`
 - implicit folder discovery by convention
-- `.paperclip.yaml` sidecar for Paperclip-specific fidelity
+- `.soma-adp.yaml` sidecar for Soma ADP settings
 - canonical base package is vendor-neutral and aligned with `docs/companies/companies-spec.md`
 - common conventions:
   - `agents/<slug>/AGENTS.md`
@@ -2073,13 +2073,13 @@ V1 supports company import/export using a portable package contract:
 
 Export/import behavior in V1:
 
-- export emits a clean vendor-neutral markdown package plus `.paperclip.yaml`
+- export emits a clean vendor-neutral markdown package plus `.soma-adp.yaml`
 - projects and starter tasks are opt-in export content rather than default package content
-- recurring `TASK.md` entries use `recurring: true` in the base package and Paperclip routine fidelity in `.paperclip.yaml`
+- recurring `TASK.md` entries use `recurring: true` in the base package and Paperclip routine fidelity in `.soma-adp.yaml`
 - Paperclip imports recurring task packages as routines instead of downgrading them to one-time issues
-- export strips environment-specific paths (`cwd`, local instruction file paths, inline prompt duplication) while preserving portable project repo/workspace metadata such as `repoUrl`, refs, and workspace-policy references keyed in `.paperclip.yaml`
+- export strips environment-specific paths (`cwd`, local instruction file paths, inline prompt duplication) while preserving portable project repo/workspace metadata such as `repoUrl`, refs, and workspace-policy references keyed in `.soma-adp.yaml`
 - export never includes secret values; env inputs are reported as portable declarations instead
-- export preserves explicit company skill policy and retained legacy skill grants in `.paperclip.yaml`; absence of policy remains the open default
+- export preserves explicit company skill policy and retained legacy skill grants in `.soma-adp.yaml`; absence of policy remains the open default
 - import supports target modes:
   - create a new company
   - import into an existing company

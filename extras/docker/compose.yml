@@ -1,14 +1,14 @@
-# Paperclip for two (or more) people: one container, same on Mac, Windows and Linux.
+# Soma ADP in a container: one container, same on Mac, Windows and Linux.
 #
 # Folder layout this expects (names are just a convention):
-#   paperclip/app/      this repository
-#   paperclip/config/   your private config repo (agents, settings)  - optional
-#   paperclip/data/     live database, uploads, secrets - never in Git
+#   soma-adp/app/      this repository
+#   soma-adp/config/   your private config repo (agents, settings)  - optional
+#   soma-adp/data/     live database, uploads, secrets - never in Git
 #
 # Run from this folder:   docker compose up -d --build
 # Settings come from a file named .env next to this one (copy .env.example).
 services:
-  paperclip:
+  soma-adp:
     build:
       context: ../..
       dockerfile: Dockerfile
@@ -25,8 +25,6 @@ services:
       SOMA_ADP_ALLOWED_HOSTNAMES: "${SOMA_ADP_ALLOWED_HOSTNAMES:-}"
       BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env (see .env.example)}"
       SOMA_ADP_TOOL_ACTION_SIGNING_SECRET: "${SOMA_ADP_TOOL_ACTION_SIGNING_SECRET:?Set SOMA_ADP_TOOL_ACTION_SIGNING_SECRET in .env}"
-      # Optional: lets agents call Claude with an API key instead of a signed-in subscription.
-      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
     volumes:
       # Everything private/live lives here, outside Git.
       - "${SOMA_ADP_DATA_DIR:-../../../data}:/paperclip"

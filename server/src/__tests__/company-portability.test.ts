@@ -289,7 +289,7 @@ describe("company portability", () => {
           },
           instructionsFilePath: "/tmp/ignored.md",
           cwd: "/tmp/ignored",
-          command: "/Users/dotta/.local/bin/claude",
+          command: "/opt/example/bin/claude",
           model: "claude-opus-4-6",
           env: {
             ANTHROPIC_API_KEY: {
@@ -568,7 +568,7 @@ describe("company portability", () => {
       parseGitHubSourceUrl("https://github.com/paperclipai/companies?ref=feature%2Fdemo&path=gstack"),
     ).toEqual({
       hostname: "github.com",
-      owner: "soma-adp",
+      owner: "paperclipai",
       repo: "companies",
       ref: "feature/demo",
       basePath: "gstack",
@@ -583,7 +583,7 @@ describe("company portability", () => {
       ),
     ).toEqual({
       hostname: "github.com",
-      owner: "soma-adp",
+      owner: "paperclipai",
       repo: "companies",
       ref: "abc123",
       basePath: "gstack",
@@ -616,8 +616,8 @@ describe("company portability", () => {
     expect(asTextFile(exported.files["skills/company/PAP/company-playbook/SKILL.md"])).toContain("# Company Playbook");
     expect(asTextFile(exported.files["skills/company/PAP/company-playbook/references/checklist.md"])).toContain("# Checklist");
 
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
-    expect(extension).toContain('schema: "paperclip/v1"');
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
+    expect(extension).toContain('schema: "soma-adp/v1"');
     expect(extension).not.toContain("promptTemplate");
     expect(extension).not.toContain("bootstrapPromptTemplate");
     expect(extension).not.toContain("instructionsFilePath");
@@ -632,7 +632,7 @@ describe("company portability", () => {
     expect(extension).not.toContain("PATH:");
     expect(extension).not.toContain("requireBoardApprovalForNewAgents: true");
     expect(extension).not.toContain("budgetMonthlyCents: 0");
-    expect(exported.warnings).toContain("Agent claudecoder command /Users/dotta/.local/bin/claude was omitted from export because it is system-dependent.");
+    expect(exported.warnings).toContain("Agent claudecoder command /opt/example/bin/claude was omitted from export because it is system-dependent.");
     expect(exported.warnings).toContain("Agent claudecoder PATH override was omitted from export because it is system-dependent.");
   });
 
@@ -726,7 +726,7 @@ describe("company portability", () => {
 
     const exported = await exportCompanyAndAgents(portability);
 
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extension).toContain("permissionGrants:");
     expect(extension).toContain('permissionKey: "agents:suggest-changes"');
     expect(extension).toContain('permissionKey: "skills:create"');
@@ -764,7 +764,7 @@ describe("company portability", () => {
       },
     });
 
-    expect(asTextFile(exported.files[".paperclip.yaml"])).toContain("requireBoardApprovalForNewAgents: true");
+    expect(asTextFile(exported.files[".soma-adp.yaml"])).toContain("requireBoardApprovalForNewAgents: true");
   });
 
   it("exports legacy inline sensitive env values as declarations without values", async () => {
@@ -896,7 +896,7 @@ describe("company portability", () => {
       },
     });
 
-    expect(asTextFile(exported.files[".paperclip.yaml"])).toContain([
+    expect(asTextFile(exported.files[".soma-adp.yaml"])).toContain([
       "sidebar:",
       "  agents:",
       '    - "claudecoder"',
@@ -1080,7 +1080,7 @@ describe("company portability", () => {
     expect(exported.warnings).toContain("Skipped private API response snapshot used as a company logo.");
   });
 
-  it("exports the company logo into images/ and references it from .paperclip.yaml", async () => {
+  it("exports the company logo into images/ and references it from .soma-adp.yaml", async () => {
     const storage = {
       getObject: vi.fn().mockResolvedValue({
         stream: Readable.from([Buffer.from("png-bytes")]),
@@ -1120,7 +1120,7 @@ describe("company portability", () => {
       data: Buffer.from("png-bytes").toString("base64"),
       contentType: "image/png",
     });
-    expect(exported.files[".paperclip.yaml"]).toContain('logoPath: "images/company-logo.png"');
+    expect(exported.files[".soma-adp.yaml"]).toContain('logoPath: "images/company-logo.png"');
   });
 
   it("exports duplicate skill slugs into readable namespaced paths", async () => {
@@ -1428,7 +1428,7 @@ describe("company portability", () => {
       },
     });
 
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extension).toContain('icon: "rocket"');
     expect(extension).toContain("workspaces:");
     expect(extension).toContain("main-repo:");
@@ -1663,7 +1663,7 @@ describe("company portability", () => {
       },
     });
 
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extension).toContain('repoUrl: "https://github.com/paperclipai/paperclip.git"');
     expect(extension).toContain('projectWorkspaceKey: "paperclip"');
     expect(exported.warnings).not.toContainEqual(expect.stringContaining("does not have a portable repoUrl"));
@@ -1780,15 +1780,15 @@ describe("company portability", () => {
     const portability = companyPortabilityService({} as any);
     const include = { company: true, agents: true, projects: false, issues: false, skills: false };
     const exported = await portability.exportBundle("company-1", { include });
-    expect(asTextFile(exported.files[".paperclip.yaml"])).toContain("arctic-blue");
-    const extensionText = asTextFile(exported.files[".paperclip.yaml"]);
+    expect(asTextFile(exported.files[".soma-adp.yaml"])).toContain("arctic-blue");
+    const extensionText = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extensionText).not.toContain("customAvatarAssetId");
     if (customAvatarAssetId) {
       expect(exported.warnings.some(warning => warning.includes("uploaded avatar was omitted"))).toBe(true);
       // Even a hand-edited package must not carry another agent's private asset into import.
-      exported.files[".paperclip.yaml"] = extensionText.replace(/^(\s*)paletteId:.*$/gm,
+      exported.files[".soma-adp.yaml"] = extensionText.replace(/^(\s*)paletteId:.*$/gm,
         match => `${match}\n${match.match(/^\s*/)?.[0]}customAvatarAssetId: ${customAvatarAssetId}`);
-      expect(asTextFile(exported.files[".paperclip.yaml"])).toContain(customAvatarAssetId);
+      expect(asTextFile(exported.files[".soma-adp.yaml"])).toContain(customAvatarAssetId);
     }
 
     agentSvc.list.mockResolvedValue([]);
@@ -2343,7 +2343,7 @@ describe("company portability", () => {
       },
     });
 
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extension).toContain("OPENAI_API_KEY:");
     expect(extension).toContain("DOCS_MODE:");
     expect(extension).toContain("GITHUB_TOKEN:");
@@ -2527,7 +2527,7 @@ describe("company portability", () => {
     });
 
     expect(asTextFile(exported.files["tasks/monday-review/TASK.md"])).toContain('recurring: true');
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extension).toContain("routines:");
     expect(extension).toContain("monday-review:");
     expect(extension).toContain('cronExpression: "0 9 * * 1"');
@@ -3350,7 +3350,7 @@ describe("company portability", () => {
 
     const exported = await exportCompanyAndAgents(portability);
 
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extension).toContain("APIKEY:");
     expect(extension).toContain("GITHUBAUTH:");
     expect(extension).toContain("PRIVATEKEY:");
@@ -3468,9 +3468,9 @@ describe("company portability", () => {
     // Declare the packaged logo in the bundle's company block. The exported
     // company map is empty for this fixture, so the block is appended rather
     // than patched into an existing one.
-    const paperclipYaml = `${exported.files[".paperclip.yaml"]}`;
+    const paperclipYaml = `${exported.files[".soma-adp.yaml"]}`;
     expect(paperclipYaml).not.toContain("company:");
-    exported.files[".paperclip.yaml"] =
+    exported.files[".soma-adp.yaml"] =
       `${paperclipYaml}company:\n  logoPath: "images/company-logo.png"\n`;
 
     agentSvc.list.mockResolvedValue([]);
@@ -3941,7 +3941,7 @@ describe("company portability", () => {
       include: { company: true, agents: false, projects: true, issues: true },
     });
 
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extension).toContain("labels:");
     expect(extension).toContain('"bug"');
     expect(extension).toContain('"urgent"');
@@ -4246,7 +4246,7 @@ describe("company portability", () => {
     });
 
     expect(asTextFile(exported.files["tasks/pap-1/documents/spec.md"])).toBe("# Spec\n\nDetails.");
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extension).toContain("blockedBy:");
     expect(extension).toContain('"pap-1"');
     expect(extension).toContain("workProducts:");
@@ -4383,7 +4383,7 @@ describe("company portability", () => {
       target: { mode: "new_company", newCompanyName: "Imported" },
       agents: "all",
       collisionStrategy: "rename",
-      selectedFiles: ["COMPANY.md", ".paperclip.yaml", "tasks/pap-2/TASK.md"],
+      selectedFiles: ["COMPANY.md", ".soma-adp.yaml", "tasks/pap-2/TASK.md"],
     }, "user-1");
 
     expect(issueSvc.importIssues.mock.calls[0]![1]).toHaveLength(1);
@@ -4468,7 +4468,7 @@ describe("company portability", () => {
       include: { company: true, agents: false, projects: false, issues: true },
     });
 
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extension).toContain("schemaVersion: 7");
     expect(extension).toContain('parent: "pap-1"');
     expect(extension).toContain('createdAt: "2026-01-01T00:00:00.000Z"');
@@ -4811,7 +4811,7 @@ describe("company portability", () => {
       "Skipped 2 attachments on task pap-1 because storage is unavailable.",
     );
     expect(Object.keys(exported.files).some((filePath) => filePath.startsWith("blobs/"))).toBe(false);
-    expect(asTextFile(exported.files[".paperclip.yaml"])).not.toContain("attachments:");
+    expect(asTextFile(exported.files[".soma-adp.yaml"])).not.toContain("attachments:");
   });
 
   it("skips all attachment imports with one warning when the target has no storage", async () => {
@@ -5130,7 +5130,7 @@ describe("company portability", () => {
 
     expect(Object.keys(exported.files).some((filePath) => filePath.startsWith("blobs/"))).toBe(false);
     expect(storage.getObject).not.toHaveBeenCalled();
-    expect(asTextFile(exported.files[".paperclip.yaml"])).not.toContain("embeddedAssets:");
+    expect(asTextFile(exported.files[".soma-adp.yaml"])).not.toContain("embeddedAssets:");
     expect(exported.manifest.embeddedAssets).toEqual([]);
     expect(exported.warnings).toContain(
       "2 embedded image references point at assets that are unavailable for export (missing, outside this company, or private API response snapshots); their images were not exported.",
@@ -5179,17 +5179,17 @@ describe("company portability", () => {
 
     const kept = await portability.exportBundle("company-1", {
       include: { company: true, agents: false, projects: false, issues: true },
-      selectedFiles: ["COMPANY.md", ".paperclip.yaml", "tasks/pap-1/TASK.md", "tasks/pap-1/documents/spec.md", `blobs/${sha}`],
+      selectedFiles: ["COMPANY.md", ".soma-adp.yaml", "tasks/pap-1/TASK.md", "tasks/pap-1/documents/spec.md", `blobs/${sha}`],
     });
-    expect(asTextFile(kept.files[".paperclip.yaml"])).toContain("embeddedAssets:");
+    expect(asTextFile(kept.files[".soma-adp.yaml"])).toContain("embeddedAssets:");
     expect(kept.files[`blobs/${sha}`]).toBeDefined();
 
     const pruned = await portability.exportBundle("company-1", {
       include: { company: true, agents: false, projects: false, issues: true },
-      selectedFiles: ["COMPANY.md", ".paperclip.yaml"],
+      selectedFiles: ["COMPANY.md", ".soma-adp.yaml"],
     });
     expect(Object.keys(pruned.files).some((filePath) => filePath.startsWith("blobs/"))).toBe(false);
-    const prunedYaml = asTextFile(pruned.files[".paperclip.yaml"]);
+    const prunedYaml = asTextFile(pruned.files[".soma-adp.yaml"]);
     expect(prunedYaml).not.toContain("embeddedAssets:");
     expect(prunedYaml).not.toContain("blobs:");
     expect(pruned.manifest.embeddedAssets).toEqual([]);
@@ -5310,7 +5310,7 @@ describe("company portability", () => {
     );
   });
 
-  it("rejects packages produced by a newer Paperclip", async () => {
+  it("rejects packages produced by a newer Soma ADP", async () => {
     const portability = companyPortabilityService({} as any);
 
     await expect(portability.importBundle({
@@ -5319,7 +5319,7 @@ describe("company portability", () => {
       target: { mode: "new_company", newCompanyName: "Future Import" },
       agents: "all",
       collisionStrategy: "rename",
-    }, "user-1")).rejects.toThrow(/newer Paperclip/);
+    }, "user-1")).rejects.toThrow(/newer Soma ADP/);
     expect(issueSvc.importIssues).not.toHaveBeenCalled();
   });
 
@@ -5370,7 +5370,7 @@ describe("company portability", () => {
       include: { company: true, agents: false, projects: false, issues: true },
     });
 
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extension).toContain("comments:");
     expect(extension).toContain("system_notice");
     expect(extension).toContain("successful_run_missing_state");
@@ -5444,7 +5444,7 @@ describe("company portability", () => {
       include: { company: true, agents: false, projects: false, issues: true },
     });
 
-    const extension = asTextFile(exported.files[".paperclip.yaml"]);
+    const extension = asTextFile(exported.files[".soma-adp.yaml"]);
     expect(extension).toContain('authorType: "user"');
     expect(extension).not.toContain("authorUserId: local-board");
   });
@@ -6067,7 +6067,7 @@ describe("company portability", () => {
     const portability = companyPortabilityService({} as any);
     const exported = await portability.exportBundle("company-1", { include: { company: false, agents: true, projects: false, issues: false } });
     expect(exported.manifest.agents[0]?.runner).toBe(runner);
-    expect(asTextFile(exported.files[".paperclip.yaml"])).toContain(`runner: "${runner}"`);
+    expect(asTextFile(exported.files[".soma-adp.yaml"])).toContain(`runner: "${runner}"`);
     agentSvc.list.mockResolvedValue([]);
     agentSvc.create.mockImplementation(async (_companyId: string, input: Record<string, unknown>) => ({ id: "agent-created", ...input }));
     await portability.importBundle({ source: { type: "inline", rootPath: exported.rootPath, files: exported.files }, include: { company: false, agents: true, projects: false, issues: false }, target: { mode: "existing_company", companyId: "company-1" }, agents: "all", collisionStrategy: "rename" }, "user-1");
@@ -6079,7 +6079,7 @@ describe("company portability", () => {
   it("rejects an invalid package runner without selecting a default or creating an agent", async () => {
     const portability = companyPortabilityService({} as any);
     const exported = await portability.exportBundle("company-1", { include: { company: false, agents: true, projects: false, issues: false } });
-    const files = { ...exported.files, ".paperclip.yaml": asTextFile(exported.files[".paperclip.yaml"]).replace('runner: "legacy"', 'runner: "typo"') };
+    const files = { ...exported.files, ".soma-adp.yaml": asTextFile(exported.files[".soma-adp.yaml"]).replace('runner: "legacy"', 'runner: "typo"') };
     agentSvc.list.mockResolvedValue([]);
     await expect(portability.importBundle({ source: { type: "inline", rootPath: exported.rootPath, files }, include: { company: false, agents: true, projects: false, issues: false }, target: { mode: "existing_company", companyId: "company-1" }, agents: "all", collisionStrategy: "rename" }, "user-1")).rejects.toMatchObject({ status: 422, details: { code: "agent_runner_choice_invalid", field: "agents.claudecoder.adapter.runner" } });
     expect(agentSvc.create).not.toHaveBeenCalled();
@@ -6098,7 +6098,7 @@ describe("company portability", () => {
     agentSvc.list.mockResolvedValue([{ ...fixture, adapterType: "codex_local", adapterConfig: { model: "gpt-5.4" } }]);
     const portability = companyPortabilityService({} as any);
     const exported = await portability.exportBundle("company-1", { include: { company: false, agents: true, projects: false, issues: false } });
-    const files = { ...exported.files, ".paperclip.yaml": asTextFile(exported.files[".paperclip.yaml"]).replace(/\n\s+runner: "legacy"/, "") };
+    const files = { ...exported.files, ".soma-adp.yaml": asTextFile(exported.files[".soma-adp.yaml"]).replace(/\n\s+runner: "legacy"/, "") };
     if (action === "create") agentSvc.list.mockResolvedValue([]);
     agentSvc.create.mockImplementation(async (_companyId: string, input: Record<string, unknown>) => ({ id: "agent-created", ...input }));
     agentSvc.update.mockImplementation(async (id: string, input: Record<string, unknown>) => ({ id, ...fixture, ...input }));
@@ -6121,7 +6121,7 @@ describe("company portability", () => {
     agentSvc.list.mockResolvedValue([existing]);
     const portability = companyPortabilityService({} as any);
     const exported = await portability.exportBundle("company-1", { include: { company: false, agents: true, projects: false, issues: false } });
-    const files = { ...exported.files, ".paperclip.yaml": asTextFile(exported.files[".paperclip.yaml"]).replace(/\n\s+runner: "(?:legacy|paperclip)"/, "") };
+    const files = { ...exported.files, ".soma-adp.yaml": asTextFile(exported.files[".soma-adp.yaml"]).replace(/\n\s+runner: "(?:legacy|paperclip)"/, "") };
     agentSvc.update.mockImplementation(async (id: string, input: Record<string, unknown>) => ({ id, ...existing, ...input }));
     await portability.importBundle({ source: { type: "inline", rootPath: exported.rootPath, files }, include: { company: false, agents: true, projects: false, issues: false }, target: { mode: "existing_company", companyId: "company-1" }, agents: "all", collisionStrategy: "replace", adapterOverrides: { claudecoder: { adapterType: "codex_local", adapterConfig: { model: "gpt-5.5" } } } }, "user-1");
     expect(agentSvc.update).toHaveBeenCalledWith("agent-1", expect.objectContaining({ adapterType: expectedType, adapterConfig: expect.objectContaining({ model: "gpt-5.5", ...(expectedType === "paperclip_runner" ? { provider: "codex" } : {}) }) }));

@@ -245,7 +245,7 @@ describe("Connectors landing page", () => {
       );
     });
     await flushReact();
-    // The catalog source chips were removed with the connector catalog (VAR-25).
+    // The catalog source chips were removed with the connector catalog (DEMO-25).
     void allCatalog;
     return client;
   }

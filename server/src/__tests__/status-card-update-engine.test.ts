@@ -99,7 +99,7 @@ describe("status card update engine", () => {
       identifiers: ["PAP-15357", "SC2-4"],
       issueIds: ["0f5a2c71-9f5c-4b6c-8a9e-1b2c3d4e5f60"],
     });
-    expect(extractIssueMentions("VAR-2.1.3 and VAR-13").identifiers).toEqual(["VAR-2.1.3", "VAR-13"]);
+    expect(extractIssueMentions("DEMO-2.1.3 and DEMO-13").identifiers).toEqual(["DEMO-2.1.3", "DEMO-13"]);
     expect(extractIssueMentions("No references here.")).toEqual({ identifiers: [], issueIds: [] });
   });
 });

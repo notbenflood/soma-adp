@@ -39,9 +39,9 @@ describe("CaseFieldsPanel", () => {
   }
 
   it("links nested task identifiers without truncating to their root", () => {
-    const root = render({ taskIdentifiers: ["VAR-2.1.3", "SC2-4.1"], related_task: "VAR-2.2" });
+    const root = render({ taskIdentifiers: ["DEMO-2.1.3", "SC2-4.1"], related_task: "DEMO-2.2" });
     const links = Array.from(container.querySelectorAll("a")).map((link) => link.getAttribute("href"));
-    expect(links).toEqual(["/issues/VAR-2.1.3", "/issues/SC2-4.1", "/issues/VAR-2.2"]);
+    expect(links).toEqual(["/issues/DEMO-2.1.3", "/issues/SC2-4.1", "/issues/DEMO-2.2"]);
     act(() => root.unmount());
   });
 

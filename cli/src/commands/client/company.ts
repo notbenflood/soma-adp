@@ -5,6 +5,7 @@ import path from "node:path";
 import * as p from "@clack/prompts";
 import pc from "picocolors";
 import { isAgentRole } from "@soma-adp/shared";
+import { findCompanyPackageExtension, isCompanyPackageExtension, isCompanyPackageSkillTextFile } from "@soma-adp/shared/company-package-paths";
 import type {
   AgentRole,
   Company,
@@ -220,15 +221,9 @@ function normalizePortablePath(filePath: string): string {
 function shouldIncludePortableFile(filePath: string): boolean {
   const baseName = path.basename(filePath);
   const isMarkdown = baseName.endsWith(".md");
-  const isPaperclipYaml = baseName === ".paperclip.yaml" || baseName === ".paperclip.yml";
   const contentType = binaryContentTypeByExtension[path.extname(baseName).toLowerCase()];
-  return isMarkdown || isPaperclipYaml || Boolean(contentType) || isBlobStorePath(filePath);
-}
-
-function findPortableExtensionPath(files: Record<string, CompanyPortabilityFileEntry>): string | null {
-  if (files[".paperclip.yaml"] !== undefined) return ".paperclip.yaml";
-  if (files[".paperclip.yml"] !== undefined) return ".paperclip.yml";
-  return Object.keys(files).find((entry) => entry.endsWith("/.paperclip.yaml") || entry.endsWith("/.paperclip.yml")) ?? null;
+  return isMarkdown || isCompanyPackageExtension(filePath) || isCompanyPackageSkillTextFile(filePath)
+    || Boolean(contentType) || isBlobStorePath(filePath);
 }
 
 function collectFilesUnderDirectory(
@@ -316,7 +311,7 @@ export function buildImportSelectionCatalog(preview: CompanyPortabilityPreviewRe
       hint: skill.slug,
       files: collectEntityFiles(preview.files, normalizePortablePath(skill.path)),
     })),
-    extensionPath: findPortableExtensionPath(preview.files),
+    extensionPath: findCompanyPackageExtension(preview.files),
   };
 }
 

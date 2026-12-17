@@ -10,32 +10,18 @@ In neuroscience, the **soma** is the cell body of a neuron. It holds the nucleus
 
 We tried one harness after another, along with skill packs, orchestration systems, and development environments. We kept the ideas that held up in daily use and wrote much of the machinery ourselves, especially the review and correction loop, the rules for when dependent work can start, and the handoffs between sessions. We wanted the workspace to stay easy to read even when several agents are working at once.
 
-## Install from a terminal
+## Install Soma ADP
 
-Install **Git**, **Node.js 24.11+**, **pnpm 9.15.4**, and **Rust via rustup**. Then run:
-
-```sh
-git clone https://github.com/notbenflood/soma-adp.git && cd soma-adp && pnpm install --frozen-lockfile && pnpm build
-pnpm dev:once
-```
-
-In a second terminal at the repository root, install the built plugin in that local instance.
+Install Git, Node.js 24.11 or later, pnpm 9.15.4, Rust via rustup, and Codex CLI. Clone the repository and build the app.
 
 ```sh
-pnpm superclip:install --api-base http://127.0.0.1:3100
+git clone https://github.com/notbenflood/soma-adp.git
+cd soma-adp
+pnpm install --frozen-lockfile
+pnpm build
 ```
 
-Open [the local web app](http://127.0.0.1:3100) and create a company. You can explore the workspace before connecting a model provider. A real agent run needs the provider login or API credential for your chosen adapter.
-
-The [example company and Docker files](extras/README.md) are also available. Use your own instance configuration, credentials, and data directory.
-
-## Before and after
-
-The same fictional enablement workspace in stock Paperclip and soma-adp.
-
-| Stock Paperclip | soma-adp |
-| --- | --- |
-| [![Stock Paperclip task workspace](docs/images/superclip/paperclip-before.png)](docs/images/superclip/paperclip-before.png) | [![soma-adp with project threads and a streamlined task composer](docs/images/superclip/superclip-after.png)](docs/images/superclip/superclip-after.png) |
+Follow the [Studio setup](extras/README.md) to start an empty instance, sign in, and install the workspace sidebar and agent roster.
 
 ## How work moves
 
@@ -45,36 +31,13 @@ The same fictional enablement workspace in stock Paperclip and soma-adp.
 - **The Manager chooses how to continue.** Resume an effective session or start fresh from the current brief and verified work. A flagged attempt can go to a separate investigation while the original work moves forward.
 - **Skills are reusable and scoped to the agent.** Assign the methods each agent needs. Work stays accessible from project threads on desktop or the task composer on mobile. The app, adapters, workspace plugin, and example agent instructions ship together in source.
 
-## An AI enablement playbook
+## Studio team
 
-soma-adp can be the work surface for an enablement program across Claude, Gemini in Google Workspace, and other approved enterprise AI tools.
-
-| Program | How teams can use soma-adp |
-| --- | --- |
-| Role-based learning | Give everyday users one approved task to try. Give champions a role-specific playbook. Give builders a workflow that covers setup, evaluation, and review. |
-| Knowledge base | Keep policy, FAQs, and training in Confluence. Turn proven prompts and use cases into reusable skills with an owner and review date. |
-| Champions and rollout | Pilot with champions from each business unit. Review where tasks stall with the rollout lead and update the training and communications for the next wave. |
-| Everyday learning | Demonstrate workflows in workshops and office hours. Send repeat questions from Slack to a maintained guide and show employees how to reuse it on their next task. |
-| Fluency and impact | Work with Analytics on first successful use, repeat use, and common blockers by team and persona. Use proficiency exercises to decide where more training is needed. |
-| Tool changes | Try new features on representative tasks and update guides once a change is useful, repeatable, and approved. |
-
-The workspace uses fictional demo data. The enablement playbook describes proposed practices, so teams can adapt it to their own tools and policies.
-
-## Skills and agent templates
-
-The clone includes the bundled [skills](skills/) and [example agent instructions](extras/starter/company/). With the default settings, create a company and open **Settings → Skills**. soma-adp registers the bundled skills in that company automatically. Assign the skills you need to your agents, or import an example company to start with its declared skill assignments.
-
-If you configure a separate shared library using `SOMA_ADP_SKILLS_ROOT`, soma-adp uses that library for skill sources. Import its additional skills through Settings. Keep live agent instructions, assignments, and instance settings in your local installation.
-
-Keep one editable source per skill. Edit repo-owned skills in `skills/` and shared local skills in their configured library. An optional `skills.local` link gives contributors access to that library from the checkout and is ignored by Git.
-
-If a shared local skill is selected for public release, publish a reviewed snapshot of its files and update the snapshot from the library when releasing a new revision. Edit the skill in the library. Review the full release diff for private data and machine-specific dependencies.
+The [Studio package](extras/starter/company/) includes 44 Direct Codex agents, their reporting hierarchy, role instructions, model settings, and skill assignments. It imports 77 skill snapshots and assigns the bundled Soma ADP operating skill. The package contains an empty company so you can add your own work and connect your own accounts.
 
 ## Credit
 
 soma-adp started with Paperclip’s open-source company, agent, and task model. The upstream copyright and MIT license are preserved. [Paperclip](https://github.com/paperclipai/paperclip) · [LICENSE](LICENSE)
-
-Earlier review discussions and pull requests are available in the original Superclip repository. [Superclip pull requests](https://github.com/notbenflood/superclip/pulls?q=is%3Apr)
 
 - Paseo showed us what it feels like to keep parallel agent sessions connected to the workspaces they act in. [Paseo](https://github.com/getpaseo/paseo)
 - Agency Agents gave us examples of defining a specialist by the work they can own and deliver. [Agency Agents](https://github.com/msitarzewski/agency-agents)

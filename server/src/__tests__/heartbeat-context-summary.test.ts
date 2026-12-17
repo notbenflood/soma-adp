@@ -11,7 +11,7 @@ describe("buildPaperclipTaskMarkdown", () => {
   it("keeps routine fresh and resumed Ask prompts free of unrelated workflow instructions", () => {
     for (const includeDescription of [true, false]) {
       const markdown = buildPaperclipTaskMarkdown({
-        issue: { id: "task", identifier: "VAR-1", title: "Verify configuration", workMode: "ask" }, includeDescription,
+        issue: { id: "task", identifier: "DEMO-1", title: "Verify configuration", workMode: "ask" }, includeDescription,
       });
       expect(markdown).toContain("Investigate and answer in this thread");
       expect(markdown).not.toMatch(/Task question guidance|boardApprovalInteractionId|Slack|GitHub/);
@@ -20,7 +20,7 @@ describe("buildPaperclipTaskMarkdown", () => {
 
   it.each([null, "agent"])("keeps plan review facts in Ask and omits plan editing and handoff instructions (conversation=%s)", (conversationAgentId) => {
     const markdown = buildPaperclipTaskMarkdown({
-      issue: { id: "task", identifier: "VAR-1", title: "Discuss the changes", workMode: "ask", conversationAgentId },
+      issue: { id: "task", identifier: "DEMO-1", title: "Discuss the changes", workMode: "ask", conversationAgentId },
       planReview: { status: "rejected", reason: "Include a rollback check." },
     });
     expect(markdown).toContain("Investigate and answer in this thread");
@@ -481,7 +481,7 @@ describe("buildPaperclipTaskMarkdown", () => {
       "do not ask for another chat connection",
     );
     expect(markdown).toContain(
-      "attach the file directly to this Paperclip task or paste the needed text",
+      "attach the file directly to this Soma task or paste the needed text",
     );
     expect(markdown).toContain(
       "Never borrow browser cookies or forward credentials to an attachment URL",

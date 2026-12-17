@@ -21,6 +21,7 @@ import type {
   CompanyPortabilitySource,
 } from "@soma-adp/shared";
 import { normalizeAgentUrlKey } from "@soma-adp/shared";
+import { COMPANY_PACKAGE_EXTENSION, findCompanyPackageExtension } from "@soma-adp/shared/company-package-paths";
 import { parseFrontmatterMarkdown } from "@soma-adp/shared/frontmatter";
 import { conflict, forbidden, HttpError, notFound, unprocessable } from "../errors.js";
 import { agentService } from "./agents.js";
@@ -791,12 +792,12 @@ export function teamsCatalogService(db: Db) {
 
     const targetManager = await resolveTargetManagerReference(companyId, options);
     const files = await readCatalogTeamSourceFiles(team);
-    const existingExtension =
-      typeof files[".paperclip.yaml"] === "string"
-        ? parseYamlDocument(files[".paperclip.yaml"])
-        : {};
+    const extensionPath = findCompanyPackageExtension(files);
+    const extension = extensionPath === null ? null : files[extensionPath];
+    const existingExtension = typeof extension === "string" ? parseYamlDocument(extension) : {};
     const generatedExtension = parseYamlDocument(await renderCatalogProvenanceYaml(team, targetManager));
-    files[".paperclip.yaml"] = renderYamlFile(mergePlainRecords(existingExtension, generatedExtension));
+    if (extensionPath && extensionPath !== COMPANY_PACKAGE_EXTENSION) delete files[extensionPath];
+    files[COMPANY_PACKAGE_EXTENSION] = renderYamlFile(mergePlainRecords(existingExtension, generatedExtension));
     rewriteAgentCatalogSkillRefs(team, files);
 
     return {

@@ -9,9 +9,9 @@ import {
 
 describe("issue references", () => {
   it("preserves nested child and legacy identifiers without linking a prefix", () => {
-    expect(normalizeIssueIdentifier("var-2.1.3")).toBe("VAR-2.1.3");
-    expect(extractIssueReferenceIdentifiers("VAR-2.1.3, VAR-13 and /VAR/issues/VAR-2.2.")).toEqual(["VAR-2.1.3", "VAR-13", "VAR-2.2"]);
-    expect(parseIssueReferenceHref("/VAR/issues/VAR-2.1#document-report")).toEqual({ identifier: "VAR-2.1" });
+    expect(normalizeIssueIdentifier("demo-2.1.3")).toBe("DEMO-2.1.3");
+    expect(extractIssueReferenceIdentifiers("DEMO-2.1.3, DEMO-13 and /DEMO/issues/DEMO-2.2.")).toEqual(["DEMO-2.1.3", "DEMO-13", "DEMO-2.2"]);
+    expect(parseIssueReferenceHref("/DEMO/issues/DEMO-2.1#document-report")).toEqual({ identifier: "DEMO-2.1" });
   });
   it("normalizes identifiers to uppercase", () => {
     expect(normalizeIssueIdentifier("pap-123")).toBe("PAP-123");
