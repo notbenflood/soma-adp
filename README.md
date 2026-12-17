@@ -31,9 +31,16 @@ Follow the [Studio setup](extras/README.md) to start an empty instance, sign in,
 - **The Manager chooses how to continue.** Resume an effective session or start fresh from the current brief and verified work. A flagged attempt can go to a separate investigation while the original work moves forward.
 - **Skills are reusable and scoped to the agent.** Assign the methods each agent needs. Work stays accessible from project threads on desktop or the task composer on mobile. The app, adapters, workspace plugin, and example agent instructions ship together in source.
 
-## Studio team
+## Package layout
 
-The [Studio package](extras/starter/company/) includes 44 Direct Codex agents, their reporting hierarchy, role instructions, model settings, and skill assignments. It imports 77 skill snapshots and assigns the bundled Soma ADP operating skill. The package contains an empty company so you can add your own work and connect your own accounts.
+| Component | Source |
+| --- | --- |
+| App server and web interface | [server](server/) and [ui](ui/) |
+| Soma ADP sidebar plugin | [Sidebar source](packages/plugins/plugin-superclip/) |
+| Studio roster and supplemental skills | [Studio company](extras/starter/company/) |
+| Bundled operating skill | [Soma ADP skill](skills/soma-adp/) |
+
+The Studio package includes 44 Direct Codex agents, their reporting hierarchy, role instructions, model settings, and skill assignments. It imports 77 skill snapshots and assigns the bundled operating skill. The package starts with an empty company so you can add your own work and connect your own accounts.
 
 ## Credit
 

@@ -4,7 +4,7 @@ Soma Studio is an empty company with the Studio reporting hierarchy and 44 Direc
 
 ## Start an empty instance
 
-Run these commands from the repository root after building the app. Use an absolute data path without symlink components so the app can create managed agent instruction files.
+Run these commands from the repository root after building the app. The checkout includes the app, sidebar plugin, roster, and skills. Keep instance data in a separate directory outside the checkout. Use an absolute data path without symlink components so the app can create managed agent instruction files.
 
 ```sh
 mkdir -p "$HOME/.soma-studio/skills"
