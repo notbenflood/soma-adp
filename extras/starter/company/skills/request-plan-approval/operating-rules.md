@@ -1,0 +1,11 @@
+# Manager loop operating rules
+
+Use these methods on authorized Paperclip tasks. The current native records govern every action. Confirm actor, company and task scope from native records at the action. Derive authority from existing grants, accountable task ownership, role and the governing approval. A job title or a shared skill reference grants no authority.
+
+Use the authorized native Paperclip capabilities for plans, assignments, evidence, review and continuation. Open exact pinned plan or document revisions. Keep the accepted plan, issued brief, Worker submission and Manager verdict readable from their existing native records. Use a stable request ID for a retry of the same mutation. On a stale version, reread the affected record and verify the current result before issuing a new verdict. Preserve existing review and workspace-finalization gates and pending question or approval gates.
+
+A valid Ready for Review submission can satisfy the current dependent-result predicate when all existing gates are met. Use native readiness and admission for the actual decision. Failed work supplies no accepted result. The success, correction, session flag and investigation paths each have distinct evidence and effects. A correction records its own durable continuation. Check the existing record or queue before a separate release. Current readiness controls admission even when a receipt exists. If readiness no longer permits execution, hold the start and retain the receipt. Passive notes and replay create no upward wake. A genuine Ready for Review or Blocked checkpoint may wake the immediate parent.
+
+Workers report the result. The accountable Manager accepts the current Worker revision where authorized. Use the established board path for approval, exceptional review authority or closure when governing policy requires it. Keep rollout, production, grant and publishing authority in their existing paths.
+
+The Manager methods draw on the existing Master Plan Architect, Agent Orchestration, Engineering Delivery and QA Acceptance Evidence procedures. Use Skill Evaluation for a future matched comparison. Pin the candidate and baseline inputs only within the disposable evaluation. Compare exact artifacts, check quality, verdict binding, missed or duplicate releases, interruptions, rework and measured time or cost where available.

@@ -1,85 +1,39 @@
-# Superclip examples
+# Studio setup
 
-Superclip builds on [Paperclip](https://github.com/paperclipai/paperclip). This directory contains a Docker configuration and a fictional starter company you can import.
+Soma Studio is an empty company with the Studio reporting hierarchy and 44 Direct Codex agents. The setup copies the agent instructions, model and reasoning settings, working limits, and assigned skills. The repo ships 77 supplemental skills and the bundled Soma ADP operating skill. The Studio roster has one paused profile. Automatic heartbeats start disabled for every profile.
 
-## The idea in one minute
+## Start an empty instance
 
-Think of a LEGO set and your own box of favorite pieces.
+Run these commands from the repository root after building the app. The checkout includes the app, sidebar plugin, roster, and skills. Keep instance data in a separate directory outside the checkout. Use an absolute data path without symlink components so the app can create managed agent instruction files.
 
-- **The set** is this public repo. Everyone gets the same one.
-- **Your box** is your own private stuff: your agents, settings, logins and database. It never goes in this repo.
+```sh
+mkdir -p "$HOME/.soma-studio/skills"
+export SOMA_ADP_HOME="$(cd "$HOME/.soma-studio" && pwd -P)"
+export SOMA_ADP_SKILLS_ROOT="$SOMA_ADP_HOME/skills"
+export SOMA_ADP_BUNDLED_SKILL_DIR="$(pwd -P)/skills/soma-adp"
+ln -s "$SOMA_ADP_BUNDLED_SKILL_DIR" "$SOMA_ADP_SKILLS_ROOT/soma-adp"
 
-Suggested folders on your computer (the names are only a convention):
-
-```
-paperclip/
-  app/      this repo (git clone)
-  config/   your own PRIVATE config repo: your agents and settings (optional)
-  data/     the live database, uploads and secrets. Never put this in Git.
+SOMA_ADP_DEPLOYMENT_MODE=authenticated SOMA_ADP_DEPLOYMENT_EXPOSURE=private pnpm dev:once
 ```
 
-## What is in `extras/`
+Open the app at <http://127.0.0.1:3100>. Create your account and claim the instance. In a second terminal, run these commands from the repository root.
 
-| Path | What it is |
-| --- | --- |
-| `docker/compose.yml` | One command to run Paperclip in Docker, the same on Mac, Windows and Linux. |
-| `docker/.env.example` | The two secrets and optional settings. Copy to `.env`. |
-| `starter/company/` | A ready-made team of 179 agents (a standard Paperclip company package). |
-| `starter/build_starter_package.py` | The tool that rebuilds that package from a live company, removing personal paths and settings. |
-
-## Run it (Mac or Windows)
-
-You need: **Docker Desktop**, **Git**. On Windows, Docker Desktop uses WSL2 (it will offer to set that up).
-
-1. **Give Docker enough memory** (Docker Desktop → Settings → Resources; on Windows with WSL2, set `memory=12GB` in `%UserProfile%\.wslconfig`). Building Paperclip can run out of memory at 8 GB. Use 12 to 16 GB.
-2. **Get the code**
-   ```
-   mkdir paperclip && cd paperclip
-   git clone https://github.com/notbenflood/soma-adp.git app
-   mkdir data
-   cd app/extras/docker
-   ```
-3. **Create your secrets.** Copy `.env.example` to `.env` and fill in the two secret values once. Keep them; do not change them later.
-   - Mac/Linux: `openssl rand -hex 32` (run it twice)
-   - Windows PowerShell: `-join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })` (run it twice)
-4. **Start it:** `docker compose up -d --build` (the first build takes a while).
-5. **Open <http://localhost:3100>.** Create your own account, then click **Claim this instance** to become the admin. Keep the port at 3100 (changing it also needs matching trusted-origin settings that are not set up here).
-6. **Load the starter agents** (from the same `extras/docker` folder):
-   ```
-   docker compose exec paperclip node cli/node_modules/tsx/dist/cli.mjs cli/src/index.ts auth login --api-base http://localhost:3100
-   ```
-   It prints a link. Open it in your browser, signed in, and approve. Then:
-   ```
-   docker compose exec paperclip node cli/node_modules/tsx/dist/cli.mjs cli/src/index.ts company import /starter/company --api-base http://localhost:3100 --target new --include company,agents --yes
-   ```
-   It prints a harmless warning that the CEO's skills "are not present in the package": those skills come with the app. Do not add `skills` to `--include`.
-7. **Connect Claude** in the Paperclip UI (Connect an account), or put an `ANTHROPIC_API_KEY` in `.env`.
-
-All 179 agents arrive **paused**, with no automatic timers, so nothing runs or spends your usage until you assign work or unpause an agent.
-
-## Your private config
-
-Keep your own agents and settings in a separate **private** Git repo, in the `config/` folder next to `app/`. To save your agents, use Paperclip's own export and commit the result there:
-
-```
-docker compose exec paperclip node cli/node_modules/tsx/dist/cli.mjs cli/src/index.ts company export <COMPANY_ID> --out /paperclip/export --include company,agents --force
+```sh
+export SOMA_ADP_HOME="$(cd "$HOME/.soma-studio" && pwd -P)"
+pnpm exec tsx cli/src/index.ts auth login --api-base http://127.0.0.1:3100
+pnpm soma:install-sidebar --api-base http://127.0.0.1:3100
+pnpm soma:install-studio --api-base http://127.0.0.1:3100
 ```
 
-The export lands in `data/export/`. It includes agent instructions, reporting lines, and saved skill references. Add `skills` to `--include` only when you want the export to include skill content. Review private exports before committing them to a private repository, since instructions can contain sensitive details.
+The setup applies the Studio instance settings, imports the company with agents paused, and checks the instruction bundles. Run `codex login` with your own subscription on the app host. Then activate the roster using the company ID printed by the installer. The activation waits for the runtime checks, and the same command can resume an interrupted activation.
 
-For the public starter pack, run `starter/build_starter_package.py` on a configuration-only export. It rejects project and task data and strips the exported skill directory. Review the starter pack before committing it. Ship any additional public skills from the repo's `skills/` directory.
+```sh
+pnpm soma:install-studio --api-base http://127.0.0.1:3100 --resume-company <company-id>
+```
 
-## What has and has not been tested
+The company starts with no projects, tasks, chats, assets, or integration accounts. Connect your own OpenAI subscription for Direct Codex. Your OpenAI account must have access to the models named in the roster. Set up only the other integrations you plan to use. The starter uses the receiving host's Codex sandbox policy. An instance administrator who wants Studio's unrestricted execution policy must choose that policy for their own installation.
 
-Tested on a Mac with Docker Desktop: the image builds, starts, creates a first account, claims the instance, imports all 179 agents (all paused), and upgrades a database copy from an older version cleanly.
-
-**Not tested:** Windows, signing agents in to Claude inside the container, and agents working in your own folders (mount them with `WORKSPACES_DIR` in `.env`; they appear inside the container at `/workspaces`).
-
-## Notes
-
-- Imported agents use Paperclip's current Claude setup (the "Paperclip Runner" with Claude), model `claude-sonnet-5-5`. Change models per agent in the UI.
-- Agents run with permissions approved automatically, which is how unattended runs work. Point them only at folders you are comfortable with.
-- Optional machine paths use environment variables. For example, `SOMA_ADP_PLAYWRIGHT_TOOL_ROOT` enables the shared-browser tab when the Playwright tool is installed. Soma ADP ships its shared reply policy with the server.
+The versioned [company manifest](starter/company/.soma-adp.yaml) is also available for a manual Company Import. The setup command applies the separate [instance settings](starter/studio-settings.json).
 
 ## Starter agent attribution
 

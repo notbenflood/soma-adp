@@ -63,7 +63,7 @@ describe("issue subresource commands", () => {
   });
 
   it("prints Soma task status labels in human output and retains API codes in JSON", async () => {
-    const task = { id: ISSUE_ID, identifier: "VAR-1", title: "Review", status: "up_next" };
+    const task = { id: ISSUE_ID, identifier: "DEMO-1", title: "Review", status: "up_next" };
     const fetchMock = vi.fn()
       .mockImplementationOnce(() => Promise.resolve(jsonResponse([task])))
       .mockImplementation(() => Promise.resolve(jsonResponse(task)));

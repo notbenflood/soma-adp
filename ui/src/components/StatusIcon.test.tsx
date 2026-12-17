@@ -100,7 +100,7 @@ describe("StatusIcon", () => {
     const html = renderToStaticMarkup(<StatusIcon status="blocked" showLabel blockerAttention={{
       state, reason, unresolvedBlockerCount: 1, coveredBlockerCount: state === "covered" ? 1 : 0,
       attentionBlockerCount: state === "needs_attention" ? 1 : 0, stalledBlockerCount: state === "stalled" ? 1 : 0,
-      sampleBlockerIdentifier: "VAR-2.1", sampleStalledBlockerIdentifier: null,
+      sampleBlockerIdentifier: "DEMO-2.1", sampleStalledBlockerIdentifier: null,
     }} />);
     expect(html).toContain(`>Blocked<`);
     expect(html).not.toContain("Needs you");

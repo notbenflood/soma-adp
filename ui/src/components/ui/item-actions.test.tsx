@@ -57,7 +57,7 @@ it("opens the exact nested item's existing actions without selecting or navigati
     <div data-item-actions onClick={select}>
       <Actions name="Project" onOpenChange={outerOpen} />
       <div data-item-actions>
-        <a id="task" href="/issues/VAR-68" onClick={select}>Task title</a>
+        <a id="task" href="/issues/DEMO-68" onClick={select}>Task title</a>
         <Actions name="Task" />
       </div>
     </div>,

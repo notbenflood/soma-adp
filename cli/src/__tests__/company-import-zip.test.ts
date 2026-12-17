@@ -24,9 +24,13 @@ describe("resolveInlineSourceFromPath", () => {
       {
         "COMPANY.md": "# Company\n",
         ".paperclip.yaml": "schema: paperclip/v1\n",
+        ".soma-adp.yaml": "schema: soma-adp/v1\n",
+        "skills/verification/scripts/check.sh": "exit 0\n",
+        "skills/verification/LICENSE": "Example license\n",
         "agents/ceo/AGENT.md": "# CEO\n",
         "blobs/4f2d1c9a": blobBytes,
         "notes/todo.txt": "ignore me\n",
+        "skills/verification/.private/config.json": "{}\n",
       },
       "paperclip-demo",
     );
@@ -39,6 +43,9 @@ describe("resolveInlineSourceFromPath", () => {
       files: {
         "COMPANY.md": "# Company\n",
         ".paperclip.yaml": "schema: paperclip/v1\n",
+        ".soma-adp.yaml": "schema: soma-adp/v1\n",
+        "skills/verification/scripts/check.sh": "exit 0\n",
+        "skills/verification/LICENSE": "Example license\n",
         "agents/ceo/AGENT.md": "# CEO\n",
         "blobs/4f2d1c9a": {
           encoding: "base64",

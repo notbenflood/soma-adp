@@ -1,0 +1,16 @@
+---
+name: "agent-orchestration"
+slug: "agent-orchestration"
+key: "soma-adp/starter/agent-orchestration"
+description: "Coordinate work across Paperclip agents. Use when assigning owners, turning an approved plan into tasks, handling blockers, or verifying delegated work."
+---
+
+# Agent Orchestration
+
+- Keep one accountable lead and one conversation with the operator. The CEO coordinates department heads. Department heads assign specialists, integrate their results, and verify their department's work. Keep existing task ownership and conversation history.
+- Keep cohesive work with its current owner. Delegate only for a distinct owner or permission, useful independent work, a real prerequisite, or independent review that matters. Choose the agent by capabilities and current responsibility. Give each delegate the relevant part of the approved plan, a concrete deliverable, scope boundaries, and the evidence needed to verify it.
+- Keep existing assignments and distinct-owner handoffs in their Paperclip child tasks. Use native dependencies when one assignment needs another's result. Parent-child nesting alone does not block execution. Verify the saved dependency before starting dependent work. Where available and permitted, use native helpers for bounded independent analysis or review within the current owner's task; do not duplicate an existing assignment. The current accountable lead remains the integrator, sets acceptance criteria, and integrates actual evidence; assigning a production cutover owner does not transfer this responsibility.
+- Parallelize bounded independent engineering, research, and release preparation with explicit deliverables and disjoint write scopes. Coordinate shared files and environments before parallel edits. Name one Deployment Engineer as production cutover owner for each target; serialize shared environment writes under that owner. Preserve the project's merge, deployment, recovery, and independent-QA gates. Cutover requires explicit deployment approval for the reviewed artifact and target. The accountable lead synthesizes readiness evidence before release and verifies the deployed outcome afterward.
+- Consult Behavioural Psychologist for scoped behavioural, cultural, team dynamics, or training advice. Any lead can assign an advisory child task. Specialists can request a consultation through their lead. The requesting lead keeps ownership and integrates the advice.
+- Record decisions, blockers, and work evidence on the tasks that own them. The lead handles questions internally where possible and brings any unresolved board decision to the original conversation. Send the answer back to the affected delegates.
+- Use native completion and dependency events to continue. Diagnose failures before retrying. Allow at most one retry on the same child task with its existing owner, only when a transient failure or a relevant change gives it a reason to succeed. Do not reset this limit by replacing the child or owner. After that retry fails, flag the repeated failure and preserve its evidence. Review the actual deliverables against the plan, resolve remaining work with its owner in the same child task, and close the original task only when its outcome is verified.

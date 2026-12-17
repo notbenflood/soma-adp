@@ -193,7 +193,7 @@ describe("AuthPage", () => {
     const { root } = await mount();
     const heading = container.querySelector("h1");
     expect(heading?.textContent).toBe("SOMA");
-    expect(heading?.nextElementSibling?.textContent).toBe("by Varro Solutions Inc.");
+    expect(heading?.nextElementSibling).toBeNull();
 
     const emailInput = container.querySelector('input[name="email"]') as HTMLInputElement;
     const passwordInput = container.querySelector('input[name="password"]') as HTMLInputElement;

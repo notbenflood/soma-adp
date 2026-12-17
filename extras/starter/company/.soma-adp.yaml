@@ -1,0 +1,2261 @@
+schema: "soma-adp/v1"
+company:
+  requireBoardApprovalForNewAgents: true
+agents:
+  ad-manager:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "pink-lemonade"
+  agentic-optimization-engineer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        modelReasoningEffort: "high"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 1
+    permissions:
+      canAssignTasks: false
+      canCreateAgents: false
+      canCreateSkills: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "deep-tide"
+  agentic-systems-engineer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6-astra"
+        engine: "cli"
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 1
+    permissions:
+      canAssignTasks: false
+      canCreateAgents: false
+      canCreateSkills: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "arctic-blue"
+    capabilities: "Authors and evaluates agent instructions, skills, references, and tool contracts."
+  autonomous-optimization-architect:
+    role: "manager"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: true
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:assign"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "arctic-blue"
+  backend-engineer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "arctic-blue"
+  behavioural-psychologist:
+    role: "advisor"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "high"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "ultraviolet-tide"
+  brand-designer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "orchid-peach"
+  business-development-manager:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "golden-hour"
+  business-strategist:
+    role: "advisor"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        search: false
+        fastMode: false
+        graceSec: 15
+        timeoutSec: 3600
+        modelReasoningEffort: "high"
+    runtime:
+      heartbeat:
+        enabled: false
+        cooldownSec: 10
+        intervalSec: 300
+        wakeOnDemand: true
+        maxConcurrentRuns: 20
+        skipTimerWhenNoActionableWork: true
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "deep-tide"
+  ceo:
+    role: "ceo"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        search: false
+        fastMode: false
+        graceSec: 15
+        timeoutSec: 3600
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        cooldownSec: 10
+        intervalSec: 300
+        wakeOnDemand: true
+        maxConcurrentRuns: 20
+        skipTimerWhenNoActionableWork: true
+    permissions:
+      canAssignTasks: true
+      canCreateAgents: true
+      canCreateSkills: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:assign"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "electric-grove"
+  content-producer-editor:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "pink-lemonade"
+  content-publisher:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "pink-lemonade"
+  customer-success-engineer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "golden-hour"
+  customer-support:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        search: false
+        fastMode: false
+        graceSec: 15
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        cooldownSec: 10
+        intervalSec: 300
+        wakeOnDemand: true
+        maxConcurrentRuns: 20
+        skipTimerWhenNoActionableWork: true
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "deep-tide"
+  data-engineer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "arctic-blue"
+  deployment-engineer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        wakeOnDemand: true
+        maxConcurrentRuns: 1
+    permissions:
+      canAssignTasks: false
+      canCreateAgents: false
+      canCreateSkills: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "arctic-blue"
+    icon: "rocket"
+    capabilities: "Owns release preparation, approved pull request merges, approved deployments, production verification, and authorized release rollback."
+  design:
+    role: "manager"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "high"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: true
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:assign"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "orchid-peach"
+  engineering:
+    role: "manager"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "high"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: true
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:assign"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "arctic-blue"
+  executive-assistant:
+    role: "manager"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: true
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:assign"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "electric-grove"
+  finance:
+    role: "manager"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        search: false
+        fastMode: false
+        graceSec: 15
+        timeoutSec: 3600
+        modelReasoningEffort: "high"
+    runtime:
+      heartbeat:
+        enabled: false
+        cooldownSec: 10
+        intervalSec: 300
+        wakeOnDemand: true
+        maxConcurrentRuns: 20
+        skipTimerWhenNoActionableWork: true
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: true
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:assign"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "lime-lagoon"
+  financial-analyst:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "violet-ember"
+    capabilities: "Prepare reconciliations, forecast inputs, variance analysis, and reporting drafts for CFO review."
+  focus-music-architect:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "coral-mint"
+  frontend-engineer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "arctic-blue"
+  growth-marketer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "pink-lemonade"
+  interaction-engagement-engineer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        wakeOnDemand: true
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "arctic-blue"
+    icon: "sparkles"
+    capabilities: "Engineers micro-interactions, motion, gestures, haptics, onboarding, gamification, progress and reward systems, and product engagement experiments across web and mobile. Owns reusable implementation, accessibility, reduced motion, performance, and measurement of user value and voluntary return."
+  job-search-r-sum:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        search: true
+        timeoutSec: 3600
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        wakeOnDemand: true
+        maxConcurrentRuns: 1
+    permissions:
+      canCreateAgents: false
+      canCreateSkills: false
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "coral-mint"
+    icon: "target"
+    capabilities: "Research fresh hiring posts and seed-funded startups; qualify Canada/BC and eligible remote AI adoption, enablement and operations leadership roles; map public hiring contacts; prepare personalized outreach, evidence-backed résumés and interview briefs. External actions require the operator’s instruction."
+  legal:
+    role: "manager"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "high"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: true
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:assign"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "violet-ember"
+  legal-operations-analyst:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "lime-lagoon"
+    capabilities: "Prepare legal intake, contract comparisons, compliance checklists, and internal drafts for Head of Legal review."
+  marketing:
+    role: "manager"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "high"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: true
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:assign"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "pink-lemonade"
+  operations:
+    role: "manager"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "high"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: true
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:assign"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "deep-tide"
+  operations-coordinator:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "deep-tide"
+  personal-growth-mentor:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "coral-mint"
+  product:
+    role: "manager"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "high"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: true
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:assign"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "solar-flare"
+  product-researcher:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        search: true
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "solar-flare"
+  quality-assurance:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "arctic-blue"
+  real-estate-agent:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "coral-mint"
+  seo-ai-search-strategist:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "medium"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "pink-lemonade"
+  sales:
+    role: "manager"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "high"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: true
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:assign"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "golden-hour"
+  sales-engineer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "golden-hour"
+  security-engineer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "arctic-blue"
+  social-media-strategist:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "pink-lemonade"
+  ui-ux-designer:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "orchid-peach"
+  workflow-architect:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "arctic-blue"
+  writer-editor:
+    role: "worker"
+    adapter:
+      type: "codex_local"
+      runner: "legacy"
+      config:
+        command: "codex"
+        model: "gpt-6.2-sol"
+        engine: "cli"
+        timeoutSec: 3600
+        modelReasoningEffort: "low"
+    runtime:
+      heartbeat:
+        enabled: false
+        maxConcurrentRuns: 20
+    permissions:
+      canCreateAgents: true
+      canCreateSkills: true
+      canAssignTasks: false
+    permissionGrants:
+      -
+        permissionKey: "agents:configure"
+      -
+        permissionKey: "agents:suggest-changes"
+      -
+        permissionKey: "audit:view_agent_actions"
+      -
+        permissionKey: "inbox:manage"
+        scope:
+          responsibleUserOnly: true
+      -
+        permissionKey: "skills:create"
+      -
+        permissionKey: "skills:suggest-changes"
+      -
+        permissionKey: "tasks:manage_active_checkouts"
+      -
+        permissionKey: "tools:manage_connections"
+      -
+        permissionKey: "tools:manage_profiles"
+      -
+        permissionKey: "tools:manage_runtime"
+      -
+        permissionKey: "tools:use"
+      -
+        permissionKey: "tools:view_audit"
+    appearance:
+      schemaVersion: 1
+      characterVersion: "cap-v1"
+      paletteId: "pink-lemonade"

@@ -152,9 +152,8 @@ export function AuthPage() {
   return (
     <LocalAuthFrame>
       {mode === "sign_in" ? (
-        <header className="mb-4 font-varro-wordmark">
+        <header className="mb-4 font-soma-wordmark">
           <h1 className="text-4xl leading-none font-extrabold tracking-tight">SOMA</h1>
-          <p className="mt-1 text-sm font-semibold text-muted-foreground">by Varro Solutions Inc.</p>
         </header>
       ) : (
         <h1 className="text-xl font-semibold">Create your {PRODUCT_NAME} account</h1>

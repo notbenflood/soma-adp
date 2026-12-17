@@ -1,0 +1,4 @@
+interface:
+  display_name: "Logo Designer"
+  short_description: "Create and refine SVG logo assets"
+  default_prompt: "Use $logo-designer to create distinct SVG logo concepts and refine the strongest direction."

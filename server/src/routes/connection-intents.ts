@@ -21,7 +21,7 @@ function bearer(req: Request) {
 
 /**
  * Public, token-authenticated routes mounted before the general actor middleware.
- * The connections catalog search/request runtime tools were removed (VAR-25);
+ * The connections catalog search/request runtime tools were removed;
  * agents use the shared SSD tools instead.
  */
 export function runtimeConnectionIntentRoutes(db: Db) {
