@@ -121,7 +121,7 @@ describe("IssueChatThread system notice routing", () => {
     expect(container.textContent).not.toContain("Unrelated wording");
   });
 
-  it("renders authorType=system comments as a SystemNotice rather than a user bubble", () => {
+  it.each(["Paperclip", "Soma"])("renders %s system notices with the Soma display name", (brand) => {
     const comment: IssueChatComment = {
       id: "comment-system",
       companyId: "company-1",
@@ -129,7 +129,7 @@ describe("IssueChatThread system notice routing", () => {
       authorType: "system",
       authorAgentId: null,
       authorUserId: null,
-      body: "Paperclip needs a disposition before this issue can continue.",
+      body: `${brand} needs a disposition before this issue can continue.`,
       presentation: {
         kind: "system_notice",
         tone: "warning",
@@ -157,7 +157,7 @@ describe("IssueChatThread system notice routing", () => {
     expect(row).not.toBeNull();
     const status = row?.querySelector('[role="status"]');
     expect(status?.getAttribute("aria-label")).toBe("Missing issue disposition");
-    expect(container.textContent).toContain("Paperclip needs a disposition");
+    expect(container.textContent).toContain("Soma needs a disposition");
     // collapsed by default — metadata identifier should not be visible
     expect(container.textContent).not.toContain("PAP-3440");
     const toggle = row?.querySelector("button[aria-expanded]") as HTMLButtonElement | null;
@@ -680,7 +680,7 @@ describe("IssueChatThread system notice routing", () => {
     expect(row?.querySelector('[data-testid="stale-disposition-warning-time"]')?.parentElement?.className).toContain("ml-auto");
     expect(row?.textContent).toContain("Stale disposition warning");
     expect(row?.textContent).not.toContain("This disposition warning is stale because the issue now has a newer disposition.");
-    expect(row?.textContent).not.toContain("Paperclip needs a disposition before this issue can continue.");
+    expect(row?.textContent).not.toContain("Soma needs a disposition before this issue can continue.");
 
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     const detailsId = toggle.getAttribute("aria-controls");
@@ -740,7 +740,7 @@ describe("IssueChatThread system notice routing", () => {
 
     const row = container.querySelector('[data-testid="stale-disposition-warning"]');
     expect(row).not.toBeNull();
-    expect(row?.textContent).not.toContain("Paperclip needs a disposition before this issue can continue.");
+    expect(row?.textContent).not.toContain("Soma needs a disposition before this issue can continue.");
   });
 
   it("keeps the required disposition warning loud when no live continuation exists", () => {
@@ -783,7 +783,7 @@ describe("IssueChatThread system notice routing", () => {
     });
 
     expect(container.querySelector('[data-testid="stale-disposition-warning"]')).toBeNull();
-    expect(container.textContent).toContain("Paperclip needs a disposition before this issue can continue.");
+    expect(container.textContent).toContain("Soma needs a disposition before this issue can continue.");
   });
 
   it("folds a required disposition warning when a live run starts after the issue payload was fetched", () => {
@@ -843,6 +843,6 @@ describe("IssueChatThread system notice routing", () => {
 
     const row = container.querySelector('[data-testid="stale-disposition-warning"]');
     expect(row).not.toBeNull();
-    expect(row?.textContent).not.toContain("Paperclip needs a disposition before this issue can continue.");
+    expect(row?.textContent).not.toContain("Soma needs a disposition before this issue can continue.");
   });
 });

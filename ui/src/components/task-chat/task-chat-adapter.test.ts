@@ -105,6 +105,22 @@ describe("commentsToTaskChatItems", () => {
     expect(item.author).toBe("system");
   });
 
+  it("presents historical system notices as Soma while preserving user copy", () => {
+    const original = "Paperclip needs a disposition before this issue can continue.";
+    const items = commentsToTaskChatItems([
+      { id: "stored-notice", authorType: "system", body: original } as IssueChatComment,
+      { id: "revised-notice", authorType: "system", body: "Soma needs a disposition before this issue can continue." } as IssueChatComment,
+      { id: "unrelated", authorType: "system", body: "Paperclip appears in the upstream repository name." } as IssueChatComment,
+      { id: "user-quote", authorType: "user", body: original } as IssueChatComment,
+    ]);
+    expect(items).toEqual([
+      expect.objectContaining({ author: "system", text: "Soma needs a disposition before this issue can continue." }),
+      expect.objectContaining({ author: "system", text: "Soma needs a disposition before this issue can continue." }),
+      expect.objectContaining({ author: "system", text: "Paperclip appears in the upstream repository name." }),
+      expect.objectContaining({ author: "human", text: original }),
+    ]);
+  });
+
   it("attaches verification caveats using durable comment run provenance", () => {
     const verificationCaveats = [{
       commandOrCheck: "external-validator",

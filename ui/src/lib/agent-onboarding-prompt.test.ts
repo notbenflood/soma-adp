@@ -8,6 +8,7 @@ describe("buildAgentOnboardingPrompt", () => {
       connectionCandidates: ["http://192.168.1.10:3100"],
     });
 
+    expect(prompt).toContain("Working through Soma:");
     expect(prompt).toContain('adapterType: "hermes_gateway"');
     expect(prompt).toContain("API_SERVER_ENABLED=true");
     expect(prompt).toContain("API_SERVER_KEY");

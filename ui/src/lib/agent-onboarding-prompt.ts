@@ -69,7 +69,7 @@ If you are a Hermes Gateway agent, use \`adapterType: "hermes_gateway"\`.
 
 After you have connected to Soma, review and follow the full onboarding instructions in onboarding.txt.
 
-Working through Paperclip:
+Working through Soma:
 ${EXTERNAL_AGENT_TOOL_GUIDANCE}
 `;
 }

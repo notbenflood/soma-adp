@@ -39,6 +39,8 @@ describe("GitHub setup prompt", () => {
     expect(copyTextToClipboard).toHaveBeenCalledTimes(1);
     expect(copyTextToClipboard).toHaveBeenCalledWith(buildGitHubSetupPrompt(window.location.origin));
     expect(vi.mocked(copyTextToClipboard).mock.calls[0][0]).toContain(`Soma instance URL: ${window.location.origin}`);
+    expect(vi.mocked(copyTextToClipboard).mock.calls[0][0]).toContain('restart registration from Soma.');
+    expect(vi.mocked(copyTextToClipboard).mock.calls[0][0]).toContain("Paperclip Review");
     expect(dialog.querySelector(".agent-setup-copy")?.textContent).toBe("Copied to clipboard");
     expect(container.querySelector('[role="status"]')?.textContent).toContain("Ready to paste into your agent.");
     expect(container.querySelector("button")?.dataset.copied).toBe("true");
