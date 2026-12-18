@@ -67,6 +67,7 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
   const inFlight = useRef(false);
   const selectionRef = useRef(0);
   const tabListRef = useRef<HTMLDivElement>(null);
+  const browserTabsRef = useRef<HTMLDivElement>(null);
   const closedTabControl = useRef<HTMLElement | null>(null);
   const activePageId = browserSelected ? view.pageId : undefined;
   const browserVisible = !!activePageId;
@@ -145,6 +146,15 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
       tabListRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     }
   }, [view]);
+
+  useEffect(() => {
+    const strip = browserTabsRef.current;
+    const card = strip?.querySelector('[data-selected="true"]');
+    if (!mobile || !strip || !card) return;
+    const viewport = strip.getBoundingClientRect();
+    const bounds = card.getBoundingClientRect();
+    strip.scrollLeft += Math.min(0, bounds.left - viewport.left) + Math.max(0, bounds.right - viewport.right);
+  }, [mobile, selected]);
 
   const run = useCallback(async (operation: () => Promise<PlaywrightBrowserView>, selectPage = false) => {
     if (inFlight.current) return;
@@ -329,19 +339,29 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
   return (
     <Tabs value={selected} activationMode="manual" onValueChange={selectTab}
       className="h-full min-h-0 w-full min-w-0 gap-0">
-      <div className="flex shrink-0 items-center gap-1 border-b border-border px-1">
-        <TabsList ref={tabListRef} aria-label="Task workspace" className="min-w-0 justify-start gap-1 bg-transparent px-0">
-          <TabsTrigger value={primaryTab} className="shrink-0 flex-none gap-2 rounded-md" onClick={showPrimaryPane}>
-            <PrimaryIcon aria-hidden="true" />{primaryLabel}
-          </TabsTrigger>
-          <div className="flex min-w-0 items-center gap-1 overflow-x-auto p-1">
+      <div data-slot="task-workspace-tab-strip" className="flex w-full shrink-0 items-center gap-1 border-b border-border px-1">
+        <TabsList ref={tabListRef} aria-label="Task workspace" className={cn(
+          "min-w-0 justify-start gap-1 bg-transparent px-0",
+          mobile && "py-0 group-data-[orientation=horizontal]/tabs:h-auto",
+        )}>
+          <div className={cn(mobile ? "task-workspace-mobile-tab side-panel-tab-card ml-1 shrink-0" : "contents",
+            mobile && (selected === primaryTab ? "side-panel-tab-card-selected" : "side-panel-tab-card-idle"))}>
+            <TabsTrigger value={primaryTab} className="shrink-0 flex-none gap-2 rounded-md" onClick={showPrimaryPane}>
+              <PrimaryIcon aria-hidden="true" />{primaryLabel}
+            </TabsTrigger>
+          </div>
+          <div ref={browserTabsRef} className={cn("flex min-w-0 items-center gap-1 overflow-x-auto p-1",
+            mobile && "py-2 overscroll-x-contain scrollbar-none")}>
             {view.tabs?.map(({ pageId, title, url }) => {
               const label = title || (url === "about:blank" ? "" : url) || "New tab";
               return (
-                <div key={pageId} className="flex shrink-0 items-center rounded-md data-[selected=true]:bg-accent"
+                <div key={pageId} className={cn("shrink-0", mobile
+                  ? cn("task-workspace-mobile-tab side-panel-tab-card max-w-full", selected === browserTab(pageId)
+                    ? "side-panel-tab-card-selected" : "side-panel-tab-card-idle")
+                  : "flex items-center rounded-md data-[selected=true]:bg-accent")}
                   data-selected={selected === browserTab(pageId)}>
                   <TabsTrigger value={browserTab(pageId)} title={label} disabled={busy}
-                    className="max-w-48 justify-start gap-2 rounded-md data-[state=active]:bg-transparent"
+                    className={cn("max-w-48 justify-start gap-2 rounded-md data-[state=active]:bg-transparent", mobile && "min-w-0")}
                     onKeyDown={(event) => {
                       if (event.key !== "Delete") return;
                       event.preventDefault();
