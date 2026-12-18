@@ -357,7 +357,7 @@ test(`reload during a pending save settles its receipt and preserves a newer dra
   }
 });
 
-test(`removed pending inline upload cannot reappear or submit after its HTTP response`, async ({
+test(`removed pending image upload cannot reappear or submit after its HTTP response`, async ({
   page,
   request,
 }) => {
@@ -413,11 +413,11 @@ test(`removed pending inline upload cannot reappear or submit after its HTTP res
   }
 });
 
-test("legacy failed upload can be removed before sending the retained text", async ({
+test("failed image upload can be removed before sending the retained text", async ({
   page,
   request,
 }) => {
-  const fixture = await setup(page, request, true);
+  const fixture = await setup(page, request);
   await fixture.editor.fill("Keep this text after removing the failed file.");
   await page.route(
     `**/api/companies/${fixture.company.id}/issues/${fixture.issue.id}/attachments`,
@@ -429,13 +429,13 @@ test("legacy failed upload can be removed before sending the retained text", asy
       }),
   );
   const chooser = await openAttachmentChooser(page, fixture.composer);
-  await chooser.setFiles(files[0]!);
+  await chooser.setFiles(files[1]!);
   await expect(
     fixture.composer.getByText("Fixture upload rejected", { exact: true }),
   ).toBeVisible();
   await expect(fixture.send).toBeDisabled();
   const remove = fixture.composer.getByRole("button", {
-    name: "Remove board-fresh.txt",
+    name: "Remove board-fresh.png",
   });
   await expect(remove).toBeVisible();
   await remove.click();
@@ -445,4 +445,135 @@ test("legacy failed upload can be removed before sending the retained text", asy
     "Keep this text after removing the failed file.",
   );
   expect(await fixture.attachments()).toHaveLength(0);
+});
+
+for (const width of [1280, 390]) {
+  test(`file drop preserves the draft and caret at ${width}px`, async ({ page, request }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const fixture = await setup(page, request);
+    const strip = fixture.composer.getByTestId("task-chat-composer-attachments");
+    await fixture.editor.fill("Keep this text");
+    await fixture.editor.press("Home");
+    await fixture.editor.press("ArrowRight");
+    await fixture.editor.press("ArrowRight");
+    const selectionBefore = await fixture.editor.evaluate(() => getSelection()?.anchorOffset);
+
+    // Real browser events with synthetic file data so the test can exercise
+    // Lexical and React capture without a host OS drag source.
+    await fixture.editor.evaluate(async (editor) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1800;
+      canvas.height = 1200;
+      const png = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!)));
+      const files = new DataTransfer();
+      files.items.add(new File([png], "large.png", { type: "image/png" }));
+      files.items.add(new File(["notes"], "mixed.txt", { type: "text/plain" }));
+      editor.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: files }));
+    });
+    const thumbnail = strip.locator("img");
+    await expect(thumbnail).toHaveCount(1);
+    await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1800);
+    const bounds = (await thumbnail.boundingBox())!;
+    expect(bounds.width).toBeLessThanOrEqual(48);
+    expect(bounds.height).toBeLessThanOrEqual(48);
+    expect(bounds.y + bounds.height).toBeLessThan((await fixture.editor.boundingBox())!.y);
+    await expect(fixture.editor).toBeFocused();
+    expect(await fixture.editor.evaluate(() => getSelection()?.anchorOffset)).toBe(selectionBefore);
+    await expect(fixture.editor.locator("img")).toHaveCount(0);
+    await page.keyboard.insertText("!");
+    await expect(fixture.editor).toHaveText("Ke!ep this text");
+
+    await fixture.editor.evaluate((editor) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", " pasted");
+      editor.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+    });
+    await expect(fixture.editor).toContainText(" pasted");
+    expect((await fixture.editor.textContent())?.replace(" pasted", "")).toBe("Ke!ep this text");
+    await fixture.editor.press("Shift+Enter");
+    await page.keyboard.insertText("next line");
+    expect(await fixture.comments()).toHaveLength(0);
+    await fixture.editor.press("Enter");
+    await expect.poll(async () => (await fixture.comments()).length).toBe(1);
+    const [comment] = await fixture.comments();
+    const attached = await fixture.attachments();
+    expect(attached).toHaveLength(2);
+    for (const receipt of attached) {
+      expect(receipt.issueCommentId).toBe(comment.id);
+      expect(comment.body.split(receipt.contentPath)).toHaveLength(2);
+    }
+    expect(comment.body).toContain("![large.png]");
+    expect(comment.body).toContain("next line");
+    await expect(page.getByRole("button", { name: "Open large.png" }).locator("img")).toBeVisible();
+  });
+}
+
+test("pasted image thumbnails can be removed and sent without text", async ({ page, request }) => {
+  const fixture = await setup(page, request);
+  const strip = fixture.composer.getByTestId("task-chat-composer-attachments");
+  await fixture.editor.focus();
+  await fixture.editor.evaluate((editor, png) => {
+    const bytes = Uint8Array.from(atob(png), (byte) => byte.charCodeAt(0));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([bytes], "keep.png", { type: "image/png" }));
+    clipboardData.items.add(new File([bytes], "remove.png", { type: "image/png" }));
+    editor.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  }, files[1]!.buffer.toString("base64"));
+  await expect(strip.locator("img")).toHaveCount(2);
+  await expect(fixture.editor).toBeEmpty();
+  const remove = strip.getByRole("button", { name: "Remove remove.png" });
+  await remove.focus();
+  await remove.press("Enter");
+  await expect(strip.locator("img")).toHaveCount(1);
+  await expect(fixture.editor).toBeFocused();
+  await fixture.sendComment();
+  await expect.poll(async () => (await fixture.comments()).length).toBe(1);
+  const [comment] = await fixture.comments();
+  expect(comment.body).toMatch(/^!\[keep\.png\]\(\/api\/attachments\/[^/]+\/content\)$/);
+  expect((await fixture.attachments()).filter((item) => item.issueCommentId === comment.id)).toHaveLength(1);
+});
+
+test("New Task keeps pasted draft assets and stages a dropped file once", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fixture = await setup(page, request);
+  await body(await request.post(`/api/companies/${fixture.company.id}/projects`, {
+    data: { name: "Attachment verification" },
+  }));
+  await page.goto(`/${fixture.company.issuePrefix}/new-thread`);
+  const draft = page.getByRole("dialog", { name: "New task", exact: true });
+  const editor = draft.getByRole("textbox", { name: "editable markdown" });
+  await editor.fill("Create with one pasted asset and one staged attachment");
+  let draftUploads = 0;
+  page.on("request", (req) => {
+    if (req.method() === "POST" && new URL(req.url()).pathname.endsWith("/assets/images")) draftUploads++;
+  });
+  const png = files[1]!.buffer.toString("base64");
+  await editor.evaluate((target, base64) => {
+    const clipboardData = new DataTransfer();
+    const bytes = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
+    clipboardData.items.add(new File([bytes], "draft-paste.png", { type: "image/png" }));
+    target.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, png);
+  await expect(editor.locator("img")).toHaveCount(1);
+  await editor.evaluate((target, base64) => {
+    const dataTransfer = new DataTransfer();
+    const bytes = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
+    dataTransfer.items.add(new File([bytes], "draft-drop.png", { type: "image/png" }));
+    target.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
+  }, png);
+  await expect(draft.getByText("draft-drop.png", { exact: true })).toHaveCount(1);
+  const created = page.waitForResponse((res) =>
+    res.request().method() === "POST" &&
+    new URL(res.url()).pathname === `/api/companies/${fixture.company.id}/issues`);
+  await draft.getByRole("button", { name: "Create task", exact: true }).click();
+  const issue = await (await created).json() as { id: string; description: string };
+  expect(issue.description).toContain("Create with one pasted asset");
+  expect(issue.description.match(/!\[/g)).toHaveLength(1);
+  await expect.poll(async () => {
+    const list = await body<Array<{ originalFilename: string }>>(
+      await request.get(`/api/issues/${issue.id}/attachments`),
+    );
+    return list.map((attachment) => attachment.originalFilename);
+  }).toEqual(["draft-drop.png"]);
+  expect(draftUploads).toBe(1);
 });

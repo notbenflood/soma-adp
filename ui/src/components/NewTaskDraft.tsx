@@ -938,6 +938,9 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
   function handleFileDrop(evt: DragEvent<HTMLDivElement>) {
     if (!evt.dataTransfer.files.length) return;
     evt.preventDefault();
+    // A drop stages local files for task creation. Capture it before the
+    // editor's image plugin can also upload an image into the description.
+    evt.stopPropagation();
     setIsFileDragOver(false);
     stageFiles(Array.from(evt.dataTransfer.files));
   }
@@ -1070,7 +1073,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
       onDragEnter={handleFileDragEnter}
       onDragOver={handleFileDragOver}
       onDragLeave={handleFileDragLeave}
-      onDrop={handleFileDrop}
+      onDropCapture={handleFileDrop}
     >
       <div
         data-task-draft-composer=""

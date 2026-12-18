@@ -176,6 +176,7 @@ export interface ComposerDraftAttachment {
   name: string;
   size?: number;
   inline: boolean;
+  image?: boolean;
   contentPath: string;
 }
 
@@ -216,6 +217,7 @@ function draftAttachments(value: unknown): ComposerDraftAttachment[] {
       attachmentId: row.attachmentId,
       name: row.name,
       inline: row.inline,
+      ...(row.image === true ? { image: true } : {}),
       contentPath: row.contentPath,
       ...(row.size === undefined ? {} : { size: row.size as number }),
     });
