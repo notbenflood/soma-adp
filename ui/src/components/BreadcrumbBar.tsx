@@ -3,6 +3,7 @@ import { BREADCRUMB_HEADING_CLASS } from "./breadcrumb-heading";
 import { Link, useLocation } from "@/lib/router";
 import { Menu, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
+import type { BreadcrumbPanelControl } from "../context/BreadcrumbContext";
 import { useSidebar } from "../context/SidebarContext";
 import { useCompany } from "../context/CompanyContext";
 import { usePanel } from "../context/PanelContext";
@@ -53,6 +54,46 @@ function GlobalToolbar({
         <PluginLauncherOutlet placementZones={["globalToolbarButton"]} context={context} className="flex items-center gap-1" />
       ) : null}
     </div>
+  );
+}
+
+function DesktopPropertiesToggle({ open, onToggle }: BreadcrumbPanelControl) {
+  const label = open ? "Hide properties" : "Show properties";
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className="size-9 shrink-0 text-muted-foreground"
+      onClick={onToggle}
+      aria-label={label}
+      title={label}
+    >
+      {open ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+    </Button>
+  );
+}
+
+export function DesktopTaskHeaderDetails({ title, identifier, status, actions, properties }: {
+  title: string;
+  identifier?: string;
+  status?: ReactNode;
+  actions?: ReactNode;
+  properties: BreadcrumbPanelControl;
+}) {
+  const { selectedCompanyId, selectedCompany } = useCompany();
+  return (
+    <>
+      <GlobalToolbar context={{ companyId: selectedCompanyId ?? null, companyPrefix: selectedCompany?.issuePrefix ?? null }} />
+      <h1 className="flex min-w-0 max-w-1/3 items-baseline gap-1.5 text-sm @max-xs/task-header:max-w-none @max-xs/task-header:shrink-0" title={title}>
+        {status ? <span className="flex shrink-0 self-center">{status}</span> : null}
+        <span className="min-w-0 truncate @max-xs/task-header:sr-only">{title}</span>
+        <CrumbIdentifier identifier={identifier} />
+      </h1>
+      <div className="flex shrink-0 items-center gap-1">
+        {actions}
+        <DesktopPropertiesToggle {...properties} />
+      </div>
+    </>
   );
 }
 
@@ -242,16 +283,7 @@ export function BreadcrumbBar({ taskDetailLayout = false, mobileSettingsDetail =
       {taskDetailLayout ? (
         <div className="ml-5 flex shrink-0 items-center gap-1">
           {breadcrumbToolbar}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="size-9 shrink-0 text-muted-foreground"
-            onClick={toggleTaskPanel}
-            aria-label={taskPanelOpen ? "Hide properties" : "Show properties"}
-            title={taskPanelOpen ? "Hide properties" : "Show properties"}
-          >
-            {taskPanelOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
-          </Button>
+          <DesktopPropertiesToggle open={taskPanelOpen} onToggle={toggleTaskPanel} />
         </div>
       ) : null}
     </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowRight, Columns2, EllipsisVertical, Globe, ListTodo, MessageSquareText, MousePointer2, Plus, RefreshCw, Scan, X } from "lucide-react";
 import { issuesApi } from "@/api/issues";
 import { playwrightBrowserApi, type BrowserCaptureMode, type PlaywrightBrowserView } from "@/api/playwright-browser";
@@ -26,12 +27,13 @@ const browserRefreshMs = 2000;
 const primaryTab = "primary";
 const browserTab = (pageId: string) => `browser:${pageId}`;
 
-export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, primaryLabel = "Task", children }: {
+export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, primaryLabel = "Task", desktopHeader, children }: {
   companyId: string;
   issueId: string;
   mobile: boolean;
   enabled?: boolean;
   primaryLabel?: "Task" | "Chat";
+  desktopHeader?: { target: HTMLElement | null; details: ReactNode };
   children: ReactNode;
 }) {
   const [view, setView] = useState(emptyBrowser);
@@ -150,11 +152,11 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
   useEffect(() => {
     const strip = browserTabsRef.current;
     const card = strip?.querySelector('[data-selected="true"]');
-    if (!mobile || !strip || !card) return;
+    if ((!mobile && !desktopHeader) || !strip || !card) return;
     const viewport = strip.getBoundingClientRect();
     const bounds = card.getBoundingClientRect();
     strip.scrollLeft += Math.min(0, bounds.left - viewport.left) + Math.max(0, bounds.right - viewport.right);
-  }, [mobile, selected]);
+  }, [mobile, desktopHeader?.target, selected]);
 
   const run = useCallback(async (operation: () => Promise<PlaywrightBrowserView>, selectPage = false) => {
     if (inFlight.current) return;
@@ -336,18 +338,23 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
 
   const PrimaryIcon = primaryLabel === "Task" ? ListTodo : MessageSquareText;
   const splitLabel = `Show ${primaryLabel.toLowerCase()} beside browser`;
-  return (
-    <Tabs value={selected} activationMode="manual" onValueChange={selectTab}
-      className="h-full min-h-0 w-full min-w-0 gap-0">
-      <div data-slot="task-workspace-tab-strip" className="flex w-full shrink-0 items-center gap-1 border-b border-border px-1">
+  const tabStrip = (
+      <div data-slot="task-workspace-tab-strip" className={cn(
+        "flex items-center gap-1",
+        desktopHeader ? "min-w-0 flex-1" : "w-full shrink-0 border-b border-border px-1",
+      )}>
         <TabsList ref={tabListRef} aria-label="Task workspace" className={cn(
           "min-w-0 justify-start gap-1 bg-transparent px-0",
           mobile && "py-0 group-data-[orientation=horizontal]/tabs:h-auto",
+          desktopHeader && "h-9",
         )}>
           <div className={cn(mobile ? "task-workspace-mobile-tab side-panel-tab-card ml-1 shrink-0" : "contents",
             mobile && (selected === primaryTab ? "side-panel-tab-card-selected" : "side-panel-tab-card-idle"))}>
-            <TabsTrigger value={primaryTab} className="shrink-0 flex-none gap-2 rounded-md" onClick={showPrimaryPane}>
-              <PrimaryIcon aria-hidden="true" />{primaryLabel}
+            <TabsTrigger value={primaryTab} title={desktopHeader ? primaryLabel : undefined}
+              className="shrink-0 flex-none gap-2 rounded-md" onClick={showPrimaryPane}>
+              <PrimaryIcon aria-hidden="true" />{desktopHeader
+                ? <span className="@max-sm/task-header:sr-only">{primaryLabel}</span>
+                : primaryLabel}
             </TabsTrigger>
           </div>
           <div ref={browserTabsRef} className={cn("flex min-w-0 items-center gap-1 overflow-x-auto p-1",
@@ -367,7 +374,7 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
                       event.preventDefault();
                       closeTab(pageId, event.currentTarget);
                     }}>
-                    <Globe aria-hidden="true" /><span className="truncate">{label}</span>
+                    <Globe aria-hidden="true" /><span className={cn("truncate", desktopHeader && "@max-sm/task-header:sr-only")}>{label}</span>
                   </TabsTrigger>
                   <Button type="button" size="icon-sm" variant="ghost" disabled={busy}
                     className="size-6 shrink-0 text-muted-foreground"
@@ -380,16 +387,26 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
             })}
           </div>
         </TabsList>
-        <Button type="button" size="icon-sm" variant="ghost" className="shrink-0"
+        <Button type="button" size="icon-sm" variant="ghost" className={cn("shrink-0", desktopHeader && "@max-sm/task-header:size-7")}
           aria-label="New browser tab" title="New browser tab" disabled={busy} onClick={addTab}>
           <Plus aria-hidden="true" />
         </Button>
-        {!mobile && browserVisible && <Button type="button" size="icon-sm" variant="ghost" className="ms-auto shrink-0"
+        {!mobile && browserVisible && <Button type="button" size="icon-sm" variant="ghost" className={cn(
+          "shrink-0",
+          desktopHeader ? "@max-sm/task-header:hidden" : "ms-auto",
+        )}
           aria-label={splitLabel} title={splitLabel} aria-pressed={showSplit}
           onClick={() => setSplit((value) => !value)}>
           <Columns2 aria-hidden="true" />
         </Button>}
       </div>
+  );
+  return (
+    <Tabs value={selected} activationMode="manual" onValueChange={selectTab}
+      className="h-full min-h-0 w-full min-w-0 gap-0">
+      {desktopHeader?.target
+        ? createPortal(<>{tabStrip}{desktopHeader.details}</>, desktopHeader.target)
+        : !desktopHeader && tabStrip}
       {view.ended && !browserVisible && <p role="status" className="shrink-0 px-2 py-1 text-xs text-muted-foreground">The browser session ended.</p>}
       {hostUnavailable && !error && <p role="status" className="shrink-0 px-2 py-1 text-xs text-muted-foreground">Browser host unavailable.</p>}
       {error && <p role="alert" className="shrink-0 px-2 py-1 text-xs text-destructive">{error}</p>}
@@ -402,17 +419,18 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
         </TabsContent>
         {browserVisible && (
           <TabsContent value={selected} className={cn("flex min-h-0 min-w-0 flex-col gap-2 p-2",
-            !mobile && !showSplit && "absolute inset-0")}>
-            <div data-item-actions className="flex min-h-10 shrink-0 items-center gap-1" role="toolbar" aria-label="Browser">
+            !mobile && !showSplit && "absolute inset-0",
+            desktopHeader && "@container/browser-toolbar")}>
+            <div data-item-actions className="flex min-h-10 shrink-0 items-center gap-1 @max-sm/browser-toolbar:flex-wrap" role="toolbar" aria-label="Browser">
               <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-muted p-1">
                 <Button type="button" size="icon" variant="ghost" aria-label="Go back" title="Back" onClick={() => live.send({ action: "back" })} disabled={busy || !pageReady} className="size-8 rounded-full"><ArrowLeft /></Button>
                 <Button type="button" size="icon" variant="ghost" aria-label="Go forward" title="Forward" onClick={() => live.send({ action: "forward" })} disabled={busy || !pageReady} className="size-8 rounded-full"><ArrowRight /></Button>
                 <Button type="button" size="icon" variant="ghost" aria-label="Refresh page" title="Refresh" onClick={() => live.send({ action: "refresh" })} disabled={busy || !pageReady} className="size-8 rounded-full"><RefreshCw /></Button>
               </div>
               <Button type="button" variant={annotating ? "secondary" : "ghost"} aria-pressed={annotating} aria-label="Annotate page" title="Annotate page" onClick={() => { setSelection(null); setAnnotating((value) => !value); }} disabled={busy || !live.preview || live.control?.private} className="h-10 shrink-0 gap-2 rounded-full px-3">
-                <Scan /> <span className="hidden sm:inline">Annotate</span>
+                <Scan /> <span className="hidden sm:inline @max-sm/browser-toolbar:sr-only">Annotate</span>
               </Button>
-              <form className="relative min-w-0 flex-1" onSubmit={(event) => {
+              <form className="relative min-w-0 flex-1 @max-sm/browser-toolbar:order-last @max-sm/browser-toolbar:basis-full" onSubmit={(event) => {
                 event.preventDefault(); if (!view.pageId) return;
                 const url = navigationUrl(address); if (url) { setAddressDraft(null); live.send({ action: "navigate", url }); }
               }}>
@@ -421,6 +439,10 @@ export function TaskWorkspace({ companyId, issueId, mobile, enabled = true, prim
               <DropdownMenu>
                 <DropdownMenuTrigger itemActions asChild><Button type="button" size="icon" variant="ghost" aria-label="Browser options" title="Browser options" disabled={busy || !view.available} className="size-10 shrink-0 rounded-full"><EllipsisVertical /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  {desktopHeader && <DropdownMenuItem role="menuitemcheckbox" aria-checked={showSplit}
+                    onSelect={() => setSplit((value) => !value)}>
+                    <Columns2 />{splitLabel}
+                  </DropdownMenuItem>}
                   <DropdownMenuItem disabled={!live.control} onSelect={() => live.send({ action: live.control?.control === "mine" ? "release" : "takeover" })}>
                     <MousePointer2 />{live.control?.control === "mine" ? "Release control" : "Take control"}
                   </DropdownMenuItem>

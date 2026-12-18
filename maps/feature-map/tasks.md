@@ -40,7 +40,7 @@ On a phone, scroll inside the conversation while the composer stays above the ke
 
 ### `task-browser`
 
-Open a task and use **New browser tab** beside Task or Chat. Select a tab to watch it
+Open a task and use **New browser tab** beside Task or Chat. On desktop task pages, use the workspace tabs and **New browser tab** at the left of the task header. Select a tab to watch it
 and click or type in its page. Use the Browser menu to take control, start private
 sign-in, or select **Encoded video** for this tab.
 

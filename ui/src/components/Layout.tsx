@@ -135,6 +135,8 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
     && `/${companyPathSegments.join("/").toLowerCase()}` === MOBILE_SETTINGS_PATH;
   const showMobileSidebar = isMobile && !isCompanySettingsRoute;
   const isTaskDetailRoute = shellRoute.isTaskDetail;
+  const showTaskWorkspaceHeader = !isMobile && isTaskDetailRoute && companyPathSegments[0]?.toLowerCase() === "issues";
+  const [taskWorkspaceHeader, setTaskWorkspaceHeader] = useState<HTMLDivElement | null>(null);
   const { enabled: agentChatEnabled } = useAgentChatEnabled();
   const isAgentChatRoute = agentChatEnabled && companyPathSegments[0]?.toLowerCase() === "chats";
   // Chat keeps its header beside the agent sidebar, including before an agent is selected.
@@ -756,11 +758,17 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                 {secondarySidebar}
               </SecondarySidebar>
             ) : null}
-            <div className={cn(!isMobile && useStreamlinedTaskDetailShell ? "flex min-w-0 flex-1 flex-col" : "contents")}>
+            <div className={cn(
+              !isMobile && useStreamlinedTaskDetailShell ? "flex min-w-0 flex-1 flex-col" : "contents",
+              showTaskWorkspaceHeader && "@container/task-header",
+            )}>
               {!isMobile && useStreamlinedTaskDetailShell ? (
                 <>
                   <StandaloneBrowserControls mobile={false} />
-                  <BreadcrumbBar taskDetailLayout />
+                  {showTaskWorkspaceHeader ? (
+                    <div ref={setTaskWorkspaceHeader} data-slot="desktop-task-header"
+                      className="flex h-(--side-panel-header-height) min-w-0 shrink-0 items-center gap-1 border-b border-border px-1 @sm/task-header:gap-2 @sm/task-header:px-2 @xl/task-header:px-6" />
+                  ) : <BreadcrumbBar taskDetailLayout />}
                 </>
               ) : null}
               <main
@@ -789,7 +797,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                 />
               ) : (
                 <RouteErrorBoundary>
-                  <Outlet />
+                  <Outlet context={showTaskWorkspaceHeader ? { taskWorkspaceHeader } : null} />
                 </RouteErrorBoundary>
               )}
               </main>

@@ -109,6 +109,29 @@ describe("task Playwright browser tabs", () => {
     expect(browser.action).not.toHaveBeenCalled();
   });
 
+  it("keeps portaled desktop tabs connected to the task workspace panels", async () => {
+    const header = document.createElement("div");
+    container.before(header);
+    try {
+      await act(async () => root.render(
+        <TaskWorkspace companyId="company-1" issueId="issue-1" mobile={false}
+          desktopHeader={{ target: header, details: <h1>Current task</h1> }}>
+          <textarea aria-label="Task draft" />
+        </TaskWorkspace>,
+      ));
+      expect(container.querySelector('[role="tablist"]')).toBeNull();
+      const first = header.querySelector<HTMLButtonElement>('[role="tab"][title="First page"]')!;
+      await act(async () => first.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      const panel = document.getElementById(first.getAttribute("aria-controls")!);
+      expect(first.getAttribute("aria-selected")).toBe("true");
+      expect(panel?.getAttribute("aria-labelledby")).toBe(first.id);
+      expect(panel?.querySelector('[aria-label="Browser address"]')).not.toBeNull();
+      expect(container.contains(panel)).toBe(true);
+    } finally {
+      header.remove();
+    }
+  });
+
   it("reconciles host tabs while Task stays selected and skips hidden clients", async () => {
     vi.useFakeTimers();
     await renderWorkspace();

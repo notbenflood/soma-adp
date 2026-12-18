@@ -244,6 +244,7 @@ vi.mock("@/lib/router", () => ({
   useLocation: () => mockLocation,
   useNavigate: () => mockNavigate,
   useNavigationType: () => "PUSH",
+  useOutletContext: () => null,
   useParams: () => ({ ...mockRouteParams }),
 }));
 
