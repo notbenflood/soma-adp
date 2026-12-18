@@ -4,14 +4,10 @@ import {
   CircleCheck,
   Target,
   LayoutDashboard,
-  History,
   Search,
-  Plus,
   Boxes,
-  Repeat,
   Layers,
   GitBranch,
-  Package,
   FolderOpen,
   Unplug,
   MessagesSquare,
@@ -27,7 +23,6 @@ import { SidebarAgents } from "./SidebarAgents";
 import { SidebarStarredProjects } from "./SidebarStarredProjects";
 import { useAgentChatEnabled } from "@/hooks/useAgentChatEnabled";
 import { SidebarRecentTasks } from "./SidebarRecentTasks";
-import { useDialogActions } from "../context/DialogContext";
 import { useCompany } from "../context/CompanyContext";
 import { useSidebar } from "../context/SidebarContext";
 import { heartbeatsApi } from "../api/heartbeats";
@@ -35,22 +30,20 @@ import { instanceSettingsApi } from "../api/instanceSettings";
 import { queryKeys } from "../lib/queryKeys";
 import { useInboxBadge } from "../hooks/useInboxBadge";
 import { usePublishSharedQueryData, useSharedPollingQuery } from "../hooks/useSharedPolling";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn, SIDEBAR_RAIL_HIDDEN_LABEL } from "../lib/utils";
+import { sidebarShortcuts } from "@/lib/sidebar-shortcuts";
 import { PluginSlotMount, useCompanyNavigationSlot, PluginSlotOutlet } from "@/plugins/slots";
 import { PluginLauncherOutlet } from "@/plugins/launchers";
 import { SidebarCompanyMenu } from "./SidebarCompanyMenu";
 import { primarySidebarStyles } from "./primary-sidebar-styles";
 
 export function Sidebar({ children, showCompanyMenu = true }: { children?: ReactNode; showCompanyMenu?: boolean }) {
-  const { openNewIssue } = useDialogActions();
   const { enabled: agentChatEnabled } = useAgentChatEnabled();
   // Every labeled section is collapsible (persisted per company/user, default open) —
   // one policy across static nav groups and the data-driven sections.
   const { selectedCompanyId, selectedCompany } = useCompany();
   const [workOpen, setWorkOpen] = useSidebarSectionOpen("work", selectedCompanyId);
   const [organizationOpen, setOrganizationOpen] = useSidebarSectionOpen("organization", selectedCompanyId);
-  const { collapsed, peeking, isMobile } = useSidebar();
+  const { isMobile } = useSidebar();
 
   const projectNavigation = (
     <>
@@ -58,7 +51,6 @@ export function Sidebar({ children, showCompanyMenu = true }: { children?: React
       <SidebarStarredProjects />
     </>
   );
-  const rail = collapsed && !peeking;
   const inboxBadge = useInboxBadge(selectedCompanyId);
   const { data: experimentalSettings } = useQuery({
     queryKey: queryKeys.instance.experimentalSettings,
@@ -107,30 +99,6 @@ export function Sidebar({ children, showCompanyMenu = true }: { children?: React
   const stockNavigation = (
       <SidebarNavigation>
         <div className={primarySidebarStyles.group}>
-          {/* New Task button aligned with nav items */}
-          {!isMobile && (() => {
-            const newTaskButton = (
-              <button
-                onClick={() => openNewIssue()}
-                data-slot="icon-button"
-                aria-label={rail ? "New Task" : undefined}
-                className={cn(
-                  "flex items-center gap-2.5 mx-2 rounded-lg px-2 py-1.5 pointer-coarse:py-1 text-(length:--text-compact) font-medium text-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                )}
-              >
-                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className={rail ? SIDEBAR_RAIL_HIDDEN_LABEL : "truncate"}>New Task</span>
-              </button>
-            );
-            return rail ? (
-              <Tooltip>
-                <TooltipTrigger asChild>{newTaskButton}</TooltipTrigger>
-                <TooltipContent side="right">New Task</TooltipContent>
-              </Tooltip>
-            ) : (
-              newTaskButton
-            );
-          })()}
           {/* Search moved out of the header so the workspace name keeps the
               width; a nav row also keeps search reachable from the
               collapsed rail, where the old header icon was dropped entirely.
@@ -168,8 +136,6 @@ export function Sidebar({ children, showCompanyMenu = true }: { children?: React
               />
             )}
             {projectNavigation}
-            <SidebarNavItem to="/routines" label="Routines" icon={Repeat} />
-            <SidebarNavItem to="/artifacts" label="Artifacts" icon={Package} />
             {showCases ? (
               <SidebarNavItem to="/cases" label="Cases" icon={Layers} textBadge="beta" />
             ) : null}
@@ -211,7 +177,7 @@ export function Sidebar({ children, showCompanyMenu = true }: { children?: React
             <SidebarNavItem to="/agents" label="Agents" icon={Users} />
             <SidebarNavItem to="/skills" label="Skills" icon={Boxes} />
             <SidebarNavItem to="/apps" label="Connectors" icon={Unplug} />
-            <SidebarNavItem to="/activity" label="Audit" icon={History} />
+            {isMobile && <SidebarNavItem to={sidebarShortcuts.audit.href} label={sidebarShortcuts.audit.label} icon={sidebarShortcuts.audit.icon} />}
           </SidebarSection>
         )}
 

@@ -1,5 +1,5 @@
 import { MobileSidebar } from "./MobileSidebar";
-import { ChevronDown, Inbox, Plus, Search } from "lucide-react";
+import { ChevronDown, Inbox, Search } from "lucide-react";
 import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { isNewTaskRoute } from "@/lib/mobile-launch";
@@ -37,6 +37,8 @@ import { SidebarShell } from "./SidebarShell";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { ContextualSidebarFrame } from "./ContextualSidebarFrame";
 import { SidebarAccountMenu } from "./SidebarAccountMenu";
+import { DesktopSidebarShortcuts } from "./DesktopSidebarShortcuts";
+import { sidebarShortcuts } from "@/lib/sidebar-shortcuts";
 import { useDialogActions } from "../context/DialogContext";
 import { usePanel } from "../context/PanelContext";
 import { syncThemeColor } from "../context/ThemeContext";
@@ -638,13 +640,13 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                       variant="ghost"
                       size="icon"
                       className="size-11 shrink-0 text-muted-foreground"
-                      aria-label="New task"
+                      aria-label={sidebarShortcuts.newTask.label}
                       onClick={() => {
                         setSidebarOpen(false);
                         openNewIssue();
                       }}
                     >
-                      <Plus className="size-5" aria-hidden="true" />
+                      <sidebarShortcuts.newTask.icon className="size-5" aria-hidden="true" />
                     </Button>
                     <Button
                       type="button"
@@ -703,6 +705,8 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                 deploymentMode={health?.deploymentMode}
                 showLocalAppUpdates={health?.deploymentExposure === "private"}
                 forceExpanded={replacesPrimarySidebar}
+                desktopActions={<DesktopSidebarShortcuts projectNavigation={Boolean(companyNavigationSlot)} />}
+                settingsActive={isCompanySettingsRoute}
               />
             </>}
           </SidebarShell>

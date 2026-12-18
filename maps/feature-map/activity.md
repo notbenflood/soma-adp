@@ -111,4 +111,4 @@ Sources: Source: [AuditRuns.tsx](../../ui/src/pages/audit/AuditRuns.tsx), [heart
 
 ### Project/task navigation variant
 
-When the optional company-navigation tree contribution is active, Work → Audit opens Dashboard as its first tab. Activity, Runs, Commentary, Costs, Budgets and Timeline remain sibling Audit tabs; explicit legacy links remain supported. With the plugin disabled, the stock Dashboard and Audit navigation remain available. Verify browser history, deep links and native page actions across both states.
+When the optional company-navigation tree contribution is active, Audit in the desktop sidebar footer opens Dashboard as its first tab. Activity, Runs, Commentary, Costs, Budgets and Timeline remain sibling Audit tabs; explicit legacy links remain supported. With the plugin disabled, the stock Dashboard and Audit navigation remain available. Verify browser history, deep links and native page actions across both states.

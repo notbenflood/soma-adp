@@ -1,3 +1,4 @@
+import { sidebarShortcuts } from "@/lib/sidebar-shortcuts";
 import { projectTaskWorkItems } from "@/lib/project-task-navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode } from "react";
 import { DndContext, MouseSensor, closestCenter, useSensor, useSensors, type Modifier } from "@dnd-kit/core";
@@ -12,7 +13,7 @@ import { ProjectGlyph } from "./ProjectTile";
 import { isFullProjectSquare } from "@/lib/project-icons";
 import { Collapsible } from "./ui/collapsible";
 import { useSidebarSectionOpen } from "@/hooks/useSidebarSectionOpen";
-import { Search, CircleCheck, ListChecks, CircleDot, ClipboardCheck, Repeat, Package, Layers, Target, GitBranch, LayoutGrid, MessagesSquare, History, ChevronRight, Circle, Check, Ban, Diamond, Play, Pause, Clock, TriangleAlert, LoaderCircle } from "lucide-react";
+import { Search, CircleCheck, ListChecks, CircleDot, ClipboardCheck, Layers, Target, GitBranch, LayoutGrid, MessagesSquare, ChevronRight, Circle, Check, Ban, Diamond, Play, Pause, Clock, TriangleAlert, LoaderCircle } from "lucide-react";
 import { applyTaskTreeControl } from "@/lib/task-tree-actions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ISSUE_STATUSES, type SidebarIssue, type Project } from "@soma-adp/shared";
@@ -280,17 +281,22 @@ export function NativeNavigationMenu({ label, items }: { label: string; items: i
 }
 
 const headerControlClass = "h-5 w-5 shrink-0 border-0 bg-transparent text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground";
-const navigationIcons = { Tasks: CircleCheck, Audit: History, Approvals: ClipboardCheck, Routines: Repeat, Artifacts: Package, Cases: Layers, Goals: Target, Workspaces: GitBranch, Decisions: ListChecks, Status: LayoutGrid, "Conference Room": MessagesSquare, Chat: MessagesSquare };
-export function NativeTaskNavigationLinks({ model }: { model: Pick<TaskNavigationModel, "companyId" | "workItems" | "createTask" | "canManage"> }) {
+const navigationIcons = { Tasks: CircleCheck, Audit: sidebarShortcuts.audit.icon, Approvals: ClipboardCheck, Routines: sidebarShortcuts.routines.icon, Artifacts: sidebarShortcuts.artifacts.icon, Cases: Layers, Goals: Target, Workspaces: GitBranch, Decisions: ListChecks, Status: LayoutGrid, "Conference Room": MessagesSquare, Chat: MessagesSquare };
+export function NativeTaskNavigationLinks({ model }: { model: Pick<TaskNavigationModel, "companyId" | "workItems"> }) {
   const { isMobile } = useSidebar();
   const [open, setOpen] = useSidebarSectionOpen("work", model.companyId);
   if (isMobile) return null;
-  return <div data-slot="task-navigation-links" className="flex flex-col gap-0.5"><button className="flex items-center gap-2.5 mx-2 rounded-lg px-2 py-1.5 text-(length:--text-compact) font-medium text-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" disabled={!model.canManage} onClick={() => model.createTask()}><Plus className="h-4 w-4" aria-hidden="true" />New task</button>
+  const workItems = projectTaskWorkItems(model.workItems).filter(({ href }) =>
+    href !== sidebarShortcuts.artifacts.href
+    && href !== sidebarShortcuts.audit.projectHref
+    && href !== sidebarShortcuts.routines.href,
+  );
+  return <div data-slot="task-navigation-links" className="flex flex-col gap-0.5">
     <SidebarNavItem to="/search" label="Search" icon={Search} />
     <SidebarNavItem to="/issues" label={GLOBAL_TASK_SURFACE_LABEL} icon={CircleCheck} />
-    <SidebarSection label="Work" controlsPosition="end" caretAlwaysVisible collapsible={{ open, onOpenChange: setOpen }}>
-      {projectTaskWorkItems(model.workItems).map(item => <SidebarNavItem key={item.href} to={item.href} label={item.label} icon={navigationIcons[item.label as keyof typeof navigationIcons] ?? CircleDot} />)}
-    </SidebarSection>
+    {workItems.length > 0 && <SidebarSection label="Work" controlsPosition="end" caretAlwaysVisible collapsible={{ open, onOpenChange: setOpen }}>
+      {workItems.map(item => <SidebarNavItem key={item.href} to={item.href} label={item.label} icon={navigationIcons[item.label as keyof typeof navigationIcons] ?? CircleDot} />)}
+    </SidebarSection>}
     </div>;
 }
 export function NativeTaskNavigationHeader(options: Parameters<NonNullable<TaskNavigationModel["sectionHeader"]>>[0]) {

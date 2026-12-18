@@ -1,3 +1,5 @@
+import { useTaskNavigationAccess } from "@/hooks/useTaskNavigationAccess";
+import { sidebarShortcuts } from "@/lib/sidebar-shortcuts";
 import { projectTaskWorkItems } from "@/lib/project-task-navigation";
 import { arrayMove } from "@dnd-kit/sortable";
 import { sortProjectsByStoredOrder } from "@/lib/project-order";
@@ -66,22 +68,20 @@ export function useTaskNavigation(): TaskNavigationModel {
   });
   const agents = useQuery({ queryKey: queryKeys.agents.list(companyId ?? ""),
     queryFn: () => agentsApi.list(companyId!), enabled: !!companyId && settled });
-  const access = useQuery({ queryKey: queryKeys.access.currentBoardAccess,
-    queryFn: () => accessApi.getCurrentBoardAccess(), enabled: settled, retry: false });
+  const canManage = useTaskNavigationAccess(companyId);
   const directory = useQuery({ queryKey: ["company-user-directory", companyId], queryFn: () => accessApi.listUserDirectory(companyId!), enabled: !!companyId && settled });
   const { enabled: chatEnabled } = useAgentChatEnabled();
   const experimental = useQuery({ queryKey: queryKeys.instance.experimentalSettings, queryFn: () => instanceSettingsApi.getExperimental() });
   const workItems = projectTaskWorkItems([
     ...(chatEnabled ? [{ label: "Chat", href: "/chats" }] : []),
-    { label: "Audit", href: "/work/audit" },
-    { label: "Routines", href: "/routines" }, { label: "Artifacts", href: "/artifacts" },
+    { label: sidebarShortcuts.audit.label, href: sidebarShortcuts.audit.projectHref },
+    sidebarShortcuts.routines, sidebarShortcuts.artifacts,
     ...(experimental.data?.enableCases ? [{ label: "Cases", href: "/cases" }] : []),
     ...(experimental.data?.enableGoalsSidebarLink ? [{ label: "Goals", href: "/goals" }] : []),
     ...(experimental.data?.enableIsolatedWorkspaces ? [{ label: "Workspaces", href: "/workspaces" }] : []),
     ...(experimental.data?.enableStatusCards ? [{ label: "Status", href: "/status" }] : []),
     ...(experimental.data?.enableConferenceRoomChat ? [{ label: "Conference Room", href: "/board-chat" }] : []),
   ]);
-  const canManage = !!companyId && !!access.data?.companyIds?.includes(companyId);
   const dirty = useRef(new Set<string>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const eventRequest = useRef<AbortController | null>(null);
@@ -161,10 +161,7 @@ export function useTaskNavigation(): TaskNavigationModel {
   return {
     companyId, userId, tasks: projectsLoading ? [] : rows, projects: orderedProjects, projectPins: [],
     assignees: { ...Object.fromEntries((agents.data ?? []).map(agent => [agent.id, agent.name])), ...Object.fromEntries(buildCompanyUserLabelMap(directory.data?.users)) },
-    workItems, navigation: createElement(NativeTaskNavigationLinks, { model: { companyId, workItems, canManage, createTask: () => scoped(() => {
-      if (!canManage) return;
-      dialogs.openNewIssue();
-    }) } }),
+    workItems, navigation: createElement(NativeTaskNavigationLinks, { model: { companyId, workItems } }),
     sectionHeader: options => createElement(NativeTaskNavigationHeader, options),
     projectDragArea: (children, ids = orderedProjects.map(project => project.id)) =>
       createElement(NativeProjectDragArea, { key: scopeKey, ids, move: moveProject, children }),
