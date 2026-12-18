@@ -26,16 +26,18 @@ describe("TaskDetailTasksPanel", () => {
     expect(container.textContent).toContain("No tasks yet.");
   });
 
-  it("keeps subtask membership separate from creation membership, including overlap", () => {
+  it("shows overlapping tasks once under Subtasks and keeps created-only tasks in their project", () => {
     const manual = task("manual-child");
     const overlap = task("created-child", { projectId: project.id });
     const followup = task("other-parent", { parentId: "elsewhere", projectId: project.id });
     render({ subtasks: [manual, overlap], createdTasks: [overlap, followup], projects: [project] });
-    expect(container.querySelectorAll('[data-task-id="created-child"]')).toHaveLength(2);
-    expect(container.querySelectorAll('[data-task-id="manual-child"]')).toHaveLength(1);
+
+    const subtasks = container.querySelector('section[aria-label="Subtasks"]')!;
     const group = container.querySelector('section[aria-label="Board UI"]')!;
-    expect(group.textContent).toContain("other-parent");
-    expect(group.textContent).not.toContain("manual-child");
+    expect([...subtasks.querySelectorAll('[data-task-id]')].map((row) => row.getAttribute("data-task-id")))
+      .toEqual(["manual-child", "created-child"]);
+    expect([...group.querySelectorAll('[data-task-id]')].map((row) => row.getAttribute("data-task-id")))
+      .toEqual(["other-parent"]);
     expect(container.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
   });
 
