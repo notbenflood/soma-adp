@@ -448,6 +448,17 @@ suite("task project repository provisioning", () => {
     await drainHeartbeatRunsToQuiescence(db, heartbeat);
     const result = await heartbeat.getRun(run!.id);
     const calls = execute.mock.calls.filter(([input]) => input.runId === run!.id);
+    if (strategy === "project_primary") {
+      // Read authority does not make a shared checkout an isolated workspace.
+      expect(result).toMatchObject({
+        status: "failed",
+        errorCode: "workspace_validation_failed",
+        resultJson: { workspaceValidation: { reason: "local_project_workspace_isolation_required" } },
+      });
+      expect(calls).toHaveLength(0);
+      expect(await readFile(path.join(cwd, "work.txt"), "utf8")).toBe("Protected source content");
+      return;
+    }
     expect(result).toMatchObject({ status: "succeeded", error: null });
     expect(calls).toHaveLength(1);
     const workspace = calls[0]![0].context.paperclipWorkspace;
