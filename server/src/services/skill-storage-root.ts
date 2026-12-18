@@ -96,12 +96,12 @@ export async function discoverConfiguredBundledSkillDirectories(companyId: strin
     const alias = path.join(root, "soma-adp");
     const skillFile = path.join(alias, "SKILL.md");
     if (!(await fs.lstat(alias)).isSymbolicLink()) {
-      throw forbidden("The Soma ADP skill alias must point to the configured release directory");
+      throw forbidden("The Soma skill alias must point to the configured release directory");
     }
     await assertConfiguredSkillPath(alias, companyId);
     await assertConfiguredSkillPath(skillFile, companyId);
     if (!(await fs.lstat(skillFile)).isFile()) {
-      throw forbidden("The Soma ADP skill must contain a regular SKILL.md file");
+      throw forbidden("The Soma skill must contain a regular SKILL.md file");
     }
     directories.push(alias);
   }

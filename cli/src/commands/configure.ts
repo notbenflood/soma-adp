@@ -86,7 +86,7 @@ export async function configure(opts: {
   section?: string;
 }): Promise<void> {
   printPaperclipCliBanner();
-  p.intro(pc.bgCyan(pc.black(" Soma ADP configure ")));
+  p.intro(pc.bgCyan(pc.black(" Soma configure ")));
   const configPath = resolveConfigPath(opts.config);
 
   if (!configExists(opts.config)) {

@@ -3,23 +3,23 @@ title: Secrets Management
 summary: Master key, encryption, and strict mode
 ---
 
-Paperclip encrypts secrets at rest using a local master key. Agent environment variables that contain sensitive values (API keys, tokens) are stored as encrypted secret references.
+Soma encrypts secrets at rest using a local master key. Agent environment variables that contain sensitive values (API keys, tokens) are stored as encrypted secret references.
 
 ## Custody Boundaries
 
-Paperclip protects secret values up to the moment they are handed to an agent
+Soma protects secret values up to the moment they are handed to an agent
 or workload:
 
 - Storage: values are encrypted at rest by the active provider. The local
   provider keeps them encrypted with a key that never leaves the host.
 - Transport: values are decrypted server-side and injected into the agent
   process environment, SSH command env, sandbox driver, or HTTP request
-  immediately before the call. Paperclip does not return decrypted values to
+  immediately before the call. Soma does not return decrypted values to
   the board UI.
 - Audit: each resolution records a non-sensitive event (secret id, version,
   provider id, consumer, outcome) without the value or provider credentials.
 
-Once a value reaches the consuming process, Paperclip can no longer guarantee
+Once a value reaches the consuming process, Soma can no longer guarantee
 secrecy. The agent (or sandbox, or remote host) can read the value, write it to
 its own logs or transcript, or pass it to downstream tools. Treat any secret
 you bind to an agent as exposed to that agent. Limit blast radius with bindings
@@ -43,12 +43,12 @@ For agent and project environment variables:
 4. Set the row source to `Secret`, select the stored secret, and choose either
    `latest` or a pinned version.
 
-At runtime, Paperclip resolves the selected secret server-side and injects the
+At runtime, Soma resolves the selected secret server-side and injects the
 resolved value under the env key from the binding row. The stored secret name
 can be human-readable; the binding key is what the agent process receives.
 
 Project env applies to every issue run in that project. When a project env key
-matches an agent env key, the project value wins before Paperclip injects its
+matches an agent env key, the project value wins before Soma injects its
 own `PAPERCLIP_*` runtime variables.
 
 Separately from env bindings, the **server itself** consumes a company secret
@@ -61,7 +61,7 @@ refs. See
 ## 1Password Credentials For Project Tools
 
 An instance operator configures one Shared vault per company and can link each
-project to its own vault. Set `secrets.onePassword` in the Paperclip instance
+project to its own vault. Set `secrets.onePassword` in the Soma instance
 config to an array of company configurations:
 
 ```json
@@ -99,23 +99,23 @@ item ID and field ID once per vault and variable. Add `sectionId` if the item
 contains fields with the same ID in different sections.
 
 Every project inherits Shared. A project with its own vault can use it too.
-Paperclip automatically uses a unique match. If the same env key has multiple
+Soma automatically uses a unique match. If the same env key has multiple
 matches, the agent can select a vault and, when needed, a credential name in
 the `paperclipCredentials` tool argument. For example,
 `{"STRIPE_SECRET_KEY":{"vault":"Alto","name":"Production"}}` selects
 Alto's production binding for that call. The receiving tool gets the value
 under its usual env key.
 
-Paperclip checks the running task's project before resolving values and again
+Soma checks the running task's project before resolving values and again
 before starting the tool. Missing or changed scope, an unapproved vault, and
 ambiguous selections cause the call to fail. The server fetches current values at tool invocation and
 holds the fetched fields in memory for that operation. The approved tool process
 receives only its bound fields. Use a trusted tool executable on a host
-where agents cannot inspect its process environment. Paperclip redacts literal
+where agents cannot inspect its process environment. Soma redacts literal
 values from tool responses and omits the tool's raw error output for these calls.
 
 This setup is managed in instance configuration. To change the project or tool
-mapping, update the server setting and restart Paperclip. To revoke a service
+mapping, update the server setting and restart Soma. To revoke a service
 account's runtime access, revoke its registered grant. Changing a field's value
 in 1Password does not require a restart.
 
@@ -139,11 +139,11 @@ corresponding company.
 ```
 
 Keep the tool's existing connection, grants, and owner credential settings.
-Paperclip checks that the task is open and in the assigned project before it
+Soma checks that the task is open and in the assigned project before it
 requests approval, replays a result, looks up credentials, or dispatches a call.
 Resource and prompt discovery skip connections outside the current task's scope.
 An approved call can resume while its task remains open in the assigned project.
-Restart Paperclip after updating the scope configuration.
+Restart Soma after updating the scope configuration.
 
 ## User-Specific Secrets
 
@@ -164,7 +164,7 @@ at dispatch time. The environment binding stores only the definition key:
 }
 ```
 
-Paperclip stores the feature as value-free metadata plus the user's own secret
+Soma stores the feature as value-free metadata plus the user's own secret
 value record:
 
 - `user_secret_definitions`: company-level metadata for the reusable slot.
@@ -205,7 +205,7 @@ A user-secret definition can carry provider and vault defaults. A user's value
 may also carry provider/vault metadata when the implementation path supports
 overrides. In both cases, provider vault config contains non-secret routing
 metadata only. Provider credentials still come from deployment infrastructure
-identity, not from Paperclip secrets.
+identity, not from Soma secrets.
 
 ### External Reference Naming
 
@@ -230,28 +230,28 @@ Guidance:
   vault id, Region, KMS key id or alias, tag counts, and fingerprint hashes.
   Do not store raw AWS descriptions, full tag maps, token scopes, provider
   error bodies, or anything copied from the secret value.
-- Keep Paperclip-managed AWS values under the Paperclip managed namespace.
+- Keep Soma-managed AWS values under the Soma managed namespace.
   External refs under that namespace are blocked by guardrails; use the
-  Paperclip-managed flow when Paperclip should create and rotate the value.
+  Soma-managed flow when Soma should create and rotate the value.
 
 ### IAM Caveats
 
-Paperclip enforces company scoping, responsible-user derivation, declaration
+Soma enforces company scoping, responsible-user derivation, declaration
 policy, current-user value APIs, redaction, and access-event metadata. It does
 not replace the IAM policy of an external vault.
 
-For AWS Secrets Manager, the Paperclip runtime role needs `GetSecretValue` and
+For AWS Secrets Manager, the Soma runtime role needs `GetSecretValue` and
 any required KMS decrypt permission for every user-scoped value it may resolve.
-If you link user-specific external refs outside the Paperclip managed prefix,
+If you link user-specific external refs outside the Soma managed prefix,
 scope those permissions to the approved external prefixes and KMS keys. AWS
 tag/name filters help operators search, but they are not a reliable permission
 boundary for resolution.
 
 If stronger provider-side isolation is required, split user-secret workloads by
 provider vault, AWS account, Region, prefix, or runtime role before linking the
-refs. Paperclip can prevent an agent from choosing another credential owner,
+refs. Soma can prevent an agent from choosing another credential owner,
 but a runtime role with broad external vault read permissions can still read
-what IAM allows if another code path is introduced outside Paperclip.
+what IAM allows if another code path is introduced outside Soma.
 
 ## Default Provider: `local_encrypted`
 
@@ -262,7 +262,7 @@ Secrets are encrypted with a local master key stored at:
 ```
 
 This key is auto-created during onboarding. The key never leaves your machine.
-Paperclip best-effort enforces `0600` permissions when it creates or loads the
+Soma best-effort enforces `0600` permissions when it creates or loads the
 key file. `soma-adp doctor` and the provider health API warn when the file is
 readable by group or other users.
 
@@ -316,9 +316,9 @@ configuration or `SOMA_ADP_SECRETS_STRICT_MODE=false`.
 
 ## External References
 
-Provider-owned secrets can be linked without copying values into Paperclip by
+Provider-owned secrets can be linked without copying values into Soma by
 using `managedMode: "external_reference"` plus a provider `externalRef`.
-Paperclip stores metadata and a non-sensitive fingerprint, never the value.
+Soma stores metadata and a non-sensitive fingerprint, never the value.
 Runtime resolution remains server-side and binding-enforced.
 
 The built-in AWS, GCP, and Vault provider IDs currently accept external
@@ -366,8 +366,8 @@ at validation time.
 
 That keeps the bootstrap rule from the AWS provider applicable to every
 provider family: **provider credentials live in deployment infrastructure
-identity, not in Paperclip company secrets**. Allowed credential sources are
-workload identity attached to the Paperclip server (instance profile, IRSA, ECS
+identity, not in Soma company secrets**. Allowed credential sources are
+workload identity attached to the Soma server (instance profile, IRSA, ECS
 task role), `AWS_PROFILE` / SSO / shared config for local runs, an orchestrator
 secret store that boots the server, or short-lived shell credentials for local
 development. Do not paste long-lived API keys into the vault config.
@@ -453,7 +453,7 @@ rejected.
 ### Remote Import From AWS Vaults
 
 AWS provider vaults can import existing AWS Secrets Manager entries as
-Paperclip `external_reference` secrets. This is a metadata-only link: Paperclip
+Soma `external_reference` secrets. This is a metadata-only link: Soma
 stores the AWS ARN/path, a fingerprint/version reference, and binding metadata.
 It does not read, copy, store, log, or display the remote plaintext secret
 value during preview or import.
@@ -465,16 +465,16 @@ Operator flow in the board UI:
 3. In the `Secrets` tab, choose `Import from vault`.
 4. Select an AWS vault, search the remote inventory, and load more pages as
    needed.
-5. Check the rows to import, review/edit the Paperclip name and key, then
+5. Check the rows to import, review/edit the Soma name and key, then
    submit.
 6. Review the result summary for created, skipped, and failed rows.
 
 The preview list is intentionally paged and search-first. AWS accounts can have
 large per-Region inventories, and `ListSecrets` returns opaque `NextToken`
-cursors. Do not expect Paperclip to crawl a whole account in the background;
+cursors. Do not expect Soma to crawl a whole account in the background;
 load pages deliberately and retry throttled requests with backoff.
 
-Remote import exposes AWS secret metadata visible to the Paperclip runtime
+Remote import exposes AWS secret metadata visible to the Soma runtime
 role, including names/ARNs and safe derived fields such as dates, whether a
 description or KMS key exists, and tag count. Treat names, ARNs, tags, and
 search text as operational metadata that may be sensitive. The API and activity
@@ -491,12 +491,12 @@ Required AWS posture:
 - Runtime resolution of an imported reference still needs
   `secretsmanager:GetSecretValue` on the selected external ARN/path and KMS
   decrypt when that secret uses a customer-managed key.
-- Keep managed create/rotate/delete permissions scoped to the Paperclip
+- Keep managed create/rotate/delete permissions scoped to the Soma
   deployment prefix. Do not broaden managed write/delete permissions just
   because import inventory is enabled.
 
 Safe scoping comes from deployment posture rather than AWS list filtering:
-dedicated Paperclip runtime roles per environment/account, AWS vaults pointed at
+dedicated Soma runtime roles per environment/account, AWS vaults pointed at
 the intended account and Region, import-enabled roles only where inventory
 exposure is acceptable, and board-only access to the import routes. Tags and
 name filters are search aids, not a permission model.
@@ -518,29 +518,29 @@ If import preview fails:
 
 Each provider family has a different backup story:
 
-- `local_encrypted`: back up the local master key file and the Paperclip
+- `local_encrypted`: back up the local master key file and the Soma
   database together. Either alone is not enough to restore the encrypted
   values, and the vault row only records the path and acknowledgement, not the
   key bytes. This includes user-scoped values: the database holds
   `user_secret_definitions`, `user_secret_declarations`,
   `company_secrets.scope = "user"` rows, version metadata, and owner ids; the
   key file is required to decrypt their local material.
-- `aws_secrets_manager`: back up Paperclip's database for vault metadata
+- `aws_secrets_manager`: back up Soma's database for vault metadata
   (vault id, region, prefix, KMS key id, default flag, bindings, version
   pointers, user-secret definitions/declarations, owner ids, and access-event
   metadata). The actual secret values live in AWS Secrets Manager under the
   configured prefix or operator-owned external refs; restore by pointing the
-  same Paperclip company at the same AWS namespace and confirming the runtime
+  same Soma company at the same AWS namespace and confirming the runtime
   role still has `GetSecretValue` plus KMS decrypt for both managed and linked
   user-scoped values. The full restore checklist lives in
   `doc/SECRETS-AWS-PROVIDER.md`.
 - `gcp_secret_manager` and `vault`: while these are coming soon, only the
-  draft vault config exists in Paperclip. Database backups capture it. There
+  draft vault config exists in Soma. Database backups capture it. There
   is nothing to restore on the provider side until runtime support lands.
 
 ### AWS Provider Bootstrap Boundary
 
-The AWS Secrets Manager provider cannot bootstrap itself from Paperclip
+The AWS Secrets Manager provider cannot bootstrap itself from Soma
 `company_secrets`. Its initial AWS access must be present before the server can
 create or resolve AWS-backed company secrets, regardless of whether you use the
 deployment-level default or a per-company vault.
@@ -553,7 +553,7 @@ profile, ECS task role, EKS IRSA/OIDC web identity, AWS SSO/shared config via
 `AWS_PROFILE`, or short-lived shell credentials for local development.
 
 Do not store AWS root credentials or long-lived IAM user access keys in
-Paperclip secrets. Bootstrap material belongs in infrastructure IAM/workload
+Soma secrets. Bootstrap material belongs in infrastructure IAM/workload
 identity, the process environment, an AWS profile, or the orchestrator secret
 store.
 
@@ -570,7 +570,7 @@ pnpm secrets:migrate-inline-env         # dry run
 pnpm secrets:migrate-inline-env --apply # apply migration
 ```
 
-Use the CLI command for normal operations because it goes through the Paperclip
+Use the CLI command for normal operations because it goes through the Soma
 API, creates or rotates secret records, and updates agent env bindings with
 audit logging.
 
@@ -586,7 +586,7 @@ npx soma-adp secrets declarations --company-id <company-id> --kind secret
 Before importing a package into another instance, use those declarations to
 create local values or link hosted provider references in the target deployment.
 For hosted providers such as AWS Secrets Manager, the hosted provider remains
-the value custodian; Paperclip stores metadata and provider version references,
+the value custodian; Soma stores metadata and provider version references,
 not provider credentials or plaintext secret values.
 
 ## Secret References in Agent Config

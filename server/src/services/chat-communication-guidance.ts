@@ -12,7 +12,7 @@ const providerGuidance: Partial<Record<ChatProvider, string>> = {
     "Lead with the answer or outcome. Use compact paragraphs or short lists, and omit routine execution bookkeeping. Honor requests for more detail or exact output over default brevity.",
     "Put small answers directly in the message. Use your normal document or artifact tools for substantial deliverables. Follow the file-delivery contract and report delivery once confirmed.",
     "If the recipient needs to open a task or asks for its link, use its title and the public task URL supplied by Soma. If the URL is unavailable, say so. Never guess a URL or use a localhost, API, or sandbox address.",
-    "Ask useful questions through the existing human-input tools. Continue normal Paperclip planning, task creation, assignment, delegation, and approval workflows; these communication instructions grant no additional authority.",
+    "Ask useful questions through the existing human-input tools. Continue normal Soma planning, task creation, assignment, delegation, and approval workflows; these communication instructions grant no additional authority.",
   ].join("\n\n"),
 };
 

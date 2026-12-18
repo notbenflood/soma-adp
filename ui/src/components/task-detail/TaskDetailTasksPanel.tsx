@@ -45,8 +45,10 @@ export interface TaskDetailTasksPanelProps {
 
 export function TaskDetailTasksPanel({ subtasks, createdTasks, projects, isLoading, hasError, onRetry, issueLinkState }: TaskDetailTasksPanelProps) {
   const sortedSubtasks = sortTasks(subtasks);
+  const subtaskIds = new Set(sortedSubtasks.map((task) => task.id));
+  const createdOnlyTasks = createdTasks.filter((task) => !subtaskIds.has(task.id));
   const groups = new Map<string, { name: string; path?: string; tasks: Issue[] }>();
-  for (const item of sortTasks(createdTasks)) {
+  for (const item of sortTasks(createdOnlyTasks)) {
     const key = item.projectId ?? "no-project";
     const project = item.projectId
       ? projects.find((candidate) => candidate.id === item.projectId) ?? item.project

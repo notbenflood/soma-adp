@@ -412,7 +412,7 @@ export function AgentProviderConnection({
                 {storedLogin.data
                   ? "Use your saved Claude subscription for this agent."
                   : adapterOnlyClaude && localEnvironment
-                    ? "Use Claude Code’s existing login on the Paperclip host."
+                    ? "Use Claude Code’s existing login on the Soma host."
                     : canLogin
                     ? "Use the existing provider connection for this environment."
                     : "This environment does not support browser sign-in. Choose a sign-in environment or connect with an API key."}

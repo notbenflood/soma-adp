@@ -33,7 +33,7 @@ export async function verifyGoogleWorkspaceAccount(expectedEmail: string, access
     // Keep provider response bodies and credentials out of authorization errors.
   }
   if (typeof identity?.email !== "string" || identity.email.toLowerCase() !== expectedEmail || identity.verified_email !== true) {
-    throw unprocessable("Google did not verify the account assigned to this Paperclip project. Sign in with that account.", {
+    throw unprocessable("Google did not verify the account assigned to this Soma project. Sign in with that account.", {
       code: "google_workspace_account_mismatch",
     });
   }

@@ -32,7 +32,7 @@ Open `/dashboard` or `/dashboard/live`.
 Open `/activity`, `/activity/runs`, or `/activity/timeline` in the streamlined shell; legacy routes may redirect.
 On mobile, choose an Audit section from the picker. In Activity, use **Filters** to narrow the feed or export it when your access allows.
 
-## Driving it with Playwright and the Paperclip CLI
+## Driving it with Playwright and the Soma CLI
 
 Preconditions: follow the [baseline](./README.md#before-driving-a-journey). Prepare known task mutations and completed/failed runs in a disposable company, recording their IDs and actors.
 
@@ -111,4 +111,4 @@ Sources: Source: [AuditRuns.tsx](../../ui/src/pages/audit/AuditRuns.tsx), [heart
 
 ### Project/task navigation variant
 
-When the optional company-navigation tree contribution is active, Work → Audit opens Dashboard as its first tab. Activity, Runs, Commentary, Costs, Budgets and Timeline remain sibling Audit tabs; explicit legacy links remain supported. With the plugin disabled, the stock Dashboard and Audit navigation remain available. Verify browser history, deep links and native page actions across both states.
+When the optional company-navigation tree contribution is active, Audit in the desktop sidebar footer opens Dashboard as its first tab. Activity, Runs, Commentary, Costs, Budgets and Timeline remain sibling Audit tabs; explicit legacy links remain supported. With the plugin disabled, the stock Dashboard and Audit navigation remain available. Verify browser history, deep links and native page actions across both states.

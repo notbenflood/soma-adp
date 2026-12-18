@@ -82,7 +82,7 @@ export function FeatureMapIndex() {
   return (
     <main className="paperclip-story__inner space-y-6 p-6">
       <header className="space-y-3">
-        <h1 className="text-2xl font-semibold">Paperclip feature map</h1>
+        <h1 className="text-2xl font-semibold">Soma feature map</h1>
         <p className="text-sm text-muted-foreground">The same product index as the feature map, with Storybook examples alongside each capability.</p>
         <p className="text-sm text-muted-foreground">{allFeatures.length} feature families · {allFeatures.reduce((count, feature) => count + feature.capabilities.length, 0)} capabilities. Examples are fixtures and references, not proof of production behavior.</p>
         <a className="text-sm underline underline-offset-4" href={`${recipeRoot}README.md`} target="_blank" rel="noreferrer">Read the feature-map index</a>

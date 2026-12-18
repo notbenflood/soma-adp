@@ -36,7 +36,7 @@ export function RailwayAccessPanel({ connection, grants }: { connection: ToolCon
     </div>
     <div className="space-y-2">
       <h3 className="font-medium">Container access</h3>
-      <p className="text-sm text-muted-foreground">To allow Paperclip direct SSH access to Railway containers, you can optionally generate an SSH key pair. <a className="underline" href="https://docs.railway.com/cli/ssh" target="_blank" rel="noreferrer">Railway SSH documentation</a></p>
+      <p className="text-sm text-muted-foreground">To allow Soma direct SSH access to Railway containers, you can optionally generate an SSH key pair. <a className="underline" href="https://docs.railway.com/cli/ssh" target="_blank" rel="noreferrer">Railway SSH documentation</a></p>
     </div>
     {!canConfigure && <p className="text-sm text-muted-foreground">The connection manager and authorization owner can configure container access.</p>}
     {(canConfigure || canRemove) && grantId && <>
@@ -51,12 +51,12 @@ export function RailwayAccessPanel({ connection, grants }: { connection: ToolCon
         <div className="space-y-2">
           <Label htmlFor={`${id}-public`}>Public key</Label>
           <Textarea id={`${id}-public`} readOnly value={setup.publicKey} className="font-mono text-xs" />
-          <p className="text-sm text-muted-foreground">Register this public key in the Railway account used by this authorization. The private key stays in Paperclip’s vault. <a className="underline" href="https://docs.railway.com/cli/ssh#manage-ssh-keys" target="_blank" rel="noreferrer">Railway key setup</a></p>
+          <p className="text-sm text-muted-foreground">Register this public key in the Railway account used by this authorization. The private key stays in Soma’s vault. <a className="underline" href="https://docs.railway.com/cli/ssh#manage-ssh-keys" target="_blank" rel="noreferrer">Railway key setup</a></p>
         </div>
         <div className="space-y-2">
           <Label htmlFor={`${id}-host`}>Verified Railway host key</Label>
           <Textarea id={`${id}-host`} value={knownHosts} onChange={(event) => setKnownHosts(event.target.value)} placeholder="ssh.railway.com ssh-ed25519 …" className="font-mono text-xs" />
-          <p className="text-sm text-muted-foreground">Paste the ssh.railway.com line from a known_hosts entry you have independently verified. Paperclip refuses untrusted or changed host keys.</p>
+          <p className="text-sm text-muted-foreground">Paste the ssh.railway.com line from a known_hosts entry you have independently verified. Soma refuses untrusted or changed host keys.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button disabled={!canConfigure || mutation.isPending || !knownHosts.trim()} onClick={() => mutation.mutate({ action: "enable", grantId, knownHosts })}>{setup.enabled ? "Update trusted host key" : "Enable container access"}</Button>

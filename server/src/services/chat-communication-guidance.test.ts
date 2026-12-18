@@ -27,10 +27,10 @@ describe("initial medium communication guidance", () => {
     expect(guidance).toContain("Communication by voice");
     expect(guidance).toContain("Keep your existing identity, runtime, tools, and task assignment");
     expect(guidance).toContain("one focused clarification");
-    expect(guidance).toContain("durable Paperclip continuation");
+    expect(guidance).toContain("durable Soma continuation");
     expect(guidance).toContain("Delivery to Speko does not prove an answer was spoken");
     expect(guidance).toContain("does not cancel work");
-    expect(guidance).toContain("Protected approvals must be completed in Paperclip");
+    expect(guidance).toContain("Protected approvals must be completed in Soma");
   });
 
   it.each([false, true])("uses public task links in Slack when the recipient needs them (DM: %s)", (isDirectMessage) => {

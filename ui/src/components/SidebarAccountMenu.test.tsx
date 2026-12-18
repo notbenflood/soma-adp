@@ -131,6 +131,11 @@ describe("SidebarAccountMenu", () => {
   let container: HTMLDivElement;
 
   beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
     Object.assign(footerState, {companyId: "company-1", mobile: false, collapsed: false});
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -310,9 +315,8 @@ describe("SidebarAccountMenu", () => {
     );
     expect(feedbackButton?.getAttribute("href")).toBe("/company/settings");
     expect(feedbackButton?.hasAttribute("target")).toBe(false);
-    expect(feedbackButton?.classList).toContain("text-muted-foreground/50");
+    expect(feedbackButton?.classList).toContain("text-muted-foreground");
     expect(feedbackButton?.classList).not.toContain("text-border");
-    expect(feedbackButton?.classList).not.toContain("text-muted-foreground");
     expect(feedbackButton?.classList).toContain("hover:bg-sidebar-accent");
     expect(feedbackButton?.classList).toContain("hover:text-sidebar-accent-foreground");
     expect(feedbackButton?.classList).not.toContain("hover:bg-background");
@@ -347,7 +351,7 @@ describe("SidebarAccountMenu", () => {
     await flushReact();
 
     expect(container.querySelector('a[aria-label="Settings"]')).not.toBeNull();
-    expect(container.textContent).toContain("Jane Example");
+    expect(container.textContent).not.toContain("Jane Example");
     expect(container.textContent).not.toContain("jane@example.com");
 
     const trigger = container.querySelector('button[aria-label="Open account menu"]');
@@ -403,7 +407,7 @@ describe("SidebarAccountMenu", () => {
 
     // The popover header stays down to name + email: no "Account" badge, no version line.
     expect(popover?.textContent).not.toContain("Account");
-    expect(popover?.textContent).not.toContain("Paperclip v");
+    expect(popover?.textContent).not.toContain("Soma v");
     expect(document.body.textContent).toContain("jane@example.com");
     expect(document.body.querySelector('[data-slot="popover-content"]')?.className)
       .toContain("w-(--radix-popover-trigger-width)");

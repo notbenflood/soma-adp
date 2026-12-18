@@ -117,7 +117,7 @@ vi.mock("./pages/PluginPage", () => ({
 
 const PAP_COMPANY = {
   id: "company-1",
-  name: "Paperclip",
+  name: "Soma",
   issuePrefix: "PAP",
   status: "active",
 };
@@ -187,7 +187,7 @@ describe("App Activity routing (PAP-16302)", () => {
     vi.clearAllMocks();
   });
 
-  it.each([false, true])("preserves Org Chart deep links with Superclip enabled=%s", async (enabled) => {
+  it.each([false, true])("preserves Org Chart deep links with Soma enabled=%s", async (enabled) => {
     navigationUiState.enabled = enabled;
     const root = renderAppAt(container, "/PAP/org?view=reports#operations");
     await waitForRoute(container, "ORG_CHART@/PAP/company/settings/org?view=reports#operations");

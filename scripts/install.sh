@@ -33,7 +33,7 @@ fi
 
 usage() {
   cat <<'EOF'
-Install Soma ADP on macOS, Linux, or WSL2.
+Install Soma on macOS, Linux, or WSL2.
 
 Usage:
   git clone https://github.com/notbenflood/soma-adp.git
@@ -44,7 +44,7 @@ Options:
   --version <version>      Install an exact published version
   --no-onboard             Do not start onboarding after installation
   --no-prompt              Run non-interactively
-  --install-service        Install the per-user Soma ADP service
+  --install-service        Install the per-user Soma service
   --dry-run                Print the install plan without changing files
   --verbose                Enable verbose installer output
   -h, --help               Show this help
@@ -52,7 +52,7 @@ Options:
 Every option also has a SOMA_ADP_INSTALL_* environment equivalent, for example
 SOMA_ADP_INSTALL_VERSION=2026.722.0 and SOMA_ADP_INSTALL_NO_PROMPT=1.
 
-The default source is Soma ADP's main branch. Source installs require
+The default source is Soma's main branch. Source installs require
 Git, Corepack, and a Rust toolchain (install Rust with rustup).
 An existing soma-adp CLI
 can also install a specific branch, tag, or commit with "soma-adp install --ref".
@@ -401,7 +401,7 @@ else
 fi
 INSTALL_COMMAND=("${CLI_COMMAND[@]}" "${INSTALL_ARGS[@]}")
 
-log "Delegating to the Soma ADP CLI"
+log "Delegating to the Soma CLI"
 if [ "$DRY_RUN" = "1" ]; then
   print_command "${INSTALL_COMMAND[@]}"
   exit 0
@@ -411,7 +411,7 @@ print_command "${INSTALL_COMMAND[@]}"
 "${INSTALL_COMMAND[@]}"
 
 if [ "$INSTALL_SERVICE" = "1" ]; then
-  log "Installing the Soma ADP service"
+  log "Installing the Soma service"
   print_command "${CLI_COMMAND[@]}" service install
   "${CLI_COMMAND[@]}" service install
 fi
@@ -422,7 +422,7 @@ if [ "$NO_ONBOARD" = "0" ] && [ -t 0 ] && [ -t 1 ]; then
   elif [ -x "${HOME:-}/.local/bin/soma-adp" ]; then
     exec "${HOME}/.local/bin/soma-adp" onboard
   else
-    fail "Soma ADP was installed, but 'soma-adp' is not available on PATH. Open a new shell and run 'soma-adp onboard'."
+    fail "Soma was installed, but 'soma-adp' is not available on PATH. Open a new shell and run 'soma-adp onboard'."
   fi
 fi
 

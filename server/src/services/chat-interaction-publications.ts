@@ -229,7 +229,8 @@ export async function enqueueIssueInteractionChatPublications(
   db: ChatPublicationDb,
   interaction: IssueThreadInteraction,
 ) {
-  if (interaction.status !== "pending") return [];
+  if (interaction.status !== "pending" ||
+    (interaction.kind === "request_confirmation" && interaction.payload.projectTaskChanges)) return [];
   // The first native-chat wave intentionally externalizes only questions and
   // confirmations. Other governance interactions have richer partial and
   // terminal semantics that are authoritative in Paperclip; projecting a

@@ -61,7 +61,7 @@ export const WaitingForAuthorization: Story = { args: { initialStep: 1, saved: t
 export const ConfigureRoutine: Story = { args: { initialStep: 2, saved: true } };
 export const OutboundOnly: Story = { args: { initialStep: 3, outboundOnly: true, saved: true }, play: async ({ canvasElement }) => {
   const page = within(canvasElement.ownerDocument.body);
-  await expect(page.getByText("The routine accepted delivery. Waiting for an authenticated reply to Paperclip.")).toBeVisible();
+  await expect(page.getByText("The routine accepted delivery. Waiting for an authenticated reply to Soma.")).toBeVisible();
   await expect(page.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
 } };
 export const IncorrectCredentials: Story = { args: { initialStep: 3, rejected: true, saved: true }, play: async ({ canvasElement }) => {
@@ -98,8 +98,8 @@ export const GuidedWorkJourney: Story = { render: () => <GrokWorkJourney />, pla
   await userEvent.click(page.getByRole("button", { name: "Simulate Bot-initiated work" }));
   await expect(page.getByRole("button", { name: "One task admitted" })).toBeDisabled();
   await userEvent.click(page.getByRole("button", { name: /^Next$/ }));
-  await userEvent.click(page.getByRole("button", { name: "Stop Paperclip work" }));
-  await expect(page.getByText("Paperclip work-session authority revoked. Remote Grok execution remains unknown.")).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "Stop Soma work" }));
+  await expect(page.getByText("Soma work-session authority revoked. Remote Grok execution remains unknown.")).toBeVisible();
   await userEvent.click(page.getByRole("button", { name: /^Next$/ }));
   await userEvent.click(page.getByRole("button", { name: "Simulate inspection and fresh verification" }));
   await expect(page.getByText("Fresh exchange verified. Ready for the next task.")).toBeVisible();

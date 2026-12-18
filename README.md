@@ -10,7 +10,7 @@ In neuroscience, the **soma** is the cell body of a neuron. It holds the nucleus
 
 We tried one harness after another, along with skill packs, orchestration systems, and development environments. We kept the ideas that held up in daily use and wrote much of the machinery ourselves, especially the review and correction loop, the rules for when dependent work can start, and the handoffs between sessions. We wanted the workspace to stay easy to read even when several agents are working at once.
 
-## Install Soma ADP
+## Install Soma
 
 Install Git, Node.js 24.11 or later, pnpm 9.15.4, Rust via rustup, and Codex CLI. Clone the repository and build the app.
 
@@ -36,9 +36,9 @@ Follow the [Studio setup](extras/README.md) to start an empty instance, sign in,
 | Component | Source |
 | --- | --- |
 | App server and web interface | [server](server/) and [ui](ui/) |
-| Soma ADP sidebar plugin | [Sidebar source](packages/plugins/plugin-superclip/) |
+| Soma sidebar plugin | [Sidebar source](packages/plugins/plugin-superclip/) |
 | Studio roster and supplemental skills | [Studio company](extras/starter/company/) |
-| Bundled operating skill | [Soma ADP skill](skills/soma-adp/) |
+| Bundled operating skill | [Soma skill](skills/soma-adp/) |
 
 The Studio package includes 44 Direct Codex agents, their reporting hierarchy, role instructions, model settings, and skill assignments. It imports 77 skill snapshots and assigns the bundled operating skill. The package starts with an empty company so you can add your own work and connect your own accounts.
 

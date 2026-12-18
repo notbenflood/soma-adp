@@ -335,6 +335,75 @@ describe("TaskChatComposer", () => {
     expect(onImageUpload).toHaveBeenCalledWith(image);
   });
 
+  it.each([true, false])("uses the Chat shortcut for task creation (sendOnEnter=%s)", async (sendOnEnter) => {
+    setChatSendOnEnter(sendOnEnter);
+    let finish!: () => void;
+    const onSubmit = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const creation = {
+      value: "",
+      onChange: vi.fn(),
+      onSubmit,
+      submitLabel: "Create task",
+      onSelectFiles: vi.fn(),
+      runSettings: null,
+      onRunSettingsChange: vi.fn(),
+    };
+    render(<TaskChatComposer creation={creation} workMode="standard" />);
+    const submitKey = sendOnEnter ? {} : { ctrlKey: true };
+    expect(sendButton().disabled).toBe(true);
+    pressKey("Enter", submitKey);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    const body = "First line\nSecond line";
+    render(<TaskChatComposer creation={{ ...creation, value: body, submitDisabled: true }} workMode="standard" />);
+    pressKey("Enter", submitKey);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    render(<TaskChatComposer creation={{ ...creation, value: body }} workMode="standard" />);
+    expect(sendButton().title).toBe(sendOnEnter
+      ? "Create task (Enter); Shift+Enter for newline"
+      : "Create task (⌘/Ctrl+Enter)");
+    pressKey("Enter", sendOnEnter ? { shiftKey: true } : {});
+    pressKey("Enter", { ...submitKey, isComposing: true });
+    expect(onSubmit).not.toHaveBeenCalled();
+    pressKey("Enter", submitKey);
+    pressKey("Enter", submitKey);
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(body, "standard", null);
+    expect(sendButton().disabled).toBe(true);
+    finish();
+    await flushAsync();
+  });
+
+  it("selects an open creation mention with Enter before allowing task submission", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    function Draft() {
+      const [value, onChange] = useState("");
+      return (
+        <TaskChatComposer
+          workMode="standard"
+          mentions={[{ id: "agent:a1", kind: "agent", name: "Clippy", agentId: "a1" }]}
+          creation={{
+            value, onChange, onSubmit, submitLabel: "Create task",
+            onSelectFiles: vi.fn(), runSettings: null, onRunSettingsChange: vi.fn(),
+          }}
+        />
+      );
+    }
+
+    render(<Draft />);
+    typeText("@Cl");
+    await placeCaretAtEnd();
+    autocompleteOption("Clippy");
+    pressKey("Enter");
+    await flushAsync();
+    const mention = `[@Clippy](${buildAgentMentionHref("a1", null)})`;
+    expect(editable().textContent).toBe(`${mention} `);
+    expect(onSubmit).not.toHaveBeenCalled();
+    pressKey("Enter");
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(`${mention} `, "standard", null);
+    await flushAsync();
+  });
+
   it("stages non-image creation paste files while images reach the editor", () => {
     const creation = {
       value: "Inspect these files",
@@ -609,7 +678,7 @@ describe("TaskChatComposer", () => {
     expect(onAttachImage).toHaveBeenCalledTimes(1);
   });
 
-  it("holds submission while an inline image upload is pending and binds its receipt", async () => {
+  it("holds submission while an image upload is pending and binds its receipt", async () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     const id = "5e5f9946-c706-4785-8988-d4d6f0f499ab";
     let resolveUpload!: (value: unknown) => void;
@@ -624,10 +693,7 @@ describe("TaskChatComposer", () => {
       onAttachImage: onAttachImage,
     });
     typeText("Inspect the picture.");
-    const handler = mdxEditorMockState.imagePluginOptions!.imageUploadHandler!;
-    const upload = handler(
-      new File(["png"], "image.png", { type: "image/png" }),
-    );
+    pasteFiles([new File(["png"], "image.png", { type: "image/png" })]);
     await flushAsync();
     expect(sendButton().disabled).toBe(true);
     pressKey("Enter", { metaKey: true });
@@ -637,11 +703,10 @@ describe("TaskChatComposer", () => {
       contentPath: `/api/attachments/${id}/content`,
       originalFilename: "image.png",
     });
-    const url = await upload;
-    typeText(`Inspect the picture.\n\n![image](${url})`);
     await flushAsync();
     flushSync(() => sendButton().click());
     await flushAsync();
+    expect(onAdd.mock.calls[0]?.[0]).toBe(`Inspect the picture.\n\n![image.png](/api/attachments/${id}/content)`);
     expect(onAdd.mock.calls[0]?.[3]).toEqual([id]);
   });
 
@@ -682,20 +747,17 @@ describe("TaskChatComposer", () => {
       new File(["two"], "two.txt", { type: "text/plain" }),
     ]);
     await flushAsync();
-    const handler = mdxEditorMockState.imagePluginOptions!.imageUploadHandler!;
-    const retainedImage = await handler(
+    pasteFiles([
       new File(["png"], "three.png", { type: "image/png" }),
-    );
-    await handler(new File(["png"], "removed.png", { type: "image/png" }));
-    typeText(`Only this picture remains ![three](${retainedImage})`);
+      new File(["png"], "removed.png", { type: "image/png" }),
+    ]);
+    typeText("Only this picture remains");
     await flushAsync();
-    flushSync(() =>
-      container
-        .querySelector<HTMLButtonElement>(
-          'button[aria-label="Remove two.txt"]',
-        )!
-        .click(),
-    );
+    for (const name of ["two.txt", "removed.png"]) {
+      flushSync(() => container.querySelector<HTMLButtonElement>(
+        `button[aria-label="Remove ${name}"]`,
+      )!.click());
+    }
     flushSync(() => sendButton().click());
     await flushAsync();
     expect(onAdd.mock.calls[0]?.[3]).toEqual([receipts[0], receipts[2]]);
@@ -703,7 +765,7 @@ describe("TaskChatComposer", () => {
     expect(onAdd.mock.calls[0]?.[0]).not.toContain("removed.png");
   });
 
-  it("restores file and inline image receipts after a fresh composer mount", async () => {
+  it("restores file and thumbnail receipts after a fresh composer mount", async () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     const ids = [
       "9af8228f-0be7-45ae-a104-6fbe0af6f1d3",
@@ -726,17 +788,16 @@ describe("TaskChatComposer", () => {
     render(<TaskChatComposer {...props} />);
     pasteFiles([new File(["text"], "file.txt", { type: "text/plain" })]);
     await flushAsync();
-    const url = await mdxEditorMockState.imagePluginOptions!
-      .imageUploadHandler!(
-      new File(["png"], "image.png", { type: "image/png" }),
-    );
-    typeText(`Inspect both files ![image](${url})`);
+    pasteFiles([new File(["png"], "image.png", { type: "image/png" })]);
+    typeText("Inspect both files");
     await flushAsync();
     render(<div />);
     render(<TaskChatComposer {...props} />);
     await flushAsync();
     expect(container.textContent).toContain("file.txt");
-    expect(editable().textContent).toContain(url);
+    expect(editable().textContent).toBe("Inspect both files");
+    expect(container.querySelector('[data-testid="task-chat-composer-attachments"] img')?.getAttribute("src"))
+      .toBe(`/api/attachments/${ids[1]}/content`);
     flushSync(() => sendButton().click());
     await flushAsync();
     expect(onAdd.mock.calls[0]?.[3]).toEqual(ids);
@@ -744,7 +805,7 @@ describe("TaskChatComposer", () => {
     expect(localStorage.getItem("receipt-reload:attachments:v1")).toBeNull();
   });
 
-  it("removes a pending inline image without a late insertion or restored receipt", async () => {
+  it("removes a pending image without a late insertion or restored receipt", async () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     let resolveUpload!: (value: unknown) => void;
     const onAttachImage = vi.fn().mockReturnValue(
@@ -759,10 +820,7 @@ describe("TaskChatComposer", () => {
       draftKey: "removed-pending",
     });
     typeText("Keep this text");
-    const upload = mdxEditorMockState.imagePluginOptions!.imageUploadHandler!(
-      new File(["png"], "pending.png", { type: "image/png" }),
-    );
-    const rejected = expect(upload).rejects.toThrow("Attachment was removed");
+    pasteFiles([new File(["png"], "pending.png", { type: "image/png" })]);
     await flushAsync();
     expect(container.textContent).toContain("pending.png");
     expect(sendButton().disabled).toBe(true);
@@ -778,7 +836,6 @@ describe("TaskChatComposer", () => {
       contentPath:
         "/api/attachments/9af8228f-0be7-45ae-a104-6fbe0af6f1d3/content",
     });
-    await rejected;
     await flushAsync();
     expect(editable().textContent).toBe("Keep this text");
     expect(localStorage.getItem("removed-pending:attachments:v1")).toBeNull();
@@ -1151,32 +1208,10 @@ describe("TaskChatComposer", () => {
     expect(openPicker).toHaveBeenCalledOnce();
   });
 
-  it("wires the editor's inline image upload to onAttachImage and returns the attachment URL", async () => {
-    const onAttachImage = vi.fn().mockResolvedValue({
-      contentPath: "/attachments/shot.png",
-      originalFilename: "shot.png",
-    });
-    renderComposer({
-      onAdd: vi.fn(),
-      workMode: "standard",
-      onAttachImage: onAttachImage,
-    });
-
-    const handler = mdxEditorMockState.imagePluginOptions?.imageUploadHandler;
-    expect(handler).toBeTypeOf("function");
-
-    const file = new File(["png-bytes"], "shot.png", { type: "image/png" });
-    await expect(handler!(file)).resolves.toBe("/attachments/shot.png");
-    expect(onAttachImage).toHaveBeenCalledWith(file);
-    // Inline images do not go through the attachment chip row.
-    expect(
-      container.querySelector('[data-testid="task-chat-composer-attachments"]'),
-    ).toBeNull();
-  });
-
-  it("does not register the image plugin without an upload handler", () => {
+  it("keeps authored Markdown image rendering enabled without an editor upload handler", () => {
     render(<TaskChatComposer onAdd={vi.fn()} workMode="standard" />);
-    expect(mdxEditorMockState.imagePluginOptions).toBeNull();
+    expect(mdxEditorMockState.imagePluginOptions).not.toBeNull();
+    expect(mdxEditorMockState.imagePluginOptions?.imageUploadHandler).toBeUndefined();
   });
 
   it("attaches pasted non-image files to the chip row and posts a link reference", async () => {
@@ -1384,31 +1419,28 @@ describe("TaskChatComposer", () => {
     expect(chips?.textContent).toContain("Too large");
   });
 
-  it("leaves pasted images to the editor's image plugin (no chip, paste not swallowed)", async () => {
-    const onAttachImage = vi.fn().mockResolvedValue({
-      contentPath: "/attachments/notes.txt",
-      originalFilename: "notes.txt",
-    });
-    renderComposer({
-      onAdd: vi.fn(),
-      workMode: "standard",
-      onAttachImage: onAttachImage,
-    });
+  it("attaches mixed drops and leaves the editor text untouched", async () => {
+    const onAttachImage = vi.fn().mockImplementation(async (file: File) => ({
+      contentPath: `/attachments/${file.name}`,
+      originalFilename: file.name,
+    }));
+    renderComposer({ onAdd: vi.fn(), workMode: "standard", onAttachImage });
+    typeText("Draft in progress");
 
     const image = new File(["png-bytes"], "shot.png", { type: "image/png" });
     const text = new File(["plain"], "notes.txt", { type: "text/plain" });
-    const paste = pasteFiles([image, text]);
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: { files: [image, text] } });
+    flushSync(() => editable().dispatchEvent(drop));
     await flushAsync();
 
-    // Mixed paste: the non-image is chipped, the image flows through untouched.
-    expect(paste.defaultPrevented).toBe(false);
-    const chips = container.querySelector(
-      '[data-testid="task-chat-composer-attachments"]',
-    )!;
-    expect(chips.textContent).toContain("notes.txt");
-    expect(chips.textContent).not.toContain("shot.png");
-    expect(onAttachImage).toHaveBeenCalledTimes(1);
-    expect(onAttachImage).toHaveBeenCalledWith(text);
+    expect(drop.defaultPrevented).toBe(true);
+    expect(editable().textContent).toBe("Draft in progress");
+    const strip = container.querySelector('[data-testid="task-chat-composer-attachments"]')!;
+    expect(strip.compareDocumentPosition(editable()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(strip.textContent).toContain("notes.txt");
+    expect(strip.querySelector("img")?.getAttribute("src")).toBe("/attachments/shot.png");
+    expect(onAttachImage.mock.calls).toEqual([[image], [text]]);
   });
 
   it("inserts an @-mention from the autocomplete menu and posts it", async () => {
@@ -2075,6 +2107,36 @@ describe("TaskChatComposer", () => {
 
       expect(editable().textContent).toBe("Unsent normal draft");
       expect(localStorage.getItem(draftKey)).toBe("Unsent normal draft");
+    });
+
+    it("restores an image that finished uploading during a queued edit", async () => {
+      type Upload = NonNullable<ComponentProps<typeof TaskChatComposer>["onAttachImage"]>;
+      let finishUpload!: (receipt: Awaited<ReturnType<Upload>>) => void;
+      const onAttachImage = vi.fn<Upload>(() => new Promise((resolve) => { finishUpload = resolve; }));
+      const props = {
+        onAdd: vi.fn(),
+        workMode: "standard" as const,
+        draftKey,
+        onAttachImage,
+      };
+      render(<TaskChatComposer {...props} />);
+      typeText("Unsent image draft");
+      pasteFiles([new File(["png"], "upload.png", { type: "image/png" })]);
+      render(<TaskChatComposer {...props} queuedEdit={{ commentId: "queued-1", body: "Queued Markdown" }} />);
+      await flushAsync();
+      expect(editable().textContent).toBe("Queued Markdown");
+      expect(container.querySelector('[data-testid="task-chat-composer-attachments"]')).toBeNull();
+      const id = "9af8228f-0be7-45ae-a104-6fbe0af6f1d3";
+      finishUpload({ id, contentPath: `/api/attachments/${id}/content` } as Awaited<ReturnType<Upload>>);
+      await flushAsync();
+      render(<TaskChatComposer {...props} />);
+      await flushAsync();
+      expect(editable().textContent).toBe("Unsent image draft");
+      expect(container.querySelector('[data-testid="task-chat-composer-attachments"] img')?.getAttribute("src"))
+        .toBe(`/api/attachments/${id}/content`);
+      flushSync(() => sendButton().click());
+      await flushAsync();
+      expect(props.onAdd.mock.calls[0]?.[3]).toEqual([id]);
     });
 
     it("saves through the queue callback without posting a new comment", async () => {

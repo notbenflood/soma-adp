@@ -59,7 +59,7 @@ interface BoardKeyRow {
 }
 
 export function registerTokenCommands(program: Command): void {
-  const token = program.command("token").description("Manage Soma ADP API tokens");
+  const token = program.command("token").description("Manage Soma API tokens");
   const agent = token.command("agent").description("Manage agent API keys");
 
   addCommonClientOptions(

@@ -13,7 +13,8 @@ import { type AuthorizationActor, executionWorkspaceReadSqlCondition, projectRea
 import { assertExecutionWorkspaceRecordAccess, assertTaskWorkspaceSourceProjectAccess } from "./task-workspace-access.js";
 import { type TaskWorkspaceSelection, type TaskWorkspaceIntent } from "@soma-adp/shared";
 import { executionWorkspaceService } from "./execution-workspaces.js";
-import { allocateIssueIdentifier } from "./issue-numbering.js";
+import { lockIssueTree, resolveChildProjectId } from "./issue-hierarchy.js";
+import { allocateIssueIdentifier, lockIssueNumberingCompany } from "./issue-numbering.js";
 import { notifyChatPublicationWork } from "./chat-work-notifications.js";
 import { notifyTerminalWorkspaceWork } from "./terminal-workspace-work.js";
 import { requestRestorePointDeletion } from "./git-restore-point-ledger.js";
@@ -1996,19 +1997,26 @@ type IssueUserContextInput = {
 };
 type ProjectGoalReader = Pick<Db, "select">;
 type DbReader = Pick<Db, "select">;
+type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
 /** Conversation containers cannot acquire new child edges, even with the experiment disabled. */
-async function assertExecutionTaskParent(db: Db, companyId: string, parentId?: string | null) {
-  if (!parentId) return;
-  const [parent] = await db.select({
+function assertParentAcceptsChildren(parent: { conversationAgentId?: string | null }) {
+  if (parent.conversationAgentId) {
+    throw unprocessable("Conversations cannot have new subtasks; create a task in a project instead");
+  }
+}
+
+async function readIssueParent(db: DbReader, companyId: string, parentId: string, lock = false) {
+  const query = db.select({
     conversationAgentId: issues.conversationAgentId,
     parentId: issues.parentId,
-  })
-    .from(issues).where(and(eq(issues.id, parentId), eq(issues.companyId, companyId)));
-  if (parent?.conversationAgentId) throw unprocessable("Conversations cannot have new subtasks; create a task in a project instead");
+    projectId: issues.projectId,
+  }).from(issues).where(and(eq(issues.id, parentId), eq(issues.companyId, companyId)));
+  const [parent] = await (lock ? query.for("no key update") : query);
+  if (!parent) throw notFound("Parent task not found");
   return parent;
 }
 
-type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type IssueCreateInput = Omit<typeof issues.$inferInsert, "companyId" | "title" | "titleNeedsGeneration" | "workspaceSelection"> & {
   workspaceSelection?: TaskWorkspaceSelection;
   workspaceSelectionSource?: "explicit" | "channel";
@@ -2039,6 +2047,7 @@ type IssueChildCreateInput = IssueCreateInput & {
 type AcceptedPlanDecompositionInput = {
   acceptedPlanRevisionId: string;
   children: IssueChildCreateInput[];
+  authorizedParentProjectId?: string | null;
   actorAgentId?: string | null;
   actorUserId?: string | null;
   actorRunId?: string | null;
@@ -9582,7 +9591,8 @@ export function issueService(db: Db) {
         .where(eq(issues.id, parentIssueId))
         .then((rows) => rows[0] ?? null);
       if (!parent) throw notFound("Parent issue not found");
-      await assertExecutionTaskParent(db, parent.companyId, parent.id);
+      assertParentAcceptsChildren(parent);
+      const childProjectId = resolveChildProjectId(parent.projectId, data.projectId);
 
       const idempotencyKey = data.idempotencyKey?.trim();
       if (idempotencyKey) {
@@ -9646,11 +9656,6 @@ export function issueService(db: Db) {
 
       const inheritStrategyOnly =
         executionWorkspaceInheritanceMode === "strategy_only";
-      // A child may target another project. Parent workspace identity is only
-      // valid inside the parent's project, so do not forward it across that
-      // boundary; create() then resolves the target project's own workspaces.
-      const childProjectId = issueData.projectId ?? parent.projectId;
-      const childInheritsParentProject = childProjectId === parent.projectId;
       const hasExplicitExecutionWorkspaceOverride =
         issueData.projectWorkspaceId !== undefined ||
         issueData.executionWorkspaceId !== undefined ||
@@ -9669,7 +9674,7 @@ export function issueService(db: Db) {
         projectWorkspaceId:
           issueData.projectWorkspaceId !== undefined
             ? issueData.projectWorkspaceId
-            : (inheritStrategyOnly && childInheritsParentProject
+            : (inheritStrategyOnly
                 ? parent.projectWorkspaceId
                 : undefined),
         goalId: issueData.goalId ?? parent.goalId,
@@ -9755,9 +9760,11 @@ export function issueService(db: Db) {
         });
 
       const initialClaim = await db.transaction(async (tx) => {
-        await tx.execute(
-          sql`select ${issues.id} from ${issues} where ${issues.id} = ${sourceIssue.id} for update`,
-        );
+        // This transaction validates and reserves the plan. Child allocation runs in later transactions.
+        const parent = await readIssueParent(tx, sourceIssue.companyId, sourceIssue.id, true);
+        assertParentAcceptsChildren(parent);
+        resolveChildProjectId(parent.projectId, data.authorizedParentProjectId);
+        for (const child of data.children) resolveChildProjectId(parent.projectId, child.projectId);
 
         const belongsToPlanDocument = await tx
           .select({ revisionId: documentRevisions.id })
@@ -9854,6 +9861,7 @@ export function issueService(db: Db) {
 
       while (true) {
         const step = await db.transaction(async (tx) => {
+          await lockIssueNumberingCompany(tx, sourceIssue.companyId);
           await tx.execute(
             sql`select ${issuePlanDecompositions.id}
                 from ${issuePlanDecompositions}
@@ -9935,6 +9943,7 @@ export function issueService(db: Db) {
             tx as unknown as Db,
           ).createChild(sourceIssue.id, {
             ...nextChildInput,
+            projectId: nextChildInput.projectId === undefined ? data.authorizedParentProjectId : nextChildInput.projectId,
             executionWorkspaceInheritanceMode: "strategy_only",
           });
           const nextIds = [...existingChildIssueIds, createdChild.issue.id];
@@ -10157,7 +10166,16 @@ export function issueService(db: Db) {
         throw unprocessable("in_progress issues require an assignee");
       }
       const persist = async (tx: DbTransaction) => {
-        const parent = await assertExecutionTaskParent(tx as unknown as Db, companyId, issueData.parentId);
+        // Match import and numbering. The parent's project stays stable from
+        // validation through workspace selection and child identifier allocation.
+        await lockIssueNumberingCompany(tx, companyId);
+        const parent = issueData.parentId
+          ? await readIssueParent(tx, companyId, issueData.parentId, true)
+          : null;
+        if (parent) {
+          assertParentAcceptsChildren(parent);
+          issueData.projectId = resolveChildProjectId(parent.projectId, issueData.projectId);
+        }
         if (issueData.conversationAgentId && issueData.conversationUserId) {
           const identity = `conversation:${companyId}:${issueData.conversationAgentId}:${issueData.conversationUserId}`;
           await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${identity}, 0))`);
@@ -10291,18 +10309,19 @@ export function issueService(db: Db) {
             companyId,
             workspaceInheritanceIssueId,
           );
-          if (issueData.projectId == null && workspaceSource.projectId) {
+          if (!parent && issueData.projectId == null && workspaceSource.projectId) {
             issueData.projectId = workspaceSource.projectId;
           }
-          // Workspace linkage is only inheritable inside the source project. A
-          // cross-project child (for example, a Paperclip ID issue created from
-          // a Paperclip App parent) must fall through to its own project's
-          // default workspaces, otherwise the inherited ids fail the
-          // project-match assertions below and the create is impossible without
-          // the caller naming the target workspaces explicitly.
+          // Check the source even when its project prevents implicit linkage.
+          // Requesting inheritance must not widen the actor's workspace access.
+          if (parent && workspaceSelectionActor && issueData.projectId !== workspaceSource.projectId) {
+            await assertTaskWorkspaceSourceProjectAccess(tx, workspaceSelectionActor, companyId, workspaceSource.projectId);
+          }
+          // A workspace source may be independent of the parent. Its linkage
+          // only inherits when the source matches the resolved task project.
           const inheritsSourceProject =
-            issueData.projectId == null ||
-            issueData.projectId === workspaceSource.projectId;
+            issueData.projectId === workspaceSource.projectId ||
+            (!parent && issueData.projectId == null);
           if (
             inheritsSourceProject &&
             issueData.projectWorkspaceId === undefined &&
@@ -10637,11 +10656,7 @@ export function issueService(db: Db) {
         await instanceSettings.getExperimental()
       ).enableIsolatedWorkspaces;
       await db.transaction(async (tx) => {
-        // Hold the company row while reserving roots, including concurrent imports.
-        const [company] = await tx.select({
-          issueCounter: companies.issueCounter, issuePrefix: companies.issuePrefix,
-        }).from(companies).where(eq(companies.id, companyId)).for("no key update");
-        if (!company) throw notFound("Target company not found");
+        const company = await lockIssueNumberingCompany(tx, companyId);
         const [maxRow] = await tx.select({
           maxNum: sql<number>`coalesce(max(${issues.issueNumber}), 0)`,
         }).from(issues).where(eq(issues.companyId, companyId));
@@ -10679,8 +10694,9 @@ export function issueService(db: Db) {
               ),
             )
             .then((r) => r[0] ?? null);
+          if (!projectRow) throw notFound("Project not found");
           const policy = parseProjectExecutionWorkspacePolicy(
-            projectRow?.executionWorkspacePolicy,
+            projectRow.executionWorkspacePolicy,
           );
           const defaultProjectWorkspaceId = await resolveProjectDefaultWorkspaceId(tx, {
             companyId, projectId, policy,
@@ -10711,14 +10727,16 @@ export function issueService(db: Db) {
         }> = [];
 
         let counter = base;
-        const importedById = new Map<string, Record<string, unknown>>();
+        const importedById = new Map<string, { projectId: string | null; identifier: string; childCounter: number }>();
         for (const row of rows) {
-          await assertExecutionTaskParent(tx as unknown as Db, companyId, row.parentId);
           let issueNumber: number | null = null;
           let identifier: string;
           const stagedParent = row.parentId ? importedById.get(row.parentId) : undefined;
+          const parent = stagedParent ?? (row.parentId ? await readIssueParent(tx, companyId, row.parentId, true) : null);
+          if (parent && "conversationAgentId" in parent) assertParentAcceptsChildren(parent);
+          const projectId = parent ? resolveChildProjectId(parent.projectId, row.projectId) : (row.projectId ?? null);
           if (stagedParent) {
-            stagedParent.childCounter = Number(stagedParent.childCounter ?? 0) + 1;
+            stagedParent.childCounter += 1;
             identifier = `${stagedParent.identifier}.${stagedParent.childCounter}`;
           } else if (row.parentId) {
             ({ identifier } = await allocateIssueIdentifier(tx, companyId, row.parentId));
@@ -10742,7 +10760,6 @@ export function issueService(db: Db) {
             throw unprocessable("in_progress issues require an assignee");
           }
 
-          const projectId = row.projectId ?? null;
           let projectWorkspaceId = row.projectWorkspaceId ?? null;
           // Isolated-workspace fields are gated the same way create() gates them:
           // when the experiment is off the imported settings are dropped.
@@ -10780,12 +10797,13 @@ export function issueService(db: Db) {
             defaultGoalId,
           });
 
-          issueRows.push({
+          const issueRow = {
             id: row.id,
             companyId,
+            projectId,
+            identifier,
             childCounter: 0,
             issueNumber,
-            identifier,
             title: row.title,
             description: row.description ?? null,
             assigneeAgentId: row.assigneeAgentId ?? null,
@@ -10793,7 +10811,6 @@ export function issueService(db: Db) {
             priority: row.priority,
             billingCode: row.billingCode ?? null,
             assigneeAdapterOverrides: row.assigneeAdapterOverrides ?? null,
-            projectId,
             projectWorkspaceId,
             executionWorkspaceSettings,
             goalId,
@@ -10818,8 +10835,9 @@ export function issueService(db: Db) {
               (row.status === "cancelled" ? new Date() : null),
             monitorNotes: row.monitorNotes ?? null,
             monitorScheduledBy: row.monitorScheduledBy ?? null,
-          });
-          importedById.set(row.id, issueRows[issueRows.length - 1]!);
+          };
+          issueRows.push(issueRow);
+          importedById.set(row.id, issueRow);
           for (const labelId of new Set(row.labelIds ?? [])) {
             labelRows.push({ issueId: row.id, labelId, companyId });
           }
@@ -10981,9 +10999,6 @@ export function issueService(db: Db) {
         .where(idPredicate)
         .then((rows: Array<typeof issues.$inferSelect>) => rows[0] ?? null);
       if (!existing) return null;
-      if (data.parentId !== undefined && data.parentId !== existing.parentId) {
-        await assertExecutionTaskParent(dbOrTx, existing.companyId, data.parentId);
-      }
       if (existing.conversationAgentId) {
         if ((data.assigneeAgentId !== undefined && data.assigneeAgentId !== existing.conversationAgentId)
           || data.assigneeUserId || data.conversationAgentId !== undefined || data.conversationUserId !== undefined
@@ -11178,7 +11193,7 @@ export function issueService(db: Db) {
           issueData.assigneeUserId,
         );
       }
-      let nextProjectId =
+      const nextProjectId =
         issueData.projectId !== undefined
           ? issueData.projectId
           : existing.projectId;
@@ -11249,8 +11264,9 @@ export function issueService(db: Db) {
       }
 
       const runUpdate = async (tx: any) => {
-        if (issueData.parentId !== undefined) {
-          await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`issue-tree:${existing.companyId}`}, 0))`);
+        const changesHierarchy = issueData.parentId !== undefined || issueData.projectId !== undefined;
+        if (changesHierarchy) {
+          await lockIssueTree(tx, existing.companyId);
         }
         // The receipt baseline must be read under the same row lock as the
         // write. Otherwise a concurrent update can be mistaken for a change
@@ -11263,10 +11279,42 @@ export function issueService(db: Db) {
           .then((rows: Array<typeof issues.$inferSelect>) => rows[0] ?? null);
         if (!receiptExisting) return null;
         assertTaskOwnerUnchanged(receiptExisting, patch);
-        if (issueData.parentId) {
+        const projectId = issueData.projectId === undefined ? receiptExisting.projectId : (issueData.projectId?.toLowerCase() ?? null);
+        const parentId = issueData.parentId === undefined ? receiptExisting.parentId : (issueData.parentId?.toLowerCase() ?? null);
+        const projectChanged = projectId !== receiptExisting.projectId;
+        const parentChanged = parentId !== receiptExisting.parentId;
+        if (parentId && (parentChanged || issueData.projectId !== undefined)) {
+          const parent = await readIssueParent(tx, receiptExisting.companyId, parentId);
+          if (parentChanged) {
+            assertParentAcceptsChildren(parent);
+            if (parent.projectId !== receiptExisting.projectId) {
+              throw unprocessable("Choose a parent task in the same project as this task.", { code: "issue_parent_project_mismatch" });
+            }
+          }
+          resolveChildProjectId(parent.projectId, projectId);
+        }
+        if (changesHierarchy && projectChanged) {
+          const [child] = await tx.select({ id: issues.id, identifier: issues.identifier }).from(issues)
+            .where(and(eq(issues.companyId, receiptExisting.companyId), eq(issues.parentId, id),
+              sql`${issues.projectId} is distinct from ${projectId}::uuid`)).limit(1);
+          if (child) {
+            throw unprocessable(`Cannot change this task's project because subtask ${child.identifier ?? child.id} would belong to a different project.`, {
+              code: "issue_child_project_mismatch", childIssueId: child.id,
+            });
+          }
+          const [decomposition] = await tx.select({ id: issuePlanDecompositions.id }).from(issuePlanDecompositions)
+            .where(and(eq(issuePlanDecompositions.companyId, receiptExisting.companyId),
+              eq(issuePlanDecompositions.sourceIssueId, id), eq(issuePlanDecompositions.status, "in_flight"))).limit(1);
+          if (decomposition) {
+            throw conflict("Finish creating the subtasks from this task's accepted plan before changing its project.", {
+              code: "issue_project_plan_decomposition_pending",
+            });
+          }
+        }
+        if (parentChanged && parentId) {
           const ancestors = await tx.execute(sql`
             with recursive ancestors(id, parent_id) as (
-              select id, parent_id from issues where id = ${issueData.parentId} and company_id = ${existing.companyId}
+              select id, parent_id from issues where id = ${parentId} and company_id = ${receiptExisting.companyId}
               union
               select i.id, i.parent_id from issues i join ancestors a on i.id = a.parent_id
               where i.company_id = ${existing.companyId}
@@ -11311,6 +11359,25 @@ export function issueService(db: Db) {
             companyId: receiptExisting.companyId, issueId: receiptExisting.id, patch,
           }, tx));
         }
+        if (changesHierarchy && projectChanged) {
+          const workspaceId = patch.executionWorkspaceId === undefined ? receiptExisting.executionWorkspaceId : patch.executionWorkspaceId;
+          const sourceId = patch.projectWorkspaceId === undefined ? receiptExisting.projectWorkspaceId : patch.projectWorkspaceId;
+          const [workspace] = workspaceId ? await tx.select({
+            projectId: executionWorkspaces.projectId, projectWorkspaceId: executionWorkspaces.projectWorkspaceId,
+          }).from(executionWorkspaces).where(and(
+            eq(executionWorkspaces.id, workspaceId), eq(executionWorkspaces.companyId, receiptExisting.companyId),
+          )) : [];
+          const workspaceSourceId = workspace?.projectWorkspaceId ?? sourceId;
+          const [source] = workspaceSourceId ? await tx.select({ projectId: projectWorkspaces.projectId })
+            .from(projectWorkspaces).where(and(eq(projectWorkspaces.id, workspaceSourceId),
+              eq(projectWorkspaces.companyId, receiptExisting.companyId))) : [];
+          const pendingSelection = patch.workspacePendingSelection === undefined
+            ? receiptExisting.workspacePendingSelection : patch.workspacePendingSelection;
+          if ((workspaceId && (!workspace || (workspace.projectId && workspace.projectId !== projectId))) ||
+              (workspaceSourceId && (!source || source.projectId !== projectId)) || pendingSelection) {
+            throw conflict("Change this task's workspace selection before moving it to another project.", { code: "issue_project_workspace_conflict" });
+          }
+        }
         if (expectedExecutionPolicy !== undefined && !isDeepStrictEqual(
           receiptExisting.executionPolicy ?? null,
           expectedExecutionPolicy,
@@ -11342,19 +11409,13 @@ export function issueService(db: Db) {
         ]);
         const defaultCompanyGoal = await getDefaultCompanyGoal(tx, existing.companyId);
         const [currentProjectGoalId, nextProjectGoalId] = await Promise.all([
-          getProjectDefaultGoalId(tx, existing.companyId, existing.projectId),
-          getProjectDefaultGoalId(
-            tx,
-            existing.companyId,
-            issueData.projectId !== undefined
-              ? issueData.projectId
-              : existing.projectId,
-          ),
+          getProjectDefaultGoalId(tx, receiptExisting.companyId, receiptExisting.projectId),
+          getProjectDefaultGoalId(tx, receiptExisting.companyId, projectId),
         ]);
 
         patch.goalId = resolveNextIssueGoalId({
-          currentProjectId: existing.projectId,
-          currentGoalId: existing.goalId,
+          currentProjectId: receiptExisting.projectId,
+          currentGoalId: receiptExisting.goalId,
           currentProjectGoalId,
           projectId: issueData.projectId,
           goalId: issueData.goalId,

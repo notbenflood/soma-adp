@@ -28,7 +28,7 @@ import { buildAgentSkillSourceMeta } from "./agent-skill-source";
 import { AgentSkillReleasePicker, releaseShortLabel } from "./AgentSkillReleasePicker";
 
 const MATERIALIZATION_NOTE =
-  "Enabled skills are materialized into the stable Soma ADP-managed prompt bundle on the agent's next run.";
+  "Enabled skills are materialized into the stable Soma-managed prompt bundle on the agent's next run.";
 
 /** Company skill key of the Soma ADP core skill that carries beta releases. */
 const SOMA_ADP_CORE_SKILL_KEY = "paperclipai/paperclip/paperclip";
@@ -311,12 +311,12 @@ export function AgentSkillsTab({ agent, companyId }: { agent: Agent; companyId?:
       typeof agent.adapterConfig.agent === "string" &&
       agent.adapterConfig.agent === "custom"
     ) {
-      return "Soma ADP cannot manage skills for custom ACP commands yet.";
+      return "Soma cannot manage skills for custom ACP commands yet.";
     }
     if (agent.adapterType === "openclaw_gateway") {
-      return "Soma ADP cannot manage OpenClaw skills here. Visit your OpenClaw instance to manage this agent's skills.";
+      return "Soma cannot manage OpenClaw skills here. Visit your OpenClaw instance to manage this agent's skills.";
     }
-    return "Soma ADP cannot manage skills for this adapter yet. Manage them in the adapter directly.";
+    return "Soma cannot manage skills for this adapter yet. Manage them in the adapter directly.";
   }, [agent.adapterConfig.agent, agent.adapterType, unsupported]);
 
   const hasUnsavedChanges = !sameSkillSelection(skillDraft, lastSavedSkills);
@@ -353,7 +353,7 @@ export function AgentSkillsTab({ agent, companyId }: { agent: Agent; companyId?:
       && row.key === SOMA_ADP_CORE_SKILL_KEY;
     const rowDisabled = unsupported || legacyPaperclipBlocked;
     const rowDisabledReason = legacyPaperclipBlocked
-      ? "Soma ADP Runner uses native semantic coordination and cannot attach the legacy Soma ADP operational skill."
+      ? "Soma Runner uses native semantic coordination and cannot attach the legacy Soma operational skill."
       : unsupportedMessage;
     const showReleasePicker =
       releasePickerActive && variant === "enabled" && row.key === SOMA_ADP_CORE_SKILL_KEY;

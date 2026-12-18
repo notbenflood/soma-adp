@@ -1,3 +1,5 @@
+import { lockIssueNumberingCompany } from "../issue-numbering.js";
+import { resolveChildProjectId } from "../issue-hierarchy.js";
 import { priorRecoveryApiReceipt } from "../recovery-effect-receipts.js";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "../delivery-work-notifications.js";
 import { caseHandoffService } from "../case-handoffs.js";
@@ -33,7 +35,8 @@ import { normalizeIssueExecutionPolicy, redactIssueMonitorExternalRef } from "..
 import { buildLowTrustSourceTrust, isLowTrustQuarantined, LOW_TRUST_QUARANTINED_BODY, resolveActorSourceTrustForIssue, sanitizeQuarantinedCommentForHigherTrust } from "../source-trust.js";
 import { handoffPlanContext } from "./handoff-plan-context.js";
 import { callUpdateSkillTool } from "../skill-tools.js";
-import { callProjectTool } from "../project-tools.js";
+import { assertAgentTaskCreationIsChild } from "../project-task-changes.js";
+import { callProjectTool, PROJECT_TASK_PROPOSAL_TOOL } from "../project-tools.js";
 import { isConnectorTool, executeConnectorTool, type ConnectorAssignment } from "../connector-runtime.js";
 import { createHash, randomUUID } from "node:crypto";
 import { paperclipChatFilePreparationDelivery } from "@soma-adp/adapter-utils/chat-file-delivery";
@@ -309,6 +312,7 @@ export class PaperclipRunnerToolAuthority {
     // and truncated external-chat turns. Execution still fails closed unless
     // this exact run carries a server-verified current-wake binding.
     if (this.binding.currentWakeComments) definitions.push(READ_CURRENT_WAKE_COMMENTS_TOOL_DEFINITION);
+    if (["standard", "planning"].includes(workMode)) definitions.push(PROJECT_TASK_PROPOSAL_TOOL);
     definitions.push(LIST_CHAT_ATTACHMENTS_TOOL_DEFINITION);
     definitions.push(REUSE_CHAT_ATTACHMENT_TOOL_DEFINITION);
     if (this.binding.chatAttachmentReadScope) definitions.push(READ_CHAT_ATTACHMENT_TOOL_DEFINITION);
@@ -360,7 +364,7 @@ export class PaperclipRunnerToolAuthority {
       await this.binding.assertBridgeAuthority?.();
       if (!MUSE_NATIVE_OPERATIONS.has(call.tool)) throw forbidden("This operation is outside the Muse first-party runtime profile");
     }
-    if (this.binding.firstPartyOnly && (EXTERNAL_WORKSPACE_OPERATIONS.has(call.tool) || call.tool.startsWith("workspace_"))) throw forbidden("Paperclip workspace access is unavailable to this Grok Bot session.");
+    if (this.binding.firstPartyOnly && (EXTERNAL_WORKSPACE_OPERATIONS.has(call.tool) || call.tool.startsWith("workspace_"))) throw forbidden("Soma workspace access is unavailable to this Grok Bot session.");
     if (this.binding.nativeReview) {
       if (call.tool === "resolve_review") return this.#resolveReview(call.arguments);
       if (!NATIVE_REVIEW_READ_TOOLS.has(call.tool)) {
@@ -433,7 +437,7 @@ export class PaperclipRunnerToolAuthority {
       const { operationId, ...response } = record(await this.#callApi(call.callId, { operationId: operation.operationId, pathParams: { id: input.taskId, ...(input.key ? { key: input.key } : {}) }, ...(body ? { body } : {}) }));
       return { ...response, apiOperationId: operationId };
     }
-    if (this.binding.firstPartyOnly && (call.tool === READ_TOOL_RESULT || this.binding.assignedMcpTools?.has(call.tool) || isConnectorTool(call.tool))) throw forbidden("This Grok Bot connection exposes first-party Paperclip operations. Use your own provider apps under their existing permissions.");
+    if (this.binding.firstPartyOnly && (call.tool === READ_TOOL_RESULT || this.binding.assignedMcpTools?.has(call.tool) || isConnectorTool(call.tool))) throw forbidden("This Grok Bot connection exposes first-party Soma operations. Use your own provider apps under their existing permissions.");
     if (call.tool === READ_TOOL_RESULT) return this.#readToolResult(call.arguments);
     if (this.binding.assignedMcpTools?.has(call.tool)) {
       const current = await this.#boundContext();
@@ -448,7 +452,7 @@ export class PaperclipRunnerToolAuthority {
       return executeConnectorTool(this.db, this.binding, call.tool, call.arguments);
     }
     if (
-      !IMPLEMENTED_OPERATIONS.has(call.tool) &&
+      !IMPLEMENTED_OPERATIONS.has(call.tool) && call.tool !== PROJECT_TASK_PROPOSAL_TOOL.name &&
       call.tool !== READ_CURRENT_WAKE_COMMENTS_TOOL_NAME &&
       call.tool !== LIST_CHAT_ATTACHMENTS_TOOL_NAME &&
       call.tool !== REUSE_CHAT_ATTACHMENT_TOOL_NAME &&
@@ -512,12 +516,12 @@ export class PaperclipRunnerToolAuthority {
     const descriptor = CAPABILITY_SEMANTIC_TOOL_CATALOG.find(
       (candidate) => candidate.operationId === call.tool,
     );
-    if (
+    if (call.tool !== PROJECT_TASK_PROPOSAL_TOOL.name && (
       !descriptor ||
       !descriptor.allowedModes.includes(
         context.issue.workMode as "standard" | "planning" | "ask",
       )
-    ) {
+    )) {
       throw new Error("paperclip_runner_tool_mode_denied");
     }
     switch (call.tool) {
@@ -566,6 +570,11 @@ export class PaperclipRunnerToolAuthority {
         if (!apiUrl || !token) throw new Error("Workspace tool authentication is unavailable");
         return callTaskWorkspaceTool({ name: call.tool, arguments: input, apiUrl, token, companyId: this.binding.companyId, issueId: this.binding.issueId, workspaceRoot: this.binding.workspaceRoot });
       }
+      case PROJECT_TASK_PROPOSAL_TOOL.name:
+        if (context.actor.role !== "ceo" || !["standard", "planning"].includes(context.issue.workMode)) {
+          throw forbidden("Only a CEO run can propose project task changes");
+        }
+        // Fall through to the standard authenticated project tool dispatch.
       case "create_project":
       case "list_project_repositories":
       case "list_projects": {
@@ -822,13 +831,13 @@ export class PaperclipRunnerToolAuthority {
     };
     const caseCaptureId = dedicatedCaseRoute ? options!.caseId
       : await caseIdForApiCapture(this.db, this.binding.companyId, operation.path, input.pathParams);
-    if (this.binding.firstPartyOnly && /\/(?:workspaces|workspace-runtime|repositories|tool-gateway|tool-connections|tool-profiles|tools|connection-intents|connections|plugins)(?:\/|$)/.test(operation.path)) throw forbidden("Third-party tools through Paperclip are unavailable for this Grok Bot connection.");
+    if (this.binding.firstPartyOnly && /\/(?:workspaces|workspace-runtime|repositories|tool-gateway|tool-connections|tool-profiles|tools|connection-intents|connections|plugins)(?:\/|$)/.test(operation.path)) throw forbidden("Third-party tools through Soma are unavailable for this Grok Bot connection.");
     const sensitiveResponse = runnerApiSensitiveResponse(operation.method, operation.path);
     await this.#assertDotApiFileAccess(operation.path, input);
     const apiUrl = this.binding.apiUrl ?? process.env.PAPERCLIP_API_URL;
-    if (!apiUrl) throw new Error("Paperclip API origin is unavailable");
+    if (!apiUrl) throw new Error("Soma API origin is unavailable");
     const token = this.#apiToken(bound);
-    if (!token) throw new Error("Paperclip run authentication is unavailable");
+    if (!token) throw new Error("Soma run authentication is unavailable");
     const execute = async () => {
       const current = await this.#boundContext();
       assertAvailable(current.issue.workMode);
@@ -927,7 +936,7 @@ export class PaperclipRunnerToolAuthority {
     await authorize();
     const apiUrl = this.binding.apiUrl ?? process.env.PAPERCLIP_API_URL;
     const token = this.#apiToken(context);
-    if (!apiUrl || !token) throw new Error("Paperclip run authentication is unavailable");
+    if (!apiUrl || !token) throw new Error("Soma run authentication is unavailable");
     // This dedicated read grants only a saved result from this task. It remains
     // available without generic call_api and uses the same authenticated asset
     // route, range/UTF-8 decoding, and responsible-user checks as API reads.
@@ -1388,7 +1397,9 @@ export class PaperclipRunnerToolAuthority {
       actor: typeof agents.$inferSelect;
     }) => {
       const parentIssueId = context.issue.conversationAgentId ? null : context.issue.id;
-      const projectId = nullableProviderId(input.projectId) ?? (parentIssueId ? context.issue.projectId : null);
+      assertAgentTaskCreationIsChild(parentIssueId);
+      const requestedProjectId = input.projectId === undefined ? undefined : nullableProviderId(input.projectId);
+      const projectId = requestedProjectId === undefined ? context.issue.projectId : requestedProjectId;
       if (this.binding.museRuntime && projectId) {
         const access = await authorizationService(tx).decide({ actor: this.#privacyActor(context.run), action: "project:read",
           resource: { type: "project", companyId: this.binding.companyId, projectId } });
@@ -1402,6 +1413,7 @@ export class PaperclipRunnerToolAuthority {
         scope,
       });
       if (!decision.allowed) throw forbidden(decision.explanation);
+      resolveChildProjectId(context.issue.projectId, requestedProjectId);
       if (assigneeAgentId) await assertAssignableAgent(tx, this.binding.companyId, assigneeAgentId, { kind: "work" });
       if (assigneeUserId) await this.#assertCompanyPerson(tx, assigneeUserId);
       const project = projectId
@@ -1417,7 +1429,6 @@ export class PaperclipRunnerToolAuthority {
     let publication: Awaited<ReturnType<typeof persistActivity>>["publication"] | null = null;
     const result = await this.#withMutationReceipt("create_task", idempotencyKey, input, async (tx, context) => {
       const { projectId, trust } = await authorizeCreate(tx, context);
-      const conversation = Boolean(context.issue.conversationAgentId);
       const existingChild = await tx.select().from(issues).where(and(
         eq(issues.companyId, this.binding.companyId),
         eq(issues.originId, durableIdempotencyKey),
@@ -1477,9 +1488,7 @@ export class PaperclipRunnerToolAuthority {
         idempotencyKey: durableIdempotencyKey,
         onDeduplicated: () => { deduplicated = true; },
       };
-      const child = conversation
-        ? await issueService(tx).create(this.binding.companyId, createInput)
-        : (await issueService(tx).createChild(this.binding.issueId, createInput)).issue;
+      const { issue: child } = await issueService(tx).createChild(this.binding.issueId, createInput);
       if (deduplicated && child.originFingerprint !== inputFingerprint) {
         throw new Error("paperclip_runner_tool_idempotency_conflict");
       }
@@ -2222,6 +2231,7 @@ export class PaperclipRunnerToolAuthority {
     return this.db.transaction(async tx => {
       if (operationId === "create_task") {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`issue-privacy-tree:${this.binding.companyId}`}, 0))`);
+        await lockIssueNumberingCompany(tx, this.binding.companyId);
       }
       return mutate(tx);
     });

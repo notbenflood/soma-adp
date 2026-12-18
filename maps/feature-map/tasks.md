@@ -26,7 +26,9 @@ Agent access: [companion](../agent-access-map/tasks.md).
 
 ### `new-task`
 
-Use New task from the global launcher, task list, or project task view.
+Use New task from the global launcher, task list, or project task view. The browser’s Chat setting controls Enter in both the New task composer and replies. With **Enter to send**, Enter submits and Shift+Enter adds a new line. With **Enter adds a new line**, Enter adds a line. Cmd/Ctrl+Enter submits in either mode.
+
+A subtask displays its parent's project as fixed in the creation composer, including **No project**. Task move controls offer parents in the same project. If a project change would separate a task from any of its subtasks, Soma identifies a blocking subtask.
 
 ### `task-list`
 
@@ -40,7 +42,7 @@ On a phone, scroll inside the conversation while the composer stays above the ke
 
 ### `task-browser`
 
-Open a task and use **New browser tab** beside Task or Chat. Select a tab to watch it
+Open a task and use **New browser tab** beside Task or Chat. On desktop task pages, use the workspace tabs and **New browser tab** at the left of the task header. Select a tab to watch it
 and click or type in its page. Use the Browser menu to take control, start private
 sign-in, or select **Encoded video** for this tab.
 
@@ -48,7 +50,7 @@ sign-in, or select **Encoded video** for this tab.
 
 Use the privacy control in New task, or open an existing task’s menu and choose **Make private**, **Share…**, or **Make public** where allowed. The share sheet lists direct grants and inherited access from private ancestors or project membership. Inherited rows have no local revoke action; manage that access at its source.
 
-## Driving it with Playwright and the Paperclip CLI
+## Driving it with Playwright and the Soma CLI
 
 Preconditions: follow the [baseline](./README.md#before-driving-a-journey). Use a
 disposable project. Persistence checks can assign work to Me or leave it
@@ -78,6 +80,13 @@ Creation is request-first: enter **Describe a task…**, choose the assignee and
 project, and submit **Create task**. A standalone title field is not always shown.
 Use a human/unassigned task to verify persistence without invoking a model.
 
+For a CEO proposal, request project-level changes in a CEO task or Agent Chat.
+Inspect the existing confirmation card for every task and destination. Approve
+the batch from the initiating human's Soma session. Check that promoted tasks
+retain their links and that new drafts appear unassigned in Up Next. Reject a
+separate proposal and verify it leaves placement and counts unchanged.
+See [the API and agent entry points](../agent-access-map/tasks.md#propose-project-task-changes).
+
 ### `task-list`
 
 Automated: [task-list helpers](../../ui/src/pages/Issues.test.tsx) cover search URLs, pagination, deduplication, and presentation constants. The suite does not render the page or exercise filtering, grouping, opening a task, and returning; those interactions still need a running-browser check.
@@ -89,6 +98,11 @@ Manual: Filter by status and assignee, change grouping/sort, open a task, and re
 ### `task-detail`
 
 Automated: [task detail](../../ui/src/pages/IssueDetail.test.tsx) covers component behavior, while [issue service](../../server/src/__tests__/issues-service.test.ts) covers server contracts.
+
+The Tasks panel lists each related task once. Direct subtasks and deeper
+descendants appear under **Subtasks**. Other tasks created from the thread
+appear under their project or **No project**. The task-detail fixture checks
+overlapping and repeated records, the unique task count, links, and retry.
 
 Failure markers have no dashed divider rules. An adjacent run error and
 no-live-execution-path notice show only the last error, with its details and

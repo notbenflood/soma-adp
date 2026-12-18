@@ -33,7 +33,7 @@ Cloud-managed instances reuse their existing company for agent setup.
 
 Use `soma-adp onboard --help` or `soma-adp run --help` to select an isolated data directory before setup.
 
-## Driving it with Playwright and the Paperclip CLI
+## Driving it with Playwright and the Soma CLI
 
 Preconditions: follow the [baseline](./README.md#before-driving-a-journey). Use a new isolated data directory and record deployment mode. A configured adapter may still need account authentication.
 
@@ -54,7 +54,7 @@ created first task, verify the selected agent and company, and inspect its outpu
 or explicit authentication gate. Reload both company and task.
 
 For Codex or Claude, choose the harness and leave runner selection automatic to prove the
-first-agent default. On a qualified target it saves Paperclip Runner; Advanced
+first-agent default. On a qualified target it saves Soma Runner; Advanced
 also permits Legacy. Do not switch runners after onboarding when claiming proof
 of that default. Test the selected runtime and account, then complete a bounded
 useful task and follow-up with an independently checked file artifact. Saved

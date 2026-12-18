@@ -193,6 +193,7 @@ import {
   releaseIssueTreeHoldSchema,
   // Issue interactions
   createIssueThreadInteractionSchema,
+  proposeProjectTaskChangesSchema,
   createChildIssueSchema,
   acceptIssueThreadInteractionSchema,
   resolveConfirmationFromCommentSchema,
@@ -1745,6 +1746,7 @@ function resolveOperationAuthLevel(
   if (PUBLIC_OPERATIONS.has(key)) return "public";
   if (key === "POST /api/companies/{companyId}/agent-commentary") return "agent_heartbeat";
   if (method.toUpperCase() === "GET" && path.startsWith("/api/companies/{companyId}/agent-commentary")) return "board";
+  if (key === "POST /api/issues/{id}/project-task-changes") return "agent_run";
   if (key === "POST /api/mcp/project-tools" || key === "POST /api/companies/{companyId}/slack/tasks/{issueId}/tools") return "agent_run";
   if (RUNTIME_TOOLS_OPERATIONS.has(key)) return "runtime_tools";
   if (INSTANCE_ADMIN_OPERATIONS.has(key)) return "instance_admin";
@@ -7793,6 +7795,22 @@ registry.registerPath({
     body: jsonBody(createIssueThreadInteractionSchema),
   },
   responses: { 200: r.ok(), 400: r.badRequest, 401: r.unauthorized },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/issues/{id}/project-task-changes",
+  tags: ["issues"],
+  summary: "Propose an exact batch of project task changes",
+  description: "Requires a CEO agent run bound to the task and an authenticated requesting human. The native task confirmation card records the exact batch. Only the requesting human can approve it. Identical proposals on this task reuse the existing card. Successful approval returns the applied task IDs and schedules no agent wake.",
+  security: [{ [AGENT_RUN_AUTH_SCHEME]: [] }],
+  request: { params: z.object({ id: z.uuid() }), body: jsonBody(proposeProjectTaskChangesSchema) },
+  responses: {
+    201: { description: "Native confirmation card for the exact batch" },
+    400: r.badRequest, 401: r.unauthorized, 403: r.forbidden, 404: r.notFound,
+    409: { description: "Task placement or eligibility changed" },
+    422: { description: "Invalid project task proposal" },
+  },
 });
 
 registry.registerPath({

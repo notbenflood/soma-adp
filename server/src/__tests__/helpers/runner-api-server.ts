@@ -21,6 +21,7 @@ const CONNECTION_SCENARIOS: readonly RunnerConnectionScenario[] = ["fresh", "pen
 /** Disposable real routes, database and storage. A fresh company isolates each attempt. */
 export async function startRunnerApiTestServer(options: {
   deploymentMode?: "authenticated" | "local_trusted";
+  resolveSession?: Parameters<typeof createApp>[1]["resolveSession"];
 } = {}) {
   const root = await mkdtemp(join(tmpdir(), "paperclip-api-eval-"));
   const temporary = await startEmbeddedPostgresTestDatabase("paperclip-api-eval-db-");
@@ -29,6 +30,7 @@ export async function startRunnerApiTestServer(options: {
   const app = await createApp(db, {
     uiMode: "none", serverPort: 0, storageService: storage,
     deploymentMode: options.deploymentMode ?? "authenticated", deploymentExposure: "private",
+    resolveSession: options.resolveSession,
     allowedHostnames: ["127.0.0.1"], bindHost: "127.0.0.1", authReady: true,
     companyDeletionEnabled: false, instanceId: `eval-${randomUUID()}`,
     localPluginDir: join(root, "plugins"), managedPluginAutoInstall: [],
@@ -43,7 +45,7 @@ export async function startRunnerApiTestServer(options: {
   setupRunnerPrpWebSocketServer(http, { apiUrl });
   return {
     db, root, apiUrl, storage,
-    async fixture(options: { mode?: "standard" | "ask" | "planning"; agentRole?: "manager"; apiToolsEnabled?: boolean; reset?: boolean; conversation?: boolean; connectionScenario?: RunnerConnectionScenario; contextSnapshot?: Record<string, unknown>; disableWakeOnDemand?: boolean } = {}) {
+    async fixture(options: { mode?: "standard" | "ask" | "planning"; agentRole?: "manager"; apiToolsEnabled?: boolean; reset?: boolean; conversation?: boolean; connectionScenario?: RunnerConnectionScenario; responsibleUser?: boolean; contextSnapshot?: Record<string, unknown>; disableWakeOnDemand?: boolean } = {}) {
       if (options.connectionScenario !== undefined && !CONNECTION_SCENARIOS.includes(options.connectionScenario)) throw new Error(`Unknown connection eval scenario: ${String(options.connectionScenario)}`);
       // This DB is created inside this helper, never supplied by a caller. Paid
       // paired runs reset it between attempts so modeled IDs and data match.
@@ -75,7 +77,7 @@ export async function startRunnerApiTestServer(options: {
       const foreignCompanyId = id("foreign-company"), foreignProjectId = id("foreign-project");
       const projectWorkspaceId = id("workspace"), artifactId = id("artifact"), binaryArtifactId = id("binary-artifact"), goalId = id("goal");
       const blockerId = id("blocker"), approvalId = id("approval");
-      const responsibleUserId = options.connectionScenario || options.conversation ? id("responsible-user") : null;
+      const responsibleUserId = options.connectionScenario || options.conversation || options.responsibleUser ? id("responsible-user") : null;
       const workspace = await mkdtemp(join(root, "workspace-"));
       await writeFile(join(workspace, "sample.txt"), "API escape hatch fixture\n");
       await db.insert(companies).values([

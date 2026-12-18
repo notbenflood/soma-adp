@@ -88,6 +88,8 @@ interface MarkdownEditorProps {
   contentClassName?: string;
   onBlur?: () => void;
   imageUploadHandler?: (file: File) => Promise<string>;
+  /** Render authored image Markdown even when a parent owns file uploads. */
+  renderImages?: boolean;
   /** Called when a non-image file is dropped onto the editor (e.g. .zip). */
   onDropFile?: (file: File) => Promise<void>;
   /** When set to `parent`, a wrapper owns drag/drop behavior and visuals. */
@@ -738,6 +740,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
   contentClassName,
   onBlur,
   imageUploadHandler,
+  renderImages = false,
   onDropFile,
   fileDropTarget = "editor",
   bordered = true,
@@ -1006,13 +1009,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
       codeMirrorPlugin({ codeBlockLanguages: CODE_BLOCK_LANGUAGES }),
       markdownShortcutPlugin(),
     ];
-    if (imageHandler) {
+    if (imageHandler || renderImages) {
       // The inline image chip keeps only its remove affordance — no settings
       // dialog, and the X glyph instead of MDXEditor's default trash can.
       all.push(imagePlugin({ imageUploadHandler: imageHandler, disableImageSettingsButton: true }));
     }
     return all;
-  }, [hasImageUpload]);
+  }, [hasImageUpload, renderImages]);
 
   useEffect(() => {
     if (editorValue !== latestValueRef.current) {

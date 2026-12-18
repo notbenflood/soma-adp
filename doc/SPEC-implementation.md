@@ -1055,6 +1055,25 @@ decisions, and every other downstream effect must re-run its own authorization a
 approval checks. Mislabeling a governed action as an open interaction grants no
 downstream capability.
 
+### 9.8.2 CEO project task changes
+
+An active CEO run initiated by an identified board member can propose up to ten
+same-company project task changes. The server creates a human-only thread
+confirmation that lists each exact draft or existing child and its current
+parent and project. Each move clears only the parent through the normal
+hierarchy service. Assigned or active tasks, tasks with armed execution or
+pending review, and tasks with child work remain in their existing hierarchy.
+New drafts start unassigned in Up Next.
+
+Only the initiating human's native Soma decision can apply the batch. The
+server checks current CEO and board authority, scope, eligibility, task
+revisions, and expiration while applying the decision. The decision, ordered
+task-ID receipt, audit entries, and task changes commit in one database
+transaction. Exact request and decision retries reuse the stored result.
+Existing human task controls and scoped agent child delegation retain their
+authority. Independently governed system and automation ingress keep their
+existing authorization checks.
+
 ## 9.9 Task Watchdog Authority Contract
 
 A task watchdog is a scoped execution capacity for a configured watchdog agent on one watched issue subtree. It is not a separate principal, does not inherit board auth, and does not expand the selected agent's company boundary. The server must enforce the watchdog contract from persisted watchdog configuration and run context; custom instructions and prompt text can narrow the mandate but cannot expand it.

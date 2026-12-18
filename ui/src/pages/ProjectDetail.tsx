@@ -251,8 +251,9 @@ export function ProjectDetail() {
   }, [location.search]);
   const activeTab = activeRouteTab ?? pluginTabFromSearch;
 
+  const projectDetailKey = [...queryKeys.projects.detail(routeProjectRef), lookupCompanyId ?? null] as const;
   const { data: project, isLoading, error } = useQuery({
-    queryKey: [...queryKeys.projects.detail(routeProjectRef), lookupCompanyId ?? null],
+    queryKey: projectDetailKey,
     queryFn: () => projectsApi.get(routeProjectRef, lookupCompanyId),
     enabled: canFetchProject,
     // Canonicalizing the same project's URL must not unmount its edit form
@@ -336,10 +337,13 @@ export function ProjectDetail() {
     setSelectedCompanyId(project.companyId, { source: "route_sync" });
   }, [project?.companyId, selectedCompanyId, setSelectedCompanyId]);
 
-  const invalidateProject = () => {
+  const invalidateProject = (renamed = false) => {
     const detailRefs = new Set([routeProjectRef, projectLookupRef]);
     const refreshes = Array.from(detailRefs, (ref) =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(ref) }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.projects.detail(ref),
+        refetchType: renamed && ref === routeProjectRef ? "none" : "active",
+      }),
     );
     if (resolvedCompanyId) {
       refreshes.push(queryClient.invalidateQueries({ queryKey: queryKeys.projects.all(resolvedCompanyId) }));
@@ -478,13 +482,36 @@ export function ProjectDetail() {
     }, delayMs);
   }, []);
 
+  const pendingRenames = useRef(new Set<string>());
+
   const updateProjectField = useCallback(async (field: ProjectConfigFieldKey, data: Record<string, unknown>) => {
+    const requestedName = field === "name" && typeof data.name === "string" ? data.name : undefined;
+    if (requestedName !== undefined) {
+      if (pendingRenames.current.has(projectLookupRef)) return;
+      pendingRenames.current.add(projectLookupRef);
+      clearTimeout(fieldSaveTimers.current.name);
+    }
     const requestId = (fieldSaveRequestIds.current[field] ?? 0) + 1;
     fieldSaveRequestIds.current[field] = requestId;
     setFieldState(field, "saving");
     try {
-      await projectsApi.update(projectLookupRef, data, resolvedCompanyId ?? lookupCompanyId);
-      invalidateProject();
+      const updated = await projectsApi.update(projectLookupRef, data, resolvedCompanyId ?? lookupCompanyId);
+      const renamed = requestedName !== undefined && projectRouteRef(updated) !== routeProjectRef;
+      if (requestedName !== undefined) {
+        // Use the response before resolving the new route. The old alias may already return 404.
+        await queryClient.cancelQueries({ queryKey: projectDetailKey, exact: true });
+        queryClient.setQueryData<typeof project>(projectDetailKey, (current) =>
+          current?.id === updated.id ? { ...current, name: updated.name, urlKey: updated.urlKey } : current,
+        );
+        if (updated.name !== requestedName) {
+          pushToast({
+            title: `Project saved as "${updated.name}"`,
+            body: `The short name for "${requestedName}" is already reserved.`,
+            tone: "info",
+          });
+        }
+      }
+      invalidateProject(renamed);
       if (data.visibility !== undefined) queryClient.invalidateQueries({ queryKey: ["issues"] });
       if (fieldSaveRequestIds.current[field] !== requestId) return;
       setFieldState(field, "saved");
@@ -493,9 +520,16 @@ export function ProjectDetail() {
       if (fieldSaveRequestIds.current[field] !== requestId) return;
       setFieldState(field, "error");
       scheduleFieldReset(field, 3000);
-      throw error;
+      if (requestedName === undefined) throw error;
+      pushToast({
+        title: "Could not rename project",
+        body: error instanceof Error ? `${error.message} Edit the name to try again.` : "Edit the name to try again.",
+        tone: "error",
+      });
+    } finally {
+      if (requestedName !== undefined) pendingRenames.current.delete(projectLookupRef);
     }
-  }, [invalidateProject, lookupCompanyId, projectLookupRef, queryClient, resolvedCompanyId, scheduleFieldReset, setFieldState]);
+  }, [invalidateProject, lookupCompanyId, projectDetailKey, projectLookupRef, pushToast, queryClient, resolvedCompanyId, routeProjectRef, scheduleFieldReset, setFieldState]);
 
   const projectBudgetSummary = useMemo(() => {
     const matched = budgetOverview?.policies.find(
@@ -631,7 +665,7 @@ export function ProjectDetail() {
   const projectName = (
     <InlineEditor
       value={project.name}
-      onSave={(name) => updateProject.mutate({ name })}
+      onSave={(name) => { void updateProjectField("name", { name }); }}
       as={isMobile ? "h1" : "h2"}
       className={isMobile ? "min-w-0 truncate text-sm font-medium" : "text-xl font-bold"}
     />

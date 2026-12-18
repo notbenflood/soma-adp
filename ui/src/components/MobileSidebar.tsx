@@ -39,7 +39,7 @@ export function MobileSidebar({
         <MobileThreadHeader alignEnd={!organizationSelector}>
           {organizationSelector ? <div className="flex min-w-0 flex-1 items-center">{organizationSelector}</div> : null}
           <Dialog.Close asChild>
-            <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" aria-label="Close sidebar">
+            <Button type="button" variant="ghost" size="icon" className="size-(--mobile-sidebar-close-size) shrink-0" aria-label="Close sidebar">
               <X className="size-5" aria-hidden />
             </Button>
           </Dialog.Close>

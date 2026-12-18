@@ -94,7 +94,7 @@ export function createSpekoProvider(apiKey: string, transport: typeof fetch = fe
       const result = await request("/v1/sessions/phone", {
         runMode: "s2s",
         agentId, to, maxDurationSeconds,
-        systemPrompt: input.systemPrompt, firstMessage: "Hi, this is your Paperclip agent calling as requested. Is now a good time?",
+        systemPrompt: input.systemPrompt, firstMessage: "Hi, this is your Soma agent calling as requested. Is now a good time?",
         metadata: { paperclipVoiceBindingId: input.bindingId },
         toolSecrets: { paperclip_session_token: input.toolToken },
         telephony: { amd: { mode: "disabled" } },

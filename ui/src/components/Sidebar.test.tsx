@@ -49,7 +49,7 @@ vi.mock("../context/DialogContext", () => ({
 vi.mock("../context/CompanyContext", () => ({
   useCompany: () => ({
     selectedCompanyId: "company-1",
-    selectedCompany: { id: "company-1", issuePrefix: "PAP", name: "Paperclip" },
+    selectedCompany: { id: "company-1", issuePrefix: "PAP", name: "Soma" },
   }),
 }));
 
@@ -238,9 +238,7 @@ describe("Sidebar", () => {
     });
     const root = await renderSidebar();
 
-    const create = [...container.querySelectorAll("button")].find(button => button.textContent?.trim() === "New Task");
-    expect(create?.querySelector(".lucide-plus")).toBeTruthy();
-    expect(container.textContent).not.toContain("New Issue");
+    expect(container.textContent).not.toMatch(/New (Task|Issue)/i);
 
     const navLabels = [...container.querySelectorAll("nav a")].map((a) => a.textContent?.trim());
     expect(navLabels).toContain("Tasks");
@@ -250,8 +248,7 @@ describe("Sidebar", () => {
     expect(projectsLink?.getAttribute("href")).toBe("/projects");
     const agentLinks = [...container.querySelectorAll('a[href="/agents"]')];
     expect(agentLinks).toHaveLength(1);
-    expect([...container.querySelectorAll('a[href="/activity"]')]).toHaveLength(1);
-    expect(navLabels).toContain("Audit");
+    expect(navLabels).not.toContain("Audit");
     expect(navLabels).not.toContain("Settings");
     expect(navLabels).not.toContain("Activity");
     expect(navLabels).not.toContain("Costs");
@@ -445,8 +442,8 @@ describe("Sidebar", () => {
     const labels = (section: Element | undefined) => [...(section?.querySelectorAll("a") ?? [])]
       .map((anchor) => anchor.textContent?.trim());
 
-    expect(labels(workSection)).toEqual(["Tasks", "Projects", "Routines", "Artifacts"]);
-    expect(labels(orgSection)).toEqual(["Agents", "Skills", "Connectors", "Audit"]);
+    expect(labels(workSection)).toEqual(["Tasks", "Projects"]);
+    expect(labels(orgSection)).toEqual(["Agents", "Skills", "Connectors"]);
     expect(sections.indexOf(workSection!)).toBeLessThan(sections.indexOf(orgSection!));
     expect(
       workSection?.querySelector('a[href="/issues"] svg')?.classList.contains("lucide-circle-check"),
@@ -482,7 +479,7 @@ describe("Sidebar", () => {
     expect(link?.getAttribute("href")).toBe("/goals");
 
     const navText = container.querySelector("nav")?.textContent ?? "";
-    expect(navText.indexOf("Artifacts")).toBeLessThan(navText.indexOf("Goals"));
+    expect(navText.indexOf("Projects")).toBeLessThan(navText.indexOf("Goals"));
 
     flushSync(() => {
       root.unmount();
@@ -546,9 +543,6 @@ describe("Sidebar", () => {
     expect(links.findIndex((anchor) => anchor.textContent === "Connectors")).toBeGreaterThan(
       links.findIndex((anchor) => anchor.textContent === "Skills"),
     );
-    expect(links.findIndex((anchor) => anchor.textContent === "Connectors")).toBeLessThan(
-      links.findIndex((anchor) => anchor.textContent === "Audit"),
-    );
 
     flushSync(() => {
       root.unmount();
@@ -605,6 +599,7 @@ describe("Sidebar", () => {
     expect(container.querySelector('button[aria-label="Keep sidebar expanded"]')).toBeNull();
     expect(container.querySelector('a[href="/issues"]')).toBeNull();
     expect(container.querySelector('a[href="/inbox"]')).toBeNull();
+    expect(container.querySelector('a[href="/activity"] .lucide-bar-chart-3')).not.toBeNull();
 
     flushSync(() => {
       root.unmount();

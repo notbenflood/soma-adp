@@ -6,6 +6,7 @@ import {
   useState,
   type ChangeEvent,
   type ClipboardEvent as ReactClipboardEvent,
+  type DragEvent,
   type ReactNode,
 } from "react";
 import { cn } from "@/lib/utils";
@@ -323,14 +324,20 @@ function modePlaceholder(mode: IssueWorkMode, agentName: string, mobile: boolean
 type ComposerAttachment = {
   id: string;
   attachmentId?: string;
+  /** Legacy receipts and New Task assets whose Markdown is already in the editor. */
   inline?: boolean;
+  image?: boolean;
   name: string;
   size?: number;
   status: "uploading" | "attached" | "error";
   error?: string;
-  /** Set once uploaded; the submit path appends `[name](contentPath)` lines. */
+  /** Set once uploaded and used to serialize the attachment on send. */
   contentPath?: string;
 };
+
+function isOutgoingAttachment(item: ComposerAttachment) {
+  return item.status === "attached" && Boolean(item.contentPath) && !item.inline;
+}
 
 type QueuedEditBackup = {
   body: string;
@@ -358,15 +365,11 @@ function escapeMarkdownLabel(name: string): string {
 
 /**
  * Composer for the redesigned thread (v7 spec): the shared MarkdownEditor
- * (rich lists, @-mentions, /-commands, inline pasted images) over a 32px
- * comp-bar of [add] [optional mode chip] … [assignee] [send]. The add menu
- * offers files, supported goals, Plan, and Ask. Cmd/Ctrl+. and Shift+Tab cycle modes (captured before
- * Lexical). The editor handles the configured Enter shortcut and Cmd/Ctrl+Enter.
- * Shift+Enter inserts a newline. Pasted or dropped images upload through
- * `onAttachImage` (or the `onImageUpload` fallback) and land inline at the
- * caret via the editor's image plugin; non-image files render as shadcn
- * base/attachment chips (kind icon · name · size, remove ×, uploading/error
- * states) between the editor and the comp-bar.
+ * supports rich lists, mentions, and commands. Task reply files are kept in
+ * the attachment strip and serialized as Markdown on send. New Task can
+ * still upload pasted images directly into its description.
+ * Cmd/Ctrl+. and Shift+Tab cycle modes. The editor handles the configured
+ * Enter shortcut, Shift+Enter, and Cmd/Ctrl+Enter.
  */
 export function TaskChatComposer({
   onAdd,
@@ -408,6 +411,7 @@ export function TaskChatComposer({
   onRunnerGoalReassign,
 }: TaskChatComposerProps) {
   const sendOnEnter = useChatSendOnEnter();
+  const submitLabel = creation?.submitLabel ?? "Send";
   const stopControl = useComposerStop(onStop, stopPending);
   const [localBody, setBody] = useState(() => (draftKey ? loadDraft(draftKey) : ""));
   const body = creation ? creation.value : localBody;
@@ -589,6 +593,7 @@ export function TaskChatComposer({
           name: item.name,
           size: item.size,
           inline: item.inline === true,
+          image: item.image,
           contentPath: item.contentPath,
         })),
     );
@@ -627,6 +632,7 @@ export function TaskChatComposer({
   }, [draftKey]);
 
   const canAcceptFiles =
+    !disabled &&
     !pause &&
     !queuedEdit &&
     !uncertainSubmission &&
@@ -676,137 +682,69 @@ export function TaskChatComposer({
     if (creation) void onWorkModeChange?.(mode);
   }
 
-  /** Upload an image and return its URL for inline `![](src)` markdown. */
-  async function uploadInlineImage(file: File): Promise<string> {
+  async function uploadFile(file: File, inline = false) {
     const id = crypto.randomUUID();
-    setAttachments((prev) => [
-      ...prev,
-      {
-        id,
-        name: file.name,
-        size: file.size,
-        inline: true,
-        status: "uploading",
-      },
-    ]);
-    try {
-      const attachment = onAttachImage ? await onAttachImage(file) : undefined;
-      const url = onAttachImage
-        ? attachment?.contentPath
-        : await onImageUpload?.(file);
-      if (!url) throw new Error("Upload did not return a file URL");
-      if (!attachmentsRef.current.some((item) => item.id === id))
-        throw new Error("Attachment was removed");
-      setAttachments((prev) =>
-        prev.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                attachmentId: attachment?.id,
-                contentPath: url,
-                status: "attached",
-              }
-            : item,
-        ),
-      );
-      return url;
-    } catch (err) {
-      setAttachments((prev) =>
-        prev.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                status: "error",
-                error: err instanceof Error ? err.message : "Upload failed",
-              }
-            : item,
-        ),
-      );
-      throw err;
-    }
-  }
+    const image = file.type.startsWith("image/");
+    const draftAttachment: ComposerAttachment = {
+      id, name: file.name, size: file.size, image, inline, status: "uploading",
+    };
+    setAttachments((previous) => [...previous, draftAttachment]);
 
-  /** Non-image files: attach to the task and track in the chip row. */
-  async function attachNonImageFile(file: File) {
-    const id = `${file.name}:${file.size}:${file.lastModified}:${Math.random().toString(36).slice(2)}`;
-    setAttachments((prev) => [
-      ...prev,
-      { id, name: file.name, size: file.size, status: "uploading" },
-    ]);
-    try {
-      if (!onAttachImage) {
-        setAttachments((prev) =>
-          prev.map((item) =>
-            item.id === id
-              ? {
-                  ...item,
-                  status: "error",
-                  error: "This file type cannot be attached here",
-                }
-              : item,
-          ),
-        );
-        return;
+    function settle(update: Partial<ComposerAttachment>) {
+      const apply = (items: ComposerAttachment[]) =>
+        items.map((item) => item.id === id ? { ...item, ...update } : item);
+      if (attachmentsRef.current.some((item) => item.id === id)) {
+        setAttachments(apply);
+        return true;
       }
-      const attachment = await onAttachImage(file);
-      if (!attachment?.contentPath)
-        throw new Error("Upload did not return a file URL");
-      const name = attachment?.originalFilename ?? file.name;
-      setAttachments((prev) =>
-        prev.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                name,
-                attachmentId: attachment?.id,
-                status: "attached",
-                contentPath: attachment?.contentPath,
-              }
-            : item,
-        ),
-      );
-    } catch (err) {
-      setAttachments((prev) =>
-        prev.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                status: "error",
-                error: err instanceof Error ? err.message : "Upload failed",
-              }
-            : item,
-        ),
-      );
+      const backup = queuedEditBackupRef.current;
+      if (backup?.attachments.some((item) => item.id === id)) {
+        backup.attachments = apply(backup.attachments);
+        if (draftKey) saveDraftAttachments(draftKey, backup.attachments);
+        return true;
+      }
+      return false;
+    }
+
+    try {
+      if (!onAttachImage && !(image && onImageUpload)) {
+        throw new Error("This file type cannot be attached here");
+      }
+      const receipt = onAttachImage ? await onAttachImage(file) : undefined;
+      const contentPath = onAttachImage ? receipt?.contentPath : await onImageUpload?.(file);
+      if (!contentPath) throw new Error("Upload did not return a file URL");
+      const retained = settle({
+        attachmentId: receipt?.id,
+        contentPath,
+        name: receipt?.originalFilename ?? file.name,
+        status: "attached",
+      });
+      if (inline && !retained) throw new Error("Attachment was removed");
+      return contentPath;
+    } catch (error) {
+      settle({
+        status: "error",
+        error: error instanceof Error ? error.message : "Upload failed",
+      });
+      if (inline) throw error;
+      return "";
     }
   }
 
-  /** Images picked from the + button go inline at the caret, like paste/drop. */
-  async function attachPickedFile(file: File) {
-    if (!file.type.startsWith("image/")) {
-      await attachNonImageFile(file);
-      return;
-    }
-    try {
-      const url = await uploadInlineImage(file);
-      editorRef.current?.insertMarkdown(
-        `![${escapeMarkdownLabel(file.name)}](${url})`,
-      );
-    } catch {
-      // uploadInlineImage retains the failed receipt in the removable chip row.
-    }
+  function attachFiles(files: File[]) {
+    // Register all pending files before yielding so send cannot overtake a batch.
+    for (const file of files) void uploadFile(file);
   }
 
   function handleFileInputChange(evt: ChangeEvent<HTMLInputElement>) {
     const files = evt.target.files;
-    if (files && files.length > 0) {
+    if (canAcceptFiles && files && files.length > 0) {
       if (creation) {
         creation.onSelectFiles(Array.from(files));
         evt.target.value = "";
         return;
       }
-      void (async () => {
-        for (const file of Array.from(files)) await attachPickedFile(file);
-      })();
+      attachFiles(Array.from(files));
     }
     evt.target.value = "";
   }
@@ -818,44 +756,30 @@ export function TaskChatComposer({
     requestAnimationFrame(() => editorRef.current?.focus());
   }
 
-  /**
-   * Pasted image files fall through to the editor's image plugin (inline at
-   * the caret); non-image files are attached to the task here. Only swallow
-   * the paste when it carries no images the plugin should handle.
-   */
   function handlePasteCapture(evt: ReactClipboardEvent<HTMLDivElement>) {
-    if (pause || !canAcceptFiles) return;
+    if (!canAcceptFiles) return;
     const files = Array.from(evt.clipboardData?.files ?? []);
     if (files.length === 0) return;
     if (creation) {
-      if (onImageUpload) {
-        const nonImages = files.filter((file) => !file.type.startsWith("image/"));
-        if (nonImages.length === 0) return;
-        creation.onSelectFiles(nonImages);
-        if (nonImages.length !== files.length) return;
-      } else {
-        creation.onSelectFiles(files);
-      }
-      evt.preventDefault();
-      evt.stopPropagation();
-      return;
+      const staged = onImageUpload ? files.filter((file) => !file.type.startsWith("image/")) : files;
+      if (staged.length > 0) creation.onSelectFiles(staged);
+      if (staged.length !== files.length) return;
+    } else {
+      attachFiles(files);
     }
-    const nonImages = files.filter((file) => !file.type.startsWith("image/"));
-    if (nonImages.length === 0) return;
-    if (nonImages.length === files.length) {
-      evt.preventDefault();
-      evt.stopPropagation();
-    }
-    void (async () => {
-      for (const file of nonImages) await attachNonImageFile(file);
-    })();
+    evt.preventDefault();
+    evt.stopPropagation();
   }
 
-  // Uploaded file references ride along as trailing `[name](contentPath)`
-  // lines — the bubble renderer folds those link-only lines back into chips.
-  const attachedRefs = attachments.filter(
-    (item) => item.status === "attached" && item.contentPath && !item.inline,
-  );
+  function handleDropCapture(evt: DragEvent<HTMLDivElement>) {
+    if (creation || !evt.dataTransfer.files.length) return;
+    // Consume the native file drop before Lexical can move the selection.
+    evt.preventDefault();
+    evt.stopPropagation();
+    if (canAcceptFiles) attachFiles(Array.from(evt.dataTransfer.files));
+  }
+
+  const attachedRefs = attachments.filter(isOutgoingAttachment);
   const visibleAttachments = attachments.filter(
     (item) => !item.inline || item.status !== "attached",
   );
@@ -910,6 +834,7 @@ export function TaskChatComposer({
     const submittedAttachments = attachmentsRef.current;
     const submittedAssignee = pendingAssigneeRef.current;
     const trimmed = submittedBody.trim();
+    const outgoingAttachments = submittedAttachments.filter(isOutgoingAttachment);
     const goalCommand = queuedEdit
       ? ({ matched: false } as const)
       : parseRunnerGoalCommand(submittedBody);
@@ -978,17 +903,16 @@ export function TaskChatComposer({
       return;
     }
     if (
-      (!trimmed && attachedRefs.length === 0) ||
-      uploadPending ||
-      uploadFailed ||
+      (!trimmed && outgoingAttachments.length === 0) ||
+      submittedAttachments.some((item) => item.status !== "attached") ||
       submitting ||
       uncertainSubmission ||
       disabled
     )
       return;
 
-    const refLines = attachedRefs
-      .map((item) => `[${escapeMarkdownLabel(item.name)}](${item.contentPath})`)
+    const refLines = outgoingAttachments
+      .map((item) => `${item.image ? "!" : ""}[${escapeMarkdownLabel(item.name)}](${item.contentPath})`)
       .join("\n");
     // A queued edit must preserve the complete Markdown source. Normal sends
     // keep the longstanding trimmed-body behavior.
@@ -1286,7 +1210,8 @@ export function TaskChatComposer({
         const isPeriod = e.key === "." || e.code === "Period";
         const isModeShortcut =
           (isPeriod && (e.metaKey || e.ctrlKey)) ||
-          (e.key === "Tab" && e.shiftKey);
+          (e.key === "Tab" && e.shiftKey &&
+            !(e.target instanceof Element && e.target.closest('[data-slot="attachment-group"]')));
         if (isModeShortcut) {
           e.preventDefault();
           e.stopPropagation();
@@ -1294,6 +1219,12 @@ export function TaskChatComposer({
         }
       }}
         onPasteCapture={handlePasteCapture}
+        onDragOverCapture={(event) => {
+          if (creation || !event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = canAcceptFiles ? "copy" : "none";
+        }}
+        onDropCapture={handleDropCapture}
       >
         {creation?.header}
         {uncertainSubmission ? (
@@ -1356,6 +1287,75 @@ export function TaskChatComposer({
               <p className="text-xs text-muted-foreground">Send /new to start a fresh session and resume this conversation.</p>
             </div>
           ) : null}
+          {visibleAttachments.length > 0 ? (
+            <AttachmentGroup
+              className="mb-1 px-1"
+              data-testid="task-chat-composer-attachments"
+            >
+              {visibleAttachments.map((attachment) => {
+                const kind = fileKindForName(attachment.name);
+                const KindIcon = kind.icon;
+                const sizeLabel = formatFileSize(attachment.size);
+                const preview = attachment.image && attachment.status === "attached"
+                  ? attachment.contentPath
+                  : undefined;
+                return (
+                  <Attachment
+                    key={attachment.id}
+                    size="sm"
+                    state={
+                      attachment.status === "uploading"
+                        ? "uploading"
+                        : attachment.status === "error"
+                          ? "error"
+                          : "done"
+                    }
+                  >
+                    <AttachmentMedia variant={preview ? "image" : "icon"}>
+                      {attachment.status === "uploading" ? (
+                        <Loader2 className="animate-spin" aria-hidden />
+                      ) : preview ? (
+                        <img src={preview} alt="" draggable={false} decoding="async" />
+                      ) : (
+                        <KindIcon aria-hidden />
+                      )}
+                    </AttachmentMedia>
+                    <AttachmentContent>
+                      <AttachmentTitle className="max-w-48">
+                        {attachment.name}
+                      </AttachmentTitle>
+                      <AttachmentDescription className="max-w-48" role="status">
+                        {attachment.status === "uploading"
+                          ? "Uploading…"
+                          : attachment.status === "error"
+                            ? (attachment.error ?? "Upload failed")
+                            : [kind.label, sizeLabel]
+                                .filter(Boolean)
+                                .join(" · ")}
+                      </AttachmentDescription>
+                    </AttachmentContent>
+                    <AttachmentActions>
+                      <AttachmentAction
+                        type="button"
+                        aria-label={`Remove ${attachment.name}`}
+                        disabled={!!uncertainSubmission}
+                        onClick={(event) => {
+                          const hadFocus = document.activeElement === event.currentTarget;
+                          setAttachments((prev) =>
+                            prev.filter((item) => item.id !== attachment.id),
+                          );
+                          if (hadFocus) editorRef.current?.focus();
+                        }}
+                      >
+                        <X aria-hidden />
+                      </AttachmentAction>
+                    </AttachmentActions>
+                  </Attachment>
+                );
+              })}
+            </AttachmentGroup>
+          ) : null}
+
           <div data-testid="task-chat-composer-input">
             <MarkdownEditor
               ref={editorRef}
@@ -1373,12 +1373,13 @@ export function TaskChatComposer({
                 description: "Start fresh context here, preserving conversation history.", aliases: ["new"],
                 disabled,
               }] : [goalCommandOption]}
-              submitOnEnter={!creation && sendOnEnter}
+              submitOnEnter={sendOnEnter}
               onSubmit={() => void submit()}
+              renderImages={!creation}
+              fileDropTarget={creation ? "parent" : undefined}
               imageUploadHandler={
-                canAcceptFiles && (!creation || onImageUpload) ? uploadInlineImage : undefined
+                creation && onImageUpload ? (file) => uploadFile(file, true) : undefined
               }
-              onDropFile={canAcceptFiles && !creation ? attachNonImageFile : undefined}
               bordered={false}
               className={cn(disabled && "opacity-60")}
               contentClassName={
@@ -1397,67 +1398,6 @@ export function TaskChatComposer({
             >
               {actionError}
             </p>
-          ) : null}
-
-          {visibleAttachments.length > 0 ? (
-            <AttachmentGroup
-              className="mb-1 px-1"
-              data-testid="task-chat-composer-attachments"
-            >
-              {visibleAttachments.map((attachment) => {
-                const kind = fileKindForName(attachment.name);
-                const KindIcon = kind.icon;
-                const sizeLabel = formatFileSize(attachment.size);
-                return (
-                  <Attachment
-                    key={attachment.id}
-                    size="sm"
-                    state={
-                      attachment.status === "uploading"
-                        ? "uploading"
-                        : attachment.status === "error"
-                          ? "error"
-                          : "done"
-                    }
-                  >
-                    <AttachmentMedia>
-                      {attachment.status === "uploading" ? (
-                        <Loader2 className="animate-spin" aria-hidden />
-                      ) : (
-                        <KindIcon aria-hidden />
-                      )}
-                    </AttachmentMedia>
-                    <AttachmentContent>
-                      <AttachmentTitle className="max-w-48">
-                        {attachment.name}
-                      </AttachmentTitle>
-                      <AttachmentDescription className="max-w-48">
-                        {attachment.status === "uploading"
-                          ? "Uploading…"
-                          : attachment.status === "error"
-                            ? (attachment.error ?? "Upload failed")
-                            : [kind.label, sizeLabel]
-                                .filter(Boolean)
-                                .join(" · ")}
-                      </AttachmentDescription>
-                    </AttachmentContent>
-                    <AttachmentActions>
-                      <AttachmentAction
-                        aria-label={`Remove ${attachment.name}`}
-                        disabled={!!uncertainSubmission}
-                        onClick={() =>
-                          setAttachments((prev) =>
-                            prev.filter((item) => item.id !== attachment.id),
-                          )
-                        }
-                      >
-                        <X aria-hidden />
-                      </AttachmentAction>
-                    </AttachmentActions>
-                  </Attachment>
-                );
-              })}
-            </AttachmentGroup>
           ) : null}
 
           {creation?.details}
@@ -1609,7 +1549,9 @@ export function TaskChatComposer({
                       ? "Waiting for upload to finish"
                       : uploadFailed
                         ? "Remove the failed attachment to send"
-                        : creation ? `${creation.submitLabel} (⌘+Enter)` : sendOnEnter ? "Send (Enter); Shift+Enter for newline" : "Send (⌘/Ctrl+Enter)"
+                        : sendOnEnter
+                          ? `${submitLabel} (Enter); Shift+Enter for newline`
+                          : `${submitLabel} (⌘/Ctrl+Enter)`
               }
               aria-label={
                 showStop
@@ -1620,7 +1562,7 @@ export function TaskChatComposer({
                     ? queuedEdit.stale
                       ? "Queue as new message"
                       : "Save queued message"
-                    : creation?.submitLabel ?? "Send"
+                    : submitLabel
               }
               aria-busy={submitting}
               className={cn(

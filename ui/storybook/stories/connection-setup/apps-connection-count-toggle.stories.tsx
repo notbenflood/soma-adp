@@ -9,7 +9,7 @@ type Row = ComponentProps<typeof ConnectorCard>["row"];
 
 const PROFILES = new Map([
   ["user-dotta", { label: "Dotta B", image: null }],
-  ["user-nicky", { label: "Nicky Paperclip Admin", image: null }],
+  ["user-nicky", { label: "Nicky Soma Admin", image: null }],
   ["user-devin", { label: "Devin Foley", image: null }],
   ["user-scott", { label: "Scott", image: null }],
 ]);

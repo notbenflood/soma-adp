@@ -4,17 +4,22 @@ import { notFound } from "../errors.js";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
+/** Take the company lock before any issue row locked by an allocating transaction. */
+export async function lockIssueNumberingCompany(tx: Pick<Db, "select">, companyId: string) {
+  const [company] = await tx.select({
+    issueCounter: companies.issueCounter, issuePrefix: companies.issuePrefix,
+  }).from(companies).where(eq(companies.id, companyId)).for("no key update");
+  if (!company) throw notFound("Target company not found");
+  return company;
+}
+
 /** Allocate inside the issue creation transaction. Never renumber existing links. */
 export async function allocateIssueIdentifier(
   tx: Transaction,
   companyId: string,
   parentId?: string | null,
 ): Promise<{ issueNumber: number | null; identifier: string }> {
-  // Match import and company-prefix changes: company before parent. A weaker
-  // non-key lock allows foreign-key checks while serializing allocations.
-  const [owner] = await tx.select({ id: companies.id }).from(companies)
-    .where(eq(companies.id, companyId)).for("no key update");
-  if (!owner) throw notFound("Target company not found");
+  await lockIssueNumberingCompany(tx, companyId);
   if (parentId) {
     // Updating the parent serializes concurrent children and retains a high-water
     // mark after deletion or reparenting, so old identifiers are never reused.

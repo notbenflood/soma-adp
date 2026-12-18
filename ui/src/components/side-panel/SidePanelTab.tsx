@@ -85,15 +85,15 @@ export function SidePanelTab({
       style={appearance === "default" && hasStableWidth ? { width: stableWidth.width } : undefined}
       className={cn(
         appearance === "streamlined-task"
-          ? "group/side-panel-tab relative flex h-7 min-w-0 items-center rounded-md border border-transparent"
+          ? "group/side-panel-tab side-panel-tab-card border border-transparent"
           : "group/side-panel-tab relative flex h-(--side-panel-tab-height) min-w-0 shrink-0 items-center rounded-(--side-panel-tab-radius) border border-transparent",
         "side-panel-tab-motion",
         active
           ? appearance === "streamlined-task"
-            ? "bg-(--side-panel-streamlined-tab-active-bg) text-foreground"
+            ? "side-panel-tab-card-selected"
             : "bg-(--side-panel-tab-active-bg) text-accent-foreground"
           : appearance === "streamlined-task"
-            ? "text-muted-foreground hover:bg-(--side-panel-streamlined-tab-hover-bg) hover:text-foreground"
+            ? "side-panel-tab-card-idle"
             : "text-muted-foreground hover:bg-(--side-panel-tab-hover-bg) hover:text-foreground",
         disabled && "opacity-50",
         className,

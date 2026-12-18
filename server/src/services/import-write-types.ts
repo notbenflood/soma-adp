@@ -21,7 +21,7 @@ export interface ImportIssueRow {
   id: string;
   /** Source slug, so the caller can correlate the row after the batch. */
   ref: string;
-  projectId: string | null;
+  projectId?: string | null;
   projectWorkspaceId: string | null;
   title: string;
   description: string | null;

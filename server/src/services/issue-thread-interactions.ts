@@ -1,3 +1,9 @@
+import { lockIssueNumberingCompany } from "./issue-numbering.js";
+import { lockIssueTree } from "./issue-hierarchy.js";
+import {
+  applyProjectTaskChanges, buildProjectTaskChangeCard, identifyProjectTaskRequester, hashProjectTaskRequest,
+} from "./project-task-changes.js";
+import type { AuthorizationActor } from "./authorization.js";
 import { logger } from "../middleware/logger.js";
 import { normalizeEscapedLineBreaks } from "@soma-adp/shared/validators/text";
 import { notifyDeliveryWork, DELIVERY_QUEUES } from "./delivery-work-notifications.js";
@@ -78,6 +84,7 @@ import type {
 } from "@soma-adp/shared";
 import {
   acceptIssueThreadInteractionSchema,
+  proposeProjectTaskChangesSchema,
   askUserQuestionsPayloadSchema,
   askUserQuestionsResultSchema,
   cancelIssueThreadInteractionSchema,
@@ -108,6 +115,7 @@ import { resolveDeploymentMode } from "../config-file.js";
 import {
   logActivity,
   publishActivity,
+  persistActivity,
   type ActivityPublication,
 } from "./activity-log.js";
 import { evaluateAgentInvokabilityFromDb } from "./agent-invokability.js";
@@ -155,6 +163,7 @@ type InteractionActor = {
     | IssueThreadInteractionResolverRestriction
     | null;
   suggestedTaskEffectsAuthorized?: boolean;
+  nativeProjectDecisionSource?: "session" | "cloud_tenant";
   resolutionDetails?: Record<string, unknown>;
 };
 
@@ -176,6 +185,7 @@ export function assertConversationInteractionAvailable(kind: unknown, target: un
 type CreateInteractionOptions = {
   /** Keep independently owned pending cards actionable. Internal runtime bridges use this. */
   supersedePendingSiblingInteractions?: boolean;
+  projectTaskProposal?: AuthorizationActor;
 };
 
 type InteractionWakeup = (
@@ -304,7 +314,7 @@ export function getMergeConfirmationPullRequestReferences(
   if (
     !payload ||
     payload.toolAction !== undefined ||
-    payload.secretProposal !== undefined
+    payload.secretProposal !== undefined || payload.projectTaskChanges !== undefined
   )
     return [];
 
@@ -418,6 +428,7 @@ export function resolveInteractionPolicy(args: {
   governance: InteractionResolverGovernance;
   hasToolAction: boolean;
   hasSecretProposal?: boolean;
+  hasProjectTaskProposal?: boolean;
 }) {
   const kindGovernance = args.governance[args.kind];
   const requestedPolicyInput =
@@ -432,7 +443,7 @@ export function resolveInteractionPolicy(args: {
   let effectiveResolverPolicy = requestedResolverPolicy;
   let effectiveResolverPolicySource: IssueThreadInteractionEffectiveResolverPolicySource =
     "requested";
-  if (args.hasToolAction || args.hasSecretProposal) {
+  if (args.hasToolAction || args.hasSecretProposal || args.hasProjectTaskProposal) {
     effectiveResolverPolicy = "human_only";
     effectiveResolverPolicySource = "governed_action";
   } else if (kindGovernance?.cap) {
@@ -486,7 +497,8 @@ function assertInteractionResolutionAllowed(
       (("toolAction" in current.payload &&
         current.payload.toolAction !== undefined) ||
         ("secretProposal" in current.payload &&
-          current.payload.secretProposal !== undefined)),
+          current.payload.secretProposal !== undefined) ||
+        ("projectTaskChanges" in current.payload && current.payload.projectTaskChanges !== undefined)),
   });
 }
 
@@ -517,6 +529,7 @@ async function assertRequestConfirmationResolutionAllowedUnderLock(
   }
 
   const isReviewVerdict =
+    !("projectTaskChanges" in interaction.payload) &&
     issue.status === "ready_for_review" &&
     isRequestConfirmationLikeKind(interaction.kind) &&
     (await isIssueReviewVerdictInteraction(tx, { issue, interaction }));
@@ -605,6 +618,12 @@ function isEquivalentCreateRequest(
   actor: InteractionActor,
   defaultAddresseeUserId: string | null = null,
 ) {
+  if (input.kind === "request_confirmation" && input.payload.projectTaskChanges) {
+    return row.kind === input.kind && row.idempotencyKey === input.idempotencyKey
+      && row.createdByAgentId === actor.agentId && row.addresseeUserId === input.addresseeUserId
+      && "projectTaskChanges" in row.payload
+      && row.payload.projectTaskChanges?.requestHash === input.payload.projectTaskChanges.requestHash;
+  }
   return (
     row.kind === input.kind &&
     row.requestedResolverPolicy === input.resolverPolicy &&
@@ -2022,7 +2041,7 @@ export function issueThreadInteractionService(
         || (interaction.kind === "request_confirmation"
           // Tool reviews resolve through their own route while the originating
           // run may be waiting for the user's decision.
-          && !interaction.payload.toolAction)),
+          && !interaction.payload.toolAction && !interaction.payload.projectTaskChanges)),
     );
     if (guarded.length === 0) return interactions;
     const workspace = issueWorkspace ?? await db
@@ -2116,6 +2135,7 @@ export function issueThreadInteractionService(
   async function getPendingInteractionForResolution(args: {
     issue: { id: string; companyId: string; status?: string };
     interactionId: string;
+    allowProjectTaskReplay?: boolean;
   }) {
     const current = await db
       .select()
@@ -2129,6 +2149,9 @@ export function issueThreadInteractionService(
       current.issueId !== args.issue.id
     ) {
       throw interactionNotFoundError();
+    }
+    if (args.allowProjectTaskReplay && current.status === "accepted" && "projectTaskChanges" in current.payload) {
+      return current;
     }
     if (args.issue.status && isTerminalIssueStatus(args.issue.status)) {
       throw interactionIssueClosedError();
@@ -2172,6 +2195,12 @@ export function issueThreadInteractionService(
     const now = new Date();
     const postCommitActivityPublications: ActivityPublication[] = [];
     const result = await db.transaction(async (tx) => {
+      if ("projectTaskChanges" in args.current.payload) {
+        // Project-task apply locks the company even for promotion-only batches.
+        // Match child creation by taking that lock before any task row.
+        await lockIssueTree(tx, args.issue.companyId);
+        await lockIssueNumberingCompany(tx, args.issue.companyId);
+      }
       await assertInteractionRunWriteAllowed(tx as unknown as Db, args.issue, args.actor);
       await args.mutationOptions?.beforeResolveInTransaction?.(tx);
       // Policy mutations and review transitions use the same issue-row lock,
@@ -2217,6 +2246,11 @@ export function issueThreadInteractionService(
       ) {
         throw notFound("Interaction not found");
       }
+      if (lockedCurrent.status === "accepted" && "projectTaskChanges" in lockedCurrent.payload
+        && args.actor.nativeProjectDecisionSource && args.actor.userId === lockedCurrent.resolvedByUserId
+        && !args.actor.agentId && !args.actor.systemId) {
+        return { interaction: hydrateInteraction(lockedCurrent), continuationIssue: null, replay: true };
+      }
       if (lockedCurrent.status !== "pending") {
         throw issueThreadInteractionResolutionError(
           409,
@@ -2240,6 +2274,10 @@ export function issueThreadInteractionService(
             })
           : undefined;
 
+      const proposal = interaction.kind === "request_confirmation" ? interaction.payload.projectTaskChanges : undefined;
+      const projectTaskChangeIssueIds = proposal
+        ? await applyProjectTaskChanges(tx, lockedCurrent, proposal, args.actor, postCommitActivityPublications)
+        : undefined;
       const [updated] = await tx
         .update(issueThreadInteractions)
         .set({
@@ -2248,6 +2286,7 @@ export function issueThreadInteractionService(
             version: 1,
             outcome: "accepted",
             ...(selectedOptionIds ? { selectedOptionIds } : {}),
+            ...(projectTaskChangeIssueIds ? { projectTaskChangeIssueIds } : {}),
           },
           resolvedByAgentId: args.actor.agentId ?? null,
           resolvedByRunId: args.actor.runId ?? null,
@@ -2272,6 +2311,16 @@ export function issueThreadInteractionService(
       }
 
       const acceptedInteraction = hydrateInteraction(updated);
+      if (projectTaskChangeIssueIds) {
+        await touchIssue(tx, args.issue.id);
+        const { publication } = await persistActivity(tx as unknown as Db, {
+          companyId: args.issue.companyId, actorType: "user", actorId: args.actor.userId!,
+          action: "issue.thread_interaction_accepted", entityType: "issue", entityId: args.issue.id,
+          details: { interactionId: updated.id, projectTaskChangeIssueIds },
+        });
+        postCommitActivityPublications.push(publication);
+        return { interaction: acceptedInteraction, continuationIssue: null };
+      }
       await args.mutationOptions?.afterResolveInTransaction?.(
         tx,
         acceptedInteraction,
@@ -2414,7 +2463,7 @@ export function issueThreadInteractionService(
     });
     const publish = async (committedDb: Db) => {
       for (const publication of postCommitActivityPublications) publishActivity(publication);
-      await emitInteractionResolvedTelemetry(committedDb, result.interaction);
+      if (!result.replay) await emitInteractionResolvedTelemetry(committedDb, result.interaction);
     };
     if (args.mutationOptions?.deferConfirmationCommitEffects) args.mutationOptions.deferConfirmationCommitEffects(publish);
     else await publish(db);
@@ -3295,6 +3344,7 @@ export function issueThreadInteractionService(
           and(
             eq(issueThreadInteractions.kind, "request_confirmation"),
             eq(issueThreadInteractions.status, "pending"),
+            sql`not (${issueThreadInteractions.payload} ? 'projectTaskChanges')`,
             isNotNull(issueThreadInteractions.createdByAgentId),
           ),
         )
@@ -3376,6 +3426,31 @@ export function issueThreadInteractionService(
       return { expired: expired.length };
     },
 
+    proposeProjectTaskChanges: async (issue: { id: string; companyId: string }, input: unknown, actor: AuthorizationActor & { identityContextId?: string | null }) => {
+      const request = proposeProjectTaskChangesSchema.parse(input);
+      const changes = request.changes.map((change) => change.action === "create"
+        ? { ...change, projectId: change.projectId.toLowerCase() }
+        : { ...change, issueId: change.issueId.toLowerCase(), projectId: change.projectId.toLowerCase(),
+            expectedParentId: change.expectedParentId.toLowerCase() });
+      const requester = await identifyProjectTaskRequester(db, issue, actor);
+      const key = `project-task-changes:${hashProjectTaskRequest([requester.agentId, requester.userId, request.requestId.toLowerCase()])}`;
+      const requestHash = hashProjectTaskRequest(changes);
+      const existing = await getIdempotentInteraction({ issueId: issue.id, companyId: issue.companyId, idempotencyKey: key });
+      if (existing) {
+        if (!("projectTaskChanges" in existing.payload) || existing.payload.projectTaskChanges?.requestHash !== requestHash) {
+          throw conflict("Project task proposal requestId already identifies a different batch");
+        }
+        return hydrateInteraction(existing);
+      }
+      const payload = await buildProjectTaskChangeCard(db, issue, actor, requester.userId, changes, requestHash);
+      return issueThreadInteractionService(db).create(issue, {
+        kind: "request_confirmation", resolverPolicy: "human_only", continuationPolicy: "none",
+        sourceRunId: requester.runId, addresseeUserId: requester.userId, idempotencyKey: key,
+        title: "Project task changes", payload,
+      }, { agentId: requester.agentId, runId: requester.runId, identityContextId: actor.identityContextId },
+      { projectTaskProposal: actor, supersedePendingSiblingInteractions: false });
+    },
+
     create: async (
       issue: { id: string; companyId: string },
       input: CreateIssueThreadInteractionInput,
@@ -3385,6 +3460,10 @@ export function issueThreadInteractionService(
       const data = normalizeCreateInteractionInput(
         createIssueThreadInteractionSchema.parse(input),
       );
+      if (!options.projectTaskProposal && ((data.kind === "request_confirmation" && data.payload.projectTaskChanges)
+        || data.idempotencyKey?.startsWith("project-task-changes:"))) {
+        throw unprocessable("Project task proposals require the dedicated project task change endpoint");
+      }
       // A child coordinates through its managing agent; human escalation belongs
       // on the top-level task. Existing confirmations governing tools/secrets
       // cannot be downgraded into agent approvals.
@@ -3440,6 +3519,7 @@ export function issueThreadInteractionService(
         hasSecretProposal:
           data.kind === "request_confirmation" &&
           data.payload.secretProposal !== undefined,
+        hasProjectTaskProposal: Boolean(options.projectTaskProposal),
       });
       const normalizedData = {
         ...data,
@@ -3524,7 +3604,7 @@ export function issueThreadInteractionService(
             );
           }
           const interaction = hydrateInteraction(existing);
-          await enqueueIssueInteractionChatPublications(db, interaction);
+          if (!options.projectTaskProposal) await enqueueIssueInteractionChatPublications(db, interaction);
           return interaction;
         }
       }
@@ -3603,6 +3683,7 @@ export function issueThreadInteractionService(
 
       let created: IssueThreadInteractionRow;
       let superseded: IssueThreadInteractionRow[] = [];
+      let proposalPublication: ActivityPublication | undefined;
       try {
         // A terminal issue must not regain pending actionable cards. FOR UPDATE
         // on the issue row serializes this insert both against terminal status
@@ -3612,7 +3693,12 @@ export function issueThreadInteractionService(
         const result = await db.transaction(async (tx) => {
           await assertInteractionRunWriteAllowed(tx as unknown as Db, issue, actor);
           const [issueRow] = await tx
-            .select({ status: issues.status, assigneeAgentId: issues.assigneeAgentId, assigneeUserId: issues.assigneeUserId, conversationAgentId: issues.conversationAgentId, conversationUserId: issues.conversationUserId })
+            .select({
+              status: issues.status, workMode: issues.workMode, assigneeAgentId: issues.assigneeAgentId,
+              assigneeUserId: issues.assigneeUserId, conversationAgentId: issues.conversationAgentId,
+              conversationUserId: issues.conversationUserId, checkoutRunId: issues.checkoutRunId,
+              executionRunId: issues.executionRunId,
+            })
             .from(issues)
             .where(
               and(
@@ -3623,6 +3709,16 @@ export function issueThreadInteractionService(
             .for("update");
           if (!issueRow || isTerminalIssueStatus(issueRow.status)) {
             throw conflict("Cannot create an interaction on a closed issue");
+          }
+          if (options.projectTaskProposal) {
+            const requester = await identifyProjectTaskRequester(tx as unknown as Db, issue, options.projectTaskProposal, true);
+            if (issueRow.status === "ready_for_review" || !["standard", "planning"].includes(issueRow.workMode)
+              || issueRow.assigneeAgentId !== requester.agentId
+              || (issueRow.executionRunId ?? issueRow.checkoutRunId) !== requester.runId
+              || data.addresseeUserId !== requester.userId
+              || (issueRow.conversationUserId && issueRow.conversationUserId !== requester.userId)) {
+              throw forbidden("Use the CEO's current task or the requesting human's chat to propose these changes");
+            }
           }
           if (data.addresseeUserId) {
             const [user] = await tx.select({ id: authUsers.id }).from(authUsers)
@@ -3762,6 +3858,15 @@ export function issueThreadInteractionService(
               data.payload.toolAction === undefined &&
               data.payload.secretProposal === undefined) ||
               (data.kind === "ask_user_questions" && (!issueRow.conversationAgentId || !issueRow.conversationUserId)));
+          if (options.projectTaskProposal) {
+            const { publication } = await persistActivity(tx as unknown as Db, {
+              companyId: issue.companyId, actorType: "agent", actorId: actor.agentId!, agentId: actor.agentId,
+              runId: data.sourceRunId, action: "issue.thread_interaction_created", entityType: "issue", entityId: issue.id,
+              details: { interactionId: row.id, interactionKind: row.kind, effectiveResolverPolicy: "human_only" },
+            });
+            proposalPublication = publication;
+            return { row, supersededRows: [] };
+          }
           if (!actor.agentId || !canSupersedeSiblingCards) {
             await enqueueIssueInteractionChatPublications(
               tx as unknown as Db,
@@ -3793,6 +3898,7 @@ export function issueThreadInteractionService(
                 eq(issueThreadInteractions.createdByAgentId, actor.agentId),
                 eq(issueThreadInteractions.status, "pending"),
                 ne(issueThreadInteractions.id, row.id),
+                sql`not (${issueThreadInteractions.payload} ? 'projectTaskChanges')`,
 
               ),
             )
@@ -3849,10 +3955,11 @@ export function issueThreadInteractionService(
           );
         }
         const interaction = hydrateInteraction(existing);
-        await enqueueIssueInteractionChatPublications(db, interaction);
+        if (!options.projectTaskProposal) await enqueueIssueInteractionChatPublications(db, interaction);
         return interaction;
       }
 
+      if (proposalPublication) publishActivity(proposalPublication);
       await touchIssue(db, issue.id);
       if (superseded.length > 0) {
         await emitResolvedInteractionsTelemetry(
@@ -3885,6 +3992,7 @@ export function issueThreadInteractionService(
       const current = await getPendingInteractionForResolution({
         issue,
         interactionId,
+        allowProjectTaskReplay: Boolean(actor.nativeProjectDecisionSource && actor.userId && !actor.agentId && !actor.systemId),
       });
       assertInteractionResolutionAllowed(current, actor);
       switch (current.kind) {
@@ -3899,7 +4007,7 @@ export function issueThreadInteractionService(
             actor,
           );
         case "request_confirmation": {
-          await assertIssueWorkspaceFinalizedForAccept({
+          if (!("projectTaskChanges" in current.payload)) await assertIssueWorkspaceFinalizedForAccept({
             db,
             issue,
             sourceRunId: current.sourceRunId,
@@ -4037,6 +4145,7 @@ export function issueThreadInteractionService(
       const createdWakeTargets: IssueWakeTarget[] = [];
 
       await db.transaction(async (tx) => {
+        await lockIssueNumberingCompany(tx, issue.companyId);
         await assertInteractionRunWriteAllowed(tx as unknown as Db, issue, actor);
         const resolvedAt = new Date();
         const [claimed] = await tx
@@ -4083,7 +4192,7 @@ export function issueThreadInteractionService(
             priority: task.priority ?? "medium",
             assigneeAgentId: task.assigneeAgentId ?? null,
             assigneeUserId: task.assigneeUserId ?? null,
-            projectId: task.projectId ?? issue.projectId,
+            projectId: task.projectId,
             goalId: task.goalId ?? issue.goalId,
             billingCode: task.billingCode ?? null,
             createdByAgentId: actor.agentId ?? null,

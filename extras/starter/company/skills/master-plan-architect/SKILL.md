@@ -2,7 +2,7 @@
 name: "master-plan-architect"
 slug: "master-plan-architect"
 key: "soma-adp/starter/master-plan-architect"
-description: "Build and review an actionable plan in Paperclip Plan mode. Use when the user requests a plan or when work has material uncertainty, dependencies, or more than one department."
+description: "Build and review an actionable plan in Soma Plan mode. Use when the user requests a plan or when work has material uncertainty, dependencies, or more than one department."
 ---
 
 # Master Plan Architect

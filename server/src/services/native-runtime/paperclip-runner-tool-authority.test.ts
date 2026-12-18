@@ -121,7 +121,8 @@ describe("PaperclipRunnerToolAuthority", () => {
       issueId,
       runId,
     });
-    expect(authority.definitions()).toHaveLength(44);
+    expect(authority.definitions()).toHaveLength(45);
+    expect(authority.definitions().map(tool => tool.name)).toContain("propose_project_task_changes");
     expect(authority.definitions().map(tool => tool.name)).not.toContain("create_skill");
     expect(authority.definitions().map(tool => tool.name)).not.toContain("connections_search");
     expect(authority.definitions().map(tool => tool.name)).not.toContain("connection_request");

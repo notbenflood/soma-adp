@@ -130,12 +130,10 @@ describe("SidePanelTabs", () => {
     expect(separators[0]?.parentElement?.contains(tabs[1]!)).toBe(true);
 
     const propertiesWrapper = container.querySelector<HTMLElement>('[data-side-panel-tab-wrapper="properties"]');
-    expect(propertiesWrapper?.className).toContain("h-7");
-    expect(propertiesWrapper?.className).toContain("text-foreground");
-    expect(propertiesWrapper?.className).toContain("bg-(--side-panel-streamlined-tab-active-bg)");
-    expect(propertiesWrapper?.className).not.toContain("bg-muted");
+    expect(propertiesWrapper?.classList.contains("side-panel-tab-card")).toBe(true);
+    expect(propertiesWrapper?.classList.contains("side-panel-tab-card-selected")).toBe(true);
     expect(container.querySelector<HTMLElement>('[data-side-panel-tab-wrapper="document:plan"]')?.className)
-      .toContain("hover:bg-(--side-panel-streamlined-tab-hover-bg)");
+      .toContain("side-panel-tab-card-idle");
     expect(propertiesWrapper?.style.width).toBe("");
     expect(propertiesWrapper?.parentElement?.className)
       .toContain("mx-0.75");

@@ -70,14 +70,14 @@ export function ChatSettings() {
   });
   const showPolicy = !(policy.error instanceof ApiError && [401, 403].includes(policy.error.status));
   return <SettingsPage title="Chat">
-    <SettingsChoice label="Send replies" description="The Send button and ⌘/Ctrl+Enter always send the reply."
+    <SettingsChoice label="Send replies and create tasks" description="Use Shift+Enter for a new line. Use ⌘/Ctrl+Enter to send or create in either mode."
       value={sendOnEnter ? "enter" : "shortcut"} onChange={(choice) => setChatSendOnEnter(choice === "enter")}
       options={[{ value: "enter", label: "Enter to send" }, { value: "shortcut", label: "Enter adds a new line" }]} />
     {showPolicy && (policy.data || policy.error) && <section className="space-y-3 p-4">
       <h2 className="text-sm font-medium">Soma personality</h2>
       {policy.error ? <p role="alert" className="text-sm text-destructive">Couldn’t load the shared communication policy.</p>
         : <>
-          <p className="text-xs text-muted-foreground">Built into Soma ADP and shared across providers.</p>
+          <p className="text-xs text-muted-foreground">Built into Soma and shared across providers.</p>
           <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-background p-3 font-mono text-xs">{policy.data?.guidance}</pre>
           <a href="/api/instance/settings/shared-communication?view=source" target="_blank" rel="noreferrer"
             className="text-sm font-medium underline underline-offset-4">Open policy</a>

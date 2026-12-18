@@ -48,7 +48,7 @@ describe("TaskChatMarker", () => {
     flushSync(() => root!.render(
       <ThemeProvider>
           <TaskChatThreadView scroll={false} onRetryFailedRun={retry} items={[
-            { id: "notice", kind: "message", author: "system", text: "Paperclip retried continuation, but it still has no live execution path." },
+            { id: "notice", kind: "message", author: "system", text: "Soma retried continuation, but it still has no live execution path." },
             { id: "failed", kind: "marker", variant: "interrupted", label: "Run failed", collapsible: true, runId: "latest", detail: "Latest failure details" },
           ]} />
       </ThemeProvider>,
@@ -66,7 +66,7 @@ describe("TaskChatMarker", () => {
       <ThemeProvider>
           <TaskChatThreadView scroll={false} onRetryFailedRun={retry} retryFailedRunId={pending ? "latest" : null} items={[
             { id: "failed", kind: "marker", variant: "interrupted", label: "Run failed", collapsible: true, runId: "latest" },
-            { id: "notice", kind: "message", author: "system", text: "Paperclip retried continuation, but it still has no live execution path." },
+            { id: "notice", kind: "message", author: "system", text: "Soma retried continuation, but it still has no live execution path." },
           ]} />
       </ThemeProvider>,
     ));

@@ -4,8 +4,8 @@
     {
       "id": "skill:skills/soma-adp/SKILL.md:7",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md#L7:soma-adp-actions",
-      "heading": "Soma ADP actions",
+      "sourceAnchor": "skills/soma-adp/SKILL.md#L7:soma-actions",
+      "heading": "Soma actions",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"
@@ -29,36 +29,36 @@
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:23",
+      "id": "skill:skills/soma-adp/SKILL.md:24",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md#L23:deliver-and-finish",
+      "sourceAnchor": "skills/soma-adp/SKILL.md#L24:deliver-and-finish",
       "heading": "Deliver and finish",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:30",
+      "id": "skill:skills/soma-adp/SKILL.md:31",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md#L30:author-a-shared-skill",
+      "sourceAnchor": "skills/soma-adp/SKILL.md#L31:author-a-shared-skill",
       "heading": "Author a shared skill",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:34",
+      "id": "skill:skills/soma-adp/SKILL.md:35",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md#L34:use-the-available-actions",
+      "sourceAnchor": "skills/soma-adp/SKILL.md#L35:use-the-available-actions",
       "heading": "Use the available actions",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:47",
+      "id": "skill:skills/soma-adp/SKILL.md:49",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md#L47:workflow-references",
+      "sourceAnchor": "skills/soma-adp/SKILL.md#L49:workflow-references",
       "heading": "Workflow references",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
@@ -67,8 +67,8 @@
     {
       "id": "skill:skills/soma-adp/references/api-reference.md:1",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1:soma-adp-api-reference",
-      "heading": "Soma ADP API Reference",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1:soma-api-reference",
+      "heading": "Soma API Reference",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
@@ -346,8 +346,8 @@
     {
       "id": "skill:skills/soma-adp/references/api-reference.md:501",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L501:soma-adp-wakes-agent-55-when-the-blocker-resolves-for-issue-30-link-any-child-results-it-needs-as-dependencies",
-      "heading": "^ Soma ADP wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L501:soma-wakes-agent-55-when-the-blocker-resolves-for-issue-30-link-any-child-results-it-needs-as-dependencies",
+      "heading": "^ Soma wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"
@@ -517,169 +517,178 @@
     {
       "id": "skill:skills/soma-adp/references/api-reference.md:960",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L960:conversational-confirmation-answers",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L960:project-task-change-proposals",
+      "heading": "Project task change proposals",
+      "primaryDisposition": "optional_agent_tool",
+      "semanticOperation": "scoped_discovery",
+      "expectedMockState": "operation_result"
+    },
+    {
+      "id": "skill:skills/soma-adp/references/api-reference.md:1005",
+      "kind": "skill_heading",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1005:conversational-confirmation-answers",
       "heading": "Conversational confirmation answers",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "call_api",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:966",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1011",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L966:checkbox-confirmations",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1011:checkbox-confirmations",
       "heading": "Checkbox confirmations",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1081",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1126",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1081:item-verdict-requests",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1126:item-verdict-requests",
       "heading": "Item verdict requests",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1191",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1236",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1191:checking-approval-status",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1236:checking-approval-status",
       "heading": "Checking approval status",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1197",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1242",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1197:approval-follow-up-requesting-agent",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1242:approval-follow-up-requesting-agent",
       "heading": "Approval follow-up (requesting agent)",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1215",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1260",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1215:managed-worker-result",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1260:managed-worker-result",
       "heading": "Managed Worker result",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1231",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1276",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1231:task-lifecycle",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1276:task-lifecycle",
       "heading": "Task lifecycle",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1263",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1308",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1263:error-handling",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1308:error-handling",
       "heading": "Error Handling",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1277",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1322",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1277:full-api-reference",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1322:full-api-reference",
       "heading": "Full API Reference",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1279",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1324",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1279:agents",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1324:agents",
       "heading": "Agents",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1302",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1347",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1302:issues-tasks",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1347:issues-tasks",
       "heading": "Issues (Tasks)",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1343",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1389",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1343:companies-projects-goals",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1389:companies-projects-goals",
       "heading": "Companies, Projects, Goals",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1367",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1413",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1367:routines",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1413:routines",
       "heading": "Routines",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1383",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1429",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1383:approvals-costs-activity-dashboard",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1429:approvals-costs-activity-dashboard",
       "heading": "Approvals, Costs, Activity, Dashboard",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1399",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1445",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1399:secrets",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1445:secrets",
       "heading": "Secrets",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1412",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1458",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1412:agent-secret-proposals",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1458:agent-secret-proposals",
       "heading": "Agent secret proposals",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1465",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1511",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1465:re-bind-an-existing-secret-under-a-new-path-no-secret-id",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1511:re-bind-an-existing-secret-under-a-new-path-no-secret-id",
       "heading": "Re-bind an existing secret under a new path (no secret ID)",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1512",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1558",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1512:agent-secret-access",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1558:agent-secret-access",
       "heading": "Agent secret access",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:1552",
+      "id": "skill:skills/soma-adp/references/api-reference.md:1598",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1552:common-mistakes",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1598:common-mistakes",
       "heading": "Common Mistakes",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
@@ -1066,8 +1075,8 @@
     {
       "id": "skill:skills/soma-adp/references/routines.md:1",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/routines.md#L1:soma-adp-routines",
-      "heading": "Soma ADP Routines",
+      "sourceAnchor": "skills/soma-adp/references/routines.md#L1:soma-routines",
+      "heading": "Soma Routines",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
@@ -1228,8 +1237,8 @@
     {
       "id": "skill:skills/soma-adp/references/workflows.md:1",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/workflows.md#L1:soma-adp-workflow-playbooks",
-      "heading": "Soma ADP Workflow Playbooks",
+      "sourceAnchor": "skills/soma-adp/references/workflows.md#L1:soma-workflow-playbooks",
+      "heading": "Soma Workflow Playbooks",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"

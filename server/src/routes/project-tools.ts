@@ -1,7 +1,8 @@
 import { Router } from "express";
-import type { Db } from "@soma-adp/db";
+import { agents, type Db } from "@soma-adp/db";
+import { and, eq } from "drizzle-orm";
 import { projectToolContext } from "../services/project-tool-context.js";
-import { callProjectTool, projectToolDefinitions } from "../services/project-tools.js";
+import { callProjectTool, projectToolDefinitions, PROJECT_TASK_PROPOSAL_TOOL } from "../services/project-tools.js";
 import { assertCompanyAccess } from "./authz.js";
 import { forbidden } from "../errors.js";
 import {
@@ -20,7 +21,13 @@ export function projectToolRoutes(db: Db) {
     const send = (result: unknown) => res.json({ jsonrpc: "2.0", id, result });
     if (method === "initialize") return send({ protocolVersion: "2025-03-26", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "paperclip-project-tools", version: "1" } });
     if (method === "notifications/initialized") return res.status(202).end();
-    const projectDefinitions = projectToolDefinitions(context.issue.workMode, true);
+    const projectDefinitions: Array<{ name: string; description: string; inputSchema: unknown }> = projectToolDefinitions(context.issue.workMode, true);
+    const [agent] = await db.select({ role: agents.role }).from(agents).where(and(
+      eq(agents.id, context.run.agentId), eq(agents.companyId, context.run.companyId),
+    ));
+    if (agent?.role === "ceo" && ["standard", "planning"].includes(context.issue.workMode)) {
+      projectDefinitions.push(PROJECT_TASK_PROPOSAL_TOOL);
+    }
     const definitions = canSetTaskIntroduction(context)
       ? [...projectDefinitions, TASK_INTRODUCTION_TOOL]
       : projectDefinitions;
@@ -33,7 +40,7 @@ export function projectToolRoutes(db: Db) {
         return send({ content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result });
       }
       const apiUrl = process.env.PAPERCLIP_API_URL;
-      if (!apiUrl) throw new Error("Paperclip API origin is unavailable");
+      if (!apiUrl) throw new Error("Soma API origin is unavailable");
       const result = await callProjectTool({
         name: params.name, arguments: params.arguments ?? {}, apiUrl,
         token: req.header("authorization")!.replace(/^Bearer\s+/i, ""),

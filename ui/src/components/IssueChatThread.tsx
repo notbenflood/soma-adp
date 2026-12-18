@@ -189,6 +189,7 @@ import { timeAgo } from "../lib/timeAgo";
 import {
   isSuccessfulRunHandoffComment,
   isSuccessfulRunHandoffEscalationComment,
+  successfulRunHandoffDisplayText,
 } from "../lib/successful-run-handoff";
 import {
   SystemNotice,
@@ -1120,7 +1121,7 @@ export function SuccessfulRunHandoffCommentCallout({
           softBreaks
           onImageClick={onImageClick}
         >
-          {text}
+          {successfulRunHandoffDisplayText(text)}
         </MarkdownBody>
       </div>
     </div>
@@ -3520,14 +3521,14 @@ function SystemNoticeCommentContent({
       ? (agentMap?.get(runAgentId)?.name ?? null)
       : null;
     if (authorType === "system") {
-      const label = runAgentName ?? "Paperclip";
+      const label = runAgentName ?? "Soma";
       if (runAgentId && runId)
         return { label, href: `/agents/${runAgentId}/runs/${runId}` };
       return { label };
     }
     if (runAgentId && runId) {
       return {
-        label: authorName ?? runAgentName ?? "Paperclip",
+        label: authorName ?? runAgentName ?? "Soma",
         href: `/agents/${runAgentId}/runs/${runId}`,
       };
     }
@@ -3535,6 +3536,7 @@ function SystemNoticeCommentContent({
     return undefined;
   })();
 
+  const displayBodyText = successfulRunHandoffDisplayText(bodyText);
   const props = buildSystemNoticeProps({
     presentation,
     metadata: commentMetadata,
@@ -3544,7 +3546,7 @@ function SystemNoticeCommentContent({
         softBreaks
         onImageClick={onImageClick}
       >
-        {bodyText}
+        {displayBodyText}
       </MarkdownBody>
     ),
     timestamp: toValidIsoString(message.createdAt),
@@ -3553,7 +3555,7 @@ function SystemNoticeCommentContent({
   });
 
   const handleCopy = () => {
-    void copyTextToClipboard(bodyText)
+    void copyTextToClipboard(displayBodyText)
       .then(() => {
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);

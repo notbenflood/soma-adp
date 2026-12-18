@@ -1,3 +1,5 @@
+import { lockIssueNumberingCompany } from "../../services/issue-numbering.js";
+import { assertAgentTaskCreationIsChild } from "../../services/project-task-changes.js";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "../../services/delivery-work-notifications.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
@@ -511,9 +513,11 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
     await subjectBinding(s);
     const digest=externalOperationDigest("tool",assignToSelf?{command:c,assigneeAgentId:s.agentId}:{command:c});
     return db.transaction(async tx=>{
-      // Task lock precedes admission and binding. Parent creation locks its
-      // existing parent first; new issue rows cannot be owned by another tx.
-      if(c.command==="task.create")await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`issue-privacy-tree:${s.companyId}`},0))`);
+      // Order task creation locks before admission and binding.
+      if (c.command === "task.create") {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`issue-privacy-tree:${s.companyId}`},0))`);
+        await lockIssueNumberingCompany(tx, s.companyId);
+      }
       const issueId=c.command==="task.comment"?c.issueId:c.parentId;
       if(issueId)await tx.select({id:issues.id}).from(issues).where(and(eq(issues.id,issueId),eq(issues.companyId,s.companyId))).for("update");
       return withExternalAdmissionGuard(tx,s.companyId,s.agentId,async()=>{
@@ -536,6 +540,7 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
           const comment=await issueService(db).addComment(c.issueId,c.body,{agentId:s.agentId,onBehalfOfUserId:s.authorizingUserId},{sourceTrust},tx);
           outcome={status:"commented",issueId:c.issueId,commentId:comment.id};
         } else {
+          assertAgentTaskCreationIsChild(c.parentId);
           const parent=c.parentId?await assertIssue(s,c.parentId,undefined,tx):null;
           if(parent)await assertWrite(parent,"issue:mutate");
           const projectId=c.projectId??parent?.projectId??null;

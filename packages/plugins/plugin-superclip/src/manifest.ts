@@ -16,7 +16,7 @@ const manifest: PaperclipPluginManifestV1 = {
       balancedSmoke: {
         type: "boolean",
         title: "Paseo colors and fonts",
-        description: "Apply Paseo colors and fonts in light and dark mode. Reload Paperclip after saving.",
+        description: "Apply Paseo colors and fonts in light and dark mode. Reload Soma after saving.",
         default: true,
       },
     },

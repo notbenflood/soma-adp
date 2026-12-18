@@ -2,7 +2,6 @@ import { useCompany } from "@/context/CompanyContext";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  BarChart3,
   BookOpen,
   LogOut,
   Settings,
@@ -26,7 +25,9 @@ import { Popover, PopoverAnchor, PopoverTrigger } from "@/components/ui/popover"
 import { FlyoutContent, FlyoutHeader, FlyoutOptions } from "@/components/ui/flyout";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { cn, SIDEBAR_RAIL_HIDDEN_LABEL } from "../lib/utils";
+import { cn } from "../lib/utils";
+import { sidebarShortcuts } from "@/lib/sidebar-shortcuts";
+import { desktopSidebarFooterControl } from "./primary-sidebar-styles";
 import { ThemeToggle } from "./ThemeToggle";
 import { LocalAppUpdateNotice } from "./LocalAppUpdateNotice";
 import { SidebarServerInfo } from "./SidebarServerInfo";
@@ -39,6 +40,8 @@ const mobileFooterControl = "flex size-11 shrink-0 items-center justify-center r
 interface SidebarAccountMenuProps {
   showLocalAppUpdates?: boolean;
   mobileActions?: ReactNode;
+  desktopActions?: ReactNode;
+  settingsActive?: boolean;
   deploymentMode?: DeploymentMode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -129,6 +132,8 @@ export function SidebarAccountMenu({
   forceExpanded = false,
   showLocalAppUpdates = false,
   mobileActions,
+  desktopActions,
+  settingsActive = false,
   shadow,
 }: SidebarAccountMenuProps) {
   const { selectedCompanyId } = useCompany();
@@ -182,38 +187,39 @@ export function SidebarAccountMenu({
   }
 
   return (
-    <div data-sidebar-layer="base" data-slot="sidebar-account-footer" className={cn("bg-border/50 py-2 dark:bg-muted", isMobile ? "px-1" : rail ? "px-3" : "px-2")}>
+    <div data-sidebar-layer="base" data-slot="sidebar-account-footer" className={cn("shrink-0 bg-border/50 py-2 dark:bg-muted", isMobile ? "px-1" : rail ? "px-3" : "px-2")}>
       {showLocalAppUpdates && !isCloud && <LocalAppUpdateNotice rail={rail} />}
       <Popover open={open} onOpenChange={setOpen}>
-        {/* Anchor the full native footer row, including the Settings gear. */}
+        {/* Anchor the flyout to the full footer, including the Settings gear. */}
         <PopoverAnchor asChild>
-          <div className={cn("flex items-center", isMobile ? "justify-evenly" : "gap-0.5", rail && "flex-col")}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className={cn(
-                  "flex min-w-0 items-center gap-2.5 rounded-lg text-left text-(length:--text-compact) font-medium text-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                  isMobile ? mobileFooterControl : rail ? "w-full px-3 py-2" : "flex-1 px-2 py-1.5",
-                )}
-                aria-label="Open account menu"
-              >
-                <Avatar size="sm">
-                  {session?.user.image ? <AvatarImage src={session.user.image} alt={displayName} /> : null}
-                  <AvatarFallback>{initials}</AvatarFallback>
-                </Avatar>
-                {!isMobile ? <TruncatedText className={cn("min-w-0 flex-1 truncate", rail && SIDEBAR_RAIL_HIDDEN_LABEL)}>{displayName}</TruncatedText> : null}
-              </button>
-            </PopoverTrigger>
+          <div className={cn("flex items-center justify-evenly", rail && "flex-col")}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className={isMobile ? mobileFooterControl : desktopSidebarFooterControl}
+                    aria-label="Open account menu"
+                  >
+                    <Avatar size="sm">
+                      {session?.user.image ? <AvatarImage src={session.user.image} alt={displayName} /> : null}
+                      <AvatarFallback>{initials}</AvatarFallback>
+                    </Avatar>
+                  </button>
+                </PopoverTrigger>
+              </TooltipTrigger>
+              {!isMobile && <TooltipContent side="top">Account</TooltipContent>}
+            </Tooltip>
             {isMobile ? (
               <>
                 {mobileActions}
                 {selectedCompanyId ? (
                   <Link to="/costs" onClick={closeNavigationChrome} aria-label="Usage" className={mobileFooterControl}>
-                    <BarChart3 className="size-5" aria-hidden="true" />
+                    <sidebarShortcuts.audit.icon className="size-5" aria-hidden="true" />
                   </Link>
                 ) : null}
               </>
-            ) : null}
+            ) : desktopActions}
             {selectedCompanyId && hiddenSettingsLoaded ? (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -222,8 +228,10 @@ export function SidebarAccountMenu({
                     state={isMobile ? { mobileSettingsParent: "sidebar" } : undefined}
                     onClick={() => setOpen(false)}
                     aria-label="Settings"
+                    aria-current={settingsActive ? "page" : undefined}
                     className={cn(
-                      isMobile ? mobileFooterControl : "flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground/50 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      isMobile ? mobileFooterControl : desktopSidebarFooterControl,
+                      settingsActive && "bg-sidebar-accent text-sidebar-accent-foreground",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     )}
                   >

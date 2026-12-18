@@ -1,3 +1,4 @@
+import { lockIssueNumberingCompany } from "../issue-numbering.js";
 import { scheduledIssueMonitorWait } from "../issue-monitors.js";
 import { readNativeMonitorDelivery, type NativeMonitorDelivery } from "./native-monitor-delivery.js";
 import { readNativePlanWait, type NativePlanWaitSource } from "./native-plan-wait.js";
@@ -1655,6 +1656,9 @@ export async function commitNativeStatusDecision(input: {
       .then((rows) => rows[0] ?? null);
     if (!coordinator)
       throw new Error("native_finalization_coordinator_missing");
+    if (input.decision.effects.some(effect => effect.kind === "create_delegated_issue")) {
+      await lockIssueNumberingCompany(tx, input.companyId);
+    }
     const issue = await tx
       .select()
       .from(issues)

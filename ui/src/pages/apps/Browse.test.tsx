@@ -95,7 +95,7 @@ vi.mock("@/lib/router", () => ({
 vi.mock("@/context/CompanyContext", () => ({
   useCompany: () => ({
     selectedCompanyId: "company-1",
-    selectedCompany: { id: "company-1", name: "Paperclip" },
+    selectedCompany: { id: "company-1", name: "Soma" },
   }),
 }));
 
@@ -211,7 +211,7 @@ describe("Connectors landing page", () => {
           tagline: "Search and draft email.",
           availability: {
             available: false,
-            reason: "Gmail is not available on this Paperclip instance yet.",
+            reason: "Gmail is not available on this Soma instance yet.",
           },
         }),
       ],
@@ -296,13 +296,13 @@ describe("Connectors landing page", () => {
     expect(assistantButton()).not.toBeNull();
     expect(container.querySelector('[aria-label="App filters"]')).toBeNull();
     const buttonLabels = Array.from(container.querySelectorAll("button")).map(button => button.textContent?.trim());
-    for (const chip of ["Paperclip", "Composio", "Arcade", "Installed", "All"]) expect(buttonLabels).not.toContain(chip);
+    for (const chip of ["Soma", "Composio", "Arcade", "Installed", "All"]) expect(buttonLabels).not.toContain(chip);
     await search("assistant");
     expect(assistantButton()).not.toBeNull();
     expect(container.textContent).not.toContain("No connectors match");
   });
 
-  const assistantGrant = { id: "grant", companyId: "company-1", companyName: "Paperclip", clientName: "Claude", scopes: ["paperclip:read"], createdAt: "2026-10-06T00:00:00Z", revokedAt: null };
+  const assistantGrant = { id: "grant", companyId: "company-1", companyName: "Soma", clientName: "Claude", scopes: ["paperclip:read"], createdAt: "2026-10-06T00:00:00Z", revokedAt: null };
 
   it("shows active assistant grants and returns to setup after revocation", async () => {
     assistantConnectionsMock.mockResolvedValue([assistantGrant]);

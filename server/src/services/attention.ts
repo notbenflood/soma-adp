@@ -760,10 +760,11 @@ function collapsePendingConfirmationsToNewest<T extends {
   issueId: string;
   kind: string;
   createdAt: Date;
+  payload?: unknown;
 }>(rows: T[]) {
   const newestByGroup = new Map<string, T>();
   for (const row of rows) {
-    if (row.kind !== "request_confirmation") continue;
+    if (row.kind !== "request_confirmation" || readRecord(row.payload).projectTaskChanges) continue;
     const groupKey = `${row.issueId}:${row.kind}`;
     const newest = newestByGroup.get(groupKey);
     if (
@@ -776,7 +777,7 @@ function collapsePendingConfirmationsToNewest<T extends {
   }
 
   return rows.filter((row) => (
-    row.kind !== "request_confirmation"
+    row.kind !== "request_confirmation" || readRecord(row.payload).projectTaskChanges
     || newestByGroup.get(`${row.issueId}:${row.kind}`)?.id === row.id
   ));
 }
@@ -1265,6 +1266,7 @@ export function attentionService(db: Db, serviceOptions: AttentionServiceOptions
           images: issueImages(interactionImageMap, interaction.issueId),
         });
         const isPlanTarget = detail.kind === "plan_approval";
+        const isProjectTaskProposal = interaction.kind === "request_confirmation" && Boolean(payload.projectTaskChanges);
         const dedupKey = `interaction:${interaction.id}`;
         add(createItem({
           companyId,
@@ -1285,9 +1287,10 @@ export function attentionService(db: Db, serviceOptions: AttentionServiceOptions
               targetDocumentKey: isPlanTarget ? "plan" : null,
             },
           },
-          whyNow: `${interactionLabel(interaction.kind)} on an issue thread.`,
-          decisionVerbs: interactionVerbs(interaction.kind, payload),
-          inlineResolvable: true,
+          whyNow: isProjectTaskProposal ? "Open the task to review the full list of project task changes."
+            : `${interactionLabel(interaction.kind)} on an issue thread.`,
+          decisionVerbs: isProjectTaskProposal ? [] : interactionVerbs(interaction.kind, payload),
+          inlineResolvable: !isProjectTaskProposal,
           entryRule: "issue_thread_interactions.status = 'pending'",
           exitRule: "Interaction resolves, expires, fails, or is cancelled.",
           dedupKey,

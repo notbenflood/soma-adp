@@ -25,7 +25,7 @@ function ChatManagementPage({ tab = "settings", scenario = "populated" }: { tab?
     let endpoint: ChatEndpoint = {
       id: "chat-management", companyId: "company-storybook", provider: "slack", status: "active",
       assignedAgentId: agent.id, assignedAgentName: agent.name, providerAccountId: "TSTORY",
-      providerAccountLabel: "Paperclip", botExternalId: "UARLO", botLabel: "Arlo", botUsername: "arlo-paperclip",
+      providerAccountLabel: "Soma", botExternalId: "UARLO", botLabel: "Arlo", botUsername: "arlo-paperclip",
       allowUnlinkedPeople: false, allowDirectMessages: true,
       setup: { step: "complete", slackRegistration: { status: "configured", appId: "ASTORY" }, slackApp: { appName: "Arlo", botName: "Arlo", command: "/arlo" } },
     };

@@ -5,7 +5,7 @@ import { caseActors, readonlyCaseFixtures, type CaseRecord } from "./cases-read-
 import { prepareFixtureApi, type FixtureState } from "./capability-gaps/api";
 
 const companyId = "company-storybook";
-const projectId = (name: string | null) => name === "Paperclip" ? "project-cases-paperclip" : name === "Website" ? "project-cases-website" : null;
+const projectId = (name: string | null) => name === "Soma" ? "project-cases-paperclip" : name === "Website" ? "project-cases-website" : null;
 const caseId = (record: CaseRecord) => `case-${record.identifier}`;
 const taskId = (record: CaseRecord) => record.task ? `task-${record.task.identifier}` : null;
 const actor = (role: string) => caseActors[role];
@@ -82,7 +82,7 @@ export function installReadOnlyCaseFixtures(state: FixtureState = "ready") {
   let failFirstListRead = state === "failure";
   const listState = state === "failure" ? "ready" : state;
   const findCase = (value: string) => details.find(record => record.id === value || record.identifier === value);
-  const projects = ["Paperclip", "Website"].map((name, index) => ({
+  const projects = ["Soma", "Website"].map((name, index) => ({
     ...storybookProjects[index], id: projectId(name)!, companyId, name,
   }));
   const agents = Object.values(caseActors).filter(value => value.kind === "agent").map(value => ({

@@ -110,7 +110,8 @@ function RecentTasksList({
   const [pendingAction, setPendingAction] = useState<"rename" | "archive" | "pause" | null>(null);
   const restartRetryStorageKey = restartWakeRetryStorageKey(companyId, userId);
 
-  if (entries.length === 0) return null;
+  const visibleEntries = entries.filter((entry) => entry.status !== "up_next");
+  if (visibleEntries.length === 0) return null;
 
   const refreshIssueQueries = async (issueId: string) => {
     await Promise.all([
@@ -246,7 +247,7 @@ function RecentTasksList({
   return (
     <>
       <SidebarSection label="Recent Tasks">
-        {entries.map((entry) => (
+        {visibleEntries.map((entry) => (
           <div data-item-actions key={entry.id} className="sidebar-action-row group/recent-task relative">
             <SidebarNavItem
               to={`/issues/${entry.id}`}
@@ -265,7 +266,7 @@ function RecentTasksList({
                     variant="ghost"
                     size="icon-xs"
                     aria-label={`More actions for ${entry.title}`}
-                    className="sidebar-action-menu absolute right-2 top-(--pct-50) z-10 -translate-y-(--pct-50) text-muted-foreground pointer-events-none opacity-0 transition-opacity hover:bg-sidebar-accent dark:hover:bg-sidebar-accent hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 pointer-coarse:before:hidden group-hover/recent-task:pointer-events-auto group-hover/recent-task:opacity-100 group-focus-within/recent-task:pointer-events-auto group-focus-within/recent-task:opacity-100 data-[state=open]:pointer-events-auto data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground data-[state=open]:opacity-100"
+                    className="sidebar-action-menu mobile-sidebar-row-menu absolute right-2 top-(--pct-50) z-10 -translate-y-(--pct-50) text-muted-foreground pointer-events-none opacity-0 transition-opacity hover:bg-sidebar-accent dark:hover:bg-sidebar-accent hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 pointer-coarse:before:hidden group-hover/recent-task:pointer-events-auto group-hover/recent-task:opacity-100 group-focus-within/recent-task:pointer-events-auto group-focus-within/recent-task:opacity-100 data-[state=open]:pointer-events-auto data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground data-[state=open]:opacity-100"
                   >
                     <MoreVertical aria-hidden="true" />
                   </Button>

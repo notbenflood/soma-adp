@@ -47,7 +47,7 @@ export function LocalAppUpdateNotice({ rail }: { rail: boolean }) {
   }
 
   const prompt = (
-    <div aria-label="Soma ADP update" className="space-y-2">
+    <div aria-label="Soma update" className="space-y-2">
       <div className="flex items-center gap-2 text-sm font-semibold">
         <ArrowUpCircle className="size-4 shrink-0" aria-hidden="true" />
         Update available

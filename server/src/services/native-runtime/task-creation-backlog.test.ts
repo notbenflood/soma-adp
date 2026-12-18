@@ -31,8 +31,8 @@ describe("runner inbox task creation", () => {
     return { companyId, agentId, issueId, runId, binding, enqueueWakeup, authority: new PaperclipRunnerToolAuthority(db, binding) };
   }
 
-  it.each([true, false])("dispatches CEO work to a direct report with the correct parent (conversation=%s)", async conversation => {
-    const f = await fixture(conversation);
+  it("dispatches ordinary CEO work to a direct report as a child", async () => {
+    const f = await fixture(false);
     const reportId = randomUUID();
     await db.insert(agents).values({
       id: reportId,
@@ -49,7 +49,7 @@ describe("runner inbox task creation", () => {
       arguments: { idempotencyKey: "delegate", title: "Verify the report", assigneeActorId: reportId },
     });
     expect(result).toMatchObject({
-      task: { parentId: conversation ? null : f.issueId, assigneeActorId: reportId },
+      task: { parentId: f.issueId, assigneeActorId: reportId },
     });
     expect(f.enqueueWakeup).toHaveBeenCalledTimes(1);
     expect(f.enqueueWakeup.mock.calls[0]?.[0]).toBe(reportId);
@@ -131,14 +131,14 @@ describe("runner inbox task creation", () => {
   it.each([false, true])("rejects agent-created Inbox ideas without saving a plan or waking work (conversation=%s)", async conversation => {
     const f = await fixture(conversation);
     const call = { tool: "create_task", callId: "save-later", arguments: { idempotencyKey: "save-later", title: "Plan for later", status: "inbox", initialPlan: "Do this later" } };
-    await expect(f.authority.execute(call)).rejects.toThrow("Agents cannot create Inbox ideas");
+    await expect(f.authority.execute(call)).rejects.toThrow(conversation ? /requires a CEO project task proposal/ : /Agents cannot create Inbox ideas/);
     expect(await db.select().from(issues).where(eq(issues.companyId, f.companyId))).toHaveLength(1);
     expect(await db.select().from(activityLog).where(and(eq(activityLog.companyId, f.companyId), eq(activityLog.action, "issue.created")))).toHaveLength(0);
     expect(f.enqueueWakeup).not.toHaveBeenCalled();
   });
 
   it.each(["up_next", "complete"])("creates Up Next work with a %s prerequisite and only wakes ready work", async status => {
-    const f = await fixture(true);
+    const f = await fixture(false);
     const blockerId = randomUUID();
     await db.insert(issues).values({ id: blockerId, companyId: f.companyId, title: "Prerequisite", status });
     const call = { tool: "create_task", callId: "held", arguments: { idempotencyKey: "held", title: "Held task", status: "up_next", initialPlan: "Verify the prerequisite first", blockedByTaskIds: [blockerId] } };

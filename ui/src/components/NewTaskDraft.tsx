@@ -273,7 +273,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
   const [assigneeValue, setAssigneeValue] = useState("");
   const [watchdogAgentId, setWatchdogAgentId] = useState("");
   const [watchdogInstructions, setWatchdogInstructions] = useState("");
-  const [projectId, setProjectId] = useState("");
+  const [draftProjectId, setProjectId] = useState("");
   const [projectWorkspaceId, setProjectWorkspaceId] = useState("");
   const [assigneeModelLane, setAssigneeModelLane] = useState<IssueModelLane>("primary");
   const [assigneeModelOverride, setAssigneeModelOverride] = useState("");
@@ -344,6 +344,14 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
     companyId: effectiveCompanyId,
     userId: currentUserId,
   });
+  const { data: parentTask, isError: parentTaskError, refetch: refetchParentTask } = useQuery({
+    queryKey: queryKeys.issues.detail(newIssueDefaults.parentId ?? ""),
+    queryFn: () => issuesApi.get(newIssueDefaults.parentId!),
+    enabled: Boolean(newIssueDefaults.parentId),
+    retry: false,
+  });
+  const parentTaskUnresolved = isSubIssueMode && !parentTask;
+  const projectId = isSubIssueMode && parentTask ? (parentTask.projectId ?? "") : draftProjectId;
   const currentProject = orderedProjects.find((project) => project.id === projectId);
   const currentProjectExecutionWorkspacePolicy =
     experimentalSettings?.enableIsolatedWorkspaces === true ? (currentProject?.executionWorkspacePolicy ?? null) : null;
@@ -367,17 +375,6 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
     retry: false,
   });
 
-  const { data: parentTask, isError: parentTaskError, refetch: refetchParentTask } = useQuery({
-    queryKey: queryKeys.issues.detail(newIssueDefaults.parentId ?? ""),
-    queryFn: () => issuesApi.get(newIssueDefaults.parentId!),
-    enabled: Boolean(newIssueDefaults.parentId),
-    retry: false,
-  });
-  const parentTaskUnresolved = isSubIssueMode && !parentTask;
-  useEffect(() => {
-    if (!isSubIssueMode || newIssueDefaults.projectId || !parentTask?.projectId || projectId) return;
-    setProjectId(parentTask.projectId);
-  }, [isSubIssueMode, newIssueDefaults.projectId, parentTask?.projectId, projectId]);
   const selectedAssignee = useMemo(() => parseAssigneeValue(assigneeValue), [assigneeValue]);
   const selectedAssigneeAgentId = selectedAssignee.assigneeAgentId;
   const selectedAssigneeUserId = selectedAssignee.assigneeUserId;
@@ -730,7 +727,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
       return;
     }
     const currentDescription = initialRunnerGoal?.objective ?? body.trim();
-    if (!projectId || !orderedProjects.some(project => project.id === projectId)) { pushToast({title:"Choose a project",body:"Select a project or create one before creating this task.",tone:"warn"}); return; }
+    if (!isSubIssueMode && (!projectId || !orderedProjects.some(project => project.id === projectId))) { pushToast({title:"Choose a project",body:"Select a project or create one before creating this task.",tone:"warn"}); return; }
     if (!effectiveCompanyId || (!currentTitle && !currentDescription) || createIssue.isPending || worktreeSelectionIncomplete || parentTaskUnresolved) return;
     if (selectedAssigneeAgentId && !companyLeadership(agents ?? []).eligibleIds.has(selectedAssigneeAgentId)) {
       pushToast({ title: "Choose the CEO or a team lead", body: "New tasks go to the CEO or the CEO’s direct reports. They can delegate to the rest of the team.", tone: "warn" });
@@ -785,7 +782,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
       ...(selectedAssigneeUserId ? { assigneeUserId: selectedAssigneeUserId } : {}),
       ...(newIssueDefaults.parentId ? { parentId: newIssueDefaults.parentId } : {}),
       ...(newIssueDefaults.goalId ? { goalId: newIssueDefaults.goalId } : {}),
-      ...(projectId ? { projectId } : {}),
+      ...(isSubIssueMode ? { projectId: projectId || null } : projectId ? { projectId } : {}),
       ...(requestedProjectWorkspaceId ? { projectWorkspaceId: requestedProjectWorkspaceId } : {}),
       ...(assigneeAdapterOverrides ? { assigneeAdapterOverrides } : {}),
       ...(executionWorkspacePolicy?.enabled ? { executionWorkspacePreference: executionWorkspaceMode } : {}),
@@ -938,6 +935,9 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
   function handleFileDrop(evt: DragEvent<HTMLDivElement>) {
     if (!evt.dataTransfer.files.length) return;
     evt.preventDefault();
+    // A drop stages local files for task creation. Capture it before the
+    // editor's image plugin can also upload an image into the description.
+    evt.stopPropagation();
     setIsFileDragOver(false);
     stageFiles(Array.from(evt.dataTransfer.files));
   }
@@ -1026,7 +1026,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
   const handleProjectChange = useCallback(
     (nextProjectId: string) => {
       defaultProjectPendingRef.current = false;
-      trackRecentProject(nextProjectId, effectiveCompanyId ?? undefined);
+      if (!isSubIssueMode) trackRecentProject(nextProjectId, effectiveCompanyId ?? undefined);
       setProjectId(nextProjectId);
       const nextProject = orderedProjects.find((project) => project.id === nextProjectId);
       executionWorkspaceDefaultProjectId.current = nextProjectId || null;
@@ -1034,8 +1034,12 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
       setExecutionWorkspaceMode(defaultExecutionWorkspaceModeForProject(nextProject));
       setSelectedExecutionWorkspaceId("");
     },
-    [orderedProjects, effectiveCompanyId],
+    [orderedProjects, effectiveCompanyId, isSubIssueMode],
   );
+
+  useEffect(() => {
+    if (isSubIssueMode && parentTask && draftProjectId !== projectId) handleProjectChange(projectId);
+  }, [draftProjectId, handleProjectChange, isSubIssueMode, parentTask, projectId]);
 
   useEffect(() => {
     if (
@@ -1070,7 +1074,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
       onDragEnter={handleFileDragEnter}
       onDragOver={handleFileDragOver}
       onDragLeave={handleFileDragLeave}
-      onDrop={handleFileDrop}
+      onDropCapture={handleFileDrop}
     >
       <div
         data-task-draft-composer=""
@@ -1307,10 +1311,15 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
                     ) : null}
                   </>
                 ),
-                submitDisabled: !currentProject || worktreeSelectionIncomplete || parentTaskUnresolved,
+                submitDisabled: (!isSubIssueMode && !currentProject) || worktreeSelectionIncomplete || parentTaskUnresolved,
                 contextBar: (
                   <>
-                    <InlineEntitySelector
+                    {isSubIssueMode ? (
+                      <span className="inline-flex h-8 min-w-0 items-center gap-1.5 px-2 text-xs" title="Inherited from parent task">
+                        <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                        <span className="truncate">{parentTaskUnresolved ? "Parent project" : currentProject?.name ?? (projectId ? "Parent project" : "No project")}</span>
+                      </span>
+                    ) : <InlineEntitySelector
                       value={projectId}
                       options={projectOptions}
                       recentOptionIds={recentProjectIds}
@@ -1355,7 +1364,7 @@ export function NewTaskDraft({ defaults: newIssueDefaults, draftKey }: { default
                           </>
                         );
                       }}
-                    />
+                    />}
                     {canChooseWorktrees ? (
                       <ComposerWorktreePicker
                         mode={executionWorkspaceMode}

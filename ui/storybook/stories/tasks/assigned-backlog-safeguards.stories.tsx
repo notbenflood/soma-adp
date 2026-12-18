@@ -37,7 +37,7 @@ function CreationFormPanel() {
           </span>
           <span>in</span>
           <span className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
-            Paperclip App
+            Soma App
           </span>
         </div>
         <div className="space-y-1.5">

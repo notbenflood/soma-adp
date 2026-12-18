@@ -23,7 +23,7 @@ function ArtifactFilters() {
 
 function CanonicalTabs({ size }: { size: TabSize }) {
   const [value, setValue] = useState("paperclip");
-  const items = [{ value: "paperclip", label: "Paperclip" }, { value: "composio", label: "Composio" }, { value: "arcade", label: "Arcade" }, { value: "installed", label: "Installed" }];
+  const items = [{ value: "paperclip", label: "Soma" }, { value: "composio", label: "Composio" }, { value: "arcade", label: "Arcade" }, { value: "installed", label: "Installed" }];
   return <Tabs value={value} onValueChange={setValue}>
     <TabBar size={size} label={`${size} content tabs`} items={items} />
     {items.map(item => <TabsContent key={item.value} value={item.value}><p className="text-xs">Selected panel: {item.label}. Fixture content only.</p></TabsContent>)}

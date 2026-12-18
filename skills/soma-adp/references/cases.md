@@ -158,7 +158,7 @@ Follow the map with prose that defines its named outcomes:
 Use stable state IDs matching agent phase names and map every active phase to its
 actual agent ID. Define each transition's trigger, evidence, destination and any
 wait/resume, correction or escalation rules; a diagram alone is insufficient.
-Arrow labels are not executable guards. Soma ADP stores this document as
+Arrow labels are not executable guards. Soma stores this document as
 task data and does not parse or enforce its graph. Human waits use existing
 question/review/approval mechanisms, and `done` still requires accepted normal
 task completion. See [Mermaid state diagrams](https://mermaid.js.org/syntax/stateDiagram.html).
@@ -266,7 +266,7 @@ and verification. Operate on the case's primary task throughout:
    existing case and current versions, then completes the same task normally.
    Monitoring may create a new case for a new incident.
 
-Routing belongs in these instructions. Soma ADP does not require a pipeline or
+Routing belongs in these instructions. Soma does not require a pipeline or
 preconfigured phase graph to execute them.
 
 ## Read And Search
@@ -439,7 +439,7 @@ Roles:
 - `work`: an issue/run that changed the case
 - `reference`: related issue context
 
-Agent run writes auto-link the run's issue when Soma ADP can resolve it from
+Agent run writes auto-link the run's issue when Soma can resolve it from
 the run JWT or `X-Paperclip-Run-Id`. Creation/upsert writes use `origin`; later
 document, patch, and attachment writes use `work` when no link already exists.
 You do not need to manually link the current issue before writing the case.
@@ -501,7 +501,7 @@ Content-Type: application/json
 {
   "caseType": "blog_post",
   "key": "soma-cases-launch",
-  "title": "Introducing Soma ADP Cases",
+  "title": "Introducing Soma Cases",
   "summary": "Blog post explaining the cases surface for agent outputs.",
   "status": "in_progress",
   "fields": {
@@ -522,7 +522,7 @@ Start drafting on the case's first task and seed its body document:
   "toAgentId": "<writer-agent-uuid>",
   "phase": "draft",
   "instructions": "Finish the draft on this same task, then hand it to editorial review.",
-  "initialDocuments": [{"key":"body","title":"Introducing Soma ADP Cases","body":"# Introducing Soma ADP Cases\n\n..."}]
+  "initialDocuments": [{"key":"body","title":"Introducing Soma Cases","body":"# Introducing Soma Cases\n\n..."}]
 }
 ```
 
@@ -538,7 +538,7 @@ Content-Type: application/json
 {
   "caseType": "image_assets",
   "key": "soma-cases-launch:image-assets",
-  "title": "Image assets for Introducing Soma ADP Cases",
+  "title": "Image assets for Introducing Soma Cases",
   "parentCaseId": "parent-case-uuid",
   "status": "in_progress",
   "fields": {

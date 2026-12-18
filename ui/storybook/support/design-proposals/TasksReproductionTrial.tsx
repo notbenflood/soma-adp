@@ -31,7 +31,7 @@ function TrialContent() {
       items, companyId: selectedCompanyId, userId, viewStorageKey: viewKey,
     });
   const emptyState = companyItems.length === 0
-    ? <EmptyState icon={ListChecks} message="No tasks in this organization" description="This preview has task fixtures for Paperclip Storybook." />
+    ? <EmptyState icon={ListChecks} message="No tasks in this organization" description="This preview has task fixtures for Soma Storybook." />
     : <EmptyState icon={SearchX} message="No tasks match this view" description="Try another search or clear your filters." action="Clear filters" hideActionIcon onAction={clear} />;
 
   return <TruncatedTextMarqueeProvider>

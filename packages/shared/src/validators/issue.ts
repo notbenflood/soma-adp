@@ -1613,6 +1613,38 @@ export const requestConfirmationSecretProposalPayloadSchema = z.object({
   expiresAt: z.string().datetime({ offset: true }),
 });
 
+const projectTaskPromotionSchema = z.object({
+  action: z.literal("promote"),
+  issueId: z.uuid(),
+  expectedParentId: z.uuid(),
+  projectId: z.uuid(),
+}).strict();
+
+const projectTaskDraftSchema = z.object({
+  action: z.literal("create"),
+  projectId: z.uuid(),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().min(1).max(1000).nullable().default(null),
+}).strict();
+
+export const proposeProjectTaskChangesSchema = z.object({
+  requestId: z.uuid(),
+  changes: z.array(z.discriminatedUnion("action", [projectTaskPromotionSchema, projectTaskDraftSchema])).min(1).max(10),
+}).strict().refine(({ changes }) => {
+  const promotions = changes.flatMap((change) => change.action === "promote" ? [change.issueId.toLowerCase()] : []);
+  return new Set(promotions).size === promotions.length;
+}, { message: "A task can appear only once in a promotion batch", path: ["changes"] });
+
+export const projectTaskChangeProposalSchema = z.object({
+  version: z.literal(1),
+  requestHash: z.string().regex(/^[a-f0-9]{64}$/),
+  expiresAt: z.iso.datetime(),
+  changes: z.array(z.discriminatedUnion("action", [
+    projectTaskPromotionSchema.extend({ taskRevision: z.string(), projectName: z.string(), projectRevision: z.string() }),
+    projectTaskDraftSchema.extend({ projectName: z.string(), projectRevision: z.string() }),
+  ])).min(1).max(10),
+}).strict();
+
 export const requestConfirmationPayloadSchema = z.object({
   version: z.literal(1),
   prompt: z.string().trim().min(1).max(1000),
@@ -1633,6 +1665,7 @@ export const requestConfirmationPayloadSchema = z.object({
   target: requestConfirmationTargetSchema.nullable().optional(),
   toolAction: requestConfirmationToolActionPayloadSchema.optional(),
   secretProposal: requestConfirmationSecretProposalPayloadSchema.optional(),
+  projectTaskChanges: projectTaskChangeProposalSchema.optional(),
 });
 
 export const requestCheckboxConfirmationOptionSchema = z.object({
@@ -1798,6 +1831,7 @@ export const requestConfirmationResultSchema = z.object({
   resumeFailure: requestConfirmationResumeFailureSchema.nullable().optional(),
   toolAction: requestConfirmationToolActionResultSchema.optional(),
   secretProposal: requestConfirmationSecretProposalResultSchema.optional(),
+  projectTaskChangeIssueIds: z.array(z.uuid()).min(1).max(10).optional(),
 });
 
 export const requestCheckboxConfirmationResultSchema =

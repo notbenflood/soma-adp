@@ -25,7 +25,7 @@ Agent access: [companion](../agent-access-map/navigation-preferences.md).
 
 ### `sidebar-deep-links`
 
-Use starred/recent/sidebar links and direct company-prefixed URLs. On mobile, open the top-left sidebar from a task or agent page. Settings in the footer opens the settings list. Each setting returns to that list, and the list returns to the main sidebar at the page you left. Swipe the section links on an agent page to reach that agent’s settings and audit pages.
+Use starred/recent/sidebar links and direct company-prefixed URLs. On desktop, use the sidebar footer for Account, New task, Artifacts, Audit, Routines, and Settings. On mobile, open the top-left sidebar from a task or agent page. Settings in the footer opens the settings list. Each setting returns to that list, and the list returns to the main sidebar at the page you left. Swipe the section links on an agent page to reach that agent’s settings and audit pages.
 
 ### `profile-announcements`
 
@@ -33,9 +33,9 @@ Use Settings → Profile, `/u/:userSlug`, and the announcement well when a publi
 
 ### `palette-shortcuts`
 
-On mobile, use the sidebar footer for **New task**, **Search**, and **Inbox**. Press Cmd/Ctrl+K to open the command palette. `/` focuses the current page search or opens quick search; `?` opens shortcut help. Outside an input or modal, `c` starts New task and `g` then `i` opens Inbox. In the palette, use **Search all** or Cmd/Ctrl+Enter for the full results page.
+On mobile, use the sidebar footer for **New task**, **Search**, **Inbox**, and **Usage**. Usage opens Costs directly. Press Cmd/Ctrl+K to open the command palette. `/` focuses the current page search or opens quick search; `?` opens shortcut help. Outside an input or modal, `c` starts New task and `g` then `i` opens Inbox. In the palette, use **Search all** or Cmd/Ctrl+Enter for the full results page.
 
-## Driving it with Playwright and the Paperclip CLI
+## Driving it with Playwright and the Soma CLI
 
 Preconditions: follow the [baseline](./README.md#before-driving-a-journey). Use two test users and companies; record the selected UI shell and any client-local preference storage.
 
@@ -94,7 +94,8 @@ Sources: Source: [NotFound.tsx](../../ui/src/pages/NotFound.tsx), [App.tsx](../.
 
 ### Recent task refresh performance
 
-Saved recent tasks render immediately. One summary batch refreshes at most five
+Saved visible recent tasks render immediately. Recent Tasks omits Up Next while
+retaining those entries for status refresh and redisplay. One summary batch refreshes at most five
 IDs per company/account without passive full-detail or workspace inspection.
 Successful omissions remove unavailable entries; failed reads preserve history.
 Verify rename, inbox archive, pause/restart, reload, cross-tab updates and account
@@ -102,8 +103,8 @@ switches. Inbox archive does not remove the task from recent history.
 
 ### Optional project/task navigation
 
-The `companyNavigation` plugin slot replaces primary navigation across native task/project routes. The bundled project/task tree uses company/user-scoped preferences, stored project order and native task menus. With it enabled, Projects and organization management are Settings tabs; Work → Audit opens Dashboard first. The accordion + launches the native Create Project dialog. Disable, missing module, ambiguity or render failure restores stock navigation.
+The `companyNavigation` plugin slot replaces primary navigation across native task/project routes. The bundled project/task tree uses company/user-scoped preferences, stored project order and native task menus. With it enabled, Projects and organization management are Settings tabs; Audit in the desktop footer opens Dashboard first. The accordion + launches the native Create Project dialog. Disable, missing module, ambiguity or render failure restores stock navigation.
 
-Verify loading totals remain unknown until the full access-checked paginated feed completes and that archived tasks do not contribute to project or sidebar totals. Check independent lifecycle, execution, and attention signals, collapsed projects, company switches with dialogs open, stale connections, and native action errors. Drag projects in the desktop sidebar and verify the new order survives reload and rename. Verify task menus offer Archive for active inbox tasks and Restore to inbox for archived ones. Open Status, Move to project, and Move under task by pointer and keyboard and verify each flyout extends outside the menu. Task actions omit manual hiding, and the tree excludes internal hidden rows. Verify a 10,000-task fixture with bounded mounted rows.
+Verify the project tree omits Up Next and archived tasks from displayed rows and any totals derived from them. Opening an Up Next task directly does not select a sidebar row or expand its project. Child tasks remain in parent detail, including when a parent is Up Next. Verify status changes in both sidebar modes, including at phone drawer widths. Check independent lifecycle, execution, and attention signals, collapsed projects, company switches with dialogs open, stale connections, and native action errors. Drag projects in the desktop sidebar and verify the new order survives reload and rename. Verify task menus offer Archive for active inbox tasks and Restore to inbox for archived ones. Open Status, Move to project, and Move under task by pointer and keyboard and verify each flyout extends outside the menu. Task actions omit manual hiding, and the tree excludes internal hidden rows. Verify a 10,000-task fixture with bounded mounted rows.
 
 Sources: [plugin tree](../../packages/plugins/plugin-superclip/src/ui/project-task-navigation.tsx), [host bridge](../../ui/src/plugins/task-navigation.tsx), [native action owner](../../ui/src/lib/task-tree-actions.ts), [tree regression fixtures](../../ui/src/lib/project-task-tree.test.ts).

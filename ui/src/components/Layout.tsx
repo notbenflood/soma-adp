@@ -1,5 +1,5 @@
 import { MobileSidebar } from "./MobileSidebar";
-import { ChevronDown, Inbox, Plus, Search } from "lucide-react";
+import { ChevronDown, Inbox, Search } from "lucide-react";
 import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { isNewTaskRoute } from "@/lib/mobile-launch";
@@ -37,6 +37,8 @@ import { SidebarShell } from "./SidebarShell";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { ContextualSidebarFrame } from "./ContextualSidebarFrame";
 import { SidebarAccountMenu } from "./SidebarAccountMenu";
+import { DesktopSidebarShortcuts } from "./DesktopSidebarShortcuts";
+import { sidebarShortcuts } from "@/lib/sidebar-shortcuts";
 import { useDialogActions } from "../context/DialogContext";
 import { usePanel } from "../context/PanelContext";
 import { syncThemeColor } from "../context/ThemeContext";
@@ -133,6 +135,8 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
     && `/${companyPathSegments.join("/").toLowerCase()}` === MOBILE_SETTINGS_PATH;
   const showMobileSidebar = isMobile && !isCompanySettingsRoute;
   const isTaskDetailRoute = shellRoute.isTaskDetail;
+  const showTaskWorkspaceHeader = !isMobile && isTaskDetailRoute && companyPathSegments[0]?.toLowerCase() === "issues";
+  const [taskWorkspaceHeader, setTaskWorkspaceHeader] = useState<HTMLDivElement | null>(null);
   const { enabled: agentChatEnabled } = useAgentChatEnabled();
   const isAgentChatRoute = agentChatEnabled && companyPathSegments[0]?.toLowerCase() === "chats";
   // Chat keeps its header beside the agent sidebar, including before an agent is selected.
@@ -638,13 +642,13 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                       variant="ghost"
                       size="icon"
                       className="size-11 shrink-0 text-muted-foreground"
-                      aria-label="New task"
+                      aria-label={sidebarShortcuts.newTask.label}
                       onClick={() => {
                         setSidebarOpen(false);
                         openNewIssue();
                       }}
                     >
-                      <Plus className="size-5" aria-hidden="true" />
+                      <sidebarShortcuts.newTask.icon className="size-5" aria-hidden="true" />
                     </Button>
                     <Button
                       type="button"
@@ -703,6 +707,8 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                 deploymentMode={health?.deploymentMode}
                 showLocalAppUpdates={health?.deploymentExposure === "private"}
                 forceExpanded={replacesPrimarySidebar}
+                desktopActions={<DesktopSidebarShortcuts projectNavigation={Boolean(companyNavigationSlot)} />}
+                settingsActive={isCompanySettingsRoute}
               />
             </>}
           </SidebarShell>
@@ -752,11 +758,17 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                 {secondarySidebar}
               </SecondarySidebar>
             ) : null}
-            <div className={cn(!isMobile && useStreamlinedTaskDetailShell ? "flex min-w-0 flex-1 flex-col" : "contents")}>
+            <div className={cn(
+              !isMobile && useStreamlinedTaskDetailShell ? "flex min-w-0 flex-1 flex-col" : "contents",
+              showTaskWorkspaceHeader && "@container/task-header",
+            )}>
               {!isMobile && useStreamlinedTaskDetailShell ? (
                 <>
                   <StandaloneBrowserControls mobile={false} />
-                  <BreadcrumbBar taskDetailLayout />
+                  {showTaskWorkspaceHeader ? (
+                    <div ref={setTaskWorkspaceHeader} data-slot="desktop-task-header"
+                      className="flex h-(--side-panel-header-height) min-w-0 shrink-0 items-center gap-1 border-b border-border px-1 @sm/task-header:gap-2 @sm/task-header:px-2 @xl/task-header:px-6" />
+                  ) : <BreadcrumbBar taskDetailLayout />}
                 </>
               ) : null}
               <main
@@ -785,7 +797,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                 />
               ) : (
                 <RouteErrorBoundary>
-                  <Outlet />
+                  <Outlet context={showTaskWorkspaceHeader ? { taskWorkspaceHeader } : null} />
                 </RouteErrorBoundary>
               )}
               </main>

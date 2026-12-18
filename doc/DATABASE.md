@@ -47,6 +47,38 @@ task or changing presentation metadata cannot widen that set. The case handoff
 migration backfills historical project and linked-task sources conservatively
 and leaves all existing cases passive. Source identities are not grants.
 
+### Subtask project consistency
+
+Task writes and task import enforce equal project IDs on both ends of each
+parent edge, including two NULLs. Existing mismatches remain readable.
+There is no data migration. Operators can reconcile an individual task through
+the authorized task update API once the new project agrees with its parent and
+children and the workspace binding permits the change.
+
+To inspect historical mismatches on an authorized copy of one company's
+database, run this read-only query in `psql`. Set `company_id` to the company UUID
+and `after_id` to `00000000-0000-0000-0000-000000000000` for the first page.
+The query returns at most 100 mismatched edges. Use the last `child_id` as
+`after_id` until the page is empty. The statement timeout bounds scans even
+when matches are sparse.
+
+```sql
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '5s';
+SELECT child.id AS child_id, child.identifier AS task,
+       parent.id AS parent_id, parent.identifier AS parent_task,
+       child.project_id AS child_project_id, parent.project_id AS parent_project_id
+FROM issues AS child
+JOIN issues AS parent
+  ON parent.id = child.parent_id AND parent.company_id = child.company_id
+WHERE child.company_id = :'company_id'::uuid
+  AND child.id > :'after_id'::uuid
+  AND child.project_id IS DISTINCT FROM parent.project_id
+ORDER BY child.id
+LIMIT 100;
+COMMIT;
+```
+
 ### Task query performance
 
 Run-context lookups use expression indexes for both `context_snapshot.issueId`

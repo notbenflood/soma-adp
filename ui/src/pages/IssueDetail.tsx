@@ -22,6 +22,7 @@ import { ExecutionBlockerNotice } from "../components/ExecutionBlockerNotice";
 import type { TaskComposerPause } from "../components/task-chat/TaskChatPausedTakeover";
 import { TaskDetailTasksPanel } from "@/components/task-detail/TaskDetailTasksPanel";
 import { TaskThreadActions } from "@/components/task-detail/TaskThreadActions";
+import { DesktopTaskHeaderDetails } from "@/components/BreadcrumbBar";
 import { TaskWorkspace } from "@/components/task-detail/TaskWorkspace";
 import { EmailThreadProvider } from "../components/EmailMessageCard";
 import { EmailTaskActivity } from "../components/EmailTaskActivity";
@@ -46,6 +47,7 @@ import {
   useLocation,
   useNavigate,
   useNavigationType,
+  useOutletContext,
   useParams,
 } from "@/lib/router";
 import {
@@ -2353,7 +2355,7 @@ const IssueDetailChatTab = memo(function IssueDetailChatTab({
         if (code === "queued_comment_already_dispatching") {
           pushToast({
             title: "Message is already being sent",
-            body: "The continuation started before the discard was confirmed, so Soma ADP could not unsend it.",
+            body: "The continuation started before the discard was confirmed, so Soma could not unsend it.",
             tone: "error",
             ttlMs: 15_000,
             dedupeKey: `queued-comment-already-dispatching:${issueId}:${commentId}`,
@@ -2552,8 +2554,8 @@ const IssueDetailChatTab = memo(function IssueDetailChatTab({
                   }
                 : undefined
             }
-            stopRunLabel={grokWork ? "Stop Soma ADP work" : "Pause work"}
-            stoppingRunLabel={grokWork ? "Stopping Soma ADP work…" : "Pausing..."}
+            stopRunLabel={grokWork ? "Stop Soma work" : "Pause work"}
+            stoppingRunLabel={grokWork ? "Stopping Soma work…" : "Pausing..."}
             stopRunVariant={grokWork ? "stop" : "pause"}
             runFinalizationActions={runFinalizationActions}
             onAcceptInteraction={onAcceptInteraction}
@@ -2585,7 +2587,7 @@ const IssueDetailChatTab = memo(function IssueDetailChatTab({
               tryAgainNoLiveExecutionPathPending
             }
             footer={grokWork || stopGrokWork.error || classicQueuedDeliveryError ? <>
-              {grokWork && <p className="text-xs text-muted-foreground">Runs in Grok Bot · Usage not reported. Stop Soma ADP work revokes this session’s authority; remote execution may continue. Open the Grok Bot desktop app to inspect it.</p>}
+              {grokWork && <p className="text-xs text-muted-foreground">Runs in Grok Bot · Usage not reported. Stop Soma work revokes this session’s authority; remote execution may continue. Open the Grok Bot desktop app to inspect it.</p>}
               {stopGrokWork.error && <p role="alert" className="text-sm text-destructive">{stopGrokWork.error.message}</p>}
               {classicQueuedDeliveryError && <p role="status" className="text-sm text-destructive">{classicQueuedDeliveryError}</p>}
               {footer}
@@ -2966,12 +2968,17 @@ function IssueDetailActivityTab({
   );
 }
 
-export function IssueDetail({ tasksTab }: { tasksTab?: TaskSidePanelProps["tasksTab"] }) { return <TaskDetailSurface tasksTab={tasksTab} />; }
+export function IssueDetail({ tasksTab }: { tasksTab?: TaskSidePanelProps["tasksTab"] }) {
+  const desktopHeader = useOutletContext<{ taskWorkspaceHeader: HTMLElement | null } | null>();
+  return <TaskDetailSurface tasksTab={tasksTab} desktopHeader={desktopHeader} />;
+}
 
 /** One controller and surface for both task URLs and agent conversations. */
-export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskSidePanelProps["tasksTab"]; conversation?: {
-  agent: Agent; issue: Issue | null; ensureIssue: () => Promise<Issue>;
-} }) {
+export function TaskDetailSurface({ conversation, tasksTab, desktopHeader }: {
+  tasksTab?: TaskSidePanelProps["tasksTab"];
+  desktopHeader?: { taskWorkspaceHeader: HTMLElement | null } | null;
+  conversation?: { agent: Agent; issue: Issue | null; ensureIssue: () => Promise<Issue> };
+}) {
   const { issueId: routeIssueId, companyPrefix } = useParams<{ issueId: string; companyPrefix: string }>();
   const issueId = conversation ? conversation.issue?.id : routeIssueId;
   const [draftWorkMode, setDraftWorkMode] = useState<IssueWorkMode>("standard");
@@ -5367,18 +5374,17 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
   const navigationPaused = !!treeControlState?.activePauseHold;
   const hasChildren = rawChildIssuesData ? childIssues.length > 0 : undefined;
   const threadTask = loadedIssue ?? (!issueId ? conversation?.issue : null);
-  useEffect(() => {
-    if (isMobile || !threadTask || threadTask.companyId !== selectedCompanyId) return;
-    setBreadcrumbToolbar(
+  const threadActions = useMemo(() => {
+    if (isMobile || !threadTask || threadTask.companyId !== selectedCompanyId) return null;
+    return (
       <TaskThreadActions
         key={threadTask.id}
         task={{ ...threadTask, navigationPaused }}
         projects={orderedProjects}
         canManage={canManageTreeControl}
         hasChildren={hasChildren}
-      />,
+      />
     );
-    return () => setBreadcrumbToolbar(null);
   }, [
     canManageTreeControl,
     hasChildren,
@@ -5386,9 +5392,14 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     navigationPaused,
     orderedProjects,
     selectedCompanyId,
-    setBreadcrumbToolbar,
     threadTask,
   ]);
+  const hasDesktopHeader = Boolean(desktopHeader);
+  useEffect(() => {
+    if (hasDesktopHeader || !threadActions) return;
+    setBreadcrumbToolbar(threadActions);
+    return () => setBreadcrumbToolbar(null);
+  }, [hasDesktopHeader, setBreadcrumbToolbar, threadActions]);
 
   const isFromInbox = resolvedIssueDetailState?.issueDetailSource === "inbox";
 
@@ -7192,6 +7203,18 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
         enabled={!conversation || !!conversation.issue}
         primaryLabel={conversation ? "Chat" : "Task"}
         mobile={isMobile}
+        desktopHeader={desktopHeader ? {
+          target: desktopHeader.taskWorkspaceHeader,
+          details: (
+            <DesktopTaskHeaderDetails
+              title={breadcrumbTitle}
+              identifier={breadcrumbIdentifier}
+              status={breadcrumbStatusLeading}
+              actions={threadActions}
+              properties={{ open: panelVisible && !suppressPanelUntilPlan, onToggle: toggleTaskSidePanel }}
+            />
+          ),
+        } : undefined}
       >
         <div data-task-chat-shell="" className="flex h-full min-h-0 w-full flex-col gap-3">
           {/* Parent chain breadcrumb (redesign: rendered inside the thread viewport) */}

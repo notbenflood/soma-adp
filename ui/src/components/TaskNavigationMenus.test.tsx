@@ -42,7 +42,7 @@ function keyDown(element: Element, key: string) {
 it.each([
   ["Status", "Blocked", { status: "blocked" }],
   ["Move to project", "Another project", { projectId: "another" }],
-  ["Move under task", "Parent", { parentId: "parent", projectId: "project" }],
+  ["Move under task", "Parent", { parentId: "parent" }],
 ])("opens %s outside the scrolling task menu and applies the selection", async (label, option, update) => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -75,7 +75,8 @@ it.each([
         setValue.call(search, "PAP-19");
         search.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      expect(flyout.textContent).toContain("Cross-project task");
+      expect(flyout.textContent).toContain("No matching tasks");
+      expect(flyout.textContent).not.toContain("Cross-project task");
       await act(async () => {
         setValue.call(search, "");
         search.dispatchEvent(new Event("input", { bubbles: true }));

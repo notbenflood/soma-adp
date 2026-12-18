@@ -24,7 +24,7 @@ const companyState = vi.hoisted(() => ({
   companies: [
     {
       id: "company-1",
-      name: "Paperclip",
+      name: "Soma",
       status: "active",
       issuePrefix: "PAP",
     },
@@ -32,7 +32,7 @@ const companyState = vi.hoisted(() => ({
   selectedCompanyId: "company-1",
   selectedCompany: {
     id: "company-1",
-    name: "Paperclip",
+    name: "Soma",
     status: "active",
     issuePrefix: "PAP",
   },
@@ -752,6 +752,21 @@ describe("NewTaskDraft", () => {
     await act(async () => resolveParent({ id: "issue-1", projectId: "project-1", visibility: "private" }));
     await waitForAssertion(() => expect(submit().disabled).toBe(false));
     expect(container.querySelector('[data-testid="composer-private-chip"]')).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it("uses No project for a projectless parent and exposes no project picker for the subtask", async () => {
+    mockIssuesApi.get.mockResolvedValue({ id: "issue-1", projectId: null, title: "Projectless parent" });
+    dialogState.newIssueDefaults = { parentId: "issue-1", title: "Child task", projectId: "project-1" };
+    const { root } = renderDialog(container);
+    const submit = () => container.querySelector<HTMLButtonElement>('button[aria-label="Create sub-task"]')!;
+    await waitForAssertion(() => expect(submit().disabled).toBe(false));
+    expect(container.querySelector('[title="Inherited from parent task"]')?.textContent).toBe("No project");
+    await act(async () => submit().click());
+    await flush();
+    expect(mockIssuesApi.create).toHaveBeenCalledWith("company-1", expect.objectContaining({
+      parentId: "issue-1", projectId: null,
+    }));
     act(() => root.unmount());
   });
 

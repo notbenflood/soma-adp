@@ -28,11 +28,50 @@ import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "./ui/alert-dialog";
 
+function ProjectNameInput({
+  name,
+  saving,
+  onCommit,
+}: {
+  name: string;
+  saving: boolean;
+  onCommit: (name: string) => void | Promise<void>;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [submittedName, setSubmittedName] = useState<string | null>(null);
+  const readOnly = saving || submittedName !== null;
+  return (
+    <input
+      aria-label="Name"
+      value={draft ?? submittedName ?? name}
+      readOnly={readOnly}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={(event) => {
+        setDraft(null);
+        const nextName = event.currentTarget.value.trim();
+        if (draft === null || readOnly || !nextName || nextName === name) return;
+        const save = onCommit(nextName);
+        if (save) {
+          setSubmittedName(nextName);
+          void save.finally(() => setSubmittedName(null));
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.currentTarget.blur();
+      }}
+      className="w-full rounded border border-border bg-transparent px-2 py-1 text-sm outline-none"
+      placeholder="Project name"
+    />
+  );
+}
+
 interface ProjectPropertiesProps {
   project: Project;
   repositories?: ReactNode;
   onUpdate?: (data: Record<string, unknown>) => void;
-  onFieldUpdate?: (field: ProjectConfigFieldKey, data: Record<string, unknown>) => void;
+  onFieldUpdate?: (field: ProjectConfigFieldKey, data: Record<string, unknown>) => void | Promise<void>;
   getFieldSaveState?: (field: ProjectConfigFieldKey) => ProjectFieldSaveState;
   onArchive?: (archived: boolean) => void;
   archivePending?: boolean;
@@ -220,7 +259,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
   const [workspaceCwd, setWorkspaceCwd] = useState("");
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
 
-  const commitField = (field: ProjectConfigFieldKey, data: Record<string, unknown>) => {
+  const commitField = (field: ProjectConfigFieldKey, data: Record<string, unknown>): void => {
     if (onFieldUpdate) {
       onFieldUpdate(field, data);
       return;
@@ -428,12 +467,11 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
       <div className="space-y-1 pb-4">
         <PropertyRow label={<FieldLabel label="Name" state={fieldState("name")} />}>
           {onUpdate || onFieldUpdate ? (
-            <DraftInput
-              value={project.name}
-              onCommit={(name) => commitField("name", { name })}
-              immediate
-              className="w-full rounded border border-border bg-transparent px-2 py-1 text-sm outline-none"
-              placeholder="Project name"
+            <ProjectNameInput
+              key={project.id}
+              name={project.name}
+              saving={fieldState("name") === "saving"}
+              onCommit={(name) => onFieldUpdate ? onFieldUpdate("name", { name }) : onUpdate?.({ name })}
             />
           ) : (
             <span className="text-sm">{project.name}</span>
@@ -525,7 +563,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
             */}
             {hideHostPaths ? (
               codebase.origin === "managed_checkout" ? (
-                <div className="text-(length:--text-micro) text-muted-foreground">Paperclip-managed folder.</div>
+                <div className="text-(length:--text-micro) text-muted-foreground">Soma-managed folder.</div>
               ) : null
             ) : (
               <div className="space-y-1">
@@ -536,7 +574,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
                       {codebase.effectiveLocalFolder}
                     </div>
                     {codebase.origin === "managed_checkout" && (
-                      <div className="text-(length:--text-micro) text-muted-foreground">Paperclip-managed folder.</div>
+                      <div className="text-(length:--text-micro) text-muted-foreground">Soma-managed folder.</div>
                     )}
                   </div>
                   <div className="flex items-center gap-1">
@@ -569,7 +607,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
 
             {hasAdditionalLegacyWorkspaces && (
               <div className="text-(length:--text-micro) text-muted-foreground">
-                Additional legacy workspace records exist on this project. Paperclip is using the primary workspace as the codebase view.
+                Additional legacy workspace records exist on this project. Soma is using the primary workspace as the codebase view.
               </div>
             )}
 

@@ -221,7 +221,7 @@ function buildConnectionErrorMessage(input: {
 }): string {
   const healthUrl = buildHealthCheckUrl(input.url);
   const lines = [
-    "Could not reach the Soma ADP API.",
+    "Could not reach the Soma API.",
     "",
     `Request: ${input.method} ${input.url}`,
   ];
@@ -230,12 +230,12 @@ function buildConnectionErrorMessage(input: {
   }
   lines.push(
     "",
-    "Check that the Soma ADP server is running, the configured URL is correct, and the server is reachable from this machine.",
+    "Check that the Soma server is running, the configured URL is correct, and the server is reachable from this machine.",
     "",
     "Try:",
-    "- Start Soma ADP with `pnpm dev` from the source checkout or `soma-adp run` from the installed CLI.",
+    "- Start Soma with `pnpm dev` from the source checkout or `soma-adp run` from the installed CLI.",
     `- Verify the server is reachable with \`curl ${healthUrl}\`.`,
-    `- If Soma ADP is running elsewhere, pass \`--api-base ${input.apiBase.replace(/\/+$/, "")}\` or set \`PAPERCLIP_API_URL\`.`,
+    `- If Soma is running elsewhere, pass \`--api-base ${input.apiBase.replace(/\/+$/, "")}\` or set \`PAPERCLIP_API_URL\`.`,
   );
   return lines.join("\n");
 }

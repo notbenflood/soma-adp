@@ -1,1 +1,1 @@
-export const PRODUCT_NAME = "soma-adp";
+export const PRODUCT_NAME = "Soma";

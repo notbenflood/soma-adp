@@ -486,14 +486,14 @@ function generateReadmeFromSelection(
 
   lines.push("## Getting Started");
   lines.push("");
-  lines.push("Build Soma ADP using the [repository setup guide](https://github.com/notbenflood/soma-adp). From that checkout, run:");
+  lines.push("Build Soma using the [repository setup guide](https://github.com/notbenflood/soma-adp). From that checkout, run:");
   lines.push("");
   lines.push("```bash");
   lines.push("node cli/dist/index.js company import this-github-url-or-folder");
   lines.push("```");
   lines.push("");
   lines.push("---");
-  lines.push(`Exported from [Soma ADP](https://github.com/notbenflood/soma-adp) on ${new Date().toISOString().split("T")[0]}`);
+  lines.push(`Exported from [Soma](https://github.com/notbenflood/soma-adp) on ${new Date().toISOString().split("T")[0]}`);
   lines.push("");
 
   return lines.join("\n");

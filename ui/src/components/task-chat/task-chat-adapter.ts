@@ -11,6 +11,7 @@ import type { Agent } from "@soma-adp/shared";
 import type { IssueChatComment } from "@/lib/issue-chat-messages";
 import { resolveCommentAttribution } from "@/lib/comment-attribution";
 import { resolveIssueChatHumanAuthor } from "@/lib/issue-chat-human-author";
+import { successfulRunHandoffDisplayText } from "@/lib/successful-run-handoff";
 import type { CompanyUserProfile } from "@/lib/company-members";
 import type { TaskChatAuthorKind, TaskChatItem, TaskChatMessageItem } from "./task-chat-model";
 
@@ -134,7 +135,7 @@ export function commentsToTaskChatItems(
         isCurrentUser: humanAuthor.isCurrentUser,
       } : {}),
       agent: effectiveAgentId(comment) ? ctx.agentMap?.get(effectiveAgentId(comment)!) ?? { id: effectiveAgentId(comment)! } : undefined,
-      text: comment.body,
+      text: kind === "system" ? successfulRunHandoffDisplayText(comment.body) : comment.body,
       origin: comment.origin ?? "comment",
       sourceChannel: kind === "human" ? comment.metadata?.sourceChannel : undefined,
       timestamp: formatTaskChatCommentTimestamp(comment, kind),

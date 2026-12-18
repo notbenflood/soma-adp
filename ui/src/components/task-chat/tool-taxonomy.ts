@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/product-name";
 /**
  * Provider-neutral tool vocabulary shared by live status, transcript rows,
  * and canonical provider activity. Exact semantic tools get purpose-specific
@@ -226,7 +227,7 @@ const EXACT_ACTIONS: Record<string, ExactAction> = {
   decide_approval: { action: "update", running: "Deciding an approval", completed: "Decided an approval" },
   comment_on_approval: { action: "post", running: "Commenting on an approval", completed: "Commented on an approval" },
   schedule_wake: { action: "create", running: "Scheduling a wake-up", completed: "Scheduled a wake-up", family: "wait" },
-  generic_api_request: { action: "request", running: "Calling the Paperclip API", completed: "Called the Paperclip API" },
+  generic_api_request: { action: "request", running: "Calling the Soma API", completed: "Called the Soma API" },
 };
 
 const ACTION_PREFIXES: Record<Action, readonly string[]> = {
@@ -351,7 +352,7 @@ function defaultSummaryGroup(action: Action): ToolSummaryGroup {
 }
 
 function paperclipSummaryGroup(action: Action): ToolSummaryGroup {
-  if (action === "read" || action === "list") return group("paperclip_read", "Paperclip read", "Paperclip reads");
+  if (action === "read" || action === "list") return group("paperclip_read", "Soma read", "Soma reads");
   return group("task_operation", "task operation", "task operations");
 }
 
@@ -396,12 +397,13 @@ export function toolActivityPresentation(input: ToolActivityPresentationInput): 
       : actionCopy(action, exact ? undefined : object);
   const semanticFamily = exact?.family ?? actionFamily(action);
   const family = transport === "mcp" ? "mcp" : semanticFamily;
+  const isSomaNamespace = namespace.toLowerCase() === "paperclip";
   const sourceLabel = namespace
-    ? humanizeToolName(namespace)
+    ? (isSomaNamespace ? PRODUCT_NAME : humanizeToolName(namespace))
     : transport === "mcp"
       ? "MCP"
       : undefined;
-  const summaryGroup = namespace.toLowerCase() === "paperclip"
+  const summaryGroup = isSomaNamespace
     ? paperclipSummaryGroup(action)
     : exact?.group ?? defaultSummaryGroup(action);
 

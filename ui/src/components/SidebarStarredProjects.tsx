@@ -122,7 +122,7 @@ export function SidebarStarredProjects() {
             }}
             className={cn(
               "flex min-w-0 flex-1 items-center gap-2.5 mx-2 rounded-lg px-2 py-1.5 pointer-coarse:py-1 pr-8 text-(length:--text-compact) font-medium transition-colors",
-              !rail && "pl-6",
+              !rail && "pl-6 mobile-sidebar-project-link",
               isActive
                 ? "bg-sidebar-accent text-sidebar-accent-foreground"
                 : "text-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
@@ -172,7 +172,7 @@ export function SidebarStarredProjects() {
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    className="absolute right-3 top-1/2 h-6 w-6 -translate-y-1/2 opacity-100"
+                    className="mobile-sidebar-row-menu absolute right-3 top-1/2 h-6 w-6 -translate-y-1/2 opacity-100"
                     aria-label={`Open actions for ${project.name}`}
                   >
                     <MoreVertical className="h-3.5 w-3.5" />

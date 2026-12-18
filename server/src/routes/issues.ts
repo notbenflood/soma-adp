@@ -1,3 +1,5 @@
+import { lockIssueTree, resolveChildProjectId } from "../services/issue-hierarchy.js";
+import { assertAgentTaskCreationIsChild } from "../services/project-task-changes.js";
 import { taskInterruptionPresentation, taskInterruptionPresentations } from "../services/task-interruption-presentation.js";
 import { reconcileTaskStatus, isTaskGoalComplete, assertNoPendingTaskDecision, assertNoUnfinishedDescendants, assertTaskCompletionAllowed, hasPendingTaskCompletionFollowUp, hasPendingTaskDecision, TASK_RESULT_READY_ACTION, taskResultReadyCondition } from "../services/task-status-reconciliation.js";
 import { stopIssueTreeForOperator, issueTreeControlService as operatorTreeControlService } from "../services/issue-tree-control.js";
@@ -123,6 +125,7 @@ import {
   companySearchQuerySchema,
   createIssueAttachmentMetadataSchema,
   createIssueThreadInteractionSchema,
+  proposeProjectTaskChangesSchema,
   createIssueWorkProductSchema,
   createIssueLabelSchema,
   createAcceptedPlanDecompositionSchema,
@@ -4846,8 +4849,14 @@ export function issueRoutes(
     executionWorkspacePreference?: string | null;
     executionWorkspaceSettings?: unknown;
   }) {
+    if (input.parentId) {
+      if (input.projectId !== undefined) return input.projectId;
+      const parent = await svc.getById(input.parentId);
+      if (!parent || parent.companyId !== input.companyId) throw notFound("Parent issue not found");
+      return parent.projectId;
+    }
     if (input.projectId) return input.projectId;
-    const sourceId = input.inheritExecutionWorkspaceFromIssueId ?? input.parentId;
+    const sourceId = input.inheritExecutionWorkspaceFromIssueId;
     const source = sourceId ? await svc.getById(sourceId) : null;
     if (sourceId && (!source || source.companyId !== input.companyId)) throw notFound("Workspace inheritance issue not found");
     return source?.projectId ?? null;
@@ -5779,10 +5788,9 @@ export function issueRoutes(
     },
     runId: string | null,
   ) {
-    const reviewRestriction = await resolvePendingReviewInteractionRestriction(
-      issue,
-      interaction,
-    );
+    const reviewRestriction = interaction.payload && typeof interaction.payload === "object"
+      && "projectTaskChanges" in interaction.payload ? null
+      : await resolvePendingReviewInteractionRestriction(issue, interaction);
     const resolverPolicyRestriction = reviewRestriction?.restriction ?? null;
     if (reviewRestriction?.binding === "legacy") {
       await assertPendingReviewInteractionVerdictAllowed(
@@ -5796,6 +5804,7 @@ export function issueRoutes(
         ? (interaction.payload as {
             toolAction?: unknown;
             secretProposal?: unknown;
+            projectTaskChanges?: unknown;
           })
         : null;
     const actor = getActorInfo(req);
@@ -5814,7 +5823,7 @@ export function issueRoutes(
         governedAction:
           interaction.kind === "request_confirmation" &&
           (payload?.toolAction !== undefined ||
-            payload?.secretProposal !== undefined),
+            payload?.secretProposal !== undefined || payload?.projectTaskChanges !== undefined),
       });
     if (!decision.allowed) {
       return denyIssueThreadInteractionResolution(res, {
@@ -12332,6 +12341,7 @@ export function issueRoutes(
       const effectiveParentId = watchdogProductBugFollowUp
         ? null
         : (runDelegationParentId ?? rawCreateBody.parentId);
+      if (req.actor.type === "agent" && !watchdogProductBugFollowUp) assertAgentTaskCreationIsChild(effectiveParentId);
       let createParent: Awaited<ReturnType<typeof svc.getById>> | null = null;
       if (req.actor.type === "agent" && effectiveParentId) {
         createParent = await svc.getById(effectiveParentId);
@@ -13128,6 +13138,7 @@ export function issueRoutes(
         if (req.actor.type === "agent" && childBody.status === "inbox") {
           throw unprocessable("Agents cannot create Inbox ideas");
         }
+        const projectId = childBody.projectId === undefined ? sourceIssue.projectId : childBody.projectId;
         requestedChildren.push(childBody);
         assertNoAgentHostWorkspaceCommandMutation(
           req,
@@ -13141,7 +13152,7 @@ export function issueRoutes(
         });
         if (req.actor.type === "agent" || childBody.assigneeAgentId || childBody.assigneeUserId) {
           await assertCanAssignTasks(req, sourceIssue.companyId, {
-            projectId: childBody.projectId ?? sourceIssue.projectId ?? null,
+            projectId,
             parentIssueId: sourceIssue.id,
             assigneeAgentId: childBody.assigneeAgentId ?? null,
             assigneeUserId: childBody.assigneeUserId ?? null,
@@ -13172,7 +13183,7 @@ export function issueRoutes(
           {
             id: childIssueId,
             companyId: sourceIssue.companyId,
-            projectId: child.projectId ?? sourceIssue.projectId ?? null,
+            projectId: resolveChildProjectId(sourceIssue.projectId, child.projectId),
             executionPolicy,
           },
           actor,
@@ -13219,6 +13230,7 @@ export function issueRoutes(
       const result = await svc.decomposeAcceptedPlan(sourceIssue.id, {
         acceptedPlanRevisionId: req.body.acceptedPlanRevisionId,
         children: normalizedChildren,
+        authorizedParentProjectId: sourceIssue.projectId,
         actorAgentId: actor.agentId,
         actorUserId: actor.actorType === "user" ? actor.actorId : null,
         actorRunId: actor.runId ?? null,
@@ -13574,13 +13586,13 @@ export function issueRoutes(
 
   async function assertMcpTaskParticipation(query: IssueQueueDb, issue: { id: string; companyId: string; checkoutRunId?: string | null; executionRunId?: string | null; status: string; executionState?: { status?: string } | null }) {
     if (issue.status === "ready_for_review" || issue.executionState?.status === "pending") {
-      throw forbidden("Review decisions must be made in Paperclip", { code: "MCP_REVIEW_REQUIRED" });
+      throw forbidden("Review decisions must be made in Soma", { code: "MCP_REVIEW_REQUIRED" });
     }
     const [active] = await query.select({ id: heartbeatRuns.id }).from(heartbeatRuns).where(and(
       eq(heartbeatRuns.companyId, issue.companyId), inArray(heartbeatRuns.status, ["queued", "running", "scheduled_retry"]),
       sql`(${heartbeatRuns.id} = ${issue.checkoutRunId ?? null}::uuid or ${heartbeatRuns.id} = ${issue.executionRunId ?? null}::uuid or ${heartbeatRuns.nativeIssueId} = ${issue.id}::uuid or ${heartbeatRuns.contextSnapshot}->>'issueId' = ${issue.id})`,
     )).limit(1);
-    if (active) throw conflict("An agent currently owns execution. Wait for it to finish, or manage execution in Paperclip.", { code: "MCP_ACTIVE_EXECUTION" });
+    if (active) throw conflict("An agent currently owns execution. Wait for it to finish, or manage execution in Soma.", { code: "MCP_ACTIVE_EXECUTION" });
   }
 
   async function lockManagedWorkerTask(tx: Db, issue: { id: string; companyId: string; parentId: string | null }, req: Request) {
@@ -14218,6 +14230,12 @@ export function issueRoutes(
           reviewPolicy: existing.reviewPolicy,
         });
       }
+      const hierarchyEditRequested = updateFields.parentId !== undefined || updateFields.projectId !== undefined;
+      if (hierarchyEditRequested && (interruptRequested ||
+          (typeof updateFields.status === "string" && updateFields.status !== existing.status &&
+            isClosedIssueStatus(updateFields.status) && (existing.assigneeAgentId || updateFields.status === "cancelled")))) {
+        throw unprocessable("Save the task's project or parent change separately from stopping work.");
+      }
       const shouldCancelActiveRunForCancelledStatus =
         req.actor.source !== "mcp_oauth" && existing.status !== "cancelled" && updateFields.status === "cancelled";
       if (resumeRequested === true && !commentBody) {
@@ -14441,6 +14459,9 @@ export function issueRoutes(
         shouldResumeInProgressScheduledRetry &&
         updateFields.status === "up_next"
       ) {
+        if (hierarchyEditRequested) {
+          throw unprocessable("Save the task's project or parent change separately from resuming work.");
+        }
         cancelledScheduledRetryRunId =
           await cancelScheduledRetrySupersededByComment({
             scheduledRetryRunId: scheduledRetryForHumanComment?.runId,
@@ -14871,6 +14892,7 @@ export function issueRoutes(
         if (!rootCompletionRequested && !agentResultRequested && !managedBlockedRequested &&
             !operatorBlockedRequested) return updateIssueBase(tx);
         const commit = async (transaction: NonNullable<typeof tx>) => {
+          if (hierarchyEditRequested) await lockIssueTree(transaction, existing.companyId);
           const locked = await svc.getByIdForUpdate(id, transaction);
           const taskDb = transaction as Db;
           const lockedManagedParent = managedParent && locked ? await getManagedTaskParent(taskDb, locked) : null;
@@ -15103,6 +15125,9 @@ export function issueRoutes(
       let reopenedWorkspace: Pick<ExecutionWorkspace, "id"> | null = null;
       let reopenedGeneration: number | null = null;
       if (closedExecutionWorkspace && (commentBody || isAgentWorkUpdate)) {
+        if (hierarchyEditRequested) {
+          throw unprocessable("Save the task's project or parent change separately from reopening its workspace.");
+        }
         const reopenOutcome =
           await reopenClosedIssueExecutionWorkspaceOrRespond(
             req,
@@ -15159,6 +15184,7 @@ export function issueRoutes(
       try {
         if (shouldUseTransactionalIssueUpdate) {
           issue = await db.transaction(async (tx) => {
+            if (hierarchyEditRequested) await lockIssueTree(tx, existing.companyId);
             if ((agentResultRequested || managedParent) && existing.parentId) {
               await tx.select({ id: issueRows.id }).from(issueRows).where(and(
                 eq(issueRows.companyId, existing.companyId), eq(issueRows.id, existing.parentId),
@@ -17335,6 +17361,20 @@ export function issueRoutes(
   });
 
   router.post(
+    "/issues/:id/project-task-changes",
+    validate(proposeProjectTaskChangesSchema),
+    async (req, res) => {
+      const issue = await getAccessibleResource(req, res, svc.getById(req.params.id as string), "Issue not found");
+      if (!issue) return;
+      if (req.actor.type !== "agent") throw forbidden("Only the CEO agent can propose project task changes");
+      if (await assertLowTrustControlPlaneDenied(req, res, issue.companyId, issue)) return;
+      if (!(await assertIssueThreadInteractionContainmentAllowed(req, res, issue))) return;
+      const interaction = await issueThreadInteractionService(db).proposeProjectTaskChanges(issue, req.body, req.actor);
+      res.status(201).json(interaction);
+    },
+  );
+
+  router.post(
     "/issues/:id/interactions",
     validate(createIssueThreadInteractionSchema),
     async (req, res) => {
@@ -17558,6 +17598,21 @@ export function issueRoutes(
         throw unprocessable(
           "Connection intents must be resolved through the connection intent endpoints",
         );
+      }
+      if (current.kind === "request_confirmation" && current.payload.projectTaskChanges) {
+        if (req.body.rememberAction || req.body.selectedOptionIds || req.body.selectedClientKeys) {
+          throw unprocessable("Approve the entire saved batch with one native decision");
+        }
+        if (req.actor.type !== "board" || !req.actor.userId
+          || (req.actor.source !== "session" && req.actor.source !== "cloud_tenant")) {
+          throw forbidden("Approve this exact project task change from the native task card");
+        }
+        const { interaction } = await interactionSvc.acceptInteraction(issue, interactionId, req.body, {
+          userId: req.actor.userId, nativeProjectDecisionSource: req.actor.source,
+          resolverPolicyRestriction: resolutionAuthorization.resolverPolicyRestriction,
+        });
+        res.json(interaction);
+        return;
       }
       const suggestedTaskEffectsAuthorized =
         current.kind === "suggest_tasks"

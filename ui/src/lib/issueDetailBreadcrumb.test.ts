@@ -78,7 +78,7 @@ describe("issueDetailBreadcrumb", () => {
         goalId: null,
         goalIds: [],
         goals: [],
-        name: "Paperclip App",
+        name: "Soma App",
         description: null,
         status: "in_progress",
         leadAgentId: null,
@@ -182,7 +182,7 @@ describe("issueDetailBreadcrumb", () => {
       status: "up_next",
       priority: "medium",
       projectId: "project-1",
-      projectName: "Paperclip App",
+      projectName: "Soma App",
       originKind: "manual",
       originId: null,
     });
@@ -209,7 +209,7 @@ describe("issueDetailBreadcrumb", () => {
       status: "up_next",
       priority: "medium",
       projectId: "project-1",
-      projectName: "Paperclip App",
+      projectName: "Soma App",
       originKind: "manual",
       originId: null,
     });

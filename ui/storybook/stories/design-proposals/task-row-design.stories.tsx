@@ -32,7 +32,7 @@ function ReviewFrame({ title, detail, children, wide = false }: { title: string;
       <output hidden data-testid="task-row-design-route">{location.pathname}</output>
       <div className={`mx-auto flex flex-col gap-8 ${wide ? "max-w-none" : "max-w-6xl"}`}>
         <header className="flex flex-col gap-3">
-          <p className="text-xs font-normal text-muted-foreground">Paperclip · Design system · Proposed</p>
+          <p className="text-xs font-normal text-muted-foreground">Soma · Design system · Proposed</p>
           <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
           <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">{detail}</p>
         </header>

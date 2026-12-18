@@ -42,7 +42,7 @@ Inspect `native.controller.<phase>` for backend construction, assigned-tool
 discovery and post-turn cleanup. Compare those intervals with the actual model
 turn; do not count a nested discovery interval twice.
 
-## Driving it with Playwright and the Paperclip CLI
+## Driving it with Playwright and the Soma CLI
 
 Preconditions: follow the [baseline](./README.md#before-driving-a-journey). Record adapter, model, account, native/legacy runtime, and environment. Capabilities vary; one harness result is not a matrix-wide qualification.
 
@@ -71,7 +71,7 @@ own login keys must remain unavailable. Verify the same delivery without an
 agent identity. Shell-policy metadata must contain names rather than values.
 
 Choose Codex as the harness; the UI displays its name/icon for both runners.
-Advanced identifies the automatic default and offers Paperclip Runner or Legacy.
+Advanced identifies the automatic default and offers Soma Runner or Legacy.
 New Codex agents default to the native runner on supported macOS or GNU/Linux
 targets; the [shared selection contract](../../packages/shared/src/agent-runner.ts)
 and [runtime prerequisites](../../packages/paperclip-runner/README.md) define the
@@ -81,7 +81,7 @@ qualification also affect availability.
 
 Choose OpenCode with the native-runner experimental flag off on a qualified
 macOS or GNU/Linux x64 target. Linux ARM64 must retain Legacy because its pinned
-OpenCode runtime is not qualified. Advanced should show Paperclip Runner as the
+OpenCode runtime is not qualified. Advanced should show Soma Runner as the
 automatic default on qualified targets. Save an inactive draft without a model,
 resume it, select an explicit `provider/model`,
 test, finish setup, and reload. Verify the saved provider is `opencode`. Repeat
@@ -100,7 +100,7 @@ thinking supports `off`, `low`, `high`, `max`; legacy aliases must give remediat
 and returning to Legacy must reject settings it cannot honor.
 On a fresh forced-Kubernetes instance without an environment row, inspect discovery
 and create with automatic selection. Both must retain Legacy without provisioning;
-an explicit Paperclip request must give target-qualification guidance. Begin the
+an explicit Soma request must give target-qualification guidance. Begin the
 ordinary task to exercise the existing lazy environment path. This live journey
 remains separate from the resolver's source controls.
 
@@ -175,7 +175,7 @@ revised-source live onboarding and follow-up proof.
 
 ## Gotchas
 
-For [shared Codex home mode](../../doc/DEVELOPING.md#paperclip-runner-adapter-conversion),
+For [shared Codex home mode](../../doc/DEVELOPING.md#soma-runner-adapter-conversion),
 start a local task with an approved MCP tool and follow up after Runner exits.
 Verify the same provider thread with a fresh process. Revoke the tool grant and
 verify the next turn cannot call the tool. The [Runner regression suite](../../packages/paperclip-runner/src/live/runnerd-codex-transport.test.ts)

@@ -5,7 +5,7 @@ const manifest: PaperclipPluginManifestV1 = {
   apiVersion: 1,
   version: "0.1.0",
   displayName: "Plugin Orchestration Smoke Example",
-  description: "First-party smoke plugin that exercises Paperclip orchestration-grade plugin APIs.",
+  description: "First-party smoke plugin that exercises Soma orchestration-grade plugin APIs.",
   author: "Paperclip",
   categories: ["automation", "ui"],
   capabilities: [

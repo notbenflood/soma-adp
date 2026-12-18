@@ -75,10 +75,9 @@ Review: `baseline`.
 API: `present` — representative operation IDs:
 
 - `POST /api/companies/{companyId}/projects`.
-- `POST /api/companies/{companyId}/issues`.
+- `POST /api/issues/{id}/project-task-changes`.
 
-Agent access: `available` — Native list_projects/create_project/create_task; project MCP
-tools; REST.
+Agent access: `restricted` — Project discovery and creation use native tools, project MCP, or REST. Project-level task changes require the current CEO and the initiating human's native decision. See [task creation](tasks.md#propose-project-task-changes).
 
 Policy: Conversation discovery/creation requires a board user and the Agent Chat gate;
 task access follows task visibility.
