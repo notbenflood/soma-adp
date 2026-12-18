@@ -1,3 +1,4 @@
+import { lockIssueNumberingCompany } from "./issue-numbering.js";
 import { assertAgentTaskCreationIsChild } from "./project-task-changes.js";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -358,6 +359,8 @@ export function caseHandoffService(db: Db) {
           if (!issue) throw notFound("Task not found");
           return result(prior, issue, actor, true);
         }
+        // This handoff may create a primary task. Lock numbering before the source task.
+        if (input.to !== "done" && !input.bindIssueId) await lockIssueNumberingCompany(transaction, companyId);
         await options.beforeAccept?.(tx);
         let source: typeof heartbeatRuns.$inferSelect | null = null;
         let sourceIssue: IssueRow | null = null;

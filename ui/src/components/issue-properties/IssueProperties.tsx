@@ -1577,6 +1577,16 @@ export function IssueProperties({
     <span className="text-sm text-muted-foreground">Unassigned</span>
   );
 
+  const currentParentIssue = useMemo(() => {
+    if (!issue.parentId) return null;
+    return allIssues?.find((candidate) => candidate.id === issue.parentId) ?? null;
+  }, [allIssues, issue.parentId]);
+  const parentAncestor = issue.ancestors?.find((ancestor) => ancestor.id === issue.parentId);
+  const parentProjectId = parentAncestor && !isLockedIssueStub(parentAncestor)
+    ? parentAncestor.projectId : currentParentIssue?.projectId;
+  const allowedProjectOptions = issue.parentId
+    ? (parentProjectId === undefined || parentProjectId === issue.projectId ? [] : [parentProjectId ?? ""])
+    : null;
   const projectTrigger = issue.projectId ? (
     <>
       <ProjectTile
@@ -1604,7 +1614,9 @@ export function IssueProperties({
     recentProjectIds,
   );
 
-  const projectContent = (
+  const projectContent = allowedProjectOptions?.length === 0 ? (
+    <p className="px-2 py-1.5 text-xs text-muted-foreground">This subtask uses its parent’s project.</p>
+  ) : (
     <>
       <input
         className="w-full px-2 py-1.5 text-xs bg-transparent outline-none border-b border-border mb-1 placeholder:text-muted-foreground/50"
@@ -1616,6 +1628,7 @@ export function IssueProperties({
       <div className="max-h-48 overflow-y-auto overscroll-contain">
         {projectPickerOptions
           .filter((option) => {
+            if (allowedProjectOptions && !allowedProjectOptions.includes(option.id)) return false;
             if (!projectSearch.trim()) return true;
             const q = projectSearch.toLowerCase();
             return option.name.toLowerCase().includes(q);
@@ -1717,11 +1730,6 @@ export function IssueProperties({
     }
     return descendants;
   }, [allIssues, issue.id]);
-  const currentParentIssue = useMemo(() => {
-    if (!issue.parentId) return null;
-    return allIssues?.find((candidate) => candidate.id === issue.parentId) ?? null;
-  }, [allIssues, issue.parentId]);
-  const parentAncestor = issue.ancestors?.find((ancestor) => ancestor.id === issue.parentId);
   const parentIdentifier = parentAncestor?.identifier ?? currentParentIssue?.identifier;
   const parentTitle = parentAncestor?.title ?? currentParentIssue?.title ?? issue.parentId?.slice(0, 8);
   const parentTrigger = issue.parentId ? (
@@ -1744,7 +1752,7 @@ export function IssueProperties({
   // cap never enters the client list. A server query with `q` still finds it.
   const parentSourceIssues = parentSearchActive ? searchedParentIssues : allIssues;
   const parentOptions = (parentSourceIssues ?? [])
-    .filter((candidate) => candidate.id !== issue.id)
+    .filter((candidate) => candidate.id !== issue.id && candidate.projectId === issue.projectId)
     .filter((candidate) => !descendantIssueIds.has(candidate.id))
     .sort((a, b) => {
       const aLabel = `${a.identifier ?? ""} ${a.title}`.trim();

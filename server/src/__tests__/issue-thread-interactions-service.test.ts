@@ -1172,12 +1172,14 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
   it("accepts suggested tasks by creating a rooted issue tree under the current issue", async () => {
     const companyId = randomUUID();
     const goalId = randomUUID();
+    const projectId = randomUUID();
     const issueId = randomUUID();
     const assigneeAgentId = randomUUID();
     const responsibleUserId = randomUUID();
 
     await db.insert(companies).values(interactionCompanyRow(companyId));
     await instanceSettingsService(db).updateExperimental({ enableIsolatedWorkspaces: false });
+    await db.insert(projects).values({ id: projectId, companyId, name: "Suggested tasks project" });
 
     await db.insert(goals).values({
       id: goalId,
@@ -1186,11 +1188,12 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
       level: "task",
       status: "active",
     });
-    await db.insert(agents).values(activeCodexAgentRow(assigneeAgentId, companyId, "CodexCoder", "engineer"));
+    await db.insert(agents).values(activeCodexAgentRow(assigneeAgentId, companyId, "CodexCoder", "worker"));
     await db.insert(issues).values({
       id: issueId,
       companyId,
       goalId,
+      projectId,
       title: "Parent issue",
       status: "in_progress",
       priority: "medium",
@@ -1272,11 +1275,11 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
 
     const children = await issuesSvc.list(companyId, { parentId: issueId });
     expect(children).toHaveLength(1);
-    expect(children[0]?.title).toBe("Create the root follow-up");
+    expect(children[0]).toMatchObject({ title: "Create the root follow-up", projectId });
 
     const nestedChildren = await issuesSvc.list(companyId, { parentId: children[0]!.id });
     expect(nestedChildren).toHaveLength(1);
-    expect(nestedChildren[0]?.title).toBe("Create the nested follow-up");
+    expect(nestedChildren[0]).toMatchObject({ title: "Create the nested follow-up", projectId });
     expect(nestedChildren[0]?.requestDepth).toBe(4);
 
     const listed = await interactionsSvc.listForIssue(issueId);
@@ -1289,6 +1292,21 @@ describeEmbeddedPostgres("issueThreadInteractionService", () => {
 
     const childrenAfterDuplicateAccept = await issuesSvc.list(companyId, { parentId: issueId });
     expect(childrenAfterDuplicateAccept).toHaveLength(1);
+
+    const conflicting = await interactionsSvc.create({ id: issueId, companyId }, {
+      kind: "suggest_tasks",
+      continuationPolicy: "wake_assignee",
+      payload: { version: 1, tasks: [
+        { clientKey: "first", title: "Never partially saved" },
+        { clientKey: "clear", parentClientKey: "first", title: "Conflicting project clear", projectId: null },
+      ] },
+    }, { userId: "local-board" });
+    await expect(interactionsSvc.acceptSuggestedTasks(acceptIssueScope(issueId, companyId, goalId), conflicting.id, {}, {
+      userId: "local-board",
+    })).rejects.toMatchObject({ status: 422, details: { code: "issue_parent_project_mismatch" } });
+    expect(await issuesSvc.list(companyId, { parentId: issueId })).toEqual(children);
+    expect((await interactionsSvc.listForIssue(issueId)).find(item => item.id === conflicting.id)?.status).toBe("pending");
+
   });
 
   it("accepts a selected subset of suggested tasks and records the skipped drafts", async () => {

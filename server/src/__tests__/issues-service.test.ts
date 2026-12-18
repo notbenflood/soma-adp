@@ -3932,7 +3932,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
     });
   });
 
-  it("createChild targeting another project does not forward the parent project workspace", async () => {
+  it("rejects createChild in a different project before deriving workspace defaults", async () => {
     const companyId = randomUUID();
     const parentProjectId = randomUUID();
     const targetProjectId = randomUUID();
@@ -3979,17 +3979,12 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       },
     });
 
-    const { issue: child } = await svc.createChild(parentIssueId, {
-      title: "Implement the Paperclip ID connect broker",
-      status: "up_next",
-      priority: "medium",
-      projectId: targetProjectId,
+    await expect(svc.createChild(parentIssueId, {
       executionWorkspaceInheritanceMode: "strategy_only",
-    });
-
-    expect(child.parentId).toBe(parentIssueId);
-    expect(child.projectId).toBe(targetProjectId);
-    expect(child.projectWorkspaceId).toBe(targetProjectWorkspaceId);
+      projectId: targetProjectId,
+      title: "Conflicting subtask",
+    })).rejects.toMatchObject({ status: 422, details: { code: "issue_parent_project_mismatch" } });
+    expect(await db.select().from(issues).where(eq(issues.companyId, companyId))).toHaveLength(1);
   });
 
   it("clamps helper-created child requestDepth to the safe maximum", async () => {
@@ -4941,7 +4936,7 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
     expect(child.executionWorkspaceId).toBe(executionWorkspaceId);
   });
 
-  it("uses the target project's own workspaces for a cross-project child instead of inheriting the parent's", async () => {
+  it("rejects direct child creation in another project before inheriting an execution workspace", async () => {
     const companyId = randomUUID();
     const parentProjectId = randomUUID();
     const targetProjectId = randomUUID();
@@ -5000,16 +4995,178 @@ describeEmbeddedPostgres("issueService.create workspace inheritance", () => {
       executionWorkspaceSettings: { mode: "isolated_workspace" },
     });
 
-    const child = await svc.create(companyId, {
+    await expect(svc.create(companyId, {
       parentId: parentIssueId,
       projectId: targetProjectId,
-      title: "Implement the Paperclip ID connect broker",
-    });
+      title: "Conflicting subtask",
+    })).rejects.toMatchObject({ status: 422, details: { code: "issue_parent_project_mismatch" } });
+    expect(await db.select().from(issues).where(eq(issues.companyId, companyId))).toHaveLength(1);
+  });
 
-    expect(child.parentId).toBe(parentIssueId);
-    expect(child.projectId).toBe(targetProjectId);
-    expect(child.projectWorkspaceId).toBe(targetProjectWorkspaceId);
-    expect(child.executionWorkspaceId).not.toBe(executionWorkspaceId);
+  it("keeps legacy edges readable and allows repairs that leave both adjacent relationships valid", async () => {
+    const companyId = randomUUID();
+    const projectId = randomUUID();
+    await seedIssueCompany(db, companyId);
+    await seedWorkspaceProject(db, companyId, projectId);
+    const parent = await svc.create(companyId, { title: "Parent", projectId });
+    const child = await svc.create(companyId, { title: "Child", parentId: parent.id });
+    await db.update(issues).set({ projectId: null }).where(eq(issues.id, child.id));
+
+    expect(await svc.getById(child.id)).toMatchObject({ parentId: parent.id, projectId: null });
+    expect(await svc.update(child.id, { title: "Legacy child" })).toMatchObject({ title: "Legacy child", projectId: null });
+    await expect(svc.update(child.id, { projectId: null })).rejects.toMatchObject({ status: 422 });
+    expect(await svc.update(child.id, { projectId })).toMatchObject({ parentId: parent.id, projectId, identifier: child.identifier });
+  });
+
+  it("serializes project changes against concurrent child creation and reparenting", async () => {
+    const companyId = randomUUID();
+    const projectId = randomUUID();
+    await seedIssueCompany(db, companyId);
+    await seedWorkspaceProject(db, companyId, projectId);
+    const parent = await svc.create(companyId, { title: "Parent" });
+    const child = await svc.create(companyId, { title: "Unrelated task" });
+
+    const parentLocked = deferred<void>();
+    const continueMove = deferred<void>();
+    const move = db.transaction(async (tx) => {
+      const updated = await svc.update(parent.id, { projectId }, tx);
+      parentLocked.resolve();
+      await continueMove.promise;
+      return updated;
+    });
+    await parentLocked.promise;
+    const reparent = svc.update(child.id, { parentId: parent.id });
+    const create = svc.create(companyId, { title: "Concurrent child", parentId: parent.id });
+    const settled = Promise.allSettled([move, reparent, create]);
+    continueMove.resolve();
+    const [moved, rejected, created] = await settled;
+    expect(moved).toMatchObject({ status: "fulfilled", value: { projectId } });
+    expect(rejected).toMatchObject({ status: "rejected", reason: { status: 422 } });
+    expect(created).toMatchObject({ status: "fulfilled", value: { parentId: parent.id, projectId } });
+    expect(await svc.getById(child.id)).toMatchObject({ parentId: null, projectId: null });
+
+    const startedCreation = deferred<void>();
+    const releaseCreation = deferred<void>();
+    const secondParent = await svc.create(companyId, { title: "Second parent" });
+    const attach = db.transaction(async (tx) => {
+      const result = await svc.create(companyId, { parentId: secondParent.id, title: "New child" }, tx);
+      startedCreation.resolve();
+      await releaseCreation.promise;
+      return result;
+    });
+    await startedCreation.promise;
+    const attemptedMove = svc.update(secondParent.id, { projectId });
+    const creationFirst = Promise.allSettled([attach, attemptedMove]);
+    releaseCreation.resolve();
+    expect(await creationFirst).toMatchObject([
+      { status: "fulfilled", value: { parentId: secondParent.id, projectId: null } },
+      { status: "rejected", reason: { status: 422, details: { code: "issue_child_project_mismatch" } } },
+    ]);
+    expect(await svc.getById(secondParent.id)).toMatchObject({ projectId: null });
+  });
+
+  it("serializes ordinary child creation and import under the same parent without losing identifiers", async () => {
+    const companyId = randomUUID();
+    const projectId = randomUUID();
+    await seedIssueCompany(db, companyId);
+    await seedWorkspaceProject(db, companyId, projectId);
+    const parent = await svc.create(companyId, { title: "Shared parent", projectId });
+    const importedId = randomUUID();
+    const importerPid = deferred<number>();
+    const creatorPid = deferred<number>();
+    const startImport = deferred<void>();
+
+    const imported = db.transaction(async (tx) => {
+      await tx.execute(sql`set local lock_timeout = '5s'`);
+      const [owner] = await tx.select({ pid: sql<number>`pg_backend_pid()` }).from(companies)
+        .where(eq(companies.id, companyId)).for("no key update");
+      importerPid.resolve(owner!.pid);
+      await startImport.promise;
+      await issueService(tx as unknown as typeof db).importIssues(companyId, [{
+        id: importedId, ref: "imported", title: "Imported child", parentId: parent.id,
+        status: "up_next", priority: "medium", projectWorkspaceId: null, description: null,
+        assigneeAgentId: null, billingCode: null, assigneeAdapterOverrides: null,
+        executionWorkspaceSettings: null, labelIds: [], monitorNotes: null, monitorScheduledBy: null,
+      }]);
+    });
+    const created = db.transaction(async (tx) => {
+      await importerPid.promise;
+      await tx.execute(sql`set local lock_timeout = '5s'`);
+      const [worker] = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+      creatorPid.resolve(worker!.pid);
+      return svc.create(companyId, { title: "Ordinary child", parentId: parent.id }, tx);
+    });
+    const settled = Promise.allSettled([imported, created]);
+    try {
+      const [importer, creator] = await Promise.all([importerPid.promise, creatorPid.promise]);
+      // The importer already owns the company row. Resume it only after the
+      // ordinary create reaches that lock. Parent-first creates hold the
+      // parent at this point and deadlock when the importer reaches it.
+      await expect.poll(async () => {
+        const [row] = await db.execute<{ waiting: boolean }>(
+          sql`select ${importer}::int = any(pg_blocking_pids(${creator}::int)) as waiting`,
+        );
+        return row?.waiting;
+      }, { timeout: 3_000 }).toBe(true);
+    } finally {
+      startImport.resolve();
+      await settled;
+    }
+
+    const [, child] = await Promise.all([imported, created]);
+    expect(child).toMatchObject({ projectId, parentId: parent.id, identifier: `${parent.identifier}.2` });
+    const children = await db.select().from(issues).where(eq(issues.parentId, parent.id)).orderBy(asc(issues.identifier));
+    expect(children.map(({ id, identifier, projectId }) => ({ id, identifier, projectId }))).toEqual([
+      { id: importedId, identifier: `${parent.identifier}.1`, projectId },
+      { id: child.id, identifier: `${parent.identifier}.2`, projectId },
+    ]);
+    expect(await svc.getById(parent.id)).toMatchObject({ childCounter: 2 });
+  });
+
+  it("validates an import batch before inserting any task and resolves project defaults from staged parents", async () => {
+    const companyId = randomUUID();
+    const projectId = randomUUID();
+    const projectWorkspaceId = randomUUID();
+    await seedIssueCompany(db, companyId);
+    await seedWorkspaceProject(db, companyId, projectId);
+    await db.insert(projectWorkspaces).values({
+      id: projectWorkspaceId, companyId, projectId, name: "Imported project source", isPrimary: true,
+    });
+    const row = (title: string) => ({
+      id: randomUUID(), ref: title, title, status: "up_next" as const, priority: "medium" as const,
+      projectWorkspaceId: null, description: null, assigneeAgentId: null, billingCode: null,
+      assigneeAdapterOverrides: null, executionWorkspaceSettings: null, labelIds: [],
+      monitorNotes: null, monitorScheduledBy: null,
+    });
+    const parent = { ...row("Parent"), projectId };
+    const child = { ...row("Child"), parentId: parent.id };
+    const grandchild = { ...row("Grandchild"), parentId: child.id };
+    await expect(svc.importIssues(companyId, [parent, child, { ...grandchild, projectId: null }]))
+      .rejects.toMatchObject({ status: 422, details: { code: "issue_parent_project_mismatch" } });
+    expect(await db.select().from(issues).where(eq(issues.companyId, companyId))).toHaveLength(0);
+    expect((await db.select().from(companies).where(eq(companies.id, companyId)))[0]?.issueCounter).toBe(0);
+
+    await svc.importIssues(companyId, [parent, child, grandchild]);
+    expect(await svc.getById(grandchild.id)).toMatchObject({ parentId: child.id, projectId, projectWorkspaceId });
+    expect(await svc.getById(parent.id)).toMatchObject({ childCounter: 1 });
+  });
+
+  it("requires an authorized workspace change before moving a standalone task with a project-bound source", async () => {
+    const companyId = randomUUID();
+    const projectId = randomUUID();
+    const workspaceId = randomUUID();
+    await seedIssueCompany(db, companyId);
+    await seedWorkspaceProject(db, companyId, projectId);
+    await db.insert(projectWorkspaces).values({
+      id: workspaceId, companyId, projectId, name: "Project source", isPrimary: true,
+    });
+    const root = await svc.create(companyId, { title: "Standalone", projectId, projectWorkspaceId: workspaceId });
+    await expect(svc.update(root.id, { projectId: null })).rejects.toMatchObject({
+      status: 409, details: { code: "issue_project_workspace_conflict" },
+    });
+    expect(await svc.getById(root.id)).toMatchObject({ projectId, projectWorkspaceId: workspaceId });
+    expect(await svc.update(root.id, { projectId: null, projectWorkspaceId: null }))
+      .toMatchObject({ projectId: null, projectWorkspaceId: null, identifier: root.identifier });
   });
 
   it("rejects explicitly pinned isolated git worktrees without a project or reusable workspace", async () => {
@@ -6002,6 +6159,49 @@ describeEmbeddedPostgres("accepted plan decomposition", () => {
       .where(eq(issuePlanDecompositions.sourceIssueId, sourceIssueId))
       .then((rows) => rows[0] ?? null);
   }
+
+  it("rejects a conflicting project anywhere in the plan before saving a claim or a child", async () => {
+    const { companyId, sourceIssueId, acceptedPlanRevisionId } = await seedAcceptedPlanIssue();
+    const projectId = randomUUID();
+    await seedWorkspaceProject(db, companyId, projectId);
+    await db.update(issues).set({ projectId }).where(eq(issues.id, sourceIssueId));
+
+    await expect(svc.decomposeAcceptedPlan(sourceIssueId, {
+      acceptedPlanRevisionId,
+      children: [{ title: "First" }, { title: "Conflicting clear", projectId: null }],
+    })).rejects.toMatchObject({ status: 422, details: { code: "issue_parent_project_mismatch" } });
+    expect(await db.select().from(issuePlanDecompositions)).toHaveLength(0);
+    expect(await db.select().from(issues).where(eq(issues.parentId, sourceIssueId))).toHaveLength(0);
+
+    const saved = await svc.decomposeAcceptedPlan(sourceIssueId, {
+      acceptedPlanRevisionId,
+      children: [{ title: "First" }, { title: "Second", projectId }],
+    });
+    expect(saved.decomposition.status).toBe("completed");
+    expect((await db.select().from(issues).where(eq(issues.parentId, sourceIssueId))).map((row) => row.projectId))
+      .toEqual([projectId, projectId]);
+  });
+
+  it("does not move the plan's project after reserving its child batch", async () => {
+    const { companyId, sourceIssueId, acceptedPlanRevisionId } = await seedAcceptedPlanIssue();
+    const projectId = randomUUID();
+    await seedWorkspaceProject(db, companyId, projectId);
+    const [accepted] = await db.select({ id: issueThreadInteractions.id }).from(issueThreadInteractions)
+      .where(eq(issueThreadInteractions.issueId, sourceIssueId));
+    await db.insert(issuePlanDecompositions).values({
+      companyId,
+      sourceIssueId,
+      acceptedPlanRevisionId,
+      acceptedInteractionId: accepted!.id,
+      requestFingerprint: "fixture",
+      requestedChildCount: 2,
+      requestedChildren: [{ title: "First" }, { title: "Second", projectId: null }],
+    });
+    await expect(svc.update(sourceIssueId, { projectId })).rejects.toMatchObject({
+      status: 409, details: { code: "issue_project_plan_decomposition_pending" },
+    });
+    expect(await svc.getById(sourceIssueId)).toMatchObject({ projectId: null });
+  });
 
   it("reuses the same child issue set on repeat decomposition attempts for an accepted plan revision", async () => {
     const { companyId, sourceIssueId, acceptedPlanRevisionId, assigneeAgentId } = await seedAcceptedPlanIssue();

@@ -4459,6 +4459,27 @@ describe("company portability", () => {
     ]);
   }
 
+  it("rejects a bundled project mismatch before writing company data", async () => {
+    const { db } = fakeImportDb();
+    const portability = companyPortabilityService(db);
+    mockTaskHierarchyExportSources();
+    const include = { company: true, agents: false, projects: false, issues: true };
+    const exported = await portability.exportBundle("company-1", { include });
+    const child = exported.manifest.issues.find(issue => issue.slug === "pap-2")!;
+    const markdown = asTextFile(exported.files[child.path]);
+    const files = { ...exported.files, [child.path]: markdown.replace(/^---\n/, "---\nproject: another-project\n") };
+
+    await expect(portability.importBundle({
+      source: { type: "inline", rootPath: exported.rootPath, files },
+      include,
+      target: { mode: "new_company", newCompanyName: "Rejected import" },
+      agents: "all",
+      collisionStrategy: "rename",
+    }, "user-1")).rejects.toThrow(/pap-2 must use the same project as its parent pap-1/);
+    expect(companySvc.create).not.toHaveBeenCalled();
+    expect(issueSvc.importIssues).not.toHaveBeenCalled();
+  });
+
   it("carries task timestamps and parent links through export and import", async () => {
     const { db } = fakeImportDb();
     const portability = companyPortabilityService(db);

@@ -125,8 +125,9 @@ export function NativeTaskNavigationMenu({
     if (parent && (parent.companyId !== task.companyId || parent.id === task.id)) {
       throw new Error("Choose another task in this company.");
     }
+    if (parent && parent.projectId !== task.projectId) throw new Error("Choose a parent task in the same project as this task.");
     if (companyRef.current !== task.companyId) throw new Error("Company changed. Reopen this task.");
-    return issuesApi.update(task.id, { parentId: parent?.id ?? null, ...(parent ? { projectId: parent.projectId } : {}) });
+    return issuesApi.update(task.id, { parentId: parent?.id ?? null });
   }
 
   const parentQuery = parentSearch.trim().toLowerCase();
@@ -146,12 +147,12 @@ export function NativeTaskNavigationMenu({
     return excluded;
   }, [opened, parentMenuOpen, task.id, tasks]);
   const parentOptions = opened && parentMenuOpen ? tasks.filter(candidate => {
-    if (candidate.companyId !== task.companyId || unavailableParents.has(candidate.id) ||
+    if (candidate.companyId !== task.companyId || candidate.projectId !== task.projectId || unavailableParents.has(candidate.id) ||
         candidate.id === task.parentId || candidate.hiddenAt) return false;
     if (parentQuery) {
       return `${candidate.identifier ?? candidate.id} ${candidate.title}`.toLowerCase().includes(parentQuery);
     }
-    return candidate.projectId === task.projectId && !candidate.parentId && !candidate.archivedAt &&
+    return !candidate.parentId && !candidate.archivedAt &&
       !isTerminalTaskStatus(candidate.status);
   }).sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0, parentQuery ? 20 : 5) : [];
 
@@ -172,7 +173,7 @@ export function NativeTaskNavigationMenu({
           </DropdownMenuSubContent>
         </DropdownMenuSub>}
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger disabled={pending}>Move to project</DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger disabled={pending || Boolean(task.parentId)} title={task.parentId ? "Subtasks use their parent's project" : undefined}>Move to project</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuItem disabled={!task.projectId} onSelect={() => void run(() => issuesApi.update(task.id, { projectId: null }))}>No project</DropdownMenuItem>
             {projects.filter(project => !project.archivedAt).map(project => <DropdownMenuItem key={project.id} disabled={project.id === task.projectId} onSelect={() => void run(() => issuesApi.update(task.id, { projectId: project.id }))}>{project.name}</DropdownMenuItem>)}

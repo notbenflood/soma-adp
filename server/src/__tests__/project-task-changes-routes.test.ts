@@ -78,13 +78,16 @@ const support = await getEmbeddedPostgresTestSupport();
   }
 
   async function addChildren(companyId: string, projectIds: string[], count: number) {
-    const [parent] = await server.db.insert(issues).values({
-      companyId, projectId: projectIds[0], identifier: `P-${randomUUID()}`, title: "Synthetic parent", status: "up_next",
-    }).returning();
-    const children = await server.db.insert(issues).values(Array.from({ length: count }, (_, index) => ({
-      companyId, parentId: parent!.id, projectId: projectIds[index < 8 ? 0 : 1],
-      identifier: `SYN-${companyId.slice(0, 8)}-${index + 1}`, title: `Synthetic child ${index + 1}`, status: "up_next",
+    const parents = await server.db.insert(issues).values(projectIds.map(projectId => ({
+      companyId, projectId, identifier: `P-${randomUUID()}`, title: "Synthetic parent", status: "up_next",
     }))).returning();
+    const children = await server.db.insert(issues).values(Array.from({ length: count }, (_, index) => {
+      const parent = parents[index < 8 ? 0 : 1]!;
+      return {
+        companyId, parentId: parent.id, projectId: parent.projectId,
+        identifier: `SYN-${companyId.slice(0, 8)}-${index + 1}`, title: `Synthetic child ${index + 1}`, status: "up_next" as const,
+      };
+    })).returning();
     return children.map((task) => ({
       task, change: { action: "promote", issueId: task.id, expectedParentId: task.parentId!, projectId: task.projectId! },
     }));
@@ -316,6 +319,69 @@ const support = await getEmbeddedPostgresTestSupport();
     const run = await send(runPath, {}, f.board());
     expect(run.status, JSON.stringify(run.body)).toBe(202);
     expect((await f.snapshot()).issues.some((task) => task.parentId === null && task.originKind === "routine_execution")).toBe(true);
+  });
+
+  it("enforces the assigned project through board, scoped agent REST, and native Runner", async () => {
+    const f = await setup("manager", false);
+    const [otherProject] = await server.db.insert(projects).values({ companyId: f.companyId, name: "Other project" }).returning();
+    const tasks = `/api/companies/${f.companyId}/issues`;
+    const children = `${f.base}/children`;
+    const createRoot = async (title: string, projectId?: string) => {
+      const result = await send(tasks, { title, projectId }, f.board());
+      expect(result).toMatchObject({ status: 201, body: { parentId: null, projectId: projectId ?? null } });
+      return result.body.id as string;
+    };
+    const root = await createRoot("Same-project root", f.projectId);
+    const otherRoot = await createRoot("Other root", otherProject!.id);
+    const projectless = await createRoot("Projectless root");
+
+    for (const [index, projectId] of [undefined, f.projectId, f.projectId.toUpperCase()].entries()) {
+      expect(await send(tasks, { title: `Board child ${index}`, parentId: root, projectId }, f.board()))
+        .toMatchObject({ status: 201, body: { parentId: root, projectId: f.projectId } });
+    }
+    for (const [index, projectId] of [undefined, null].entries()) {
+      expect(await send(tasks, { title: `Projectless child ${index}`, parentId: projectless, projectId }, f.board()))
+        .toMatchObject({ status: 201, body: { parentId: projectless, projectId: null } });
+    }
+    const native = (key: string, projectId?: string | null) => f.authority.execute({
+      tool: "create_task", callId: key, arguments: {
+        title: `Native child ${key}`, idempotencyKey: key, ...(projectId !== undefined ? { projectId } : {}),
+      },
+    });
+    await expect(native("inherit")).resolves.toMatchObject({ task: { parentId: f.issueId } });
+    await expect(native("same", f.projectId)).resolves.toMatchObject({ task: { parentId: f.issueId } });
+    const manager = await send(children, { title: "Manager child" }, f.agent);
+    expect(manager).toMatchObject({ status: 201, body: { parentId: f.issueId, projectId: f.projectId } });
+    const path = `/api/issues/${manager.body.id}`;
+    expect(await send(path, { parentId: root }, f.board(), "PATCH")).toMatchObject({
+      status: 200, body: { id: manager.body.id, parentId: root, projectId: f.projectId },
+    });
+
+    const [foreignIssue] = await server.db.insert(issues).values({
+      companyId: f.foreignCompanyId, projectId: f.foreignProjectId, title: "Foreign parent",
+    }).returning();
+    const snapshot = async () => ({
+      issues: (await f.snapshot()).issues.sort((a, b) => a.id.localeCompare(b.id)),
+      runs: await server.db.select().from(heartbeatRuns).where(eq(heartbeatRuns.companyId, f.companyId)),
+      wakes: await server.db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.companyId, f.companyId)),
+    });
+    const state = await snapshot();
+    for (const projectId of [null, otherProject!.id]) {
+      expect(await send(tasks, { title: "Rejected board child", parentId: root, projectId }, f.board()))
+        .toMatchObject({ status: 422 });
+      expect(await send(children, { title: "Rejected agent child", projectId }, f.agent))
+        .toMatchObject({ status: 422 });
+      await expect(native(`rejected-${projectId}`, projectId)).rejects.toThrow(/parent's project/);
+    }
+    expect(await send(tasks, { title: "Rejected projectless child", parentId: projectless, projectId: f.projectId }, f.board()))
+      .toMatchObject({ status: 422 });
+    expect(await send(path, { parentId: otherRoot, projectId: otherProject!.id }, f.board(), "PATCH"))
+      .toMatchObject({ status: 422 });
+    expect(await send(path, { parentId: foreignIssue!.id }, f.board(), "PATCH")).toMatchObject({ status: 404 });
+    expect(await send(path, { projectId: null }, f.board(), "PATCH")).toMatchObject({ status: 422 });
+    expect(await send(`/api/issues/${root}`, { projectId: otherProject!.id }, f.board(), "PATCH"))
+      .toMatchObject({ status: 422, body: { details: { code: "issue_child_project_mismatch" } } });
+    expect(await snapshot()).toEqual(state);
   });
 
   it("preserves board create and move, and ordinary manager delegation", async () => {

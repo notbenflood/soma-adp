@@ -1,3 +1,5 @@
+import { lockIssueNumberingCompany } from "../issue-numbering.js";
+import { resolveChildProjectId } from "../issue-hierarchy.js";
 import { priorRecoveryApiReceipt } from "../recovery-effect-receipts.js";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "../delivery-work-notifications.js";
 import { caseHandoffService } from "../case-handoffs.js";
@@ -1396,7 +1398,8 @@ export class PaperclipRunnerToolAuthority {
     }) => {
       const parentIssueId = context.issue.conversationAgentId ? null : context.issue.id;
       assertAgentTaskCreationIsChild(parentIssueId);
-      const projectId = nullableProviderId(input.projectId) ?? (parentIssueId ? context.issue.projectId : null);
+      const requestedProjectId = input.projectId === undefined ? undefined : nullableProviderId(input.projectId);
+      const projectId = requestedProjectId === undefined ? context.issue.projectId : requestedProjectId;
       if (this.binding.museRuntime && projectId) {
         const access = await authorizationService(tx).decide({ actor: this.#privacyActor(context.run), action: "project:read",
           resource: { type: "project", companyId: this.binding.companyId, projectId } });
@@ -1410,6 +1413,7 @@ export class PaperclipRunnerToolAuthority {
         scope,
       });
       if (!decision.allowed) throw forbidden(decision.explanation);
+      resolveChildProjectId(context.issue.projectId, requestedProjectId);
       if (assigneeAgentId) await assertAssignableAgent(tx, this.binding.companyId, assigneeAgentId, { kind: "work" });
       if (assigneeUserId) await this.#assertCompanyPerson(tx, assigneeUserId);
       const project = projectId
@@ -2227,6 +2231,7 @@ export class PaperclipRunnerToolAuthority {
     return this.db.transaction(async tx => {
       if (operationId === "create_task") {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`issue-privacy-tree:${this.binding.companyId}`}, 0))`);
+        await lockIssueNumberingCompany(tx, this.binding.companyId);
       }
       return mutate(tx);
     });

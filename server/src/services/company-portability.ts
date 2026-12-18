@@ -4941,7 +4941,12 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
 
     if (include.issues) {
       const projectBySlug = new Map(manifest.projects.map((project) => [project.slug, project]));
+      const tasksBySlug = new Map(manifest.issues.filter((issue) => !issue.recurring).map((issue) => [issue.slug, issue]));
       for (const issue of manifest.issues) {
+        const parent = !issue.recurring && issue.parentSlug ? tasksBySlug.get(issue.parentSlug) : undefined;
+        if (parent && parent !== issue && issue.projectSlug !== parent.projectSlug) {
+          errors.push(`Task ${issue.slug} must use the same project as its parent ${parent.slug}.`);
+        }
         const markdown = readPortableTextFile(source.files, ensureMarkdownPath(issue.path));
         if (typeof markdown !== "string") {
           errors.push(`Missing markdown file for task ${issue.slug}: ${issue.path}`);

@@ -1,3 +1,5 @@
+import { lockIssueNumberingCompany } from "./issue-numbering.js";
+import { lockIssueTree } from "./issue-hierarchy.js";
 import {
   applyProjectTaskChanges, buildProjectTaskChangeCard, identifyProjectTaskRequester, hashProjectTaskRequest,
 } from "./project-task-changes.js";
@@ -2195,7 +2197,10 @@ export function issueThreadInteractionService(
     const result = await db.transaction(async (tx) => {
       if ("projectTaskChanges" in args.current.payload) {
         // Use the existing hierarchy lock order before locking target tasks.
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`issue-tree:${args.issue.companyId}`}, 0))`);
+        await lockIssueTree(tx, args.issue.companyId);
+        if (args.current.payload.projectTaskChanges?.changes.some(change => change.action === "create")) {
+          await lockIssueNumberingCompany(tx, args.issue.companyId);
+        }
       }
       await assertInteractionRunWriteAllowed(tx as unknown as Db, args.issue, args.actor);
       await args.mutationOptions?.beforeResolveInTransaction?.(tx);
@@ -4141,6 +4146,7 @@ export function issueThreadInteractionService(
       const createdWakeTargets: IssueWakeTarget[] = [];
 
       await db.transaction(async (tx) => {
+        await lockIssueNumberingCompany(tx, issue.companyId);
         await assertInteractionRunWriteAllowed(tx as unknown as Db, issue, actor);
         const resolvedAt = new Date();
         const [claimed] = await tx
@@ -4187,7 +4193,7 @@ export function issueThreadInteractionService(
             priority: task.priority ?? "medium",
             assigneeAgentId: task.assigneeAgentId ?? null,
             assigneeUserId: task.assigneeUserId ?? null,
-            projectId: task.projectId ?? issue.projectId,
+            projectId: task.projectId,
             goalId: task.goalId ?? issue.goalId,
             billingCode: task.billingCode ?? null,
             createdByAgentId: actor.agentId ?? null,

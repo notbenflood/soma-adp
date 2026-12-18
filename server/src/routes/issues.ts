@@ -1,3 +1,4 @@
+import { lockIssueTree, resolveChildProjectId } from "../services/issue-hierarchy.js";
 import { assertAgentTaskCreationIsChild } from "../services/project-task-changes.js";
 import { taskInterruptionPresentation, taskInterruptionPresentations } from "../services/task-interruption-presentation.js";
 import { reconcileTaskStatus, isTaskGoalComplete, assertNoPendingTaskDecision, assertNoUnfinishedDescendants, assertTaskCompletionAllowed, hasPendingTaskCompletionFollowUp, hasPendingTaskDecision, TASK_RESULT_READY_ACTION, taskResultReadyCondition } from "../services/task-status-reconciliation.js";
@@ -4848,8 +4849,14 @@ export function issueRoutes(
     executionWorkspacePreference?: string | null;
     executionWorkspaceSettings?: unknown;
   }) {
+    if (input.parentId) {
+      if (input.projectId !== undefined) return input.projectId;
+      const parent = await svc.getById(input.parentId);
+      if (!parent || parent.companyId !== input.companyId) throw notFound("Parent issue not found");
+      return parent.projectId;
+    }
     if (input.projectId) return input.projectId;
-    const sourceId = input.inheritExecutionWorkspaceFromIssueId ?? input.parentId;
+    const sourceId = input.inheritExecutionWorkspaceFromIssueId;
     const source = sourceId ? await svc.getById(sourceId) : null;
     if (sourceId && (!source || source.companyId !== input.companyId)) throw notFound("Workspace inheritance issue not found");
     return source?.projectId ?? null;
@@ -13131,6 +13138,7 @@ export function issueRoutes(
         if (req.actor.type === "agent" && childBody.status === "inbox") {
           throw unprocessable("Agents cannot create Inbox ideas");
         }
+        const projectId = childBody.projectId === undefined ? sourceIssue.projectId : childBody.projectId;
         requestedChildren.push(childBody);
         assertNoAgentHostWorkspaceCommandMutation(
           req,
@@ -13144,7 +13152,7 @@ export function issueRoutes(
         });
         if (req.actor.type === "agent" || childBody.assigneeAgentId || childBody.assigneeUserId) {
           await assertCanAssignTasks(req, sourceIssue.companyId, {
-            projectId: childBody.projectId ?? sourceIssue.projectId ?? null,
+            projectId,
             parentIssueId: sourceIssue.id,
             assigneeAgentId: childBody.assigneeAgentId ?? null,
             assigneeUserId: childBody.assigneeUserId ?? null,
@@ -13175,7 +13183,7 @@ export function issueRoutes(
           {
             id: childIssueId,
             companyId: sourceIssue.companyId,
-            projectId: child.projectId ?? sourceIssue.projectId ?? null,
+            projectId: resolveChildProjectId(sourceIssue.projectId, child.projectId),
             executionPolicy,
           },
           actor,
@@ -13222,6 +13230,7 @@ export function issueRoutes(
       const result = await svc.decomposeAcceptedPlan(sourceIssue.id, {
         acceptedPlanRevisionId: req.body.acceptedPlanRevisionId,
         children: normalizedChildren,
+        authorizedParentProjectId: sourceIssue.projectId,
         actorAgentId: actor.agentId,
         actorUserId: actor.actorType === "user" ? actor.actorId : null,
         actorRunId: actor.runId ?? null,
@@ -14221,6 +14230,12 @@ export function issueRoutes(
           reviewPolicy: existing.reviewPolicy,
         });
       }
+      const hierarchyEditRequested = updateFields.parentId !== undefined || updateFields.projectId !== undefined;
+      if (hierarchyEditRequested && (interruptRequested ||
+          (typeof updateFields.status === "string" && updateFields.status !== existing.status &&
+            isClosedIssueStatus(updateFields.status) && (existing.assigneeAgentId || updateFields.status === "cancelled")))) {
+        throw unprocessable("Save the task's project or parent change separately from stopping work.");
+      }
       const shouldCancelActiveRunForCancelledStatus =
         req.actor.source !== "mcp_oauth" && existing.status !== "cancelled" && updateFields.status === "cancelled";
       if (resumeRequested === true && !commentBody) {
@@ -14444,6 +14459,9 @@ export function issueRoutes(
         shouldResumeInProgressScheduledRetry &&
         updateFields.status === "up_next"
       ) {
+        if (hierarchyEditRequested) {
+          throw unprocessable("Save the task's project or parent change separately from resuming work.");
+        }
         cancelledScheduledRetryRunId =
           await cancelScheduledRetrySupersededByComment({
             scheduledRetryRunId: scheduledRetryForHumanComment?.runId,
@@ -14874,6 +14892,7 @@ export function issueRoutes(
         if (!rootCompletionRequested && !agentResultRequested && !managedBlockedRequested &&
             !operatorBlockedRequested) return updateIssueBase(tx);
         const commit = async (transaction: NonNullable<typeof tx>) => {
+          if (hierarchyEditRequested) await lockIssueTree(transaction, existing.companyId);
           const locked = await svc.getByIdForUpdate(id, transaction);
           const taskDb = transaction as Db;
           const lockedManagedParent = managedParent && locked ? await getManagedTaskParent(taskDb, locked) : null;
@@ -15106,6 +15125,9 @@ export function issueRoutes(
       let reopenedWorkspace: Pick<ExecutionWorkspace, "id"> | null = null;
       let reopenedGeneration: number | null = null;
       if (closedExecutionWorkspace && (commentBody || isAgentWorkUpdate)) {
+        if (hierarchyEditRequested) {
+          throw unprocessable("Save the task's project or parent change separately from reopening its workspace.");
+        }
         const reopenOutcome =
           await reopenClosedIssueExecutionWorkspaceOrRespond(
             req,
@@ -15162,6 +15184,7 @@ export function issueRoutes(
       try {
         if (shouldUseTransactionalIssueUpdate) {
           issue = await db.transaction(async (tx) => {
+            if (hierarchyEditRequested) await lockIssueTree(tx, existing.companyId);
             if ((agentResultRequested || managedParent) && existing.parentId) {
               await tx.select({ id: issueRows.id }).from(issueRows).where(and(
                 eq(issueRows.companyId, existing.companyId), eq(issueRows.id, existing.parentId),

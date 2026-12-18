@@ -125,6 +125,22 @@ const support = await getEmbeddedPostgresTestSupport();
     expect((await documentService(server.db).getIssueDocumentByKey(result.id, "plan"))?.body).toContain("Implement in the execution task");
   });
 
+  it("inherits the current task project through the chat tool and rejects an explicit clear", async () => {
+    const f = await server.fixture({ agentRole: "manager", disableWakeOnDemand: true });
+    const input = {
+      name: "create_task", apiUrl: server.apiUrl,
+      token: createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!,
+      companyId: f.companyId, issueId: f.issueId, agentId: f.agentId, conversation: false,
+    };
+    await expect(callProjectTool({ ...input, arguments: { title: "Inherited project", idempotencyKey: "inherit-project" } }))
+      .resolves.toMatchObject({ parentId: f.issueId, projectId: f.projectId });
+    const before = (await f.snapshot()).issues.length;
+    await expect(callProjectTool({ ...input, arguments: {
+      title: "Rejected clear", idempotencyKey: "clear-project", projectId: null,
+    } })).rejects.toThrow(/parent's project/);
+    expect((await f.snapshot()).issues).toHaveLength(before);
+  });
+
   it("retains low-trust quarantine when delegating from a permitted task", async () => {
     const f = await server.fixture({ agentRole: "manager", disableWakeOnDemand: true });
     const policy = { trustPreset: "low_trust_review", authorizationPolicy: { trustBoundary: { mode: "low_trust_review", companyId: f.companyId, projectIds: [f.projectId] } } };
@@ -281,7 +297,7 @@ const support = await getEmbeddedPostgresTestSupport();
           if (path.endsWith("/children") && selection.inheritExecutionWorkspaceFromIssueId) continue;
           const response = await create(path, selection);
           expect(response.status, JSON.stringify(response.body)).toBe(201);
-          expect(response.body.projectId).toBe(selection.inheritExecutionWorkspaceFromIssueId ? f.projectId : null);
+          expect(response.body.projectId).toBeNull();
           if (selection.projectWorkspaceId) {
             expect(response.body.projectWorkspaceId).toBe(selection.projectWorkspaceId);
             expect(response.body.executionWorkspaceId).toBeNull();
@@ -309,8 +325,13 @@ const support = await getEmbeddedPostgresTestSupport();
     for (const parentId of [null, f.issueId]) {
       const key = randomUUID();
       const title = `Existing private work ${randomUUID()}`;
-      const existing = await issueService(server.db).create(f.companyId, { projectId: outside.id, parentId,
+      const existing = await issueService(server.db).create(f.companyId, { projectId: parentId ? f.projectId : outside.id, parentId,
         title, description: "Private contents", assigneeAgentId: f.agentId, status: "up_next", idempotencyKey: key });
+      if (parentId) {
+        // Historical mismatches remain discoverable only to authorized callers,
+        // including when a creation key or title matches an existing record.
+        await server.db.update(issues).set({ projectId: outside.id }).where(eq(issues.id, existing.id));
+      }
       for (const allowed of [false, true]) {
         await server.db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: {
           trustBoundary: { mode: "low_trust_review", projectIds: [f.projectId, ...(allowed ? [outside.id] : [])] },

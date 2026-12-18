@@ -28,6 +28,8 @@ Agent access: [companion](../agent-access-map/tasks.md).
 
 Use New task from the global launcher, task list, or project task view. The browser’s Chat setting controls Enter in both the New task composer and replies. With **Enter to send**, Enter submits and Shift+Enter adds a new line. With **Enter adds a new line**, Enter adds a line. Cmd/Ctrl+Enter submits in either mode.
 
+A subtask displays its parent's project as fixed in the creation composer, including **No project**. Task move controls offer parents in the same project. If a project change would separate a task from any of its subtasks, Soma identifies a blocking subtask.
+
 ### `task-list`
 
 Open `/issues` or a project’s Issues view; legacy `/tasks` links redirect.

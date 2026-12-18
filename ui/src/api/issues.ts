@@ -379,7 +379,10 @@ export const issuesApi = {
   setTitle: (id: string, data: SetIssueTitle) =>
     api.put<{ id: string; title: string; titleNeedsGeneration: boolean; changed: boolean }>(`/issues/${id}/title`, data),
   create: (companyId: string, data: Record<string, unknown>) => {
-    if (typeof data.projectId !== "string" || !data.projectId.trim()) return Promise.reject(new Error("Choose a project before creating a task."));
+    const hasParent = typeof data.parentId === "string" && data.parentId.trim().length > 0;
+    if (!hasParent && (typeof data.projectId !== "string" || !data.projectId.trim())) {
+      return Promise.reject(new Error("Choose a project before creating a task."));
+    }
     return api.post<Issue>(`/companies/${companyId}/issues`, data);
   },
   update: (id: string, data: Record<string, unknown>) => {
