@@ -408,6 +408,7 @@ export function TaskChatComposer({
   onRunnerGoalReassign,
 }: TaskChatComposerProps) {
   const sendOnEnter = useChatSendOnEnter();
+  const submitLabel = creation?.submitLabel ?? "Send";
   const stopControl = useComposerStop(onStop, stopPending);
   const [localBody, setBody] = useState(() => (draftKey ? loadDraft(draftKey) : ""));
   const body = creation ? creation.value : localBody;
@@ -1373,7 +1374,7 @@ export function TaskChatComposer({
                 description: "Start fresh context here, preserving conversation history.", aliases: ["new"],
                 disabled,
               }] : [goalCommandOption]}
-              submitOnEnter={!creation && sendOnEnter}
+              submitOnEnter={sendOnEnter}
               onSubmit={() => void submit()}
               imageUploadHandler={
                 canAcceptFiles && (!creation || onImageUpload) ? uploadInlineImage : undefined
@@ -1609,7 +1610,9 @@ export function TaskChatComposer({
                       ? "Waiting for upload to finish"
                       : uploadFailed
                         ? "Remove the failed attachment to send"
-                        : creation ? `${creation.submitLabel} (⌘+Enter)` : sendOnEnter ? "Send (Enter); Shift+Enter for newline" : "Send (⌘/Ctrl+Enter)"
+                        : sendOnEnter
+                          ? `${submitLabel} (Enter); Shift+Enter for newline`
+                          : `${submitLabel} (⌘/Ctrl+Enter)`
               }
               aria-label={
                 showStop
@@ -1620,7 +1623,7 @@ export function TaskChatComposer({
                     ? queuedEdit.stale
                       ? "Queue as new message"
                       : "Save queued message"
-                    : creation?.submitLabel ?? "Send"
+                    : submitLabel
               }
               aria-busy={submitting}
               className={cn(

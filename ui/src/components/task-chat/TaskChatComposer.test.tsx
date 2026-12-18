@@ -335,6 +335,75 @@ describe("TaskChatComposer", () => {
     expect(onImageUpload).toHaveBeenCalledWith(image);
   });
 
+  it.each([true, false])("uses the Chat shortcut for task creation (sendOnEnter=%s)", async (sendOnEnter) => {
+    setChatSendOnEnter(sendOnEnter);
+    let finish!: () => void;
+    const onSubmit = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const creation = {
+      value: "",
+      onChange: vi.fn(),
+      onSubmit,
+      submitLabel: "Create task",
+      onSelectFiles: vi.fn(),
+      runSettings: null,
+      onRunSettingsChange: vi.fn(),
+    };
+    render(<TaskChatComposer creation={creation} workMode="standard" />);
+    const submitKey = sendOnEnter ? {} : { ctrlKey: true };
+    expect(sendButton().disabled).toBe(true);
+    pressKey("Enter", submitKey);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    const body = "First line\nSecond line";
+    render(<TaskChatComposer creation={{ ...creation, value: body, submitDisabled: true }} workMode="standard" />);
+    pressKey("Enter", submitKey);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    render(<TaskChatComposer creation={{ ...creation, value: body }} workMode="standard" />);
+    expect(sendButton().title).toBe(sendOnEnter
+      ? "Create task (Enter); Shift+Enter for newline"
+      : "Create task (⌘/Ctrl+Enter)");
+    pressKey("Enter", sendOnEnter ? { shiftKey: true } : {});
+    pressKey("Enter", { ...submitKey, isComposing: true });
+    expect(onSubmit).not.toHaveBeenCalled();
+    pressKey("Enter", submitKey);
+    pressKey("Enter", submitKey);
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(body, "standard", null);
+    expect(sendButton().disabled).toBe(true);
+    finish();
+    await flushAsync();
+  });
+
+  it("selects an open creation mention with Enter before allowing task submission", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    function Draft() {
+      const [value, onChange] = useState("");
+      return (
+        <TaskChatComposer
+          workMode="standard"
+          mentions={[{ id: "agent:a1", kind: "agent", name: "Clippy", agentId: "a1" }]}
+          creation={{
+            value, onChange, onSubmit, submitLabel: "Create task",
+            onSelectFiles: vi.fn(), runSettings: null, onRunSettingsChange: vi.fn(),
+          }}
+        />
+      );
+    }
+
+    render(<Draft />);
+    typeText("@Cl");
+    await placeCaretAtEnd();
+    autocompleteOption("Clippy");
+    pressKey("Enter");
+    await flushAsync();
+    const mention = `[@Clippy](${buildAgentMentionHref("a1", null)})`;
+    expect(editable().textContent).toBe(`${mention} `);
+    expect(onSubmit).not.toHaveBeenCalled();
+    pressKey("Enter");
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(`${mention} `, "standard", null);
+    await flushAsync();
+  });
+
   it("stages non-image creation paste files while images reach the editor", () => {
     const creation = {
       value: "Inspect these files",

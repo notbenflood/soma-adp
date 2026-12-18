@@ -26,7 +26,7 @@ Agent access: [companion](../agent-access-map/tasks.md).
 
 ### `new-task`
 
-Use New task from the global launcher, task list, or project task view.
+Use New task from the global launcher, task list, or project task view. The browser’s Chat setting controls Enter in both the New task composer and replies. With **Enter to send**, Enter submits and Shift+Enter adds a new line. With **Enter adds a new line**, Enter adds a line. Cmd/Ctrl+Enter submits in either mode.
 
 ### `task-list`
 

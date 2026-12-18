@@ -70,7 +70,7 @@ export function ChatSettings() {
   });
   const showPolicy = !(policy.error instanceof ApiError && [401, 403].includes(policy.error.status));
   return <SettingsPage title="Chat">
-    <SettingsChoice label="Send replies" description="The Send button and ⌘/Ctrl+Enter always send the reply."
+    <SettingsChoice label="Send replies and create tasks" description="Use Shift+Enter for a new line. Use ⌘/Ctrl+Enter to send or create in either mode."
       value={sendOnEnter ? "enter" : "shortcut"} onChange={(choice) => setChatSendOnEnter(choice === "enter")}
       options={[{ value: "enter", label: "Enter to send" }, { value: "shortcut", label: "Enter adds a new line" }]} />
     {showPolicy && (policy.data || policy.error) && <section className="space-y-3 p-4">
