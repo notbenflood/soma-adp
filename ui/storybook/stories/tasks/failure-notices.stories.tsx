@@ -12,7 +12,7 @@ const failed: TaskChatMarkerItem = {
 };
 const recovery: TaskChatMessageItem = {
   id: "no-live-path", kind: "message", author: "system",
-  text: "Paperclip retried continuation, but it still has no live execution path. The task is blocked. Your message is preserved.",
+  text: "Soma retried continuation, but it still has no live execution path. The task is blocked. Your message is preserved.",
   presentation: { kind: "system_notice", title: "No live execution path", tone: "danger", detailsDefaultOpen: false },
   createdAtIso: new Date(Date.now() - 2 * 60_000).toISOString(),
 };
@@ -153,7 +153,7 @@ export const LegacyProductionRetry: Story = { ...LegacyRunRetry, args: { ...Lega
 export const AutomaticRecoveryBlocked: Story = {
   args: { items: [failed, {
     ...recovery,
-    text: "Paperclip automatically retried continuation for this assigned `in_progress` issue and the retry made progress, but it still has no live execution path. Moving it to `blocked` so it is visible for intervention.",
+    text: "Soma automatically retried continuation for this assigned `in_progress` issue and the retry made progress, but it still has no live execution path. Moving it to `blocked` so it is visible for intervention.",
     presentation: { ...recovery.presentation!, title: "Automatic recovery blocked" },
     metadata: { version: 1, sourceRunId: "failed-run", sections: [{ title: "Recovery", rows: [
       { type: "key_value", label: "Recovery action", value: "recovery-action-1" },

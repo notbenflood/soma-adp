@@ -4182,7 +4182,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
           await settle();
           expect(mockAgentsApi.hire).not.toHaveBeenCalled();
           expect(document.body.textContent).not.toContain("is ready to work!");
-          if (navigation === "provider") expect(document.body.textContent).toContain("Use Claude Code’s existing login on the Paperclip host.");
+          if (navigation === "provider") expect(document.body.textContent).toContain("Use Claude Code’s existing login on the Soma host.");
         } finally { if (mounted) await act(async () => root.unmount()); }
       });
     });
@@ -4213,7 +4213,7 @@ describe("OnboardingWizard restore-gate (stale localStorage across accounts)", (
           connections: [{ id: "managed-claude", grantId: "grant", companyId: "company-new", provider: "anthropic", method: "subscription", name: "Managed Claude", ownership: "personal", ownerUserId: "user-1", status: "connected", isDefault: true }],
         }));
         await pickSource(/Claude/);
-        expect(document.body.textContent).toContain("Use Claude Code’s existing login on the Paperclip host.");
+        expect(document.body.textContent).toContain("Use Claude Code’s existing login on the Soma host.");
         expect(mockAgentsApi.testEnvironment).not.toHaveBeenCalled();
         expect(mockAgentsApi.hire).not.toHaveBeenCalled();
         await pressArcPrimary();

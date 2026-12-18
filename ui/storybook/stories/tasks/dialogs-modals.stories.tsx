@@ -41,7 +41,7 @@ const storybookGoals: Goal[] = [
   {
     id: "goal-company",
     companyId: COMPANY_ID,
-    title: "Build Paperclip",
+    title: "Build Soma",
     description: "Make autonomous companies easier to run and govern.",
     level: "company",
     status: "active",
@@ -681,7 +681,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Open-state stories for Paperclip creation dialogs, workspace confirmations, document diffing, image attachments, and path helper modals.",
+          "Open-state stories for Soma creation dialogs, workspace confirmations, document diffing, image attachments, and path helper modals.",
       },
     },
     paperclip: {

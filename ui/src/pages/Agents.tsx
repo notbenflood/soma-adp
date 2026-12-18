@@ -61,8 +61,8 @@ interface EnvironmentDescriptor {
 
 const localEnvironmentDescriptor: EnvironmentDescriptor = {
   label: "Local",
-  detail: "Soma ADP host",
-  title: "Local - Soma ADP host",
+  detail: "Soma host",
+  title: "Local - Soma host",
 };
 
 const loadingEnvironmentDescriptor: EnvironmentDescriptor = {
@@ -145,11 +145,11 @@ function describeEnvironment(
   capabilities?: EnvironmentCapabilities | null,
 ): EnvironmentDescriptor {
   const detail = isPlatformManagedEnvironment(environment)
-    ? "Managed by Soma ADP"
+    ? "Managed by Soma"
     : environment.driver === "sandbox"
       ? `${getSandboxProviderLabel(environment, capabilities)} sandbox provider`
       : environment.driver === "local"
-        ? "Soma ADP host"
+        ? "Soma host"
         : formatEnvironmentDriver(environment.driver);
 
   return {

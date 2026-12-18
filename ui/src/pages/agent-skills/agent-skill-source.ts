@@ -104,7 +104,7 @@ export function buildAgentSkillSourceMeta(skill: SourceSkill): AgentSkillSourceM
   }
 
   if (skill.sourceBadge === "paperclip") {
-    return { icon: Paperclip, label: skill.sourceLabel?.trim() || "Soma ADP managed" };
+    return { icon: Paperclip, label: skill.sourceLabel?.trim() || "Soma managed" };
   }
 
   if (skill.sourceBadge === "catalog" || skill.sourceType === "catalog") {

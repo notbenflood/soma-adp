@@ -56,7 +56,7 @@ it.each([
   await render(`/VAR${destination}`);
   expect(host.querySelector("a")?.getAttribute("href")).toBe(work);
 });
-it("still returns to project detail and other work routes with Superclip enabled", () => {
+it("still returns to project detail and other work routes with Soma enabled", () => {
   for (const path of [
     "/VAR/projects/real-estate/issues?sort=name#task",
     "/VAR/agents/agent-1/instructions",

@@ -96,7 +96,7 @@ export const DisabledUnsupported: Story = {
     data: AVAILABLE,
     checked: false,
     disabled: true,
-    disabledReason: "Paperclip cannot manage skills for this adapter yet.",
+    disabledReason: "Soma cannot manage skills for this adapter yet.",
   },
 };
 

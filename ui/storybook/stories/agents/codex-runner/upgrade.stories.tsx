@@ -50,7 +50,7 @@ function installUpgradeFixture({ harness = "codex_local", failOnce = false, inco
           failOnce = false;
           return Response.json({ error: "Could not save this agent. Try again." }, { status: 503 });
         }
-        if (incompatible && (patch.adapterConfig?.chrome ?? agent.adapterConfig.chrome) === true) return Response.json({ error: "Paperclip Runner cannot honor these settings: chrome. Remove them or select Legacy runner in Advanced." }, { status: 422 });
+        if (incompatible && (patch.adapterConfig?.chrome ?? agent.adapterConfig.chrome) === true) return Response.json({ error: "Soma Runner cannot honor these settings: chrome. Remove them or select Legacy runner in Advanced." }, { status: 422 });
         const { runner: _runner, replaceAdapterConfig: _replace, adapterConfig, ...rest } = patch;
         agent = { ...agent, ...rest, adapterType: "paperclip_runner", adapterConfig: { ...agent.adapterConfig, ...adapterConfig, ...profile } };
       }
@@ -102,14 +102,14 @@ export const Upgrading: Story = { parameters: { runnerUpgrade: { delay: 60_000 }
 export const UpgradeCodex: Story = { play: async ({ canvasElement }) => {
   const page = within(canvasElement);
   await userEvent.click(await page.findByRole("button", { name: "Upgrade runner" }));
-  await expect(await page.findByText("Upgraded to Paperclip Runner.")).toBeVisible();
+  await expect(await page.findByText("Upgraded to Soma Runner.")).toBeVisible();
   await waitFor(() => expect(page.queryByRole("button", { name: "Upgrade runner" })).not.toBeInTheDocument());
   await expect(await page.findByRole("button", { name: /^Model$/ })).toHaveTextContent(/gpt-5.4/i);
 } };
 export const UpgradeClaude: Story = { ...UpgradeCodex, parameters: { runnerUpgrade: { harness: "claude_local" } }, play: async ({ canvasElement }) => {
   const page = within(canvasElement);
   await userEvent.click(await page.findByRole("button", { name: "Upgrade runner" }));
-  await expect(await page.findByText("Upgraded to Paperclip Runner.")).toBeVisible();
+  await expect(await page.findByText("Upgraded to Soma Runner.")).toBeVisible();
   await expect(await page.findByRole("button", { name: /^Model$/ })).toHaveTextContent(/claude[- ]sonnet[- ]4[-.]6/i);
 } };
 export const FailureAndRetry: Story = { parameters: { runnerUpgrade: { failOnce: true } }, play: async ({ canvasElement }) => {
@@ -117,7 +117,7 @@ export const FailureAndRetry: Story = { parameters: { runnerUpgrade: { failOnce:
   await userEvent.click(await page.findByRole("button", { name: "Upgrade runner" }));
   await expect(await page.findByRole("alert")).toHaveTextContent("Could not save this agent");
   await userEvent.click(page.getByRole("button", { name: "Upgrade runner" }));
-  await expect(await page.findByText("Upgraded to Paperclip Runner.")).toBeVisible();
+  await expect(await page.findByText("Upgraded to Soma Runner.")).toBeVisible();
 } };
 export const IncompatibleClaudeSetting: Story = { parameters: { runnerUpgrade: { harness: "claude_local", incompatible: true } }, play: async ({ canvasElement }) => {
   const page = within(canvasElement);
@@ -131,7 +131,7 @@ export const RepairAndUpgrade: Story = { ...IncompatibleClaudeSetting, play: asy
   await userEvent.click(page.getByRole("switch", { name: "Enable Chrome" }));
   await expect(page.getByText("Your unsaved changes will be included.")).toBeVisible();
   await userEvent.click(page.getByRole("button", { name: "Upgrade runner" }));
-  await expect(await page.findByText("Upgraded to Paperclip Runner.")).toBeVisible();
+  await expect(await page.findByText("Upgraded to Soma Runner.")).toBeVisible();
 } };
 export const AlreadyUpgraded: Story = { parameters: { runnerUpgrade: { upgraded: true } } };
 export const UnavailableEnvironment: Story = { parameters: { runnerUpgrade: { unavailable: true } } };

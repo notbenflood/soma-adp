@@ -62,7 +62,7 @@ allowed-tools:
   - Grep
   - Bash
 metadata:
-  author: Paperclip
+  author: Soma
   version: 2`;
 
 const meta: Meta<typeof Harness> = {
@@ -151,7 +151,7 @@ allowed-tools:
   - Read
   - Grep
 metadata:
-  author: Paperclip`,
+  author: Soma`,
     hasFrontmatter: true,
     fileName: "reference/notes.md",
   },

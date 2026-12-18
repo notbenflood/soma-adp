@@ -75,7 +75,7 @@ export const PiRuntime: Story = {
   args: { initialTab: "runtime", adapterType: "pi_local" },
 };
 export const RunnerRuntime: Story = {
-  name: "Codex · Existing Paperclip Runner",
+  name: "Codex · Existing Soma Runner",
   args: { initialTab: "runtime", adapterType: "paperclip_runner" },
 };
 export const CodexLegacyLight: Story = { ...CodexRuntime, globals: { theme: "light" } };

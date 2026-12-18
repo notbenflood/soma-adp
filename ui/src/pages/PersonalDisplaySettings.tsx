@@ -77,7 +77,7 @@ export function ChatSettings() {
       <h2 className="text-sm font-medium">Soma personality</h2>
       {policy.error ? <p role="alert" className="text-sm text-destructive">Couldn’t load the shared communication policy.</p>
         : <>
-          <p className="text-xs text-muted-foreground">Built into Soma ADP and shared across providers.</p>
+          <p className="text-xs text-muted-foreground">Built into Soma and shared across providers.</p>
           <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-background p-3 font-mono text-xs">{policy.data?.guidance}</pre>
           <a href="/api/instance/settings/shared-communication?view=source" target="_blank" rel="noreferrer"
             className="text-sm font-medium underline underline-offset-4">Open policy</a>

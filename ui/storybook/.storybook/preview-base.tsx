@@ -533,7 +533,7 @@ function installStorybookApiFixtures() {
         },
         {
           type: "paperclip_runner",
-          label: "Paperclip Runner",
+          label: "Soma Runner",
           source: "builtin",
           modelsCount: 0,
           loaded: true,
@@ -857,7 +857,7 @@ const preview: Preview = {
   ],
   globalTypes: {
     theme: {
-      description: "Paperclip color mode",
+      description: "Soma color mode",
       defaultValue: "dark",
       toolbar: {
         title: "Theme",

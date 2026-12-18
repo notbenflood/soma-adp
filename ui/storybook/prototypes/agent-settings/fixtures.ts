@@ -22,7 +22,7 @@ export const REF = "nova";
 export const library = [
   [
     "paperclip",
-    "Paperclip",
+    "Soma",
     "Coordinate tasks, report progress, and work with your team.",
   ],
   [
@@ -159,7 +159,7 @@ export function createSettingsFixtures(
       managed: true,
       state: "configured",
       origin: "company_managed",
-      originLabel: "Managed by Paperclip",
+      originLabel: "Managed by Soma",
       readOnly: false,
       sourcePath: `skills/${key}`,
       targetPath: null,

@@ -9,7 +9,7 @@ const manifest: PaperclipPluginManifestV1 = {
   version: PLUGIN_VERSION,
   displayName: "Fake Sandbox Provider",
   description:
-    "First-party deterministic sandbox provider plugin for exercising Paperclip provider-plugin integration without external infrastructure.",
+    "First-party deterministic sandbox provider plugin for exercising Soma provider-plugin integration without external infrastructure.",
   author: "Paperclip",
   categories: ["automation"],
   capabilities: ["environment.drivers.register"],
