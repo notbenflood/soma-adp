@@ -134,6 +134,41 @@ describe("SidebarRecentTasks", () => {
     expect(container.textContent).not.toContain("Open or create a task");
   });
 
+  it("keeps an Up Next recent in history and restores its row after a status change", async () => {
+    const task = {
+      id: "issue-1",
+      companyId: "company-1",
+      title: "Recently opened",
+      identifier: "PAP-1",
+      status: "in_progress" as const,
+      updatedAt: new Date(1),
+      projectId: null,
+    };
+    const storageKey = getRecentTasksStorageKey(task.companyId, "user-1");
+    recordRecentTask(task, "user-1");
+    mockIssuesApi.summaries.mockResolvedValue([task]);
+    const queryClient = await render();
+    const link = () => container.querySelector('a[href="/issues/issue-1"]');
+    expect(link()).not.toBeNull();
+
+    await act(async () => {
+      queryClient.setQueryData(queryKeys.issues.detail(task.id), {
+        ...task, status: "up_next", updatedAt: new Date(2),
+      });
+    });
+    expect(link()).toBeNull();
+    expect(container.textContent).not.toContain("Recent Tasks");
+    expect(readRecentTasks(storageKey, task.companyId)[0]?.status).toBe("up_next");
+
+    await act(async () => {
+      queryClient.setQueryData(queryKeys.issues.detail(task.id), {
+        ...task, status: "blocked", updatedAt: new Date(3),
+      });
+    });
+    expect(link()).not.toBeNull();
+    expect(readRecentTasks(storageKey, task.companyId)[0]?.status).toBe("blocked");
+  });
+
   it("renders refreshed task text and live state without shifting for a status icon", async () => {
     recordRecentTask({
       id: "issue-1",
@@ -222,7 +257,7 @@ describe("SidebarRecentTasks", () => {
   it("adds and removes tasks immediately while an activity reorder is pending", async () => {
     const task = (id: string, recordedAt: number) => ({
       id, companyId: "company-1", title: id, identifier: id,
-      status: "up_next" as const, updatedAt: new Date(recordedAt),
+      status: "in_progress" as const, updatedAt: new Date(recordedAt),
     });
     recordRecentTask(task("first", 1), "user-1");
     recordRecentTask(task("second", 2), "user-1");
@@ -249,7 +284,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Menu task",
       identifier: "PAP-1",
-      status: "up_next",
+      status: "in_progress",
       updatedAt: new Date(1),
     }, "user-1");
     mockIssuesApi.get.mockResolvedValue({
@@ -257,7 +292,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Menu task",
       identifier: "PAP-1",
-      status: "up_next",
+      status: "in_progress",
       hiddenAt: null,
       updatedAt: new Date(1),
     });
@@ -298,7 +333,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Archive me",
       identifier: "PAP-1",
-      status: "up_next" as const,
+      status: "in_progress" as const,
       hiddenAt: null,
       updatedAt: new Date(1),
     };
@@ -335,7 +370,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Old title",
       identifier: "PAP-1",
-      status: "up_next" as const,
+      status: "in_progress" as const,
       hiddenAt: null,
       updatedAt: new Date(1),
     };
@@ -508,7 +543,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Cross-tab task",
       identifier: "PAP-2",
-      status: "up_next" as const,
+      status: "in_progress" as const,
       recordedAt: 2,
     }];
 
@@ -554,7 +589,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Hidden task",
       identifier: "PAP-3",
-      status: "up_next",
+      status: "in_progress",
       updatedAt: new Date(3),
     }, "user-1");
     mockIssuesApi.get.mockResolvedValue({
@@ -562,7 +597,7 @@ describe("SidebarRecentTasks", () => {
       companyId: "company-1",
       title: "Hidden task",
       identifier: "PAP-3",
-      status: "up_next",
+      status: "in_progress",
       hiddenAt: new Date(),
       updatedAt: new Date(4),
     });

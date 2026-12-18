@@ -110,7 +110,8 @@ function RecentTasksList({
   const [pendingAction, setPendingAction] = useState<"rename" | "archive" | "pause" | null>(null);
   const restartRetryStorageKey = restartWakeRetryStorageKey(companyId, userId);
 
-  if (entries.length === 0) return null;
+  const visibleEntries = entries.filter((entry) => entry.status !== "up_next");
+  if (visibleEntries.length === 0) return null;
 
   const refreshIssueQueries = async (issueId: string) => {
     await Promise.all([
@@ -246,7 +247,7 @@ function RecentTasksList({
   return (
     <>
       <SidebarSection label="Recent Tasks">
-        {entries.map((entry) => (
+        {visibleEntries.map((entry) => (
           <div data-item-actions key={entry.id} className="sidebar-action-row group/recent-task relative">
             <SidebarNavItem
               to={`/issues/${entry.id}`}

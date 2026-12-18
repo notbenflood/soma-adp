@@ -41,7 +41,7 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
-const task = (id: string, parentId: string | null = null) => ({ id, identifier: id, companyId: "company", projectId: "project", parentId, title: id, status: "up_next", priority: "medium", assigneeAgentId: null, assigneeUserId: null, updatedAt: new Date(0), hiddenAt: null } as const);
+const task = (id: string, parentId: string | null = null) => ({ id, identifier: id, companyId: "company", projectId: "project", parentId, title: id, status: "in_progress", priority: "medium", assigneeAgentId: null, assigneeUserId: null, updatedAt: new Date(0), hiddenAt: null } as const);
 async function render() { await act(async () => root.render(<ProjectTaskNavigation />)); }
 it("replaces recents/org with project navigation and uses the native project launcher", async () => {
   await render();
@@ -87,7 +87,7 @@ it("updates project visibility after archival without showing a stale-indicators
   expect(host.querySelector('[role="status"]')).toBeNull();
 });
 it.each([
-  ["inbox", "Inbox"], ["up_next", "Up Next"], ["in_progress", "In Progress"],
+  ["inbox", "Inbox"], ["in_progress", "In Progress"],
   ["blocked", "Blocked"], ["ready_for_review", "Ready for Review"], ["complete", "Complete"],
   ["cancelled", "Cancelled"], ["failed", "Failed"],
 ] as const)("shows %s tasks as %s and leaves archives out of the active sidebar", async (status, label) => {
@@ -364,4 +364,34 @@ it("keeps tree focus while archive is pending and moves it to a surviving row", 
   await render();
   await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
   expect(document.activeElement).toBe(host.querySelector('[aria-level="1"]'));
+});
+
+it("omits assigned and unassigned Up Next tasks and follows status changes on the active route", async () => {
+  state.model.projects = [{ id: "project", name: "Project", companyId: "company" } as never];
+  const active = task("task-1");
+  state.model.tasks = [
+    { ...active, status: "up_next", assigneeAgentId: "agent" },
+    { ...task("unassigned"), status: "up_next" },
+    { ...task("blocked"), status: "blocked" },
+    { ...task("review"), status: "ready_for_review" },
+    task("child", active.id),
+  ];
+  await render();
+  const link = (id: string) => host.querySelector(`a[href="/PAP/issues/${id}"]`);
+  expect(host.querySelector('[role="treeitem"]')?.getAttribute("aria-expanded")).toBe("false");
+
+  await act(async () => host.querySelector('[role="treeitem"]')?.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  ));
+  for (const id of ["task-1", "unassigned", "child"]) expect(link(id)).toBeNull();
+  expect(link("blocked")).not.toBeNull();
+  expect(link("review")).not.toBeNull();
+
+  state.model.tasks = [active, ...state.model.tasks.slice(1)];
+  await render();
+  expect(link(active.id)).not.toBeNull();
+  state.model.tasks = [{ ...active, status: "up_next" }, ...state.model.tasks.slice(1)];
+  await render();
+  expect(link(active.id)).toBeNull();
+  expect(link("child")).toBeNull();
 });

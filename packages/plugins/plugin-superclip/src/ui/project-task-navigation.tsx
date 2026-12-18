@@ -137,7 +137,9 @@ function Navigation({ model, navigation, pathname, storageKey }: { model: Return
       ? previous.expanded.filter(value => value !== id)
       : [...previous.expanded, id],
   }));
-  const visibleTasks = useMemo(() => model.tasks.filter(task => task.parentId == null && !task.hiddenAt && !task.archivedAt), [model.tasks]);
+  const visibleTasks = useMemo(() => model.tasks.filter(task =>
+    task.parentId == null && !task.hiddenAt && !task.archivedAt && task.status !== "up_next",
+  ), [model.tasks]);
   const projectRef = pathname.split("/projects/")[1]?.split("/")[0];
   const selectedProject = projectRef ? model.projects.find(project => project.id === projectRef || project.urlKey === projectRef) : undefined;
   const taskRef = pathname.split("/issues/")[1]?.split("/")[0];
