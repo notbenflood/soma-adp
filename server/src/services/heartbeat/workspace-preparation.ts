@@ -470,6 +470,17 @@ async function prepareHeartbeatWorkspaceLocked(db: Db, input: HeartbeatWorkspace
     throw new WorkspaceValidationFailure("The selected plugin environment does not support Core Git worktree preparation.",
       { reason: "plugin_workspace_strategy_unsupported" });
   }
+  // Suppressing host setup commands does not create an isolated workspace.
+  // A local project-primary run would still write directly into the source.
+  if (!pluginPrepared && !fresh && hostProvisionDriver === "local" &&
+      requestedExecutionWorkspaceMode === "isolated_workspace" &&
+      latestWorkspaceStrategyType === "project_primary" &&
+      resolvedWorkspace.source === "project_primary" && resolvedWorkspace.localPathOnlyWorkspace) {
+    throw new WorkspaceValidationFailure(
+      "The selected local project folder cannot provide an isolated workspace. Select a Git checkout for isolation, a task directory, or shared mode if permitted.",
+      { workspaceValidation: { reason: "local_project_workspace_isolation_required", issueId } },
+    );
+  }
   if (!pluginPrepared) await timeWorkspace("workspace_base_validation", () => assertGitWorktreeBaseWorkspaceReady({
     requestedExecutionWorkspaceMode,
     config: hostExecutionWorkspaceConfig,
@@ -1085,7 +1096,7 @@ async function prepareHeartbeatWorkspaceLocked(db: Db, input: HeartbeatWorkspace
         anchorRepoUrl: executionWorkspace.repoUrl,
         workspaces: repositoryRows,
         restoredContents: persistedExecutionWorkspace ? readGitCacheRestoration(persistedExecutionWorkspace)?.contents : undefined,
-        resolveGitAuth: workspaceGitAuthProvider,
+        existingOnly: true,
         prepareLocalSource: persistedExecutionWorkspace && issueId
           ? (sourceCwd, projectWorkspaceId) => executionWorkspacesSvc.prepareConfiguredRepositoryCopy({
               companyId: agent.companyId, issueId, workspaceId: persistedExecutionWorkspace!.id,
@@ -1101,9 +1112,9 @@ async function prepareHeartbeatWorkspaceLocked(db: Db, input: HeartbeatWorkspace
       const preparedRefs = new Map(repositories.map(repo => [repo.workspaceId, repo.repoRef]));
       projectRepositoryPaths.push(...repositories.map((repo) => path.relative(executionWorkspace.cwd, repo.cwd)));
       if (resolvedWorkspace.workspaceId) paths.set(resolvedWorkspace.workspaceId, executionWorkspace.cwd);
-      resolvedWorkspace.workspaceHints = repositoryRows.map((source) => ({
+      resolvedWorkspace.workspaceHints = repositoryRows.filter(source => paths.has(source.id)).map((source) => ({
         workspaceId: source.id,
-        cwd: paths.get(source.id) ?? readNonEmptyString(source.cwd),
+        cwd: paths.get(source.id)!,
         repoUrl: readNonEmptyString(source.repoUrl),
         repoRef: preparedRefs.has(source.id) ? preparedRefs.get(source.id)! : readNonEmptyString(source.repoRef),
       }));

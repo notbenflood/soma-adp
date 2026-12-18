@@ -46,6 +46,14 @@ runner startup and provider startup. Shell operations acquire credentials for
 the active run through that broker. They do not require a persistent GitHub CLI
 login or inherit an ambient host broker capability.
 
+Direct Codex CLI launches pass the controller-prepared, run-scoped broker
+capability to shell tools only when the managed launcher is staged. The shell
+policy contains its environment variable name, never its value. This applies
+to fresh and resumed invocations; ambient broker tokens and unrelated secrets
+remain excluded. Missing or rejected capabilities leave commands unauthenticated
+and preserve local Git work. The existing broker remains responsible for scope,
+expiry, live-run identity and grant checks.
+
 Without a managed identity, local commits can use an explicitly configured
 repository identity or `git -c user.name=... -c user.email=...`. The launcher
 leaves author/committer environment variables unset and requires configured

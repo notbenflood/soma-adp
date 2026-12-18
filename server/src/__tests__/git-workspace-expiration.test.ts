@@ -231,7 +231,7 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
       vi.unstubAllEnvs();
     });
 
-    it("reopens with a fresh workspace and a warning when a nested checkout's restore point expired", async () => {
+    it("reopens an expired nested restore point using only the recorded checkout", async () => {
       vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
       const f = await nestedFixture(false);
       await unpushedNestedWork(f.nested.cwd);
@@ -241,12 +241,65 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
       const recipe = (await f.row()).metadata?.gitCacheRestoration as Record<string, any>;
       expect(recipe.contents.checkouts[0].restorePoint.expiredAt).toEqual(expect.any(String));
       await fs.rm(f.nested.cwd, { recursive: true, force: true });
+      const extraRepo = path.join(path.dirname(f.nestedSource), "unselected.git");
+      git(path.dirname(extraRepo), "clone", "--bare", f.nestedSource, extraRepo);
+      await db.insert(projectWorkspaces).values([
+        { companyId: f.companyId, projectId: f.projectId!, name: "Stale unselected sibling",
+          repoUrl: pathToFileURL(path.join(f.nestedSource, "missing-sibling")).href, repoRef: "main" },
+        { companyId: f.companyId, projectId: f.projectId!, name: "Available unselected sibling",
+          repoUrl: pathToFileURL(extraRepo).href, repoRef: "main" },
+      ]);
       expect(await f.reopen()).toMatchObject({ ok: true, reopened: true, warning: GIT_RESTORE_POINT_EXPIRED_WARNING });
       expect(await exists(f.cwd)).toBe(true);
       expect(git(f.nested.cwd, "rev-parse", "HEAD")).toBe(f.nestedA);
       expect(await exists(path.join(f.nested.cwd, "draft.md"))).toBe(false);
+      expect(await fs.readdir(path.dirname(f.nested.cwd))).toEqual([path.basename(f.nested.cwd)]);
       expect((await f.row()).metadata?.gitCacheRestoration).toBeUndefined();
       vi.unstubAllEnvs();
+    });
+
+    it.each(["missing", "rebound", "wrong origin"] as const)("keeps expired nested recovery retryable when the recorded source is %s", async scenario => {
+      vi.stubEnv("SOMA_ADP_SECRETS_MASTER_KEY", "31".repeat(32));
+      try {
+        const f = await nestedFixture(false);
+        await unpushedNestedWork(f.nested.cwd);
+        expect(await f.expire({ expireBase: false, restorePoint: restorePoint() })).toMatchObject({ expired: true, restorePoint: true });
+        const [point] = await ledger(f.workspaceId);
+        await markGitRestorePointExpired(db, point!);
+        const [initial] = f.preparation.workspaces;
+        const reboundUrl = pathToFileURL(f.source).href;
+        if (scenario === "missing") {
+          await db.delete(projectWorkspaces).where(eq(projectWorkspaces.id, initial!.id));
+        } else if (scenario === "rebound") {
+          await db.update(projectWorkspaces).set({ repoUrl: reboundUrl }).where(eq(projectWorkspaces.id, initial!.id));
+        } else {
+          // Recreate the outer worktree before testing a conflicting secondary.
+          await db.delete(projectWorkspaces).where(eq(projectWorkspaces.id, initial!.id));
+          expect(await f.reopen()).toMatchObject({ ok: false, code: "rebuild_failed" });
+          expect(await exists(path.join(f.cwd, ".git"))).toBe(true);
+          await db.insert(projectWorkspaces).values(initial!);
+          await fs.mkdir(path.dirname(f.nested.cwd), { recursive: true });
+          git(path.dirname(f.nested.cwd), "clone", reboundUrl, f.nested.cwd);
+        }
+
+        expect(await f.reopen()).toMatchObject({ ok: false, code: "rebuild_failed" });
+        const closed = await f.row();
+        expect(closed.status).not.toBe("active");
+        expect(closed.metadata?.gitCacheRestoration).toBeDefined();
+        if (scenario === "missing") {
+          await db.insert(projectWorkspaces).values(initial!);
+        } else if (scenario === "rebound") {
+          await db.update(projectWorkspaces).set({ repoUrl: initial!.repoUrl }).where(eq(projectWorkspaces.id, initial!.id));
+        } else {
+          const retained = path.join(path.dirname(f.nestedSource), "conflicting-checkout");
+          expect(git(f.nested.cwd, "remote", "get-url", "origin")).toBe(reboundUrl);
+          await fs.rename(f.nested.cwd, retained);
+        }
+        expect(await f.reopen()).toMatchObject({ ok: true, reopened: true, warning: GIT_RESTORE_POINT_EXPIRED_WARNING });
+        expect(git(f.nested.cwd, "rev-parse", "HEAD")).toBe(f.nestedA);
+      } finally {
+        vi.unstubAllEnvs();
+      }
     });
 
     it("expires and restores a nested checkout that only has an unpushed commit", async () => {

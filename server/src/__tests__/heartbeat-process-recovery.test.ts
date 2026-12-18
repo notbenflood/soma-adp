@@ -26,6 +26,7 @@ import { instanceSettingsService } from "../services/instance-settings.js";
 import { createHash, randomUUID } from "node:crypto";
 import { recordLegacyWorkspaceRestoreFailure, terminalizeLegacyExecution } from "../services/legacy-execution-recovery.js";
 import { issueService } from "../services/issues.js";
+import { chatRunSourceMessageId } from "../services/chat-channels/run-origin.js";
 import { queueIssueAssignmentWakeup } from "../services/issue-assignment-wakeup.js";
 import { getExecutionBlocker } from "../services/execution-blocker.js";
 import { adapterExecutionControls, createAdapterExecutionControl } from "../services/adapter-execution-control.js";
@@ -6314,7 +6315,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
   it.each([
     { name: "HTTPS authentication", failures: ["auth"], report: false },
     { name: "SSH alias DNS", failures: ["dns"], report: false },
-    { name: "mixed recognized and unknown candidates", failures: ["auth", "unknown"], report: true },
+    { name: "selected authentication failure with an unselected repository", failures: ["auth", "unknown"], report: false },
     { name: "mixed local and authentication diagnostics", failures: ["mixed"], report: true },
     { name: "unknown clone failure", failures: ["unknown"], report: true },
   ])("preserves failed workspace recovery while classifying managed Git connections: $name", async ({ failures, report }) => {
@@ -6380,8 +6381,8 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       const validation = run.resultJson!.workspaceValidation as Record<string, unknown>;
       expect(validation.baseCwdFallback).toBe(false);
       const materializations = validation.materializationFailures as Array<Record<string, unknown>>;
-      expect(materializations).toHaveLength(failures.length);
-      expect(materializations.map((failure) => failure.connectionFailure)).toEqual(failures.map((failure) =>
+      expect(materializations).toHaveLength(1);
+      expect(materializations.map((failure) => failure.connectionFailure)).toEqual(failures.slice(0, 1).map((failure) =>
         failure === "auth" || failure === "dns" ? {
           schemaVersion: 1, provider: "git", operation: "clone",
           reason: failure === "auth" ? "authentication_failed" : "dns_failure",
@@ -6399,8 +6400,9 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       expect(comments.some((comment) => comment.body.includes("workspace failed validation"))).toBe(true);
       expect(mockCaptureRunFailure.mock.calls.filter(([event]) => event.runId === runId)).toHaveLength(report ? 1 : 0);
       const calls = (await fs.readFile(callsPath, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as string[]);
-      expect(calls).toHaveLength(failures.length);
-      expect(calls.every((args) => args.includes("clone"))).toBe(true);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toContain("clone");
+      expect(calls[0].at(-2)).toBe(remotes[0]);
     } finally {
       await heartbeat.waitForRunExecutionDrain(runId);
       if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath;
@@ -6410,7 +6412,7 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     }
   });
 
-  it("keeps a direct additional-repository connection failure visible without reporting it to Sentry", async () => {
+  it("dispatches the selected workspace without cloning an unselected registration", async () => {
     const { companyId, agentId, runId, issueId } = await seedQueuedIssueRunFixture();
     const home = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-additional-git-connection-"));
     const cwd = path.join(home, "primary");
@@ -6458,25 +6460,11 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       await waitForPendingRunFailureReports();
 
       const [run] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, runId));
-      expect(run).toMatchObject({ status: "failed", errorCode: "setup_failed", executionStage: "preparing", processStartedAt: null,
-        resultJson: {
-          connectionFailure: { schemaVersion: 1, provider: "git", operation: "clone", reason: "dns_failure" },
-          executionRecovery: { kind: "bootstrap", providerWorkStarted: false },
-        },
-      });
-      expect(run.resultJson?.workspaceValidation).toBeUndefined();
-      expect(run.error).toContain("Could not resolve hostname");
-      expect(mockAdapterExecute).not.toHaveBeenCalled();
-      const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
-      expect(issue).toMatchObject({ status: "up_next", executionRunId: null, projectId, projectWorkspaceId: workspaceId });
-      const [action] = await db.select().from(issueRecoveryActions).where(and(
-        eq(issueRecoveryActions.companyId, companyId), eq(issueRecoveryActions.sourceIssueId, issueId),
-      ));
-      expect(action).toBeUndefined();
+      expect(run).toMatchObject({ status: "succeeded" });
+      expect(run.resultJson?.connectionFailure).toBeUndefined();
+      expect(mockAdapterExecute).toHaveBeenCalledOnce();
       expect(mockCaptureRunFailure.mock.calls.filter(([event]) => event.runId === runId)).toHaveLength(0);
-      const calls = (await fs.readFile(cloneCalls, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as string[]);
-      expect(calls).toHaveLength(1);
-      expect(calls[0].at(-2)).toBe(repoUrl);
+      await expect(fs.access(cloneCalls)).rejects.toMatchObject({ code: "ENOENT" });
       expect(await fs.readFile(path.join(cwd, "README.md"), "utf8")).toBe("Keep this local repository intact.\n");
     } finally {
       await heartbeat.waitForRunExecutionDrain(runId);
@@ -13844,6 +13832,138 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     expect(await selectRecoveryCommentsForIssue(child!.id)).not.toContainEqual(expect.objectContaining({ authorType: "user" }));
     await heartbeat.drainActiveRunExecutions();
   });
+
+  it.each(["retry", "after retry", "missing retry receipt"] as const)(
+    "dispatches a Manager's assigned release reviewer only with verified native provenance (%s)",
+    async (mode) => {
+      const companyId = randomUUID();
+      const managerId = randomUUID();
+      const reviewerId = randomUUID();
+      const userId = "responsible-user";
+      await seedRecoveryCompany(companyId, "RELEASE");
+      await db.insert(agents).values([
+        recoveryAgentRow(managerId, companyId, "Engineering", "manager", "idle"),
+        { ...recoveryAgentRow(reviewerId, companyId, "Reviewer", "worker", "idle"), reportsTo: managerId },
+      ]);
+      const cwd = await fs.mkdtemp(path.join(process.env.SOMA_ADP_HOME!, "review-candidate-"));
+      execFileSync("git", ["init", "-b", "main"], { cwd, stdio: "ignore" });
+      execFileSync("git", [
+        "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+        "commit", "--allow-empty", "-m", "Release candidate",
+      ], { cwd, stdio: "ignore" });
+      const candidateCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim();
+      const [project] = await db.insert(projects).values({ companyId, name: "Release fixture" }).returning();
+      const [workspace] = await db.insert(projectWorkspaces).values({
+        companyId, projectId: project!.id, name: "Candidate", sourceType: "local_path", cwd, isPrimary: true,
+      }).returning();
+      const [parent] = await db.insert(issues).values({
+        companyId, title: "Prepare release", status: "up_next", assigneeAgentId: managerId,
+        createdByUserId: userId, responsibleUserId: userId,
+        projectId: project!.id, projectWorkspaceId: workspace!.id,
+      }).returning();
+      const heartbeat = heartbeatService(db);
+      function clientFor(run?: Pick<typeof heartbeatRuns.$inferSelect, "agentId" | "id" | "activeIdentityContextId">) {
+        const app = express();
+        app.use(express.json());
+        app.use((req, _res, next) => {
+          req.actor = run ? {
+            type: "agent", source: "agent_key", companyId, agentId: run.agentId,
+            runId: run.id, identityContextId: run.activeIdentityContextId ?? undefined,
+          } : { type: "board", source: "local_implicit", userId, companyIds: [companyId], isInstanceAdmin: true };
+          next();
+        });
+        app.use("/api", issueRoutes(db, {} as never));
+        app.use(errorHandler);
+        return request(app);
+      }
+
+      const board = clientFor();
+      const artifact = `Fixture candidate commit ${candidateCommit}`;
+      const { body: candidate } = await board.put(`/api/issues/${parent!.id}/documents/candidate`)
+        .send({ title: "Release candidate", body: artifact, format: "markdown", baseRevisionId: null }).expect(201);
+
+      const reviewed = vi.fn();
+      let reviewerTaskId: string;
+      mockAdapterExecute.mockImplementation(async (input) => {
+        const { agent, runId } = input as { agent: { id: string }; runId: string };
+        if (agent.id === reviewerId) {
+          const run = await heartbeat.getRun(runId);
+          expect(run?.contextSnapshot?.issueId).toBe(reviewerTaskId);
+          expect(await chatRunSourceMessageId(db, run!, { provider: "github", allowLegacyWakeComment: true })).toBeNull();
+          const { body } = await clientFor(run!).get(
+            `/api/issues/${parent!.id}/documents/candidate/revisions/${candidate.latestRevisionId}`,
+          ).expect(200);
+          reviewed(runId, body.id, body.body);
+        }
+        return {
+          exitCode: 0, signal: null, timedOut: false, errorMessage: null,
+          summary: "Processed the release fixture.", provider: "test", model: "test-model",
+        };
+      });
+      const initial = await heartbeat.wakeup(managerId, {
+        source: "assignment", reason: "issue_assigned", payload: { issueId: parent!.id },
+      });
+      expect(await waitForRunToSettle(heartbeat, initial!.id)).toMatchObject({ status: "succeeded" });
+      await heartbeat.waitForRunExecutionDrain(initial!.id);
+
+      const retryKey = randomUUID();
+      const retry = () => board.post(`/api/issues/${parent!.id}/retry`)
+        .send({ observedRunId: initial!.id, idempotencyKey: retryKey }).expect(202);
+      const { body: retryResult } = await retry();
+      const retryWake = await waitForValue(async () => (await selectRecoveryWakesByAgent(managerId))
+        .find(wake => wake.idempotencyKey === `task-retry-dispatch:${retryResult.requestId}` && wake.runId));
+      const retryRun = await waitForRunToSettle(heartbeat, retryWake!.runId!);
+      expect(retryRun).toMatchObject({ status: "succeeded", activeIdentityContextId: expect.any(String) });
+      await heartbeat.waitForRunExecutionDrain(retryRun!.id);
+      expect((await retry()).body.requestId).toBe(retryResult.requestId);
+      let governingRun = retryRun!;
+      if (mode === "after retry") {
+        const next = await heartbeat.wakeup(managerId, {
+          source: "automation", triggerDetail: "system", reason: "issue_commented",
+          payload: { issueId: parent!.id },
+        });
+        governingRun = (await waitForRunToSettle(heartbeat, next!.id))!;
+        expect(governingRun).toMatchObject({ status: "succeeded" });
+        await heartbeat.waitForRunExecutionDrain(governingRun.id);
+      }
+      if (mode === "missing retry receipt") {
+        await db.delete(agentWakeupRequests).where(eq(agentWakeupRequests.id, retryResult.requestId));
+      }
+
+      const [reviewerTask] = await db.insert(issues).values({
+        companyId, parentId: parent!.id, title: "Review release candidate", status: "up_next",
+        description: `Review candidate revision ${candidate.latestRevisionId} on task ${parent!.id}.`,
+        assigneeAgentId: reviewerId, createdByAgentId: managerId, responsibleUserId: userId,
+        projectId: project!.id, projectWorkspaceId: workspace!.id,
+        originRunId: governingRun.id, originIdentityContextId: governingRun.activeIdentityContextId,
+      }).returning();
+      reviewerTaskId = reviewerTask!.id;
+      const reassignment = await board.patch(`/api/issues/${reviewerTaskId}`).send({ assigneeAgentId: managerId });
+      expect(reassignment.status).toBe(400);
+      const { body: message } = await clientFor(governingRun).post(`/api/issues/${reviewerTaskId}/comments`)
+        .send({ body: `Review candidate revision ${candidate.latestRevisionId} on task ${parent!.id}.`, resume: true })
+        .expect(201);
+      const wake = await waitForValue(async () => (await selectRecoveryWakesByAgent(reviewerId))
+        .find(row => row.reason === "issue_commented" && row.runId));
+      const reviewerRunId = wake!.runId!;
+      const run = await waitForRunToSettle(heartbeat, reviewerRunId);
+      await heartbeat.waitForRunExecutionDrain(reviewerRunId);
+      expect(run).toMatchObject({ contextSnapshot: { issueId: reviewerTaskId, wakeCommentId: message.id } });
+      if (mode === "missing retry receipt") {
+        expect(run).toMatchObject({ status: "failed", errorCode: "chat_run_provenance_denied" });
+        expect(reviewed).not.toHaveBeenCalled();
+      } else {
+        expect(run).toMatchObject({ status: "succeeded", errorCode: null });
+        expect(reviewed).toHaveBeenCalledExactlyOnceWith(reviewerRunId, candidate.latestRevisionId, artifact);
+      }
+      await heartbeat.resumeQueuedRuns();
+      await heartbeat.drainActiveRunExecutions();
+      expect(await selectRecoveryRunsByAgent(reviewerId)).toHaveLength(1);
+      expect(await selectRecoveryIssueById(reviewerTaskId)).toMatchObject({
+        parentId: parent!.id, assigneeAgentId: reviewerId,
+      });
+    },
+  );
 
   it.each(["complete", "open"] as const)("delivers child evidence to the CEO through native %s handoff", async (mode) => {
     const companyId = randomUUID();

@@ -848,6 +848,14 @@ const support = await getEmbeddedPostgresTestSupport();
       };
       const token = createRuntimeToolsToken(tokenInput)!.token;
       const post = () => request(app).post("/runtime-tools/github/credentials");
+      expect((await post()).status).toBe(401);
+      const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() - 31 * 24 * 60 * 60 * 1000);
+      const expiredToken = createRuntimeToolsToken(tokenInput)!.token;
+      clock.mockRestore();
+      expect((await post().set("Authorization", `Bearer ${expiredToken}`)).status).toBe(401);
+      const otherRun = await seed();
+      const otherRunToken = createRuntimeToolsToken({ ...tokenInput, runId: otherRun.runId })!.token;
+      expect((await post().set("Authorization", `Bearer ${otherRunToken}`)).status).toBe(403);
       const a = await post()
         .set("Authorization", `Bearer ${token}`)
         .send({ responsibleUserId: "B" });

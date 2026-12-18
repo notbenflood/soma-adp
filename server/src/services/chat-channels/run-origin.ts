@@ -1,4 +1,4 @@
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   agentWakeupRequests, chatConversations, chatEndpoints, chatMessageLinks, heartbeatRuns,
@@ -8,6 +8,7 @@ import type { ChatProvider } from "@soma-adp/shared";
 import { forbidden } from "../../errors.js";
 import { readAddressedInteractionWake } from "../addressed-interaction-wake.js";
 import { boundRunIssueId, boundRunIssueIdSql } from "../run-task-binding.js";
+import { readTaskRetryIntent } from "../task-retry.js";
 
 export const CHAT_RUN_PROVENANCE_DENIED = "chat_run_provenance_denied";
 
@@ -19,6 +20,7 @@ type Run = Pick<typeof heartbeatRuns.$inferSelect,
   "id" | "companyId" | "agentId" | "responsibleUserId" | "activeIdentityContextId" | "nativeIssueId" | "issueId" | "contextSnapshot">;
 type Context = typeof runIdentityContexts.$inferSelect;
 const parentIssue = alias(issues, "delegating_issue");
+const retryIntent = alias(agentWakeupRequests, "native_task_retry_intent");
 
 type Options = {
   context?: Context | null;
@@ -88,6 +90,68 @@ async function hasNativeTaskCreationOrigin(db: Db, run: Run, originRunId: string
   return receipt !== undefined;
 }
 
+async function hasNativeTaskRetryOrigin(db: Db, run: Run, originRunId: string): Promise<boolean> {
+  const issueId = boundRunIssueId(run);
+  const userId = run.responsibleUserId;
+  if (!issueId || !userId) return false;
+
+  const [receipt] = await db.select({
+    intentId: retryIntent.id,
+    payload: retryIntent.payload,
+    previousRunId: sql<string | null>`${heartbeatRuns.contextSnapshot}->>'previousRunId'`,
+  }).from(heartbeatRuns)
+    .innerJoin(agentWakeupRequests, and(
+      eq(agentWakeupRequests.id, heartbeatRuns.wakeupRequestId),
+      eq(agentWakeupRequests.runId, heartbeatRuns.id),
+      eq(agentWakeupRequests.companyId, heartbeatRuns.companyId),
+      eq(agentWakeupRequests.agentId, heartbeatRuns.agentId),
+    ))
+    .innerJoin(retryIntent, and(
+      eq(retryIntent.runId, heartbeatRuns.id),
+      eq(retryIntent.companyId, heartbeatRuns.companyId),
+      eq(retryIntent.agentId, heartbeatRuns.agentId),
+      eq(retryIntent.status, "coalesced"),
+      eq(retryIntent.reason, "task_retry"),
+      eq(retryIntent.requestedByActorType, "user"),
+      eq(retryIntent.requestedByActorId, userId),
+      sql`${retryIntent.payload}->>'issueId' = ${issueId}`,
+      sql`${retryIntent.id}::text = ${heartbeatRuns.contextSnapshot}->>'taskRetryRequestId'`,
+      sql`${agentWakeupRequests.idempotencyKey} = 'task-retry-dispatch:' || ${retryIntent.id}::text`,
+    ))
+    .innerJoin(issues, and(
+      eq(issues.id, issueId),
+      eq(issues.companyId, heartbeatRuns.companyId),
+      eq(issues.assigneeAgentId, heartbeatRuns.agentId),
+      eq(issues.originKind, "manual"),
+      isNull(issues.createdByAgentId),
+      isNull(issues.originIdentityContextId),
+      isNull(issues.conversationAgentId),
+    ))
+    .where(and(
+      eq(heartbeatRuns.id, originRunId),
+      eq(heartbeatRuns.companyId, run.companyId),
+      eq(heartbeatRuns.agentId, run.agentId),
+      eq(heartbeatRuns.responsibleUserId, userId),
+      eq(boundRunIssueIdSql(), issueId),
+      eq(heartbeatRuns.invocationSource, "on_demand"),
+      eq(heartbeatRuns.triggerDetail, "manual"),
+      eq(agentWakeupRequests.source, "on_demand"),
+      eq(agentWakeupRequests.reason, "task_retry"),
+      eq(agentWakeupRequests.requestedByActorType, "user"),
+      eq(agentWakeupRequests.requestedByActorId, userId),
+      sql`${agentWakeupRequests.payload}->>'issueId' = ${issueId}`,
+      notExists(db.select({ id: chatConversations.id }).from(chatConversations).where(and(
+        eq(chatConversations.companyId, run.companyId),
+        eq(chatConversations.issueId, issueId),
+      ))),
+    )).limit(1);
+
+  const intent = readTaskRetryIntent(receipt?.payload);
+  return Boolean(receipt && intent && intent.generationId === receipt.intentId &&
+    intent.actorId === userId && intent.sourceRunId === receipt.previousRunId &&
+    !intent.canonicalIntentId && !intent.chatActionId);
+}
+
 async function resolveChatRunSourceMessageId(
   db: Db,
   run: Run,
@@ -142,9 +206,13 @@ async function resolveChatRunSourceMessageId(
     }
     if (!origin.parentContextId) {
       if (requireBoardOrigin && !verifiedBoardMessageSeen) {
-        // New Task and routine dispatch begin without a chat message. Verify
-        // the native assignment receipt without transferring channel authority.
-        if (legacyMessageId !== null || !(await hasNativeTaskCreationOrigin(db, run, origin.runId))) {
+        // Native task creation and an admitted Board Retry can start an
+        // identity chain without a message. The receipts establish task
+        // authority only and cannot supply a channel message to a child.
+        if (legacyMessageId !== null || !(
+          await hasNativeTaskCreationOrigin(db, run, origin.runId) ||
+          await hasNativeTaskRetryOrigin(db, run, origin.runId)
+        )) {
           throw chatRunProvenanceDenied("Chat tools cannot be inherited by another task");
         }
         return null;

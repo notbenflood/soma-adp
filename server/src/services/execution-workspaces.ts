@@ -7,7 +7,7 @@ import { assertExecutionWorkspaceRecordAccess, assertTaskWorkspaceExecutionAcces
 import { verifiedRecordedIsolatedRemoteSource, withIsolatedRepositorySourceLock } from "./isolated-remote-workspace-source.js";
 import { expireReconstructableGitWorkspace, gitWorkspaceLastActivityAt, hasPendingGitExpiration } from "./git-workspace-expiration.js";
 import type { StorageService } from "../storage/types.js";
-import { readGitCacheRestoration, restoreGitCacheBase, recoverGitCacheExpirationLocks, GitCacheRestorationFailure, gitRestorePointExpired } from "./git-workspace-restoration.js";
+import { readGitCacheRestoration, restoreGitCacheBase, recoverGitCacheExpirationLocks, GitCacheRestorationFailure, gitCacheCommand, gitRestorePointExpired } from "./git-workspace-restoration.js";
 
 export const GIT_RESTORE_POINT_EXPIRED_WARNING = "The saved state of this workspace expired, so it was reopened as a fresh workspace on its branch. Unpushed and uncommitted work from before it was cleaned up is no longer available.";
 import { parseObject } from "../adapters/utils.js";
@@ -4005,21 +4005,49 @@ export function executionWorkspaceService(db: Db, opts: ExecutionWorkspaceServic
           delete rebuildMetadata.gitCacheRestoration;
           delete rebuildMetadata.gitCacheExpiration;
         }
-        const freshCheckouts = freshStart && Boolean(row.projectId) && (recipe?.contents?.checkouts.length ?? 0) > 0;
-        const prepareFreshProjectRepositories = async (targetCwd: string) => {
-          const { prepareProjectRepositoryWorkspaces } = await import("./heartbeat/workspaces.js");
+        const freshCheckouts = freshStart ? recipe?.contents?.checkouts ?? [] : [];
+        const prepareFreshProjectRepositories = async (sourceCwd: string, targetCwd: string) => {
+          if (!row.projectId) throw new GitCacheRestorationFailure();
+          const { prepareProjectRepositoryWorkspaces, REPO_ONLY_CWD_SENTINEL } = await import("./heartbeat/workspaces.js");
           const repositoryRows = await tx.select().from(projectWorkspaces).where(and(
-            eq(projectWorkspaces.companyId, row.companyId), eq(projectWorkspaces.projectId, row.projectId!),
-          )).orderBy(asc(projectWorkspaces.createdAt), asc(projectWorkspaces.id));
-          await prepareProjectRepositoryWorkspaces({ cwd: targetCwd, anchorRepoUrl: row.repoUrl, workspaces: repositoryRows,
-            resolveGitAuth: gitAuth,
-            prepareLocalSource: async sourceCwd => {
-              const sourceIdentity = await fs.realpath(sourceCwd);
+            eq(projectWorkspaces.companyId, row.companyId),
+            eq(projectWorkspaces.projectId, row.projectId),
+            inArray(projectWorkspaces.id, freshCheckouts.map(checkout => checkout.source.id)),
+          )).orderBy(asc(projectWorkspaces.id)).for("share");
+          const sources = freshCheckouts.map(({ source }) => {
+            const registered = repositoryRows.find(candidate => candidate.id === source.id);
+            if (!registered || registered.repoUrl !== source.repoUrl || registered.repoRef !== source.repoRef
+              || registered.cwd !== source.cwd) throw new GitCacheRestorationFailure();
+            return source;
+          });
+          for (const { cwd } of sources) {
+            if (cwd && cwd !== REPO_ONLY_CWD_SENTINEL &&
+              !await fs.stat(cwd).then(stat => stat.isDirectory(), () => false)) throw new GitCacheRestorationFailure();
+          }
+          const prepared = await prepareProjectRepositoryWorkspaces({
+            cwd: targetCwd, anchorRepoUrl: row.repoUrl, workspaces: sources, resolveGitAuth: gitAuth,
+            prepareLocalSource: async localCwd => {
+              const sourceIdentity = await fs.realpath(localCwd);
+              const sourceStat = await fs.stat(sourceIdentity);
               return async () => {
-                if (await fs.realpath(sourceCwd) !== sourceIdentity) throw forbidden("Execution workspace copy identity changed during reopen");
-                await assertTaskWorkspaceExecutionAccess(tx, input.authorizationActor, issue.companyId, { issueId: issue.id, workspaceId: row.id });
+                const current = await fs.realpath(localCwd);
+                const currentStat = await fs.stat(current);
+                if (current !== sourceIdentity || currentStat.dev !== sourceStat.dev || currentStat.ino !== sourceStat.ino) {
+                  throw new GitCacheRestorationFailure();
+                }
               };
-            } });
+            },
+            beforePublish: async (checkoutCwd, repoUrl) => {
+              await verifyCopyIdentity?.(sourceCwd, targetCwd);
+              const gitDir = await fs.lstat(path.join(checkoutCwd, ".git"));
+              if (!gitDir.isDirectory() || (await gitCacheCommand(checkoutCwd, ["rev-parse", "--show-toplevel"])).trim() !== await fs.realpath(checkoutCwd)) {
+                throw new GitCacheRestorationFailure();
+              }
+              const origin = await gitCacheCommand(checkoutCwd, ["config", "--local", "--null", "--get-all", "remote.origin.url"]);
+              if (origin !== `${repoUrl}\0`) throw new GitCacheRestorationFailure();
+            },
+          });
+          if (prepared.length !== freshCheckouts.length) throw new GitCacheRestorationFailure();
         };
         const recorder = workspaceOperationService(db).createRecorder({
           companyId: row.companyId,
@@ -4094,9 +4122,9 @@ export function executionWorkspaceService(db: Db, opts: ExecutionWorkspaceServic
             },
             skipHostProvision: trust.kind === "low_trust_review" || copyOnlyProvisioning,
             beforeSourceCopy: verifyCopyIdentity,
-            afterSourceCopy: freshCheckouts ? async (sourceCwd: string, targetCwd: string) => {
+            afterSourceCopy: freshCheckouts.length > 0 ? async (sourceCwd: string, targetCwd: string) => {
               await verifyCopyIdentity?.(sourceCwd, targetCwd);
-              await prepareFreshProjectRepositories(targetCwd);
+              await prepareFreshProjectRepositories(sourceCwd, targetCwd);
             } : verifyCopyIdentity,
             base: {
               baseCwd: resolvedBaseCwd ?? row.cwd ?? "",
