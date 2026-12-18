@@ -362,23 +362,19 @@ describe("durable Dot Runner integration", () => {
     }
   });
 
-  it.each(["openai_dot", "grok_bot"] as const)("admits one durable %s idle intake without requiring a preassigned task", async provider => {
+  it.each(["openai_dot", "grok_bot"] as const)("blocks new %s top-level intake and keeps existing task admission", async (provider) => {
     const f = await fixture({ provider });
-    await db.update(companies).set({ defaultResponsibleUserId: f.userId }).where(eq(companies.id, f.company.id));
     const holding = await offeredWork(f);
     await db.update(heartbeatRuns).set({ status: "running", startedAt: new Date() }).where(eq(heartbeatRuns.id, holding.run.id));
-    const requestId = randomUUID();
     try {
-      const requests = await Promise.all([1, 2, 3].map(() => f.broker.requestTurn(f.principal, "Create hello and assign it to my owner", requestId)));
-      expect(requests[1]).toEqual(requests[0]); expect(requests[2]).toEqual(requests[0]);
-      expect(requests[0]!.instruction).toContain(provider === "grok_bot"
-        ? "Queued admission does not start another Grok routine"
-        : "Events also notify queued work");
-      const intake = await db.select().from(issues).where(eq(issues.id, requests[0]!.issueId));
-      expect(intake).toHaveLength(1);
-      expect(intake[0]).toMatchObject({ assigneeAgentId: f.agent.id, createdByAgentId: f.agent.id, responsibleUserId: f.userId });
-      expect(await f.broker.capabilities(f.principal)).toMatchObject({ agentId: f.agent.id, responsibleUser: { id: f.userId }, idle: { start: provider === "grok_bot" ? "paperclip_grok_request_turn" : "paperclip_dot_request_turn" } });
-      await expect(f.broker.requestTurn(f.principal, "Different request", requestId)).rejects.toThrow("reused");
+      const before = await db.select({ id: issues.id }).from(issues).where(eq(issues.companyId, f.company.id));
+      const requestId = randomUUID();
+      const attempts = Array.from({ length: 3 }, () => f.broker.requestTurn(f.principal, "Request a new task", requestId));
+      await Promise.all(attempts.map((attempt) => expect(attempt).rejects.toThrow("Creating a top-level task requires")));
+      expect(await db.select({ id: issues.id }).from(issues).where(eq(issues.companyId, f.company.id))).toEqual(before);
+      expect(await f.broker.capabilities(f.principal)).toMatchObject({ agentId: f.agent.id,
+        idle: { start: provider === "grok_bot" ? "paperclip_grok_request_work" : "paperclip_dot_request_work" },
+      });
       await db.update(companies).set({ budgetMonthlyCents: 1, spentMonthlyCents: 1 }).where(eq(companies.id, f.company.id));
       await expect(f.broker.requestTurn(f.principal, "Spend more", randomUUID())).rejects.toThrow("budget");
       await db.update(companies).set({ budgetMonthlyCents: 0, spentMonthlyCents: 0 }).where(eq(companies.id, f.company.id));

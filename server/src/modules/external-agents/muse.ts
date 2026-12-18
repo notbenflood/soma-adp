@@ -1,3 +1,4 @@
+import { assertAgentTaskCreationIsChild } from "../../services/project-task-changes.js";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "../../services/delivery-work-notifications.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
@@ -536,6 +537,7 @@ function createMuseBroker(db:Db, publicOrigin?:string) {
           const comment=await issueService(db).addComment(c.issueId,c.body,{agentId:s.agentId,onBehalfOfUserId:s.authorizingUserId},{sourceTrust},tx);
           outcome={status:"commented",issueId:c.issueId,commentId:comment.id};
         } else {
+          assertAgentTaskCreationIsChild(c.parentId);
           const parent=c.parentId?await assertIssue(s,c.parentId,undefined,tx):null;
           if(parent)await assertWrite(parent,"issue:mutate");
           const projectId=c.projectId??parent?.projectId??null;

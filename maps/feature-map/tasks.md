@@ -78,6 +78,13 @@ Creation is request-first: enter **Describe a task…**, choose the assignee and
 project, and submit **Create task**. A standalone title field is not always shown.
 Use a human/unassigned task to verify persistence without invoking a model.
 
+For a CEO proposal, request project-level changes in a CEO task or Agent Chat.
+Inspect the existing confirmation card for every task and destination. Approve
+the batch from the initiating human's Soma session. Check that promoted tasks
+retain their links and that new drafts appear unassigned in Up Next. Reject a
+separate proposal and verify it leaves placement and counts unchanged.
+See [the API and agent entry points](../agent-access-map/tasks.md#propose-project-task-changes).
+
 ### `task-list`
 
 Automated: [task-list helpers](../../ui/src/pages/Issues.test.tsx) cover search URLs, pagination, deduplication, and presentation constants. The suite does not render the page or exercise filtering, grouping, opening a task, and returning; those interactions still need a running-browser check.

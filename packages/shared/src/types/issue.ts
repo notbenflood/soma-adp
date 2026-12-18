@@ -1517,6 +1517,7 @@ export interface RequestConfirmationPayload {
   toolAction?: RequestConfirmationToolActionPayload;
   secretProposal?: RequestConfirmationSecretProposalPayload;
   connectionAuthorization?: RequestConfirmationConnectionAuthorizationPayload;
+  projectTaskChanges?: import("zod").z.output<typeof import("../validators/issue.js").projectTaskChangeProposalSchema>;
 }
 
 export interface RequestCheckboxConfirmationOption {
@@ -1595,6 +1596,7 @@ export interface RequestConfirmationResult {
   } | null;
   toolAction?: RequestConfirmationToolActionResult;
   secretProposal?: RequestConfirmationSecretProposalResult;
+  projectTaskChangeIssueIds?: string[];
 }
 
 export interface RequestCheckboxConfirmationResult extends RequestConfirmationResult {

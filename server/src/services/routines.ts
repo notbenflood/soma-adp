@@ -1,3 +1,4 @@
+import { assertAgentTaskCreationIsChild } from "./project-task-changes.js";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "./delivery-work-notifications.js";
 import { verifyAppWebhook } from "./app-webhook.js";
 import crypto from "node:crypto";
@@ -1712,6 +1713,7 @@ export function routineService(
     nextRunAtOverride?: Date | null;
     actor?: Actor;
   }) {
+    if (input.actor?.agentId) assertAgentTaskCreationIsChild(input.routine.parentIssueId);
     const projectId = input.projectId ?? input.routine.projectId ?? null;
     const projectWorkspaceId = input.projectWorkspaceId ?? null;
     const assigneeAgentId = input.assigneeAgentId ?? input.routine.assigneeAgentId ?? null;
@@ -2255,6 +2257,7 @@ export function routineService(
     getDescriptionDocument: async (routineId: string) => getRoutineDescriptionDocument(routineId),
 
     create: async (companyId: string, input: CreateRoutine, actor: Actor): Promise<Routine> => {
+      if (actor.agentId) assertAgentTaskCreationIsChild(input.parentIssueId);
       await assertProject(companyId, input.projectId ?? null);
       await assertRoutineFolder(companyId, input.folderId ?? null);
       await assertAssignableAgent(db, companyId, input.assigneeAgentId ?? null, { kind: "routine" });
@@ -2324,6 +2327,9 @@ export function routineService(
     update: async (id: string, patch: UpdateRoutine, actor: Actor): Promise<Routine | null> => {
       const existing = await getRoutineById(id);
       if (!existing) return null;
+      if (actor.agentId && (patch.parentIssueId !== undefined || patch.status === "active")) {
+        assertAgentTaskCreationIsChild(patch.parentIssueId === undefined ? existing.parentIssueId : patch.parentIssueId);
+      }
       const nextProjectId = patch.projectId === undefined ? existing.projectId : patch.projectId;
       const nextFolderId = patch.folderId === undefined ? existing.folderId : patch.folderId;
       const nextAssigneeAgentId = patch.assigneeAgentId === undefined ? existing.assigneeAgentId : patch.assigneeAgentId;
@@ -2511,6 +2517,7 @@ export function routineService(
     ): Promise<{ trigger: RoutineTrigger; secretMaterial: RoutineTriggerSecretMaterial | null; revision: RoutineRevision }> => {
       const routine = await getRoutineById(routineId);
       if (!routine) throw notFound("Routine not found");
+      if (actor.agentId) assertAgentTaskCreationIsChild(routine.parentIssueId);
 
       let secretMaterial: RoutineTriggerSecretMaterial | null = null;
       let secretId: string | null = null;
@@ -2584,6 +2591,10 @@ export function routineService(
     ): Promise<{ trigger: RoutineTrigger; revision: RoutineRevision } | null> => {
       const existing = await getTriggerById(id);
       if (!existing) return null;
+      if (actor.agentId && (patch.enabled === true || patch.archived === false || patch.setupPending === false
+        || patch.cronExpression !== undefined || patch.timezone !== undefined)) {
+        assertAgentTaskCreationIsChild((await getRoutineById(existing.routineId))?.parentIssueId);
+      }
 
       let nextRunAt = existing.nextRunAt;
       let cronExpression = existing.cronExpression;
@@ -2686,6 +2697,7 @@ export function routineService(
     ): Promise<{ trigger: RoutineTrigger; secretMaterial: RoutineTriggerSecretMaterial; revision: RoutineRevision }> => {
       const existing = await getTriggerById(id);
       if (!existing) throw notFound("Routine trigger not found");
+      if (actor.agentId) assertAgentTaskCreationIsChild((await getRoutineById(existing.routineId))?.parentIssueId);
       if (existing.kind !== "webhook" || !existing.publicId || !existing.secretId) {
         throw unprocessable("Only webhook triggers can rotate secrets");
       }
@@ -2768,6 +2780,7 @@ export function routineService(
 
       const snapshot = routineRevisionSnapshotSchema.parse(targetRevision.snapshot) as RoutineRevisionSnapshotV1;
       const routineSnapshot = snapshot.routine;
+      if (actor.agentId) assertAgentTaskCreationIsChild(routineSnapshot.parentIssueId);
       await assertRestorableAssignee(existingRoutine.companyId, routineSnapshot.assigneeAgentId, actor);
 
       const result = await db.transaction(async (tx) => {

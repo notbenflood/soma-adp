@@ -1,3 +1,4 @@
+import { assertAgentTaskCreationIsChild } from "./project-task-changes.js";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@soma-adp/db";
@@ -445,6 +446,7 @@ export function caseHandoffService(db: Db) {
         }
         const parent = issue ? null : await resolveHandoffTaskParent(tx, actor, companyId, projectId, input.toAgentId,
           casePrivacyParent ?? sourceIssue, casePrivacyParent?.visibility === "private");
+        if (!issue && actor.type === "agent") assertAgentTaskCreationIsChild(parent?.id);
         await authorizeTask(tx, actor, companyId, issue, issue?.projectId ?? projectId, input.toAgentId, {
           invalidRecipientAsUnprocessable: true, ...(issue ? {} : { parentIssueId: parent?.id ?? null }),
         });

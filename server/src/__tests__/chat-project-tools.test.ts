@@ -83,14 +83,14 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(await server.db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.issueId, f.issueId))).toEqual([]);
   });
 
-  it("creates an ordinary project task and its plan atomically, retaining the conversation plan", async () => {
-    const f = await server.fixture({ conversation: true });
+  it("creates a delegated task and its plan atomically, retaining the source plan", async () => {
+    const f = await server.fixture({ agentRole: "manager" });
     await documentService(server.db).upsertIssueDocument({ issueId: f.issueId, key: "plan", format: "markdown", body: "Full discussion plan" });
     const input = { title: "Implement the clarified outcome", projectId: f.projectId, initialPlan: "# Execution plan\n\nBuild and verify the outcome.", idempotencyKey: "handoff" };
     const first = await call(f, "create_task", input) as any;
     const again = await call(f, "create_task", input) as any;
     expect(again.task.id).toBe(first.task.id);
-    expect(first.task.parentId).toBeNull();
+    expect(first.task.parentId).toBe(f.issueId);
     const [task] = await server.db.select().from(issues).where(eq(issues.id, first.task.id));
     expect(task).toMatchObject({ projectId: f.projectId, assigneeAgentId: f.agentId, status: "up_next" });
     expect((await documentService(server.db).getIssueDocumentByKey(task.id, "plan"))?.body).toBe(input.initialPlan);
@@ -116,45 +116,35 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(await svc.update(ordinary.id, { parentId: null })).toMatchObject({ parentId: null });
   });
 
-  it("hands off through the same API used by Claude/Codex MCP with the plan present on return", async () => {
-    const f = await server.fixture({ conversation: true });
-    const result = await callProjectTool({ name: "create_task", arguments: { title: "MCP handoff", projectId: f.projectId, initialPlan: "# Plan\nImplement in the execution task.", idempotencyKey: "mcp" },
+  it("delegates through the same API used by Claude/Codex MCP with the plan present on return", async () => {
+    const f = await server.fixture({ agentRole: "manager" });
+    const result = await callProjectTool({ name: "create_task", arguments: { title: "MCP delegation", projectId: f.projectId, initialPlan: "# Plan\nImplement in the execution task.", idempotencyKey: "mcp" },
       apiUrl: server.apiUrl, token: createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!,
-      companyId: f.companyId, issueId: f.issueId, agentId: f.agentId, conversation: true });
-    expect(result).toMatchObject({ parentId: null, projectId: f.projectId, assigneeAgentId: f.agentId });
+      companyId: f.companyId, issueId: f.issueId, agentId: f.agentId, conversation: false });
+    expect(result).toMatchObject({ parentId: f.issueId, projectId: f.projectId, assigneeAgentId: f.agentId });
     expect((await documentService(server.db).getIssueDocumentByKey(result.id, "plan"))?.body).toContain("Implement in the execution task");
   });
 
-  it("allows low-trust chat handoffs and self-assigned subtasks through both creation endpoints", async () => {
-    const f = await server.fixture({ conversation: true, disableWakeOnDemand: true });
+  it("retains low-trust quarantine when delegating from a permitted task", async () => {
+    const f = await server.fixture({ agentRole: "manager", disableWakeOnDemand: true });
     const policy = { trustPreset: "low_trust_review", authorizationPolicy: { trustBoundary: { mode: "low_trust_review", companyId: f.companyId, projectIds: [f.projectId] } } };
     await server.db.update(agents).set({ permissions: policy }).where(eq(agents.id, f.agentId));
     const token = createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!;
-    const task = await callProjectTool({ name: "create_task", arguments: { title: "Contained MCP handoff", projectId: f.projectId, initialPlan: "Do the requested work", idempotencyKey: "contained-mcp" },
-      apiUrl: server.apiUrl, token, companyId: f.companyId, issueId: f.issueId, agentId: f.agentId, conversation: true });
-    expect(task).toMatchObject({ parentId: null, projectId: f.projectId, assigneeAgentId: f.agentId, sourceTrust: { disposition: "quarantined" } });
+    const task = await callProjectTool({ name: "create_task", arguments: { title: "Contained MCP child", projectId: f.projectId, initialPlan: "Do the requested work", idempotencyKey: "contained-mcp" },
+      apiUrl: server.apiUrl, token, companyId: f.companyId, issueId: f.issueId, agentId: f.agentId, conversation: false });
+    expect(task).toMatchObject({ parentId: f.issueId, projectId: f.projectId, assigneeAgentId: f.agentId, sourceTrust: { disposition: "quarantined" } });
     expect(task.executionPolicy.authorizationPolicy).toMatchObject({ trustPreset: "low_trust_review", ...policy.authorizationPolicy });
     expect((await documentService(server.db).getIssueDocumentByKey(task.id, "plan"))?.sourceTrust).toMatchObject({ disposition: "quarantined" });
-    const native = await call(f, "create_task", { title: "Contained native handoff", projectId: f.projectId, idempotencyKey: "contained-native" }) as any;
-    expect(native.task).toMatchObject({ parentId: null, projectId: f.projectId, assigneeActorId: f.agentId });
+
+    const native = await call(f, "create_task", { title: "Contained native child", projectId: f.projectId, idempotencyKey: "contained-native" }) as any;
+    expect(native.task).toMatchObject({ parentId: f.issueId, projectId: f.projectId, assigneeActorId: f.agentId });
     const [nativeTask] = await server.db.select().from(issues).where(eq(issues.id, native.task.id));
     expect(nativeTask.executionPolicy).toMatchObject({ authorizationPolicy: { trustPreset: "low_trust_review", ...policy.authorizationPolicy } });
     expect(nativeTask.sourceTrust).toMatchObject({ disposition: "quarantined" });
-
-    for (const path of [`/api/issues/${task.id}/children`, `/api/companies/${f.companyId}/issues`]) {
-      const response = await fetch(`${server.apiUrl}${path}`, {
-        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ title: `Self decomposition ${path}`, parentId: task.id, assigneeAgentId: f.agentId, status: "up_next" }),
-      });
-      const child = await response.json();
-      expect(response.status, JSON.stringify(child)).toBe(201);
-      expect(child).toMatchObject({ parentId: task.id, projectId: f.projectId, assigneeAgentId: f.agentId, sourceTrust: { disposition: "quarantined" } });
-      expect(child.executionPolicy.authorizationPolicy).toMatchObject({ trustPreset: "low_trust_review", ...policy.authorizationPolicy });
-    }
   });
 
   it("retains a run-only low-trust boundary on a new task even when standard policy is requested", async () => {
-    const f = await server.fixture({ conversation: true, disableWakeOnDemand: true });
+    const f = await server.fixture({ agentRole: "manager", disableWakeOnDemand: true });
     const executionPolicy = { authorizationPolicy: { trustPreset: "low_trust_review", trustBoundary: { mode: "low_trust_review", companyId: f.companyId, projectIds: [f.projectId] } } };
     const [run] = await server.db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, f.runId));
     await server.db.update(heartbeatRuns).set({ contextSnapshot: { ...run.contextSnapshot, executionPolicy } }).where(eq(heartbeatRuns.id, f.runId));
@@ -169,7 +159,7 @@ const support = await getEmbeddedPostgresTestSupport();
   });
 
   it("enforces the proposed task scope and assignee before creating any low-trust work", async () => {
-    const f = await server.fixture({ disableWakeOnDemand: true });
+    const f = await server.fixture({ agentRole: "manager", disableWakeOnDemand: true });
     const policy = { trustPreset: "low_trust_review", authorizationPolicy: { trustBoundary: { mode: "low_trust_review", companyId: f.companyId, projectIds: [f.projectId] } } };
     await server.db.update(agents).set({ permissions: policy }).where(eq(agents.id, f.agentId));
     const [outside] = await server.db.insert(projects).values({ companyId: f.companyId, name: "Outside boundary" }).returning();
@@ -212,7 +202,7 @@ const support = await getEmbeddedPostgresTestSupport();
   });
 
   it("allows low-trust root-scoped subtasks without granting descendants of an exact issue scope", async () => {
-    const f = await server.fixture({ disableWakeOnDemand: true });
+    const f = await server.fixture({ agentRole: "manager", disableWakeOnDemand: true });
     const boundary = { mode: "low_trust_review", companyId: f.companyId, rootIssueId: f.issueId };
     await server.db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: { trustBoundary: boundary } } }).where(eq(agents.id, f.agentId));
     const token = createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!;
@@ -249,7 +239,7 @@ const support = await getEmbeddedPostgresTestSupport();
   });
 
   it("authorizes workspace sources without assigning projects to children of a projectless root", async () => {
-    const f = await server.fixture({ disableWakeOnDemand: true });
+    const f = await server.fixture({ agentRole: "manager", disableWakeOnDemand: true });
     const settings = instanceSettingsService(server.db);
     const previous = await settings.getExperimental();
     await settings.updateExperimental({ enableIsolatedWorkspaces: true });
@@ -305,7 +295,7 @@ const support = await getEmbeddedPostgresTestSupport();
   });
 
   it("keeps the responsible user's assignment restrictions on low-trust self-assignment", async () => {
-    const f = await server.fixture({ conversation: true, disableWakeOnDemand: true });
+    const f = await server.fixture({ agentRole: "manager", disableWakeOnDemand: true, responsibleUser: true });
     await server.db.update(agents).set({ permissions: { trustPreset: "low_trust_review", authorizationPolicy: { trustBoundary: { mode: "low_trust_review", projectIds: [f.projectId] } } } }).where(eq(agents.id, f.agentId));
     await server.db.update(companyMemberships).set({ membershipRole: "viewer" }).where(eq(companyMemberships.principalId, f.responsibleUserId!));
     await expect(call(f, "create_task", { title: "Viewer cannot assign", projectId: f.projectId, idempotencyKey: "viewer-denied" })).rejects.toThrow();
@@ -313,7 +303,7 @@ const support = await getEmbeddedPostgresTestSupport();
   });
 
   it("does not reuse an out-of-scope task through a title or idempotency collision", async () => {
-    const f = await server.fixture({ disableWakeOnDemand: true });
+    const f = await server.fixture({ agentRole: "manager", disableWakeOnDemand: true });
     const [outside] = await server.db.insert(projects).values({ companyId: f.companyId, name: "Private project" }).returning();
     const token = createLocalAgentJwt(f.agentId, f.companyId, "paperclip_runner", f.runId, f.responsibleUserId)!;
     for (const parentId of [null, f.issueId]) {
@@ -350,7 +340,7 @@ const support = await getEmbeddedPostgresTestSupport();
   });
 
   it("retains ordinary child delegation and projectless task creation", async () => {
-    const f = await server.fixture();
+    const f = await server.fixture({ agentRole: "manager" });
     const result = await call(f, "create_task", { title: "Delegate ordinary work", idempotencyKey: "child" }) as any;
     expect(result.task.parentId).toBe(f.issueId);
     expect(await issueService(server.db).create(f.companyId, { title: "No project needed" })).toMatchObject({ projectId: null });

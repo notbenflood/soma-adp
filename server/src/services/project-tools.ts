@@ -1,7 +1,13 @@
-import { projectDiscoverySchema, createProjectSchema, createIssueSchema, setIssueTitleSchema } from "@soma-adp/shared";
+import { projectDiscoverySchema, createProjectSchema, createIssueSchema, setIssueTitleSchema, proposeProjectTaskChangesSchema } from "@soma-adp/shared";
 import { z } from "zod";
 import { CAPABILITY_SEMANTIC_TOOL_CATALOG } from "../vendor/paperclip-runner/index.js";
 import { badRequest } from "../errors.js";
+
+export const PROJECT_TASK_PROPOSAL_TOOL = {
+  name: "propose_project_task_changes",
+  description: "CEO only. Show the requesting human one exact batch of tasks to move to their current project's top level or create unassigned at top level. Wait for the human to approve in Soma.",
+  inputSchema: z.toJSONSchema(proposeProjectTaskChangesSchema),
+};
 
 export const PROJECT_TOOL_NAMES = ["create_project", "list_project_repositories", "list_projects"];
 export function projectToolDefinitions(workMode: string, includeTask = false) {
@@ -35,6 +41,9 @@ export async function callProjectTool(input: {
   }
   else if (input.name === "create_project") {
     body = createProjectSchema.extend({ idempotencyKey: z.string().min(1).max(255) }).parse(args);
+  } else if (input.name === PROJECT_TASK_PROPOSAL_TOOL.name) {
+    path = `/issues/${input.issueId}/project-task-changes`;
+    body = proposeProjectTaskChangesSchema.parse(args);
   } else if (input.name === "create_task") {
     const key = z.string().min(1).max(150).parse(args.idempotencyKey);
     path = `/companies/${input.companyId}/issues`;

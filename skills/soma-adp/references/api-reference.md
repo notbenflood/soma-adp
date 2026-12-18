@@ -957,6 +957,51 @@ Rules:
 - A pending interaction is an explicit waiting path. Before ending the heartbeat, leave a comment naming the response needed and the effective audience. Pending human input projects `blocked`; a governed review may project `ready_for_review`.
 - For plan approval, update the `plan` issue document first, create the confirmation against the latest plan revision, and wait for acceptance before implementing.
 
+### Project task change proposals
+
+Use `propose_project_task_changes` or `POST /api/issues/:issueId/project-task-changes`
+from the CEO's active task or Agent Chat run. Soma uses the authenticated human
+who initiated the run and checks their current company access. The request
+accepts one to ten changes, which may target different projects in the same
+company. Use a stable UUID `requestId` for the batch.
+
+```json
+{
+  "requestId": "55def2f0-e4c9-472f-92cc-883ca601a626",
+  "changes": [
+    {
+      "action": "promote",
+      "issueId": "ab665359-d26a-49b5-b661-40b2f5968003",
+      "expectedParentId": "e4d758e1-0307-4afc-9d20-08ef471616ca",
+      "projectId": "e6dfbc0f-1267-40dc-8c71-1d0b670aeba8"
+    },
+    {
+      "action": "create",
+      "projectId": "e6dfbc0f-1267-40dc-8c71-1d0b670aeba8",
+      "title": "Review the test plan",
+      "description": "Check the fixture and identify missing cases."
+    }
+  ]
+}
+```
+
+A promotion keeps the existing task ID, project and history. It accepts parked
+unassigned manual tasks in Inbox or Up Next with no descendants, armed work,
+execution or pending review. Assigned tasks keep their owner and existing
+manager review path. A new draft has a title of up to 200 characters and an
+optional description of up to 1,000 characters. It starts unassigned in Up Next.
+The native confirmation card lists all changes and expires after 24 hours.
+
+The requesting human uses the native card to approve or reject the full list.
+For acceptance, the card submits an empty body to the existing interaction
+accept route. Accepted results contain `projectTaskChangeIssueIds` in request
+order. Approval and task changes commit together without scheduling an agent
+wake. Repeating a proposal with the same request ID and body returns the same
+card. Changed content or stale placement returns `409`. Other users, agents
+and non-session keys cannot approve. For a revised proposal, obtain a new
+native decision under a new request ID. Use the native card for this decision
+even if the human writes an approval in a comment.
+
 ### Conversational confirmation answers
 
 To record a user's conversational answer, an eligible agent responding on this task may POST `/api/issues/{issueId}/interactions/{interactionId}/resolve-from-comment` with `{ "commentId": "<latest-user-message-id>", "decision": "accept" }` (or `"reject"` and `reason`). Native runners use `call_api`. Checkbox acceptance must include explicit `selectedOptionIds`; defaults alone are not consent. The result is `{ interaction, deduplicated }`, with the user message retained in `interaction.result.commentId` and the activity audit. Resolver attribution remains the responding agent/run. This does not widen permissions: `human_only`, independent-review restrictions, named addressees, and governed-action controls still apply. Only confirmation and checkbox cards are supported, not forms, secret/tool approvals, or connection authorizations.
@@ -1319,6 +1364,7 @@ Complete, Cancelled, and Failed are terminal task statuses.
 | POST   | `/api/issues/:issueId/inbox-archive` | Archive issue from responsible user's inbox; optional `userId` requires saved target-user opt-in or cross-user grant |
 | DELETE | `/api/issues/:issueId/inbox-archive` | Reverse inbox archive; same target and policy rules                                    |
 | GET    | `/api/issues/:issueId/interactions` | List issue-thread interactions                                                          |
+| POST   | `/api/issues/:issueId/project-task-changes` | Propose exact root creation or same-project child promotion as CEO |
 | POST   | `/api/issues/:issueId/interactions` | Create issue-thread interaction (`suggest_tasks`, `ask_user_questions`, `request_confirmation`, `request_checkbox_confirmation`, `request_item_verdicts`) |
 | POST | `/api/issues/:issueId/interactions/:interactionId/resolve-from-comment` | Resolve a confirmation from the latest user reply; body: commentId, decision (accept/reject), selectedOptionIds for checkbox acceptance, optional reason |
 | POST   | `/api/issues/:issueId/interactions/:interactionId/accept` | Accept suggested tasks or confirmation (body: `selectedClientKeys` for `suggest_tasks`; `selectedOptionIds` for `request_checkbox_confirmation`) |

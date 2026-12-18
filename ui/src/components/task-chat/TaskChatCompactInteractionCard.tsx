@@ -1,3 +1,4 @@
+import { ProjectTaskChangeReceipt, ProjectTaskChangeReview, projectTaskChangeReviewText } from "@/components/ProjectTaskChangeConfirmation";
 import {
   useEffect,
   useMemo,
@@ -375,6 +376,9 @@ function ReceiptDisclosure({
   externalReferences?: SharedInteractionProps["externalReferences"];
   compact?: boolean;
 }) {
+  if (interaction.kind === "request_confirmation" && interaction.payload.projectTaskChanges && interaction.status === "accepted") {
+    return <ProjectTaskChangeReceipt interaction={interaction} />;
+  }
   const reason = receiptReason(interaction);
   const answerReason =
     reason ??
@@ -818,6 +822,9 @@ function ConfirmationCard({
   mentions?: MentionOption[];
 }) {
   const preparingApproval = isInteractionPreparingApproval(interaction);
+  const projectTaskChanges = interaction.payload.projectTaskChanges;
+  const reviewText = projectTaskChanges ? projectTaskChangeReviewText(interaction) : null;
+  const canApprove = Boolean(onAcceptInteraction) && (!projectTaskChanges || Boolean(reviewText));
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState(() =>
     draftKey ? loadStructuredDraft(draftKey, "") : "",
@@ -875,7 +882,9 @@ function ConfirmationCard({
           ) : null}
         </div>
       )}
-      {!isPlanConfirmation && interaction.payload.detailsMarkdown ? (
+      {projectTaskChanges ? (
+        <ProjectTaskChangeReview text={reviewText} />
+      ) : !isPlanConfirmation && interaction.payload.detailsMarkdown ? (
         <Details>
           <MarkdownBody externalReferences={externalReferences}>
             {interaction.payload.detailsMarkdown}
@@ -1043,7 +1052,7 @@ function ConfirmationCard({
             <Button
               type="button"
               size="sm"
-              disabled={working !== null || preparingApproval || !onAcceptInteraction}
+              disabled={working !== null || preparingApproval || !canApprove}
               onClick={() => void resolve("accept")}
             >
               {working === "accept" ? (

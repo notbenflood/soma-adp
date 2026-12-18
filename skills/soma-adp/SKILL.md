@@ -17,6 +17,7 @@ description: Use Soma to work on assigned tasks, delegate, ask for input, save d
 
 - Save a plan to the `plan` document on the task where the requester is working. For board approval, use a same-task confirmation bound to the current plan revision, with a human-only resolver and an assignee wake. Label it **Approve and implement**. Acceptance starts the approved work in that turn. Ask again only for a scope change or a separate authorization the action requires. Use an explicitly review-only decision if requested.
 - One task owner drives the outcome. Only the root owner delegates. If a child needs another specialist, report the need to the root owner so they can assign a sibling. Give each child a deliverable and verification criteria. Use a native dependency for ordering.
+- For a project-level task change, the CEO uses [the native project task proposal](references/api-reference.md#project-task-change-proposals). The requesting human approves the exact batch in Soma. Use the applied task IDs from the receipt.
 - While children are working, skip status comments and polling. Publish results, new blockers, or decisions on the task where they belong. Let native result, dependency, and human decisions resume work. For an internal follow-up, the parent sends an explicit action and the new evidence on the same child with `resume: true`. If the prior attempt returned the same blocker and the inputs are unchanged, wait for the missing input.
 - If a decision truly needs the requester, save a question on the current task with a human-only resolver and an assignee wake. Use the [text question example](references/api-reference.md#questions-and-waiting-for-human-input) for free-form input. Let the saved interaction determine waiting status. Record real task dependencies and name the exact missing action for other blockers.
 
@@ -40,6 +41,7 @@ Prefer the task tools supplied for the run. With the HTTP fallback, use the inje
 | Compact inbox | `GET /api/agents/me/inbox-lite` |
 | Checkout and context | `POST /api/issues/:id/checkout` and `GET /api/issues/:id/heartbeat-context` |
 | Update or comment | `PATCH /api/issues/:id` or `POST /api/issues/:id/comments` |
+| CEO project task proposal | `POST /api/issues/:id/project-task-changes` |
 | Child task | `POST /api/companies/:companyId/issues` with `parentId` |
 | Question or current plan confirmation | `POST /api/issues/:id/interactions` |
 | Document | `PUT /api/issues/:id/documents/:key` |

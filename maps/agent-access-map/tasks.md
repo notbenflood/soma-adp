@@ -24,13 +24,27 @@ API: `present` — POST /api/companies/{companyId}/issues.
 
 Agent access: `partial` — legacy agent REST; CLI issue create; admitted native create_task for its narrow advertised fields, call_api for other permitted fields.
 
-Policy: Title OR nonblank description; assigned omission defaults up_next, unassigned omission backlog. Same-company readable parent/project/origin run, tasks:assign and eligible agent/active company person. Agent responsibleUserId rejected; creator attribution server-derived. Skill-test creation forbidden; trust/watchdog/task-bridge ceilings, delegation cycles and host-command denials remain. Native title required, maximum 500 characters, backlog|up_next only, standard mode, fixed active-task parent (standalone project work in conversation), default caller assignee; no advertised privacy/labels/mode/workspace/review config. CLI requires title, supports --standalone/--parent-id but lacks many rich fields.
+Policy: Title OR nonblank description; assigned omission defaults up_next, unassigned omission backlog. Same-company readable parent/project/origin run, tasks:assign and eligible agent/active company person. Agent responsibleUserId rejected; creator attribution server-derived. Skill-test creation forbidden; trust/watchdog/task-bridge ceilings, delegation cycles and host-command denials remain. Native title required, maximum 500 characters, backlog|up_next only, standard mode, fixed active-task parent, default caller assignee; no advertised privacy/labels/mode/workspace/review config. CLI requires title, supports --standalone/--parent-id but lacks many rich fields.
 
 Evidence: `source-only` — reviewed at `3bbc2104b65caf9f7763938a01260a5673e12f7a`; [issues.ts](../../server/src/routes/issues.ts), [issue.ts](../../packages/shared/src/validators/issue.ts), [paperclip-runner-tool-authority.ts](../../server/src/services/native-runtime/paperclip-runner-tool-authority.ts), [issue.ts](../../cli/src/commands/client/issue.ts), [issue-assigned-backlog-contract-routes.test.ts](../../server/src/__tests__/issue-assigned-backlog-contract-routes.test.ts), [issue-agent-mutation-ownership-routes.test.ts](../../server/src/__tests__/issue-agent-mutation-ownership-routes.test.ts), [task-creation-backlog.test.ts](../../server/src/services/native-runtime/task-creation-backlog.test.ts). No live execution claimed.
 
 Verification: `not-run` — Create unassigned backlog and assigned up_next; reload saved content/context/attribution and verify no backlog wake vs one eligible up_next wake. Reject foreign/inaccessible parent/project, unavailable assignee, spoofed responsible user, skill-test create and agent host commands. Compare actual native and REST paths.
 
 Gaps: Native/CLI field parity is incomplete. Rich fields require an actually admitted REST fallback; no native/remote CLI availability assumed.
+
+### `propose-project-task-changes`
+
+API: `present` — POST /api/issues/{id}/project-task-changes and the native interaction accept route.
+
+Agent access: `restricted` — Signed current CEO run through REST, native Runner, or project MCP. The initiating human resolves in Soma.
+
+Policy: Up to ten exact same-company changes. Promotions preserve project, task identity, history and dependencies. Only unassigned, inactive manual leaf tasks qualify. The requesting human's current native board session approves the atomic batch. New drafts stay unassigned in Up Next. Replays reuse the card and receipt.
+
+Evidence: `source-only` — [proposal and application service](../../server/src/services/project-task-changes.ts) and [route integration tests](../../server/src/__tests__/project-task-changes-routes.test.ts).
+
+Verification: `not-run` — Live Soma verification requires an authorized release and test tasks. Compare the displayed proposal, native decision and durable task IDs. Confirm foreign, stale, armed and assigned targets remain unchanged.
+
+Gaps: No live data moved as part of implementation.
 
 ### `retry-create`
 

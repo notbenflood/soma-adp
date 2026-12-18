@@ -1,3 +1,4 @@
+import { assertAgentTaskCreationIsChild } from "../services/project-task-changes.js";
 import { taskInterruptionPresentation, taskInterruptionPresentations } from "../services/task-interruption-presentation.js";
 import { reconcileTaskStatus, isTaskGoalComplete, assertNoPendingTaskDecision, assertNoUnfinishedDescendants, assertTaskCompletionAllowed, hasPendingTaskCompletionFollowUp, hasPendingTaskDecision, TASK_RESULT_READY_ACTION, taskResultReadyCondition } from "../services/task-status-reconciliation.js";
 import { stopIssueTreeForOperator, issueTreeControlService as operatorTreeControlService } from "../services/issue-tree-control.js";
@@ -123,6 +124,7 @@ import {
   companySearchQuerySchema,
   createIssueAttachmentMetadataSchema,
   createIssueThreadInteractionSchema,
+  proposeProjectTaskChangesSchema,
   createIssueWorkProductSchema,
   createIssueLabelSchema,
   createAcceptedPlanDecompositionSchema,
@@ -5779,10 +5781,9 @@ export function issueRoutes(
     },
     runId: string | null,
   ) {
-    const reviewRestriction = await resolvePendingReviewInteractionRestriction(
-      issue,
-      interaction,
-    );
+    const reviewRestriction = interaction.payload && typeof interaction.payload === "object"
+      && "projectTaskChanges" in interaction.payload ? null
+      : await resolvePendingReviewInteractionRestriction(issue, interaction);
     const resolverPolicyRestriction = reviewRestriction?.restriction ?? null;
     if (reviewRestriction?.binding === "legacy") {
       await assertPendingReviewInteractionVerdictAllowed(
@@ -5796,6 +5797,7 @@ export function issueRoutes(
         ? (interaction.payload as {
             toolAction?: unknown;
             secretProposal?: unknown;
+            projectTaskChanges?: unknown;
           })
         : null;
     const actor = getActorInfo(req);
@@ -5814,7 +5816,7 @@ export function issueRoutes(
         governedAction:
           interaction.kind === "request_confirmation" &&
           (payload?.toolAction !== undefined ||
-            payload?.secretProposal !== undefined),
+            payload?.secretProposal !== undefined || payload?.projectTaskChanges !== undefined),
       });
     if (!decision.allowed) {
       return denyIssueThreadInteractionResolution(res, {
@@ -12332,6 +12334,7 @@ export function issueRoutes(
       const effectiveParentId = watchdogProductBugFollowUp
         ? null
         : (runDelegationParentId ?? rawCreateBody.parentId);
+      if (req.actor.type === "agent" && !watchdogProductBugFollowUp) assertAgentTaskCreationIsChild(effectiveParentId);
       let createParent: Awaited<ReturnType<typeof svc.getById>> | null = null;
       if (req.actor.type === "agent" && effectiveParentId) {
         createParent = await svc.getById(effectiveParentId);
@@ -17335,6 +17338,20 @@ export function issueRoutes(
   });
 
   router.post(
+    "/issues/:id/project-task-changes",
+    validate(proposeProjectTaskChangesSchema),
+    async (req, res) => {
+      const issue = await getAccessibleResource(req, res, svc.getById(req.params.id as string), "Issue not found");
+      if (!issue) return;
+      if (req.actor.type !== "agent") throw forbidden("Only the CEO agent can propose project task changes");
+      if (await assertLowTrustControlPlaneDenied(req, res, issue.companyId, issue)) return;
+      if (!(await assertIssueThreadInteractionContainmentAllowed(req, res, issue))) return;
+      const interaction = await issueThreadInteractionService(db).proposeProjectTaskChanges(issue, req.body, req.actor);
+      res.status(201).json(interaction);
+    },
+  );
+
+  router.post(
     "/issues/:id/interactions",
     validate(createIssueThreadInteractionSchema),
     async (req, res) => {
@@ -17558,6 +17575,21 @@ export function issueRoutes(
         throw unprocessable(
           "Connection intents must be resolved through the connection intent endpoints",
         );
+      }
+      if (current.kind === "request_confirmation" && current.payload.projectTaskChanges) {
+        if (req.body.rememberAction || req.body.selectedOptionIds || req.body.selectedClientKeys) {
+          throw unprocessable("Approve the entire saved batch with one native decision");
+        }
+        if (req.actor.type !== "board" || !req.actor.userId
+          || (req.actor.source !== "session" && req.actor.source !== "cloud_tenant")) {
+          throw forbidden("Approve this exact project task change from the native task card");
+        }
+        const { interaction } = await interactionSvc.acceptInteraction(issue, interactionId, req.body, {
+          userId: req.actor.userId, nativeProjectDecisionSource: req.actor.source,
+          resolverPolicyRestriction: resolutionAuthorization.resolverPolicyRestriction,
+        });
+        res.json(interaction);
+        return;
       }
       const suggestedTaskEffectsAuthorized =
         current.kind === "suggest_tasks"

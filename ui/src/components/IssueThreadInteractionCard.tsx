@@ -1,3 +1,4 @@
+import { ProjectTaskChangeReceipt, ProjectTaskChangeReview, projectTaskChangeReviewText } from "@/components/ProjectTaskChangeConfirmation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Agent } from "@soma-adp/shared";
 import { AlertTriangle, ArrowUpRight, Bot, Check, CheckCircle2, ChevronDown, ChevronRight, CircleDashed, Clock, ExternalLink, FileText, GitBranch, ImagePlus, KeyRound, Loader2, MessageSquareQuote, MinusCircle, ShieldAlert, ThumbsUp, TriangleAlert, Wrench, X, XCircle } from "lucide-react";
@@ -1562,6 +1563,7 @@ function RequestConfirmationResolution({
   const staleTarget = interaction.result?.staleTarget ?? null;
 
   if (interaction.status === "accepted") {
+    if (interaction.payload.projectTaskChanges) return <ProjectTaskChangeReceipt interaction={interaction} />;
     const resumeFailure = requestConfirmationResumeFailure(interaction);
     if (resumeFailure) {
       return (
@@ -2583,6 +2585,8 @@ function RequestConfirmationCard({
   onUploadImage?: (file: File) => Promise<string>;
   externalReferences?: MarkdownExternalReferenceMap;
 }) {
+  const projectTaskChanges = interaction.payload.projectTaskChanges;
+  const reviewText = projectTaskChanges ? projectTaskChangeReviewText(interaction) : null;
   const [working, setWorking] = useState<"accept" | "reject" | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const resolutionErrorMessage = useResolutionErrorMessage();
@@ -2669,7 +2673,9 @@ function RequestConfirmationCard({
           <div className="text-sm leading-6 text-foreground">
             {interaction.payload.prompt}
           </div>
-          {interaction.payload.detailsMarkdown ? (
+          {projectTaskChanges ? (
+            <ProjectTaskChangeReview text={reviewText} />
+          ) : interaction.payload.detailsMarkdown ? (
             <div className="border-t border-border/60 pt-3 text-sm">
               <MarkdownBody externalReferences={externalReferences}>{interaction.payload.detailsMarkdown}</MarkdownBody>
             </div>
@@ -2694,7 +2700,7 @@ function RequestConfirmationCard({
           working={working}
           actionError={actionError}
           preparingApproval={isInteractionPreparingApproval(interaction)}
-          canApprove={Boolean(onAcceptInteraction)}
+          canApprove={Boolean(onAcceptInteraction) && (!projectTaskChanges || Boolean(reviewText))}
           canReject={Boolean(onRejectInteraction)}
           onApprove={() => void handleAccept()}
           onReject={(reason) => void handleReject(reason)}
