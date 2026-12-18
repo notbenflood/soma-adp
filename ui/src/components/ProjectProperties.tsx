@@ -28,6 +28,38 @@ import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "./ui/alert-dialog";
 
+function ProjectNameInput({
+  name,
+  saving,
+  onCommit,
+}: {
+  name: string;
+  saving: boolean;
+  onCommit: (name: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      aria-label="Name"
+      value={draft ?? name}
+      readOnly={saving}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={(event) => {
+        setDraft(null);
+        const nextName = event.currentTarget.value.trim();
+        if (draft !== null && !saving && nextName && nextName !== name) onCommit(nextName);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.currentTarget.blur();
+      }}
+      className="w-full rounded border border-border bg-transparent px-2 py-1 text-sm outline-none"
+      placeholder="Project name"
+    />
+  );
+}
+
 interface ProjectPropertiesProps {
   project: Project;
   repositories?: ReactNode;
@@ -428,12 +460,11 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
       <div className="space-y-1 pb-4">
         <PropertyRow label={<FieldLabel label="Name" state={fieldState("name")} />}>
           {onUpdate || onFieldUpdate ? (
-            <DraftInput
-              value={project.name}
+            <ProjectNameInput
+              key={project.id}
+              name={project.name}
+              saving={fieldState("name") === "saving"}
               onCommit={(name) => commitField("name", { name })}
-              immediate
-              className="w-full rounded border border-border bg-transparent px-2 py-1 text-sm outline-none"
-              placeholder="Project name"
             />
           ) : (
             <span className="text-sm">{project.name}</span>

@@ -75,14 +75,19 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function render(getFieldSaveState: (field: string) => ProjectFieldSaveState) {
+function render(
+  getFieldSaveState: (field: string) => ProjectFieldSaveState,
+  onFieldUpdate = noop,
+  client = primedClient(),
+  project = makeProject(),
+) {
   act(() => {
     root.render(
-      <QueryClientProvider client={primedClient()}>
+      <QueryClientProvider client={client}>
         <TooltipProvider>
           <ProjectProperties
-            project={makeProject()}
-            onFieldUpdate={noop}
+            project={project}
+            onFieldUpdate={onFieldUpdate}
             getFieldSaveState={getFieldSaveState}
             onArchive={noop}
           />
@@ -97,6 +102,45 @@ function labelSpan(text: string): HTMLSpanElement {
   if (!span) throw new Error(`Label "${text}" not rendered`);
   return span;
 }
+
+describe("ProjectProperties name editing", () => {
+  it("keeps the draft through a refresh and commits once on Enter or blur", () => {
+    const update = vi.fn();
+    const client = primedClient();
+    render(() => "idle", update, client);
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Name"]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const type = (value: string) => act(() => {
+      setValue.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => input.focus());
+    type("");
+    expect(input.value).toBe("");
+    type("Soma ");
+    render(() => "idle", update, client, makeProject({ name: "Refreshed project" }));
+    expect(input.value).toBe("Soma ");
+    type("  Soma Studio  ");
+    expect(update).not.toHaveBeenCalled();
+    act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    act(() => input.blur());
+    expect(update.mock.calls).toEqual([["name", { name: "Soma Studio" }]]);
+
+    act(() => input.focus());
+    type(" ");
+    act(() => input.blur());
+    act(() => input.focus());
+    type(" Refreshed project ");
+    act(() => input.blur());
+    expect(update).toHaveBeenCalledTimes(1);
+
+    act(() => input.focus());
+    type("Other project");
+    act(() => input.blur());
+    expect(update.mock.calls[1]).toEqual(["name", { name: "Other project" }]);
+    expect(update).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("ProjectProperties save indicator placement", () => {
   it("stacks the Saving indicator below the Description label instead of beside it", () => {
