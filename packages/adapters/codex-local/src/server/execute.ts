@@ -1426,6 +1426,14 @@ async function executeCli(
       else if (observabilityPreparationFailed) disableCodexObservabilityArgs(args);
       const pricingContext = execArgs.fastModeApplied ? { serviceTier: "fast" } : undefined;
       const shellKeys = codexShellEnvironmentKeys(env, envConfigStrings, Boolean(ctx.agentIdentity));
+      // Heartbeat reserves these keys and stages the managed git/gh launchers.
+      // Deliver only that run's capability by name, never an ambient token or
+      // a namespace-wide secret opt-in. The broker still authorizes each use.
+      if (envConfigStrings.PAPERCLIP_GITHUB_BROKER_TOKEN
+        && env.PAPERCLIP_GITHUB_BROKER_TOKEN === envConfigStrings.PAPERCLIP_GITHUB_BROKER_TOKEN
+        && env.PAPERCLIP_GITHUB_LAUNCHER_DIR) {
+        shellKeys.push("PAPERCLIP_GITHUB_BROKER_TOKEN");
+      }
       args.unshift("-c", "features.shell_snapshot=false", "-c", 'shell_environment_policy.inherit="all"', "-c", "shell_environment_policy.ignore_default_excludes=true",
         "-c", `shell_environment_policy.include_only=${JSON.stringify(shellKeys)}`);
       const nativeSettings = native ? await prepareNativeCodexSettings({

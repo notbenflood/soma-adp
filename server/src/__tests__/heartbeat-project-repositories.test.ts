@@ -12,9 +12,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { agents, authUsers, companies, companyMemberships, createDb, environments, executionWorkspaces, heartbeatRuns, issues, issueAccessGrants, principalPermissionGrants, projects, projectAccessMembers, projectWorkspaces } from "@soma-adp/db";
-import { setExpensiveWorkspaceGitExecutor } from "@soma-adp/adapter-utils/git-workspace-sync";
 import { buildProjectMentionHref } from "@soma-adp/shared";
-import { createWorkspaceGitOperationScheduler, WorkspaceGitScanError } from "../services/workspace-git-operation-scheduler.js";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "./helpers/embedded-postgres.js";
 import { heartbeatService } from "../services/heartbeat.ts";
 import { createHeartbeatWorkspaceResolver } from "../services/heartbeat/workspaces.js";
@@ -61,7 +59,6 @@ suite("task project repository provisioning", () => {
   }, 60_000);
   afterEach(async () => {
     await drainHeartbeatRunsToQuiescence(db, heartbeat);
-    setExpensiveWorkspaceGitExecutor(null);
     vi.stubEnv("SOMA_ADP_MULTI_PROJECT_WORKSPACE_SYNC", "false");
     await instanceSettingsService(db).updateExperimental({
       enableIsolatedWorkspaces: false,
@@ -451,6 +448,17 @@ suite("task project repository provisioning", () => {
     await drainHeartbeatRunsToQuiescence(db, heartbeat);
     const result = await heartbeat.getRun(run!.id);
     const calls = execute.mock.calls.filter(([input]) => input.runId === run!.id);
+    if (strategy === "project_primary") {
+      // Read authority does not make a shared checkout an isolated workspace.
+      expect(result).toMatchObject({
+        status: "failed",
+        errorCode: "workspace_validation_failed",
+        resultJson: { workspaceValidation: { reason: "local_project_workspace_isolation_required" } },
+      });
+      expect(calls).toHaveLength(0);
+      expect(await readFile(path.join(cwd, "work.txt"), "utf8")).toBe("Protected source content");
+      return;
+    }
     expect(result).toMatchObject({ status: "succeeded", error: null });
     expect(calls).toHaveLength(1);
     const workspace = calls[0]![0].context.paperclipWorkspace;
@@ -626,121 +634,7 @@ suite("task project repository provisioning", () => {
     }
   }, 40_000);
 
-  it.each([
-    { code: "workspace_git_scan_timeout", scenario: "temporary", retryable: true },
-    { code: "workspace_git_scan_saturated", scenario: "temporary", retryable: true },
-    { code: "workspace_git_scan_timeout", scenario: "exhausted", retryable: true },
-    { code: "workspace_git_scan_timeout", scenario: "paused", retryable: true },
-    { code: "workspace_git_scan_output_limit", scenario: "permanent", retryable: false },
-    { code: "workspace_git_scan_cancelled", scenario: "cancelled", retryable: false },
-    { code: "workspace_git_scan_failed", scenario: "permanent", retryable: false },
-  ] as const)("handles $scenario $code during local-source preparation", async ({ code, scenario, retryable }) => {
-    const companyId = randomUUID(), projectId = randomUUID(), agentId = randomUUID(), issueId = randomUUID();
-    const source = path.join(root, companyId, "source");
-    await mkdir(source, { recursive: true });
-    const git = (...args: string[]) => execFileSync("git", args, { cwd: source, stdio: "ignore" });
-    git("init", "-b", "main");
-    await writeFile(path.join(source, "README.md"), "committed");
-    await writeFile(path.join(source, ".gitignore"), "private.secret\n");
-    git("add", ".");
-    git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "seed");
-    await writeFile(path.join(source, "README.md"), "preserved dirty work");
-    await writeFile(path.join(source, "private.secret"), "must not copy");
-    await db.insert(companies).values({ id: companyId, name: "Bootstrap recovery", issuePrefix: `R${companyId.slice(0, 6)}`, defaultResponsibleUserId: "responsible-user" });
-    await db.insert(companyMemberships).values({ companyId, principalType: "user", principalId: "responsible-user", status: "active", membershipRole: "owner" });
-    await db.insert(projects).values({ id: projectId, companyId, name: "Local source", status: "in_progress" });
-    await db.insert(projectWorkspaces).values([
-      { id: randomUUID(), companyId, projectId, name: "Anchor", sourceType: "local_path", cwd: source, isPrimary: true, createdAt: new Date(Date.now() - 1000) },
-      { id: randomUUID(), companyId, projectId, name: "Source copy", sourceType: "git_repo", repoUrl: pathToFileURL(source).href, cwd: source, isPrimary: false },
-    ]);
-    // A plain project_primary agent takes workspace-preparation.ts's local/
-    // shared_workspace fast path ("open repos on demand"), which never
-    // materializes the non-primary "Source copy" workspace and so never
-    // reaches the git-scan executor this test injects into. git_worktree
-    // forces the real prepareProjectRepositoryWorkspaces path.
-    await db.insert(agents).values({ id: agentId, companyId, name: "Test", role: "worker", status: "idle", adapterType: "codex_local",
-      adapterConfig: { workspaceStrategy: { type: "git_worktree" } }, runtimeConfig: {}, permissions: {} });
-    await db.insert(issues).values({ id: issueId, companyId, projectId, title: "Recover startup and use existing work", status: "up_next", assigneeAgentId: agentId });
-    let inject = true;
-    const canonicalSource = await realpath(source);
-    const scheduler = createWorkspaceGitOperationScheduler();
-    setExpensiveWorkspaceGitExecutor(async (input) => {
-      if (inject && (input.localDir === source || input.localDir === canonicalSource) && input.operation === "adapter_sync.ignored_files") {
-        inject = scenario === "exhausted";
-        throw new WorkspaceGitScanError(code, "Injected temporary scan failure");
-      }
-      return scheduler.run({
-        workspacePath: input.localDir,
-        args: input.args,
-        operation: input.operation,
-        cacheTtlMs: 0,
-        timeoutMs: input.timeout,
-        maxStdoutBytes: input.maxBuffer,
-        maxStderrBytes: input.maxBuffer,
-        env: input.env,
-        onStdout: input.onStdout,
-        signal: input.signal,
-      });
-    });
-    const run = await heartbeat.wakeup(agentId, { source: "on_demand", triggerDetail: "manual", contextSnapshot: { issueId, projectId } });
-    await vi.waitFor(async () => expect((await heartbeat.getRun(run!.id))?.errorCode).toBe(code), { timeout: 15_000 });
-    expect(execute.mock.calls.filter(([input]) => input.runId === run!.id)).toHaveLength(0);
-    await heartbeat.drainActiveRunExecutions();
-    if (!retryable) {
-      expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, run!.id))).toHaveLength(0);
-      expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]).toMatchObject({
-        status: "up_next", assigneeAgentId: agentId, executionRunId: null,
-      });
-      return;
-    }
-    let retry: typeof heartbeatRuns.$inferSelect;
-    await vi.waitFor(async () => {
-      const rows = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, run!.id));
-      expect(rows).toHaveLength(1);
-      retry = rows[0]!;
-      expect(retry.status).toBe("scheduled_retry");
-      expect(retry.scheduledRetryAttempt).toBe(1);
-    });
-    // Recreate the service as on restart; durable scheduling must not need the old closure.
-    await heartbeat.drainActiveRunExecutions();
-    heartbeat = heartbeatService(db);
-    if (scenario === "paused") await db.update(agents).set({ status: "paused" }).where(eq(agents.id, agentId));
-    await db.update(heartbeatRuns).set({ scheduledRetryAt: new Date(Date.now() - 1000) }).where(eq(heartbeatRuns.id, retry!.id));
-    await heartbeat.promoteDueScheduledRetries();
-    await heartbeat.promoteDueScheduledRetries();
-    await heartbeat.resumeQueuedRuns();
-    if (scenario === "paused") {
-      expect((await heartbeat.getRun(retry!.id))?.status).toBe("cancelled");
-      expect(execute.mock.calls.filter(([input]) => input.agent.id === agentId)).toHaveLength(0);
-      return;
-    }
-    if (scenario === "exhausted") {
-      await heartbeat.drainActiveRunExecutions();
-      expect((await heartbeat.getRun(retry!.id))?.errorCode).toBe(code);
-      const [last] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.retryOfRunId, retry!.id));
-      expect(last).toMatchObject({ status: "scheduled_retry", scheduledRetryAttempt: 2 });
-      await db.update(heartbeatRuns).set({ scheduledRetryAt: new Date(Date.now() - 1000) }).where(eq(heartbeatRuns.id, last!.id));
-      await heartbeat.promoteDueScheduledRetries();
-      await heartbeat.resumeQueuedRuns();
-      await heartbeat.drainActiveRunExecutions();
-      expect((await heartbeat.getRun(last!.id))?.errorCode).toBe(code);
-      expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.companyId, companyId))).toHaveLength(3);
-      expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]).toMatchObject({ status: "up_next", assigneeAgentId: agentId, executionRunId: null });
-      expect(execute.mock.calls.filter(([input]) => input.agent.id === agentId)).toHaveLength(0);
-      return;
-    }
-    await vi.waitFor(async () => expect((await heartbeat.getRun(retry!.id))?.status).toBe("succeeded"), { timeout: 15_000 });
-    expect(execute.mock.calls.filter(([input]) => input.runId === retry!.id)).toHaveLength(1);
-    const [task] = await db.select().from(issues).where(and(eq(issues.companyId, companyId), eq(issues.id, issueId)));
-    expect(task).toMatchObject({ status: "complete", assigneeAgentId: agentId });
-    const copies = (execute.mock.calls.find(([input]) => input.runId === retry!.id)![0].context.paperclipWorkspaces as Array<{ cwd: string }>).filter((hint) => hint.cwd.includes(".paperclip-repositories"));
-    expect(copies.length).toBeGreaterThan(0);
-    expect(await readFile(path.join(copies[0]!.cwd, "README.md"), "utf8")).toBe("preserved dirty work");
-    await expect(readFile(path.join(copies[0]!.cwd, "private.secret"))).rejects.toMatchObject({ code: "ENOENT" });
-    expect(await readFile(path.join(source, "README.md"), "utf8")).toBe("preserved dirty work");
-  }, 40_000);
-
-  it.each(["fresh", "existing", "occupied", "file_url", "absolute_path"] as const)("prepares an authorized configured sibling independently of private task filesystem history (%s)", async (scenario) => {
+  it.each(["fresh", "existing", "occupied", "file_url", "absolute_path"] as const)("retains authorized existing sibling contents without acquiring new siblings (%s)", async (scenario) => {
     const previousPrivacyMode = process.env.SOMA_ADP_ISSUE_PRIVACY_MODE;
     vi.stubEnv("SOMA_ADP_ISSUE_PRIVACY_MODE", "enforce");
     try {
@@ -768,7 +662,7 @@ suite("task project repository provisioning", () => {
       await db.insert(projectWorkspaces).values({ id: sourceId, companyId, projectId, name: "Primary", sourceType: "local_path", cwd: anchor, repoUrl: pathToFileURL(anchor).href, isPrimary: true });
       await db.insert(agents).values({ id: agentId, companyId, name: "Reader", adapterType: "codex_local", status: "idle", adapterConfig: {}, permissions: {} });
       await db.insert(issues).values({ id: issueId, companyId, title: "Keep task binding", status: "up_next", assigneeAgentId: agentId,
-        projectWorkspaceId: sourceId, executionWorkspaceSettings: { mode: "isolated_workspace", workspaceStrategy: { type: "git_worktree" } },
+        projectWorkspaceId: sourceId, executionWorkspaceSettings: { mode: "isolated_workspace", workspaceStrategy: { type: "project_primary" } },
         workspaceSelection: { version: 1, source: "explicit", selection: { kind: "configured_source", projectWorkspaceId: sourceId, mode: "managed_isolated" } } });
       const admit = async () => {
         await db.update(issues).set({ status: "up_next" }).where(eq(issues.id, issueId));
@@ -800,10 +694,13 @@ suite("task project repository provisioning", () => {
       const authorized = await admit();
       expect(authorized.status).toBe(scenario === "occupied" ? "failed" : "succeeded");
       expect(execute.mock.calls.filter(([input]) => input.runId === authorized.id)).toHaveLength(scenario === "occupied" ? 0 : 1);
+      if (scenario === "fresh" || urlOnly) {
+        await expect(readFile(path.join(copy, "private.txt"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+        return;
+      }
       if (scenario === "occupied") expect(authorized.error).toContain("not a git checkout");
-      const expectedBytes = scenario === "fresh" || urlOnly ? "PRIVATE_DIRTY_SIBLING_BYTES" : "PRESERVED_EXISTING_SIBLING_BYTES";
+      const expectedBytes = "PRESERVED_EXISTING_SIBLING_BYTES";
       expect(await readFile(path.join(copy, "private.txt"), "utf8")).toBe(expectedBytes);
-      if (urlOnly) await expect(readFile(path.join(copy, "uncommitted.txt"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
       expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0].executionWorkspaceId).toBe(binding);
       const app = express();
       app.use(express.json());
@@ -906,7 +803,7 @@ suite("task project repository provisioning", () => {
     }
   }, 40_000);
 
-  it.each([1, 2])("gives a task all %i repositories without any configured local folders", async (count) => {
+  it.each([1, 2])("selects only the primary of %i repository registrations without local folders", async (count) => {
     const companyId = randomUUID();
     const projectId = randomUUID();
     const agentId = randomUUID();
@@ -936,11 +833,12 @@ suite("task project repository provisioning", () => {
     }, { timeout: 15_000 });
     const input = execute.mock.calls.find(([ctx]) => ctx.runId === run!.id)![0];
     const hints = input.context.paperclipWorkspaces as Array<{ workspaceId: string; cwd: string }>;
-    for (let index = 0; index < count; index++) {
-      const hint = hints.find((entry) => entry.workspaceId === repositoryRows[index]!.id);
-      expect(hint?.cwd).toBeTruthy();
-      expect(await readFile(path.join(hint!.cwd, "README.md"), "utf8")).toBe(`repository ${index}`);
-      expect(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: hint!.cwd, encoding: "utf8" }).trim()).toBe(await realpath(hint!.cwd));
-    }
+    expect(hints.map(hint => hint.workspaceId)).toEqual([repositoryRows[0]!.id]);
+    const scratch = input.context.paperclipScratch.dir;
+    expect(input.config.env.PAPERCLIP_TASK_SCRATCH_DIR).toBe(scratch);
+    expect(path.relative(hints[0]!.cwd, scratch)).toMatch(/^\.\.[/\\]/);
+    expect(await readFile(path.join(hints[0]!.cwd, "README.md"), "utf8")).toBe("repository 0");
+    expect(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: hints[0]!.cwd, encoding: "utf8" }).trim())
+      .toBe(await realpath(hints[0]!.cwd));
   }, 25_000);
 });

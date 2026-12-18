@@ -1,12 +1,12 @@
 import { execFile as execFileCallback } from "node:child_process";
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, access, rename } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, access, rename, cp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { captureDirectorySnapshot, directorySnapshotSha256, serializeDirectorySnapshot } from "@soma-adp/adapter-utils/workspace-restore-merge";
 import type { AdapterExecutionTarget } from "@soma-adp/adapter-utils/execution-target";
-import { agents, companies, createDb, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS, environmentLeases, executionWorkspaces, executionWorkspaceRepositoryAccess, heartbeatRuns, issues, issueAccessGrants, plugins, projects, projectWorkspaces, type Db } from "@soma-adp/db";
+import { agents, companies, createDb, EMBEDDED_POSTGRES_TEST_TIMEOUT_MS, environmentLeases, executionWorkspaces, heartbeatRuns, issues, plugins, projects, projectWorkspaces, type Db } from "@soma-adp/db";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
@@ -20,6 +20,8 @@ import { createHeartbeatWorkspaceResolver, prepareProjectRepositoryWorkspaces, r
 import { prepareHeartbeatWorkspace, type HeartbeatWorkspacePreparationInput } from "./workspace-preparation.js";
 import { buildNativeExecutionInput } from "../native-runtime/native-execution-input.js";
 import { nativeRuntimeContextFixture } from "../native-runtime/runtime-context.test-fixture.js";
+import { managedProjectCheckoutName } from "../managed-project-checkout-name.js";
+import type { GitWorkspaceContents } from "../git-workspace-contents.js";
 import * as managedRepositoryCheckout from "../managed-repository-checkout.js";
 import { isolatedRemoteSourcePath } from "../isolated-remote-workspace-source.js";
 import { cleanupExecutionWorkspaceArtifacts } from "../workspace-runtime.js";
@@ -621,7 +623,7 @@ describe.skipIf(!support.supported)("heartbeat workspace preparation boundary", 
     }
   });
 
-  it("runs in the existing project folder without staging its registered repos", async () => {
+  it.each([false, true])("runs in the existing project folder without staging its registered repos (explicit=%s)", async explicit => {
     const { input, source, issue } = await fixture();
     const group = source + "-group";
     const repo = join(group, "app");
@@ -634,6 +636,16 @@ describe.skipIf(!support.supported)("heartbeat workspace preparation boundary", 
       companyId: issue.companyId, projectId: issue.projectId!,
       name: "App", cwd: repo, repoUrl: pathToFileURL(repo).href,
     });
+
+    if (explicit) {
+      const workspaceSelection = { version: 1 as const, source: "explicit" as const,
+        selection: { kind: "configured_source" as const, projectWorkspaceId: issue.projectWorkspaceId!, mode: "shared" as const } };
+      await db.update(issues).set({ workspaceSelection }).where(eq(issues.id, issue.id));
+      input.task.workspaceSelection = workspaceSelection;
+    } else {
+      await db.update(issues).set({ projectWorkspaceId: null }).where(eq(issues.id, issue.id));
+      input.task.issueRef = await readIssue(issue.id);
+    }
 
     const result = await prepareHeartbeatWorkspace(db, input);
 
@@ -659,66 +671,90 @@ describe.skipIf(!support.supported)("heartbeat workspace preparation boundary", 
     expect(acquire).not.toHaveBeenCalled();
   });
 
-  it("rechecks current binding after configured clone and before publication", async () => {
-    const { input, source, issue } = await fixture(true);
-    await db.insert(projectWorkspaces).values({ companyId: issue.companyId, projectId: issue.projectId!,
-      name: "Sibling repository", repoUrl: pathToFileURL(source).href });
-    const namespace = join(source, ".paperclip", "worktrees", "test-wsp-1", ".paperclip-repositories");
-    const guard = vi.spyOn(input.services.executionWorkspacesSvc, "assertTaskRepositoryPublicationAllowed")
-      .mockImplementation(async () => {
-        const candidates = await readdir(namespace);
-        expect(candidates).toHaveLength(1);
-        expect(candidates[0]).toContain(".clone-");
-        expect(await readFile(join(namespace, candidates[0]!, "README.md"), "utf8")).toBe("source content\n");
-        throw new Error("Task binding changed during clone");
-      });
-    await expect(prepareHeartbeatWorkspace(db, input)).rejects.toThrow("Task binding changed during clone");
-    expect(guard).toHaveBeenCalledOnce();
-    expect(await readdir(namespace)).toEqual([]);
-    expect(await leases(input.run.id)).toEqual([]);
+  it.each([false, true])("blocks a shared-folder realization when isolation is required (explicit=%s)", async explicit => {
+    const { input, source, issue } = await fixture();
+    // A project-primary strategy would otherwise launch in the shared source.
+    input.policy.effectiveExecutionWorkspaceMode = "isolated_workspace";
+    input.policy.requestedExecutionWorkspaceMode = "isolated_workspace";
+    input.config.mergedConfig.workspaceStrategy = { type: "project_primary" };
+    const group = source + "-group";
+    await mkdir(group);
+    await writeFile(join(group, "AGENTS.md"), "Use the registered local project.");
+    await db.update(projectWorkspaces).set({ cwd: group, sourceType: "non_git_path" })
+      .where(eq(projectWorkspaces.id, issue.projectWorkspaceId!));
+    if (explicit) {
+      const workspaceSelection = { version: 1 as const, source: "explicit" as const,
+        selection: { kind: "configured_source" as const, projectWorkspaceId: issue.projectWorkspaceId!, mode: "managed_isolated" as const } };
+      await db.update(issues).set({ workspaceSelection }).where(eq(issues.id, issue.id));
+      input.task.workspaceSelection = workspaceSelection;
+    }
+    await db.insert(projectWorkspaces).values([
+      { companyId: issue.companyId, projectId: issue.projectId!, name: "Sibling", cwd: source, repoUrl: pathToFileURL(source).href },
+      { companyId: issue.companyId, projectId: issue.projectId!, name: "Stale", repoUrl: pathToFileURL(join(group, "missing")).href },
+    ]);
+    const materialize = vi.spyOn(managedRepositoryCheckout, "materializeManagedProjectWorkspace");
+
+    const acquire = vi.spyOn(input.services.envOrchestrator, "acquireForRun");
+    await expect(prepareHeartbeatWorkspace(db, input)).rejects.toThrow("cannot provide an isolated workspace");
+    expect(acquire).not.toHaveBeenCalled();
+    expect(materialize).not.toHaveBeenCalled();
+    await expect(access(join(group, ".paperclip-repositories"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("rejects a configured sibling copy when its source disappears before publication", async () => {
-    const previousPrivacyMode = process.env.SOMA_ADP_ISSUE_PRIVACY_MODE;
-    vi.stubEnv("SOMA_ADP_ISSUE_PRIVACY_MODE", "enforce");
-    try {
-      const { input, source, issue } = await fixture(true);
-      const sibling = source + "-private-sibling";
-      await execFile("git", ["clone", "--no-hardlinks", source, sibling]);
-      await writeFile(join(sibling, "private.txt"), "PRIVATE_SIBLING_STAGING_BYTES");
-      const [privateIssue] = await db.insert(issues).values({ companyId: issue.companyId, title: "Private sibling owner",
-        visibility: "private", responsibleUserId: "private-owner" }).returning();
-      const [privateWorkspace] = await db.insert(executionWorkspaces).values({ companyId: issue.companyId,
-        name: "Private sibling", projectId: null, sourceIssueId: privateIssue.id, cwd: sibling,
-        providerType: "local_fs", strategyType: "project_primary", mode: "shared_workspace", status: "active" }).returning();
-      await db.insert(issueAccessGrants).values({ issueId: privateIssue.id, subjectType: "agent", subjectId: input.agent.id, source: "explicit" });
-      const [configured] = await db.insert(projectWorkspaces).values({ companyId: issue.companyId, projectId: issue.projectId!,
-        name: "Private sibling", cwd: sibling, repoUrl: pathToFileURL(sibling).href }).returning();
-      const namespace = join(source, ".paperclip", "worktrees", "test-wsp-1", ".paperclip-repositories");
-      const originalPrepare = input.services.executionWorkspacesSvc.prepareConfiguredRepositoryCopy;
-      const prepare = vi.spyOn(input.services.executionWorkspacesSvc, "prepareConfiguredRepositoryCopy").mockImplementation(async args => {
-        const recheck = await originalPrepare(args);
-        return async () => {
-          const candidates = await readdir(namespace);
-          expect(candidates).toHaveLength(1);
-          expect(candidates[0]).toContain(".clone-");
-          expect(await readFile(join(namespace, candidates[0]!, "private.txt"), "utf8")).toBe("PRIVATE_SIBLING_STAGING_BYTES");
-          const retained = await db.select().from(executionWorkspaceRepositoryAccess).where(eq(executionWorkspaceRepositoryAccess.companyId, issue.companyId));
-          expect(retained).toEqual([]);
-          await rename(sibling, sibling + "-moved");
-          await db.update(projectWorkspaces).set({ cwd: sibling + "-moved" }).where(eq(projectWorkspaces.id, configured.id));
-          await recheck();
-        };
-      });
-      await expect(prepareHeartbeatWorkspace(db, input)).rejects.toThrow(/ENOENT|unavailable|inaccessible|no longer/i);
-      expect(prepare).toHaveBeenCalledOnce();
-      expect(await readdir(namespace)).toEqual([]);
-      expect(await leases(input.run.id)).toEqual([]);
-      await db.delete(issueAccessGrants).where(eq(issueAccessGrants.issueId, privateIssue.id));
+  it("does not provision another registration when the project default is missing", async () => {
+    const { input, source, issue } = await fixture();
+    await db.update(issues).set({ projectWorkspaceId: null }).where(eq(issues.id, issue.id));
+    input.task.issueRef = await readIssue(issue.id);
+    await db.update(projectWorkspaces).set({ cwd: source + "-missing" }).where(eq(projectWorkspaces.id, issue.projectWorkspaceId!));
+    await db.insert(projectWorkspaces).values({ companyId: issue.companyId, projectId: issue.projectId!,
+      name: "Unselected repository", repoUrl: pathToFileURL(source).href });
+    const materialize = vi.spyOn(managedRepositoryCheckout, "materializeManagedProjectWorkspace");
 
-    } finally {
-      vi.stubEnv("SOMA_ADP_ISSUE_PRIVACY_MODE", previousPrivacyMode);
-    }
+    await expect(prepareHeartbeatWorkspace(db, input)).rejects.toThrow("Configured project workspace is unavailable");
+    expect(materialize).not.toHaveBeenCalled();
+  });
+
+  it("rejects a plain project folder inside another Git checkout as a worktree base", async () => {
+    const { input, source, issue } = await fixture(true);
+    const group = join(source, "plain");
+    await mkdir(group);
+    await db.update(projectWorkspaces).set({ cwd: group, sourceType: "non_git_path" })
+      .where(eq(projectWorkspaces.id, issue.projectWorkspaceId!));
+
+    await expect(prepareHeartbeatWorkspace(db, input)).rejects.toThrow("is not a git checkout");
+  });
+
+  it("keeps restored repository contents under the existing publication checks", async () => {
+    const { source } = await fixture();
+    const cwd = source + "-task";
+    const row = { id: "retained", repoUrl: pathToFileURL(source).href, repoRef: null, cwd: source };
+    const name = managedProjectCheckoutName(row);
+    const repositories = join(cwd, ".paperclip-repositories");
+    const restored = join(repositories, name);
+    await mkdir(repositories, { recursive: true });
+    await cp(source, restored, { recursive: true });
+    await writeFile(join(restored, "retained.txt"), "uncommitted task work");
+    const commit = (await execFile("git", ["-C", source, "rev-parse", "HEAD"])).stdout.trim();
+    const restoredContents: GitWorkspaceContents = { schema: "paperclip.git-workspace-contents.v1", settings: null,
+      checkouts: [{ name, source: row, commit, branchName: "main", settings: null }] };
+    const prepareLocalSource = vi.fn(async () => vi.fn(async () => {}));
+    const beforePublish = vi.fn(async () => {});
+    const materialize = vi.spyOn(managedRepositoryCheckout, "materializeManagedProjectWorkspace");
+    const input = { cwd, anchorRepoUrl: null, existingOnly: true, restoredContents, prepareLocalSource, beforePublish,
+      workspaces: [row, { id: "unrelated", repoUrl: pathToFileURL(join(cwd, "missing")).href, repoRef: null }] };
+
+    await expect(prepareProjectRepositoryWorkspaces(input)).resolves.toEqual([
+      { workspaceId: row.id, cwd: restored, repoUrl: row.repoUrl, repoRef: null },
+    ]);
+    expect(prepareLocalSource).toHaveBeenCalledExactlyOnceWith(source, row.id);
+    expect(beforePublish).toHaveBeenCalledOnce();
+    expect(await readFile(join(restored, "retained.txt"), "utf8")).toBe("uncommitted task work");
+
+    beforePublish.mockRejectedValueOnce(new Error("Task binding changed"));
+    await expect(prepareProjectRepositoryWorkspaces(input)).rejects.toThrow("Task binding changed");
+    await rename(repositories, repositories + "-retained");
+    await expect(prepareProjectRepositoryWorkspaces(input)).rejects.toThrow("could not be restored");
+    expect(materialize).not.toHaveBeenCalled();
   });
 
   it.each(["file://untrusted-host/private/repository", "file:///private%2Frepository", "file:///private/repository?other", "file:///private/repository#other"])("rejects malformed local repository URL before source access: %s", async repoUrl => {

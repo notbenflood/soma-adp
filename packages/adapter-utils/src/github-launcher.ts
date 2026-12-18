@@ -96,7 +96,9 @@ async function main() {
         }
       }
       }
-    } else { diagnostic('capability_missing'); }
+    } else {
+      process.stderr.write('Paperclip: GitHub capability_missing. This managed session is missing its GitHub capability or broker URL. Engineering can restore the run handoff for authenticated commands. The Studio owner account uses a separate session. Continuing without managed credentials.\n');
+    }
     } catch { diagnostic('broker_transport_unavailable'); }
   }
   // Only this invocation and its children inherit the captured credential.

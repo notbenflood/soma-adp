@@ -1,3 +1,4 @@
+import { resolveProjectDefaultWorkspaceId } from "../project-default-workspace.js";
 import { effectiveProjectWorkspacePolicy } from "../project-workspace-provider.js";
 import { canonicalRepositoryRoot } from "../execution-workspace-source-roots.js";
 import { assertTaskWorkspaceExecutionAccess } from "../task-workspace-access.js";
@@ -96,7 +97,7 @@ import {
 
 const execFile = promisify(execFileCallback);
 
-const REPO_ONLY_CWD_SENTINEL = "/__paperclip_repo_only__";
+export const REPO_ONLY_CWD_SENTINEL = "/__paperclip_repo_only__";
 
 
 export const WORKSPACE_VALIDATION_FAILURE_CODE = "workspace_validation_failed";
@@ -494,15 +495,16 @@ export async function ensureManagedProjectWorkspace(input: {
   return result;
 }
 
-/** Keep every distinct project repository inside the task's writable/synced root. */
+/** Prepare or retain registered repositories inside the task's writable and synced root. */
 export async function prepareProjectRepositoryWorkspaces(input: {
   cwd: string;
   anchorRepoUrl: string | null;
   workspaces: Array<Pick<typeof projectWorkspaces.$inferSelect, "id" | "repoUrl" | "repoRef"> & { cwd?: string | null }>;
   resolveGitAuth?: GitRemoteAuthProvider | null;
-  beforePublish?: () => Promise<void>;
+  beforePublish?: (checkoutCwd: string, repoUrl: string) => Promise<void>;
   prepareLocalSource?: (sourceCwd: string, projectWorkspaceId: string) => Promise<() => Promise<void>>;
   restoredContents?: GitWorkspaceContents;
+  existingOnly?: boolean;
 }): Promise<Array<{ workspaceId: string; cwd: string; repoUrl: string; repoRef: string | null }>> {
   const identity = projectRepositoryIdentity;
   const seen = new Set(input.anchorRepoUrl ? [identity(input.anchorRepoUrl)] : []);
@@ -513,7 +515,10 @@ export async function prepareProjectRepositoryWorkspaces(input: {
   });
   if (input.restoredContents?.checkouts.some(checkout => !selected.some(source => source.id === checkout.source.id))) throw new GitCacheRestorationFailure();
   const root = path.join(input.cwd, PROJECT_REPOSITORIES_DIR);
-  if (selected.length === 0 && !(await fs.lstat(root).catch(() => null))) return [];
+  if ((input.existingOnly || selected.length === 0) && !(await fs.lstat(root).catch(() => null))) {
+    if (input.restoredContents?.checkouts.length) throw new GitCacheRestorationFailure();
+    return [];
+  }
   await fs.mkdir(root, { recursive: true });
   if (await fs.realpath(root) !== path.join(await fs.realpath(input.cwd), PROJECT_REPOSITORIES_DIR)) {
     throw new Error("Project repositories directory escapes the task workspace");
@@ -526,6 +531,7 @@ export async function prepareProjectRepositoryWorkspaces(input: {
     const cwd = path.join(root, key);
     const existing = await fs.lstat(cwd).catch(() => null);
     if (!existing && input.restoredContents?.checkouts.some(checkout => checkout.name === key)) throw new GitCacheRestorationFailure();
+    if (!existing && input.existingOnly) continue;
     if (existing && (!existing.isDirectory() || existing.isSymbolicLink())) throw new Error("Invalid project repository checkout path");
     const configuredLocalSource = workspace.cwd && workspace.cwd !== REPO_ONLY_CWD_SENTINEL ? workspace.cwd : null;
     const localSource = configuredLocalSource
@@ -535,13 +541,20 @@ export async function prepareProjectRepositoryWorkspaces(input: {
     const sourceToAuthorize = localSource ?? urlLocalSource;
     const recheckLocalSource = sourceToAuthorize
       ? await input.prepareLocalSource?.(sourceToAuthorize, workspace.id) : undefined;
-    const beforePublish = async () => {
+    const beforePublish = async (checkoutCwd: string) => {
       await recheckLocalSource?.();
-      await input.beforePublish?.();
+      await input.beforePublish?.(checkoutCwd, repoUrl);
     };
-    const result = await materializeManagedProjectWorkspace(cwd, { repoUrl, repoRef: workspace.repoRef, localSource, resolveGitAuth: input.resolveGitAuth, beforePublish });
-    if (result.warning) throw new Error(result.warning);
-    await beforePublish();
+    if (input.existingOnly) {
+      const gitDir = await fs.lstat(path.join(cwd, ".git")).catch(() => null);
+      if (!gitDir?.isDirectory() || !(await probeGitWorktreeBase(cwd)).isCheckout) {
+        throw new Error("Existing project repository path is not a git checkout");
+      }
+    } else {
+      const result = await materializeManagedProjectWorkspace(cwd, { repoUrl, repoRef: workspace.repoRef, localSource, resolveGitAuth: input.resolveGitAuth, beforePublish });
+      if (result.warning) throw new Error(result.warning);
+    }
+    await beforePublish(cwd);
     results.push({ workspaceId: workspace.id, cwd, repoUrl, repoRef: workspace.repoRef });
   }
   // Retain detached checkout work outside the synchronized repository set.
@@ -827,7 +840,7 @@ async function probeGitWorktreeBase(cwd: string) {
       cwd,
       env: { ...process.env, LC_ALL: "C" },
     });
-    return { isCheckout: Boolean(readNonEmptyString(result.stdout)), notRepository: false };
+    return { isCheckout: result.stdout.trim() === await fs.realpath(cwd), notRepository: false };
   } catch (error) {
     const failure = error as { code?: unknown; signal?: unknown; stderr?: unknown };
     // Git's absence result is only a candidate: damaged metadata can produce
@@ -3449,25 +3462,17 @@ export function createHeartbeatWorkspaceResolver(db: Db) {
     const useProjectWorkspace = opts?.useProjectWorkspace !== false;
     const workspaceProjectId = useProjectWorkspace && !forceTaskDirectory ? resolvedProjectId : null;
 
-    const unorderedProjectWorkspaceRows = workspaceProjectId
-      ? await db
-          .select()
-          .from(projectWorkspaces)
-          .where(
-            and(
-              eq(projectWorkspaces.companyId, agent.companyId),
-              eq(projectWorkspaces.projectId, workspaceProjectId),
-            ),
-          )
-          .orderBy(asc(projectWorkspaces.createdAt), asc(projectWorkspaces.id))
+    // Resolve a single source before any filesystem or Git operation. A broken
+    // anchor must not trigger provisioning of another registered repository.
+    const selectedWorkspaceId = !workspaceProjectId ? null : preferredProjectWorkspaceId ??
+      await resolveProjectDefaultWorkspaceId(db, { companyId: agent.companyId, projectId: workspaceProjectId });
+    const projectWorkspaceRows = workspaceProjectId && selectedWorkspaceId
+      ? await db.select().from(projectWorkspaces).where(and(
+          eq(projectWorkspaces.companyId, agent.companyId),
+          eq(projectWorkspaces.projectId, workspaceProjectId),
+          eq(projectWorkspaces.id, selectedWorkspaceId),
+        ))
       : [];
-    const prioritizedWorkspaceRows = prioritizeProjectWorkspaceCandidatesForRun(
-      unorderedProjectWorkspaceRows,
-      preferredProjectWorkspaceId,
-    );
-    const projectWorkspaceRows = configuredSourceId
-      ? prioritizedWorkspaceRows.filter((workspace) => workspace.id === configuredSourceId)
-      : prioritizedWorkspaceRows;
 
     const workspaceHints = projectWorkspaceRows.map((workspace) => ({
       workspaceId: workspace.id,
@@ -3483,7 +3488,7 @@ export function createHeartbeatWorkspaceResolver(db: Db) {
         )).then(rows => rows[0] ?? null);
         if (!project) throw new WorkspaceValidationFailure("The selected plugin project is unavailable.", { reason: "plugin_project_unavailable" });
       }
-      if (configuredSourceId && projectWorkspaceRows.length === 0) {
+      if (selectedWorkspaceId && projectWorkspaceRows.length === 0) {
         throw new WorkspaceValidationFailure("The selected project workspace is unavailable.", { reason: "configured_workspace_unavailable" });
       }
       const selected = projectWorkspaceRows[0];
@@ -3494,7 +3499,7 @@ export function createHeartbeatWorkspaceResolver(db: Db) {
         workspaceHints, warnings: [], baseCwdFallback: false, materializationFailures: [] };
     }
 
-    if (projectWorkspaceRows.length > 0 || configuredSourceId) {
+    if (selectedWorkspaceId || configuredSourceId) {
       const preferredWorkspace = preferredProjectWorkspaceId
         ? (projectWorkspaceRows.find(
             (workspace) => workspace.id === preferredProjectWorkspaceId,
@@ -3502,7 +3507,6 @@ export function createHeartbeatWorkspaceResolver(db: Db) {
         : null;
       const missingProjectCwds: string[] = [];
       const materializationFailures: WorkspaceMaterializationFailure[] = [];
-      let hasConfiguredProjectCwd = false;
       let preferredWorkspaceWarning: string | null = null;
       if (preferredProjectWorkspaceId && !preferredWorkspace) {
         preferredWorkspaceWarning = `Selected project workspace "${preferredProjectWorkspaceId}" is not available on this project.`;
@@ -3551,7 +3555,6 @@ export function createHeartbeatWorkspaceResolver(db: Db) {
           }
           continue;
         }
-        hasConfiguredProjectCwd = true;
         const projectCwdExists = await fs
           .stat(projectCwd)
           .then((stats) => stats.isDirectory())

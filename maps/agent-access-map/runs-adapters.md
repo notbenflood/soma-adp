@@ -134,6 +134,15 @@ host secrets retain their separate paths. Source/control evidence:
 and the adapter executor regressions. Live delivery remains a separate check
 under `runs-adapters/validation`.
 
+Direct Codex CLI additionally delivers the controller-prepared GitHub broker
+capability to staged shell launchers. It is not a configurable service-secret
+opt-in. The existing `POST /runtime-tools/github/credentials` checks runtime
+scope, expiry, company, agent, live run, accepted identity and credential-export
+policy. [Launch fixture evidence](../../server/src/__tests__/codex-managed-github-launch.test.ts)
+uses dummy credentials; [broker authorization controls](../../server/src/__tests__/github-operation-credentials.test.ts)
+exercise the production endpoint. Live GitHub account/repository proof is a
+separate `not-run` check, not established by these fixtures.
+
 Scoped source review: [test authorization and resolution](../../server/src/routes/agents.ts)
 requires same-company `agents:create`, saved-agent update access when supplied,
 allowed environment selection, and normal secret/responsible-user checks. An

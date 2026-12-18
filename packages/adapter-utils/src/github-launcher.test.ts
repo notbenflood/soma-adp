@@ -11,6 +11,52 @@ const cleanups: Array<() => Promise<unknown>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
 describe("managed GitHub launchers", () => {
+  it.each([
+    ["token", 0], ["token", 4], ["broker-url", 0], ["broker-url", 4],
+  ] as const)("explains missing %s without host credentials or broker requests (exit %s)", async (missing, exitCode) => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "paperclip-github-missing-"));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const bin = path.join(root, "managed"), realBin = path.join(root, "real"), hostConfig = path.join(root, "host-config");
+    for (const dir of [bin, realBin, hostConfig]) await mkdir(dir);
+    await writeFile(path.join(hostConfig, "hosts.yml"), "github.com: {oauth_token: dummy-host-file}");
+    await writeFile(path.join(bin, "gh"), githubLauncherSource(), { mode: 0o700 });
+    await writeFile(path.join(realBin, "gh"), `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+process.stdout.write(JSON.stringify({
+  token: process.env.GH_TOKEN ?? null, githubToken: process.env.GITHUB_TOKEN ?? null,
+  hostFile: fs.existsSync(path.join(process.env.GH_CONFIG_DIR, 'hosts.yml')),
+  global: process.env.GIT_CONFIG_GLOBAL, helper: process.env.GIT_CONFIG_VALUE_0,
+  agent: process.env.SSH_AUTH_SOCK,
+}));
+if (${exitCode}) process.stderr.write('You are not logged into any GitHub hosts. Run gh auth login.\\n');
+process.exitCode = ${exitCode};
+`, { mode: 0o700 });
+    let requests = 0;
+    const server = createServer((_req, res) => { requests++; res.writeHead(403); res.end(); });
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    cleanups.push(() => new Promise<void>(resolve => server.close(() => resolve())));
+    const { port } = server.address() as { port: number };
+    const env = {
+      ...process.env, PATH: `${bin}:${realBin}:${process.env.PATH}`, GH_CONFIG_DIR: hostConfig,
+      GH_TOKEN: "dummy-host-env", GITHUB_TOKEN: "dummy-host-env",
+      PAPERCLIP_API_URL: "", PAPERCLIP_API_KEY: "dummy-api-key",
+      PAPERCLIP_GITHUB_BROKER_URL: missing === "broker-url" ? "" : `http://127.0.0.1:${port}`,
+      PAPERCLIP_GITHUB_BROKER_TOKEN: missing === "token" ? "" : "dummy-capability",
+    };
+    const result = await exec(path.join(bin, "gh"), ["auth", "status"], { env })
+      .then(value => ({ ...value, code: 0 }), error => ({ stdout: String(error.stdout), stderr: String(error.stderr), code: error.code }));
+    expect(result.code).toBe(exitCode);
+    expect(JSON.parse(result.stdout)).toEqual({ token: null, githubToken: null, hostFile: false, global: "/dev/null", helper: "", agent: "" });
+    expect(requests).toBe(0);
+    expect(result.stderr).toContain("capability_missing");
+    expect(result.stderr).toContain("This managed session is missing its GitHub capability or broker URL");
+    expect(result.stderr).toContain("Engineering");
+    expect(result.stderr).toContain("The Studio owner account uses a separate session");
+    if (exitCode) expect(result.stderr).toContain("You are not logged into any GitHub hosts");
+    expect(result.stderr).not.toMatch(/dummy-host|dummy-api-key|dummy-capability|capability_rejected/);
+  });
+
   it.each(["repository", "command"])("uses explicit %s identity for local commits without managed credentials", async (identitySource) => {
     const root = await mkdtemp(path.join(os.tmpdir(), "paperclip-github-local-identity-"));
     cleanups.push(() => rm(root, { recursive: true, force: true }));

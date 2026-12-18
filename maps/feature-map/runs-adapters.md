@@ -70,6 +70,13 @@ The assigned secret must reach shell tools; an unassigned host token and Codex's
 own login keys must remain unavailable. Verify the same delivery without an
 agent identity. Shell-policy metadata must contain names rather than values.
 
+For Direct Codex CLI managed GitHub access, run both `git` and `gh` through
+the staged launchers on fresh and resumed turns. Verify the current capability
+reaches the broker, unavailable access stays unauthenticated, and no ambient
+credentials or secret values appear in output. The [disposable launch fixture](../../server/src/__tests__/codex-managed-github-launch.test.ts)
+covers this boundary with dummy credentials; live account and repository proof
+still requires an authorized disposable target.
+
 Choose Codex as the harness; the UI displays its name/icon for both runners.
 Advanced identifies the automatic default and offers Soma Runner or Legacy.
 New Codex agents default to the native runner on supported macOS or GNU/Linux

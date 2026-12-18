@@ -467,6 +467,29 @@ Then fix forward with a new stable patch slot or release date.
 
 ## Failure Playbooks
 
+### If a managed GitHub command reports `capability_missing`
+
+The session is missing its run capability or broker URL. Local Git and
+unauthenticated public commands can still work. The launcher isolates host
+credentials and preserves the underlying command output and exit status.
+
+Engineering restores the managed run handoff and verifies access in the
+authorized session before retrying authenticated work. The Studio owner
+account uses a separate session. Keep publication and release approvals in
+force. Before retrying a write, check whether an earlier attempt completed it.
+
+Use the managed launcher and provider results to choose a recovery path.
+
+| Evidence | Recovery owner and action |
+| --- | --- |
+| `capability_missing` | Engineering restores the missing run handoff. |
+| `capability_rejected` | Engineering checks the broker rejection of the supplied capability (HTTP 401/403). |
+| `GitHub access unavailable` | The connection owner resolves the grant or identity-selection reason returned by the broker. |
+| Provider authentication error after a successful managed credential handoff | The connection owner checks the selected managed GitHub grant and uses its supported recovery flow if needed. |
+
+Report the diagnostic code, command exit status, and run reference. Keep
+credentials in their managed store.
+
 ### If the canary publishes but smoke testing fails
 
 Do not run stable.
