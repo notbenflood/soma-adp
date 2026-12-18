@@ -6,6 +6,8 @@ import {
   issueAttachments, issueComments, issueRelations, issues, issueThreadInteractions, projects,
 } from "@soma-adp/db";
 import { createLocalAgentJwt } from "../agent-auth-jwt.js";
+import { lockIssueNumberingCompany } from "../services/issue-numbering.js";
+import { issueService } from "../services/issues.js";
 import { startRunnerApiTestServer } from "./helpers/runner-api-server.js";
 import { getEmbeddedPostgresTestSupport } from "./helpers/embedded-postgres.js";
 
@@ -151,6 +153,61 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(audit).toHaveLength(10);
     expect(audit.every((entry) => entry.actorId === f.userId && entry.agentId === f.agentId)).toBe(true);
   }, 30_000);
+
+  it("commits a promotion-only approval alongside a new child on the card's task", async () => {
+    const f = await setup("ceo", false);
+    const [promotion] = await addChildren(f.companyId, [f.projectId], 1);
+    const proposed = await send(f.proposal, { requestId: randomUUID(), changes: [promotion!.change] }, f.agent);
+    expect(proposed.status, JSON.stringify(proposed.body)).toBe(201);
+    const cardId = proposed.body.id;
+
+    let approval: ReturnType<typeof f.decide> | undefined;
+    const child = await server.db.transaction(async (tx) => {
+      await lockIssueNumberingCompany(tx, f.companyId);
+      const [creator] = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+      approval = f.decide(cardId);
+
+      await expect.poll(async () => {
+        const [row] = await server.db.execute<{ waiting: boolean }>(sql`
+          select exists (
+            select from pg_stat_activity
+            where ${creator!.pid}::int = any(pg_blocking_pids(pid))
+          ) as waiting
+        `);
+        return row?.waiting;
+      }, { timeout: 5_000 }).toBe(true);
+
+      // Confirm approval is waiting before it reaches the card's task row.
+      // Fail immediately if the row is locked, so the fixture never needs a deadlock.
+      const [parent] = await tx.select({ id: issues.id }).from(issues)
+        .where(eq(issues.id, f.issueId)).for("update", { noWait: true });
+      expect(parent?.id).toBe(f.issueId);
+      return issueService(server.db).create(f.companyId, {
+        title: "New child during approval", parentId: f.issueId, createdByUserId: f.userId,
+      }, tx);
+    }).finally(async () => { await approval; });
+
+    const accepted = {
+      status: 200,
+      body: {
+        status: "accepted", resolvedByUserId: f.userId,
+        result: { projectTaskChangeIssueIds: [promotion!.task.id] },
+      },
+    };
+    expect(await approval).toMatchObject(accepted);
+    expect(await f.decide(cardId)).toMatchObject(accepted);
+
+    const after = await f.snapshot();
+    expect(after.issues.find(({ id }) => id === child.id)).toMatchObject({
+      parentId: f.issueId, projectId: f.projectId,
+    });
+    expect(after.issues.find(({ id }) => id === promotion!.task.id)).toMatchObject({
+      parentId: null, projectId: f.projectId, identifier: promotion!.task.identifier,
+    });
+    expect(after.activity.filter((entry) =>
+      entry.action === "issue.thread_interaction_accepted" && entry.details?.interactionId === cardId,
+    )).toHaveLength(1);
+  });
 
   it("creates the approved unassigned drafts with no run, while other resolvers have no effect", async () => {
     const f = await setup("ceo", false);

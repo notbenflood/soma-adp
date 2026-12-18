@@ -2196,11 +2196,10 @@ export function issueThreadInteractionService(
     const postCommitActivityPublications: ActivityPublication[] = [];
     const result = await db.transaction(async (tx) => {
       if ("projectTaskChanges" in args.current.payload) {
-        // Use the existing hierarchy lock order before locking target tasks.
+        // Project-task apply locks the company even for promotion-only batches.
+        // Match child creation by taking that lock before any task row.
         await lockIssueTree(tx, args.issue.companyId);
-        if (args.current.payload.projectTaskChanges?.changes.some(change => change.action === "create")) {
-          await lockIssueNumberingCompany(tx, args.issue.companyId);
-        }
+        await lockIssueNumberingCompany(tx, args.issue.companyId);
       }
       await assertInteractionRunWriteAllowed(tx as unknown as Db, args.issue, args.actor);
       await args.mutationOptions?.beforeResolveInTransaction?.(tx);
