@@ -15,6 +15,7 @@ import type {
   IssueTreeControlPreview,
   IssueTreeHold,
   IssueWorkProduct,
+  Project,
 } from "@soma-adp/shared";
 import { ONBOARDING_FIRST_TASK_ORIGIN_KIND } from "@soma-adp/shared";
 import type {
@@ -221,6 +222,7 @@ vi.mock("../api/instanceSettings", () => ({
 }));
 
 vi.mock("@/lib/router", () => ({
+  useActiveCompanyPrefix: () => "PAP",
   Link: ({
     children,
     to,
@@ -506,8 +508,7 @@ vi.mock("../components/IssueProperties", () => ({
 
 vi.mock("../components/task-side-panel", () => ({
   TaskSidePanel: (props: unknown) => {
-    mockTaskSidePanelRender(props);
-    return <div>Task side panel</div>;
+    return mockTaskSidePanelRender(props) ?? <div>Task side panel</div>;
   },
 }));
 
@@ -525,6 +526,10 @@ vi.mock("../components/IssueWorkspaceCard", () => ({
   },
 }));
 
+vi.mock("../components/TaskRowMenu", () => ({
+  TaskRowMenu: () => null,
+}));
+
 vi.mock("../components/ImageGalleryModal", () => ({
   ImageGalleryModal: (props: {
     items: IssueAttachment[];
@@ -540,7 +545,8 @@ vi.mock("../components/ScrollToBottom", () => ({
   ScrollToBottom: () => null,
 }));
 
-vi.mock("../components/StatusIcon", () => ({
+vi.mock("../components/StatusIcon", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../components/StatusIcon")>(),
   StatusIcon: ({
     status,
     blockerAttention,
@@ -1418,7 +1424,7 @@ describe("IssueDetail", () => {
     mockSetBreadcrumbPanelControl.mockClear();
     mockSetMobileToolbar.mockClear();
     mockIssuePropertiesRender.mockClear();
-    mockTaskSidePanelRender.mockClear();
+    mockTaskSidePanelRender.mockReset();
     mockIssuesListRender.mockClear();
     mockIssueChatThreadRender.mockClear();
     mockImageGalleryRender.mockClear();
@@ -2419,6 +2425,100 @@ describe("IssueDetail", () => {
     await flushReact();
     expect(taskProjection()?.count).toBe(3);
     expect(taskProjection()?.content.props.createdTasks.map((row: Issue) => row.id)).toContain(next.id);
+  });
+
+  it("renders each related task once after retrying the Tasks panel queries", async () => {
+    const source = createIssue();
+    const child = createIssue({
+      id: "child", identifier: "PAP-2", parentId: source.id, projectId: "soma",
+      title: "Start the follow-up", status: "inbox",
+    });
+    const descendant = createIssue({
+      id: "descendant", identifier: "PAP-3", parentId: child.id, projectId: "soma",
+      title: "Continue verification", status: "up_next",
+    });
+    const completed = createIssue({
+      id: "completed", identifier: "PAP-4", parentId: source.id,
+      title: "Finished setup", status: "complete",
+    });
+    const projectRoot = createIssue({
+      id: "project-root", identifier: "PAP-5", projectId: "other", title: "Created in another project",
+    });
+    const noProjectRoot = createIssue({
+      id: "no-project-root", identifier: "PAP-6", title: "Created without a project",
+    });
+    const projects = [
+      { id: "soma", name: "Soma", urlKey: "soma" },
+      { id: "harnesses", name: "Harnesses", urlKey: "harnesses" },
+      { id: "other", name: "Integrations", urlKey: "integrations" },
+    ] satisfies Pick<Project, "id" | "name" | "urlKey">[];
+    const createdResponse = [
+      child, { ...descendant, projectId: "harnesses" }, completed,
+      projectRoot, noProjectRoot, projectRoot, noProjectRoot,
+    ];
+    const firstCreatedResponse = createDeferred<Issue[]>();
+    let createdRequests = 0;
+    mockIssuesApi.get.mockResolvedValue(source);
+    mockProjectsApi.list.mockResolvedValue(projects);
+    mockIssuesApi.list.mockImplementation(async (_companyId, filters?: { descendantOf?: string; createdFromIssueId?: string }) => {
+      if (filters?.descendantOf === source.id) return [completed, descendant, child, child];
+      if (filters?.createdFromIssueId === source.id) {
+        createdRequests += 1;
+        return createdRequests === 1 ? firstCreatedResponse.promise : createdResponse;
+      }
+      return [];
+    });
+
+    mockSidebarState.isMobile = true;
+    mockLocation.state = createIssueDetailLocationState("Inbox", "/inbox/mine", "inbox");
+    mockTaskSidePanelRender.mockImplementation(({ tasksTab }: { tasksTab: { content: ReactNode } }) => tasksTab.content);
+    const mobileToolbar = () => mockSetMobileToolbar.mock.calls.map(([node]) => node).filter(Boolean).at(-1);
+    await act(async () => renderIssueView());
+    await waitForAssertion(() => {
+      expect(mobileToolbar()?.props.onProperties).toBeTypeOf("function");
+    });
+    await act(async () => mobileToolbar().props.onProperties());
+
+    const panel = () => container.querySelector<HTMLElement>('section[aria-label="Related tasks"]')!;
+    const taskLinks = (scope: Element) =>
+      Array.from(scope.querySelectorAll('a[href^="/issues/"]'), (link) => link.getAttribute("href"));
+    const taskModel = () => mockTaskSidePanelRender.mock.calls.at(-1)?.[0]?.tasksTab;
+    const descendantRequests = () => mockIssuesApi.listAll.mock.calls.filter(
+      ([companyId, filters]) => companyId === source.companyId && filters?.descendantOf === source.id && filters?.includeBlockedBy,
+    ).length;
+    await waitForAssertion(() => {
+      expect(panel()?.querySelector('[role="status"]')?.textContent).toBe("Loading tasks…");
+      expect(taskModel()?.count).toBe(3);
+    });
+
+    await act(async () => firstCreatedResponse.reject(new Error("Fixture request failed")));
+    await waitForAssertion(() => {
+      expect(panel().querySelector('[role="alert"]')?.textContent).toContain("Could not load all tasks.");
+    });
+    const nextActionLink = panel().querySelector<HTMLAnchorElement>('[aria-label="Next subtask action"] a')!;
+    expect(nextActionLink.getAttribute("href")).toBe("/issues/PAP-3");
+    await act(async () => nextActionLink.focus());
+    expect(document.activeElement).toBe(nextActionLink);
+    const descendantRequestsBeforeRetry = descendantRequests();
+    await act(async () => panel().querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+
+    await waitForAssertion(() => {
+      expect(taskModel()?.count).toBe(5);
+      expect(taskModel()?.hasError).toBe(false);
+    });
+    expect(createdRequests).toBe(2);
+    expect(descendantRequests()).toBe(descendantRequestsBeforeRetry + 1);
+    expect(panel().querySelector('[role="alert"], [role="status"]')).toBeNull();
+    expect(panel().querySelector('section[aria-label="Soma"], section[aria-label="Harnesses"]')).toBeNull();
+    expect(taskLinks(panel().querySelector('section[aria-label="Subtasks"]')!))
+      .toEqual(["/issues/PAP-3", "/issues/PAP-2", "/issues/PAP-4"]);
+    expect(panel().textContent).toContain("1 of 3 complete");
+    expect(taskLinks(panel().querySelector('section[aria-label="Integrations"]')!)).toEqual(["/issues/PAP-5"]);
+    expect(panel().querySelector('a[aria-label="Go to Integrations project"]')?.getAttribute("href"))
+      .toBe("/projects/integrations/issues");
+    expect(taskLinks(panel().querySelector('section[aria-label="No project"]')!)).toEqual(["/issues/PAP-6"]);
+    expect(taskLinks(panel())).toHaveLength(5);
+    expect(document.activeElement).toBe(nextActionLink);
   });
 
   it("moves subtask data into the properties panel instead of the chat center pane", async () => {

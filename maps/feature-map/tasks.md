@@ -97,6 +97,11 @@ Manual: Filter by status and assignee, change grouping/sort, open a task, and re
 
 Automated: [task detail](../../ui/src/pages/IssueDetail.test.tsx) covers component behavior, while [issue service](../../server/src/__tests__/issues-service.test.ts) covers server contracts.
 
+The Tasks panel lists each related task once. Direct subtasks and deeper
+descendants appear under **Subtasks**. Other tasks created from the thread
+appear under their project or **No project**. The task-detail fixture checks
+overlapping and repeated records, the unique task count, links, and retry.
+
 Failure markers have no dashed divider rules. An adjacent run error and
 no-live-execution-path notice show only the last error, with its details and
 retry action, including a permitted legacy run retry carried onto a later
