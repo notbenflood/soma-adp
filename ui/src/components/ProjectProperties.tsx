@@ -35,19 +35,26 @@ function ProjectNameInput({
 }: {
   name: string;
   saving: boolean;
-  onCommit: (name: string) => void;
+  onCommit: (name: string) => void | Promise<void>;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [submittedName, setSubmittedName] = useState<string | null>(null);
+  const readOnly = saving || submittedName !== null;
   return (
     <input
       aria-label="Name"
-      value={draft ?? name}
-      readOnly={saving}
+      value={draft ?? submittedName ?? name}
+      readOnly={readOnly}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={(event) => {
         setDraft(null);
         const nextName = event.currentTarget.value.trim();
-        if (draft !== null && !saving && nextName && nextName !== name) onCommit(nextName);
+        if (draft === null || readOnly || !nextName || nextName === name) return;
+        const save = onCommit(nextName);
+        if (save) {
+          setSubmittedName(nextName);
+          void save.finally(() => setSubmittedName(null));
+        }
       }}
       onKeyDown={(event) => {
         if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
@@ -64,7 +71,7 @@ interface ProjectPropertiesProps {
   project: Project;
   repositories?: ReactNode;
   onUpdate?: (data: Record<string, unknown>) => void;
-  onFieldUpdate?: (field: ProjectConfigFieldKey, data: Record<string, unknown>) => void;
+  onFieldUpdate?: (field: ProjectConfigFieldKey, data: Record<string, unknown>) => void | Promise<void>;
   getFieldSaveState?: (field: ProjectConfigFieldKey) => ProjectFieldSaveState;
   onArchive?: (archived: boolean) => void;
   archivePending?: boolean;
@@ -252,7 +259,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
   const [workspaceCwd, setWorkspaceCwd] = useState("");
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
 
-  const commitField = (field: ProjectConfigFieldKey, data: Record<string, unknown>) => {
+  const commitField = (field: ProjectConfigFieldKey, data: Record<string, unknown>): void => {
     if (onFieldUpdate) {
       onFieldUpdate(field, data);
       return;
@@ -464,7 +471,7 @@ export function ProjectProperties({ project, repositories, onUpdate, onFieldUpda
               key={project.id}
               name={project.name}
               saving={fieldState("name") === "saving"}
-              onCommit={(name) => commitField("name", { name })}
+              onCommit={(name) => onFieldUpdate ? onFieldUpdate("name", { name }) : onUpdate?.({ name })}
             />
           ) : (
             <span className="text-sm">{project.name}</span>
