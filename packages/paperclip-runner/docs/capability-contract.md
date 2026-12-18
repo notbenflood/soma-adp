@@ -8,9 +8,9 @@ The skill/reference inventory and eval cases are the only normative behavior sou
 
 ## Baseline Counts
 
-- Skill/reference headings: 141
+- Skill/reference headings: 142
 - Eval cases: 106 across 16 groups
-- Total normative rows: 247
+- Total normative rows: 248
 - Legacy MCP aliases folded into normative rows: 39
 
 | Eval group | Cases |
@@ -44,10 +44,10 @@ The skill/reference inventory and eval cases are the only normative behavior sou
 | skill:skills/soma-adp/SKILL.md:soma-actions:7 | optional_agent_tool | skills/soma-adp/SKILL.md:7 |
 | skill:skills/soma-adp/SKILL.md:start-or-resume:9 | optional_agent_tool | skills/soma-adp/SKILL.md:9 |
 | skill:skills/soma-adp/SKILL.md:plan-delegate-and-continue:16 | optional_agent_tool | skills/soma-adp/SKILL.md:16 |
-| skill:skills/soma-adp/SKILL.md:deliver-and-finish:23 | optional_agent_tool | skills/soma-adp/SKILL.md:23 |
-| skill:skills/soma-adp/SKILL.md:author-a-shared-skill:30 | optional_agent_tool | skills/soma-adp/SKILL.md:30 |
-| skill:skills/soma-adp/SKILL.md:use-the-available-actions:34 | optional_agent_tool | skills/soma-adp/SKILL.md:34 |
-| skill:skills/soma-adp/SKILL.md:workflow-references:47 | optional_agent_tool | skills/soma-adp/SKILL.md:47 |
+| skill:skills/soma-adp/SKILL.md:deliver-and-finish:24 | optional_agent_tool | skills/soma-adp/SKILL.md:24 |
+| skill:skills/soma-adp/SKILL.md:author-a-shared-skill:31 | optional_agent_tool | skills/soma-adp/SKILL.md:31 |
+| skill:skills/soma-adp/SKILL.md:use-the-available-actions:35 | optional_agent_tool | skills/soma-adp/SKILL.md:35 |
+| skill:skills/soma-adp/SKILL.md:workflow-references:49 | optional_agent_tool | skills/soma-adp/SKILL.md:49 |
 | skill:skills/soma-adp/references/api-reference.md:soma-api-reference:1 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1 |
 | skill:skills/soma-adp/references/api-reference.md:response-schemas:9 | optional_agent_tool | skills/soma-adp/references/api-reference.md:9 |
 | skill:skills/soma-adp/references/api-reference.md:agent-record-get-api-agents-me-or-get-api-agents-agentid:11 | optional_agent_tool | skills/soma-adp/references/api-reference.md:11 |
@@ -98,24 +98,25 @@ The skill/reference inventory and eval cases are the only normative behavior sou
 | skill:skills/soma-adp/references/api-reference.md:ceo-strategy-approval:789 | optional_agent_tool | skills/soma-adp/references/api-reference.md:789 |
 | skill:skills/soma-adp/references/api-reference.md:questions-and-waiting-for-human-input:798 | always_agent_tool | skills/soma-adp/references/api-reference.md:798 |
 | skill:skills/soma-adp/references/api-reference.md:issue-thread-confirmations:902 | always_agent_tool | skills/soma-adp/references/api-reference.md:902 |
-| skill:skills/soma-adp/references/api-reference.md:conversational-confirmation-answers:960 | always_agent_tool | skills/soma-adp/references/api-reference.md:960 |
-| skill:skills/soma-adp/references/api-reference.md:checkbox-confirmations:966 | always_agent_tool | skills/soma-adp/references/api-reference.md:966 |
-| skill:skills/soma-adp/references/api-reference.md:item-verdict-requests:1081 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1081 |
-| skill:skills/soma-adp/references/api-reference.md:checking-approval-status:1191 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1191 |
-| skill:skills/soma-adp/references/api-reference.md:approval-follow-up-requesting-agent:1197 | always_agent_tool | skills/soma-adp/references/api-reference.md:1197 |
-| skill:skills/soma-adp/references/api-reference.md:managed-worker-result:1215 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1215 |
-| skill:skills/soma-adp/references/api-reference.md:task-lifecycle:1231 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1231 |
-| skill:skills/soma-adp/references/api-reference.md:error-handling:1263 | control_plane_owned | skills/soma-adp/references/api-reference.md:1263 |
-| skill:skills/soma-adp/references/api-reference.md:full-api-reference:1277 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1277 |
-| skill:skills/soma-adp/references/api-reference.md:agents:1279 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1279 |
-| skill:skills/soma-adp/references/api-reference.md:issues-tasks:1302 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1302 |
-| skill:skills/soma-adp/references/api-reference.md:companies-projects-goals:1343 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1343 |
-| skill:skills/soma-adp/references/api-reference.md:routines:1367 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1367 |
-| skill:skills/soma-adp/references/api-reference.md:approvals-costs-activity-dashboard:1383 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1383 |
-| skill:skills/soma-adp/references/api-reference.md:secrets:1399 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1399 |
-| skill:skills/soma-adp/references/api-reference.md:agent-secret-proposals:1412 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1412 |
-| skill:skills/soma-adp/references/api-reference.md:agent-secret-access:1512 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1512 |
-| skill:skills/soma-adp/references/api-reference.md:common-mistakes:1552 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1552 |
+| skill:skills/soma-adp/references/api-reference.md:project-task-change-proposals:960 | optional_agent_tool | skills/soma-adp/references/api-reference.md:960 |
+| skill:skills/soma-adp/references/api-reference.md:conversational-confirmation-answers:1005 | always_agent_tool | skills/soma-adp/references/api-reference.md:1005 |
+| skill:skills/soma-adp/references/api-reference.md:checkbox-confirmations:1011 | always_agent_tool | skills/soma-adp/references/api-reference.md:1011 |
+| skill:skills/soma-adp/references/api-reference.md:item-verdict-requests:1126 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1126 |
+| skill:skills/soma-adp/references/api-reference.md:checking-approval-status:1236 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1236 |
+| skill:skills/soma-adp/references/api-reference.md:approval-follow-up-requesting-agent:1242 | always_agent_tool | skills/soma-adp/references/api-reference.md:1242 |
+| skill:skills/soma-adp/references/api-reference.md:managed-worker-result:1260 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1260 |
+| skill:skills/soma-adp/references/api-reference.md:task-lifecycle:1276 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1276 |
+| skill:skills/soma-adp/references/api-reference.md:error-handling:1308 | control_plane_owned | skills/soma-adp/references/api-reference.md:1308 |
+| skill:skills/soma-adp/references/api-reference.md:full-api-reference:1322 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1322 |
+| skill:skills/soma-adp/references/api-reference.md:agents:1324 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1324 |
+| skill:skills/soma-adp/references/api-reference.md:issues-tasks:1347 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1347 |
+| skill:skills/soma-adp/references/api-reference.md:companies-projects-goals:1389 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1389 |
+| skill:skills/soma-adp/references/api-reference.md:routines:1413 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1413 |
+| skill:skills/soma-adp/references/api-reference.md:approvals-costs-activity-dashboard:1429 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1429 |
+| skill:skills/soma-adp/references/api-reference.md:secrets:1445 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1445 |
+| skill:skills/soma-adp/references/api-reference.md:agent-secret-proposals:1458 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1458 |
+| skill:skills/soma-adp/references/api-reference.md:agent-secret-access:1558 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1558 |
+| skill:skills/soma-adp/references/api-reference.md:common-mistakes:1598 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1598 |
 | skill:skills/soma-adp/references/artifacts.md:generated-artifacts-and-work-products:1 | always_agent_tool | skills/soma-adp/references/artifacts.md:1 |
 | skill:skills/soma-adp/references/artifacts.md:workspace-only-file-references:15 | optional_agent_tool | skills/soma-adp/references/artifacts.md:15 |
 | skill:skills/soma-adp/references/cases.md:cases:1 | optional_agent_tool | skills/soma-adp/references/cases.md:1 |
