@@ -4906,6 +4906,8 @@ html:has(.design-proposal-theme) [data-canonical-toolbar] .collection-toolbar-ta
 /* Shared fixed columns keep project section and row controls aligned. */
 :root {
   --project-navigation-control-width: calc(var(--spacing) * 7);
+  --project-navigation-gutter: calc(var(--spacing) * 2);
+  --project-navigation-row-end-inset: var(--spacing);
 }
 .project-navigation-controls {
   display: grid;
@@ -4942,6 +4944,21 @@ html:has(.design-proposal-theme) [data-canonical-toolbar] .collection-toolbar-ta
   html:has([data-mobile-sidebar-open]) {
     --mobile-status-bar-color: var(--primary-sidebar-background);
   }
+}
+
+[data-mobile-sidebar] {
+  --mobile-sidebar-close-size: var(--sz-44px);
+  --mobile-sidebar-action-axis: calc(var(--project-navigation-gutter) + var(--project-navigation-row-end-inset) + var(--project-navigation-control-width) / 2);
+  --mobile-sidebar-row-menu-size: calc(var(--spacing) * 6);
+}
+[data-mobile-sidebar] > [data-slot="mobile-thread-header"] {
+  padding-inline: 0 calc(var(--mobile-sidebar-action-axis) - var(--mobile-sidebar-close-size) / 2);
+}
+[data-mobile-sidebar] .mobile-sidebar-project-link {
+  padding-inline-start: var(--project-navigation-gutter);
+}
+[data-mobile-sidebar] .mobile-sidebar-row-menu {
+  inset-inline-end: calc(var(--mobile-sidebar-action-axis) - var(--mobile-sidebar-row-menu-size) / 2);
 }
 
 [data-slot="mobile-sidebar-footer"] {

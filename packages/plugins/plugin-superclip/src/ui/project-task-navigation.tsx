@@ -34,10 +34,10 @@ const style = `
 .pct-expanded{transform:rotate(90deg)}
 .pct-icon{width:calc(var(--spacing)*4);height:calc(var(--spacing)*4);flex-shrink:0;vertical-align:middle}
 .pct-links{display:flex;flex-direction:column;gap:calc(var(--spacing)*.5);padding:0 calc(var(--spacing)*2)}
-.pct-projects{display:flex;flex-direction:column;min-height:0;flex:1}.pct-tree{overflow:auto;min-height:0;flex:1;position:relative;padding-inline:calc(var(--spacing)*2)}
+.pct-projects{display:flex;flex-direction:column;min-height:0;flex:1}.pct-tree{overflow:auto;min-height:0;flex:1;position:relative;padding-inline:var(--project-navigation-gutter,calc(var(--spacing)*2))}
 .pct-nav [data-slot="task-navigation-links"]{gap:0}
 .pct-nav [data-slot="task-navigation-links"] a,.pct-nav [data-slot="task-navigation-links"]>button{min-height:var(--sz-36px)}
-.pct-row{display:flex;align-items:center;gap:var(--spacing);height:var(--pct-row-height);padding-inline:calc(var(--spacing)*2) var(--spacing);border-radius:var(--radius-lg)}
+.pct-row{display:flex;align-items:center;gap:var(--spacing);height:var(--pct-row-height);padding-inline:var(--project-navigation-gutter,calc(var(--spacing)*2)) var(--project-navigation-row-end-inset,var(--spacing));border-radius:var(--radius-lg)}
 .pct-row[aria-selected=true]{background:var(--sidebar-accent);color:var(--sidebar-accent-foreground)}
 .pct-row>a{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-decoration:none;color:inherit}.pct-title{position:relative;display:flex;align-items:center;gap:calc(var(--spacing)*2);min-width:0}.pct-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pct-project-label{font-weight:var(--font-weight-medium)}
 .pct-badge{font-size:var(--text-micro);flex-shrink:0;color:var(--muted-foreground);white-space:nowrap}.pct-attention{color:var(--destructive)}.pct-status-dot{display:inline-block;flex-shrink:0;width:calc(var(--spacing)*2);aspect-ratio:1;border-radius:50%}.pct-signals{display:inline-flex;align-items:center;gap:var(--spacing);flex-shrink:0}.pct-signals .pct-icon{width:calc(var(--spacing)*3);height:calc(var(--spacing)*3)}.pct-unread{color:var(--primary)}.pct-unread .pct-icon{stroke-width:8}
