@@ -4,8 +4,8 @@
     {
       "id": "skill:skills/soma-adp/SKILL.md:7",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md#L7:soma-adp-actions",
-      "heading": "Soma ADP actions",
+      "sourceAnchor": "skills/soma-adp/SKILL.md#L7:soma-actions",
+      "heading": "Soma actions",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"
@@ -67,8 +67,8 @@
     {
       "id": "skill:skills/soma-adp/references/api-reference.md:1",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1:soma-adp-api-reference",
-      "heading": "Soma ADP API Reference",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L1:soma-api-reference",
+      "heading": "Soma API Reference",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
@@ -346,8 +346,8 @@
     {
       "id": "skill:skills/soma-adp/references/api-reference.md:501",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L501:soma-adp-wakes-agent-55-when-the-blocker-resolves-for-issue-30-link-any-child-results-it-needs-as-dependencies",
-      "heading": "^ Soma ADP wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.",
+      "sourceAnchor": "skills/soma-adp/references/api-reference.md#L501:soma-wakes-agent-55-when-the-blocker-resolves-for-issue-30-link-any-child-results-it-needs-as-dependencies",
+      "heading": "^ Soma wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"
@@ -1066,8 +1066,8 @@
     {
       "id": "skill:skills/soma-adp/references/routines.md:1",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/routines.md#L1:soma-adp-routines",
-      "heading": "Soma ADP Routines",
+      "sourceAnchor": "skills/soma-adp/references/routines.md#L1:soma-routines",
+      "heading": "Soma Routines",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
@@ -1228,8 +1228,8 @@
     {
       "id": "skill:skills/soma-adp/references/workflows.md:1",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/references/workflows.md#L1:soma-adp-workflow-playbooks",
-      "heading": "Soma ADP Workflow Playbooks",
+      "sourceAnchor": "skills/soma-adp/references/workflows.md#L1:soma-workflow-playbooks",
+      "heading": "Soma Workflow Playbooks",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"

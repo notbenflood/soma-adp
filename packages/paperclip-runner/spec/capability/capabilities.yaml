@@ -17,11 +17,11 @@
   ],
   "rows": [
     {
-      "id": "skill:skills/soma-adp/SKILL.md:soma-adp-actions:7",
+      "id": "skill:skills/soma-adp/SKILL.md:soma-actions:7",
       "sourceKind": "skill_heading",
       "sourceAnchor": "skills/soma-adp/SKILL.md:7",
-      "title": "Soma ADP actions",
-      "expectedSemantics": "Skill guidance headed “Soma ADP actions”.",
+      "title": "Soma actions",
+      "expectedSemantics": "Skill guidance headed “Soma actions”.",
       "primaryDisposition": "optional_agent_tool",
       "requiredGrants": [],
       "assertionClasses": [
@@ -122,11 +122,11 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:soma-adp-api-reference:1",
+      "id": "skill:skills/soma-adp/references/api-reference.md:soma-api-reference:1",
       "sourceKind": "skill_heading",
       "sourceAnchor": "skills/soma-adp/references/api-reference.md:1",
-      "title": "Soma ADP API Reference",
-      "expectedSemantics": "Skill guidance headed “Soma ADP API Reference”.",
+      "title": "Soma API Reference",
+      "expectedSemantics": "Skill guidance headed “Soma API Reference”.",
       "primaryDisposition": "optional_agent_tool",
       "requiredGrants": [],
       "assertionClasses": [
@@ -587,11 +587,11 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/api-reference.md:soma-adp-wakes-agent-55-when-the-blocker-resolves-for-issue-30-link-any-child-results-it-needs-as-dependencies:501",
+      "id": "skill:skills/soma-adp/references/api-reference.md:soma-wakes-agent-55-when-the-blocker-resolves-for-issue-30-link-any-child-results-it-needs-as-dependencies:501",
       "sourceKind": "skill_heading",
       "sourceAnchor": "skills/soma-adp/references/api-reference.md:501",
-      "title": "^ Soma ADP wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.",
-      "expectedSemantics": "Skill guidance headed “^ Soma ADP wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.”.",
+      "title": "^ Soma wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.",
+      "expectedSemantics": "Skill guidance headed “^ Soma wakes agent-55 when the blocker resolves. For issue-30, link any child results it needs as dependencies.”.",
       "primaryDisposition": "control_plane_owned",
       "requiredGrants": [],
       "assertionClasses": [
@@ -1772,11 +1772,11 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/routines.md:soma-adp-routines:1",
+      "id": "skill:skills/soma-adp/references/routines.md:soma-routines:1",
       "sourceKind": "skill_heading",
       "sourceAnchor": "skills/soma-adp/references/routines.md:1",
-      "title": "Soma ADP Routines",
-      "expectedSemantics": "Skill guidance headed “Soma ADP Routines”.",
+      "title": "Soma Routines",
+      "expectedSemantics": "Skill guidance headed “Soma Routines”.",
       "primaryDisposition": "optional_agent_tool",
       "requiredGrants": [],
       "assertionClasses": [
@@ -2042,11 +2042,11 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/references/workflows.md:soma-adp-workflow-playbooks:1",
+      "id": "skill:skills/soma-adp/references/workflows.md:soma-workflow-playbooks:1",
       "sourceKind": "skill_heading",
       "sourceAnchor": "skills/soma-adp/references/workflows.md:1",
-      "title": "Soma ADP Workflow Playbooks",
-      "expectedSemantics": "Skill guidance headed “Soma ADP Workflow Playbooks”.",
+      "title": "Soma Workflow Playbooks",
+      "expectedSemantics": "Skill guidance headed “Soma Workflow Playbooks”.",
       "primaryDisposition": "optional_agent_tool",
       "requiredGrants": [],
       "assertionClasses": [
