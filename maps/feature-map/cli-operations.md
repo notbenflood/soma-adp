@@ -41,7 +41,7 @@ commands rather than subcommands of `worktree`.
 
 Use `soma-adp feedback report --company-id <company-id> --json`, `feedback trace <trace-id> --json`, or `feedback bundle <trace-id> --json`. Export with `soma-adp feedback export --company-id <company-id> --out <empty-owned-directory> --json`. Select the intended board context/profile and use report/export filters such as --vote, --status, --issue-id, --project-id, --from, --to, or --shared-only.
 
-## Driving it with the Paperclip CLI
+## Driving it with the Soma CLI
 
 Preconditions: follow the [baseline](./README.md#before-driving-a-journey). Use `--help` from the checked-out CLI to discover exact arguments. Select a disposable company and isolated context; do not inherit an unknown API target.
 Pass the server origin to `--api-base` (without appending `/api`); the commands

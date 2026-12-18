@@ -1,14 +1,14 @@
 ---
 name: soma-adp
 key: paperclipai/paperclip/paperclip
-description: Use Soma ADP to work on assigned tasks, delegate, ask for input, save deliverables, and record outcomes.
+description: Use Soma to work on assigned tasks, delegate, ask for input, save deliverables, and record outcomes.
 ---
 
-# Soma ADP actions
+# Soma actions
 
 ## Start or resume
 
-- Use the task, latest messages, and checkout state supplied in the Soma ADP wake or resume delta. A scoped wake skips inbox and identity lookup. Fetch only missing context. If the wake flags missing comment context, read the triggering comment or incremental history.
+- Use the task, latest messages, and checkout state supplied in the Soma wake or resume delta. A scoped wake skips inbox and identity lookup. Fetch only missing context. If the wake flags missing comment context, read the triggering comment or incremental history.
 - For an unscoped wake, check your compact inbox and work on an eligible assigned task. Exit when there's no work. A mention does not assign work or start a run.
 - Honor a current-run checkout. Otherwise check out the task before working. A checkout conflict means stop work on that task. In Standard and Plan, name a provisional task for its outcome early. Preserve existing titles in Ask.
 - Start useful work in the same run unless asked for planning or review only. Respect the task's mode, existing approval and access boundaries, and any pause. Keep working on independent steps when one part waits.
@@ -25,7 +25,7 @@ description: Use Soma ADP to work on assigned tasks, delegate, ask for input, sa
 - Save requested documents on the task and read them back before reporting completion. Use the current revision for an edit. When delivering a file to chat, bind the uploaded file to the response using the [artifact workflow](references/artifacts.md).
 - Submit verified manual task results as **Ready for Review**. Managed Workers use the [issued assignment and exact evidence revisions](references/api-reference.md#managed-worker-result) in their submission. Verify that Soma recorded the result before reporting the handoff. Chat, routines, and native semantic runs follow their own completion path.
 - Use Soma's task labels in replies: Inbox, Up Next, In Progress, Blocked, Ready for Review, Complete, Cancelled, and Failed. Archived describes visibility and does not certify acceptance.
-- Returning to a conversation can mean replying to a follow-up without changing its task status. Resume implementation when the user's message asks for work. Keep routine child recovery inside Soma ADP and surface only decisions the requester needs to make.
+- Returning to a conversation can mean replying to a follow-up without changing its task status. Resume implementation when the user's message asks for work. Keep routine child recovery inside Soma and surface only decisions the requester needs to make.
 
 ## Author a shared skill
 

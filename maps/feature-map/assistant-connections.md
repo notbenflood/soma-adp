@@ -4,7 +4,7 @@ navigation: {"section":"Apps, channels, and extensions","sectionOrder":50,"order
 
 # Assistant connections (MCP)
 
-A person connects an external assistant to one Paperclip company, approves its requested access, uses company-scoped tools, and can revoke the personal connection. Browser consent, device login, and client execution have separate evidence requirements.
+A person connects an external assistant to one Soma company, approves its requested access, uses company-scoped tools, and can revoke the personal connection. Browser consent, device login, and client execution have separate evidence requirements.
 
 Feature ID: `assistant-connections`.
 
@@ -36,13 +36,13 @@ Run `soma-adp mcp login --device --url <exact-mcp-url> --company <company-uuid>`
 
 ### `assistant-client`
 
-Use the assistant’s configured MCP client, or start `soma-adp mcp proxy --url <exact-mcp-url>` after device login. The local stdio proxy exposes initialize/ping/tools/list/tools/call and forwards authorized tool calls to the configured Paperclip resource.
+Use the assistant’s configured MCP client, or start `soma-adp mcp proxy --url <exact-mcp-url>` after device login. The local stdio proxy exposes initialize/ping/tools/list/tools/call and forwards authorized tool calls to the configured Soma resource.
 
 ### `manage-connections`
 
 Open the current-company Assistant Connection card or `/assistant-connections` for your personal grants. Revoke the selected connection, then retry the same client credential. Client-side OAuth revocation is a separate supported transport.
 
-## Driving it with Playwright, an MCP client, and the Paperclip CLI
+## Driving it with Playwright, an MCP client, and the Soma CLI
 
 Preconditions: follow the [baseline](./README.md#before-driving-a-journey). Use an owned authenticated instance with Assistant connections (MCP) enabled and the configured public MCP/authorization origin. Use HTTPS, or the documented HTTP loopback development exception, a real signed-in person, a disposable company, and an actual MCP client. Local implicit board access does not prove human consent. Record client, resource URL, requested/granted scopes, company, and experimental settings without codes, credentials, or tokens. See [Public MCP](../../doc/public-mcp.md) for the instance configuration and release limits.
 

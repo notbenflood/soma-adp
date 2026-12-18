@@ -84,7 +84,7 @@ const initialTools = [
     expect(after.find((r) => r.toolName === "new-tool")?.status).toBe("quarantined");
     expect(JSON.stringify(await f.service.getConnection(f.connectionId))).not.toContain(token);
     f.setTools([{ name: "paperclip_railway_restart" }]);
-    await expect(f.service.refreshCatalog(f.connectionId, actor)).rejects.toThrow("Railway advertised a reserved Paperclip action");
+    await expect(f.service.refreshCatalog(f.connectionId, actor)).rejects.toThrow("Railway advertised a reserved Soma action");
   });
 
   it("keeps direct operations unavailable when API acceptance fails and reports refresh failure safely", async () => {

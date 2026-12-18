@@ -5310,7 +5310,7 @@ describe("company portability", () => {
     );
   });
 
-  it("rejects packages produced by a newer Soma ADP", async () => {
+  it("rejects packages produced by a newer Soma", async () => {
     const portability = companyPortabilityService({} as any);
 
     await expect(portability.importBundle({
@@ -5319,7 +5319,7 @@ describe("company portability", () => {
       target: { mode: "new_company", newCompanyName: "Future Import" },
       agents: "all",
       collisionStrategy: "rename",
-    }, "user-1")).rejects.toThrow(/newer Soma ADP/);
+    }, "user-1")).rejects.toThrow(/newer Soma/);
     expect(issueSvc.importIssues).not.toHaveBeenCalled();
   });
 

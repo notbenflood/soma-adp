@@ -83,7 +83,7 @@ agent-install checks; runtime preparation clears alternate credentials and rejec
 custom Pi provider overrides. This adds no cross-company access or runtime installation API.
 An absent forced-Kubernetes environment is an unqualified sandbox target, never
 a local target. Discovery and automatic creation keep the Legacy path without
-provisioning it; explicit Paperclip selection returns qualification guidance.
+provisioning it; explicit Soma selection returns qualification guidance.
 The existing execution path owns lazy environment creation. Saved runners remain
 unchanged. This is source/control evidence, not live Kubernetes qualification.
 
@@ -263,7 +263,7 @@ continuation.
 
 Policy: Run/cost visibility and agent configuration policy; adapter installation/account
 login/session control require board/admin. A board operator can select shared
-Codex history for an eligible local agent. The Paperclip gateway applies the
+Codex history for an eligible local agent. The Soma gateway applies the
 task's current tool permissions on each run.
 
 Evidence: `source-only` — [implementation](../../server/src/routes/agents.ts#L6608) at

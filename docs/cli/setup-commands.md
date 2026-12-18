@@ -33,7 +33,7 @@ Interactive first-time setup:
 pnpm soma-adp onboard
 ```
 
-If Paperclip is already configured, rerunning `onboard` keeps the existing config in place. Use `soma-adp configure` to change settings on an existing install.
+If Soma is already configured, rerunning `onboard` keeps the existing config in place. Use `soma-adp configure` to change settings on an existing install.
 
 First prompt:
 
@@ -52,7 +52,7 @@ Quickstart defaults + immediate start:
 pnpm soma-adp onboard --yes
 ```
 
-When onboarding starts Paperclip from an interactive terminal, it opens the
+When onboarding starts Soma from an interactive terminal, it opens the
 onboarding page in your browser once. Non-interactive terminals stay silent.
 Suppress browser opening explicitly for headless or automated runs with either
 environment variable:
@@ -62,7 +62,7 @@ SOMA_ADP_NO_BROWSER=1 pnpm soma-adp onboard --yes
 SOMA_ADP_OPEN_ON_LISTEN=false pnpm soma-adp onboard --yes
 ```
 
-On an existing install, `--yes` now preserves the current config and just starts Paperclip with that setup.
+On an existing install, `--yes` now preserves the current config and just starts Soma with that setup.
 
 ## `soma-adp doctor`
 

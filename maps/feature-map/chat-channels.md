@@ -15,7 +15,7 @@ Agent access: [companion](../agent-access-map/chat-channels.md).
 ## Sub-features
 
 - `providers`: `chat-channels/providers` — configure the available Slack, Discord, Microsoft Teams, Telegram, GitHub, AgentMail, and experimental iMessage Photon and Speko paths; availability still depends on gates and provider support.
-- `identity`: `chat-channels/identity` — link the external sender to the intended authorized Paperclip identity.
+- `identity`: `chat-channels/identity` — link the external sender to the intended authorized Soma identity.
 - `conversation`: `chat-channels/conversation` — route inbound messages to the selected agent and send replies to the correct thread.
 - `attachments`: `chat-channels/attachments` — transfer supported files with inspectable delivery and failure states.
 - `lifecycle`: `chat-channels/lifecycle` — inspect endpoint activity, repair auth, and disable delivery when required.
@@ -25,7 +25,7 @@ Agent access: [companion](../agent-access-map/chat-channels.md).
 
 ### `external-thread`
 
-Message the configured bot/address from its external provider and follow the corresponding Paperclip conversation/task.
+Message the configured bot/address from its external provider and follow the corresponding Soma conversation/task.
 
 ### `endpoint-management`
 

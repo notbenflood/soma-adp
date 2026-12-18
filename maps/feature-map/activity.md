@@ -32,7 +32,7 @@ Open `/dashboard` or `/dashboard/live`.
 Open `/activity`, `/activity/runs`, or `/activity/timeline` in the streamlined shell; legacy routes may redirect.
 On mobile, choose an Audit section from the picker. In Activity, use **Filters** to narrow the feed or export it when your access allows.
 
-## Driving it with Playwright and the Paperclip CLI
+## Driving it with Playwright and the Soma CLI
 
 Preconditions: follow the [baseline](./README.md#before-driving-a-journey). Prepare known task mutations and completed/failed runs in a disposable company, recording their IDs and actors.
 

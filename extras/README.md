@@ -1,6 +1,6 @@
 # Studio setup
 
-Soma Studio is an empty company with the Studio reporting hierarchy and 44 Direct Codex agents. The setup copies the agent instructions, model and reasoning settings, working limits, and assigned skills. The repo ships 77 supplemental skills and the bundled Soma ADP operating skill. The Studio roster has one paused profile. Automatic heartbeats start disabled for every profile.
+Soma Studio is an empty company with the Studio reporting hierarchy and 44 Direct Codex agents. The setup copies the agent instructions, model and reasoning settings, working limits, and assigned skills. The repo ships 77 supplemental skills and the bundled Soma operating skill. The Studio roster has one paused profile. Automatic heartbeats start disabled for every profile.
 
 ## Start an empty instance
 

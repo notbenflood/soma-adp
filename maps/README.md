@@ -137,7 +137,7 @@ recipe as appropriate in the same change. Preserve IDs across renames where the
 capability is unchanged; update the affected cross-links together. Indexes discover recipes automatically. An API-only
 change may update the companion without rewriting unchanged user instructions.
 
-Follow the changed source and authorization to update both maps. Exercise agent reachability and record product gaps with the evidence. Use the [Soma ADP verification workflow](../skills/soma-adp/references/verification.md) when driving a product recipe.
+Follow the changed source and authorization to update both maps. Exercise agent reachability and record product gaps with the evidence. Use the [Soma verification workflow](../skills/soma-adp/references/verification.md) when driving a product recipe.
 
 Run the structural check after map changes:
 

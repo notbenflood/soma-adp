@@ -73,7 +73,7 @@ try {
   const byName = new Map(installed?.map((agent) => [agent.name, agent]));
   const skills = await api.get<Array<{ slug: string }>>(apiPath`/api/companies/${companyId}/skills`);
   if (!skills?.some((skill) => skill.slug === "soma-adp")) {
-    throw new Error("The Soma ADP operating skill is missing. Check the configured skill library.");
+    throw new Error("The Soma operating skill is missing. Check the configured skill library.");
   }
   const plan = preview.manifest.agents.map((expected) => {
     const agent = byName.get(expected.name);

@@ -1,4 +1,4 @@
-# Paperclip feature map
+# Soma feature map
 
 Start here when reproducing a user-facing bug, verifying a change, or deciding
 which surfaces a fix must cover. Each recipe describes what a person can do,
@@ -141,7 +141,7 @@ metadata; generation does not depend on this high-level index.
    persisted state or continuation. Use read-only API checks to corroborate UI
    evidence; creating state through the API does not prove the creation UI.
 
-For agent-driven acceptance work, use the [Soma ADP verification workflow](../../skills/soma-adp/references/verification.md) with the product recipes in this directory. For eval campaigns, use the [eval guide](../../doc/evals.md).
+For agent-driven acceptance work, use the [Soma verification workflow](../../skills/soma-adp/references/verification.md) with the product recipes in this directory. For eval campaigns, use the [eval guide](../../doc/evals.md).
 
 ## Evidence contract
 
@@ -218,4 +218,4 @@ After frontmatter, each recipe starts with an H1 and a user-visible description,
 Existing entries with a `Driving it` heading can adopt the named harness when
 their recipes are updated. The original format was inspired by
 [Omnigent's feature map](https://github.com/omnigent-ai/omnigent/tree/91acfbbb59f6fc210ff95a9e9428aadd62e06582/feature-map).
-Paperclip's recipes and checks follow its own task model and test infrastructure.
+Soma's recipes and checks follow its own task model and test infrastructure.

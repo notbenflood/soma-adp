@@ -28,7 +28,7 @@ export function readConfigFile(): PaperclipConfig | null {
     raw = JSON.parse(fs.readFileSync(configPath, "utf-8"));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Invalid Paperclip config at ${configPath}: failed to read or parse JSON: ${reason}`);
+    throw new Error(`Invalid Soma config at ${configPath}: failed to read or parse JSON: ${reason}`);
   }
 
   try {
@@ -41,7 +41,7 @@ export function readConfigFile(): PaperclipConfig | null {
     return config;
   } catch (error) {
     if (error instanceof ZodError) {
-      throw new Error(`Invalid Paperclip config at ${configPath}: ${formatConfigValidationError(error)}`);
+      throw new Error(`Invalid Soma config at ${configPath}: ${formatConfigValidationError(error)}`);
     }
 
     throw error;

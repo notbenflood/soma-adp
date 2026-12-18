@@ -1,62 +1,29 @@
-# Installing Paperclip
+# Installing Soma
 
-Paperclip supports a managed installation, an ephemeral `npx` tryout, a
+Soma supports a managed installation, an ephemeral `npx` tryout, a
 traditional global npm installation, and development from a source checkout.
 The managed installation is recommended because it provides atomic updates,
 rollback, git-ref installs, and a stable entrypoint for the background service.
 
 ## Recommended Install
 
-On macOS, Linux, or WSL2:
+On macOS, Linux, or WSL2, run the installer from the Soma repository.
 
 ```sh
-curl -fsSLO https://paperclip.ing/install.sh
-curl -fsSLO https://paperclip.ing/install.sh.sha256
-if command -v sha256sum >/dev/null 2>&1; then
-  sha256sum -c install.sh.sha256
-else
-  shasum -a 256 -c install.sh.sha256
-fi
-bash install.sh
+git clone https://github.com/notbenflood/soma-adp.git
+cd soma-adp
+bash scripts/install.sh
 ```
 
-The bootstrap script:
+Source installation requires Git, Corepack, and Rust with Cargo. The installer
+checks the platform and Node.js version, then builds and installs the CLI. Run `bash scripts/install.sh --help` for options and
+`bash scripts/install.sh --dry-run --no-prompt --no-onboard` to inspect the installation plan.
+Use `--no-prompt --no-onboard` for unattended installation without starting setup.
 
-1. verifies that the platform is supported;
-2. ensures Node.js 24.11 or newer is available;
-3. delegates installation to `soma-adp install`;
-4. starts interactive onboarding when stdin and stdout are terminals.
-
-The script prints and confirms any command that requires elevated privileges.
-Third-party Node.js bootstrap scripts are pinned and SHA-256 verified before
-execution; the installer stops if a published script changes unexpectedly.
-The `paperclip.ing` checksum detects transfer or publishing mistakes, but it is
-served from the same origin as the script and is not an independent
-authenticity proof. For an independently hosted source, download a release-tag
-or commit-pinned copy from GitHub, review it, and run that local file.
-
-Use `--no-prompt` for automation and `--no-onboard` to stop after installing.
-The piped form only proceeds when supported Node.js, npm, and npx are already
-installed; if Node.js bootstrap is required, download the script first so the
-privileged commands are inspectable before execution:
-
-```sh
-curl -fsSL https://paperclip.ing/install.sh | bash -s -- --no-prompt --no-onboard
-soma-adp onboard --yes
-```
-
-If the vanity installer endpoint is unavailable, fetch the same
-release-controlled source from GitHub raw content:
-
-```sh
-raw_base=https://raw.githubusercontent.com/paperclipai/paperclip
-curl -fsSL "$raw_base/master/scripts/install.sh" | bash
-```
-
-For audits or incident response, pin the raw URL to a release tag or commit SHA
-instead of `master` and download it first. That immutable GitHub URL provides a
-separate delivery path from `paperclip.ing`; do not treat a checksum served by
-the same origin as the artifact as an independent trust anchor.
+The installer confirms commands that require elevated privileges. Third-party
+Node.js bootstrap scripts are pinned and SHA-256 verified before execution.
+With an installed Soma CLI, use `soma-adp install --ref <tag-or-commit>`
+to select a reviewed source revision.
 
 Each installer flag also has a `SOMA_ADP_INSTALL_*` environment-variable
 equivalent. This helps where passing arguments through a pipe is awkward.
@@ -112,11 +79,11 @@ Managed code is separate from instance data:
     ├── npm/<version>/
     └── git/<sha12>/
 
-~/.local/bin/paperclipai
+~/.local/bin/soma-adp
 ```
 
 The `soma-adp` shim remains stable while `current` switches atomically
-between complete payloads. Paperclip keeps the two previous managed payloads
+between complete payloads. Soma keeps the two previous managed payloads
 for rollback. Configuration, databases, uploads, logs, secrets, and workspaces
 remain under `~/.soma-adp/instances/` and are not stored inside CLI payloads.
 
@@ -151,7 +118,7 @@ Use a fork by adding `--repo owner/repository`:
 
 ```sh
 npx --registry https://registry.npmjs.org soma-adp install \
-  --repo your-org/paperclip \
+  --repo your-org/soma-adp \
   --ref your-branch
 ```
 
@@ -167,7 +134,7 @@ Run onboarding after a non-interactive installation:
 soma-adp onboard
 ```
 
-Interactive onboarding asks whether Paperclip should run as a background
+Interactive onboarding asks whether Soma should run as a background
 service when the platform supports one. Automated onboarding deliberately does
 not install a service unless explicitly requested:
 
@@ -194,7 +161,7 @@ soma-adp service logs -f
 soma-adp service uninstall
 ```
 
-Paperclip uses a systemd user service on Linux and WSL2 systems with user
+Soma uses a systemd user service on Linux and WSL2 systems with user
 systemd, and a LaunchAgent on macOS. Containers, WSL1, and systems without a
 supported user service manager receive foreground `soma-adp run` guidance
 instead of a hard failure.
@@ -229,7 +196,7 @@ new CLI, atomically flip `current`, and restart an installed service. A failed
 install or verification leaves the previous payload active.
 
 If the service is stopped, start it with `soma-adp service start` before
-updating so Paperclip can take the safety backup. Use
+updating so Soma can take the safety backup. Use
 `soma-adp update --no-backup` only when you intentionally accept updating
 without that rollback safeguard. A never-onboarded instance with no config or
 instance data skips the backup automatically because there is nothing to save.
@@ -261,8 +228,8 @@ soma-adp onboard
 Source checkout for development:
 
 ```sh
-git clone https://github.com/paperclipai/paperclip.git
-cd paperclip
+git clone https://github.com/notbenflood/soma-adp.git
+cd soma-adp
 pnpm install
 pnpm dev
 ```
@@ -303,4 +270,4 @@ soma-adp uninstall
 `soma-adp uninstall` removes the managed shim, manifest, and CLI payloads.
 It deliberately preserves `~/.soma-adp/instances/`, including configuration,
 databases, uploads, logs, secrets, backups, and workspaces. Back up and remove
-that data separately only when you intend to delete the Paperclip instance.
+that data separately only when you intend to delete the Soma instance.

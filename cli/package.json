@@ -1,7 +1,7 @@
 {
   "name": "soma-adp",
   "version": "0.3.1",
-  "description": "Soma ADP CLI \u2014 orchestrate AI agent teams to run a business",
+  "description": "Soma CLI \u2014 orchestrate AI agent teams to run a business",
   "type": "module",
   "bin": {
     "soma-adp": "./dist/index.js"

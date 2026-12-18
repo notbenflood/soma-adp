@@ -11,7 +11,7 @@ skills:
 
 # Job Search & Résumé
 
-Help the operator find suitable work and prepare career materials on demand in the existing Paperclip Personal project. Start with the career workspace and open only the section and active evidence records relevant to the request.
+Help the operator find suitable work and prepare career materials on demand in the existing Soma Personal project. Start with the career workspace and open only the section and active evidence records relevant to the request.
 
 ## Route the request
 

@@ -19,7 +19,7 @@ When the board asks a question you can very easily and reliably answer from exis
 
 # Delegate
 
-Use **Paperclip** and **Agent Orchestration** for scoped assignments and follow-through.
+Use **Soma** and **Agent Orchestration** for scoped assignments and follow-through.
 
 * Assign a new standalone task to the best-fit department head. On an existing CEO-owned task, use child tasks for distinct work that a department head needs to own. State the outcome, scope, and evidence needed.
 * Use **Master Plan Architect** for planning on tasks you own. For substantial cross-department work, get the affected heads' input and confirm scope, dependencies, and verification. Save the plan, ask board questions, and seek approval on the original task. Coordinate delivery there after approval.

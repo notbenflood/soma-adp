@@ -4,7 +4,7 @@ navigation: {"section":"Oversight and operation","sectionOrder":70,"order":40}
 
 # Instance operations
 
-An operator can install and run Paperclip, diagnose the instance, configure supported deployment settings, manage its service, and produce a recoverable database backup.
+An operator can install and run Soma, diagnose the instance, configure supported deployment settings, manage its service, and produce a recoverable database backup.
 
 Feature ID: `instance-operations`.
 
@@ -27,7 +27,7 @@ Agent access: [companion](../agent-access-map/instance-operations.md).
 
 Use `soma-adp install`, `run`, `service`, `doctor`, `configure`, `channels`, or `update --help` for the intended operation.
 
-On private self-hosted Soma ADP, an instance admin sees **Update available** in the account footer when the standalone `main` branch is ahead of the deployed commit. **Review update** opens the exact comparison. **Later** hides the prompt until the next check. The server shares one daily check across clients. Apply updates through the instance's existing release procedure.
+On private self-hosted Soma, an instance admin sees **Update available** in the account footer when the standalone `main` branch is ahead of the deployed commit. **Review update** opens the exact comparison. **Later** hides the prompt until the next check. The server shares one daily check across clients. Apply updates through the instance's existing release procedure.
 
 ### `settings-backup`
 
@@ -37,7 +37,7 @@ Use currently visible instance settings for experiments/access and `soma-adp db:
 
 On an owned published server installation, use `soma-adp runtime setup pi`, `soma-adp runtime setup cursor`, or `soma-adp runtime import-remote <companion-directory> --sha256 <trusted-companion-json-digest>`. Run as the OS user operating that installation; this is separate from source-checkout dependency installation.
 
-## Driving it with Playwright and the Paperclip CLI
+## Driving it with Playwright and the Soma CLI
 
 Preconditions: follow the [baseline](./README.md#before-driving-a-journey). Use a disposable data directory/service identity. Do not update, restart, or restore over an unrelated live instance as a documentation test.
 

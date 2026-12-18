@@ -11,7 +11,7 @@ Design logos as clean SVG first. Export PNG sizes only after the user picks a fi
 
 ## Operating Rules
 
-- Use the task’s designated output folder for generated review assets. In Soma ADP, use the task-owned output folder. Keep project source edits in their existing locations.
+- Use the task’s designated output folder for generated review assets. In Soma, use the task-owned output folder. Keep project source edits in their existing locations.
 - Within that output folder, write generated files under `logos/` by default:
 
 ```text

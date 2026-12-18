@@ -45,7 +45,7 @@ Notebook is internally gated by `enablePaperclipNotebook` (default off, no setti
 
 The connector catalog declares the feature key. Shared availability checks use
 the saved application identity. Notebook owns publication and file uploads;
-Paperclip uses its existing MCP tools and OAuth flow.
+Soma uses its existing MCP tools and OAuth flow.
 
 Notebook source addition: `paperclip-notebook` was formerly discoverable through
 generic agent connection tools. Those tools are removed. Any existing saved gateway

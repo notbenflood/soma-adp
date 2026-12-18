@@ -270,7 +270,7 @@ describe("cli auth routes", () => {
 
       expect(res.status).toBe(200);
       expect(res.headers["content-type"]).toContain("text/markdown");
-      expect(res.text).toContain("# Soma ADP actions");
+      expect(res.text).toContain("# Soma actions");
     } finally {
       vi.unstubAllEnvs();
       await rm(claudeHome, { recursive: true, force: true });
