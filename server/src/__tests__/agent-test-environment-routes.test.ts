@@ -521,6 +521,7 @@ describe("agent test-environment route", () => {
       .send({ adapterConfig: {} });
     expect(res.status).toBe(422);
     expect(res.body.details.code).toBe("managed_sandbox_unavailable");
+    expect(res.body.error).toBe("The managed sandbox is unavailable. Restore the sandbox and retry.");
     expect(testEnvironmentSpy).not.toHaveBeenCalled();
   });
 

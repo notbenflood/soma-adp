@@ -102,7 +102,7 @@ const support = await getEmbeddedPostgresTestSupport();
     const result = await buildNativeSessionHandoff({ db, companyId, issueId, agentId, before: new Date(20_000) });
     expect(result).toContain("Build a GitHub PR review bot");
     expect(result).toContain('"author":"paperclip_receipt"');
-    expect(result).toContain("[Paperclip acknowledgement; not agent work] I’ll check the review request.");
+    expect(result).toContain("[Soma acknowledgement of intent only] I’ll check the review request.");
     expect(result).toContain("Final constraint: require a team review");
     expect(result).toContain('"truncated":true');
     expect(Buffer.byteLength(result!)).toBeLessThanOrEqual(NATIVE_HANDOFF_MAX_BYTES);

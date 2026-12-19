@@ -516,6 +516,8 @@ describe("openapi routes", () => {
       title: "Soma API",
       description: "REST API for the Soma AI agent management platform",
     });
+    expect(res.body.paths["/api/chat-endpoints/{endpointId}/conversations"].get.description)
+      .toContain("between provider conversations and Soma tasks");
     expect(res.body.paths["/api/companies/{companyId}/onboarding-seed"].post.summary)
       .toBe("Apply the onboarding seed Paperclip Cloud collected at signup");
     expect(res.body.paths["/api/openapi.json"].get.summary).toBe(
