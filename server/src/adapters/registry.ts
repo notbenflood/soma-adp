@@ -226,7 +226,7 @@ The standalone ACPX adapter has been retired. Use:
 - claude_local with adapterConfig.engine="acp" for Claude ACP execution.
 - codex_local with adapterConfig.engine="acp" for Codex ACP execution.
 
-Paperclip keeps this tombstone registered so stale acpx_local rows fail clearly instead of falling back to the process adapter.
+Soma keeps this adapter type registered so existing acpx_local agents report a retirement error.
 `;
 
 // The Claude interactive login capability. Claude runs `claude setup-token` on a

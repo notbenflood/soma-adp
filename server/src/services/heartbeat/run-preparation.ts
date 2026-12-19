@@ -27,6 +27,7 @@ import type { Db } from "@soma-adp/db";
 import {
   CHAT_PROVIDERS,
   envBindingSchema,
+  fastResponseHistoryBody,
   isToolConnectionAttentionHealth,
   type ChatProvider,
   type RoutineRevisionSnapshotV1,
@@ -2337,7 +2338,7 @@ export async function buildPaperclipWakePayload(input: {
       deletedAt || input.exposeLowTrustRaw
         ? row
         : sanitizeQuarantinedCommentForHigherTrust(row);
-    const fullBody = deletedAt ? "" : row.origin === "fast_response" ? `[Paperclip acknowledgement; not agent work] ${safeRow.body}` : safeRow.body;
+    const fullBody = deletedAt ? "" : fastResponseHistoryBody(safeRow);
     const allowedBodyChars = Math.min(
       MAX_INLINE_WAKE_COMMENT_BODY_CHARS,
       remainingBodyChars,
