@@ -144,7 +144,7 @@ import {
   defaultIssueExecutionWorkspaceSettingsForProject,
   gateProjectExecutionWorkspacePolicy,
   issueExecutionWorkspaceModeForPersistedWorkspace,
-  isPersistedTaskDirectory,
+  isRecordedLocalTaskSession,
   isUnrunnableWorktreeCombo,
   parseIssueExecutionWorkspaceSettings,
   parseProjectExecutionWorkspacePolicy,
@@ -9676,15 +9676,13 @@ export function issueService(db: Db) {
             eq(executionWorkspaces.id, parent.executionWorkspaceId),
             eq(executionWorkspaces.companyId, parent.companyId),
             eq(executionWorkspaces.sourceIssueId, parent.id),
-            eq(executionWorkspaces.providerType, "local_fs"),
-            isNull(executionWorkspaces.branchName),
           ))
         : [];
       const inheritedPreRealizationWorkspaceSettings =
         shouldInheritStrategy
           ? buildPreRealizationExecutionWorkspaceSettings(
               parent.executionWorkspaceSettings,
-              Boolean(parentWorkspace && isPersistedTaskDirectory(parentWorkspace)),
+              Boolean(parentWorkspace && isRecordedLocalTaskSession(parentWorkspace)),
             )
           : null;
       let child = await issueService(db).create(parent.companyId, {

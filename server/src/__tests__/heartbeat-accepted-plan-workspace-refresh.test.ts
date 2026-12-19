@@ -498,14 +498,13 @@ describeEmbeddedPostgres("accepted plan workspace refresh", () => {
       runtimeConfig: { heartbeat: { wakeOnDemand: true } },
     }).returning();
     await db.insert(issues).values({
-      id: sourceIssueId, companyId, projectId: project.id, title: "Staging plan",
+      id: sourceIssueId, companyId, projectId: project.id, projectWorkspaceId: source.id, title: "Staging plan",
       assigneeAgentId: agent.id, status: "in_progress", workMode: "planning", originKind: "chat_channel",
-      executionWorkspaceSettings: {
-        mode: "isolated_workspace", workspaceStrategy: { type: "git_worktree", baseRef: "master" },
-      },
+      executionWorkspaceSettings: { mode: "isolated_workspace" },
     });
     const [parentWorkspace] = await db.insert(executionWorkspaces).values({
-      companyId, sourceIssueId, cwd: parentCwd, name: "Planning chat directory",
+      companyId, projectId: project.id, projectWorkspaceId: source.id,
+      sourceIssueId, cwd: parentCwd, name: "Planning chat directory",
       status: "active", mode: "isolated_workspace", strategyType: "project_primary",
       providerType: "local_fs", metadata: { source: "task_session" },
     }).returning();
@@ -569,7 +568,49 @@ describeEmbeddedPostgres("accepted plan workspace refresh", () => {
         expect((await issueService(db).getById(issueId))?.executionWorkspaceId).toBe(workspace.id);
       }
     }
-    expect(adapterExecute).toHaveBeenCalledTimes(3);
+    // Older children took the linkage path and already point at the parent's
+    // task-session row, including its project/source attribution.
+    const resumeSavedChild = async (issueId: string) => {
+      const reason = "issue_reopened_via_comment";
+      const run = await heartbeat.wakeup(agent.id, {
+        source: "automation", triggerDetail: "system", reason,
+        requestedByActorType: "agent", requestedByActorId: agent.id,
+        payload: { issueId, resumeIntent: true },
+        contextSnapshot: {
+          issueId, taskId: issueId, wakeReason: reason,
+          resumeIntent: true, followUpRequested: true, skipIssueComment: true,
+        },
+      });
+      expect(run).toBeTruthy();
+      await drainHeartbeatRunsToQuiescence(db, heartbeat);
+      return heartbeat.getRun(run!.id);
+    };
+    for (const title of ["Resume saved staging QA", "Resume saved staging rollout"]) {
+      const { issue: saved } = await issueService(db).createChild(sourceIssueId, {
+        title, status: "up_next", assigneeAgentId: agent.id,
+      });
+      expect(saved).toMatchObject({
+        executionWorkspaceId: parentWorkspace.id, executionWorkspacePreference: "reuse_existing",
+        executionWorkspaceSettings: { mode: "isolated_workspace" }, workspaceBindingRevision: 0,
+      });
+      expect(await resumeSavedChild(saved.id)).toMatchObject({
+        status: "succeeded",
+        contextSnapshot: {
+          executionWorkspaceId: parentWorkspace.id,
+          paperclipWorkspace: { cwd: parentCwd, strategy: "project_primary" },
+        },
+      });
+      expect((await issueService(db).getById(saved.id))?.executionWorkspaceId).toBe(parentWorkspace.id);
+    }
+    const { issue: explicitGitChild } = await issueService(db).createChild(sourceIssueId, {
+      title: "Require Git isolation", status: "up_next", assigneeAgentId: agent.id,
+      executionWorkspaceId: parentWorkspace.id, executionWorkspacePreference: "reuse_existing",
+      executionWorkspaceSettings: { mode: "isolated_workspace", workspaceStrategy: { type: "git_worktree" } },
+    });
+    expect(await resumeSavedChild(explicitGitChild.id)).toMatchObject({
+      status: "failed", errorCode: "workspace_validation_failed", error: expect.stringContaining("is not a git checkout"),
+    });
+    expect(adapterExecute).toHaveBeenCalledTimes(5);
     expect(await runGit(checkout, ["worktree", "list", "--porcelain"])).toBe(worktrees);
     expect((await issueService(db).getById(sourceIssueId))?.executionWorkspaceId).toBe(parentWorkspace.id);
   }, 30_000);

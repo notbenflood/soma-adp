@@ -2881,6 +2881,7 @@ export function createHeartbeatRunPreparation(db: Db) {
         projectWorkspaceId: issues.projectWorkspaceId,
         executionWorkspaceId: issues.executionWorkspaceId,
         executionWorkspacePreference: issues.executionWorkspacePreference,
+        workspaceBindingRevision: issues.workspaceBindingRevision,
         assigneeAgentId: issues.assigneeAgentId,
         assigneeAdapterOverrides: issues.assigneeAdapterOverrides,
         executionPolicy: issues.executionPolicy,
