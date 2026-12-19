@@ -216,7 +216,7 @@ export function createChatCredentials(db: Db, options: ChatCredentialsOptions) {
     });
     if (conflictEndpoint) {
       throw conflict(
-        `This ${PROVIDER_LABELS[endpoint.provider]} bot already represents another Paperclip agent connection`,
+        `This ${PROVIDER_LABELS[endpoint.provider]} bot already represents another Soma agent connection`,
         conflictEndpoint.companyId === endpoint.companyId
           ? {
               code: "chat_bot_identity_in_use",
@@ -243,7 +243,7 @@ export function createChatCredentials(db: Db, options: ChatCredentialsOptions) {
 
   function nativeBotIdentityConflict(provider: ChatProvider) {
     return conflict(
-      `This ${PROVIDER_LABELS[provider]} bot already represents another Paperclip agent connection`,
+      `This ${PROVIDER_LABELS[provider]} bot already represents another Soma agent connection`,
       { code: "chat_bot_identity_in_use" },
     );
   }

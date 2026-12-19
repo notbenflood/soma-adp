@@ -570,7 +570,7 @@ async function materializeDecisionEffect(input: {
       const savedCommentId = previous.sourceRunId === input.runId && previous.parentIssueId === parent?.id && typeof previous.commentId === "string" ? previous.commentId : null;
       const comment = savedCommentId ? { id: savedCommentId } : parent?.assigneeAgentId ? (await input.tx.insert(issueComments).values({
         companyId: input.companyId, issueId: parent.id, authorType: "system", createdByRunId: input.runId,
-        body: "A child task returned an unfinished or failed run. Review the child result and send explicit follow-up work or wait. Paperclip will not automatically rerun the child.",
+        body: "A child task returned an unfinished or failed run. Review the child result and send explicit follow-up work or wait. Soma will not automatically rerun the child.",
       }).returning({ id: issueComments.id }))[0] : null;
       await notifyDeliveryWork(input.tx, DELIVERY_QUEUES.childHandbacks, input.runId);
       await input.tx.update(heartbeatRuns).set({

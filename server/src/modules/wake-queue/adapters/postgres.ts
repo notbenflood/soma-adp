@@ -922,6 +922,9 @@ export function createWakeAdmissionReader(): WakeAdmissionReader {
             eq(agentWakeupRequests.status, DEFERRED_WAKE_STATUS),
             sql`${agentWakeupRequests.payload} ->> 'issueId' = ${issueId}`,
             sql`coalesce(${agentWakeupRequests.idempotencyKey}, '') <> ${`goal_control:initial_goal:${issueId}`}`,
+            // Checkpoints can be superseded independently of saved human input.
+            // Never make their envelope the owner of an ordinary deferred wake.
+            sql`NOT (coalesce(${agentWakeupRequests.payload} -> ${DEFERRED_WAKE_CONTEXT_KEY}::text, '{}'::jsonb) ? 'taskRecord')`,
             ...(chatConversationId
               ? [
                   sql`coalesce(${agentWakeupRequests.payload} -> ${DEFERRED_WAKE_CONTEXT_KEY}::text ->> ${CHAT_CONVERSATION_ID_KEY}::text, ${chatConversationId}) = ${chatConversationId}`,

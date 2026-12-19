@@ -86,7 +86,7 @@ export function generateReadme(
   // What's Inside table
   lines.push("## What's Inside");
   lines.push("");
-  lines.push("> This is an [Agent Company](https://agentcompanies.io) package from [Paperclip](https://paperclip.ing)");
+  lines.push("> This is an [Agent Company](https://agentcompanies.io) package exported from Soma.");
   lines.push("");
 
   const counts: Array<[string, number]> = [];
@@ -150,12 +150,12 @@ export function generateReadme(
   lines.push("npx soma-adp company import this-github-url-or-folder");
   lines.push("```");
   lines.push("");
-  lines.push("See [Paperclip](https://paperclip.ing) for more information.");
+  lines.push("See the upstream [Paperclip documentation](https://paperclip.ing) for format guidance.");
   lines.push("");
 
   // Footer
   lines.push("---");
-  lines.push(`Exported from [Paperclip](https://paperclip.ing) on ${new Date().toISOString().split("T")[0]}`);
+  lines.push(`Exported from Soma on ${new Date().toISOString().split("T")[0]}`);
   lines.push("");
 
   return lines.join("\n");

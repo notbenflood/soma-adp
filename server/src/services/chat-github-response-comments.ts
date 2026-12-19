@@ -235,13 +235,13 @@ export function githubResponseCommentService(db: Db, fetchImpl = fetch) {
           onlyExisting = reply === "confirmed" && !existing.result?.id;
           requestPaused = source.issueStatus === "blocked" && !ownsLatestRequest;
           finalBody = reply === "confirmed" ? "This request has been handled. See the response in this conversation."
-            : requestPaused ? "Work is paused. Your request is saved. See the Paperclip task for details."
-            : run.status === "succeeded" ? "This turn ended without publishing a final response. See the Paperclip task for details."
-            : "This turn stopped before completing. See the Paperclip task for details.";
+            : requestPaused ? "Work is paused. Your request is saved. See the Soma task for details."
+            : run.status === "succeeded" ? "This turn ended without publishing a final response. See the Soma task for details."
+            : "This turn stopped before completing. See the Soma task for details.";
           finalVersionAt = new Date(Math.max(run.updatedAt.getTime(), source.delivery.createdAt.getTime()));
         } else if (source.issueStatus === "blocked" && latestRun?.status !== "running") {
           requestPaused = true;
-          finalBody = "Work is paused. Your request is saved. See the Paperclip task for details.";
+          finalBody = "Work is paused. Your request is saved. See the Soma task for details.";
           finalVersionAt = source.delivery.createdAt;
         } else if (existing.result?.id && (!isMainPullResponse(source) ||
             (await stagePullResponse(db, source)).result?.id === existing.result.id)) {

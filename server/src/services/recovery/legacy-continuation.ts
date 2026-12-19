@@ -25,7 +25,7 @@ export interface LegacyDispositionEpisode {
 export const LEGACY_DISPOSITION_REPAIR_MAX_ATTEMPTS = 2;
 export const LEGACY_DISPOSITION_REPAIR_INSTRUCTION =
   "The previous task run ended without a recorded disposition or an owned next execution path. " +
-  "Re-read the current task state. Use Paperclip tools/API to record completion, a real blocker, " +
+  "Re-read the current task state. Use Soma tools/API to record completion, a real blocker, " +
   "a question or approval request, or a supported next execution path. " +
   "For a completed ordinary task, PATCH /api/issues/{issueId} with status complete and a verified-result comment for either a root task or a subtask. " +
   "Keep the current task owner. " +

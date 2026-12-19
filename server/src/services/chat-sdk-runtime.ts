@@ -733,9 +733,9 @@ function installDiscordNativeCommands(
   const snowflake = (value: unknown): value is string =>
     typeof value === "string" && /^[1-9][0-9]{16,19}$/.test(value);
   const denied =
-    "This command is not available here. Open the Paperclip task or ask an operator to check your chat access.";
+    "This command is not available here. Open the Soma task or ask an operator to check your chat access.";
   const unconfirmed =
-    "This command could not be confirmed. Check the Paperclip task before trying again.";
+    "This command could not be confirmed. Check the Soma task before trying again.";
   discord.handleGatewayInteraction = async (interaction) => {
     if (!interaction.isChatInputCommand()) return await original(interaction);
     const startedAt = Date.now();
@@ -2404,7 +2404,7 @@ export class ChatSdkEndpointRuntime {
       responseDeadlineAt ?? Number.POSITIVE_INFINITY,
     );
     const retryableTimeout = () =>
-      new Response("Paperclip could not durably accept the event in time", {
+      new Response("Soma could not durably accept the event in time", {
         status: 503,
         headers: {
           "content-type": "text/plain; charset=utf-8",
@@ -2465,7 +2465,7 @@ export class ChatSdkEndpointRuntime {
           return retryableTimeout();
       }
       if (response.ok && attempt.callbackError !== undefined) {
-        return new Response("Paperclip could not durably accept the event", {
+        return new Response("Soma could not durably accept the event", {
           status: 503,
           headers: {
             "content-type": "text/plain; charset=utf-8",

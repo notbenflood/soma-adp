@@ -600,7 +600,7 @@ describe("durable Dot Runner integration", () => {
     const cancelRun = vi.fn().mockResolvedValue(null);
     const broker = dotRunnerBroker(db, { heartbeat: { wakeup: vi.fn(), cancelRun } });
     expect(await broker.stopGrokWork(f.company.id, f.agent.id, f.userId, run!.id)).toMatchObject({ stopped: true, remoteTerminationConfirmed: false });
-    expect(cancelRun).toHaveBeenCalledWith(run!.id, "Paperclip work stopped; Grok execution unconfirmed");
+    expect(cancelRun).toHaveBeenCalledWith(run!.id, "Soma work stopped; Grok execution unconfirmed");
     expect(await grokRoutineService(db).recoveryNeeded(f.company.id, f.agent.id)).toBe(status === "running");
     expect(await db.select().from(dotRunnerAssignments).where(eq(dotRunnerAssignments.runId, run!.id))).toHaveLength(0);
     const other = await fixture({ provider: "grok_bot" });
@@ -616,7 +616,7 @@ describe("durable Dot Runner integration", () => {
     const broker = dotRunnerBroker(db, { heartbeat: { wakeup: vi.fn(), cancelRun } });
     await broker.stopGrokWork(f.company.id, f.agent.id, f.userId, queued!.id);
     expect(cancelRun).toHaveBeenCalledTimes(1);
-    expect(cancelRun).toHaveBeenCalledWith(queued!.id, "Paperclip work stopped; Grok execution unconfirmed");
+    expect(cancelRun).toHaveBeenCalledWith(queued!.id, "Soma work stopped; Grok execution unconfirmed");
     expect((await db.select().from(dotRunnerAssignments).where(eq(dotRunnerAssignments.id, active.assignment.id)))[0]!.status).toBe("offered");
     expect(await grokRoutineService(db).recoveryNeeded(f.company.id, f.agent.id)).toBe(false);
     await f.events.stop();

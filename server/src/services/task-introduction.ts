@@ -7,7 +7,7 @@ import { persistActivity, publishActivity } from "./activity-log.js";
 import { projectToolContext } from "./project-tool-context.js";
 
 export const TASK_INTRODUCTION_GUIDANCE =
-  "If you’d like, choose a name and pronouns for this task, pick one emoji, and share one sentence about why you chose it. Call `set_task_introduction` once with whichever of `name`, `pronouns`, `emoji`, and `emojiReason` you want to share. Paperclip will show your choices in Task Properties. If you’d rather skip, continue with the assignment.";
+  "If you’d like, choose a name and pronouns for this task, pick one emoji, and share one sentence about why you chose it. Call `set_task_introduction` once with whichever of `name`, `pronouns`, `emoji`, and `emojiReason` you want to share. Soma will show your choices in Task Properties. If you’d rather skip, continue with the assignment.";
 
 const singleLine = (maxLength: number) => z.string().trim().min(1).max(maxLength).regex(/^[^\r\n]+$/);
 const singleEmoji = new RegExp("^(?:\\p{RGI_Emoji}|\\p{Extended_Pictographic})$", "v");

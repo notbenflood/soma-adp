@@ -598,7 +598,7 @@ export function createAdmitWakeBehindIssueExecution(deps: {
     // existing deferred wake, so the coalesce path (the common path) never
     // pays for this query.
     const existingDeferred =
-      (interactionReceipt || input.allowRunCoalescing === false)
+      (interactionReceipt || input.allowRunCoalescing === false || Object.hasOwn(input.contextSnapshot, "taskRecord"))
         ? null
         : await deps.reader.findExistingDeferredWake(scope, {
             companyId: input.companyId,

@@ -61,7 +61,7 @@ describe("create-paperclip-plugin entrypoints", () => {
     );
 
     expect(result).toBe(outputDir);
-    expect(stdout).toEqual([`Created plugin scaffold at ${outputDir}`]);
+    expect(stdout).toEqual([`Created Soma plugin scaffold at ${outputDir}`]);
     expect(JSON.parse(fs.readFileSync(path.join(outputDir, "package.json"), "utf8"))).toMatchObject({
       name: "demo-plugin",
       paperclipPlugin: {
