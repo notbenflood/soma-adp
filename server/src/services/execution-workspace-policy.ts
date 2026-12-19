@@ -88,6 +88,31 @@ export function hasReusableExecutionWorkspaceBinding(issue: UnrunnableWorktreeIs
   return Boolean(issue.executionWorkspaceId && issue.executionWorkspacePreference === "reuse_existing");
 }
 
+export function isPersistedTaskDirectory(workspace: {
+  strategyType: string | null | undefined;
+  projectId: string | null | undefined;
+  projectWorkspaceId: string | null | undefined;
+  repoUrl: string | null | undefined;
+  metadata?: Record<string, unknown> | null;
+}): boolean {
+  return workspace.strategyType === "project_primary" && workspace.metadata?.source === "task_session"
+    && workspace.projectId === null && workspace.projectWorkspaceId === null && workspace.repoUrl === null;
+}
+
+/** A local task session may carry project IDs for source attribution. */
+export function isRecordedLocalTaskSession(workspace: {
+  strategyType: string;
+  providerType: string;
+  cwd: string | null;
+  repoUrl: string | null;
+  branchName: string | null;
+  metadata?: Record<string, unknown> | null;
+}): boolean {
+  return workspace.strategyType === "project_primary" && workspace.providerType === "local_fs"
+    && workspace.metadata?.source === "task_session" && Boolean(workspace.cwd)
+    && !workspace.repoUrl && !workspace.branchName;
+}
+
 export function isUnrunnableWorktreeCombo(input: {
   issue: UnrunnableWorktreeIssueRef;
   resolvedMode: ParsedExecutionWorkspaceMode;

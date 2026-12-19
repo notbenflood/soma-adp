@@ -444,6 +444,7 @@ import {
   buildExecutionWorkspaceAdapterConfig,
   parseIssueAssigneeAdapterOverrides,
   gateProjectExecutionWorkspacePolicy,
+  isRecordedLocalTaskSession,
   parseIssueExecutionWorkspaceSettings,
   parseProjectExecutionWorkspacePolicy,
   resolveExecutionWorkspaceMode,
@@ -2669,6 +2670,25 @@ export function heartbeatService(
         services: { executionWorkspacesSvc, environmentsSvc, instanceSettings, findSharedWorkspaceHolder, findExecutionWorkspaceHolder },
       }));
       let nativeChatExpectedCwd = selectedNativeChatExpectedCwd;
+      // A revision-zero child may still carry its parent's implicit isolation
+      // mode. Interpret the authorized binding without changing the saved task.
+      const reuseInheritedTaskSession = Boolean(
+        agent.adapterType === "codex_local" && selectedEnvironmentForConfig?.driver === "local" &&
+        trustPreset.kind === "standard" && !persistedNativeExecutionInput &&
+        requestedShouldReuseExisting && requestedExecutionWorkspaceMode === "isolated_workspace" &&
+        issueContext?.workspaceBindingRevision === 0 && issueContext.parentId &&
+        !taskWorkspaceIntentRow?.intent && !issueExecutionWorkspaceSettings?.workspaceStrategy &&
+        !projectExecutionWorkspacePolicy?.workspaceStrategy &&
+        !config.workspaceStrategy && !issueAssigneeOverrides?.adapterConfig?.workspaceStrategy &&
+        reusableExistingExecutionWorkspace &&
+        reusableExistingExecutionWorkspace.mode === "isolated_workspace" &&
+        reusableExistingExecutionWorkspace.sourceIssueId === issueContext.parentId &&
+        reusableExistingExecutionWorkspace.projectId === issueContext.projectId &&
+        (!issueContext.projectWorkspaceId ||
+          reusableExistingExecutionWorkspace.projectWorkspaceId === issueContext.projectWorkspaceId) &&
+        ["active", "idle"].includes(reusableExistingExecutionWorkspace.status) &&
+        isRecordedLocalTaskSession(reusableExistingExecutionWorkspace)
+      );
       const executionConfiguration = await timePreparation("execution_configuration", () => prepareHeartbeatExecutionConfiguration(db, {
         run, agent,
         task: { issueId, context, responsibleUserId, acceptedPlanContinuationWake, acceptedPlanWakeRoutingDecision, taskProjectContext, routineEnvContext },
@@ -2739,6 +2759,7 @@ export function heartbeatService(
           previousSessionParams,
           workspaceSelection: taskWorkspaceIntentRow?.intent ?? null,
           freshWorkspace,
+          reuseInheritedTaskSession,
         },
         policy: {
           trustPreset,

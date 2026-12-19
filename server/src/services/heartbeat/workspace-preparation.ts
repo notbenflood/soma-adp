@@ -23,6 +23,7 @@ import {
   reconcileReusedExecutionWorkspaceProjectWorkspaceId,
   recordWorkspaceConfigFreshnessOperation,
   prepareProjectRepositoryWorkspaces,
+  probeGitWorktreeBase,
 } from "./workspaces.js";
 import { resolvePaperclipInstanceRoot } from "../../home-paths.js";
 import fs from "node:fs/promises";
@@ -105,6 +106,7 @@ export interface HeartbeatWorkspacePreparationInput {
     previousSessionParams: Record<string, unknown> | null;
     freshWorkspace?: import("../fresh-workspace-continuation.js").ContinuationReadiness | null;
     workspaceSelection?: import("@soma-adp/shared").TaskWorkspaceIntent | null;
+    reuseInheritedTaskSession?: boolean;
   };
   policy: {
     trustPreset: TrustPresetResolution;
@@ -451,9 +453,15 @@ async function prepareHeartbeatWorkspaceLocked(db: Db, input: HeartbeatWorkspace
     reusableExistingExecutionWorkspace.cwd !== null &&
     resolvedWorkspace.cwd === reusableExistingExecutionWorkspace.cwd &&
     await isRepositoryFreeFreshWorkspace({ companyId: agent.companyId, issueId, cwd: resolvedWorkspace.cwd });
+  const reuseRepositoryFreeTaskSession = input.task.reuseInheritedTaskSession &&
+    resolvedWorkspace.cwd === reusableExistingExecutionWorkspace?.cwd &&
+    configuredWorkspaceStrategy.type === "git_worktree" && Object.keys(configuredWorkspaceStrategy).length === 1 &&
+    (await probeGitWorktreeBase(resolvedWorkspace.cwd)).notRepository;
   const hostExecutionWorkspaceConfig = isDotRun ? {} :
     stripHostWorkspaceProvision({
-      config: fresh || reuseRepositoryFreeAttempt ? { ...mergedConfig, workspaceStrategy: { type: "project_primary" } } : mergedConfig,
+      config: fresh || reuseRepositoryFreeAttempt || reuseRepositoryFreeTaskSession
+        ? { ...mergedConfig, workspaceStrategy: { type: "project_primary" } }
+        : mergedConfig,
       skipHostProvision,
     });
   const executionWorkspaceBase = {

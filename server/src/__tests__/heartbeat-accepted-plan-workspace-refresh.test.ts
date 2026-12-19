@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   costEvents,
@@ -40,6 +40,8 @@ import { drainHeartbeatRunsToQuiescence } from "./helpers/drain-heartbeat-runs.j
 import { heartbeatService } from "../services/heartbeat.ts";
 import { instanceSettingsService } from "../services/instance-settings.ts";
 import { issueService } from "../services/issues.ts";
+import { requestTaskRetry } from "../services/task-retry.ts";
+import { materializeIsolatedTaskDirectory } from "../services/isolated-task-directory.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -469,6 +471,149 @@ describeEmbeddedPostgres("accepted plan workspace refresh", () => {
     });
     expect(isolatedRows[0]?.cwd).not.toBe(repoRoot);
   }, 20_000);
+
+  it("dispatches and retries accepted-plan staging children from a repository-free chat using the registered checkout", async () => {
+    const companyId = randomUUID();
+    const sourceIssueId = randomUUID();
+    const checkout = await createGitRepo();
+    tempRoots.push(checkout);
+    const worktrees = await runGit(checkout, ["worktree", "list", "--porcelain"]);
+    const parentCwd = await materializeIsolatedTaskDirectory({ companyId, issueId: sourceIssueId });
+    await writeFile(path.join(parentCwd, "private-plan.txt"), "parent output\n");
+    await instanceSettingsService(db).updateExperimental({
+      enableIsolatedWorkspaces: true,
+      enableIsolatedWorkspacesByDefault: false,
+    });
+    await db.insert(companies).values({
+      id: companyId, name: "Staging", issuePrefix: "STG", defaultResponsibleUserId: "responsible-user",
+    });
+    await grantResponsibleUser(companyId);
+    const [project] = await db.insert(projects).values({ companyId, name: "Staging" }).returning();
+    const [source] = await db.insert(projectWorkspaces).values({
+      companyId, projectId: project.id, name: "Registered checkout", cwd: checkout,
+      repoUrl: "https://example.invalid/staging.git", isPrimary: true,
+    }).returning();
+    const [agent] = await db.insert(agents).values({
+      companyId, name: "Staging worker", status: "idle", adapterType: "codex_local",
+      runtimeConfig: { heartbeat: { wakeOnDemand: true } },
+    }).returning();
+    await db.insert(issues).values({
+      id: sourceIssueId, companyId, projectId: project.id, projectWorkspaceId: source.id, title: "Staging plan",
+      assigneeAgentId: agent.id, status: "in_progress", workMode: "planning", originKind: "chat_channel",
+      executionWorkspaceSettings: { mode: "isolated_workspace" },
+    });
+    const [parentWorkspace] = await db.insert(executionWorkspaces).values({
+      companyId, projectId: project.id, projectWorkspaceId: source.id,
+      sourceIssueId, cwd: parentCwd, name: "Planning chat directory",
+      status: "active", mode: "isolated_workspace", strategyType: "project_primary",
+      providerType: "local_fs", metadata: { source: "task_session" },
+    }).returning();
+    await db.update(issues).set({
+      executionWorkspaceId: parentWorkspace.id, executionWorkspacePreference: "reuse_existing",
+    }).where(eq(issues.id, sourceIssueId));
+
+    const acceptedPlanRevisionId = await seedAcceptedPlanAcceptance({
+      companyId, issueId: sourceIssueId, ownerAgentId: agent.id,
+    });
+    const decomposition = await issueService(db).decomposeAcceptedPlan(sourceIssueId, {
+      acceptedPlanRevisionId, actorAgentId: agent.id, authorizedParentProjectId: project.id,
+      children: ["Verify staging candidate", "Prepare staging rollout"].map(title => ({
+        title, status: "up_next", assigneeAgentId: agent.id,
+      })),
+    });
+    expect(decomposition.newlyCreatedIssues).toHaveLength(2);
+    for (const child of decomposition.newlyCreatedIssues) {
+      expect(child).toMatchObject({
+        projectWorkspaceId: source.id, executionWorkspaceId: null, executionWorkspaceSettings: null,
+      });
+    }
+
+    const heartbeat = heartbeatService(db);
+    for (const [index, issueId] of decomposition.childIssueIds.entries()) {
+      if (index === 0) {
+        adapterExecute.mockImplementationOnce(async () => ({
+          exitCode: 1, signal: null, timedOut: false,
+          sessionParams: { sessionId: "staging-session" }, sessionDisplayId: "staging-session",
+          summary: "A retryable staging check failed.", provider: "test", model: "test-model",
+        }));
+      }
+      const run = await heartbeat.wakeup(agent.id, {
+        source: "automation", triggerDetail: "system", reason: "issue_assigned",
+        contextSnapshot: { issueId, taskId: issueId, wakeReason: "issue_assigned", skipIssueComment: true },
+      });
+      expect(run).toBeTruthy();
+      await drainHeartbeatRunsToQuiescence(db, heartbeat);
+      expect((await heartbeat.getRun(run!.id))?.status).toBe(index === 0 ? "failed" : "succeeded");
+      const binding = await issueService(db).getById(issueId);
+      expect(binding?.executionWorkspaceId).toBeTruthy();
+      const [workspace] = await db.select().from(executionWorkspaces)
+        .where(eq(executionWorkspaces.id, binding!.executionWorkspaceId!));
+      expect(workspace).toMatchObject({
+        cwd: checkout, projectWorkspaceId: source.id, strategyType: "project_primary", branchName: null,
+      });
+
+      if (index === 0) {
+        const receipt = await requestTaskRetry({
+          db, companyId, issueId, actorId: "responsible-user", actorSource: "local_implicit",
+          idempotencyKey: randomUUID(), observedRunId: run!.id,
+        });
+        expect(receipt.requestId).toBeTruthy();
+        await heartbeat.resumeTaskRetry(companyId, receipt.requestId!);
+        await drainHeartbeatRunsToQuiescence(db, heartbeat);
+        const [retry] = await db.select().from(heartbeatRuns).where(and(
+          eq(heartbeatRuns.issueId, issueId),
+          sql`${heartbeatRuns.contextSnapshot}->>'taskRetryRequestId' = ${receipt.requestId}`,
+        ));
+        expect(retry?.status).toBe("succeeded");
+        expect((await issueService(db).getById(issueId))?.executionWorkspaceId).toBe(workspace.id);
+      }
+    }
+    // Older children took the linkage path and already point at the parent's
+    // task-session row, including its project/source attribution.
+    const resumeSavedChild = async (issueId: string) => {
+      const reason = "issue_reopened_via_comment";
+      const run = await heartbeat.wakeup(agent.id, {
+        source: "automation", triggerDetail: "system", reason,
+        requestedByActorType: "agent", requestedByActorId: agent.id,
+        payload: { issueId, resumeIntent: true },
+        contextSnapshot: {
+          issueId, taskId: issueId, wakeReason: reason,
+          resumeIntent: true, followUpRequested: true, skipIssueComment: true,
+        },
+      });
+      expect(run).toBeTruthy();
+      await drainHeartbeatRunsToQuiescence(db, heartbeat);
+      return heartbeat.getRun(run!.id);
+    };
+    for (const title of ["Resume saved staging QA", "Resume saved staging rollout"]) {
+      const { issue: saved } = await issueService(db).createChild(sourceIssueId, {
+        title, status: "up_next", assigneeAgentId: agent.id,
+      });
+      expect(saved).toMatchObject({
+        executionWorkspaceId: parentWorkspace.id, executionWorkspacePreference: "reuse_existing",
+        executionWorkspaceSettings: { mode: "isolated_workspace" }, workspaceBindingRevision: 0,
+      });
+      expect(await resumeSavedChild(saved.id)).toMatchObject({
+        status: "succeeded",
+        contextSnapshot: {
+          executionWorkspaceId: parentWorkspace.id,
+          paperclipWorkspace: { cwd: parentCwd, strategy: "project_primary" },
+        },
+      });
+      expect((await issueService(db).getById(saved.id))?.executionWorkspaceId).toBe(parentWorkspace.id);
+    }
+    const { issue: explicitGitChild } = await issueService(db).createChild(sourceIssueId, {
+      title: "Require Git isolation", status: "up_next", assigneeAgentId: agent.id,
+      executionWorkspaceId: parentWorkspace.id, executionWorkspacePreference: "reuse_existing",
+      executionWorkspaceSettings: { mode: "isolated_workspace", workspaceStrategy: { type: "git_worktree" } },
+    });
+    expect(await resumeSavedChild(explicitGitChild.id)).toMatchObject({
+      status: "failed", errorCode: "workspace_validation_failed", error: expect.stringContaining("is not a git checkout"),
+    });
+    expect(adapterExecute).toHaveBeenCalledTimes(5);
+    expect(await runGit(checkout, ["worktree", "list", "--porcelain"])).toBe(worktrees);
+    expect((await issueService(db).getById(sourceIssueId))?.executionWorkspaceId).toBe(parentWorkspace.id);
+  }, 30_000);
 
   it("keeps accepted-plan children strategy-only until first realization after the base ref moves", async () => {
     const companyId = randomUUID();

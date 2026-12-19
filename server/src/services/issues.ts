@@ -144,6 +144,7 @@ import {
   defaultIssueExecutionWorkspaceSettingsForProject,
   gateProjectExecutionWorkspacePolicy,
   issueExecutionWorkspaceModeForPersistedWorkspace,
+  isRecordedLocalTaskSession,
   isUnrunnableWorktreeCombo,
   parseIssueExecutionWorkspaceSettings,
   parseProjectExecutionWorkspacePolicy,
@@ -511,15 +512,22 @@ function buildReusedExecutionWorkspaceConfigPatchFromIssueSettings(
   };
 }
 
-// Accepted-plan children are not realized yet, so carry only unresolved
-// workspace intent and let the first child run render/persist its own branch.
+// Fresh children of a Git task can realize their own branch. A task directory
+// supplies no Git source, even if the parent still records a Git preference.
 function buildPreRealizationExecutionWorkspaceSettings(
   raw: unknown,
+  parentUsesTaskDirectory: boolean,
 ): Record<string, unknown> | null {
   const settings = parseIssueExecutionWorkspaceSettings(raw, {
     includeEnvironmentId: true,
   });
   if (!settings) return null;
+  if (parentUsesTaskDirectory && (
+    settings.workspaceStrategy?.type === "git_worktree" ||
+    (!settings.workspaceStrategy && (settings.mode === "isolated_workspace" || settings.mode === "operator_branch"))
+  )) {
+    return settings.environmentId === undefined ? null : { environmentId: settings.environmentId };
+  }
   const mode =
     settings.mode &&
     settings.mode !== "inherit" &&
@@ -9657,14 +9665,24 @@ export function issueService(db: Db) {
       const inheritStrategyOnly =
         executionWorkspaceInheritanceMode === "strategy_only";
       const hasExplicitExecutionWorkspaceOverride =
+        issueData.workspaceSelection !== undefined ||
         issueData.projectWorkspaceId !== undefined ||
         issueData.executionWorkspaceId !== undefined ||
         issueData.executionWorkspacePreference !== undefined ||
         issueData.executionWorkspaceSettings !== undefined;
+      const shouldInheritStrategy = inheritStrategyOnly && !hasExplicitExecutionWorkspaceOverride;
+      const [parentWorkspace] = shouldInheritStrategy && parent.executionWorkspaceSettings && parent.executionWorkspaceId
+        ? await db.select().from(executionWorkspaces).where(and(
+            eq(executionWorkspaces.id, parent.executionWorkspaceId),
+            eq(executionWorkspaces.companyId, parent.companyId),
+            eq(executionWorkspaces.sourceIssueId, parent.id),
+          ))
+        : [];
       const inheritedPreRealizationWorkspaceSettings =
-        inheritStrategyOnly && !hasExplicitExecutionWorkspaceOverride
+        shouldInheritStrategy
           ? buildPreRealizationExecutionWorkspaceSettings(
               parent.executionWorkspaceSettings,
+              Boolean(parentWorkspace && isRecordedLocalTaskSession(parentWorkspace)),
             )
           : null;
       let child = await issueService(db).create(parent.companyId, {

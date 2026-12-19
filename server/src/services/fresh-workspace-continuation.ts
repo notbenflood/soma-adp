@@ -1,5 +1,6 @@
-import { and, eq, sql } from "drizzle-orm";
-import { agentWakeupRequests, environmentLeases, heartbeatRuns, issueRecoveryActions, type Db } from "@soma-adp/db";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { agentWakeupRequests, environmentLeases, executionWorkspaces, heartbeatRuns, issueRecoveryActions, issues, type Db } from "@soma-adp/db";
+import { hasWorkspaceRestoreFailure } from "@soma-adp/shared";
 import { verifiedWorkspaceRepairReceipt } from "./workspace-recovery-receipt.js";
 import { persistActivity } from "./activity-log.js";
 import { readSystemRecovery } from "./system-recovery-state.js";
@@ -59,10 +60,7 @@ export async function readFreshWorkspaceReadiness(db: Db, run: Pick<typeof heart
     sql`${issueRecoveryActions.evidence}->>'runId' = ${issueRecoveryActions.evidence}#>>'{explicitUserContinuation,readiness,sourceRunId}'`,
   )).limit(1);
   if (!action) {
-    // Normal dispatch can admit a retry after a pre-provider failure without a
-    // recovery hold. The committed wake is its authority. It still needs an
-    // independent directory: falling back to the agent's configured cwd would
-    // reopen the original source after a failed fresh attempt.
+    // The committed wake authorizes retries without a recovery hold.
     const [wake] = await db.select().from(agentWakeupRequests).where(and(
       eq(agentWakeupRequests.companyId, run.companyId), eq(agentWakeupRequests.agentId, run.agentId),
       eq(agentWakeupRequests.runId, run.id), eq(agentWakeupRequests.reason, "task_retry"),
@@ -93,9 +91,35 @@ export async function readFreshWorkspaceReadiness(db: Db, run: Pick<typeof heart
       const preservationReceiptId = await verifiedWorkspaceRepairReceipt(db, source);
       if (preservationReceiptId) return { mode: "resume_preserved_workspace", preservationReceiptId };
     }
-    const leases = await db.select({ id: environmentLeases.id }).from(environmentLeases).where(and(
+    const leases = await db.select({
+      id: environmentLeases.id, provider: environmentLeases.provider, releasedAt: environmentLeases.releasedAt,
+      cleanupStatus: environmentLeases.cleanupStatus,
+    }).from(environmentLeases).where(and(
       eq(environmentLeases.companyId, run.companyId), eq(environmentLeases.heartbeatRunId, source.id),
     ));
+    // An ordinary adapter failure can start a fresh session in its existing
+    // local directory. Reuse requires the same task-owned binding and settled
+    // local execution. Explicit fresh attempts and recovery receipts still win.
+    const sourceWorkspaceId = z.string().uuid().safeParse(source.contextSnapshot?.executionWorkspaceId);
+    if (intent.strategy !== "fresh_isolated_workspace" && !intent.chatActionId &&
+        source.runtimeMode === "legacy" && source.status === "failed" && source.errorCode === "adapter_failed" &&
+        source.exitCode != null && source.exitCode !== 0 && !hasWorkspaceRestoreFailure(source.resultJson) &&
+        leases.every(lease => lease.provider === "local" && lease.releasedAt && lease.cleanupStatus !== "failed") &&
+        sourceWorkspaceId.success) {
+      const [bound] = await db.select({ id: executionWorkspaces.id }).from(issues)
+        .innerJoin(executionWorkspaces, eq(executionWorkspaces.id, issues.executionWorkspaceId))
+        .where(and(
+          eq(issues.id, issueId), eq(issues.companyId, run.companyId),
+          eq(issues.executionWorkspacePreference, "reuse_existing"),
+          eq(executionWorkspaces.id, sourceWorkspaceId.data),
+          eq(executionWorkspaces.companyId, run.companyId), eq(executionWorkspaces.sourceIssueId, issueId),
+          eq(executionWorkspaces.providerType, "local_fs"), eq(executionWorkspaces.strategyType, "project_primary"),
+          inArray(executionWorkspaces.status, ["active", "idle"]),
+        ));
+      if (bound) return null;
+    }
+    // A pre-provider failure without a valid binding needs an independent
+    // directory so Retry cannot reopen the agent's configured source by default.
     const readiness: ContinuationReadiness = { mode: "fresh_isolated_workspace",
       retryIntentId: wake.id, sourceRunId: source.id, retainedSourceIds: leases.map(lease => lease.id) };
     await db.transaction(async tx => {
