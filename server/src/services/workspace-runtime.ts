@@ -1,3 +1,4 @@
+import { isPersistedTaskDirectory } from "./execution-workspace-policy.js";
 import { insertIssueComment } from "./issue-comment-writes.js";
 import { restoreGitWorkspaceContents } from "./git-workspace-contents.js";
 import { savedGitWorkspaceRestoration, ensureSavedGitCommit, GitCacheRestorationFailure } from "./git-workspace-restoration.js";
@@ -3766,17 +3767,6 @@ export async function realizeExecutionWorkspace(input: {
     branchCreatedByRuntime,
     baseRefSha: currentBaseRefSha,
   };
-}
-
-function isPersistedTaskDirectory(workspace: {
-  strategyType: string | null | undefined;
-  projectId: string | null | undefined;
-  projectWorkspaceId: string | null | undefined;
-  repoUrl: string | null | undefined;
-  metadata?: Record<string, unknown> | null;
-}): boolean {
-  return workspace.strategyType === "project_primary" && workspace.metadata?.source === "task_session"
-    && workspace.projectId === null && workspace.projectWorkspaceId === null && workspace.repoUrl === null;
 }
 
 export async function ensurePersistedExecutionWorkspaceAvailable(input: {
