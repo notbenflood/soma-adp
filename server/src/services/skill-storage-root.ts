@@ -113,14 +113,14 @@ export async function discoverConfiguredBundledSkillDirectories(companyId: strin
   if (!packageStat) return directories;
   await assertConfiguredSkillPath(packageRoot, companyId);
   if (packageStat.isSymbolicLink() || !packageStat.isDirectory()) {
-    throw forbidden("Configured Paperclip skill package must be a directory without symbolic links");
+    throw forbidden("Configured Soma skill package must be a directory without symbolic links");
   }
   const entries = await fs.readdir(packageRoot, { withFileTypes: true });
   for (const directory of [...(bundleDir ? [] : [packageRoot]), ...entries.filter((entry) => !isPaperclipRoleSkillFamily(entry.name) && (entry.isDirectory() || entry.isSymbolicLink()))
     .map((entry) => path.join(packageRoot, entry.name))]) {
     await assertConfiguredSkillPath(directory, companyId);
     if ((await fs.lstat(directory)).isSymbolicLink()) {
-      throw forbidden("Configured Paperclip skill package must not contain symbolic links");
+      throw forbidden("Configured Soma skill package must not contain symbolic links");
     }
     const skillFile = path.join(directory, "SKILL.md");
     const stat = await fs.lstat(skillFile).catch((error: NodeJS.ErrnoException) => {

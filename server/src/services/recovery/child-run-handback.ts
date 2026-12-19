@@ -136,8 +136,8 @@ export async function handBackChildRun(db: Db, input: {
     const [comment] = await tx.insert(issueComments).values({
       companyId: parent.companyId, issueId: parent.id, authorType: "system",
       body: run.status === "succeeded"
-        ? "A child run succeeded, but its task remains open. Review the result and either send explicit follow-up work or wait. Paperclip will not automatically rerun the child."
-        : `A child run ended with status ${run.status}. Review its authorized result and either send explicit follow-up work or wait. Paperclip will not automatically rerun the child.`,
+        ? "A child run succeeded, but its task remains open. Review the result and either send explicit follow-up work or wait. Soma will not automatically rerun the child."
+        : `A child run ended with status ${run.status}. Review its authorized result and either send explicit follow-up work or wait. Soma will not automatically rerun the child.`,
       createdByRunId: run.id,
     }).returning({ id: issueComments.id });
     await notifyDeliveryWork(tx, DELIVERY_QUEUES.childHandbacks, run.id);

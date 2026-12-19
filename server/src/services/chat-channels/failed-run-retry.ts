@@ -1810,7 +1810,7 @@ export function createChatFailedRunRetry(db: Db, options: ChatFailedRunRetryOpti
                   text:
                     state === "queued"
                       ? "Your retry is queued."
-                      : "This retry was not started. Open the task in Paperclip for details.",
+                      : "This retry was not started. Open the task in Soma for details.",
                   progressState: state === "queued" ? "queued" : "failed",
                 }),
                 state: "pending",

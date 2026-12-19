@@ -71,7 +71,7 @@ export async function runRailwaySshCommand(input: RailwaySshInput & { privateKey
       input.signal.addEventListener("abort", abort, { once: true });
       if (input.signal.aborted) abort();
       const cleanup = () => { clearTimeout(timer); input.signal.removeEventListener("abort", abort); };
-      child.once("error", () => { cleanup(); reject(new RailwayError("railway_ssh_unavailable", "System OpenSSH is unavailable on this Paperclip runtime.", 422)); });
+      child.once("error", () => { cleanup(); reject(new RailwayError("railway_ssh_unavailable", "System OpenSSH is unavailable on this Soma runtime.", 422)); });
       child.once("close", (exitCode) => {
         cleanup();
         if (input.signal.aborted) { reject(input.signal.reason); return; }

@@ -423,7 +423,7 @@ export function createHeartbeatRetries(db: Db, dependencies: HeartbeatRetryDepen
     }
     if (["openai_dot", "muse"].includes(String(parseObject(agent.adapterConfig).provider))
         || ["openai_dot", "muse"].includes(String(parseObject(parseObject(parseObject(run.runnerProfileJson).nativeExecutionInput).provider).kind))) {
-      return { outcome: "not_scheduled" as const, reason: "Dot external execution must be reconciled before a new assignment; Paperclip cannot confirm its external stop.", issueId: readNonEmptyString(run.contextSnapshot?.issueId) };
+      return { outcome: "not_scheduled" as const, reason: "Dot external execution must be reconciled before a new assignment; Soma cannot confirm its external stop.", issueId: readNonEmptyString(run.contextSnapshot?.issueId) };
     }
     // Check before inherited provider error families or caller-selected retry
     // lanes: checkpoint failure may follow completed business actions.
@@ -1873,8 +1873,8 @@ export function createHeartbeatRetries(db: Db, dependencies: HeartbeatRetryDepen
       return {
         outcome: "waiting" as const,
         message: parseObject(currentRun.resultJson?.executionWait).cause === "execution_owner_active"
-          ? "Waiting for execution cleanup. Paperclip will retry automatically once cleanup finishes."
-          : "The retry remains scheduled. Paperclip will check again at the scheduled time.",
+          ? "Waiting for execution cleanup. Soma will retry automatically once cleanup finishes."
+          : "The retry remains scheduled. Soma will check again at the scheduled time.",
         scheduledRetry,
       };
     }

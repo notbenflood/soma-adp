@@ -535,7 +535,7 @@ export function createChatPublicationWorker(db: Db, options: PublicationWorkerOp
                 .update(chatPublications)
                 .set({
                   state: "cancelled",
-                  redactedError: "Direct messages are disabled in Paperclip",
+                  redactedError: "Direct messages are disabled in Soma",
                   updatedAt: new Date(),
                 })
                 .where(
@@ -570,7 +570,7 @@ export function createChatPublicationWorker(db: Db, options: PublicationWorkerOp
                 .update(chatPublications)
                 .set({
                   state: "cancelled",
-                  redactedError: "Destination is disabled in Paperclip",
+                  redactedError: "Destination is disabled in Soma",
                   updatedAt: new Date(),
                 })
                 .where(

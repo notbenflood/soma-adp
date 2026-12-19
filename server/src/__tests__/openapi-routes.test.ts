@@ -512,7 +512,12 @@ describe("openapi routes", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.openapi).toBe("3.0.0");
-    expect(res.body.info.title).toBe("Paperclip API");
+    expect(res.body.info).toMatchObject({
+      title: "Soma API",
+      description: "REST API for the Soma AI agent management platform",
+    });
+    expect(res.body.paths["/api/companies/{companyId}/onboarding-seed"].post.summary)
+      .toBe("Apply the onboarding seed Paperclip Cloud collected at signup");
     expect(res.body.paths["/api/openapi.json"].get.summary).toBe(
       "Get the generated OpenAPI document",
     );
