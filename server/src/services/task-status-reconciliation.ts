@@ -225,12 +225,30 @@ export async function hasPendingTaskCompletionFollowUp(db: Db, input: {
 
 export async function hasPendingTaskDecision(
   db: Db, companyId: string, issueId: string, runId: string | null,
+  options?: { savedWorkspaceChildRecovery?: boolean },
 ) {
+  // This exception belongs only to the receipt-scoped Manager turn. A
+  // dismissed document confirmation remains active for ordinary task work.
+  const unrelatedPlanConfirmation = options?.savedWorkspaceChildRecovery
+    ? sql`and not (
+      kind = 'request_confirmation'
+      and effective_resolver_policy = 'human_only'
+      and effective_resolver_policy_source = 'requested'
+      and continuation_policy = 'wake_assignee_on_accept'
+      and dismissed_at is not null and addressee_agent_id is null
+      and coalesce(payload #>> '{target,type}', '') = 'issue_document'
+      and coalesce(payload #>> '{target,key}', '') = 'plan'
+      and coalesce(payload #>> '{target,issueId}', issue_id::text) = issue_id::text
+      and nullif(payload #>> '{target,revisionId}', '') is not null
+      and not (payload ?| array['toolAction', 'secretProposal', 'projectTaskChanges', 'connectionAuthorization'])
+    )`
+    : sql``;
   const [pending] = await db.execute<{ waiting: boolean }>(sql`select (
     exists (
       select 1 from issue_thread_interactions
       where company_id = ${companyId} and issue_id = ${issueId} and status = 'pending'
         and ${activeIssueInteractionCondition({ runId })}
+        ${unrelatedPlanConfirmation}
     ) or exists (
       select 1 from issue_approvals linked
       join approvals approval on approval.id = linked.approval_id

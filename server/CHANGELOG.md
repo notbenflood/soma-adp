@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- Reconcile saved pre-launch workspace incidents into one task-scoped wake for the accountable Manager. The Manager can inspect eligible direct children and use their existing scoped resume.
+
 - Clarify Manager continuation after a direct child's pre-launch workspace validation failure. Resolve the saved recovery when a same-assignment successor is admitted on the retained task workspace.
 
 - Resolve the selected project workspace before repository preparation. Shared runs can use a registered project folder directly, while isolated local runs require an isolated workspace. Retain authorized prepared repositories without acquiring unrelated project registrations. When a restore point expires, rebuild only the secondary repositories recorded for that workspace.

@@ -1,3 +1,4 @@
+import { reconcileSavedWorkspaceHandbacks, type SavedWorkspaceHandback } from "./saved-workspace-handback.js";
 import { agents, agentWakeupRequests, heartbeatRuns, issueComments, issues, nativeRunResults, statusDecisions, workAssessments, type Db } from "@soma-adp/db";
 import { and, asc, eq, exists, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "../delivery-work-notifications.js";
@@ -15,7 +16,8 @@ export type ChildRunHandbackWake = (agentId: string, opts?: {
   requestedByActorType?: "user" | "agent" | "system";
   requestedByActorId?: string | null;
   contextSnapshot?: Record<string, unknown>;
-  issueStateGuard?: { statuses: string[]; assigneeAgentId: string };
+  issueStateGuard?: { statuses: string[]; assigneeAgentId: string; statusVersion?: number };
+  savedWorkspaceHandback?: SavedWorkspaceHandback;
 }) => Promise<Run | null>;
 
 function text(value: unknown) { return typeof value === "string" && value.trim() ? value : null; }
@@ -256,6 +258,7 @@ export async function reconcileParkedChildHandbacks(db: Db, enqueueWakeup: Child
       if (source && await handBackChildRun(db, { runId, enqueueWakeup }) === "handled") handled += 1;
     }
   }
+  await reconcileSavedWorkspaceHandbacks(db, enqueueWakeup);
   return { inspected, handled };
 }
 

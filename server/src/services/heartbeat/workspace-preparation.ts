@@ -106,7 +106,7 @@ export interface HeartbeatWorkspacePreparationInput {
     previousSessionParams: Record<string, unknown> | null;
     freshWorkspace?: import("../fresh-workspace-continuation.js").ContinuationReadiness | null;
     workspaceSelection?: import("@soma-adp/shared").TaskWorkspaceIntent | null;
-    reuseInheritedTaskSession?: boolean;
+    reuseRecordedTaskSession?: boolean;
   };
   policy: {
     trustPreset: TrustPresetResolution;
@@ -453,7 +453,7 @@ async function prepareHeartbeatWorkspaceLocked(db: Db, input: HeartbeatWorkspace
     reusableExistingExecutionWorkspace.cwd !== null &&
     resolvedWorkspace.cwd === reusableExistingExecutionWorkspace.cwd &&
     await isRepositoryFreeFreshWorkspace({ companyId: agent.companyId, issueId, cwd: resolvedWorkspace.cwd });
-  const reuseRepositoryFreeTaskSession = input.task.reuseInheritedTaskSession &&
+  const reuseRepositoryFreeTaskSession = input.task.reuseRecordedTaskSession &&
     resolvedWorkspace.cwd === reusableExistingExecutionWorkspace?.cwd &&
     configuredWorkspaceStrategy.type === "git_worktree" && Object.keys(configuredWorkspaceStrategy).length === 1 &&
     (await probeGitWorktreeBase(resolvedWorkspace.cwd)).notRepository;

@@ -19,7 +19,7 @@ type Scope = {
   managerRunId: string | null;
 };
 
-export async function findManagerWorkspaceRecovery(db: Db, scope: Scope) {
+async function readWorkspaceRecoveryCandidate(db: Db, scope: Pick<Scope, "companyId" | "issueId">) {
   const [task] = await db.select().from(issues).where(and(
     eq(issues.companyId, scope.companyId), eq(issues.id, scope.issueId),
   ));
@@ -42,18 +42,14 @@ export async function findManagerWorkspaceRecovery(db: Db, scope: Scope) {
       workspace.mode !== "isolated_workspace" || !["active", "idle"].includes(workspace.status) ||
       !isRecordedLocalTaskSession(workspace)) return null;
 
-  if (!scope.managerRunId) throw forbidden("Workspace recovery requires the assigned Manager’s parent-task run.");
-  const [parent] = await db.select({ id: issues.id }).from(issues)
-    .innerJoin(heartbeatRuns, and(eq(heartbeatRuns.companyId, issues.companyId),
-      eq(heartbeatRuns.id, scope.managerRunId), eq(heartbeatRuns.agentId, scope.managerId),
-      or(eq(heartbeatRuns.issueId, issues.id), eq(heartbeatRuns.nativeIssueId, issues.id),
-        and(isNull(heartbeatRuns.issueId), isNull(heartbeatRuns.nativeIssueId),
-          sql`${heartbeatRuns.contextSnapshot}->>'issueId' = ${issues.id}::text`))))
-    .where(and(eq(issues.companyId, task.companyId), eq(issues.id, task.parentId),
-      eq(issues.assigneeAgentId, scope.managerId), eq(issues.executionWorkspaceId, task.executionWorkspaceId)));
-  if (!parent || task.assigneeAgentId === scope.managerId)
-    throw forbidden("Workspace recovery requires the assigned Manager’s parent-task run.");
+  return { task, recovery, settings, assigneeAgentId: task.assigneeAgentId,
+    parentId: task.parentId, executionWorkspaceId: task.executionWorkspaceId };
+}
 
+type WorkspaceRecoveryCandidate = NonNullable<Awaited<ReturnType<typeof readWorkspaceRecoveryCandidate>>>;
+
+async function verifyPreLaunchRecovery(db: Db, candidate: WorkspaceRecoveryCandidate) {
+  const { task, recovery, settings, assigneeAgentId } = candidate;
   const [run] = await db.select().from(heartbeatRuns).where(and(
     eq(heartbeatRuns.companyId, task.companyId),
     or(eq(heartbeatRuns.issueId, task.id),
@@ -72,7 +68,7 @@ export async function findManagerWorkspaceRecovery(db: Db, scope: Scope) {
   }
 
   const [worker] = await db.select().from(agents).where(and(
-    eq(agents.companyId, task.companyId), eq(agents.id, task.assigneeAgentId),
+    eq(agents.companyId, task.companyId), eq(agents.id, assigneeAgentId),
   ));
   const [project] = task.projectId ? await db.select().from(projects).where(and(
     eq(projects.companyId, task.companyId), eq(projects.id, task.projectId),
@@ -83,10 +79,35 @@ export async function findManagerWorkspaceRecovery(db: Db, scope: Scope) {
       parseProjectExecutionWorkspacePolicy(project?.executionWorkspacePolicy)?.workspaceStrategy) {
     throw conflict("Repair the explicit workspace configuration before continuing this task.");
   }
-  return { actionId: recovery.id, failedRunId: run.id, assigneeAgentId: task.assigneeAgentId };
+  return { actionId: recovery.id, failedRunId: run.id, assigneeAgentId };
 }
 
-export async function findAdmittedWorkspaceResumeComment(db: Db, scope: Scope, body: string) {
+export async function readSavedWorkspaceRecovery(db: Db, scope: Pick<Scope, "companyId" | "issueId">) {
+  const candidate = await readWorkspaceRecoveryCandidate(db, scope);
+  if (!candidate) return null;
+  return { task: candidate.task, ...await verifyPreLaunchRecovery(db, candidate) };
+}
+
+export async function findManagerWorkspaceRecovery(db: Db, scope: Scope) {
+  const candidate = await readWorkspaceRecoveryCandidate(db, scope);
+  if (!candidate) return null;
+  const { task, parentId, executionWorkspaceId } = candidate;
+  if (!scope.managerRunId) throw forbidden("Workspace recovery requires the assigned Manager’s parent-task run.");
+  const [parent] = await db.select({ id: issues.id }).from(issues)
+    .innerJoin(heartbeatRuns, and(eq(heartbeatRuns.companyId, issues.companyId),
+      eq(heartbeatRuns.id, scope.managerRunId), eq(heartbeatRuns.agentId, scope.managerId),
+      or(eq(heartbeatRuns.issueId, issues.id), eq(heartbeatRuns.nativeIssueId, issues.id),
+        and(isNull(heartbeatRuns.issueId), isNull(heartbeatRuns.nativeIssueId),
+          sql`${heartbeatRuns.contextSnapshot}->>'issueId' = ${issues.id}::text`))))
+    .where(and(eq(issues.companyId, task.companyId), eq(issues.id, parentId),
+      eq(issues.assigneeAgentId, scope.managerId), eq(issues.executionWorkspaceId, executionWorkspaceId)));
+  if (!parent || task.assigneeAgentId === scope.managerId)
+    throw forbidden("Workspace recovery requires the assigned Manager’s parent-task run.");
+
+  return verifyPreLaunchRecovery(db, candidate);
+}
+
+export async function findAdmittedWorkspaceResumeComment(db: Db, scope: Scope, body: string, actionId?: string) {
   if (!scope.managerRunId) return null;
   const [receipt] = await db.select({ comment: issueComments }).from(heartbeatRuns)
     .innerJoin(issueComments, and(
@@ -96,7 +117,9 @@ export async function findAdmittedWorkspaceResumeComment(db: Db, scope: Scope, b
       eq(heartbeatRuns.companyId, scope.companyId), eq(heartbeatRuns.issueId, scope.issueId),
       eq(issueComments.createdByRunId, scope.managerRunId), eq(issueComments.authorAgentId, scope.managerId),
       eq(issueComments.body, body),
-      sql`${heartbeatRuns.contextSnapshot} ? 'managerWorkspaceRecoveryActionId'`,
+      actionId
+        ? sql`${heartbeatRuns.contextSnapshot}->>'managerWorkspaceRecoveryActionId' = ${actionId}`
+        : sql`${heartbeatRuns.contextSnapshot} ? 'managerWorkspaceRecoveryActionId'`,
     )).limit(1);
   return receipt?.comment ?? null;
 }

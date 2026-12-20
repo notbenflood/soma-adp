@@ -1323,12 +1323,19 @@ async function startServerWithDatabaseTeardown(
   });
   const deliveryWork = app.locals.deliveryWork as ReturnType<typeof createDeliveryWorkCoordinator>;
   const executionSchedule = executionControlSchedule(db);
-  if (!isWarmStandby() && !isIdleTaskDrainActive()) {
-    await reconcileParkedChildHandbacks(db, accountingHeartbeat.wakeup)
-      .catch(err => logger.error({ err }, "parked child handback reconciliation failed"));
-  }
+  let reconciledParkedHandbacks = false;
   registerExecutionControlWork(deliveryWork, [
-    { queue: DELIVERY_QUEUES.childHandbacks, run: () => deliverPendingChildHandbacks(db, accountingHeartbeat.wakeup, accountingHeartbeat.dispatchPendingNativeStatusWakeups), next: executionSchedule.childHandbacks },
+    {
+      queue: DELIVERY_QUEUES.childHandbacks,
+      run: async () => {
+        if (!reconciledParkedHandbacks) {
+          await reconcileParkedChildHandbacks(db, accountingHeartbeat.wakeup);
+          reconciledParkedHandbacks = true;
+        }
+        return deliverPendingChildHandbacks(db, accountingHeartbeat.wakeup, accountingHeartbeat.dispatchPendingNativeStatusWakeups);
+      },
+      next: executionSchedule.childHandbacks,
+    },
     { queue: DELIVERY_QUEUES.executionFinalization, run: () => reconcileAbandonedExecutionControl(db), next: executionSchedule.finalization },
     { queue: DELIVERY_QUEUES.executionStatus, run: () => deliverExecutionStatuses(db), next: executionSchedule.status },
     { queue: DELIVERY_QUEUES.executionDisposition, run: () => settleUnrecoverableExecutions(db), next: executionSchedule.disposition },

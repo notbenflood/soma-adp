@@ -1,3 +1,4 @@
+import { SAVED_WORKSPACE_HANDBACK_SOURCE } from "./recovery/origins.js";
 import { DELIVERY_QUEUES } from "./delivery-work-notifications.js";
 import { ISSUE_BLOCKERS_RESOLVED_WAKE_REASON } from "./issue-dependency-wakeups.js";
 import { writeExecutionControl } from "./execution-control-notifications.js";
@@ -16,6 +17,7 @@ import { bindHeartbeatRunnerHomeMode, prepareHeartbeatExecutionConfiguration } f
 import { createHeartbeatRunOutput } from "./heartbeat/run-output.js";
 import { prepareHeartbeatSession, resolveHeartbeatAdapterSession } from "./heartbeat/session-preparation.js";
 import { prepareHeartbeatTaskContext } from "./heartbeat/task-context.js";
+import { isSavedWorkspaceHandbackParentCurrent, readSavedWorkspaceHandbackReceipt } from "./recovery/saved-workspace-handback.js";
 import { handBackChildRun, shouldHandBackChildRunAtTerminal } from "./recovery/child-run-handback.js";
 import { selectHeartbeatEnvironment } from "./heartbeat/environment-selection.js";
 import { reconcileMuseNativeTerminalRun } from "./native-runtime/muse-terminal-reconciliation.js";
@@ -2592,6 +2594,15 @@ export function heartbeatService(
         resolvedExecutionWorkspaceMode === "shared_workspace"
           ? "isolated_workspace"
           : resolvedExecutionWorkspaceMode;
+      const savedWorkspaceHandback = issueContext && context.source === SAVED_WORKSPACE_HANDBACK_SOURCE
+        ? await readSavedWorkspaceHandbackReceipt(db, run, issueContext.id)
+        : null;
+      if (context.source === SAVED_WORKSPACE_HANDBACK_SOURCE && (!savedWorkspaceHandback || trustPreset.kind !== "standard" ||
+        !await isSavedWorkspaceHandbackParentCurrent(db, {
+          companyId: run.companyId, agentId: run.agentId, runId: run.id,
+        }, savedWorkspaceHandback))) {
+        throw conflict("The Manager task changed before workspace recovery could start.");
+      }
       const issueRef = issueContext
         ? {
             id: issueContext.id,
@@ -2606,7 +2617,8 @@ export function heartbeatService(
             projectId: issueContext.projectId,
             projectWorkspaceId: issueContext.projectWorkspaceId,
             executionWorkspaceId: freshWorkspace?.mode === "fresh_isolated_workspace" ? null : issueContext.executionWorkspaceId,
-            executionWorkspacePreference: freshWorkspace?.mode === "fresh_isolated_workspace" ? "create_new" : issueContext.executionWorkspacePreference,
+            executionWorkspacePreference: freshWorkspace?.mode === "fresh_isolated_workspace" ? "create_new" :
+              savedWorkspaceHandback ? "reuse_existing" : issueContext.executionWorkspacePreference,
           }
         : null;
       const storedLedgerScope = parseObject(parseObject(run.usageJson).ledgerScope);
@@ -2671,18 +2683,19 @@ export function heartbeatService(
       }));
       let nativeChatExpectedCwd = selectedNativeChatExpectedCwd;
       // A revision-zero child may still carry its parent's implicit isolation
-      // mode. Interpret the authorized binding without changing the saved task.
-      const reuseInheritedTaskSession = Boolean(
+      // mode. A saved recovery wake uses the parent directory named by its
+      // receipt. Both reuse the authorized binding without editing the task.
+      const reuseRecordedTaskSession = Boolean(
         agent.adapterType === "codex_local" && selectedEnvironmentForConfig?.driver === "local" &&
         trustPreset.kind === "standard" && !persistedNativeExecutionInput &&
         requestedShouldReuseExisting && requestedExecutionWorkspaceMode === "isolated_workspace" &&
-        issueContext?.workspaceBindingRevision === 0 && issueContext.parentId &&
+        issueContext && (savedWorkspaceHandback || (issueContext.workspaceBindingRevision === 0 && issueContext.parentId)) &&
         !taskWorkspaceIntentRow?.intent && !issueExecutionWorkspaceSettings?.workspaceStrategy &&
         !projectExecutionWorkspacePolicy?.workspaceStrategy &&
         !config.workspaceStrategy && !issueAssigneeOverrides?.adapterConfig?.workspaceStrategy &&
         reusableExistingExecutionWorkspace &&
         reusableExistingExecutionWorkspace.mode === "isolated_workspace" &&
-        reusableExistingExecutionWorkspace.sourceIssueId === issueContext.parentId &&
+        reusableExistingExecutionWorkspace.sourceIssueId === (savedWorkspaceHandback ? issueContext.id : issueContext.parentId) &&
         reusableExistingExecutionWorkspace.projectId === issueContext.projectId &&
         (!issueContext.projectWorkspaceId ||
           reusableExistingExecutionWorkspace.projectWorkspaceId === issueContext.projectWorkspaceId) &&
@@ -2759,7 +2772,7 @@ export function heartbeatService(
           previousSessionParams,
           workspaceSelection: taskWorkspaceIntentRow?.intent ?? null,
           freshWorkspace,
-          reuseInheritedTaskSession,
+          reuseRecordedTaskSession,
         },
         policy: {
           trustPreset,

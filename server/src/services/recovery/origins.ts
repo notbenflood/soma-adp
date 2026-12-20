@@ -1,3 +1,6 @@
+export const SAVED_WORKSPACE_HANDBACK_ACTOR = "saved-workspace-handback";
+export const SAVED_WORKSPACE_HANDBACK_SOURCE = "issue.saved_workspace_handback";
+
 export const RECOVERY_ORIGIN_KINDS = {
   issueGraphLivenessEscalation: "harness_liveness_escalation",
   // Historical tasks retain their origin and recovery-recursion exclusion.

@@ -1,3 +1,4 @@
+import { isCurrentSavedWorkspaceHandback } from "../recovery/saved-workspace-handback.js";
 import { findManagerWorkspaceRecovery, WORKSPACE_RESUME_ADMITTED } from "../recovery/workspace-resume.js";
 import { issueRecoveryActionService } from "../issue-recovery-actions.js";
 import { lockInitialGoalWakeClaim } from "../runner-goals.js";
@@ -3283,6 +3284,11 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
                 error: "Dependency wake is waiting for an authorized task decision.",
               },
             });
+            return { kind: "skipped" as const };
+          }
+
+          if (opts.savedWorkspaceHandback &&
+              !await isCurrentSavedWorkspaceHandback(tx as unknown as Db, issue, opts.savedWorkspaceHandback)) {
             return { kind: "skipped" as const };
           }
 
