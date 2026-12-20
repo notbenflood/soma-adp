@@ -517,7 +517,7 @@ const support = await getEmbeddedPostgresTestSupport();
     40_000,
   );
 
-  it("replaces the exact pre-thread MCP failure once through startup and resumes both original children", async () => {
+  it("replaces only the release-selected handback once through startup and resumes both original children", async () => {
     const { parent, workspace, seedChild, post } = await setup();
     const { db } = server;
     const heartbeat = heartbeatService(db);
@@ -550,7 +550,8 @@ const support = await getEmbeddedPostgresTestSupport();
       resultJson: { stdout },
     };
     const wakes = () => db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, parent.agentId));
-    const startup = () => childHandbackDuty(db, heartbeat.wakeup, heartbeat.dispatchPendingNativeStatusWakeups).run();
+    const startup = (reviewedRunId?: string, wakeup = heartbeat.wakeup) =>
+      childHandbackDuty(db, wakeup, heartbeat.dispatchPendingNativeStatusWakeups, reviewedRunId).run();
     const adapter = vi.mocked(getServerAdapter("codex_local").execute);
     let managerError: unknown;
     adapter.mockImplementation(async input => {
@@ -577,27 +578,76 @@ const support = await getEmbeddedPostgresTestSupport();
     try {
       await startup();
       const [first] = await wakes();
+      const predecessor = first!.runId!;
+      const selected = () => startup(predecessor);
+      const [otherManager] = await db.insert(agents).values({
+        companyId: parent.companyId, name: "Replacement Manager", role: "manager", status: "idle", adapterType: "codex_local",
+      }).returning();
+      // The current schema prevents reassigning an owned task. Model imported
+      // history from before that constraint by seeding the prior run and wake under a different Manager.
+      const setHistoricalManager = (agentId: string, historical: typeof first) => db.transaction(async tx => {
+        await tx.update(heartbeatRuns).set({ agentId }).where(eq(heartbeatRuns.id, historical!.runId!));
+        await tx.update(agentWakeupRequests).set({ agentId }).where(eq(agentWakeupRequests.id, historical!.id));
+      });
       expect(await heartbeat.getRun(first!.runId!)).toMatchObject({ status: "queued" });
-      await startup();
+      await selected();
       expect(await wakes()).toHaveLength(1);
       const setFirst = (patch: Partial<typeof heartbeatRuns.$inferInsert>) =>
         db.update(heartbeatRuns).set(patch).where(eq(heartbeatRuns.id, first!.runId!));
       await setFirst({ status: "succeeded", finishedAt: new Date() });
-      await startup();
-      expect(await wakes()).toHaveLength(1);
-      // A flattened adapter error, even one matching this exact diagnostic,
-      // cannot qualify after the adapter has opened a thread.
-      await setFirst({ ...historicalFailure, resultJson: { stdout: '{"type":"thread.started"}\n' + stdout } });
-      await startup();
+      await selected();
       expect(await wakes()).toHaveLength(1);
       await setFirst(historicalFailure);
+      await startup();
+      expect(await wakes()).toHaveLength(1);
+      await startup(randomUUID());
+      expect(await wakes()).toHaveLength(1);
+      // No diagnostic text qualifies an unlinked or unselected predecessor.
+      await setFirst({ wakeupRequestId: null });
+      await selected();
+      expect(await wakes()).toHaveLength(1);
+      await setFirst({ wakeupRequestId: first!.id, error: null, resultJson: null });
       await deliverPendingChildHandbacks(db, heartbeat.wakeup, heartbeat.dispatchPendingNativeStatusWakeups);
       expect(await wakes()).toHaveLength(1);
       await db.update(issues).set({ workspaceBindingRevision: 9 }).where(eq(issues.id, parent.issueId));
-      await startup();
+      await selected();
       expect(await wakes()).toHaveLength(1);
       await db.update(issues).set({ workspaceBindingRevision: 8 }).where(eq(issues.id, parent.issueId));
-      await Promise.all([startup(), startup()]);
+      await setHistoricalManager(otherManager!.id, first);
+      await selected();
+      expect(await wakes()).toHaveLength(0);
+      await setHistoricalManager(parent.agentId, first);
+      const originalAction = children[0]!.action;
+      await db.update(issueRecoveryActions).set({ status: "resolved" }).where(eq(issueRecoveryActions.id, originalAction.id));
+      await selected();
+      expect(await wakes()).toHaveLength(1);
+      await db.update(issueRecoveryActions).set({ status: "active" }).where(eq(issueRecoveryActions.id, originalAction.id));
+      const priorChild = children[0]!;
+      const [priorSuccessor] = await db.insert(heartbeatRuns).values({
+        companyId: parent.companyId, agentId: priorChild.worker.id, issueId: priorChild.child.id, scopeKind: "issue",
+        status: "succeeded", retryOfRunId: priorChild.failed.id, finishedAt: new Date(),
+      }).returning({ id: heartbeatRuns.id });
+      await selected();
+      expect(await wakes()).toHaveLength(1);
+      await db.delete(heartbeatRuns).where(eq(heartbeatRuns.id, priorSuccessor!.id));
+      const [previousComment] = await db.insert(issueComments).values({
+        companyId: parent.companyId, issueId: children[0]!.child.id, body: "Prior child action",
+        authorType: "agent", authorAgentId: parent.agentId, createdByRunId: predecessor, deletedAt: new Date(),
+      }).returning();
+      await selected();
+      expect(await wakes()).toHaveLength(1);
+      await db.delete(issueComments).where(eq(issueComments.id, previousComment!.id));
+      const loseAcknowledgement: typeof heartbeat.wakeup = async (agentId, options) => {
+        expect(await heartbeat.wakeup(agentId, options)).toMatchObject({ status: "queued" });
+        throw new Error("Simulated acknowledgement loss after commit");
+      };
+      const admission = await Promise.allSettled([
+        startup(predecessor, loseAcknowledgement), startup(predecessor, loseAcknowledgement),
+      ]);
+      expect(admission).toEqual(expect.arrayContaining([
+        expect.objectContaining({ status: "fulfilled" }),
+        { status: "rejected", reason: expect.objectContaining({ message: "Simulated acknowledgement loss after commit" }) },
+      ]));
       const replacement = (await wakes()).find(wake => wake.id !== first!.id)!;
       expect(await wakes()).toHaveLength(2);
       expect(replacement.payload).toMatchObject({
@@ -606,9 +656,30 @@ const support = await getEmbeddedPostgresTestSupport();
       expect(await heartbeat.getRun(replacement.runId!)).toMatchObject({ status: "queued", agentId: parent.agentId });
       const setReplacement = (patch: Partial<typeof heartbeatRuns.$inferInsert>) =>
         db.update(heartbeatRuns).set(patch).where(eq(heartbeatRuns.id, replacement.runId!));
-      await setReplacement(historicalFailure);
-      await startup();
+      for (const status of ["failed", "cancelled", "succeeded"]) {
+        await setReplacement({ ...historicalFailure, status });
+        await selected();
+        expect(await wakes()).toHaveLength(2);
+      }
+      await setReplacement({
+        ...historicalFailure, status: "failed", processStartedAt: null,
+        errorCode: SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD, executionStage: "settled",
+        resultJson: { executionRecovery: { providerWorkStarted: false } },
+      });
+      await deliverPendingChildHandbacks(db, heartbeat.wakeup, heartbeat.dispatchPendingNativeStatusWakeups);
+      await selected();
       expect(await wakes()).toHaveLength(2);
+      // Simulate an accepted wake whose run ID has not yet been recorded.
+      await db.update(agentWakeupRequests).set({ runId: null }).where(eq(agentWakeupRequests.id, replacement.id));
+      await selected();
+      expect(await wakes()).toHaveLength(2);
+      await setHistoricalManager(otherManager!.id, first);
+      await setHistoricalManager(otherManager!.id, replacement);
+      await selected();
+      expect(await wakes()).toHaveLength(0);
+      await setHistoricalManager(parent.agentId, first);
+      await setHistoricalManager(parent.agentId, replacement);
+      await db.update(agentWakeupRequests).set({ runId: replacement.runId }).where(eq(agentWakeupRequests.id, replacement.id));
       await setReplacement({ status: "queued", finishedAt: null, processStartedAt: null, exitCode: null, error: null,
         errorCode: null, executionStage: null, resultJson: null });
 
@@ -627,7 +698,7 @@ const support = await getEmbeddedPostgresTestSupport();
           expect(saved).toMatchObject({ status: "resolved", outcome: "restored" });
         }
       }, { timeout: 12_000 });
-      await startup();
+      await selected();
       expect(await wakes()).toHaveLength(2);
       for (const control of [heldChild, unrelated]) {
         expect(await db.select({ id: heartbeatRuns.id }).from(heartbeatRuns).where(eq(heartbeatRuns.issueId, control.child.id)))
@@ -637,6 +708,14 @@ const support = await getEmbeddedPostgresTestSupport();
       expect(pending).toEqual(confirmation);
       const [stillQueued] = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.id, unrelatedWake!.id));
       expect(stillQueued).toEqual(unrelatedWake);
+      const fresh = await seedChild("Independent child incident on the same parent");
+      heartbeat.startTaskDrain();
+      await selected();
+      const freshWake = (await wakes()).find(wake => wake.id !== first!.id && wake.id !== replacement.id);
+      expect(freshWake?.payload).toMatchObject({ failedRunIds: [fresh.failed.id], children: [{
+        issueId: fresh.child.id, failedRunId: fresh.failed.id, actionId: fresh.action.id,
+      }] });
+      expect(freshWake?.payload).not.toHaveProperty("startupReplacementOfRunId");
     } finally {
       heartbeat.stopTaskDrain();
       adapter.mockImplementation(execute);

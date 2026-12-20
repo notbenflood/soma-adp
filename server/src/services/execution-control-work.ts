@@ -11,13 +11,14 @@ export function childHandbackDuty(
   db: Db,
   wakeup: ChildRunHandbackWake,
   dispatchNativeStatusWakeups: Parameters<typeof deliverPendingChildHandbacks>[2],
+  reviewedHandbackPredecessorRunId?: string,
 ) {
   let reconciledParkedHandbacks = false;
   return {
     queue: DELIVERY_QUEUES.childHandbacks,
     run: async () => {
       if (!reconciledParkedHandbacks) {
-        await reconcileParkedChildHandbacks(db, wakeup);
+        await reconcileParkedChildHandbacks(db, wakeup, reviewedHandbackPredecessorRunId);
         reconciledParkedHandbacks = true;
       }
       return deliverPendingChildHandbacks(db, wakeup, dispatchNativeStatusWakeups);

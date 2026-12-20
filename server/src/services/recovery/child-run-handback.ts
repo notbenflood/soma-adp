@@ -231,7 +231,9 @@ export async function handBackChildRun(db: Db, input: {
 }
 
 /** Startup repair of old parked child model successor rows; never dispatches a child. */
-export async function reconcileParkedChildHandbacks(db: Db, enqueueWakeup: ChildRunHandbackWake) {
+export async function reconcileParkedChildHandbacks(
+  db: Db, enqueueWakeup: ChildRunHandbackWake, reviewedHandbackPredecessorRunId?: string,
+) {
   let inspected = 0;
   let handled = 0;
   let cursor: string | null = null;
@@ -258,7 +260,7 @@ export async function reconcileParkedChildHandbacks(db: Db, enqueueWakeup: Child
       if (source && await handBackChildRun(db, { runId, enqueueWakeup }) === "handled") handled += 1;
     }
   }
-  await reconcileSavedWorkspaceHandbacks(db, enqueueWakeup);
+  await reconcileSavedWorkspaceHandbacks(db, enqueueWakeup, { reviewedHandbackPredecessorRunId });
   return { inspected, handled };
 }
 

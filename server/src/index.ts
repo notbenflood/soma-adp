@@ -78,7 +78,7 @@ import {
 } from "@soma-adp/db";
 import detectPort from "detect-port";
 import { createApp } from "./app.js";
-import { loadConfig } from "./config.js";
+import { loadConfig, REVIEWED_HANDBACK_PREDECESSOR_RUN_ID } from "./config.js";
 import { logger } from "./middleware/logger.js";
 import { setStartupRecoveryPhase } from "./startup-recovery-state.js";
 import {
@@ -1324,7 +1324,8 @@ async function startServerWithDatabaseTeardown(
   const deliveryWork = app.locals.deliveryWork as ReturnType<typeof createDeliveryWorkCoordinator>;
   const executionSchedule = executionControlSchedule(db);
   registerExecutionControlWork(deliveryWork, [
-    childHandbackDuty(db, accountingHeartbeat.wakeup, accountingHeartbeat.dispatchPendingNativeStatusWakeups),
+    childHandbackDuty(db, accountingHeartbeat.wakeup, accountingHeartbeat.dispatchPendingNativeStatusWakeups,
+      REVIEWED_HANDBACK_PREDECESSOR_RUN_ID),
     { queue: DELIVERY_QUEUES.executionFinalization, run: () => reconcileAbandonedExecutionControl(db), next: executionSchedule.finalization },
     { queue: DELIVERY_QUEUES.executionStatus, run: () => deliverExecutionStatuses(db), next: executionSchedule.status },
     { queue: DELIVERY_QUEUES.executionDisposition, run: () => settleUnrecoverableExecutions(db), next: executionSchedule.disposition },

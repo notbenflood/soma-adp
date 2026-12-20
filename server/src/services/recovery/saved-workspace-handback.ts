@@ -1,4 +1,4 @@
-import { and, desc, eq, exists, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { agents, agentWakeupRequests, heartbeatRuns, issueComments, issueRecoveryActions, issues, type Db } from "@soma-adp/db";
 import { HttpError } from "../../errors.js";
 import { canActorReadIssuePrivacy } from "../authorization.js";
@@ -10,7 +10,7 @@ import { hasPendingTaskDecision } from "../task-status-reconciliation.js";
 import type { ChildRunHandbackWake } from "./child-run-handback.js";
 import { readSavedWorkspaceRecovery } from "./workspace-resume.js";
 
-import { SAVED_WORKSPACE_HANDBACK_ACTOR, SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD, SAVED_WORKSPACE_HANDBACK_DENIED, SAVED_WORKSPACE_HANDBACK_SOURCE } from "./origins.js";
+import { SAVED_WORKSPACE_HANDBACK_ACTOR, SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD, SAVED_WORKSPACE_HANDBACK_SOURCE } from "./origins.js";
 const notice = "Inspect your direct children with saved workspace validation failures. For each original " +
   "pre-launch failure whose retained workspace and assignment are still current, use the scoped Manager " +
   "resume in the Soma ADP guide. Use its HTTP task comments API with resume enabled once per eligible child. " +
@@ -133,38 +133,33 @@ function linkedHandbackRun() {
   );
 }
 
-function settledProjectMcpStartupFailure() {
-  // Direct Codex emits thread.started before it sends turn/start. Require the
-  // entire captured protocol output to be the single bootstrap failure event.
-  // The flattened error or dispatch stage alone is not evidence of pre-work.
-  const transport = "Send message error Transport [codex_rmcp_client::tool_list_changes::ToolListChanges<" +
-    "codex_rmcp_client::rmcp_client::session_expiry_transport::SessionExpiryTransport<" +
-    "codex_rmcp_client::event_notification_transport::EventNotificationTransport<" +
-    "rmcp::transport::worker::WorkerTransport<rmcp::transport::streamable_http_client::StreamableHttpClientWorker<" +
-    "codex_rmcp_client::http_client_adapter::StreamableHttpClientAdapter>>>>>] error: Client error: " +
-    `unexpected server response: HTTP 403: ${JSON.stringify({ error: SAVED_WORKSPACE_HANDBACK_DENIED })}, when send initialize request`;
-  const error = "error creating thread: Fatal error: Failed to initialize session: required MCP servers failed to initialize: " +
-    `paperclip-projects: handshaking with MCP server failed: ${transport}: ${transport}`;
-  const stdout = JSON.stringify({ type: "turn.failed", error: { message: error } }) + "\n";
+function reviewedHistoricalPredecessor(runId: string) {
   return and(
+    sql`${heartbeatRuns.id}::text = ${runId}`,
     eq(heartbeatRuns.status, "failed"), eq(heartbeatRuns.runtimeMode, "legacy"),
     eq(heartbeatRuns.invocationSource, "automation"), eq(heartbeatRuns.triggerDetail, "system"),
-    eq(heartbeatRuns.errorCode, "adapter_failed"), eq(heartbeatRuns.error, error),
+    eq(agentWakeupRequests.source, "automation"), eq(agentWakeupRequests.triggerDetail, "system"),
+    eq(agentWakeupRequests.reason, "issue_commented"),
     eq(heartbeatRuns.executionStage, "dispatching"), eq(heartbeatRuns.exitCode, 1), isNull(heartbeatRuns.signal),
     isNotNull(heartbeatRuns.processStartedAt), isNotNull(heartbeatRuns.finishedAt),
     sql`${heartbeatRuns.runnerProfileJson} #>> '{adapterDispatch,adapterType}' = 'codex_local'`,
     sql`${heartbeatRuns.contextSnapshot}->>'source' = ${SAVED_WORKSPACE_HANDBACK_SOURCE}`,
     sql`coalesce(${heartbeatRuns.nativeIssueId}::text, ${heartbeatRuns.issueId}::text,
       ${heartbeatRuns.contextSnapshot}->>'issueId') = ${agentWakeupRequests.payload}->>'issueId'`,
-    sql`${heartbeatRuns.resultJson}->>'stdout' = ${stdout}`,
     sql`not (${agentWakeupRequests.payload} ? 'startupReplacementOfRunId')`,
   );
 }
 
 /** Startup reconstructs saved incidents. Delivery events revisit only proven pre-launch holds. */
 export async function reconcileSavedWorkspaceHandbacks(
-  db: Db, enqueueWakeup: ChildRunHandbackWake, options?: { approvalReleaseOnly: boolean },
+  db: Db, enqueueWakeup: ChildRunHandbackWake, options?: {
+    approvalReleaseOnly?: boolean;
+    reviewedHandbackPredecessorRunId?: string;
+  },
 ) {
+  // The release operator selects the reviewed predecessor in the sealed
+  // startup configuration. Adapter output cannot select or authorize a run.
+  const reviewedRunId = options?.approvalReleaseOnly ? undefined : options?.reviewedHandbackPredecessorRunId;
   const candidates = await db.selectDistinct({ parentId: issues.parentId, companyId: issues.companyId })
     .from(issueRecoveryActions).innerJoin(issues, and(eq(issues.companyId, issueRecoveryActions.companyId),
       eq(issues.id, issueRecoveryActions.sourceIssueId)))
@@ -191,15 +186,15 @@ export async function reconcileSavedWorkspaceHandbacks(
       if (!parent || !await isAvailableManager(db, parent)) return;
       const agentId = parent.assigneeAgentId!;
       const attempts = await tx.select({
-        payload: agentWakeupRequests.payload, runId: agentWakeupRequests.runId,
+        payload: agentWakeupRequests.payload, runId: agentWakeupRequests.runId, agentId: agentWakeupRequests.agentId,
         approvalHeld: sql<boolean>`coalesce(${settledApprovalHold()}, false)`,
-        projectMcpStartupFailed: options?.approvalReleaseOnly ? sql<boolean>`false`
-          : sql<boolean>`coalesce(${settledProjectMcpStartupFailure()}, false)`,
+        reviewedPredecessor: reviewedRunId ? sql<boolean>`coalesce(${reviewedHistoricalPredecessor(reviewedRunId)}, false)`
+          : sql<boolean>`false`,
       }).from(agentWakeupRequests).leftJoin(heartbeatRuns, linkedHandbackRun()).where(and(
-        eq(agentWakeupRequests.companyId, companyId), eq(agentWakeupRequests.agentId, agentId),
+        eq(agentWakeupRequests.companyId, companyId),
         eq(agentWakeupRequests.requestedByActorType, "system"), eq(agentWakeupRequests.requestedByActorId, SAVED_WORKSPACE_HANDBACK_ACTOR),
         sql`${agentWakeupRequests.payload}->>'issueId' = ${parent.id}`,
-        isNotNull(agentWakeupRequests.runId),
+        or(isNotNull(agentWakeupRequests.runId), sql`${agentWakeupRequests.payload} ? 'startupReplacementOfRunId'`),
       )).orderBy(desc(agentWakeupRequests.createdAt), desc(agentWakeupRequests.id));
       const parked = await tx.select({ id: issues.id }).from(issues).where(and(
         eq(issues.companyId, companyId), eq(issues.parentId, parent.id), eq(issues.status, "blocked"),
@@ -218,28 +213,35 @@ export async function reconcileSavedWorkspaceHandbacks(
       let children: SavedWorkspaceHandback["children"] = [];
       let priorAttemptId: string | null = null;
       let startupReplacementOfRunId: string | null = null;
-      for (const attempt of attempts) {
+      const attempt = attempts.find(row => row.reviewedPredecessor);
+      if (attempt?.runId && attempt.agentId === agentId && !attempts.some(
+        row => row.payload?.startupReplacementOfRunId === attempt.runId,
+      )) {
         const { payload } = attempt;
-        if (!attempt.projectMcpStartupFailed || !attempt.runId || !payload ||
-            payload.workspaceId !== parent.executionWorkspaceId ||
-            payload.workspaceBindingRevision !== parent.workspaceBindingRevision ||
-            !Array.isArray(payload.children) || !Array.isArray(payload.failedRunIds) ||
-            !payload.children.length || payload.children.length !== payload.failedRunIds.length) continue;
-        const failedRunIds = payload.failedRunIds;
-        const original = eligible.filter(child => matchesChild(payload, child) && failedRunIds.includes(child.failedRunId));
-        if (original.length !== payload.children.length || original.some(child => {
-          const covering = coveringAttempts(child.failedRunId);
-          // Earlier approval holds have already released. Any newer receipt,
-          // including a held replacement, consumes this bootstrap recovery.
-          return covering[0] !== attempt || covering.slice(1).some(prior => !prior.approvalHeld);
-        })) continue;
-        children = original;
-        priorAttemptId = startupReplacementOfRunId = attempt.runId;
-        break;
+        if (payload?.workspaceId === parent.executionWorkspaceId &&
+            payload.workspaceBindingRevision === parent.workspaceBindingRevision &&
+            Array.isArray(payload.children) && Array.isArray(payload.failedRunIds) &&
+            payload.children.length > 0 && payload.children.length === payload.failedRunIds.length) {
+          const failedRunIds = payload.failedRunIds;
+          const original = eligible.filter(child => matchesChild(payload, child) && failedRunIds.includes(child.failedRunId));
+          if (original.length === payload.children.length && original.every(child => {
+            const covering = coveringAttempts(child.failedRunId);
+            return covering[0] === attempt && covering.slice(1).every(prior => prior.approvalHeld && prior.agentId === agentId);
+          })) {
+            const [acted] = await tx.select({ id: issueComments.id }).from(issueComments).where(and(
+              eq(issueComments.companyId, companyId), eq(issueComments.createdByRunId, attempt.runId),
+              inArray(issueComments.issueId, original.map(child => child.issueId)),
+            )).limit(1);
+            if (!acted) {
+              children = original;
+              startupReplacementOfRunId = attempt.runId;
+            }
+          }
+        }
       }
       for (const child of startupReplacementOfRunId ? [] : eligible) {
         const covering = coveringAttempts(child.failedRunId);
-        if (covering.some(attempt => !attempt.approvalHeld)) continue;
+        if (covering.some(attempt => !attempt.approvalHeld || attempt.agentId !== agentId)) continue;
         const previous = covering[0];
         if (previous) {
           const payload = previous.payload;
@@ -267,7 +269,9 @@ export async function reconcileSavedWorkspaceHandbacks(
         payload: { issueId: parent.id, commentId: comment.id, failedRunIds, children, workspaceId, workspaceBindingRevision,
           ...(startupReplacementOfRunId ? { startupReplacementOfRunId } : {}) },
         contextSnapshot: { issueId: parent.id, wakeCommentId: comment.id, source: SAVED_WORKSPACE_HANDBACK_SOURCE },
-        idempotencyKey: `${lockKey}:${failedRunIds[0]}${priorAttemptId ? `:${priorAttemptId}` : ""}`,
+        idempotencyKey: startupReplacementOfRunId
+          ? `${lockKey}:startup-replacement:${startupReplacementOfRunId}`
+          : `${lockKey}:${failedRunIds[0]}${priorAttemptId ? `:${priorAttemptId}` : ""}`,
         issueStateGuard: { statuses: [parent.status], statusVersion: parent.statusVersion, assigneeAgentId: agentId },
         savedWorkspaceHandback: { workspaceId, workspaceBindingRevision, children },
       });

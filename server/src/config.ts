@@ -32,6 +32,10 @@ import {
   resolveHomeAwarePath,
 } from "./home-paths.js";
 
+// The release owner selects the exact historical handback in the launch
+// environment. Instance and working-directory dotenv files cannot select it.
+export const REVIEWED_HANDBACK_PREDECESSOR_RUN_ID = process.env.SOMA_ADP_REVIEWED_HANDBACK_PREDECESSOR_RUN_ID;
+
 const SOMA_ADP_ENV_FILE_PATH = resolvePaperclipEnvPath();
 if (existsSync(SOMA_ADP_ENV_FILE_PATH)) {
   loadDotenv({ path: SOMA_ADP_ENV_FILE_PATH, override: false, quiet: true });
