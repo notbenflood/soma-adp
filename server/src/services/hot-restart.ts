@@ -156,13 +156,14 @@ function isProcessAlive(pid: number) {
   }
 }
 
-function runProcessCommand(command: string, args: string[]) {
+function runProcessCommand(command: string, args: string[], env?: NodeJS.ProcessEnv) {
   return new Promise<string>((resolve, reject) => {
     execFile(
       command,
       args,
       {
         encoding: "utf8",
+        env,
         timeout: 1_500,
         windowsHide: true,
       },
@@ -172,6 +173,16 @@ function runProcessCommand(command: string, args: string[]) {
       },
     );
   });
+}
+
+/** Read the PID, group membership and birth from one Darwin process sample. */
+export async function readDarwinProcessGroupLeader(pid: number): Promise<string | null> {
+  if (process.platform !== "darwin") return null;
+  const stdout = await runProcessCommand("/bin/ps", ["-o", "pid=,pgid=,lstart=", "-p", String(pid)],
+    { ...process.env, LC_ALL: "C", TZ: "UTC" });
+  const match = /^(\d+)\s+(\d+)\s+([^\r\n]+)$/.exec(stdout.trim());
+  if (!match || Number(match[1]) !== pid || Number(match[2]) !== pid) return null;
+  return asDateString(`${match[3]} UTC`);
 }
 
 export async function readProcessStartedAt(

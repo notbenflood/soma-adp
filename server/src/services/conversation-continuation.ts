@@ -1,8 +1,10 @@
+import os from "node:os";
 import { hasRequiredWorkspaceRecovery } from "./workspace-restore-recovery-state.js";
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { environmentLeases, heartbeatRunEvents, heartbeatRuns, issueRecoveryActions, type Db } from "@soma-adp/db";
 import { canonicalExecutionUuid } from "./execution-identity.js";
-import { readProcessStartedAt } from "./hot-restart.js";
+import { readDarwinProcessGroupLeader, readProcessStartedAt } from "./hot-restart.js";
+import { PROCESS_IDENTITY_RECORDED, PROCESS_START_REQUESTED } from "./native-local-process-stop.js";
 import { hasRemoteTerminationReceipt } from "./remote-execution-termination.js";
 
 // These adapters accept a conversation turn. Retrying a process or webhook can
@@ -91,14 +93,39 @@ export function conversationRecoveryActionPredicate() {
   );
 }
 
-/** OS liveness probes do not signal or stop the process. Unknown ownership holds. */
-function processMayBeAlive(pid: number): boolean {
+/** Signal zero only queries liveness. Permission and probe failures remain unknown. */
+function probeProcess(pid: number | null): "present" | "absent" | "unknown" {
+  if (pid === null) return "absent";
   try {
     process.kill(pid, 0);
-    return true;
+    return "present";
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+    return (error as NodeJS.ErrnoException).code === "ESRCH" ? "absent" : "unknown";
   }
+}
+
+async function isRecycledLocalGroup(db: Db, run: typeof heartbeatRuns.$inferSelect, replacementBirth: string) {
+  const pid = run.processPid;
+  if (pid === null || pid <= 1 || pid !== run.processGroupId ||
+      !run.processStartedAt || !run.finishedAt ||
+      !(run.processStartedAt < run.finishedAt && Date.parse(replacementBirth) > run.finishedAt.getTime())) return false;
+
+  // XNU's PID allocator skips IDs held by any existing process group. A
+  // freshly born same-number leader proves the old group drained. A missing
+  // leader or unreadable sample cannot rule out lingering descendants.
+  const leaderBirth = await readDarwinProcessGroupLeader(pid).catch(() => null);
+  if (leaderBirth !== replacementBirth) return false;
+
+  const [identity] = await db.select({ eventType: heartbeatRunEvents.eventType, payload: heartbeatRunEvents.payload })
+    .from(heartbeatRunEvents).where(and(
+      eq(heartbeatRunEvents.companyId, run.companyId), eq(heartbeatRunEvents.runId, run.id),
+      inArray(heartbeatRunEvents.eventType, [PROCESS_START_REQUESTED, PROCESS_IDENTITY_RECORDED]),
+      isNull(heartbeatRunEvents.sourceEventId),
+    )).orderBy(desc(heartbeatRunEvents.seq)).limit(1);
+  const source = identity?.payload;
+  return identity?.eventType === PROCESS_IDENTITY_RECORDED && source?.targetKind === "local" &&
+    source.hostname === os.hostname() && source.processPid === pid && source.processGroupId === pid &&
+    source.processStartedAt === run.processStartedAt.toISOString();
 }
 
 /** A terminal conversation row does not prove that its execution authority ended.
@@ -143,14 +170,21 @@ export async function getConversationOwnershipBlocker(db: Db, companyId: string,
       // A separate local lease keeps the existing host process checks below.
       if (leases.every(lease => lease.provider !== "local")) continue;
     }
-    let pidAlive = run.processPid !== null && processMayBeAlive(run.processPid);
+    const pidStatus = probeProcess(run.processPid);
+    let pidAlive = pidStatus !== "absent";
+    let replacementBirth: string | null = null;
+    // Birth can identify a recycled PID even when signal zero is denied.
     if (pidAlive && run.processStartedAt) {
-      // A recycled PID cannot keep an old task blocked. An unreadable identity
-      // stays conservative; the original process may still own execution.
       const observed = await readProcessStartedAt(run.processPid!).catch(() => null);
-      if (observed && new Date(observed).getTime() !== run.processStartedAt.getTime()) pidAlive = false;
+      if (observed && new Date(observed).getTime() !== run.processStartedAt.getTime()) {
+        pidAlive = false;
+        replacementBirth = observed;
+      }
     }
-    const groupAlive = run.processGroupId !== null && processMayBeAlive(-run.processGroupId);
+    const groupStatus = probeProcess(run.processGroupId === null ? null : -run.processGroupId);
+    const groupAlive = groupStatus !== "absent" &&
+      !(groupStatus === "present" && pidStatus === "present" && replacementBirth &&
+        !leaseHeld && await isRecycledLocalGroup(db, run, replacementBirth));
     if (pidAlive || groupAlive || leaseHeld) {
       return {
         runId: run.id,

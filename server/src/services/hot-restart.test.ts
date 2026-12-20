@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +9,7 @@ import {
   isObservedHotRestartTargetAlive,
   parseHotRestartIntent,
   readHotRestartIntent,
+  readDarwinProcessGroupLeader,
   readProcessStartedAt,
   removeHotRestartIntent,
   resolveHotRestartIntentPath,
@@ -29,6 +32,18 @@ async function withTempHome<T>(fn: (homeDir: string) => Promise<T>) {
     await fs.rm(homeDir, { recursive: true, force: true });
   }
 }
+
+it.skipIf(process.platform !== "darwin")("reads the birth and group of a detached Darwin process", async () => {
+  const child = spawn(process.execPath, ["-e", "process.stdin.resume()"], { detached: true, stdio: ["pipe", "ignore", "ignore"] });
+  const closed = once(child, "close");
+  try {
+    await once(child, "spawn");
+    expect(await readDarwinProcessGroupLeader(child.pid!)).toBe(await readProcessStartedAt(child.pid!));
+  } finally {
+    child.stdin.end();
+    await closed;
+  }
+});
 
 describe("hot-restart path compatibility", () => {
   it("reads version-1 native recovery fields without making them mandatory", () => {

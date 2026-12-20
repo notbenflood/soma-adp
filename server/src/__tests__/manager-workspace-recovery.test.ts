@@ -1,17 +1,22 @@
 import { childHandbackDuty, registerExecutionControlWork } from "../services/execution-control-work.js";
 import { SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD } from "../services/recovery/origins.js";
+import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { agentWakeupRequests, agents, approvals, companyMemberships, issueApprovals, executionWorkspaces, heartbeatRuns, issueRecoveryActions, issueRelations, issueComments, issueThreadInteractions, issues } from "@soma-adp/db";
+import { agentWakeupRequests, agents, approvals, environmentLeases, companyMemberships, issueApprovals, executionWorkspaces, heartbeatRuns, issueRecoveryActions, issueRelations, issueComments, issueThreadInteractions, issues } from "@soma-adp/db";
 import { getServerAdapter } from "../adapters/index.js";
 import { createLocalAgentJwt } from "../agent-auth-jwt.js";
-import { reconcileParkedChildHandbacks } from "../services/recovery/child-run-handback.js";
+import { deliverPendingChildHandbacks, reconcileParkedChildHandbacks } from "../services/recovery/child-run-handback.js";
 import { documentService } from "../services/documents.js";
 import { hasPendingTaskDecision } from "../services/task-status-reconciliation.js";
 import { heartbeatService } from "../services/heartbeat.js";
+import * as processIdentity from "../services/hot-restart.js";
+import { getExecutionBlocker } from "../services/execution-blocker.js";
+import { appendHeartbeatRunEvent } from "../services/heartbeat-run-events.js";
+import { PROCESS_IDENTITY_RECORDED } from "../services/native-local-process-stop.js";
 import { issueTreeControlService } from "../services/issue-tree-control.js";
 import { instanceSettingsService } from "../services/instance-settings.js";
 import { startRunnerApiTestServer } from "./helpers/runner-api-server.js";
@@ -82,8 +87,12 @@ const support = await getEmbeddedPostgresTestSupport();
       const [failed] = await db.insert(heartbeatRuns).values({
         companyId: parent.companyId, agentId: worker.id, issueId: child.id,
         invocationSource: "assignment", triggerDetail: "system", contextSnapshot: { issueId: child.id },
-        status: "failed", errorCode: "workspace_validation_failed", processStartedAt: null,
-        resultJson: { workspaceValidation: { reason: "git_worktree_base_not_git_checkout", configurationReason: "local_path_requires_git_checkout" } },
+        status: "failed", runtimeMode: "legacy", executionStage: "preparing",
+        errorCode: "workspace_validation_failed", processStartedAt: null,
+        resultJson: {
+          workspaceValidation: { reason: "git_worktree_base_not_git_checkout", configurationReason: "local_path_requires_git_checkout" },
+          executionRecovery: { providerWorkStarted: false },
+        },
         finishedAt: new Date(),
       }).returning();
       const [action] = await db.insert(issueRecoveryActions).values({
@@ -126,7 +135,7 @@ const support = await getEmbeddedPostgresTestSupport();
     return { confirmation: confirmation!, decision, plan };
   }
 
-  it("wakes the idle parent once for both saved workspace failures", async () => {
+  it("reconstructs one scoped wake for both saved failures after a recycled local process group", async () => {
     const { parent, workspace, seedChild, post } = await setup();
     const { db } = server;
     const heartbeat = heartbeatService(db);
@@ -203,11 +212,32 @@ const support = await getEmbeddedPostgresTestSupport();
       }
       return execute();
     });
+    const pid = 424242;
+    const startedAt = new Date("2025-01-02T05:07:06Z");
+    const finishedAt = new Date("2025-01-02T05:13:21Z");
+    const replacementStartedAt = "2025-01-02T22:11:19.000Z";
+    const originalKill = process.kill;
+    let pidProbeError: string | undefined;
+    let groupProbeError: string | undefined;
+    const probe = vi.spyOn(process, "kill").mockImplementation((target, signal) => {
+      if (Math.abs(target) !== pid) return originalKill(target, signal);
+      expect(signal).toBe(0);
+      const code = target > 0 ? pidProbeError : groupProbeError;
+      if (code) throw Object.assign(new Error(code), { code });
+      return true;
+    });
+    const readStart = vi.spyOn(processIdentity, "readProcessStartedAt").mockResolvedValue(replacementStartedAt);
+    const readLeader = vi.spyOn(processIdentity, "readDarwinProcessGroupLeader").mockResolvedValue(replacementStartedAt);
+    const held = async () => expect(await getExecutionBlocker(db, parent.companyId, parent.issueId))
+      .toMatchObject({ runId: parent.runId, cause: "execution_owner_active" });
     try {
       const reconcile = () => reconcileParkedChildHandbacks(db, heartbeat.wakeup);
       await reconcile();
       expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, parent.agentId))).toHaveLength(0);
-      await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() })
+      await db.update(heartbeatRuns).set({ status: "cancelled", errorCode: "operator_interrupted", finishedAt,
+        processPid: pid, processGroupId: pid, processStartedAt: startedAt,
+        runnerProfileJson: { adapterDispatch: { adapterType: "codex_local" } },
+      })
         .where(eq(heartbeatRuns.id, parent.runId));
       await db.update(issues).set({
         executionRunId: null, status: "blocked", executionWorkspacePreference: "reuse_existing", workspaceBindingRevision: 8,
@@ -226,7 +256,51 @@ const support = await getEmbeddedPostgresTestSupport();
       await reconcile();
       expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, parent.agentId))).toHaveLength(0);
       await db.update(issueThreadInteractions).set({ status: "cancelled" }).where(eq(issueThreadInteractions.id, toolGate!.id));
-      await Promise.all([reconcile(), reconcile()]);
+      await held(); // Historical rows without a source receipt stay conservative.
+      const recordIdentity = (targetKind: string, hostname: string, processGroupId = pid) =>
+        appendHeartbeatRunEvent(db, {
+          companyId: parent.companyId, runId: parent.runId, agentId: parent.agentId,
+          eventType: PROCESS_IDENTITY_RECORDED, stream: "system", level: "info", message: "Fixture process identity",
+          payload: { targetKind, hostname, processPid: pid, processGroupId, processStartedAt: startedAt.toISOString() },
+        });
+      await recordIdentity("remote", os.hostname());
+      await held();
+      await recordIdentity("local", "another-host");
+      await held();
+      await recordIdentity("local", os.hostname(), pid + 1);
+      await held();
+      await recordIdentity("local", os.hostname());
+
+      const [lease] = await db.insert(environmentLeases).values({
+        companyId: parent.companyId, heartbeatRunId: parent.runId, provider: "local",
+      }).returning();
+      await held();
+      await db.update(environmentLeases).set({ releasedAt: finishedAt, status: "expired" })
+        .where(eq(environmentLeases.id, lease!.id));
+
+      readStart.mockResolvedValueOnce(null);
+      await held(); // Individual birth is unavailable.
+      readStart.mockResolvedValueOnce(startedAt.toISOString());
+      await held(); // The original leader still exists.
+      pidProbeError = "ESRCH";
+      await held(); // Leader exited, but descendants still own the group.
+      pidProbeError = "EPERM";
+      await held();
+      pidProbeError = undefined;
+      groupProbeError = "EPERM";
+      await held();
+      groupProbeError = undefined;
+      readLeader.mockResolvedValueOnce(null);
+      await held(); // The replacement PID is not established as this group leader.
+      readLeader.mockRejectedValueOnce(new Error("ps failed"));
+      await held();
+      readLeader.mockResolvedValueOnce("2025-01-02T05:12:59.000Z");
+      await held(); // Conflicting or overlapping birth evidence leaves the hold.
+
+      await deliverPendingChildHandbacks(db, heartbeat.wakeup, heartbeat.dispatchPendingNativeStatusWakeups);
+      expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, parent.agentId))).toHaveLength(0);
+      const startup = childHandbackDuty(db, heartbeat.wakeup, heartbeat.dispatchPendingNativeStatusWakeups);
+      await startup.run();
       const admitted = await db.select({ status: agentWakeupRequests.status, reason: agentWakeupRequests.reason,
         error: agentWakeupRequests.error, runId: agentWakeupRequests.runId }).from(agentWakeupRequests)
         .where(eq(agentWakeupRequests.agentId, parent.agentId));
@@ -253,7 +327,14 @@ const support = await getEmbeddedPostgresTestSupport();
       ));
       expect(wakes).toHaveLength(1);
       expect(wakes[0]).toMatchObject({ requestedByActorType: "system", payload: { issueId: parent.issueId } });
-      expect((wakes[0]?.payload?.failedRunIds as string[]).sort()).toEqual(children.map(row => row.failed.id).sort());
+      expect(wakes[0]?.payload).toMatchObject({
+        workspaceId: workspace.id, workspaceBindingRevision: 8,
+        failedRunIds: expect.arrayContaining(children.map(({ failed }) => failed.id)),
+        children: expect.arrayContaining(children.map(({ child, action, failed }) => ({
+          issueId: child.id, actionId: action.id, failedRunId: failed.id,
+        }))),
+      });
+      expect(wakes[0]?.payload?.children).toHaveLength(2);
       const [root] = await db.select().from(issues).where(eq(issues.id, parent.issueId));
       expect(root).toMatchObject({ assigneeAgentId: parent.agentId, executionWorkspaceId: workspace.id,
         executionWorkspacePreference: "reuse_existing", workspaceBindingRevision: 8 });
@@ -275,6 +356,9 @@ const support = await getEmbeddedPostgresTestSupport();
       const [approval] = await db.select().from(approvals).where(eq(approvals.id, parent.approvalId));
       expect(approval?.status).toBe("pending");
     } finally {
+      probe.mockRestore();
+      readStart.mockRestore();
+      readLeader.mockRestore();
       adapter.mockImplementation(execute);
     }
   }, 30_000);
