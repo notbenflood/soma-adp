@@ -44,7 +44,7 @@ export async function startRunnerApiTestServer(options: {
   const apiUrl = `http://127.0.0.1:${address.port}`;
   setupRunnerPrpWebSocketServer(http, { apiUrl });
   return {
-    db, root, apiUrl, storage,
+    db, root, apiUrl, storage, deliveryWork: app.locals.deliveryWork,
     async fixture(options: { mode?: "standard" | "ask" | "planning"; agentRole?: "manager"; apiToolsEnabled?: boolean; reset?: boolean; conversation?: boolean; connectionScenario?: RunnerConnectionScenario; responsibleUser?: boolean; contextSnapshot?: Record<string, unknown>; disableWakeOnDemand?: boolean } = {}) {
       if (options.connectionScenario !== undefined && !CONNECTION_SCENARIOS.includes(options.connectionScenario)) throw new Error(`Unknown connection eval scenario: ${String(options.connectionScenario)}`);
       // This DB is created inside this helper, never supplied by a caller. Paid

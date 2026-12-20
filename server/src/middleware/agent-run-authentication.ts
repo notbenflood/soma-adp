@@ -13,14 +13,14 @@ export function loadAgentRunAuthentication(db: Db, input: {
     responsibleUserId: heartbeatRuns.responsibleUserId,
     status: heartbeatRuns.status,
     savedWorkspaceHandback: agentWakeupRequests.payload,
+    savedWorkspaceHandbackSource: sql<string | null>`${heartbeatRuns.contextSnapshot}->>'source'`,
     resultJson: sql<Record<string, unknown>>`jsonb_build_object(
       'executionCancellation', jsonb_build_object(
         'state', ${heartbeatRuns.resultJson}->'executionCancellation'->'state'
       )
     )`,
     contextSnapshot: sql<Record<string, unknown>>`jsonb_build_object(
-      'conversationMode', ${heartbeatRuns.contextSnapshot}->'conversationMode',
-      'source', ${heartbeatRuns.contextSnapshot}->'source'
+      'conversationMode', ${heartbeatRuns.contextSnapshot}->'conversationMode'
     )`,
   }).from(heartbeatRuns).leftJoin(agentWakeupRequests, and(
     eq(agentWakeupRequests.id, heartbeatRuns.wakeupRequestId),

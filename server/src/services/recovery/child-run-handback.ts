@@ -280,5 +280,6 @@ export async function deliverPendingChildHandbacks(
     }
     if (await handBackChildRun(db,{runId:row.id,enqueueWakeup}) === "handled") handled += 1;
   }
+  await reconcileSavedWorkspaceHandbacks(db, enqueueWakeup, { approvalReleaseOnly: true });
   return {inspected:pending.length,handled};
 }

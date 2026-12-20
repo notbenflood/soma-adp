@@ -1,4 +1,5 @@
-import { SAVED_WORKSPACE_HANDBACK_SOURCE } from "./recovery/origins.js";
+import { hasPendingLinkedTaskApproval } from "./task-status-reconciliation.js";
+import { SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD, SAVED_WORKSPACE_HANDBACK_SOURCE, SavedWorkspaceHandbackApprovalHeldError } from "./recovery/origins.js";
 import { DELIVERY_QUEUES } from "./delivery-work-notifications.js";
 import { ISSUE_BLOCKERS_RESOLVED_WAKE_REASON } from "./issue-dependency-wakeups.js";
 import { writeExecutionControl } from "./execution-control-notifications.js";
@@ -2597,6 +2598,10 @@ export function heartbeatService(
       const savedWorkspaceHandback = issueContext && context.source === SAVED_WORKSPACE_HANDBACK_SOURCE
         ? await readSavedWorkspaceHandbackReceipt(db, run, issueContext.id)
         : null;
+      if (savedWorkspaceHandback && issueContext &&
+          await hasPendingLinkedTaskApproval(db, run.companyId, issueContext.id)) {
+        throw new SavedWorkspaceHandbackApprovalHeldError();
+      }
       if (context.source === SAVED_WORKSPACE_HANDBACK_SOURCE && (!savedWorkspaceHandback || trustPreset.kind !== "standard" ||
         !await isSavedWorkspaceHandbackParentCurrent(db, {
           companyId: run.companyId, agentId: run.agentId, runId: run.id,
@@ -3948,12 +3953,17 @@ export function heartbeatService(
               ${JSON.stringify({ startupPreparationSettledAt: new Date().toISOString() })}::jsonb`,
           }).where(and(eq(heartbeatRuns.id, run.id), eq(heartbeatRuns.status, "cancelled")));
         }
-        await db.update(heartbeatRuns).set({
-          executionStage: sql`case when ${heartbeatRuns.status} = 'cancelled' then 'settled' else ${heartbeatRuns.executionStage} end`,
+        const settleLegacyController = (tx: Db) => tx.update(heartbeatRuns).set({
+          executionStage: sql`case when ${heartbeatRuns.status} = 'cancelled' or
+            ${heartbeatRuns.errorCode} = ${SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD} then 'settled' else ${heartbeatRuns.executionStage} end`,
           controllerLeaseExpiresAt: null,
         }).where(and(eq(heartbeatRuns.id, run.id), eq(heartbeatRuns.runtimeMode, "legacy"),
           eq(heartbeatRuns.controllerBootId, legacyControllerBootId),
           inArray(heartbeatRuns.status, ["succeeded", "failed", "cancelled", "timed_out", "interrupted"])));
+        if (latestRun?.errorCode === SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD) {
+          // The approval can be released while cleanup still owns this run.
+          await writeExecutionControl(db, DELIVERY_QUEUES.childHandbacks, settleLegacyController);
+        } else await settleLegacyController(db);
 
         latestRun = await getRun(run.id).catch(() => null);
         if (latestRun && isHeartbeatRunTerminalStatus(latestRun.status) && !isNativeRunnerOwnershipHeld(latestRun)) {

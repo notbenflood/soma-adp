@@ -1,3 +1,5 @@
+import { childHandbackDuty, registerExecutionControlWork } from "../services/execution-control-work.js";
+import { SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD } from "../services/recovery/origins.js";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -100,10 +102,8 @@ const support = await getEmbeddedPostgresTestSupport();
     return { parent, workspace: workspace!, createChild, seedChild, post };
   }
 
-  it("wakes the idle parent once for both saved workspace failures", async () => {
-    const { parent, workspace, seedChild, post } = await setup();
+  async function seedRootPlan(parent: Awaited<ReturnType<typeof setup>>["parent"]) {
     const { db } = server;
-    const heartbeat = heartbeatService(db);
     const { document: plan } = await documentService(db).upsertIssueDocument({
       issueId: parent.issueId, key: "plan", title: "Private Launcher plan", format: "markdown",
       body: "Pending separate approval for Launcher implementation.",
@@ -123,6 +123,14 @@ const support = await getEmbeddedPostgresTestSupport();
       },
     };
     const [confirmation] = await db.insert(issueThreadInteractions).values(decision).returning();
+    return { confirmation: confirmation!, decision, plan };
+  }
+
+  it("wakes the idle parent once for both saved workspace failures", async () => {
+    const { parent, workspace, seedChild, post } = await setup();
+    const { db } = server;
+    const heartbeat = heartbeatService(db);
+    const { confirmation, decision, plan } = await seedRootPlan(parent);
     expect(await hasPendingTaskDecision(db, parent.companyId, parent.issueId, null)).toBe(true);
 
     const children = await Promise.all([seedChild("Saved QA"), seedChild("Saved deployment")]);
@@ -271,43 +279,121 @@ const support = await getEmbeddedPostgresTestSupport();
     }
   }, 30_000);
 
-  it("holds the recovery turn when an execution approval arrives after queue admission", async () => {
-    const { parent, seedChild } = await setup();
-    const { db } = server;
-    const heartbeat = heartbeatService(db);
-    const { action, child, failed } = await seedChild("Saved before approval");
-    await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() })
-      .where(eq(heartbeatRuns.id, parent.runId));
-    await db.update(issues).set({ status: "blocked", executionRunId: null })
-      .where(eq(issues.id, parent.issueId));
+  it.each(["startup reconciliation", "delivery on the running app"])(
+    "re-arms only eligible saved children after native approval release via %s",
+    async delivery => {
+      const { parent, workspace, seedChild, post } = await setup();
+      const { db } = server;
+      const heartbeat = heartbeatService(db);
+      const { confirmation, plan } = await seedRootPlan(parent);
+      const { action, child, failed, worker } = await seedChild("Saved before approval");
+      const stillHeld = await seedChild("Saved child with its own pending approval");
+      await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() })
+        .where(eq(heartbeatRuns.id, parent.runId));
+      await db.update(issues).set({ status: "blocked", executionRunId: null })
+        .where(eq(issues.id, parent.issueId));
+      await db.update(companyMemberships).set({ membershipRole: "owner" }).where(and(
+        eq(companyMemberships.companyId, parent.companyId), eq(companyMemberships.principalId, parent.responsibleUserId!),
+      ));
 
-    execute.mockClear();
-    heartbeat.startTaskDrain();
-    try {
-      await reconcileParkedChildHandbacks(db, heartbeat.wakeup);
-      const [wake] = await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, parent.agentId));
-      expect(wake?.runId).toBeTruthy();
-      expect(await heartbeat.getRun(wake!.runId!)).toMatchObject({ status: "queued" });
-      await db.insert(issueApprovals).values({
-        companyId: parent.companyId, issueId: parent.issueId, approvalId: parent.approvalId,
+      execute.mockClear();
+      const adapter = vi.mocked(getServerAdapter("codex_local").execute);
+      let managerError: unknown;
+      adapter.mockImplementation(async input => {
+        if (input.agent.id === parent.agentId) {
+          try {
+            const response = await post(`/api/issues/${child.id}/comments`, {
+              body: "Continue staging in your saved workspace.", resume: true,
+            }, { Authorization: `Bearer ${input.authToken}` });
+            expect(response.status, await response.text()).toBe(201);
+          } catch (error) {
+            managerError = error;
+            throw error;
+          }
+        }
+        return execute();
       });
-      heartbeat.stopTaskDrain();
-      await heartbeat.resumeQueuedRuns();
-      await vi.waitFor(async () => {
-        expect(await heartbeat.getRun(wake!.runId!)).toMatchObject({ status: "failed", processStartedAt: null });
-      }, { timeout: 8_000 });
-      expect(execute).not.toHaveBeenCalled();
-      const [saved] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, action.id));
-      expect(saved?.status).toBe("active");
-      const successors = await db.select({ id: heartbeatRuns.id }).from(heartbeatRuns)
-        .where(eq(heartbeatRuns.issueId, child.id));
-      expect(successors).toEqual([{ id: failed.id }]);
-      const [approval] = await db.select().from(approvals).where(eq(approvals.id, parent.approvalId));
-      expect(approval?.status).toBe("pending");
-    } finally {
-      heartbeat.stopTaskDrain();
-    }
-  }, 20_000);
+
+      heartbeat.startTaskDrain();
+      try {
+        const reconcile = () => reconcileParkedChildHandbacks(db, heartbeat.wakeup);
+        const managerWakes = () => db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, parent.agentId));
+        await reconcile();
+        const [firstWake] = await managerWakes();
+        expect(firstWake?.runId).toBeTruthy();
+        expect(await heartbeat.getRun(firstWake!.runId!)).toMatchObject({ status: "queued" });
+        await db.insert(issueApprovals).values([parent.issueId, stillHeld.child.id].map(issueId => ({
+          companyId: parent.companyId, issueId, approvalId: parent.approvalId,
+        })));
+        heartbeat.stopTaskDrain();
+        await heartbeat.resumeQueuedRuns();
+        await vi.waitFor(async () => {
+          expect(await heartbeat.getRun(firstWake!.runId!)).toMatchObject({
+            status: "failed", errorCode: SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD,
+            executionStage: "settled", processStartedAt: null,
+          });
+        }, { timeout: 8_000 });
+        expect(execute).not.toHaveBeenCalled();
+        const [beforeRelease] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, action.id));
+        expect(beforeRelease?.status).toBe("active");
+
+        if (delivery === "delivery on the running app") {
+          await registerExecutionControlWork(server.deliveryWork, [
+            childHandbackDuty(db, heartbeat.wakeup, heartbeat.dispatchPendingNativeStatusWakeups),
+          ]).ready;
+        }
+        expect(await managerWakes()).toHaveLength(1);
+        const release = () => fetch(`${server.apiUrl}/api/issues/${parent.issueId}/approvals/${parent.approvalId}`, {
+          method: "DELETE", headers: { "x-test-user": parent.responsibleUserId!, Origin: server.apiUrl },
+        });
+        for (const response of await Promise.all([release(), release()])) {
+          expect(response.status, await response.text()).toBe(200);
+        }
+        if (delivery === "startup reconciliation") {
+          // The release notification had no listener. Startup must reconstruct
+          // eligibility from the durable gate and terminal receipt alone.
+          expect(await managerWakes()).toHaveLength(1);
+          await reconcile();
+        }
+
+        await vi.waitFor(async () => {
+          if (managerError) throw managerError;
+          const wakes = await managerWakes();
+          expect(wakes).toHaveLength(2);
+          const rearmed = wakes.find(wake => wake.id !== firstWake!.id)!;
+          expect(rearmed.idempotencyKey).not.toBe(firstWake!.idempotencyKey);
+          expect(rearmed.payload).toMatchObject({ failedRunIds: [failed.id], workspaceId: workspace.id });
+          expect(await heartbeat.getRun(rearmed.runId!)).toMatchObject({ status: "succeeded" });
+          const runs = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.issueId, child.id));
+          expect(runs).toHaveLength(2);
+          expect(runs.find(run => run.id !== failed.id)).toMatchObject({
+            status: "succeeded", agentId: worker.id,
+            contextSnapshot: { executionWorkspaceId: workspace.id, paperclipWorkspace: { cwd: parent.workspace } },
+          });
+        }, { timeout: 22_000 });
+
+        await reconcile();
+        expect(await managerWakes()).toHaveLength(2);
+        const [afterRelease] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, action.id));
+        expect(afterRelease).toMatchObject({ status: "resolved", outcome: "restored" });
+        const [approval] = await db.select().from(approvals).where(eq(approvals.id, parent.approvalId));
+        expect(approval?.status).toBe("pending");
+        const [planDecision] = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, confirmation.id));
+        expect(planDecision).toEqual(confirmation);
+        expect(await documentService(db).getIssueDocumentByKey(parent.issueId, "plan")).toMatchObject({
+          latestRevisionId: plan.latestRevisionId, body: plan.body,
+        });
+        const [heldAction] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, stillHeld.action.id));
+        expect(heldAction?.status).toBe("active");
+        const heldRuns = await db.select({ id: heartbeatRuns.id }).from(heartbeatRuns).where(eq(heartbeatRuns.issueId, stillHeld.child.id));
+        expect(heldRuns).toEqual([{ id: stillHeld.failed.id }]);
+      } finally {
+        heartbeat.stopTaskDrain();
+        adapter.mockImplementation(execute);
+      }
+    },
+    40_000,
+  );
 
   it("continues both saved worker assignments once through scoped resume", async () => {
     execute.mockClear();

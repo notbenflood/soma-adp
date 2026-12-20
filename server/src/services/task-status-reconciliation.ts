@@ -223,6 +223,21 @@ export async function hasPendingTaskCompletionFollowUp(db: Db, input: {
   return Boolean(waiting);
 }
 
+function pendingLinkedApprovalCondition(companyId: string, issueId: string) {
+  return sql`exists (
+    select 1 from issue_approvals linked
+    join approvals approval on approval.id = linked.approval_id
+      and approval.company_id = linked.company_id
+    where linked.company_id = ${companyId} and linked.issue_id = ${issueId}
+      and approval.status in ('pending', 'revision_requested')
+  )`;
+}
+
+export async function hasPendingLinkedTaskApproval(db: Db, companyId: string, issueId: string) {
+  const [row] = await db.execute<{ waiting: boolean }>(sql`select ${pendingLinkedApprovalCondition(companyId, issueId)} as waiting`);
+  return row?.waiting === true;
+}
+
 export async function hasPendingTaskDecision(
   db: Db, companyId: string, issueId: string, runId: string | null,
   options?: { savedWorkspaceChildRecovery?: boolean },
@@ -249,13 +264,7 @@ export async function hasPendingTaskDecision(
       where company_id = ${companyId} and issue_id = ${issueId} and status = 'pending'
         and ${activeIssueInteractionCondition({ runId })}
         ${unrelatedPlanConfirmation}
-    ) or exists (
-      select 1 from issue_approvals linked
-      join approvals approval on approval.id = linked.approval_id
-        and approval.company_id = linked.company_id
-      where linked.company_id = ${companyId} and linked.issue_id = ${issueId}
-        and approval.status in ('pending', 'revision_requested')
-    )
+    ) or ${pendingLinkedApprovalCondition(companyId, issueId)}
   ) as waiting`);
   return pending?.waiting === true;
 }

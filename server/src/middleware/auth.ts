@@ -432,7 +432,7 @@ export function actorMiddleware(db: Db, opts: ActorMiddlewareOptions): RequestHa
           code: conversation ? "conversation_turn_cancelled" : "agent_run_cancelled" });
         return;
       }
-      if ((identityRun?.savedWorkspaceHandback || identityRun?.contextSnapshot?.source === SAVED_WORKSPACE_HANDBACK_SOURCE) &&
+      if ((identityRun?.savedWorkspaceHandback || identityRun?.savedWorkspaceHandbackSource === SAVED_WORKSPACE_HANDBACK_SOURCE) &&
           !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
         const { authorizeSavedWorkspaceHandbackComment } = await import("../services/recovery/saved-workspace-handback.js");
         const allowed = identityRun?.status === "running" && identityRun.savedWorkspaceHandback &&

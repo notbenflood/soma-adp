@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- Reconcile saved pre-launch workspace incidents into one task-scoped wake for the accountable Manager. The Manager can inspect eligible direct children and use their existing scoped resume.
+- Reconcile saved pre-launch workspace incidents into one task-scoped wake for the accountable Manager. The Manager can inspect eligible direct children and use their existing scoped resume. A late linked approval keeps the Manager from starting. Its release can re-arm unresolved child recovery through the existing handback queue.
 
 - Clarify Manager continuation after a direct child's pre-launch workspace validation failure. Resolve the saved recovery when a same-assignment successor is admitted on the retained task workspace.
 

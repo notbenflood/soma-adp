@@ -1,10 +1,30 @@
 import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { adapterAuthSessions, heartbeatRuns, issueRecoveryActions, nativeRunFinalizations, type Db } from "@soma-adp/db";
 import type { createDeliveryWorkCoordinator } from "./delivery-work-coordinator.js";
-import { type DeliveryQueue } from "./delivery-work-notifications.js";
+import { DELIVERY_QUEUES, type DeliveryQueue } from "./delivery-work-notifications.js";
 import { EXECUTION_RECONCILIATION_INTERVAL_MS } from "./execution-control-deadline.js";
 import { obsoleteExecutionConversationHold, unresolvedExecutionDispositions } from "./execution-recovery-resolution.js";
+import { deliverPendingChildHandbacks, reconcileParkedChildHandbacks, type ChildRunHandbackWake } from "./recovery/child-run-handback.js";
 import { nativeReplacementPending } from "./native-runtime/native-safe-replacement.js";
+
+export function childHandbackDuty(
+  db: Db,
+  wakeup: ChildRunHandbackWake,
+  dispatchNativeStatusWakeups: Parameters<typeof deliverPendingChildHandbacks>[2],
+) {
+  let reconciledParkedHandbacks = false;
+  return {
+    queue: DELIVERY_QUEUES.childHandbacks,
+    run: async () => {
+      if (!reconciledParkedHandbacks) {
+        await reconcileParkedChildHandbacks(db, wakeup);
+        reconciledParkedHandbacks = true;
+      }
+      return deliverPendingChildHandbacks(db, wakeup, dispatchNativeStatusWakeups);
+    },
+    next: executionControlSchedule(db).childHandbacks,
+  };
+}
 
 export function registerExecutionControlWork(
   coordinator: ReturnType<typeof createDeliveryWorkCoordinator>,
