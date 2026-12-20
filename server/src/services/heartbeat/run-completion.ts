@@ -1,3 +1,4 @@
+import { SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD, SavedWorkspaceHandbackApprovalHeldError } from "../recovery/origins.js";
 import { measureRunPhase } from "../execution-preparation-timing.js";
 import { pendingCaseHandoffForRun } from "./case-handoff-lifecycle.js";
 import { CHAT_RUN_PROVENANCE_DENIED } from "../chat-channels/run-origin.js";
@@ -1339,8 +1340,10 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
     const nonRetryablePreflightCode =
       nonRetryablePreflightFailureCode(outerErr);
     const workspaceGitScanFailure = isWorkspaceGitScanError(outerErr) ? outerErr : null;
+    const savedWorkspaceApprovalHeld = !providerDispatchStarted && outerErr instanceof SavedWorkspaceHandbackApprovalHeldError;
     const setupFailureErrorCode =
       (controllerLeaseLost ? CONTROLLER_LEASE_LOST_FAILURE_CODE : null) ??
+      (savedWorkspaceApprovalHeld ? SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD : null) ??
       workspaceGitScanFailure?.code ??
       workspaceValidationSetupFailure?.code ??
       configurationIncompleteSetupFailure?.code ??
@@ -1475,7 +1478,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
             () => undefined,
           );
         }
-        if (setupFailureErrorCode !== CHAT_RUN_PROVENANCE_DENIED) {
+        if (setupFailureErrorCode !== CHAT_RUN_PROVENANCE_DENIED && !savedWorkspaceApprovalHeld) {
           // No provider work began. Retry temporary host scan failures with
           // the existing durable failure budget, before releasing execution.
           // Generic recovery must not grant a second budget on exhaustion.
@@ -1492,7 +1495,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
       }
       await releaseIssueExecutionAndPromote(livenessRun, {
         suppressImmediateRecovery:
-          setupFailureErrorCode === CHAT_RUN_PROVENANCE_DENIED ||
+          setupFailureErrorCode === CHAT_RUN_PROVENANCE_DENIED || savedWorkspaceApprovalHeld ||
           readNonEmptyString(
             parseObject(livenessRun.contextSnapshot).goalControlRequestId,
           ) !== null ||
@@ -1517,7 +1520,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
         // Keep the failed run and its safe provider refusal authoritative,
         // but return the agent to idle so clients do not also announce a
         // misleading agent-wide error for the same rejected chat turn.
-        keepIdleOnFailure: Boolean(nonRetryablePreflightCode) || controllerLeaseLost,
+        keepIdleOnFailure: Boolean(nonRetryablePreflightCode) || controllerLeaseLost || savedWorkspaceApprovalHeld,
       }).catch(() => undefined);
     }
   }

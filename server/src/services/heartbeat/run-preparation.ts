@@ -1,3 +1,4 @@
+import type { SavedWorkspaceHandback } from "../recovery/saved-workspace-handback.js";
 import { skillAccessService } from "../skill-access.js";
 import type { AuthorizationActor } from "../authorization.js";
 import { spekoToolsForSession } from "../voice/speko-agent-tools.js";
@@ -820,6 +821,8 @@ export async function resolveRunScopedMentionedSkillKeys(input: {
 
 
 export interface WakeupOptions {
+  /** Internal startup handback for a saved pre-launch workspace incident. */
+  savedWorkspaceHandback?: SavedWorkspaceHandback;
   /** Server-owned, scoped comment resume for an original pre-launch workspace failure. */
   managerWorkspaceResume?: {
     companyId: string;

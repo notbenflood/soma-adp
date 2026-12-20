@@ -1,11 +1,16 @@
+import { childHandbackDuty, registerExecutionControlWork } from "../services/execution-control-work.js";
+import { SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD } from "../services/recovery/origins.js";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { agentWakeupRequests, agents, companyMemberships, executionWorkspaces, heartbeatRuns, issueRecoveryActions, issueRelations, issues } from "@soma-adp/db";
+import { agentWakeupRequests, agents, approvals, companyMemberships, issueApprovals, executionWorkspaces, heartbeatRuns, issueRecoveryActions, issueRelations, issueComments, issueThreadInteractions, issues } from "@soma-adp/db";
 import { getServerAdapter } from "../adapters/index.js";
 import { createLocalAgentJwt } from "../agent-auth-jwt.js";
+import { reconcileParkedChildHandbacks } from "../services/recovery/child-run-handback.js";
+import { documentService } from "../services/documents.js";
+import { hasPendingTaskDecision } from "../services/task-status-reconciliation.js";
 import { heartbeatService } from "../services/heartbeat.js";
 import { issueTreeControlService } from "../services/issue-tree-control.js";
 import { instanceSettingsService } from "../services/instance-settings.js";
@@ -97,7 +102,301 @@ const support = await getEmbeddedPostgresTestSupport();
     return { parent, workspace: workspace!, createChild, seedChild, post };
   }
 
+  async function seedRootPlan(parent: Awaited<ReturnType<typeof setup>>["parent"]) {
+    const { db } = server;
+    const { document: plan } = await documentService(db).upsertIssueDocument({
+      issueId: parent.issueId, key: "plan", title: "Private Launcher plan", format: "markdown",
+      body: "Pending separate approval for Launcher implementation.",
+      createdByAgentId: parent.agentId, createdByRunId: parent.runId,
+    });
+    const decision = {
+      companyId: parent.companyId, issueId: parent.issueId, kind: "request_confirmation",
+      status: "pending", continuationPolicy: "wake_assignee_on_accept",
+      requestedResolverPolicy: "human_only" as const, effectiveResolverPolicy: "human_only" as const,
+      effectiveResolverPolicySource: "requested" as const, resolverPolicyProvenance: "explicit" as const,
+      sourceRunId: parent.runId, createdByAgentId: parent.agentId, addresseeUserId: parent.responsibleUserId,
+      dismissedAt: new Date(), dismissedByUserId: parent.responsibleUserId,
+      payload: {
+        version: 1 as const, prompt: "Approve the Launcher plan?",
+        target: { type: "issue_document" as const, issueId: parent.issueId, documentId: plan.id,
+          key: "plan", revisionId: plan.latestRevisionId, revisionNumber: plan.latestRevisionNumber },
+      },
+    };
+    const [confirmation] = await db.insert(issueThreadInteractions).values(decision).returning();
+    return { confirmation: confirmation!, decision, plan };
+  }
+
+  it("wakes the idle parent once for both saved workspace failures", async () => {
+    const { parent, workspace, seedChild, post } = await setup();
+    const { db } = server;
+    const heartbeat = heartbeatService(db);
+    const { confirmation, decision, plan } = await seedRootPlan(parent);
+    expect(await hasPendingTaskDecision(db, parent.companyId, parent.issueId, null)).toBe(true);
+
+    const children = await Promise.all([seedChild("Saved QA"), seedChild("Saved deployment")]);
+    for (const { child, action } of children) {
+      await db.insert(issueComments).values({ companyId: child.companyId, issueId: child.id,
+        authorType: "system", body: action.nextAction!, createdAt: new Date(0) });
+    }
+    const [paused, dependent, approvalGated, outOfScope] = await Promise.all([
+      seedChild("Paused"), seedChild("Dependency"), seedChild("Approval"), seedChild("Unrelated"),
+    ]);
+    await issueTreeControlService(db).createHold(parent.companyId, paused.child.id, {
+      mode: "pause", actor: { actorType: "user", actorId: parent.responsibleUserId! },
+    });
+    await db.insert(issueRelations).values({
+      companyId: parent.companyId, issueId: parent.blockerId, relatedIssueId: dependent.child.id, type: "blocks",
+    });
+    await db.insert(issueApprovals).values({
+      companyId: parent.companyId, issueId: approvalGated.child.id, approvalId: parent.approvalId,
+    });
+    await db.update(issues).set({ parentId: null }).where(eq(issues.id, outOfScope.child.id));
+
+    const managerCalls = vi.fn();
+    let managerError: unknown;
+    const adapter = vi.mocked(getServerAdapter("codex_local").execute);
+    adapter.mockImplementation(async input => {
+      if (input.agent.id === parent.agentId) {
+        try {
+          const run = await heartbeat.getRun(input.runId);
+          expect(run?.contextSnapshot?.paperclipWorkspace).toMatchObject({ cwd: parent.workspace });
+          expect(input.authToken).toBeTruthy();
+          expect(input.context.paperclipWakeComment).toMatchObject({ body: expect.stringContaining("scoped Manager") });
+          const auth = { Authorization: `Bearer ${input.authToken}` };
+          const denied = await post(`/api/agents/${children[0]!.worker.id}/wakeup`, {
+            source: "on_demand", triggerDetail: "manual", reason: "retry_failed_run", failedRunId: children[0]!.failed.id,
+          }, auth);
+          expect(denied.status, await denied.text()).toBe(403);
+          const decisionAttempt = await post(`/api/issues/${parent.issueId}/interactions/${confirmation!.id}/accept`, {}, auth);
+          expect(decisionAttempt.status, await decisionAttempt.text()).toBe(403);
+          for (const path of [
+            `/api/issues/${parent.issueId}/comments`,
+            `/api/issues/${outOfScope.child.id}/comments`,
+            `/api/issues/${approvalGated.child.id}/comments`,
+          ]) {
+            const blocked = await post(path, { body: "Continue implementation.", resume: true }, auth);
+            expect(blocked.status, await blocked.text()).toBe(403);
+          }
+          for (const { child } of children) {
+            const resume = () => post(`/api/issues/${child.id}/comments`, {
+              body: "Continue in the retained task directory.", resume: true,
+            }, auth);
+            for (const response of await Promise.all([resume(), resume()])) {
+              expect(response.status, await response.text()).toBe(201);
+            }
+            await vi.waitFor(async () => {
+              const [saved] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.sourceIssueId, child.id));
+              expect(saved?.status).toBe("resolved");
+            });
+            const replay = await resume();
+            expect(replay.status, await replay.text()).toBe(201);
+            const changed = await post(`/api/issues/${child.id}/comments`, {
+              body: "An unrelated new instruction.", resume: true,
+            }, auth);
+            expect(changed.status, await changed.text()).toBe(403);
+          }
+          managerCalls();
+        } catch (error) {
+          managerError = error;
+          throw error;
+        }
+      }
+      return execute();
+    });
+    try {
+      const reconcile = () => reconcileParkedChildHandbacks(db, heartbeat.wakeup);
+      await reconcile();
+      expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, parent.agentId))).toHaveLength(0);
+      await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() })
+        .where(eq(heartbeatRuns.id, parent.runId));
+      await db.update(issues).set({
+        executionRunId: null, status: "blocked", executionWorkspacePreference: "reuse_existing", workspaceBindingRevision: 8,
+        responsibleUserId: parent.responsibleUserId,
+      }).where(eq(issues.id, parent.issueId));
+      // A dismissed confirmation with a tool action, even on the same plan,
+      // still gates the root and must prevent the recovery turn from enqueueing.
+      const [toolGate] = await db.insert(issueThreadInteractions).values({
+        ...decision, payload: { ...decision.payload, toolAction: {
+          version: 1, actionRequestId: randomUUID(), invocationId: randomUUID(), toolName: "launch",
+          toolDisplayName: "Launch", connectionId: null, applicationId: null, appDisplayName: null,
+          risk: "write", previewMarkdown: "Start implementation", argumentsSummaryJson: "{}",
+          argumentsHash: "fixture", expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        } },
+      }).returning();
+      await reconcile();
+      expect(await db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, parent.agentId))).toHaveLength(0);
+      await db.update(issueThreadInteractions).set({ status: "cancelled" }).where(eq(issueThreadInteractions.id, toolGate!.id));
+      await Promise.all([reconcile(), reconcile()]);
+      const admitted = await db.select({ status: agentWakeupRequests.status, reason: agentWakeupRequests.reason,
+        error: agentWakeupRequests.error, runId: agentWakeupRequests.runId }).from(agentWakeupRequests)
+        .where(eq(agentWakeupRequests.agentId, parent.agentId));
+      expect(admitted).toEqual([expect.objectContaining({ runId: expect.any(String) })]);
+      await vi.waitFor(async () => {
+        if (managerError) throw managerError;
+        expect(managerCalls).toHaveBeenCalledTimes(1);
+        for (const { child, worker, action, failed } of children) {
+          const runs = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.issueId, child.id));
+          expect(runs).toHaveLength(2);
+          expect(runs.find(run => run.id !== failed.id)).toMatchObject({
+            status: "succeeded", agentId: worker.id, retryOfRunId: null,
+            contextSnapshot: { executionWorkspaceId: workspace.id, paperclipWorkspace: { cwd: parent.workspace } },
+          });
+          const [saved] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, action.id));
+          expect(saved).toMatchObject({ status: "resolved" });
+          const [task] = await db.select().from(issues).where(eq(issues.id, child.id));
+          expect(task).toMatchObject({ assigneeAgentId: worker.id, executionWorkspaceId: workspace.id });
+        }
+      }, { timeout: 8_000 });
+      await reconcile();
+      const wakes = await db.select().from(agentWakeupRequests).where(and(
+        eq(agentWakeupRequests.companyId, parent.companyId), eq(agentWakeupRequests.agentId, parent.agentId),
+      ));
+      expect(wakes).toHaveLength(1);
+      expect(wakes[0]).toMatchObject({ requestedByActorType: "system", payload: { issueId: parent.issueId } });
+      expect((wakes[0]?.payload?.failedRunIds as string[]).sort()).toEqual(children.map(row => row.failed.id).sort());
+      const [root] = await db.select().from(issues).where(eq(issues.id, parent.issueId));
+      expect(root).toMatchObject({ assigneeAgentId: parent.agentId, executionWorkspaceId: workspace.id,
+        executionWorkspacePreference: "reuse_existing", workspaceBindingRevision: 8 });
+      for (const control of [paused, dependent, approvalGated, outOfScope]) {
+        const runs = await db.select({ id: heartbeatRuns.id }).from(heartbeatRuns).where(eq(heartbeatRuns.issueId, control.child.id));
+        expect(runs).toEqual([{ id: control.failed.id }]);
+        const [action] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, control.action.id));
+        expect(action?.status).toBe("active");
+      }
+      const [stillPending] = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, confirmation!.id));
+      expect(stillPending).toEqual(confirmation);
+      expect(await hasPendingTaskDecision(db, parent.companyId, parent.issueId, null)).toBe(true);
+      expect(await documentService(db).getIssueDocumentByKey(parent.issueId, "plan")).toMatchObject({
+        latestRevisionId: plan.latestRevisionId, body: plan.body,
+      });
+      const managerRuns = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.agentId, parent.agentId));
+      expect(managerRuns).toHaveLength(2);
+      expect(managerRuns.find(run => run.id !== parent.runId)).toMatchObject({ id: wakes[0]?.runId, issueId: parent.issueId });
+      const [approval] = await db.select().from(approvals).where(eq(approvals.id, parent.approvalId));
+      expect(approval?.status).toBe("pending");
+    } finally {
+      adapter.mockImplementation(execute);
+    }
+  }, 30_000);
+
+  it.each(["startup reconciliation", "delivery on the running app"])(
+    "re-arms only eligible saved children after native approval release via %s",
+    async delivery => {
+      const { parent, workspace, seedChild, post } = await setup();
+      const { db } = server;
+      const heartbeat = heartbeatService(db);
+      const { confirmation, plan } = await seedRootPlan(parent);
+      const { action, child, failed, worker } = await seedChild("Saved before approval");
+      const stillHeld = await seedChild("Saved child with its own pending approval");
+      await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() })
+        .where(eq(heartbeatRuns.id, parent.runId));
+      await db.update(issues).set({ status: "blocked", executionRunId: null })
+        .where(eq(issues.id, parent.issueId));
+      await db.update(companyMemberships).set({ membershipRole: "owner" }).where(and(
+        eq(companyMemberships.companyId, parent.companyId), eq(companyMemberships.principalId, parent.responsibleUserId!),
+      ));
+
+      execute.mockClear();
+      const adapter = vi.mocked(getServerAdapter("codex_local").execute);
+      let managerError: unknown;
+      adapter.mockImplementation(async input => {
+        if (input.agent.id === parent.agentId) {
+          try {
+            const response = await post(`/api/issues/${child.id}/comments`, {
+              body: "Continue staging in your saved workspace.", resume: true,
+            }, { Authorization: `Bearer ${input.authToken}` });
+            expect(response.status, await response.text()).toBe(201);
+          } catch (error) {
+            managerError = error;
+            throw error;
+          }
+        }
+        return execute();
+      });
+
+      heartbeat.startTaskDrain();
+      try {
+        const reconcile = () => reconcileParkedChildHandbacks(db, heartbeat.wakeup);
+        const managerWakes = () => db.select().from(agentWakeupRequests).where(eq(agentWakeupRequests.agentId, parent.agentId));
+        await reconcile();
+        const [firstWake] = await managerWakes();
+        expect(firstWake?.runId).toBeTruthy();
+        expect(await heartbeat.getRun(firstWake!.runId!)).toMatchObject({ status: "queued" });
+        await db.insert(issueApprovals).values([parent.issueId, stillHeld.child.id].map(issueId => ({
+          companyId: parent.companyId, issueId, approvalId: parent.approvalId,
+        })));
+        heartbeat.stopTaskDrain();
+        await heartbeat.resumeQueuedRuns();
+        await vi.waitFor(async () => {
+          expect(await heartbeat.getRun(firstWake!.runId!)).toMatchObject({
+            status: "failed", errorCode: SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD,
+            executionStage: "settled", processStartedAt: null,
+          });
+        }, { timeout: 8_000 });
+        expect(execute).not.toHaveBeenCalled();
+        const [beforeRelease] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, action.id));
+        expect(beforeRelease?.status).toBe("active");
+
+        if (delivery === "delivery on the running app") {
+          await registerExecutionControlWork(server.deliveryWork, [
+            childHandbackDuty(db, heartbeat.wakeup, heartbeat.dispatchPendingNativeStatusWakeups),
+          ]).ready;
+        }
+        expect(await managerWakes()).toHaveLength(1);
+        const release = () => fetch(`${server.apiUrl}/api/issues/${parent.issueId}/approvals/${parent.approvalId}`, {
+          method: "DELETE", headers: { "x-test-user": parent.responsibleUserId!, Origin: server.apiUrl },
+        });
+        for (const response of await Promise.all([release(), release()])) {
+          expect(response.status, await response.text()).toBe(200);
+        }
+        if (delivery === "startup reconciliation") {
+          // The release notification had no listener. Startup must reconstruct
+          // eligibility from the durable gate and terminal receipt alone.
+          expect(await managerWakes()).toHaveLength(1);
+          await reconcile();
+        }
+
+        await vi.waitFor(async () => {
+          if (managerError) throw managerError;
+          const wakes = await managerWakes();
+          expect(wakes).toHaveLength(2);
+          const rearmed = wakes.find(wake => wake.id !== firstWake!.id)!;
+          expect(rearmed.idempotencyKey).not.toBe(firstWake!.idempotencyKey);
+          expect(rearmed.payload).toMatchObject({ failedRunIds: [failed.id], workspaceId: workspace.id });
+          expect(await heartbeat.getRun(rearmed.runId!)).toMatchObject({ status: "succeeded" });
+          const runs = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.issueId, child.id));
+          expect(runs).toHaveLength(2);
+          expect(runs.find(run => run.id !== failed.id)).toMatchObject({
+            status: "succeeded", agentId: worker.id,
+            contextSnapshot: { executionWorkspaceId: workspace.id, paperclipWorkspace: { cwd: parent.workspace } },
+          });
+        }, { timeout: 22_000 });
+
+        await reconcile();
+        expect(await managerWakes()).toHaveLength(2);
+        const [afterRelease] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, action.id));
+        expect(afterRelease).toMatchObject({ status: "resolved", outcome: "restored" });
+        const [approval] = await db.select().from(approvals).where(eq(approvals.id, parent.approvalId));
+        expect(approval?.status).toBe("pending");
+        const [planDecision] = await db.select().from(issueThreadInteractions).where(eq(issueThreadInteractions.id, confirmation.id));
+        expect(planDecision).toEqual(confirmation);
+        expect(await documentService(db).getIssueDocumentByKey(parent.issueId, "plan")).toMatchObject({
+          latestRevisionId: plan.latestRevisionId, body: plan.body,
+        });
+        const [heldAction] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, stillHeld.action.id));
+        expect(heldAction?.status).toBe("active");
+        const heldRuns = await db.select({ id: heartbeatRuns.id }).from(heartbeatRuns).where(eq(heartbeatRuns.issueId, stillHeld.child.id));
+        expect(heldRuns).toEqual([{ id: stillHeld.failed.id }]);
+      } finally {
+        heartbeat.stopTaskDrain();
+        adapter.mockImplementation(execute);
+      }
+    },
+    40_000,
+  );
+
   it("continues both saved worker assignments once through scoped resume", async () => {
+    execute.mockClear();
     const { parent, workspace, seedChild, post } = await setup();
     const { db } = server;
     for (const name of ["QA", "Deployment"]) {

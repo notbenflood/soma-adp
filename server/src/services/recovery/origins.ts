@@ -1,3 +1,14 @@
+export const SAVED_WORKSPACE_HANDBACK_ACTOR = "saved-workspace-handback";
+export const SAVED_WORKSPACE_HANDBACK_SOURCE = "issue.saved_workspace_handback";
+export const SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD = "saved_workspace_handback_approval_held";
+
+export class SavedWorkspaceHandbackApprovalHeldError extends Error {
+  constructor() {
+    super("A task approval is pending before Manager recovery.");
+    this.name = "SavedWorkspaceHandbackApprovalHeldError";
+  }
+}
+
 export const RECOVERY_ORIGIN_KINDS = {
   issueGraphLivenessEscalation: "harness_liveness_escalation",
   // Historical tasks retain their origin and recovery-recursion exclusion.

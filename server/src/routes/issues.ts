@@ -19099,13 +19099,20 @@ export function issueRoutes(
       const workspaceRecovery = workspaceResumeScope
         ? await findManagerWorkspaceRecovery(db, workspaceResumeScope)
         : null;
+      const handbackChild = res.locals.savedWorkspaceHandbackChild;
+      if (handbackChild && (handbackChild.issueId !== issue.id ||
+          (workspaceRecovery && (handbackChild.actionId !== workspaceRecovery.actionId ||
+            handbackChild.failedRunId !== workspaceRecovery.failedRunId)))) {
+        throw forbidden("The child workspace recovery changed after the Manager wake.");
+      }
       if (workspaceResumeScope && !workspaceRecovery) {
-        const priorComment = await findAdmittedWorkspaceResumeComment(db, workspaceResumeScope, req.body.body);
+        const priorComment = await findAdmittedWorkspaceResumeComment(db, workspaceResumeScope, req.body.body, handbackChild?.actionId);
         if (priorComment) {
           res.status(201).json(priorComment);
           return;
         }
       }
+      if (handbackChild && !workspaceRecovery) throw forbidden("This child has no matching saved workspace recovery.");
       // Reopen the closed isolated workspace only after every access, resume-intent,
       // blocker, and run-cap gate passes. A rejected comment must not rebuild and
       // republish the workspace as active, because the issue stays terminal and the

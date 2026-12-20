@@ -1,3 +1,4 @@
+import { DELIVERY_QUEUES, notifyDeliveryWork } from "./delivery-work-notifications.js";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@soma-adp/db";
 import { approvals, issueApprovals, issues } from "@soma-adp/db";
@@ -126,10 +127,12 @@ export function issueApprovalService(db: Db) {
     },
 
     unlink: async (issueId: string, approvalId: string) => {
-      await assertIssueAndApprovalSameCompany(issueId, approvalId);
-      await db
-        .delete(issueApprovals)
-        .where(and(eq(issueApprovals.issueId, issueId), eq(issueApprovals.approvalId, approvalId)));
+      const { issue } = await assertIssueAndApprovalSameCompany(issueId, approvalId);
+      await db.transaction(async tx => {
+        await notifyDeliveryWork(tx, DELIVERY_QUEUES.childHandbacks, issue.id);
+        await tx.delete(issueApprovals).where(and(eq(issueApprovals.companyId, issue.companyId),
+          eq(issueApprovals.issueId, issueId), eq(issueApprovals.approvalId, approvalId)));
+      });
     },
 
     linkManyForApproval: async (approvalId: string, issueIds: string[], actor?: LinkActor) => {

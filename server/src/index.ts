@@ -44,9 +44,9 @@ import { embeddedPostgresOwnerPort } from "./embedded-postgres-owner.js";
 import { deliverExecutionStatuses } from "./services/execution-status-delivery.js";
 import { deliverReconciledExecutions, settleUnrecoverableExecutions } from "./services/execution-recovery-resolution.js";
 import { reconcileSafeNativeReplacements } from "./services/native-runtime/native-safe-replacement.js";
-import { deliverPendingChildHandbacks, handBackChildRun, reconcileParkedChildHandbacks } from "./services/recovery/child-run-handback.js";
+import { handBackChildRun } from "./services/recovery/child-run-handback.js";
 import { reconcileAbandonedExecutionControl } from "./services/execution-control-reconciliation.js";
-import { executionControlSchedule, registerExecutionControlWork } from "./services/execution-control-work.js";
+import { childHandbackDuty, executionControlSchedule, registerExecutionControlWork } from "./services/execution-control-work.js";
 import { connectionIntentDeliveryService } from "./services/connection-intent-delivery.js";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import type { Server, RequestListener } from "node:http";
@@ -1323,12 +1323,8 @@ async function startServerWithDatabaseTeardown(
   });
   const deliveryWork = app.locals.deliveryWork as ReturnType<typeof createDeliveryWorkCoordinator>;
   const executionSchedule = executionControlSchedule(db);
-  if (!isWarmStandby() && !isIdleTaskDrainActive()) {
-    await reconcileParkedChildHandbacks(db, accountingHeartbeat.wakeup)
-      .catch(err => logger.error({ err }, "parked child handback reconciliation failed"));
-  }
   registerExecutionControlWork(deliveryWork, [
-    { queue: DELIVERY_QUEUES.childHandbacks, run: () => deliverPendingChildHandbacks(db, accountingHeartbeat.wakeup, accountingHeartbeat.dispatchPendingNativeStatusWakeups), next: executionSchedule.childHandbacks },
+    childHandbackDuty(db, accountingHeartbeat.wakeup, accountingHeartbeat.dispatchPendingNativeStatusWakeups),
     { queue: DELIVERY_QUEUES.executionFinalization, run: () => reconcileAbandonedExecutionControl(db), next: executionSchedule.finalization },
     { queue: DELIVERY_QUEUES.executionStatus, run: () => deliverExecutionStatuses(db), next: executionSchedule.status },
     { queue: DELIVERY_QUEUES.executionDisposition, run: () => settleUnrecoverableExecutions(db), next: executionSchedule.disposition },

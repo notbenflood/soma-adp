@@ -1,3 +1,4 @@
+import { DELIVERY_QUEUES, notifyDeliveryWork } from "../services/delivery-work-notifications.js";
 import { and, eq, inArray } from "drizzle-orm";
 import { approvals, type Db } from "@soma-adp/db";
 import { notFound, unprocessable } from "../errors.js";
@@ -24,8 +25,11 @@ export function approvalResolutionRecords(db: Db) {
     targetStatus: "approved" | "rejected",
     decidedByUserId: string,
     decisionNote: string | null | undefined,
-    database: Db = db,
+    database?: Db,
   ): Promise<ResolutionResult> {
+    if (!database) {
+      return db.transaction(tx => resolveApproval(id, targetStatus, decidedByUserId, decisionNote, tx as unknown as Db));
+    }
     const existing = await getExistingApproval(id, database);
     if (!canResolveStatuses.has(existing.status)) {
       if (existing.status === targetStatus) {
@@ -37,6 +41,7 @@ export function approvalResolutionRecords(db: Db) {
     }
 
     const now = new Date();
+    await notifyDeliveryWork(database, DELIVERY_QUEUES.childHandbacks);
     const updated = await database
       .update(approvals)
       .set({
