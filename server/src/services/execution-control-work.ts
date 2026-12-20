@@ -18,7 +18,11 @@ export function childHandbackDuty(
     queue: DELIVERY_QUEUES.childHandbacks,
     run: async () => {
       if (!reconciledParkedHandbacks) {
-        await reconcileParkedChildHandbacks(db, wakeup, reviewedHandbackPredecessorRunId);
+        if (reviewedHandbackPredecessorRunId === undefined) {
+          await reconcileParkedChildHandbacks(db, wakeup);
+        } else {
+          await reconcileParkedChildHandbacks(db, wakeup, reviewedHandbackPredecessorRunId);
+        }
         reconciledParkedHandbacks = true;
       }
       return deliverPendingChildHandbacks(db, wakeup, dispatchNativeStatusWakeups);
