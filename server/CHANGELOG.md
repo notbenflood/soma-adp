@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- Clarify Manager continuation after a direct child's pre-launch workspace validation failure. Resolve the saved recovery when a same-assignment successor is admitted on the retained task workspace.
+
 - Resolve the selected project workspace before repository preparation. Shared runs can use a registered project folder directly, while isolated local runs require an isolated workspace. Retain authorized prepared repositories without acquiring unrelated project registrations. When a restore point expires, rebuild only the secondary repositories recorded for that workspace.
 
 - Allow a Manager’s assigned reviewer to start after an admitted Board retry of the governing task. Verify the original retry and its dispatch without transferring external chat authority.

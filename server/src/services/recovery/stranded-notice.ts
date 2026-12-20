@@ -74,7 +74,8 @@ export function buildWorkspaceValidationRecoveryNoticeSeed(): StrandedRecoveryNo
   return {
     body:
       "Soma stopped before launching the local adapter because the issue workspace failed validation. " +
-      "Moving it to `blocked` so the workspace link, cwd, or git checkout can be repaired before resuming.",
+      "The task is blocked until its workspace link, cwd, or Git checkout is ready. " +
+      "For a direct child with a repaired workspace and the same assignment, its Manager can send a task comment with resume enabled.",
     title: "Workspace validation failed",
     tone: "danger",
   };

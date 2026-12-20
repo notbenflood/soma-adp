@@ -62,6 +62,7 @@ import { reconstructNativeWorkspace, unreconciledNativeExportPredicate } from ".
 import { reconstructWorkspaceSchema } from "@soma-adp/shared";
 import { queuedInteractionId, readQueuedInteractionResponse, hasQueuedInteractionResponse } from "../services/queued-interaction-response.js";
 import { deliverConversationComments, isConversation } from "../services/agent-conversations.js";
+import { findAdmittedWorkspaceResumeComment, findManagerWorkspaceRecovery } from "../services/recovery/workspace-resume.js";
 import { issueRecoveryActionReadModel } from "../services/issue-recovery-actions.js";
 import { getExecutionBlocker } from "../services/execution-blocker.js";
 import { EXECUTION_RECONCILIATION_CAUSES, requiresExecutionReconciliation } from "@soma-adp/shared";
@@ -19091,6 +19092,20 @@ export function issueRoutes(
           }
         }
       }
+      const workspaceResumeScope = effectiveResumeRequested && actor.actorType === "agent" &&
+        actor.agentId && issue.parentId && issue.executionWorkspacePreference === "reuse_existing"
+        ? { companyId: issue.companyId, issueId: issue.id, managerId: actor.agentId, managerRunId: actor.runId ?? null }
+        : null;
+      const workspaceRecovery = workspaceResumeScope
+        ? await findManagerWorkspaceRecovery(db, workspaceResumeScope)
+        : null;
+      if (workspaceResumeScope && !workspaceRecovery) {
+        const priorComment = await findAdmittedWorkspaceResumeComment(db, workspaceResumeScope, req.body.body);
+        if (priorComment) {
+          res.status(201).json(priorComment);
+          return;
+        }
+      }
       // Reopen the closed isolated workspace only after every access, resume-intent,
       // blocker, and run-cap gate passes. A rejected comment must not rebuild and
       // republish the workspace as active, because the issue stays terminal and the
@@ -19152,7 +19167,7 @@ export function issueRoutes(
         shouldResumeInProgressScheduledRetry = cancelledScheduledRetryRunId !== null;
       }
       if (
-        effectiveMoveToTodoRequested &&
+        !workspaceRecovery && effectiveMoveToTodoRequested &&
         (isClosed ||
           (isBlocked && !hasUnresolvedFirstClassBlockers) ||
           shouldResumeInProgressScheduledRetry)
@@ -19625,7 +19640,8 @@ export function issueRoutes(
         currentIssue.assigneeAgentId,
       );
 
-      await revalidateActiveSourceRecoveryAfterCommittedWrite({
+      // The queue settles this incident only when it records a successor.
+      if (!workspaceRecovery) await revalidateActiveSourceRecoveryAfterCommittedWrite({
         issue: currentIssue,
         trigger: "comment",
         actor,
@@ -19756,11 +19772,17 @@ export function issueRoutes(
         });
         if (assigneeId && !parkedForManagerReview && wakeIssueSnapshot.status !== "failed" &&
           !goalCommentSteered && shouldWakeAssigneeForComment) {
-          if (reopened) {
+          if (reopened || workspaceRecovery) {
             addWakeup(assigneeId, {
               source: "automation",
               triggerDetail: "system",
               reason: "issue_reopened_via_comment",
+              ...(workspaceRecovery && workspaceResumeScope?.managerRunId ? {
+                managerWorkspaceResume: {
+                  ...workspaceResumeScope, managerRunId: workspaceResumeScope.managerRunId, actionId: workspaceRecovery.actionId,
+                  failedRunId: workspaceRecovery.failedRunId,
+                },
+              } : {}),
               payload: {
                 issueId: currentIssue.id,
                 commentId: comment.id,

@@ -2603,7 +2603,7 @@ export function recoveryService(
                           ?.reason ===
                         "git_worktree_base_materialization_failed"
                       ? "Board operator: repair the project workspace repository URL or clone access, or configure a local checkout cwd, then explicitly retry or reassign."
-                      : "Board operator: repair the source task workspace link, project workspace cwd, or git checkout, then explicitly retry or reassign."
+                      : "Board operator: repair the source task workspace link, project workspace cwd, or git checkout. After repair, the accountable Manager can continue an eligible direct child with a scoped resume comment. Exact failed-run Retry remains a Board action."
                   : recoveryCause === "configuration_incomplete"
                     ? readConfigurationIncompletePayload(input.latestRun)?.reason === "workspace_base_ref_unresolved"
                       ? "Check the starting branch and repository access, then repair the task’s branch and retry the original assignee."

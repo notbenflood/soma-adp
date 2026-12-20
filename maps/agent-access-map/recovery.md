@@ -80,6 +80,20 @@ Review: `operation-reviewed`.
 
 Supported restoration and automatic attempts retain source/owner/attempt authority.
 
+### `resume-direct-child-after-workspace-validation`
+
+API: `present` — POST /api/issues/{id}/comments with body and resume enabled.
+
+Agent access: `available` — the assigned parent Manager's authenticated task run, with ordinary child comment and resume access.
+
+Policy: A direct child on the retained local task-session binding can continue after the original assignee's pre-launch Git workspace validation failure. The existing pause, dependency and queue gates apply. Explicit workspace strategy remains authoritative. The incident is resolved in the transaction that records the successor. Exact failed-run Retry requires Board authority.
+
+Evidence: `source-only` — [scope and replay checks](../../server/src/services/recovery/workspace-resume.ts), [native API fixture](../../server/src/__tests__/manager-workspace-recovery.test.ts).
+
+Verification: `not-run` — live Manager admission, actual adapter startup and same-child work evidence.
+
+Gaps: The fixture provider is scripted.
+
 ### `observe-automatic-attempt`
 
 API: `present` — GET /api/issues/{id}/recovery-actions; GET /api/issues/{id}; GET /api/heartbeat-runs/{runId}. Automatic recovery has no generic agent-enqueue endpoint.
