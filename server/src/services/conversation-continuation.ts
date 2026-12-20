@@ -173,7 +173,8 @@ export async function getConversationOwnershipBlocker(db: Db, companyId: string,
     const pidStatus = probeProcess(run.processPid);
     let pidAlive = pidStatus !== "absent";
     let replacementBirth: string | null = null;
-    if (pidStatus === "present" && run.processStartedAt) {
+    // Birth can identify a recycled PID even when signal zero is denied.
+    if (pidAlive && run.processStartedAt) {
       const observed = await readProcessStartedAt(run.processPid!).catch(() => null);
       if (observed && new Date(observed).getTime() !== run.processStartedAt.getTime()) {
         pidAlive = false;
@@ -182,7 +183,8 @@ export async function getConversationOwnershipBlocker(db: Db, companyId: string,
     }
     const groupStatus = probeProcess(run.processGroupId === null ? null : -run.processGroupId);
     const groupAlive = groupStatus !== "absent" &&
-      !(groupStatus === "present" && replacementBirth && !leaseHeld && await isRecycledLocalGroup(db, run, replacementBirth));
+      !(groupStatus === "present" && pidStatus === "present" && replacementBirth &&
+        !leaseHeld && await isRecycledLocalGroup(db, run, replacementBirth));
     if (pidAlive || groupAlive || leaseHeld) {
       return {
         runId: run.id,
