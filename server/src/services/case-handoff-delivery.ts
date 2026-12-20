@@ -112,7 +112,7 @@ export function caseHandoffDeliveryService(db: Db, options: { heartbeat: Heartbe
       payload: { issueId: row.issueId, mutation: "case_handoff", caseId: row.caseId, handoffId: row.id, commentId: row.commentId },
       contextSnapshot: { issueId: row.issueId, taskKey: row.issueId, caseId: row.caseId, caseHandoffId: row.id,
         wakeCommentId: row.commentId, responsibleUserId: row.responsibleUserId, source: "case_handoff" },
-      issueStateGuard: { statuses: ["up_next"], assigneeAgentId: row.toAgentId, statusVersion: row.appliedIssueStatusVersion },
+      issueStateGuard: { statuses: ["up_next", "in_progress"], assigneeAgentId: row.toAgentId, statusVersion: row.appliedIssueStatusVersion },
       durableCaseHandoffRequest: { handoffId: row.id, wakeupRequestId: row.wakeupRequestId, issueId: row.issueId,
         expectedIssueStatusVersion: row.appliedIssueStatusVersion },
     });

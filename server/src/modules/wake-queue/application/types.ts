@@ -76,6 +76,7 @@ export type IssueReopenedEffect = {
   issueId: string;
   identifier: string;
   reopenedFrom: string;
+  status: string;
 };
 
 /** Explicit post-commit work a caller applies only after the release transaction commits. */

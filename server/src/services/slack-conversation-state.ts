@@ -1,3 +1,4 @@
+import { taskResumeStatus } from "./task-start-history.js";
 import { chatConversations, issues, type Db } from "@soma-adp/db";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -45,7 +46,7 @@ export function nonIdleSlackIssueCondition() {
 export async function resumeExternalConversation(tx: Db, companyId: string, issueId: string) {
   // Only the verified idle convention may leave Ready for Review automatically.
   // A real decision or delivery problem keeps the existing review semantics.
-  await tx.update(issues).set({ status: "up_next", updatedAt: new Date() })
+  await tx.update(issues).set({ status: taskResumeStatus(), updatedAt: new Date() })
     .where(and(eq(issues.companyId, companyId), eq(issues.id, issueId),
       sql`${externalConversationStateSql()} = 'waiting'`));
   await tx.update(chatConversations).set({ state: "active", updatedAt: new Date() })

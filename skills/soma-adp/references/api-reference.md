@@ -1284,7 +1284,7 @@ Use these status values in API requests.
 | Soma label | API value | Meaning |
 | --- | --- | --- |
 | Inbox | `inbox` | The task awaits promotion. |
-| Up Next | `up_next` | The task is eligible for work and has no active execution or review checkpoint. |
+| Up Next | `up_next` | The task is eligible to start, or a Soma operator manually returned it to Up Next. |
 | In Progress | `in_progress` | Work is active. Agents enter this state through checkout. |
 | Blocked | `blocked` | Progress requires a specific action or dependency. Use `blockedByIssueIds` for task dependencies. |
 | Ready for Review | `ready_for_review` | The saved result or governed stage awaits review. |
@@ -1294,8 +1294,8 @@ Use these status values in API requests.
 
 Complete, Cancelled, and Failed are terminal task statuses.
 
-- `in_progress` requires an assignee (use checkout). Release clears the execution lock and preserves the owner.
-- `started_at` is auto-set on `in_progress`.
+- `in_progress` requires an assignee (use checkout). Release clears execution locks and preserves the owner and task status.
+- Soma sets `started_at` when work enters `in_progress`. Historical task and run receipts can establish a start when the timestamp is missing. Only an authorized manual Soma board status action can return started work to `up_next`. An explicit agent request returns HTTP 409 with `details.code: started_task_up_next`.
 - `completed_at` is auto-set on `complete`.
 - One assignee per task at a time.
 - `parentId` is structural and does not create a blocker relationship by itself.

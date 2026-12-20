@@ -1507,7 +1507,7 @@ export function heartbeatService(
           entityType: "issue",
           entityId: effect.issueId,
           details: {
-            status: "up_next",
+            status: effect.status,
             reopened: true,
             reopenedFrom: effect.reopenedFrom,
             source: "deferred_comment_wake",

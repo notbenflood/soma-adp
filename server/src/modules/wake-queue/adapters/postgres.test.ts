@@ -907,7 +907,7 @@ describeEmbeddedPostgres("wake-queue postgres adapter", () => {
     expect(issueRow?.executionState).toEqual({ phase: "running" });
   });
 
-  it("reopens an issue for the company that owns it, and clears the execution state", async () => {
+  it("resumes previously started work for its company and clears the execution state", async () => {
     const companyId = await seedCompany();
     const agentId = await seedAgent({ companyId });
     const issueId = await seedIssue({ companyId, assigneeAgentId: agentId, status: "blocked" });
@@ -922,11 +922,11 @@ describeEmbeddedPostgres("wake-queue postgres adapter", () => {
       captured.reopened = await ports.transaction.reopenIssue({ companyId, issueId, runId });
       return { outcome: { kind: "released" as const }, postCommitEffects: [] };
     });
-    expect(captured.reopened?.status).toBe("up_next");
+    expect(captured.reopened?.status).toBe("in_progress");
     expect(captured.reopened?.executionState).toBeNull();
 
     const issueRow = (await db.select().from(issues).where(eq(issues.id, issueId)))[0];
-    expect(issueRow?.status).toBe("up_next");
+    expect(issueRow?.status).toBe("in_progress");
     expect(issueRow?.executionState).toBeNull();
   });
 

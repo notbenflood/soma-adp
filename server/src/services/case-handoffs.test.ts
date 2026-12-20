@@ -601,7 +601,7 @@ describe("durable case handoffs", () => {
     at = new Date(at.getTime() + 60_000);
     const restarted = queue(() => at); await restarted.worker.sweepPending();
     expect(restarted.wakeup).toHaveBeenCalledTimes(1);
-    expect((await db.select().from(issues).where(eq(issues.id, first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "up_next", executionRunId: null, checkoutRunId: null });
+    expect((await db.select().from(issues).where(eq(issues.id, first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "in_progress", executionRunId: null, checkoutRunId: null });
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, next.handoffId)))[0]!.state).toBe("delivered");
   });
 
@@ -893,7 +893,7 @@ describe("durable case handoffs", () => {
     await queue(() => at).worker.sweepPending();
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, next.handoffId)))[0]!.state).toBe("delivered");
     expect((await db.select().from(issues).where(eq(issues.id, first.taskId)))[0])
-      .toMatchObject({ id: first.taskId, status: "up_next", assigneeAgentId: f.triage });
+      .toMatchObject({ id: first.taskId, status: "in_progress", assigneeAgentId: f.triage });
     expect((await db.select().from(cases).where(eq(cases.id, first.caseId)))[0]!.phase).toBe("implementation");
   });
 
@@ -946,7 +946,7 @@ describe("durable case handoffs", () => {
     });
     await f.release(); await f.sweep();
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.receipt.handoffId)))[0]!.state).toBe("delivered");
-    expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "up_next" });
+    expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "in_progress" });
   });
 
   it("does not drop an external authorizer's current permission ceiling", async () => {
@@ -989,7 +989,7 @@ describe("durable case handoffs", () => {
       expect(stored!.actorContext).not.toHaveProperty("stackRole");
       await f.release(); await f.sweep();
       expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.receipt.handoffId)))[0]!.state).toBe("delivered");
-      expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "up_next" });
+      expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0]).toMatchObject({ assigneeAgentId: f.triage, status: "in_progress" });
       expect(f.requests).toEqual([{ path: "/v1/tenant/portfolio", userId: f.userId, stackId: f.stackId, authenticated: true }]);
     } finally { await f.close(); }
   });
@@ -1077,11 +1077,11 @@ describe("durable case handoffs", () => {
     await expect(f.service.authorizePendingDispatch(f.receipt.handoffId)).resolves.toBeUndefined();
     await f.sweep();
     expect(f.q.wakeup).toHaveBeenLastCalledWith(f.triage, expect.objectContaining({
-      issueStateGuard: expect.objectContaining({ assigneeAgentId: f.triage, statuses: ["up_next"] }),
+      issueStateGuard: expect.objectContaining({ assigneeAgentId: f.triage, statuses: ["up_next", "in_progress"] }),
     }));
     expect((await db.select().from(caseHandoffs).where(eq(caseHandoffs.id, f.receipt.handoffId)))[0]!.state).toBe("delivered");
     expect((await db.select().from(issues).where(eq(issues.id, f.first.taskId)))[0])
-      .toMatchObject({ id: f.first.taskId, assigneeAgentId: f.triage, status: "up_next" });
+      .toMatchObject({ id: f.first.taskId, assigneeAgentId: f.triage, status: "in_progress" });
   });
 
   it("omits server-only actor provenance from REST history, retry, cancel, and execution context", async () => {

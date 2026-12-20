@@ -119,6 +119,8 @@ describe("reconstruction after confirmed native workspace loss", () => {
       runId: f.runId, canReconstructWorkspace: true, workspaceRecoveryStatusVersion: current.statusVersion,
     });
     await request(app()).post(`/api/issues/${f.issueId}/recovery-actions/reconstruct-workspace`).send(f.body).expect(202);
+    const [resumed] = await db.select({ status: issues.status }).from(issues).where(eq(issues.id, f.issueId));
+    expect(resumed?.status).toBe("in_progress");
     const [action] = await db.select().from(issueRecoveryActions).where(eq(issueRecoveryActions.id, f.actionId));
     expect(action.evidence.executionReconciliation).toMatchObject({ workspaceReconstruction: {
       interveningExecutions: [{ runId: later.runId, recoveryActionId: later.actionId, evidenceSha256: expect.stringMatching(/^[a-f0-9]{64}$/) }],
