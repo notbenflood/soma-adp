@@ -754,7 +754,7 @@ Allowed transitions:
 Side effects:
 
 - entering `in_progress` sets `started_at` if null
-- only an authorized manual Soma board status change can return a started task to Up Next (`up_next`). Task history and successful or started runs preserve this rule for legacy rows with a missing `started_at`. Releasing a checkout keeps the task status.
+- only an authorized manual Soma board status change can return a started task to Up Next (`up_next`). Task history and successful or started runs preserve this rule for legacy rows with a missing `started_at`. Releasing a checkout keeps the task status. A Blocked task with an unresolved dependency stays Blocked while that prerequisite runs. The dependency becomes ready through the existing result and workspace-finalization checks.
 - entering `done` sets `completed_at`
 - entering `cancelled` sets `cancelled_at`
 

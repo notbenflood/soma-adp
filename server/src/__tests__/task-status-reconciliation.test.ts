@@ -6,7 +6,7 @@ import {randomUUID} from "node:crypto";
 import {afterAll,beforeAll,expect,it} from "vitest";
 import {eq, sql} from "drizzle-orm";
 import {authUsers,companyMemberships,companies,agents,issues,heartbeatRuns,issueThreadInteractions,issueRecoveryActions,issueRelations,approvals,issueApprovals,activityLog,caseHandoffs,cases,createDb} from "@soma-adp/db";
-import {reconcileTaskStatus,reconciledTaskStatus,isTaskGoalComplete,assertNoUnfinishedDescendants,assertTaskCompletionAllowed} from "../services/task-status-reconciliation.js";
+import {reconcileTaskStatus,reconciledTaskStatus,isTaskGoalComplete,assertNoUnfinishedDescendants,assertTaskCompletionAllowed,TASK_RESULT_READY_ACTION} from "../services/task-status-reconciliation.js";
 import {issueThreadInteractionService} from "../services/issue-thread-interactions.js";
 import {issueService} from "../services/issues.js";
 import {startEmbeddedPostgresTestDatabase} from "./helpers/embedded-postgres.js";
@@ -66,6 +66,68 @@ it("keeps a started task blocked until its prerequisite completes", async () => 
   await db.update(issues).set({ status: "complete" }).where(eq(issues.id, blocker));
   await reconcileTaskStatus(db, companyId, id);
   expect(await status(id)).toBe("in_progress");
+});
+
+it("keeps a legacy blocked parent waiting for a running linked child result", async () => {
+  const parent = await reviewTask("blocked");
+  const child = await task("in_progress", parent);
+  const runId = randomUUID();
+  const unblockDescriptor = { owner: { agentId }, action: "Submit the verified child result for review." };
+  await db.update(issues).set({ unblockDescriptor }).where(eq(issues.id, parent));
+  await db.insert(activityLog).values({
+    companyId, actorType: "system", actorId: "task_status_reconciliation",
+    entityType: "issue", entityId: parent, action: "issue.updated",
+    details: { status: "blocked", previousStatus: "in_progress" },
+  });
+  await db.insert(issueRelations).values({ companyId, issueId: child, relatedIssueId: parent, type: "blocks" });
+  await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, issueId: child, status: "running" });
+  const original = await row(parent);
+  expect(original.startedAt).toBeNull();
+
+  await reconcileTaskStatus(db, companyId, child);
+  expect(await row(parent)).toMatchObject({
+    status: "blocked", statusVersion: original.statusVersion, startedAt: null, unblockDescriptor,
+  });
+
+  await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() }).where(eq(heartbeatRuns.id, runId));
+  await reconcileTaskStatus(db, companyId, child);
+  expect(await status(parent)).toBe("blocked");
+
+  const [review] = await db.update(issues).set({ status: "ready_for_review" }).where(eq(issues.id, child)).returning();
+  await reconcileTaskStatus(db, companyId, child);
+  const svc = issueService(db);
+  expect(await svc.getDependencyReadiness(parent)).toMatchObject({ unresolvedBlockerIssueIds: [child] });
+  expect(await status(parent)).toBe("blocked");
+
+  await db.insert(activityLog).values({
+    companyId, actorType: "agent", actorId: agentId, runId, entityType: "issue", entityId: child,
+    action: TASK_RESULT_READY_ACTION, details: { statusVersion: review.statusVersion },
+  });
+  expect(await svc.getDependencyReadiness(parent)).toMatchObject({ isDependencyReady: true });
+  await reconcileTaskStatus(db, companyId, child);
+  expect(await status(parent)).toBe("in_progress");
+  expect(await status(child)).toBe("ready_for_review");
+});
+
+it("keeps the parent's current result checkpoint across run settlement and unrelated child work", async () => {
+  const parent = await reviewTask();
+  const child = await task("in_progress", parent);
+  const runId = randomUUID();
+  await db.insert(heartbeatRuns).values([
+    { id: runId, companyId, agentId, issueId: parent, status: "running" },
+    { companyId, agentId, issueId: child, status: "running" },
+  ]);
+  const { statusVersion } = await row(parent);
+  await db.insert(activityLog).values({
+    companyId, actorType: "agent", actorId: agentId, runId, entityType: "issue", entityId: parent,
+    action: TASK_RESULT_READY_ACTION, details: { statusVersion },
+  });
+
+  await reconcileTaskStatus(db, companyId, parent);
+  expect(await row(parent)).toMatchObject({ status: "ready_for_review", statusVersion });
+  await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() }).where(eq(heartbeatRuns.id, runId));
+  await reconcileTaskStatus(db, companyId, parent);
+  expect(await row(parent)).toMatchObject({ status: "ready_for_review", statusVersion });
 });
 
 it("leaves a pre-execution cancellation and a different company's history eligible for Up Next", async () => {

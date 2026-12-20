@@ -128,6 +128,13 @@ export async function reconcileTaskStatus(db: Db, companyId: string, issueId: st
       if (handoff) return;
       // Legacy internal-review rows already in review keep the status the review-path recovery keys on.
       if (issue.status === "ready_for_review" && hasPendingAgentReview(issue.executionState)) return;
+      if (issue.status === "blocked") {
+        // A running prerequisite is progress on the blocker, not on this task.
+        // Use the same result and workspace gates as dependency wake admission.
+        const { issueService } = await import("./issues.js");
+        const readiness = (await issueService(db).listDependencyReadiness(companyId, [id], tx)).get(id);
+        if (readiness && !readiness.isDependencyReady) return;
+      }
       const [evidence] = await tx.execute<{ active: boolean; human_input: boolean; ready: boolean; result_ready: boolean; external_wait: boolean }>(sql`with recursive tree as (
         select id, array[id] as visited from issues where id=${id} and company_id=${companyId}
         union all select i.id, t.visited || i.id from issues i join tree t on i.parent_id=t.id
@@ -161,11 +168,6 @@ export async function reconcileTaskStatus(db: Db, companyId: string, issueId: st
         humanInput:evidence?.human_input===true, externalWait:issue.originKind === "chat_channel" && !issue.conversationAgentId && !["pending","changes_requested"].includes(reviewState?.status ?? "") && evidence?.external_wait===true, ready:evidence?.result_ready===true || evidence?.ready===true || hasScheduledIssueMonitorPath(issue, Date.now()) || Boolean(issue.conversationAgentId && issue.conversationUserId && issue.conversationState === "waiting") || (reviewState?.status === "pending" && reviewState.currentParticipant?.type === "user"), agentReview:hasPendingAgentReview(issue.executionState)};
       let next = reconciledTaskStatus(projection);
       if (next === "up_next" && next !== issue.status && await taskHasStarted(tx, issue)) {
-        if (issue.status === "blocked") {
-          const { issueService } = await import("./issues.js");
-          const readiness = await issueService(db).getDependencyReadiness(id, tx);
-          if (readiness.unresolvedBlockerCount > 0) return;
-        }
         next = reconciledTaskStatus({ ...projection, started: true });
       }
       if (next === issue.status) return;
