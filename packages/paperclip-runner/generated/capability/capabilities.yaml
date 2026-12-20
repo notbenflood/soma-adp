@@ -29,36 +29,36 @@
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:24",
+      "id": "skill:skills/soma-adp/SKILL.md:25",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md#L24:deliver-and-finish",
+      "sourceAnchor": "skills/soma-adp/SKILL.md#L25:deliver-and-finish",
       "heading": "Deliver and finish",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:31",
+      "id": "skill:skills/soma-adp/SKILL.md:32",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md#L31:author-a-shared-skill",
+      "sourceAnchor": "skills/soma-adp/SKILL.md#L32:author-a-shared-skill",
       "heading": "Author a shared skill",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "scoped_discovery",
       "expectedMockState": "operation_result"
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:35",
+      "id": "skill:skills/soma-adp/SKILL.md:36",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md#L35:use-the-available-actions",
+      "sourceAnchor": "skills/soma-adp/SKILL.md#L36:use-the-available-actions",
       "heading": "Use the available actions",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",
       "expectedMockState": "runtime_decision_record"
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:49",
+      "id": "skill:skills/soma-adp/SKILL.md:50",
       "kind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md#L49:workflow-references",
+      "sourceAnchor": "skills/soma-adp/SKILL.md#L50:workflow-references",
       "heading": "Workflow references",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_reconciliation",

@@ -6,6 +6,7 @@ import type { RunnerGoalPendingAction, RunnerGoalSnapshot } from "@soma-adp/shar
 import { hasPendingAgentReview, parseIssueExecutionState } from "./issue-execution-policy.js";
 import { logActivity, publishActivity, type ActivityPublication } from "./activity-log.js";
 import { activeIssueInteractionCondition } from "./issue-question-context.js";
+import { taskHasStarted } from "./task-start-history.js";
 import { managerTaskCorrectionWake } from "./manager-task-wake.js";
 
 /** Legacy review remains passive at the status revision that retired its card. */
@@ -63,7 +64,7 @@ export function taskResultAvailableCondition(
 
 /** Status describes work/attention, never grants dispatch or cancels a process. */
 export function reconciledTaskStatus(input: {
-  status: string; humanInput: boolean; active: boolean; agentReview: boolean; ready?: boolean; externalWait?: boolean;
+  status: string; humanInput: boolean; active: boolean; agentReview: boolean; ready?: boolean; externalWait?: boolean; started?: boolean;
 }) {
   if (["inbox", "complete", "cancelled", "failed"].includes(input.status)) return input.status;
   if (input.active) return "in_progress";
@@ -71,6 +72,11 @@ export function reconciledTaskStatus(input: {
   if (input.ready && !input.agentReview) return "ready_for_review";
   // Provider publication owns idle chat status, never an explicit agent review.
   if (input.externalWait && !input.agentReview && ["in_progress", "ready_for_review"].includes(input.status)) return input.status;
+  if (input.status === "in_progress") return "in_progress";
+  // An explicit board reset can leave a previously started task in Up Next.
+  if (input.status !== "up_next" && input.started) {
+    return input.status === "ready_for_review" && !input.agentReview ? "ready_for_review" : "in_progress";
+  }
   return "up_next";
 }
 
@@ -122,6 +128,13 @@ export async function reconcileTaskStatus(db: Db, companyId: string, issueId: st
       if (handoff) return;
       // Legacy internal-review rows already in review keep the status the review-path recovery keys on.
       if (issue.status === "ready_for_review" && hasPendingAgentReview(issue.executionState)) return;
+      if (issue.status === "blocked") {
+        // A running prerequisite is progress on the blocker, not on this task.
+        // Use the same result and workspace gates as dependency wake admission.
+        const { issueService } = await import("./issues.js");
+        const readiness = (await issueService(db).listDependencyReadiness(companyId, [id], tx)).get(id);
+        if (readiness && !readiness.isDependencyReady) return;
+      }
       const [evidence] = await tx.execute<{ active: boolean; human_input: boolean; ready: boolean; result_ready: boolean; external_wait: boolean }>(sql`with recursive tree as (
         select id, array[id] as visited from issues where id=${id} and company_id=${companyId}
         union all select i.id, t.visited || i.id from issues i join tree t on i.parent_id=t.id
@@ -151,10 +164,18 @@ export async function reconcileTaskStatus(db: Db, companyId: string, issueId: st
           and r.agent_id=${issue.assigneeAgentId} and r.status='succeeded' and r.scheduled_retry_at is null
           and (r.context_snapshot->>'source' like 'chat:%' or r.context_snapshot->>'externalChatContinuation'='true')) as external_wait`);
       const reviewState = parseIssueExecutionState(issue.executionState);
-      const next=reconciledTaskStatus({status:issue.status, active:evidence?.active===true && !evidence.result_ready,
-        humanInput:evidence?.human_input===true, externalWait:issue.originKind === "chat_channel" && !issue.conversationAgentId && !["pending","changes_requested"].includes(reviewState?.status ?? "") && evidence?.external_wait===true, ready:evidence?.result_ready===true || evidence?.ready===true || hasScheduledIssueMonitorPath(issue, Date.now()) || Boolean(issue.conversationAgentId && issue.conversationUserId && issue.conversationState === "waiting") || (reviewState?.status === "pending" && reviewState.currentParticipant?.type === "user"), agentReview:hasPendingAgentReview(issue.executionState)});
-      if(next===issue.status) return;
-      await tx.update(issues).set({status:next,updatedAt:new Date()}).where(eq(issues.id,id));
+      const projection = {status:issue.status, active:evidence?.active===true && !evidence.result_ready,
+        humanInput:evidence?.human_input===true, externalWait:issue.originKind === "chat_channel" && !issue.conversationAgentId && !["pending","changes_requested"].includes(reviewState?.status ?? "") && evidence?.external_wait===true, ready:evidence?.result_ready===true || evidence?.ready===true || hasScheduledIssueMonitorPath(issue, Date.now()) || Boolean(issue.conversationAgentId && issue.conversationUserId && issue.conversationState === "waiting") || (reviewState?.status === "pending" && reviewState.currentParticipant?.type === "user"), agentReview:hasPendingAgentReview(issue.executionState)};
+      let next = reconciledTaskStatus(projection);
+      if (next === "up_next" && next !== issue.status && await taskHasStarted(tx, issue)) {
+        next = reconciledTaskStatus({ ...projection, started: true });
+      }
+      if (next === issue.status) return;
+      const now = new Date();
+      await tx.update(issues).set({
+        status: next, updatedAt: now,
+        ...(!issue.startedAt && (next === "in_progress" || issue.status === "in_progress") ? { startedAt: now } : {}),
+      }).where(and(eq(issues.companyId, companyId), eq(issues.id, id)));
       await logActivity(tx as unknown as Db,{companyId,actorType:"system",actorId:"task_status_reconciliation",action:"issue.updated",entityType:"issue",entityId:id,
         details:{status:next,previousStatus:issue.status,source:"task_status_reconciliation"}},publications);
       changed = true;

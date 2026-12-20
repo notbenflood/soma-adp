@@ -267,7 +267,7 @@ export function caseHandoffService(db: Db) {
     if (issue.checkoutRunId && issue.checkoutRunId !== row.sourceRunId) throw conflict("A newer checkout owns this task");
     const workflowTransition = await applyCaseWorkflow(tx, row, publications);
     const updated = await issueService(tx).update(issue.id, { assigneeAgentId: row.toAgentId, assigneeUserId: null,
-      status: "up_next", executionRunId: null, checkoutRunId: null, executionAgentNameKey: null,
+      status: "up_next", upNextIntent: "automatic", executionRunId: null, checkoutRunId: null, executionAgentNameKey: null,
       companyGuard: row.companyId, caseHandoffId: row.id, actorAgentId: row.actorType === "agent" ? row.actorId : null,
       actorUserId: row.actorType === "user" ? row.actorId : null }, tx, publications, []);
     if (!updated) throw notFound("Task not found");

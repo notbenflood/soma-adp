@@ -10007,6 +10007,7 @@ export function issueRoutes(
 
           const issueUpdate = {
             ...updateFields,
+            ...(updateFields.status === "up_next" ? { upNextIntent: "automatic" as const } : {}),
             actorAgentId: actor.agentId ?? null,
             actorUserId: actor.actorType === "user" ? actor.actorId : null,
           };
@@ -10031,7 +10032,7 @@ export function issueRoutes(
 
         const recordedOutcome =
           outcome === "restored" &&
-          issue.status === "up_next" &&
+          ["up_next", "in_progress"].includes(issue.status) &&
           activeRecoveryAction.returnOwnerAgentId != null &&
           issue.assigneeAgentId === activeRecoveryAction.returnOwnerAgentId
             ? "handed_back"
@@ -13486,14 +13487,13 @@ export function issueRoutes(
       // transient failure must not fail the request, because the decision
       // cannot be retried once the issue has left `ready_for_review`, which would
       // permanently strand the resume signal. This mirrors the issue-update
-      // wake dispatch, and the issue lands durably in `up_next`/`complete` regardless.
+      // wake dispatch, and the issue's disposition is already durable.
       //
       // Reviewed and accepted as best-effort rather than transactional (PAP-16101):
       // `enqueueWakeup` writes a durable `agent_wakeup_requests` row, so the wake
       // is scheduler-driven the moment that insert lands, and the catch below only
-      // covers a transient insert failure. In that narrow window the issue is in
-      // `up_next` *still assigned* — an active status the normal liveness sweep picks
-      // up — so the worst case is a delayed resume, not the invisible
+      // covers a transient insert failure. In that narrow window the assigned
+      // issue is eligible for its normal liveness sweep, so the worst case is a delayed resume, not the invisible
       // `ready_for_review`-with-zero-paths zombie this contract exists to kill. Making
       // only this path transactional would also diverge from every other route's
       // post-commit dispatch. `wakeQueued` is returned so callers can see the
@@ -14850,6 +14850,9 @@ export function issueRoutes(
         (req.actor.source === "session" || req.actor.source === "local_implicit" || req.actor.source === "cloud_tenant");
       const issueUpdateData = {
         ...updateFields,
+        ...(req.body.status === "up_next"
+          ? { upNextIntent: req.actor.type === "board" && req.actor.source !== "mcp_oauth" ? "manual" as const : "explicit" as const }
+          : updateFields.status === "up_next" ? { upNextIntent: "automatic" as const } : {}),
         workspaceSelectionActor: req.actor,
         ...(archiveOnManualDone ? { archiveInCompletingUsersInbox: true } : {}),
         expectedExecutionPolicy,
@@ -15457,17 +15460,16 @@ export function issueRoutes(
         effectiveMoveToTodoRequested &&
         (isClosed || (isBlocked && !hasUnresolvedFirstClassBlockers)) &&
         previous.status !== undefined &&
-        issue.status === "up_next";
+        ["up_next", "in_progress", "ready_for_review"].includes(issue.status);
       const reopenFromStatus = reopened ? existing.status : null;
       const scheduledRetrySupersededByComment =
-        shouldResumeInProgressScheduledRetry &&
-        previous.status !== undefined &&
+        Boolean(cancelledScheduledRetryRunId) &&
         existing.status === "in_progress" &&
-        issue.status === "up_next";
+        ["up_next", "in_progress"].includes(issue.status);
       const statusChangedFromBlockedToTodo =
         existing.status === "blocked" &&
-        issue.status === "up_next" &&
-        (req.body.status !== undefined || reopened);
+        ["up_next", "in_progress"].includes(issue.status) &&
+        (req.body.status === "up_next" || reopened);
       const revalidatedRecoveryAction =
         await revalidateActiveSourceRecoveryAfterCommittedWrite({
           issue,
@@ -15505,6 +15507,7 @@ export function issueRoutes(
           entityId: issue.id,
           details: {
             ...updateFields,
+            ...(updateFields.status !== undefined ? { status: issue.status } : {}),
             identifier: issue.identifier,
             authorizationReason: issueMutationAuthorizationReason,
             changes: issueChanges,
@@ -19177,7 +19180,7 @@ export function issueRoutes(
           entityType: "issue",
           entityId: currentIssue.id,
           details: {
-            status: "up_next",
+            status: currentIssue.status,
             ...(reopened
               ? { reopened: true, reopenedFrom: reopenFromStatus }
               : {}),
@@ -19632,7 +19635,7 @@ export function issueRoutes(
         blockedToTodoRecovery:
           reopened &&
           reopenFromStatus === "blocked" &&
-          currentIssue.status === "up_next",
+          ["up_next", "in_progress"].includes(currentIssue.status),
       });
 
       // Merge all wakeups from this comment into one enqueue per agent to avoid duplicate runs.

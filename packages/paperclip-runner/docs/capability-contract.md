@@ -44,10 +44,10 @@ The skill/reference inventory and eval cases are the only normative behavior sou
 | skill:skills/soma-adp/SKILL.md:soma-actions:7 | optional_agent_tool | skills/soma-adp/SKILL.md:7 |
 | skill:skills/soma-adp/SKILL.md:start-or-resume:9 | optional_agent_tool | skills/soma-adp/SKILL.md:9 |
 | skill:skills/soma-adp/SKILL.md:plan-delegate-and-continue:16 | optional_agent_tool | skills/soma-adp/SKILL.md:16 |
-| skill:skills/soma-adp/SKILL.md:deliver-and-finish:24 | optional_agent_tool | skills/soma-adp/SKILL.md:24 |
-| skill:skills/soma-adp/SKILL.md:author-a-shared-skill:31 | optional_agent_tool | skills/soma-adp/SKILL.md:31 |
-| skill:skills/soma-adp/SKILL.md:use-the-available-actions:35 | optional_agent_tool | skills/soma-adp/SKILL.md:35 |
-| skill:skills/soma-adp/SKILL.md:workflow-references:49 | optional_agent_tool | skills/soma-adp/SKILL.md:49 |
+| skill:skills/soma-adp/SKILL.md:deliver-and-finish:25 | optional_agent_tool | skills/soma-adp/SKILL.md:25 |
+| skill:skills/soma-adp/SKILL.md:author-a-shared-skill:32 | optional_agent_tool | skills/soma-adp/SKILL.md:32 |
+| skill:skills/soma-adp/SKILL.md:use-the-available-actions:36 | optional_agent_tool | skills/soma-adp/SKILL.md:36 |
+| skill:skills/soma-adp/SKILL.md:workflow-references:50 | optional_agent_tool | skills/soma-adp/SKILL.md:50 |
 | skill:skills/soma-adp/references/api-reference.md:soma-api-reference:1 | optional_agent_tool | skills/soma-adp/references/api-reference.md:1 |
 | skill:skills/soma-adp/references/api-reference.md:response-schemas:9 | optional_agent_tool | skills/soma-adp/references/api-reference.md:9 |
 | skill:skills/soma-adp/references/api-reference.md:agent-record-get-api-agents-me-or-get-api-agents-agentid:11 | optional_agent_tool | skills/soma-adp/references/api-reference.md:11 |

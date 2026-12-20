@@ -99,7 +99,7 @@ const support = await getEmbeddedPostgresTestSupport();
     expect(await settle(f)).toBe(true);
     expect(await state(f)).toMatchObject({ status: "ready_for_review", externalConversationState: "waiting" });
     await db.transaction(tx => resumeExternalConversation(tx as unknown as typeof db, f.companyId, f.issueId));
-    expect(await state(f)).toMatchObject({ status: "up_next", externalConversationState: "active" });
+    expect(await state(f)).toMatchObject({ status: "in_progress", externalConversationState: "active" });
   });
 
   it("preserves waiting state in compact list responses used by the Inbox", async () => {
@@ -147,9 +147,8 @@ const support = await getEmbeddedPostgresTestSupport();
     const followup = await issueService(db).addComment(f.issueId, "what's your name?", { userId: "local-board" });
     expect((await state(f))?.externalConversationState).toBe("active");
     expect(await settle(f)).toBe(false);
-    expect((await state(f))?.status).toBe("up_next");
-    await issueService(db).checkout(f.issueId, f.agentId, ["up_next", "inbox", "blocked"], null);
     expect((await state(f))?.status).toBe("in_progress");
+    await issueService(db).checkout(f.issueId, f.agentId, ["in_progress"], null);
     const nextRun = randomUUID();
     await db.insert(chatMessageLinks).values({ companyId: f.companyId, endpointId: f.endpointId, conversationId: f.conversationId, commentId: followup.id, providerMessageId: followup.id, direction: "inbound" });
     await db.insert(heartbeatRuns).values({ id: nextRun, companyId: f.companyId, agentId: f.agentId, runtimeMode: "legacy", status: "succeeded", finishedAt: new Date(),

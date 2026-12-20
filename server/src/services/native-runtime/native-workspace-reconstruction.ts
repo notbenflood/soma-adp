@@ -1,3 +1,4 @@
+import { taskResumeStatus } from "../task-start-history.js";
 import { and, eq, gt, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { agentWakeupRequests, assets, environmentLeases, heartbeatRuns, issueAttachments, issueRecoveryActions, issues, nativeRunFinalizations, nativeRunResults, type Db } from "@soma-adp/db";
 import { reconstructWorkspaceSchema, type ExecutionReconciliation } from "@soma-adp/shared";
@@ -102,7 +103,7 @@ export async function validateNativeWorkspaceReconstruction(db: Db, input: {
   const decision = action.evidence.executionReconciliation as ExecutionReconciliation | undefined;
   if (decision?.workspaceReconstruction) {
     const reconstruction = decision.workspaceReconstruction;
-    if ((!input.successorRunId && issue.status !== "up_next") || decision.runId !== run.id || reconstruction.schema !== "paperclip.workspace-reconstruction.v1"
+    if ((!input.successorRunId && !["up_next", "in_progress"].includes(issue.status)) || decision.runId !== run.id || reconstruction.schema !== "paperclip.workspace-reconstruction.v1"
       || (input.successorRunId && (action.evidence.continuationRunId !== (input.continuationRootRunId ?? input.successorRunId) || action.evidence.continuationDelivery !== "delivered"))
       || reconstruction.leaseId !== lease.id || reconstruction.resultId !== result.id
       || reconstruction.descriptorSha256 !== reference.descriptorSha256 || !reconstruction.sources?.length
@@ -182,7 +183,7 @@ export async function reconstructNativeWorkspace(input: {
       evidence: sql`${issueRecoveryActions.evidence} || ${JSON.stringify({ workspaceReconstructionRequest: requestSha256 })}::jsonb`,
       wakePolicy: null, monitorPolicy: null,
     }).where(eq(issueRecoveryActions.id, source.action.id));
-    await tx.update(issues).set({ status: "up_next", unblockDescriptor: null, blockedTransitionAt: null,
+    await tx.update(issues).set({ status: taskResumeStatus(), unblockDescriptor: null, blockedTransitionAt: null,
       blockedOwnerNotifiedAt: null, updatedAt: now }).where(eq(issues.id, issue.id));
     const publication = await persistActivity(db, { companyId: input.companyId, actorType: "user", actorId: input.actorId,
       action: "issue.workspace_reconstruction_authorized", entityType: "issue", entityId: input.issueId, runId: request.runId,

@@ -1,3 +1,4 @@
+import { taskHasStarted } from "./task-start-history.js";
 import { retiredTaskReviewCondition, taskResultReadyCondition, taskResultAvailableCondition } from "./task-status-reconciliation.js";
 import { initializeIssueRolePin, settleIssueRolePin } from "./agent-roles.js";
 import { automaticTaskTitle } from "./issue-title.js";
@@ -10990,6 +10991,8 @@ export function issueService(db: Db) {
         workspaceSelectionActor?: AuthorizationActor;
         expectedExecutionPolicy?: typeof issues.$inferInsert.executionPolicy;
         expectedStatusVersion?: number;
+        /** Set by the server after identifying the status action and its authority. */
+        upNextIntent?: "manual" | "automatic" | "explicit";
       },
       dbOrTx: any = db,
       postCommitActivityPublications?: ActivityPublication[],
@@ -11039,6 +11042,7 @@ export function issueService(db: Db) {
         workspaceSelectionActor,
         expectedExecutionPolicy,
         expectedStatusVersion,
+        upNextIntent,
         ...issueData
       } = data;
       if (expectedStatusVersion !== undefined && (
@@ -11370,6 +11374,23 @@ export function issueService(db: Db) {
             throw unprocessable("expectedStatusVersion requires a status-only promotion from inbox to up_next");
           }
           Object.assign(patch, transition.patch);
+        }
+        const explicitUpNext = upNextIntent === "explicit" ||
+          (actorAgentId && upNextIntent === undefined && issueData.status === "up_next");
+        if ((patch.status === "up_next" || explicitUpNext) && upNextIntent !== "manual" &&
+            (explicitUpNext || receiptExisting.status !== "up_next") && await taskHasStarted(tx, receiptExisting)) {
+          if (explicitUpNext) {
+            throw conflict("Only an authorized manual status change can move a started task to Up Next.", {
+              code: "started_task_up_next",
+            });
+          }
+          // Keep the existing resume side effects, including releasing old
+          // execution locks. A continuation uses the started work lane.
+          patch.status = nextAssigneeAgentId || nextAssigneeUserId ? "in_progress" : "ready_for_review";
+          patch.startedAt = receiptExisting.startedAt ?? new Date();
+        }
+        if (patch.status === "in_progress" || (patch.status && receiptExisting.status === "in_progress")) {
+          patch.startedAt = receiptExisting.startedAt ?? patch.startedAt ?? new Date();
         }
         if (issueData.executionWorkspaceId !== undefined || issueData.projectWorkspaceId !== undefined ||
             issueData.executionWorkspacePreference !== undefined || issueData.executionWorkspaceSettings !== undefined) {
@@ -12374,13 +12395,10 @@ export function issueService(db: Db) {
           }
         }
 
-        const releaseStatus =
-          existing.status === "in_progress" ? "up_next" : existing.status;
         await notifyTerminalWorkspaceWork(tx, `issue:${id}`);
         const updated = await tx
           .update(issues)
           .set({
-            status: releaseStatus,
             checkoutRunId: null,
             executionRunId: null,
             executionAgentNameKey: null,

@@ -33556,7 +33556,9 @@ describeEmbeddedPostgres("chat channel control-plane integration", () => {
       expect(conversations).toHaveLength(1);
       const conversation = conversations[0]!;
       expect(conversation.state).toBe("active");
-      expect((await issueService(db).getById(conversation.issueId))?.status).toBe("up_next");
+      expect((await issueService(db).getById(conversation.issueId))?.status).toBe(
+        index === 0 ? "up_next" : "in_progress",
+      );
       if (issueId) expect(conversation.issueId).toBe(issueId);
       if (conversationId) expect(conversation.id).toBe(conversationId);
       issueId = conversation.issueId;

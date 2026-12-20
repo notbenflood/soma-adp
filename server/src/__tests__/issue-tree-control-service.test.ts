@@ -387,7 +387,7 @@ describeEmbeddedPostgres("issueTreeControlService", () => {
       .from(issues)
       .where(inArray(issues.id, [runningChildId, todoChildId, doneChildId]));
     expect(Object.fromEntries(afterRestore.map((issue) => [issue.id, issue.status]))).toMatchObject({
-      [runningChildId]: "up_next",
+      [runningChildId]: "in_progress",
       [todoChildId]: "blocked",
       [doneChildId]: "complete",
     });

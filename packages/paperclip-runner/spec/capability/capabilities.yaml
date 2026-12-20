@@ -62,9 +62,9 @@
       ]
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:deliver-and-finish:24",
+      "id": "skill:skills/soma-adp/SKILL.md:deliver-and-finish:25",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md:24",
+      "sourceAnchor": "skills/soma-adp/SKILL.md:25",
       "title": "Deliver and finish",
       "expectedSemantics": "Skill guidance headed “Deliver and finish”.",
       "primaryDisposition": "optional_agent_tool",
@@ -73,13 +73,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/SKILL.md:24"
+        "skill:skills/soma-adp/SKILL.md:25"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:author-a-shared-skill:31",
+      "id": "skill:skills/soma-adp/SKILL.md:author-a-shared-skill:32",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md:31",
+      "sourceAnchor": "skills/soma-adp/SKILL.md:32",
       "title": "Author a shared skill",
       "expectedSemantics": "Skill guidance headed “Author a shared skill”.",
       "primaryDisposition": "optional_agent_tool",
@@ -88,13 +88,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/SKILL.md:31"
+        "skill:skills/soma-adp/SKILL.md:32"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:use-the-available-actions:35",
+      "id": "skill:skills/soma-adp/SKILL.md:use-the-available-actions:36",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md:35",
+      "sourceAnchor": "skills/soma-adp/SKILL.md:36",
       "title": "Use the available actions",
       "expectedSemantics": "Skill guidance headed “Use the available actions”.",
       "primaryDisposition": "optional_agent_tool",
@@ -103,13 +103,13 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/SKILL.md:35"
+        "skill:skills/soma-adp/SKILL.md:36"
       ]
     },
     {
-      "id": "skill:skills/soma-adp/SKILL.md:workflow-references:49",
+      "id": "skill:skills/soma-adp/SKILL.md:workflow-references:50",
       "sourceKind": "skill_heading",
-      "sourceAnchor": "skills/soma-adp/SKILL.md:49",
+      "sourceAnchor": "skills/soma-adp/SKILL.md:50",
       "title": "Workflow references",
       "expectedSemantics": "Skill guidance headed “Workflow references”.",
       "primaryDisposition": "optional_agent_tool",
@@ -118,7 +118,7 @@
         "control_plane_invariant"
       ],
       "evidenceIds": [
-        "skill:skills/soma-adp/SKILL.md:49"
+        "skill:skills/soma-adp/SKILL.md:50"
       ]
     },
     {

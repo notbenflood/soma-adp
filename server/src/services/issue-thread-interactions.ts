@@ -2382,6 +2382,7 @@ export function issueThreadInteractionService(
           args.issue.id,
           {
             status: "up_next",
+            upNextIntent: "automatic",
             ...(acceptedPlanStartsExecution ? { workMode: "standard" } : {}),
             actorAgentId: args.actor.agentId ?? null,
             actorUserId: args.actor.userId ?? null,
@@ -2626,6 +2627,7 @@ export function issueThreadInteractionService(
           args.issue.id,
           {
             status: "up_next",
+            upNextIntent: "automatic",
             actorAgentId: args.actor.agentId ?? null,
             actorUserId: args.actor.userId ?? null,
           },

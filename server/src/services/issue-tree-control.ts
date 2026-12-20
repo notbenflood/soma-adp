@@ -1,3 +1,4 @@
+import { taskResumeStatus } from "./task-start-history.js";
 import { and, asc, eq, inArray, isNull, notInArray, or, sql, type SQLWrapper } from "drizzle-orm";
 import type { Db } from "@soma-adp/db";
 import {
@@ -437,7 +438,6 @@ function buildWarnings(input: {
 }
 
 function restoreStatusFromCancelSnapshot(status: IssueStatus): IssueStatus | null {
-  if (status === "in_progress") return "up_next";
   if (isTerminalIssue(status)) return null;
   return status;
 }
@@ -1042,7 +1042,7 @@ export function issueTreeControlService(db: Db) {
         const rows = await tx
           .update(issues)
           .set({
-            status,
+            status: status === "up_next" ? taskResumeStatus() : status,
             cancelledAt: null,
             completedAt: null,
             checkoutRunId: null,

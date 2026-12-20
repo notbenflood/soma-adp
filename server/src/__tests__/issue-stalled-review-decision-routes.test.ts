@@ -26,6 +26,7 @@ import { heartbeatService } from "../services/heartbeat.js";
 import { recoveryService } from "../services/recovery/service.js";
 import { errorHandler } from "../middleware/index.js";
 import { issueRoutes } from "../routes/issues.js";
+import { reconcileTaskStatus } from "../services/task-status-reconciliation.js";
 import { approvalRoutes } from "../routes/approvals.js";
 import {
   getEmbeddedPostgresTestSupport,
@@ -210,6 +211,52 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
     });
     return runId;
   }
+
+  it("rejects an agent reset of started work and preserves an explicit operator reset", async () => {
+    const company = await seedCompany("START");
+    const issueId = await seedReview({
+      companyId: company.companyId, assigneeAgentId: company.assigneeAgentId,
+      responsibleUserId: company.memberUserId, identifier: "START-1", status: "in_progress",
+    });
+    const runId = await seedRun(company.companyId, company.assigneeAgentId, issueId);
+    const denied = await request(app(agentActor(company.companyId, company.assigneeAgentId, runId)))
+      .patch(`/api/issues/${issueId}`).send({ status: "up_next" });
+    expect(denied.status, JSON.stringify(denied.body)).toBe(409);
+    expect(denied.body).toMatchObject({ details: { code: "started_task_up_next" } });
+    await db.update(heartbeatRuns).set({ status: "succeeded" }).where(eq(heartbeatRuns.id, runId));
+
+    const reset = await request(app(boardActor(company.companyId, company.memberUserId)))
+      .patch(`/api/issues/${issueId}`).send({ status: "up_next" });
+    expect(reset.status, JSON.stringify(reset.body)).toBe(200);
+    expect(reset.body.status).toBe("up_next");
+    await reconcileTaskStatus(db, company.companyId, issueId);
+    expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]?.status).toBe("up_next");
+  });
+
+  it("lets the operator set Ready for Review with open planned work and creates no result", async () => {
+    const company = await seedCompany("OPR");
+    const issueId = await seedReview({
+      companyId: company.companyId, assigneeAgentId: company.assigneeAgentId,
+      responsibleUserId: company.memberUserId, identifier: "OPR-1", status: "in_progress",
+    });
+    await db.insert(issues).values({
+      companyId: company.companyId, parentId: issueId, title: "Parked child", status: "up_next",
+    });
+    const runId = await seedRun(company.companyId, company.assigneeAgentId, issueId);
+    const denied = await request(app(agentActor(company.companyId, company.assigneeAgentId, runId)))
+      .patch(`/api/issues/${issueId}`).send({ status: "ready_for_review" });
+    expect(denied.status, JSON.stringify(denied.body)).toBe(409);
+    expect(denied.body.error).toMatch(/planned child work/);
+    await db.update(heartbeatRuns).set({ status: "succeeded" }).where(eq(heartbeatRuns.id, runId));
+
+    const review = await request(app(boardActor(company.companyId, company.memberUserId)))
+      .patch(`/api/issues/${issueId}`).send({ status: "ready_for_review" });
+    expect(review.status, JSON.stringify(review.body)).toBe(200);
+    await reconcileTaskStatus(db, company.companyId, issueId);
+    expect((await db.select().from(issues).where(eq(issues.id, issueId)))[0]?.status).toBe("ready_for_review");
+    expect((await db.select().from(activityLog).where(eq(activityLog.entityId, issueId)))
+      .some(event => event.action === "issue.result_ready")).toBe(false);
+  });
 
   it("lists pending connector requests and excludes retired completion cards", async () => {
     const company = await seedCompany("APR");
@@ -413,7 +460,7 @@ describeEmbeddedPostgres("stalled review decision routes", () => {
       await heartbeatService(db).waitForRunExecutionDrain(replyRun.id);
     }, { timeout: 10000 });
     const task = () => db.select().from(issues).where(eq(issues.id, issueId));
-    expect((await task())[0]).toMatchObject({ status: "up_next", assigneeAgentId: company.assigneeAgentId });
+    expect((await task())[0]).toMatchObject({ status: "in_progress", assigneeAgentId: company.assigneeAgentId });
     expect(await db.select().from(issueInboxArchives).where(eq(issueInboxArchives.issueId, issueId))).toHaveLength(0);
     await request(user).post(`${route}/inbox-archive`).send({}).expect(200);
     expect((await task())[0].status).toBe("complete");

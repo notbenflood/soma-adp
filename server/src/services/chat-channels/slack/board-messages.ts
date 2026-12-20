@@ -69,8 +69,10 @@ export function createSlackBoardMessages(db: Db, options: BoardMessageOptions) {
             await assertSlackBoardWorkAllowed(tx as unknown as Db, current);
             if (action.result?.resumeApplied !== true) {
               if (["complete", "blocked"].includes(current.status)) {
-                await issueService(tx as unknown as Db).update(current.id, { status: "up_next", actorUserId: userId });
-                await logActivity(tx as unknown as Db, { companyId: current.companyId, actorType: "user", actorId: userId, action: "issue.updated", entityType: "issue", entityId: current.id, details: { status: "up_next", source: "slack_board_message" } });
+                const resumed = await issueService(tx as unknown as Db).updateForCompany(current.id, current.companyId, { status: "up_next", actorUserId: userId });
+                if (resumed) {
+                  await logActivity(tx as unknown as Db, { companyId: current.companyId, actorType: "user", actorId: userId, action: "issue.updated", entityType: "issue", entityId: current.id, details: { status: resumed.status, source: "slack_board_message" } });
+                }
               }
               await notifyChatActionWork(tx, "slack_board_message");
               await tx.update(chatActions).set({ result: { resumeApplied: true }, updatedAt: new Date() }).where(eq(chatActions.id, action.id));
