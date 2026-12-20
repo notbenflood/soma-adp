@@ -1,3 +1,5 @@
+import { findManagerWorkspaceRecovery, WORKSPACE_RESUME_ADMITTED } from "../recovery/workspace-resume.js";
+import { issueRecoveryActionService } from "../issue-recovery-actions.js";
 import { lockInitialGoalWakeClaim } from "../runner-goals.js";
 import { applicableCaseHandoff } from "../../agent-run-cancellation.js";
 import { resolveChildRunParent } from "../recovery/child-run-handback.js";
@@ -172,7 +174,7 @@ import type { createHeartbeatRunPreparation } from "./run-preparation.js";
 import type { HeartbeatRetryDependencies } from "./retries.js";
 import type { HeartbeatRecoveryDependencies, createHeartbeatRecovery } from "./recovery.js";
 import type { issueService } from "../issues.js";
-import type { issueTreeControlService } from "../issue-tree-control.js";
+import { issueTreeControlService } from "../issue-tree-control.js";
 import type { budgetService } from "../budgets.js";
 import type { instanceSettingsService } from "../instance-settings.js";
 import type { createRunDispatch } from "../../modules/run-dispatch/index.js";
@@ -3284,6 +3286,22 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
             return { kind: "skipped" as const };
           }
 
+          const workspaceResume = opts.managerWorkspaceResume;
+          if (workspaceResume) {
+            if (workspaceResume.companyId !== issue.companyId || workspaceResume.issueId !== issue.id ||
+                workspaceResume.managerId !== opts.requestedByActorId || opts.requestedByActorType !== "agent" ||
+                !wakeCommentId || reason !== "issue_reopened_via_comment") return { kind: "skipped" as const };
+            const admissionDb = tx as unknown as Db;
+            if (await issueTreeControlService(admissionDb).getActivePauseHoldGate(issue.companyId, issue.id) ||
+                await hasPendingTaskDecision(admissionDb, issue.companyId, issue.id, null))
+              return { kind: "skipped" as const };
+            const recovery = await findManagerWorkspaceRecovery(admissionDb, workspaceResume);
+            if (recovery?.actionId !== workspaceResume.actionId ||
+                recovery.failedRunId !== workspaceResume.failedRunId || recovery.assigneeAgentId !== agentId)
+              return { kind: "skipped" as const };
+            enrichedContextSnapshot.managerWorkspaceRecoveryActionId = recovery.actionId;
+          }
+
           const addressedInteractionId = readNonEmptyString(enrichedContextSnapshot.interactionId);
           if (reason === "interaction_pending" && source === "automation" &&
               enrichedContextSnapshot.source === "issue.interaction.created" && addressedInteractionId &&
@@ -3493,6 +3511,10 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
             tx as unknown as Db, issue.companyId, issue.id,
             { conversationResetCommentId: opts.requestedByActorType === "user" ? wakeCommentId : null },
           );
+          // A scoped Manager resume must revalidate on every attempt. Do not save
+          // it as an ordinary deferred comment that could later lose its scope.
+          if (workspaceResume && executionBlocker) return { kind: "skipped" as const };
+
           // Prove eligibility without retiring the hold. Later gates can still
           // decline this wake; hold retirement and successor creation stay atomic.
           // A bound chat request has already rechecked its current principal
@@ -3999,6 +4021,7 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
           }
 
           if (activeExecutionRun) {
+            if (workspaceResume) return { kind: "skipped" as const };
             // The case ledger owns retry. Do not place its exact receipt in a
             // generic deferred queue that cannot retain handoff authority.
             if (caseRequest) return { kind: "deferred" as const };
@@ -4438,6 +4461,20 @@ export function createHeartbeatQueue(db: Db, dependencies: HeartbeatQueueDepende
             })
             .returning()
             .then((rows) => rows[0]);
+
+          if (workspaceResume) {
+            const settled = await issueRecoveryActionService(db).resolveActiveForIssue({
+              companyId: issue.companyId, sourceIssueId: issue.id, actionId: workspaceResume.actionId,
+              kind: "workspace_validation", cause: "workspace_validation_failed",
+              status: "resolved", outcome: "restored", resolutionNote: WORKSPACE_RESUME_ADMITTED,
+            }, tx);
+            if (!settled) throw conflict("Workspace recovery changed before the successor was admitted.");
+            await logActivity(tx as unknown as Db, {
+              companyId: issue.companyId, actorType: "system", actorId: "recovery",
+              action: "issue.recovery_action_resolved", entityType: "issue", entityId: issue.id,
+              agentId, runId: newRun.id, details: { recoveryActionId: settled.id, sourceRunId: workspaceResume.failedRunId },
+            });
+          }
 
           if (ownsReconstructionContinuation) {
             await tx.update(issueRecoveryActions).set({ evidence: sql`${issueRecoveryActions.evidence} || ${JSON.stringify({

@@ -820,6 +820,15 @@ export async function resolveRunScopedMentionedSkillKeys(input: {
 
 
 export interface WakeupOptions {
+  /** Server-owned, scoped comment resume for an original pre-launch workspace failure. */
+  managerWorkspaceResume?: {
+    companyId: string;
+    issueId: string;
+    managerId: string;
+    managerRunId: string;
+    actionId: string;
+    failedRunId: string;
+  };
   /** Internal claim for the initial Goal action, checked before writing a wake. */
   initialGoalClaim?: { id: string; claimedAt: Date };
   /** Internal durable case assignment receipt. Never accepted from public wake payloads. */

@@ -181,14 +181,30 @@ else if(m.id!==undefined) send({id:m.id,result:{}});
       operationId: "PATCH /api/issues/{id}", pathParams: { id: fixture.blockerId },
       body: { status: "blocked", billingCode: "REST-PARITY", blockedByIssueIds: [fixture.issueId] },
     } });
-    // The permissioned route accepts the dependency mutation. Presentation
-    // reconciliation returns inactive agent work to Up Next; dependency gates
-    // remain first-class and still prevent execution independently of status.
+    // The authorized mutation persists the block while its prerequisite is unresolved.
     expect(result).toMatchObject({ ok: true, status: 200, data: {
-      status: "up_next", billingCode: "REST-PARITY", blockedByIssueIds: [fixture.issueId],
+      status: "blocked", billingCode: "REST-PARITY", blockedByIssueIds: [fixture.issueId],
     } });
-    expect((await fixture.snapshot()).issues.find(row => row.id === fixture.blockerId))
-      .toMatchObject({ status: "up_next", billingCode: "REST-PARITY" });
+    const snapshot = await fixture.snapshot();
+    expect(snapshot.issues.find(row => row.id === fixture.blockerId))
+      .toMatchObject({ status: "blocked", billingCode: "REST-PARITY" });
+    expect(snapshot.issueRelations).toMatchObject([
+      { type: "blocks", issueId: fixture.issueId, relatedIssueId: fixture.blockerId },
+    ]);
+    expect(snapshot.activity).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        action: "issue.updated", entityId: fixture.blockerId, agentId: fixture.agentId, runId: fixture.runId,
+        details: expect.objectContaining({ status: "blocked", billingCode: "REST-PARITY" }),
+      }),
+      expect.objectContaining({
+        action: "runner.api_called", agentId: fixture.agentId, runId: fixture.runId,
+        details: expect.objectContaining({ operationId: "PATCH /api/issues/{id}", status: 200 }),
+      }),
+    ]));
+    expect(await server.db.select({ id: heartbeatRuns.id }).from(heartbeatRuns)
+      .where(eq(heartbeatRuns.companyId, fixture.companyId))).toEqual([{ id: fixture.runId }]);
+    expect(await server.db.select({ id: agentWakeupRequests.id }).from(agentWakeupRequests)
+      .where(eq(agentWakeupRequests.companyId, fixture.companyId))).toEqual([]);
   });
 
   it("manages owned routines and triggers with durable replay, attribution and owner denials", async () => {
