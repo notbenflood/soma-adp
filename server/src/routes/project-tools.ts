@@ -2,6 +2,9 @@ import { Router } from "express";
 import { agents, type Db } from "@soma-adp/db";
 import { and, eq } from "drizzle-orm";
 import { projectToolContext } from "../services/project-tool-context.js";
+import { isProjectToolDiscovery, PROJECT_TOOL_MCP_PATH } from "../services/project-tool-protocol.js";
+import { agentRunWritesRevoked } from "../agent-run-cancellation.js";
+import { SAVED_WORKSPACE_HANDBACK_DENIED } from "../services/recovery/origins.js";
 import { callProjectTool, projectToolDefinitions, PROJECT_TASK_PROPOSAL_TOOL } from "../services/project-tools.js";
 import { assertCompanyAccess } from "./authz.js";
 import { forbidden } from "../errors.js";
@@ -14,13 +17,21 @@ import {
 /** Mounted after actor middleware; connection-scoped tokens cannot authenticate here. */
 export function projectToolRoutes(db: Db) {
   const router = Router();
-  router.post("/mcp/project-tools", async (req, res) => {
+  router.post(PROJECT_TOOL_MCP_PATH, async (req, res) => {
     const context = await projectToolContext(db, req.actor);
     assertCompanyAccess(req, context.run.companyId);
+    const handbackIssueId = res.locals.savedWorkspaceHandbackProjectIssueId;
+    if (handbackIssueId && agentRunWritesRevoked(context.run)) {
+      return res.status(403).json({ error: "This run was cancelled", code: "agent_run_cancelled" });
+    }
+    if (handbackIssueId && (handbackIssueId !== context.issue.id || !isProjectToolDiscovery(req))) {
+      throw forbidden(SAVED_WORKSPACE_HANDBACK_DENIED);
+    }
     const { id = null, method, params } = req.body;
     const send = (result: unknown) => res.json({ jsonrpc: "2.0", id, result });
     if (method === "initialize") return send({ protocolVersion: "2025-03-26", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "paperclip-project-tools", version: "1" } });
     if (method === "notifications/initialized") return res.status(202).end();
+    if (handbackIssueId && method === "tools/list") return send({ tools: [] });
     const projectDefinitions: Array<{ name: string; description: string; inputSchema: unknown }> = projectToolDefinitions(context.issue.workMode, true);
     const [agent] = await db.select({ role: agents.role }).from(agents).where(and(
       eq(agents.id, context.run.agentId), eq(agents.companyId, context.run.companyId),

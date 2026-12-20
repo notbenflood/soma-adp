@@ -1,6 +1,7 @@
 export const SAVED_WORKSPACE_HANDBACK_ACTOR = "saved-workspace-handback";
 export const SAVED_WORKSPACE_HANDBACK_SOURCE = "issue.saved_workspace_handback";
 export const SAVED_WORKSPACE_HANDBACK_APPROVAL_HOLD = "saved_workspace_handback_approval_held";
+export const SAVED_WORKSPACE_HANDBACK_DENIED = "This Manager recovery run may only resume its admitted child assignments.";
 
 export class SavedWorkspaceHandbackApprovalHeldError extends Error {
   constructor() {

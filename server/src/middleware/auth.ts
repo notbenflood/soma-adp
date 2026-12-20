@@ -22,7 +22,8 @@ import {
 } from "../services/issue-prefix.js";
 import { verifyLocalAgentJwt } from "../agent-auth-jwt.js";
 import { agentRunWritesRevoked } from "../agent-run-cancellation.js";
-import { SAVED_WORKSPACE_HANDBACK_SOURCE } from "../services/recovery/origins.js";
+import { SAVED_WORKSPACE_HANDBACK_DENIED, SAVED_WORKSPACE_HANDBACK_SOURCE } from "../services/recovery/origins.js";
+import { isProjectToolDiscovery } from "../services/project-tool-protocol.js";
 import { loadAgentRunAuthentication } from "./agent-run-authentication.js";
 import { isUuidLike, normalizeAgentApiKeyScope, type DeploymentMode } from "@soma-adp/shared";
 import type { BetterAuthSessionResult } from "../auth/better-auth.js";
@@ -434,16 +435,21 @@ export function actorMiddleware(db: Db, opts: ActorMiddlewareOptions): RequestHa
       }
       if ((identityRun?.savedWorkspaceHandback || identityRun?.savedWorkspaceHandbackSource === SAVED_WORKSPACE_HANDBACK_SOURCE) &&
           !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
-        const { authorizeSavedWorkspaceHandbackComment } = await import("../services/recovery/saved-workspace-handback.js");
-        const allowed = identityRun?.status === "running" && identityRun.savedWorkspaceHandback &&
-          await authorizeSavedWorkspaceHandbackComment(db, {
-            runId: claims.run_id, companyId: claims.company_id, agentId: claims.sub,
-          }, identityRun.savedWorkspaceHandback, req);
-        if (!allowed) {
-          next(forbidden("This Manager recovery run may only resume its admitted child assignments."));
-          return;
+        const { authorizeSavedWorkspaceHandbackComment, isSavedWorkspaceHandbackParentCurrent } =
+          await import("../services/recovery/saved-workspace-handback.js");
+        const run = { runId: claims.run_id, companyId: claims.company_id, agentId: claims.sub };
+        const receipt = identityRun.status === "running" ? identityRun.savedWorkspaceHandback : null;
+        if (receipt && isProjectToolDiscovery(req) && typeof receipt.issueId === "string" &&
+            await isSavedWorkspaceHandbackParentCurrent(db, run, receipt)) {
+          _res.locals.savedWorkspaceHandbackProjectIssueId = receipt.issueId;
+        } else {
+          const child = receipt && await authorizeSavedWorkspaceHandbackComment(db, run, receipt, req);
+          if (!child) {
+            next(forbidden(SAVED_WORKSPACE_HANDBACK_DENIED));
+            return;
+          }
+          _res.locals.savedWorkspaceHandbackChild = child;
         }
-        _res.locals.savedWorkspaceHandbackChild = allowed;
       }
       if (identityRun?.activeIdentityContextId && identityRun.status === "running") {
         const captured = await captureRunIdentity(db, { companyId: claims.company_id, agentId: claims.sub, runId: claims.run_id });
