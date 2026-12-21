@@ -298,7 +298,11 @@ vi.mock("../services/recovery/child-run-handback.js", () => ({
   deliverPendingChildHandbacks: vi.fn(async () => ({ inspected: 0, handled: 0 })),
 }));
 
+const reviewedHandbackSelection = vi.hoisted(() => vi.fn<() => string | undefined>());
 vi.mock("../config.js", () => ({
+  get REVIEWED_HANDBACK_PREDECESSOR_RUN_ID() {
+    return reviewedHandbackSelection();
+  },
   loadConfig: loadConfigMock,
 }));
 
@@ -492,6 +496,7 @@ describe("startServer feedback export wiring", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.SOMA_ADP_AGENT_JWT_SECRET = "0123456789abcdef0123456789abcdef";
+    reviewedHandbackSelection.mockReset();
     loadConfigMock.mockReturnValue(buildTestConfig());
     resolveHeartbeatSchedulingSuppressionMock.mockReturnValue({
       suppressed: false,
@@ -712,6 +717,18 @@ describe("startServer feedback export wiring", () => {
       expect(reconcileSafeNativeReplacements).toHaveBeenCalledWith(createDbMock.mock.results[0]?.value, expect.any(Date), expect.objectContaining({ allowAutomaticReplacement: false }));
       expect(heartbeatServiceMock.promoteDueScheduledRetries).not.toHaveBeenCalled();
     } finally { setIntervalSpy.mockRestore(); }
+  });
+
+  it("forwards the reviewed launch selection to parked child recovery at startup", async () => {
+    const predecessorRunId = "11111111-1111-4111-8111-111111111111";
+    reviewedHandbackSelection.mockReturnValue(predecessorRunId);
+
+    await startServer();
+    await new Promise<void>(resolve => setImmediate(resolve));
+
+    expect(reconcileParkedChildHandbacks).toHaveBeenCalledExactlyOnceWith(
+      createDbMock.mock.results[0]?.value, heartbeatServiceMock.wakeup, predecessorRunId,
+    );
   });
 
   it("registers native replacement recovery without an execution-control interval", async () => {
